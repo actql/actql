@@ -925,7 +925,8 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
             subjectCid: checkSubject(runInvocationCid, member), rowCount: proposals[0].length,
             signal, assertCurrent, controlConstruction}) : undefined;
           const description = await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
-            approval: targetRead?.approval, maxRows: proposals[0].length});
+            approval: targetRead?.approval, maxRows: proposals[0].length,
+            ...(update ? {preparationCurrent: assertCurrent} : {})});
           assertCurrent();
           const {constructRows} = createInstalledRowEffectCaptureRows({
             member, index: 0, owned, description, moon, proposals, limits: bounds,

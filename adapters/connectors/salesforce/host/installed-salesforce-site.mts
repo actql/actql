@@ -87,7 +87,8 @@ type DescribeScope = Readonly<Partial<Dispatch> & {occurrence: string; approval?
   readChild?: (authorization: Signed, input: Parameters<NonNullable<Describe['callResource']>>[0]) =>
     ReturnType<NonNullable<Describe['callResource']>>;
   controlConstruction?: Describe['controlConstruction']}>;
-type DescribeOptions = DescribeScope & Readonly<{resources: readonly string[]; retainEvidence?: boolean;
+type DescribeOptions = DescribeScope & Readonly<{resources: readonly string[]; preparationCurrent?: () => undefined;
+  retainEvidence?: boolean;
   maxRetainedBytes?: number; limits?: CatalogLimits; retainPublicationOriginals?: boolean}>;
 type CatalogOptions = ObserveOptions & Readonly<Partial<Dispatch> & {retainResponses?: boolean;
   maxRetainedBytes?: number; limits?: CatalogLimits; grantUses?: number; resources?: readonly string[]}>;
@@ -689,7 +690,8 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   async function describeNamed({resources, occurrence, runInvocationCid:
     runCid, dispatchRequestCid: dispatchCid, retainEvidence = false,
     maxRetainedBytes = 0, limits = DEFAULT_SALESFORCE_CATALOG_LIMITS,
-    approval, signal, retainPublicationOriginals = false, readChild, controlConstruction}: DescribeOptions) {
+    approval, signal, retainPublicationOriginals = false, readChild, controlConstruction,
+    preparationCurrent}: DescribeOptions) {
     ensureOpen();
     if (!Array.isArray(resources) || resources.length === 0 ||
         !resources.every(text) || !text(occurrence) ||
@@ -698,6 +700,18 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         controlConstruction !== undefined && typeof controlConstruction !== 'function') {
       fail('InvalidSalesforceCredentialGrantRequest');
     }
+    if (preparationCurrent !== undefined &&
+        (typeof preparationCurrent !== 'function' || nodeTypes.isProxy(preparationCurrent) ||
+          nodeTypes.isAsyncFunction(preparationCurrent) || approval !== undefined ||
+          readChild === undefined || controlConstruction === undefined || resources.length !== 1)) {
+      fail('InvalidSalesforcePreparationDescribe');
+    }
+    const checkPreparation = preparationCurrent === undefined ? undefined : () => {
+      signal?.throwIfAborted();
+      if (preparationCurrent() !== undefined) fail('InvalidSalesforcePreparationDescribe');
+      ensureOpen();
+    };
+    checkPreparation?.();
     const decided = new Map<string, Decision | undefined>();
     // An admitted read approval covers the describe of its own Resource in
     // its dispatch; every other describe needs its metadata decision.
@@ -709,6 +723,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     for (const resource of resources) {
       if (covered?.resource !== resource) {
         decided.set(resource, await authorizeDescribe(resource, {occurrence, signal}));
+        checkPreparation?.();
       } else decided.set(resource, undefined);
     }
     const runInvocationCid = runCid ?? cid({version:
@@ -733,15 +748,16 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         if (!decided.has(name)) fail('SalesforceCatalogDescribeNotAuthorized');
         const issue = () => {
           const original = decided.get(name);
-          if (original !== undefined) assertAuthorizationAccountCurrent(original);
-          covered?.assertCurrent?.();
+          const assertReadCurrent = () => {
+            checkPreparation?.();
+            if (original !== undefined) assertAuthorizationAccountCurrent(original);
+            return covered?.assertCurrent?.();
+          };
+          assertReadCurrent();
           covered?.enter?.();
           const issued = signRecord({operation: 'salesforce:catalog:describe',
             runInvocationCid, taskAttempt: 1, dispatchRequestCid, maxUses: 1,
-          }, name, () => {
-            if (original !== undefined) assertAuthorizationAccountCurrent(original);
-            return covered?.assertCurrent?.();
-          }, original ?? approval);
+          }, name, assertReadCurrent, original ?? approval);
           originals?.set(issued.grant, issued);
           return {...issued,
           useId: `${occurrence}-describe-${name}`};
@@ -749,6 +765,12 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         return controlConstruction === undefined ? issue()
           : controlConstruction(undefined, issue, []);
       }, signal});
+    if (checkPreparation !== undefined && result.status !== 'interrupted') {
+      // The admitted metadata decision and the File Work both have to remain
+      // current after the physical child and before the Catalog can be used.
+      checkPreparation();
+      assertAuthorizationAccountCurrent(decided.get(resources[0])!);
+    }
     if (retainPublicationOriginals) liveDescribes.set(result, () => {
       ensureOpen();
       signal?.throwIfAborted();
@@ -989,7 +1011,8 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // projected from and rechecked against, with the retained describe
   // evidence that restores it after a restart.
   async function describeEffectCatalog({resources, runInvocationCid,
-    dispatchRequestCid, occurrence, approval, signal, readChild, controlConstruction}: DescribeOptions = {} as DescribeOptions) {
+    dispatchRequestCid, occurrence, approval, signal, readChild, controlConstruction,
+    preparationCurrent}: DescribeOptions = {} as DescribeOptions) {
     ensureOpen();
     if (!Array.isArray(resources) || resources.length === 0 ||
         !cidPattern.test(runInvocationCid ?? '') ||
@@ -999,7 +1022,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     const catalog = await describeNamed({resources, occurrence,
       runInvocationCid, dispatchRequestCid, retainEvidence: true,
       maxRetainedBytes: DEFAULT_SALESFORCE_CATALOG_LIMITS.maxObservationBytes,
-      approval, signal, readChild, controlConstruction});
+      approval, signal, readChild, controlConstruction, preparationCurrent});
     if (catalog.status === 'interrupted') {
       fail(catalog.interruptionCode === 'SalesforceCatalogCancelled'
         ? 'SalesforceCatalogCancelled' : 'SalesforceCatalogRefreshInterrupted');

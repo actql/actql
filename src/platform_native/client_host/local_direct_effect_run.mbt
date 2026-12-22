@@ -705,9 +705,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   )
   let registered_targets = match registered {
     Some(physical) => {
-      guard proposals.members is [proposal] else {
+      guard proposals.members is [proposal] &&
+        proposal._retained_artifact is Some(artifact) else {
         raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
       }
+      progress()
       let input : NativeLocalRegisteredEffectTargetInput = {
         prepared: self._retained_prepared,
         request,
@@ -723,6 +725,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
             self.first.allowed,
             self.first.definition,
             (ports.clock)(),
+          ) &&
+          self.preparation_capture_current(
+            captured, proposals, proposal, artifact, invocation,
           )
         },
       }
@@ -743,6 +748,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         Err(issue) => raise issue
       }
       progress()
+      guard self.preparation_capture_current(
+        captured, proposals, proposal, artifact, invocation,
+      ) else {
+        raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+      }
       // An Account Allow carries no resumed approval for a Mapping's floor.
       if !@effect.effect_commit_approval_admitted(
           "create",

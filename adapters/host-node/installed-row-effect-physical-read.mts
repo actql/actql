@@ -93,7 +93,7 @@ type ReadOperationsFacts<Member> = ReadFacts & Readonly<{
   operationPhase: string;
 }>;
 type DescribeInput<Member> = ReadOperationsFacts<Member> & Readonly<{
-  maxRows?: number; label: string; approval?: unknown; controlConstruction?: GrantControl;
+  maxRows?: number; label: string; approval?: unknown; controlConstruction?: GrantControl; preparationCurrent?: Current;
 }>;
 type CheckInput<Member> = ReadFacts & Readonly<{
   members: readonly Member[];
@@ -299,12 +299,14 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
 }: ReadOperationsControls<Member>) {
   const reject: ReadOperationsControls<Member>['fail'] = fail;
   const describeMember = async ({member, maxRows, physicalOperations, operationPhase, runInvocationCid,
-    dispatchRequestCid, label, approval, signal, assertCurrent, controlConstruction}: DescribeInput<Member>) => {
+    dispatchRequestCid, label, approval, signal, assertCurrent, controlConstruction,
+    preparationCurrent}: DescribeInput<Member>) => {
     const {owned} = ownerOf(member);
     if (owned.describe === undefined) return undefined;
     const readChild = managedReadChild({member, phase: `${operationPhase}-describe`,
       physicalOperations, runInvocationCid, dispatchRequestCid, assertCurrent, signal});
     return owned.describe({member, maxRows, runInvocationCid, dispatchRequestCid, label, approval, signal, controlConstruction,
+      ...(preparationCurrent === undefined ? {} : {preparationCurrent}),
       ...(readChild === undefined ? {} : {readChild}), ...resourceFields(member)});
   };
 
