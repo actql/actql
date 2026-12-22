@@ -530,7 +530,8 @@ fn[E] read_effect_ledger_witness(
     Ok(evidence) => evidence
     Err(issue) => return Err(issue)
   }
-  guard witness.revision == revision &&
+  guard witness.revision ==
+    client_effect_ledger_witness_revision(checkpoint, revision) &&
     witness.body == @utf8.encode(base + suffix) else {
     return Err(DispatchOriginalChanged)
   }

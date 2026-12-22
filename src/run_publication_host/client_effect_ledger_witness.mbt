@@ -92,7 +92,35 @@ pub fn[E] client_effect_ledger_witness(
     read_response,
     read_receipt,
     custody_lost,
-  ).map(evidence => (@utf8.encode(base + evidence.0), evidence.1))
+  ).map(evidence => {
+    (
+      @utf8.encode(base + evidence.0),
+      client_effect_ledger_witness_revision(Some(checkpoint), evidence.1),
+    )
+  })
+}
+
+///|
+// Registered refusal appends its Prepared suffix in one terminal custody
+// Write. The older, pre-prepared ledgers already account for their suffix.
+fn client_effect_ledger_witness_revision(
+  checkpoint : ClientCheckpointJournalRecord?,
+  revision : Int64,
+) -> Int64 {
+  if checkpoint is Some(original) &&
+    original.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    original.effect_ledger.last() is Some({ state: @effect.Prepared, .. }) &&
+    original.effect_ledger.any(entry => entry.state is @effect.Applied) &&
+    client_checkpoint_is_revalidation_failure(
+      original.state,
+      original.updated_at,
+      original.declared_results,
+      client_checkpoint_journal_limits(),
+    ) {
+    revision + 1L
+  } else {
+    revision
+  }
 }
 
 ///|

@@ -673,11 +673,6 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.status == NeedsReconciliation &&
     !unknown_effects.is_empty() &&
     !ledger_wires.is_empty()
-  let retained_failed_effect = companion_effect &&
-    effect_authorization is None &&
-    state.status == Failed &&
-    unknown_effects.is_empty() &&
-    !ledger_wires.is_empty()
   let target_read = artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     effect_authorization is Some(_)
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
@@ -687,13 +682,18 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.run_id == run_id else {
     return Err(invalid)
   }
-  // The Native Journal can refuse a signed Effect before its first
-  // dispatch. Its admitted decision and untouched ledger are the evidence.
+  // Refusal has its own terminal wire. The Approved decision and intact
+  // ledger establish whether this was unsent or only partially applied.
   let refused_effect_revalidation = effect_set &&
+    client_checkpoint_is_revalidation_failure(
+      state, updated_at, declared_results, limits,
+    )
+  let retained_failed_effect = companion_effect &&
+    effect_authorization is None &&
     state.status == Failed &&
-    @checkpoint.issue_revalidation_failed_run_state(
-      run_id, updated_at, declared_results, [], limits,
-    ) == Ok(state_wire)
+    !refused_effect_revalidation &&
+    unknown_effects.is_empty() &&
+    !ledger_wires.is_empty()
   let resolution_cid = match
     client_checkpoint_optional_text(object, "resolution_cid") {
     Ok(value) => value
@@ -913,13 +913,9 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
                   artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
                   (target_read && ledger_wires.is_empty())
                 ) &&
-                @checkpoint.issue_revalidation_failed_run_state(
-                  run_id,
-                  updated_at,
-                  declared_results,
-                  [],
-                  limits,
-                ) == Ok(state_wire)
+                client_checkpoint_is_revalidation_failure(
+                  state, updated_at, declared_results, limits,
+                )
               ) {
               Ok(state_wire)
             } else {
@@ -1010,10 +1006,14 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   if refused_effect_revalidation &&
-    !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
-    (effect_authorization is None ||
-    !effect_is_partially_applied(heads.iter().map(item => item.1).collect())) {
-    return Err(invalid)
+    !effect_ledger.all(entry => entry.state is @effect.Prepared) {
+    guard (
+        effect_authorization is Some(_) ||
+        (companion_effect && approval is Some(_))
+      ) &&
+      effect_is_partially_applied(heads.iter().map(item => item.1).collect()) else {
+      return Err(invalid)
+    }
   }
   if (state.status == Failed || state.status == NeedsReconciliation) &&
     resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) {
@@ -1097,6 +1097,24 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     Ok(expected) if expected == wire => Ok((record, approval))
     _ => Err(invalid)
   }
+}
+
+///|
+fn client_checkpoint_is_revalidation_failure(
+  state : @checkpoint.RunStateView,
+  updated_at : String,
+  declared_results : Array[String],
+  limits : @checkpoint.WireLimits,
+) -> Bool {
+  state.status == Failed &&
+  @checkpoint.issue_revalidation_failed_run_state(
+    state.run_id,
+    updated_at,
+    declared_results,
+    [],
+    limits,
+  ) ==
+  Ok(state.wire)
 }
 
 ///|

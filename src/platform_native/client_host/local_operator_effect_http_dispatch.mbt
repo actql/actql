@@ -882,6 +882,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
     if !receipts.is_empty() {
       guard receipts.length() < rows.length() &&
+        receipts.all(terminal => terminal.head.state is @effect.Applied) &&
         self.saved_effect_application_subject() is Some(read) &&
         self.same_saved_effect_application_record(read) &&
         @publication.effect_preview_member_kind(read.original.preview, 0) ==
@@ -894,7 +895,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
         read.original,
         rows,
         receipts,
-        TargetRevalidationRefused,
+        TargetRevalidationRefused(controlled.receiver.capture),
       )
     }
     guard @host.client_effect_unsent_checkpoint_successor(
@@ -921,7 +922,11 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   rows : Array[NativeRegisteredEffectHttpRow],
   receipts : Array[NativeFileEffectRowTerminal],
   entries : Array[@effect.EffectLedgerEntry],
-) -> Result[@publication.PublicationContract, NativeClientRunJournalIssue] {
+  retain_unsent : NativeLocalJournalCapture?,
+) -> Result[
+  (@publication.PublicationContract, Array[@effect.EffectLedgerEntry]),
+  NativeClientRunJournalIssue,
+] {
   let preview = original.preview
   let count = rows.length()
   let attempted = receipts.length()
@@ -986,21 +991,71 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
     }
   }
   let limits = original.wire_limits
-  @effect.issue_effect_member_receipt_from_row_partition(
-    preview,
-    0,
-    Array::make(count, original.request_scope()),
-    locators,
-    keys,
-    bases,
-    heads,
-    Array::make(count, false),
-    outcomes,
-    count,
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  ).map_err(_ => Checkpoint(InvalidMaterial))
+  let receipt = match
+    @effect.issue_effect_member_receipt_from_row_partition(
+      preview,
+      0,
+      Array::make(count, original.request_scope()),
+      locators,
+      keys,
+      bases,
+      heads,
+      Array::make(count, false),
+      outcomes,
+      count,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(Checkpoint(InvalidMaterial))
+  }
+  let prepared = []
+  if retain_unsent is Some(capture) {
+    guard entries.length() + count - attempted <= 128 else {
+      return Err(CapacityExceeded)
+    }
+    let limits = native_client_effect_ledger_limits()
+    let mut bytes = 0
+    let mut nodes = 0
+    let mut depth = 0
+    for index in attempted..<count {
+      guard @effect.measure_prepared_effect_ledger_entry(
+          bases[index],
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        )
+        is Ok((extent, size, nesting)) else {
+        return Err(CapacityExceeded)
+      }
+      bytes += extent
+      nodes += size
+      depth = Int32::max(depth, nesting)
+    }
+    guard capture.prepare_model_entry_construction(
+        Some(bytes),
+        nodes~,
+        depth~,
+        retain_output=true,
+      )
+      is Ok(_) else {
+      return Err(CapacityExceeded)
+    }
+    for index in attempted..<count {
+      guard @effect.issue_prepared_effect_ledger_entry(
+          bases[index],
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        )
+        is Ok(entry) else {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      prepared.push(entry)
+    }
+  }
+  Ok((receipt, prepared))
 }
 
 ///|
@@ -1027,7 +1082,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_failure(
 ///|
 priv enum NativeRegisteredEffectFailureCause {
   DefinitiveRowFailure
-  TargetRevalidationRefused
+  TargetRevalidationRefused(NativeLocalJournalCapture)
 }
 
 ///|
@@ -1047,12 +1102,17 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
     @values.epoch_milliseconds_timestamp(now) is Some(at) else {
     return Err(CustodyLost)
   }
-  let member_receipt = match
+  let retain_unsent = match cause {
+    DefinitiveRowFailure => None
+    TargetRevalidationRefused(capture) => Some(capture)
+  }
+  let (member_receipt, prepared) = match
     self.registered_failed_member_receipt(
       original,
       rows,
       receipts,
       checkpoint.effect_ledger,
+      retain_unsent,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -1080,7 +1140,7 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
       @host.complete_unpublished_effect_checkpoint(completed, at, []).map_err(_ => {
         Checkpoint(InvalidMaterial)
       })
-    TargetRevalidationRefused => {
+    TargetRevalidationRefused(_) => {
       let limits = native_checkpoint_limits()
       @checkpoint.issue_revalidation_failed_run_state(
         checkpoint.state.run_id,
@@ -1090,7 +1150,15 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
         limits,
       )
       .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
-      .map(state => { ..completed, state, updated_at: at, })
+      .map(state => {
+        ..completed,
+        state,
+        updated_at: at,
+        effect_ledger: checkpoint.effect_ledger
+        .iter()
+        .concat(prepared.iter())
+        .collect(),
+      })
       .map_err(_ => Checkpoint(InvalidMaterial))
     }
   }
@@ -1152,11 +1220,16 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_terminal(
             }
             successor(checkpoint, claim, now)
             .bind(next => {
-              journal.save_observed_run(
-                { ..run, checkpoint: Some(next), },
-                run,
-                operations,
-              )
+              if next.effect_ledger.length() !=
+                checkpoint.effect_ledger.length() {
+                journal.save_effect_ledger(run, next, operations~)
+              } else {
+                journal.save_observed_run(
+                  { ..run, checkpoint: Some(next), },
+                  run,
+                  operations,
+                )
+              }
             })
             .bind(saved => {
               if @checkpoint.decide_resume_fence(
