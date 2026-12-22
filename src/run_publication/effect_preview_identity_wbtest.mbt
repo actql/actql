@@ -1959,7 +1959,7 @@ test "file target identity commits the complete ordered tuple in its original ty
 }
 
 ///|
-test "file UPSERT receipts bind the approved row transition on write and Saved" {
+test "file UPSERT review and receipts bind the approved row transition" {
   let installation = preview_identity_test_cid("a")
   let run = preview_identity_test_cid("b")
   let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"
@@ -1983,7 +1983,7 @@ test "file UPSERT receipts bind the approved row transition on write and Saved" 
   let read = draft => {
     match
       author_effect_preview_semantic_wire(draft, run, authoring, 8192, 512, 12) {
-      Ok((_, preview)) => preview
+      Ok(value) => value
       Err(issue) =>
         fail("invalid original UPSERT Preview: " + @debug.to_string(issue))
     }
@@ -1997,8 +1997,57 @@ test "file UPSERT receipts bind the approved row transition on write and Saved" 
       version,
     )
   }
-  let present = read(present)
-  let absent = read(absent)
+  let (present_wire, present) = read(present)
+  let (absent_wire, absent) = read(absent)
+  for
+    (wire, preview, before, guard_wire) in [
+      (
+        present_wire,
+        present,
+        "{\"state\":\"present\",\"value\":{\"Name\":\"Before\"}}",
+        "{\"state\":\"version\",\"version_cid\":\"\{installation}\"}",
+      ),
+      (
+        absent_wire, absent, "{\"state\":\"absent\"}", "{\"state\":\"not_applicable\"}",
+      ),
+    ] {
+    let displayed = project_effect_preview_changes(
+      preview,
+      wire,
+      (8192, 512, 12),
+      8192,
+      512,
+      12,
+      "original-unit",
+      effect_preview_member_identity(preview, 0).unwrap(),
+    ).unwrap()
+    let projection = parse_contract_wire(
+      displayed,
+      8192,
+      512,
+      12,
+      data_keys=true,
+    ).unwrap()
+    guard @json.object_field(projection, "displayed_rows")
+      is Some(@json.Array(rows)) else {
+      fail("missing original UPSERT review rows")
+    }
+    let rows = @json.array_values(rows)
+    assert_eq(rows.length(), 1)
+    let after = "{\"state\":\"present\",\"value\":{\"Name\":\"After\"}}"
+    for
+      (name, expected) in [
+        ("before", before),
+        ("target_guard", guard_wire),
+        ("after", after),
+        ("intended_changes", after),
+        ("target_row_identity", selector),
+        ("preview_strength", "\"full_diff\""),
+      ] {
+      let field = @json.object_field(rows[0], name).unwrap()
+      assert_eq(@json.stringify_value(field, 8192, 512, 12), expected)
+    }
+  }
   let update = prepare(present, installation).unwrap()
   let create = prepare(absent, "").unwrap()
   assert_eq(update.kind, "update")
@@ -2007,7 +2056,8 @@ test "file UPSERT receipts bind the approved row transition on write and Saved" 
   assert_eq(create.target_version_cid, None)
   assert_true(prepare(present, "") is Err(ForeignRow))
   assert_true(prepare(absent, installation) is Err(ForeignRow))
-  assert_true(prepare(read(scalar), installation) is Err(ForeignRow))
+  let (_, scalar) = read(scalar)
+  assert_true(prepare(scalar, installation) is Err(ForeignRow))
 
   let replacement = @utf8.encode("{\"items\":[{\"Name\":\"After\"}]}")
   let evidence = admit_effect_file_replacement_evidence(
