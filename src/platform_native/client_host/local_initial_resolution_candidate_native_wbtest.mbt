@@ -188,6 +188,46 @@ test "complete original Resolution shares signature outcome TX and existing gran
     "candidate-confirmed",
   )
   let host = key.original.host
+  let scope = local_original_grant_reservation_scope(original)
+  let result_table = "client_local_signing_result_originals"
+  let candidate_table = "client_local_signing_candidate_originals"
+  let operations = standalone_journal_access(host.database)
+  let opening_custody = host.journal
+    .transaction(() => {
+      host.local_grant_custody(
+        host.epoch.crypto,
+        appending=Some(original),
+        operations~,
+      )
+    })
+    .unwrap()
+  let grant_bytes = local_grant_original_packet(original)
+    .unwrap()
+    .length()
+    .to_int64()
+  assert_eq(opening_custody.selected_usage, Some((1, grant_bytes)))
+
+  // A physical peer Read keeps its original snapshot while the adopted
+  // writer completes the existing Signing use. The peer owns no Host grant.
+  let peer = local_journal_test_library()
+    .open_existing_database(
+      host.session.state_path + "/" + host.session.journal_filename(),
+      131072L,
+    )
+    .unwrap()
+  peer.begin_deferred().unwrap()
+  let opening_issued = peer
+    .read("client_local_grant_custody", "issued")
+    .unwrap()
+  let opening_capacity = peer
+    .read_capacity("client_local_grant_originals", scope)
+    .unwrap()
+  assert_true(
+    peer.read(result_table, original.operation_cid) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    peer.read(candidate_table, original.operation_cid) is Err(@sqlite.NotFound),
+  )
   host.journal
   .transaction(() => {
     store_local_initial_resolution_signature_locked(
@@ -196,10 +236,34 @@ test "complete original Resolution shares signature outcome TX and existing gran
       signing_use,
       signature,
       prepared=Some(proof),
-      operations=standalone_journal_access(host.database),
+      operations~,
     )
   })
   .unwrap()
+  assert_true(
+    peer.read(result_table, original.operation_cid) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    peer.read(candidate_table, original.operation_cid) is Err(@sqlite.NotFound),
+  )
+  peer.rollback().unwrap()
+  peer.begin_deferred().unwrap()
+  let after_issued = peer.read("client_local_grant_custody", "issued").unwrap()
+  let after_capacity = peer
+    .read_capacity("client_local_grant_originals", scope)
+    .unwrap()
+  assert_eq(
+    (after_issued.revision, after_issued.body),
+    (opening_issued.revision, opening_issued.body),
+  )
+  assert_eq(
+    (after_capacity.reserved_bytes, after_capacity.reserved_objects),
+    (opening_capacity.reserved_bytes, opening_capacity.reserved_objects),
+  )
+  let raw = peer.read(candidate_table, original.operation_cid).unwrap()
+  let packet = peer.read(result_table, original.operation_cid).unwrap()
+  peer.rollback().unwrap()
+  peer.close_checked().unwrap()
   assert_eq(
     host.journal
     .transaction(() => {
@@ -208,30 +272,29 @@ test "complete original Resolution shares signature outcome TX and existing gran
     .unwrap(),
     (signature, Some(wire)),
   )
-  let raw = host.database
-    .read("client_local_signing_candidate_originals", original.operation_cid)
-    .unwrap()
   assert_eq(raw.body, @utf8.encode(wire))
-  let packet = host.database
-    .read("client_local_signing_result_originals", original.operation_cid)
-    .unwrap()
+  let calls : Array[String] = []
+  let access = journal_test_operation_access(host.database, calls)
   let custody = host.journal
-    .transaction(() => {
-      host.local_grant_custody(
-        host.epoch.crypto,
-        appending=Some(original),
-        operations=standalone_journal_access(host.database),
-      )
-    })
+    .transaction_with_reads(
+      () => {
+        host.local_grant_custody(
+          host.epoch.crypto,
+          appending=Some(original),
+          operations=access,
+        )
+      },
+      reads=Some(access.reads),
+    )
     .unwrap()
   let (entries, used) = custody.selected_usage.unwrap()
   assert_eq(entries, 1)
   assert_eq(
     used,
-    (local_grant_original_packet(original).unwrap().length() +
-    packet.body.length() +
-    raw.body.length()).to_int64(),
+    grant_bytes + packet.body.length().to_int64() + raw.body.length().to_int64(),
   )
+  let point = "read:" + result_table + ":" + original.operation_cid
+  assert_eq(calls.iter().filter(call => call == point).count(), 1)
   assert_true(physical.sign_once() is Err(@crypto.Signing(_)))
   physical.close_checked().unwrap()
   host.close().unwrap()

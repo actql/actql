@@ -79,9 +79,31 @@ fn read_local_signing_result_in_original_snapshot(
       reads,
     ) {
     Err(issue) => return Err(Physical(issue))
-    Ok(value) if value.revision == 0L => value
-    Ok(_) => return Err(CustodyLost)
+    Ok(value) => value
   }
+  admit_local_signing_result_row(host, original, signing_use, row, reads).map(result => {
+    (result.signature, result.candidate)
+  })
+}
+
+///|
+priv struct NativeLocalSigningResultData {
+  signature : String
+  candidate : String?
+  retained_bytes : Int64
+}
+
+///|
+// All extents come from the rows authenticated for this original signing use
+// in the caller's current Journal snapshot.
+fn admit_local_signing_result_row(
+  host : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  signing_use : @credential.LocalSigningCredentialUse,
+  row : @sqlite.NativeJournalValue,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[NativeLocalSigningResultData, NativeClientRunJournalIssue] {
+  guard row.revision == 0L else { return Err(CustodyLost) }
   let payload = match
     read_local_installation_authenticated_payload(host, row.body) {
     Err(_) => return Err(CustodyLost)
@@ -115,8 +137,8 @@ fn read_local_signing_result_in_original_snapshot(
   if payload != expected {
     return Err(CustodyLost)
   }
-  let candidate = match candidate_cid {
-    None => None
+  let (candidate, candidate_bytes) = match candidate_cid {
+    None => (None, 0L)
     Some(cid) => {
       let saved = match
         read_client_journal_value(
@@ -135,7 +157,7 @@ fn read_local_signing_result_in_original_snapshot(
         return Err(CustodyLost)
       }
       let wire = @utf8.decode(saved) catch { _ => return Err(CustodyLost) }
-      Some(wire)
+      (Some(wire), saved.length().to_int64())
     }
   }
   if local_host_preparation_kind(original)
@@ -150,7 +172,11 @@ fn read_local_signing_result_in_original_snapshot(
       return Err(CustodyLost)
     }
   }
-  Ok((fields[4], candidate))
+  Ok({
+    signature: fields[4],
+    candidate,
+    retained_bytes: row.body.length().to_int64() + candidate_bytes,
+  })
 }
 
 ///|

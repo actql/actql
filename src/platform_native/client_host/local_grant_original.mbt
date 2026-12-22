@@ -522,22 +522,23 @@ fn NativeLocalHostConnection::local_grant_custody(
               @credential_resource.Succeeded => value
             _ => return Err(CustodyLost)
           }
-          let (_, candidate) = match
-            local_initial_resolution_result_locked(
+          if !self.journal.transaction_active || self.journal.fenced {
+            return Err(Fenced)
+          }
+          let signing_result = match
+            admit_local_signing_result_row(
               self,
               original,
               history.original_use(),
-              reads~,
+              result,
+              reads,
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          result_bytes += result.body.length().to_int64() +
-            candidate
-            .map(wire => @utf8.encode(wire).length().to_int64())
-            .unwrap_or(0L)
+          result_bytes += signing_result.retained_bytes
           signing_results += 1
-          if candidate is Some(_) {
+          if signing_result.candidate is Some(_) {
             signing_candidates += 1
           }
         }
