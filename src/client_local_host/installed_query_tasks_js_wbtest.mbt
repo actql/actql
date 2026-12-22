@@ -1193,6 +1193,70 @@ async test "Coordinator reserves one checked File slot and waits for the origina
 ///|
 test "installed plural Query continuation joins SAME original captures exactly once" {
   let value = installed_query_tasks_fixture()
+  let left = value.captures[0]
+  let right = value.captures[1]
+  let left_source = @row_source_host.row_capture_source(left).unwrap()
+  let right_source = @row_source_host.row_capture_source(right).unwrap()
+  assert_false(physical_equal(left, right))
+  assert_eq(
+    @row_source_host.row_capture_schema_columns(left, left_source),
+    Some(1),
+  )
+  assert_eq(
+    @row_source_host.row_capture_schema_columns(right, right_source),
+    Some(1),
+  )
+  assert_true(
+    @row_source_host.row_capture_schema_columns(right, left_source) is None,
+  )
+  let limits = original_keyed_content_workspace().export_limits
+  let identity = @query.identify_captured_source_relation(
+    left_source,
+    4,
+    limits.values,
+    limits.payload_wire,
+    limits.logical_wire,
+    limits.schema,
+    limits.max_batch_bytes,
+  ).unwrap()
+  let requirement = value.plan.captures[0].requirement
+  let logical = @publication_host.issue_captured_source_input_logical(
+    value.plan.graph,
+    left_source,
+    identity,
+    requirement,
+  ).unwrap()
+  let facts = @planning.query_source_evidence_fact_values(
+    @planning.query_requirement_source_evidence_facts(requirement).unwrap(),
+  )
+  let acquisition = prepared_installed_managed_capture_acquisition(
+    value.plan,
+    0,
+  ).unwrap()
+  let authority = "sha256:" + "a".repeat(64)
+  let observed_at = "2026-11-15T00:00:01.000Z"
+  @row_source_host.issue_row_source_evidence(
+    acquisition,
+    left,
+    identity,
+    logical,
+    authority,
+    facts[3],
+    observed_at,
+  ).unwrap()
+  |> ignore
+  assert_true(
+    @row_source_host.issue_row_source_evidence(
+      acquisition,
+      right,
+      identity,
+      logical,
+      authority,
+      facts[3],
+      observed_at,
+    )
+    is Err(SourceEvidence(ObservationMismatch)),
+  )
   let before = @resources.ledger_usage(value.ledger)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
@@ -1228,6 +1292,12 @@ test "installed plural Query continuation joins SAME original captures exactly o
     value.captures.all(capture => {
       @row_source_host.row_capture_source(capture) is Ok(_)
     }),
+  )
+  retire_installed_source_read(value.owner.reads[0].unwrap()).unwrap()
+  assert_true(@row_source_host.row_capture_source(left) is Err(Unavailable))
+  assert_true(
+    @row_source_host.row_capture_source(right) is Ok(source) &&
+    physical_equal(source, right_source),
   )
   close_installed_query_tasks_fixture(value)
 }

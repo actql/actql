@@ -2334,32 +2334,11 @@ testAdoptedSource('a Number beyond its declared scale fails the acquisition, typ
     await close();
   });
 
-test('installed Salesforce Read has only the neutral capture owner', async t => {
+test('the Salesforce runtime exposes only the shared capture owner', () => {
   for (const name of ['clientProgramSalesforceBroadAttempt',
     'clientProgramSalesforceAcquisitionStart', 'clientProgramSalesforceCapture',
     'clientProgramSalesforceIssueSourceEvidence']) {
     assert.equal(name in commonMoon, false, name);
-  }
-  const setup = await installation(t);
-  await setup.publish();
-  const {adapter, common, openAccounted} = await installedAdapter(setup, program);
-  const first = await openAccounted(common);
-  const second = await openAccounted(common);
-  try {
-    // The provider's original typed page is consumed inside Core. Observe the
-    // two actual physical queries, not the unselected Host Values callback.
-    assert.equal(setup.queries().length, 2);
-    assert.equal(typeof await first.issueSourceEvidence({authorityScopeCid: cid('a'),
-      effectiveDataPolicyCid: (first.checkedSource as CheckedSource).sourceDataPolicyCid}), 'string');
-    assert.notEqual(first.capture.originalCapture!(), second.capture.originalCapture!());
-    const foreign = commonMoon.clientProgramIdentifyRowCaptureSourceRelation(
-      first.capture.source(), second.capture.originalCapture!());
-    assert.equal(foreign.$tag, 0);
-    first.close();
-    assert.throws(() => first.capture.source());
-    assert.ok(second.capture.source());
-  } finally {
-    first.close(); second.close(); adapter.close();
   }
 });
 
