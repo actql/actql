@@ -77,7 +77,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 }
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
-  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite'>;
+  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'>;
 type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   denySourceRead?: boolean;
@@ -398,9 +398,19 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
   };
 }
 
+type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
+  transport: Transport} & ({status: 'succeeded'; rows: typeof expectedUpdates} | {status: 'needs_reconciliation'})>;
+
+async function verifyColdUpdate(input: ColdUpdate) {
+  const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update']);
+  const closed = once(child, 'close');
+  child.send(input);
+  assert.deepEqual(await closed, [0, null]);
+}
+
 if (process.argv[2] === 'read-committed-source-update') {
-  const [{host, ref, expectedRunId, transport, rows}] = await once(process, 'message') as
-    [{host: UpdateHost; ref: RunReference; expectedRunId: string; transport: Transport; rows: typeof expectedUpdates}];
+  const [input] = await once(process, 'message') as [ColdUpdate];
+  const {host, ref, expectedRunId, transport} = input;
   setDefaultCACertificates([...getCACertificates('default'), host.ca]);
   const {client, close} = await openUpdateClient(host, transport);
   try {
@@ -408,8 +418,13 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(run.ref, ref);
     const state = await run.status();
     assert.equal(state.run_id, expectedRunId);
-    assert.equal(state.status, 'succeeded');
-    assert.deepEqual(await run.result('updates').all(), rows);
+    assert.equal(state.status, input.status);
+    if (input.status === 'succeeded') {
+      assert.deepEqual(await run.result('updates').all(), input.rows);
+    } else {
+      assert.deepEqual(await run.reconcile(), state);
+      await assert.rejects(run.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    }
   } finally {await close();}
 } else if (process.argv[2] === 'stop-at-update-commit') {
   const [input] = await once(process, 'message') as [UpdateCut];
@@ -1061,11 +1076,8 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
       await resumed.close();
 
-      const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update']);
-      const closed = once(child, 'close');
-      child.send({host: hostInput, ref: run.ref, expectedRunId: terminal.run_id,
-        transport: initialTransport === 'local' ? 'https' : 'local', rows: expectedResult});
-      assert.deepEqual(await closed, [0, null]);
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: terminal.run_id,
+        transport: initialTransport === 'local' ? 'https' : 'local', status: 'succeeded', rows: expectedResult});
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
     });
@@ -1098,4 +1110,68 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(org.seen.length, requests);
     }
   });
+
+  for (const transport of ['local', 'https'] as const) {
+    for (const policy of ['halt', 'continue'] as const) {
+      test(`a lost second adopted Salesforce UPDATE reply honors ${policy} over ${transport}`, async t => {
+        const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-lost-second-${policy}-${transport}`, {
+          withSource: true, initialTransport: transport,
+          sourceProvider: {loseReplyAfterApply: [2], storedRecords: fourRecords.map(record => ({...record}))},
+          sourceProgram: policy === 'continue' ? {onItemFailure: 'continue'} : undefined,
+        });
+        const {document, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+        const queries = () => org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?'));
+        const targets = Object.entries(expectedBodies).map(([id, body]) => ({id, body,
+          path: `/services/data/v62.0/sobjects/${resource}/${id}`}));
+        const expectedSends = policy === 'halt' ? [1, 1, 0] : [1, 1, 1];
+        assert.equal(targets.length, expectedSends.length);
+        assert.equal(queries().length, 1);
+        const signed = await stopAfterApproval(fixture);
+        assert.deepEqual(writes(), []);
+
+        const resumed = await open(transport);
+        const attached = await resumed.client.attach(run.ref);
+        assert.deepEqual(attached.ref, run.ref);
+        const signal = AbortSignal.timeout(12_000);
+        await attached.reconcile({signal}).catch((issue: {code?: string}) => {
+          if (issue?.code !== 'RunStateObservationUnavailable') throw issue;
+        });
+        const uncertain = await attached.wait({signal});
+        assert.equal(uncertain.status, 'needs_reconciliation', JSON.stringify(uncertain));
+        assert.equal(uncertain.run_id, held.run_id);
+        assert.equal(uncertain.result_available, false);
+        const requests = writes();
+        assert.equal(queries().length, 1);
+        const traffic = org.seen.length;
+        await resumed.close();
+
+        const cold = await open(transport === 'local' ? 'https' : 'local');
+        const found = await cold.client.lookupSubmission(submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.admission.ref, run.ref);
+        const saved = await cold.client.attach(run.ref);
+        assert.deepEqual(saved.ref, run.ref);
+        assert.deepEqual(await saved.status(), uncertain);
+        assert.equal((await saved.reconcile()).status, 'needs_reconciliation');
+        await assert.rejects(saved.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        const replay = await cold.client.startSource(document, {format: 'json', submissionRef});
+        assert.deepEqual(replay.ref, run.ref);
+        const duplicate = await cold.client.resolveCheckpoints(signed);
+        assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);
+        assert.deepEqual(await saved.status(), uncertain);
+        await cold.close();
+        await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: uncertain.run_id,
+          transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation'});
+        assert.equal(org.seen.length, traffic);
+        assert.deepEqual(targets.map(({path}) => requests.filter(request => request.path === path).length), expectedSends);
+        const sent = targets.filter((_, index) => expectedSends[index] === 1);
+        assert.deepEqual(requests.map(({method, path, body}) => [method, path, body]),
+          sent.map(({path, body}) => ['PATCH', path, body]));
+        assert.deepEqual(org.records(), fourRecords.map(record => {
+          const applied = sent.find(({id}) => id === record.Id);
+          return applied === undefined ? record : {...record, Name: JSON.parse(applied.body).Name};
+        }));
+      });
+    }
+  }
 }

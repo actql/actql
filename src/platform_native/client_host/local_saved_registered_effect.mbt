@@ -386,7 +386,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
 
 ///|
 /// Partition the exact retained rows under the new claim before any provider
-/// checks. An original possibly-sent row without a response blocks the Set.
+/// checks. A dispatch without a recorded observation still blocks the Set.
 fn NativeLocalEffectResumeOriginal::registered_effect_progress(
   self : Self,
   controlled : NativeLocalStoreOperation,
@@ -472,6 +472,7 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
               progress.push(RegisteredReceipt(dispatch, ItemAccepted))
             @effect.Failed =>
               progress.push(RegisteredReceipt(dispatch, ItemFailed))
+            @effect.Unknown => progress.push(RegisteredUnknown)
             @effect.Dispatching =>
               match
                 read_client_effect_response_record(
@@ -612,6 +613,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     rows: Array::makei(row_count, ordinal => {
       match saved_row(ordinal) {
         RegisteredUnsent => ItemUnattempted
+        RegisteredUnknown => ItemUnknown
         RegisteredResponse(_) => ItemSending
         RegisteredReceipt(_, state) => state
       }
@@ -625,7 +627,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   for ordinal, row in rows {
     let saved = saved_row(ordinal)
     let exchange = if saved is RegisteredUnsent {
-      if frontier.outcome is SetFailed {
+      if frontier.outcome is (SetFailed | SetNeedsReconciliation) {
         break
       }
       guard frontier.ready is [(0, next)] && next == ordinal else {
@@ -723,16 +725,22 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     )
     match terminal.bind(value => returned.map(_ => value)) {
       Ok(receipt) => {
-        self.receipts.push(receipt)
-        // The stored typed heads already contributed to the initial frontier.
-        // Only projection of a saved response or a new dispatch advances it.
-        if !(saved is RegisteredReceipt(_, _)) {
-          member_progress.rows[ordinal] = match receipt.head.state {
-            @effect.Applied => ItemApplied
-            @effect.Accepted => ItemAccepted
-            @effect.Failed => ItemFailed
-            _ => return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+        let state : @effect.EffectItemProgress = match receipt {
+          Some(receipt) => {
+            self.receipts.push(receipt)
+            match receipt.head.state {
+              @effect.Applied => ItemApplied
+              @effect.Accepted => ItemAccepted
+              @effect.Failed => ItemFailed
+              _ =>
+                return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+            }
           }
+          None => ItemUnknown
+        }
+        // The stored heads already contributed to the initial frontier.
+        if member_progress.rows[ordinal] != state {
+          member_progress.rows[ordinal] = state
           frontier = match registered_http_member_frontier(member_progress) {
             Ok(value) => value
             Err(issue) => return Err(issue)
@@ -754,11 +762,52 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       .map(value => Some(value))
       .map_err(issue => SavedEffectAnswerResume(issue))
     SetSucceeded => Ok(None)
-    SetRunning | SetNeedsReconciliation =>
+    SetNeedsReconciliation =>
+      continuation
+      .retain_registered_effect_unknown(operation, effect_id, rows)
+      .map(value => Some(value))
+      .map_err(issue => SavedEffectAnswerResume(issue))
+    SetRunning =>
       Err(
         SavedEffectAnswerResume(
           HostAttestationJournal(Checkpoint(NeedsOriginalContinuation)),
         ),
       )
   }
+}
+
+///|
+/// Finish after the frontier reaches an unknown outcome without another ready
+/// row. The live checkpoint keeps the exact possible dispatch and any typed
+/// receipts for the other rows.
+fn NativeLocalEffectResumeOriginal::retain_registered_effect_unknown(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+  effect_id : String,
+  rows : Array[NativeRegisteredEffectHttpRow],
+) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
+  self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
+    guard checkpoint.resume_intent is Some(intent) &&
+      @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+      rows
+      .iter()
+      .any(row => {
+        checkpoint.effect_ledger
+        .rev_iter()
+        .find_first(entry => entry.dispatch_key_cid == row.dispatch_key_cid)
+        is Some(head) &&
+        head.canonical_request_cid == row.request_cid &&
+        head.state is @effect.Unknown
+      }) else {
+      return Err(CustodyLost)
+    }
+    @host.complete_unpublished_effect_checkpoint(
+      {
+        ..checkpoint,
+        resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+      },
+      at,
+      [effect_id],
+    ).map_err(_ => Checkpoint(InvalidMaterial))
+  })
 }

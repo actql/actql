@@ -553,6 +553,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     max_response_bytes,
     retain_resume_grant=retain,
     controlled?,
+    complete_only_if_cancelled=installation is RegisteredRow(_, _),
   )
 }
 
@@ -1122,6 +1123,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_terminal(
 ///|
 priv enum NativeSavedRegisteredEffectRow {
   RegisteredUnsent
+  RegisteredUnknown
   RegisteredResponse(NativeClientEffectDispatchClaim)
   RegisteredReceipt(NativeClientEffectDispatchClaim, @effect.EffectItemProgress)
 }
@@ -1145,7 +1147,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
     NativeClientEffectDispatchClaim,
     NativeRegisteredEffectSavedResponse,
   ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise,
-) -> Result[NativeFileEffectRowTerminal, NativeLocalInitialHostAttestationIssue] {
+) -> Result[
+  NativeFileEffectRowTerminal?,
+  NativeLocalInitialHostAttestationIssue,
+] {
   let (locator, key, basis) = match
     self.with_approved_effect_read(
       () => {
@@ -1164,9 +1169,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
     pair : (@publication.PublicationContract, @effect.EffectLedgerEntry),
   ) => {
     let (receipt, head) = pair
-    { member_index, ordinal, locator, key, basis, head, receipt, }
+    Some({ member_index, ordinal, locator, key, basis, head, receipt, })
   }
   let dispatch = match saved {
+    RegisteredUnknown => return Ok(None)
     RegisteredReceipt(dispatch, _) =>
       return self
         .with_saved_http_receipt_read(dispatch, controlled, (
@@ -1229,6 +1235,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           controlled~,
         ) {
         Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch
+        Ok(@effect.Acquired(EffectHttpUncertain(_))) => return Ok(None)
         Ok(_) => return Err(HostAttestationUnavailable)
         Err(issue) => return Err(issue)
       }
@@ -1276,8 +1283,8 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
   let outcome = match project(dispatch, response) {
     Ok(outcome) => outcome
     Err(issue) => {
-      // The saved mutation response survives an unconfirmed outcome. Close the
-      // same resume claim with the original possibly-sent observation.
+      // Keep the raw response and the exact unknown row. The Set frontier
+      // decides whether any remaining row may send.
       guard self.effect_http_observation_writer(Some(controlled))
         is Some(retain) else {
         return Err(issue)
@@ -1286,8 +1293,9 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
         write_native_effect_http_unknown(
           dispatch,
           self.effect_http_unknown_continuation(locator),
+          complete_only_if_cancelled=true,
         ),
-      ).bind(_ => Err(issue))
+      ).map(_ => None)
     }
   }
   self

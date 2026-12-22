@@ -278,6 +278,7 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   operations : NativeClientJournalOperationAccess,
+  complete_only_if_cancelled~ : Bool = false,
   abandoned? : (
     String,
     @checkpoint.ResumeClaim,
@@ -321,7 +322,8 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
       Err(issue) => return Err(Checkpoint(Ledger(issue)))
     }
     let mut next = checkpoint
-    if abandoned is Some((intent_id, claim, locator, at)) {
+    if abandoned is Some((intent_id, claim, locator, at)) &&
+      (!complete_only_if_cancelled || record.cancellation_requested()) {
       guard unknown.attempt_sequence == dispatch.dispatching.attempt_sequence else {
         return Err(Checkpoint(InvalidMaterial))
       }

@@ -510,6 +510,7 @@ fn NativeLocalEffectResumeOriginal::effect_http_unknown_continuation(
 fn write_native_effect_http_unknown(
   dispatch : NativeClientEffectDispatchClaim,
   abandon : (String, @checkpoint.ResumeClaim, @effect.LogicalItemLocator)?,
+  complete_only_if_cancelled~ : Bool = false,
 ) -> NativeEffectHttpObservationWrite {
   (journal, operations, _) => {
     let abandoned = match abandon {
@@ -525,7 +526,12 @@ fn write_native_effect_http_unknown(
       }
     }
     journal
-    .record_effect_row_unknown_with_operations(dispatch, operations, abandoned?)
+    .record_effect_row_unknown_with_operations(
+      dispatch,
+      operations,
+      complete_only_if_cancelled~,
+      abandoned?,
+    )
     .map(_ => ())
   }
 }
@@ -543,6 +549,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
   max_response_bytes : Int32,
   retain_resume_grant? : NativeResumeEffectGrantRetention,
   controlled? : NativeLocalStoreOperation,
+  complete_only_if_cancelled~ : Bool = false,
 ) -> Result[
   @effect.EffectSendClaim[
     NativeClientEffectHttpObservation[Cause],
@@ -572,6 +579,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
     issue => HostAttestationJournal(issue),
     retain_observation=self.effect_http_observation_writer(controlled),
     abandon=self.effect_http_unknown_continuation(locator),
+    complete_only_if_cancelled~,
   )
 }
 
@@ -589,6 +597,7 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
     Issue,
   ])? = None,
   abandon~ : (String, @checkpoint.ResumeClaim, @effect.LogicalItemLocator)? = None,
+  complete_only_if_cancelled~ : Bool = false,
 ) -> Result[
   @effect.EffectSendClaim[
     NativeClientEffectHttpObservation[Cause],
@@ -642,7 +651,14 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
     },
     (_, cause) => EffectHttpProvenUnsent(cause),
     dispatch => {
-      record(dispatch, write_native_effect_http_unknown(dispatch, abandon))
+      record(
+        dispatch,
+        write_native_effect_http_unknown(
+          dispatch,
+          abandon,
+          complete_only_if_cancelled~,
+        ),
+      )
     },
     (_, cause) => EffectHttpUncertain(cause),
   )

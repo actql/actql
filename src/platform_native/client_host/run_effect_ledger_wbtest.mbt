@@ -1102,3 +1102,81 @@ test "Native row storage capacity refusal leaves both original history and custo
   assert_true(open_native_client_run_journal(reopened, 8) is Ok(_))
   reopened.close_checked().unwrap()
 }
+
+///|
+#cfg(target="native")
+test "Native registered Effect keeps the claim and does not resend a durably unknown row after reopen" {
+  let name = "client-row-registered-unknown"
+  let database = epoch_test_database(name)
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let (locator, key, basis) = effect_row_test_binding(request)
+  let operations = standalone_journal_access(database)
+  guard journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      operations,
+    )
+    is Ok(DispatchRecorded(dispatch)) else {
+    fail("original dispatch missing")
+  }
+  let unknown = journal
+    .record_effect_row_unknown_with_operations(
+      dispatch,
+      operations,
+      complete_only_if_cancelled=true,
+      abandoned=(
+        claim.intent_id,
+        claim.claim,
+        locator,
+        "2026-10-10T00:03:01.000Z",
+      ),
+    )
+    .unwrap()
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database(name)
+  defer reopened.close_checked().unwrap()
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  let checkpoint = cold.retained(request).unwrap().unwrap().checkpoint.unwrap()
+  assert_eq(checkpoint.state.status, @publication.Resuming)
+  assert_eq(checkpoint.resume_intent.unwrap().state, @checkpoint.ResumeClaimed)
+  assert_eq(checkpoint.effect_ledger.last().unwrap().cid, unknown.cid)
+  assert_true(unknown.state is @effect.Unknown)
+  assert_true(checkpoint.unknown_effects.is_empty())
+  let next = effect_row_test_claim(cold, request, claimant="reopened", at=1101L)
+  let cold_operations = standalone_journal_access(reopened)
+  guard cold.record_effect_row_dispatch_with_operations(
+      next,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1102L,
+      cold_operations,
+    )
+    is Ok(OriginalRowRetained(original)) else {
+    fail("the unknown row must never receive another dispatch claim")
+  }
+  assert_eq(original.cid, unknown.cid)
+  let (next_locator, next_key, next_basis) = effect_row_test_binding(
+    request,
+    row="row-2",
+  )
+  assert_true(
+    cold.record_effect_row_dispatch_with_operations(
+      next,
+      next_locator,
+      next_key,
+      next_basis,
+      () => true,
+      () => 1102L,
+      cold_operations,
+    )
+    is Ok(DispatchRecorded(_)),
+  )
+}
