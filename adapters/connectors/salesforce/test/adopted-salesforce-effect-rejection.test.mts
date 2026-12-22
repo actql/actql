@@ -22,6 +22,7 @@ import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {submittedReferenceId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
@@ -76,18 +77,19 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 }
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
-  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords'>;
+  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite'>;
 type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   denySourceRead?: boolean;
   independentEffect?: boolean;
+  cancellation?: boolean;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
-  denySourceRead, independentEffect, conflictingCatalog, conflictingSite}: UpdateOptions) {
+  denySourceRead, independentEffect, cancellation, conflictingCatalog, conflictingSite}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -119,7 +121,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const resultName = withSource ? 'updates' : 'answer';
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps: true, resultName,
+    directory, configuredHttps: true, cancellation, resultName,
     ...(independentEffect ? {resultNames: ['answer', resultName]} : {})});
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));
@@ -555,6 +557,64 @@ if (process.argv[2] === 'read-committed-source-update') {
     }
     await assertNoLegacyModelDatabases(directory);
   });
+
+  for (const cancellation of ['run', 'request'] as const) {
+    test(`cancel by ${cancellation} fences the remaining Salesforce UPDATE after the first PATCH`, async t => {
+      const firstWrite = Promise.withResolvers<() => void>();
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-cancel-${cancellation}`, {
+        cancellation: true,
+        sourceProvider: {holdWrites: [1], onHeldWrite(sequence, loseReply) {
+          assert.equal(sequence, 1);
+          firstWrite.resolve(loseReply);
+        }},
+      });
+      const {open, run, writes, submissionRef} = fixture;
+      await stopAfterApproval(fixture);
+      const active = await open();
+      const original = await active.client.attach(run.ref);
+      const deadline = AbortSignal.timeout(12_000);
+      const onTimeout = () => firstWrite.reject(deadline.reason);
+      deadline.addEventListener('abort', onTimeout, {once: true});
+      const completing = original.reconcile({signal: deadline}).then(value => ({value}), issue => ({issue}));
+      const loseReply = await Promise.race([
+        firstWrite.promise,
+        completing.then(outcome => {
+          if ('issue' in outcome) throw outcome.issue;
+          throw new Error('UPDATE reconciled before reaching its first provider request');
+        }),
+      ]);
+      try {
+        assert.equal(writes().length, 1);
+        assert.deepEqual((await active.client.checkpoints()).items, []);
+        if (cancellation === 'run') {
+          const receipt = await original.cancel({signal: deadline});
+          assert.equal(receipt.kind, 'accepted');
+          assert.deepEqual(await original.lookupCancellation(receipt.cancellation.cancelRef),
+            {kind: 'found', cancellation: receipt.cancellation});
+        } else {
+          const receipt = await active.client.cancelRequest(submittedReferenceId(submissionRef), {signal: deadline});
+          assert.equal(receipt.kind, 'accepted');
+          assert.deepEqual(receipt.ref, run.ref);
+        }
+        assert.equal((await original.status()).control?.cancellation_requested, true);
+      } finally {
+        deadline.removeEventListener('abort', onTimeout);
+        loseReply();
+        await completing;
+      }
+      assert.equal((await original.wait({signal: deadline})).status, 'needs_reconciliation');
+      await active.close();
+      const cold = await open('local');
+      const saved = await cold.client.attach(run.ref);
+      assert.deepEqual(saved.ref, run.ref);
+      const observed = await saved.status();
+      assert.equal(observed.status, 'needs_reconciliation');
+      assert.equal(observed.control?.cancellation_requested, true);
+      assert.equal((await saved.reconcile()).status, 'needs_reconciliation');
+      assert.equal(writes().length, 1);
+      await cold.close();
+    });
+  }
 
   for (const at of ['raw-response', 'typed-receipt'] as const) {
     test(`a saved Salesforce ${at} resumes only the unsent UPDATE row`, async t => {

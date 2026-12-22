@@ -333,11 +333,10 @@ fn read_installed_checkpoints(
   checkpoint_id : String,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  with_installed_checkpoint_store(original, connection, (
-    original,
-    work,
-    journal,
+  let read = (
+    journal : @installed_host.NativeLocalJournalCapture,
     runtime,
+    with_store,
   ) => {
     let (authority, installation) = match
       journal.bind_pending_checkpoint_read_in_original_read(
@@ -346,7 +345,7 @@ fn read_installed_checkpoints(
       Ok(value) => value
       Err(issue) => return Err(Adoption(issue))
     }
-    work.with_store(original, runtime, journal, installation, store => {
+    with_store(installation, store => {
       journal
       .read_pending_checkpoint_summaries_in_original_read(
         authority,
@@ -362,6 +361,29 @@ fn read_installed_checkpoints(
         },
       )
       .map_err(issue => Adoption(issue))
+    })
+  }
+  if original.active_run_control_store() is Some(active) {
+    guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
+      original.runtime is Some(runtime) &&
+      active.store is Some(store) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    return original
+      .with_installed_source_control_read(journal => {
+        read(journal, runtime, (_, observe) => observe(store))
+      })
+      .map_err(issue => Adoption(issue))
+      .bind(value => value)
+  }
+  with_installed_checkpoint_store(original, connection, (
+    original,
+    work,
+    journal,
+    runtime,
+  ) => {
+    read(journal, runtime, (installation, observe) => {
+      work.with_store(original, runtime, journal, installation, observe)
     })
   })
 }
@@ -479,7 +501,8 @@ fn[T] with_installed_checkpoint_store(
     @installed_host.NativeLocalPackagedRuntime,
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  let (work, journal, runtime) = match original.open_checkpoint_answer(connection) {
+  let (work, journal, runtime) = match
+    original.open_checkpoint_answer(connection) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

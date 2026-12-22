@@ -30,6 +30,7 @@ pub fn client_http_request_body_lane(
     | "status"
     | "wait"
     | "read"
+    | "checkpoints"
     | "result-describe"
     | "delivery-attempt"
     | "cancel"
