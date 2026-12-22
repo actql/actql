@@ -74,6 +74,10 @@ pub(all) struct NativeFileGeneration {
   size : Int64
 }
 
+type NativeFileNameCursor
+pub fn NativeFileNameCursor::close(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn NativeFileNameCursor::next(Self) -> Result[BytesView?, NativeFilesystemIssue]
+
 type NativeFileObservation
 pub fn NativeFileObservation::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn NativeFileObservation::check_reader(Self, Reader) -> Result[Unit, NativeFilesystemIssue]
@@ -178,6 +182,7 @@ pub fn Root::observe_file_component(Self, String) -> Result[NativeFileObservatio
 pub fn Root::open_child(Self, String) -> Result[Self, NativeFilesystemIssue]
 pub fn Root::open_child_with_custody(Self, String) -> Result[Self, NativeRootOpenFailure]
 pub fn Root::open_directory_component_with_custody(Self, String) -> Result[Self, NativeRootOpenFailure]
+pub fn Root::open_file_name_cursor(Self) -> Result[NativeFileNameCursor, NativeFilesystemIssue]
 pub fn Root::open_file_reader_with_custody(Self, String, NativeFileGeneration) -> Result[Reader, NativeReaderOpenFailure]
 pub fn Root::open_reader(Self, String, NativeFileGeneration) -> Result[Reader, NativeFilesystemIssue]
 pub fn Root::open_reader_with_custody(Self, String, NativeFileGeneration) -> Result[Reader, NativeReaderOpenFailure]

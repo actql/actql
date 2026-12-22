@@ -1095,3 +1095,28 @@ pub fn NativePublicationRead::read_model_checkpoint_continuation(
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Store::stage_captured_model_sources_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _definition : @publication.PublicationContract,
+  _sources : ArrayView[NativeModelWaitingSourceCapture],
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_captured_model_source(
+  _self : Self,
+  _definition : @publication.PublicationContract,
+  _occurrence : Int32,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
