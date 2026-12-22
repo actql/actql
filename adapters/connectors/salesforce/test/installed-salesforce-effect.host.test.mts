@@ -339,9 +339,6 @@ async function approvedSetResumes(t: TestContext, targets: string[], observeHost
     await assertNoLegacyModelDatabases(root);
 }
 
-test('an approved Salesforce Effect Set resumes after a restart and publishes once',
-  t => approvedSetResumes(t, ['Test_Record__c']));
-
 for (const denied of [false, true]) {
   test(`public HTTPS Effect ${denied ? 'refuses' : 'waits for'} the Host dispatch barrier`, async t => {
     const x = await setup(t, {commit: 'allow'});

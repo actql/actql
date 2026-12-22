@@ -29,7 +29,7 @@ export async function openAdoptedSalesforceHttps(options: HostOptions, tls: Serv
     const address = server.address();
     if (address === null || typeof address === 'string') throw new Error('Expected Salesforce HTTPS listener');
     const endpoint = `https://127.0.0.1:${address.port}/`;
-    return {close, client: (token: string) => connect({mode: 'remote', endpoint, token, durability: 'durable'})};
+    return {endpoint, close, client: (token: string) => connect({mode: 'remote', endpoint, token, durability: 'durable'})};
   } catch (cause) {
     await close();
     throw cause;
