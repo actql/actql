@@ -196,6 +196,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       } finally { closeFault.mock.restore(); }
     });
     await t.test('a completed DuckDB task keeps its holding until the original release succeeds', async () => {
+      const readsBefore = readPaths.length;
       let physicalCalls = 0, releaseCalls = 0;
       const observed = await run(true, 1n, () => true, async (...args) => {
         const first = physicalCalls++ === 0;
@@ -209,6 +210,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       }, program, '', async () => releaseCalls === 1);
       assert.deepEqual(JSON.parse(observed), {outputs: JSON.parse(result), pending: true, closed: true, settled: true});
       assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
+      assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
     });
     await t.test('captured DuckDB branches feed TopK and deduplication into the same Result graph', async () => {
       const original = JSON.parse(program);

@@ -380,9 +380,15 @@ pub fn cooperative_join_sources_fixture(
       guard !first && pending && observe().wait() else {
         abort("The refused release did not keep the completed task's holding")
       }
+      for index in 0..<@strategy.graph_result_count(graph) {
+        guard owner.prepare_result_export(limits, result=index)
+          is Err(Unavailable) else {
+          abort("A stopping Work admitted a new Result export")
+        }
+      }
       let closed = owner.close() && owner.close()
-      let settled = owner.usage().held_bytes == 0L &&
-        owner.usage().reserved_execution_bytes == 0L
+      let usage = owner.usage()
+      let settled = usage.held_bytes == 0L && usage.live_reservations == 0
       let result : Json = {
         "outputs": Json(outputs),
         "pending": Json::boolean(pending),
