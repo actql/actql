@@ -82,10 +82,11 @@ type CaptureRuntime = {
 };
 type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
-  'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' |
+  'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' | 'onQuery' |
   'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes' | 'addressCustom'> &
-  {readable?: string[]; adoptedReadable?: string[]; adoptedResults?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
+  {readable?: string[]; adoptedReadable?: string[]; adoptedCancellation?: boolean;
+    adoptedResults?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
     retainedRelationOutput?: boolean; secondInstallation?: boolean};
 type OpenOptions = Pick<Parameters<typeof openLegacyHost>[0], 'authenticate' | 'authorization'>;
 type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
@@ -218,10 +219,10 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'salesforce-read',
   results: {records: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {readable = ['Test_Record__c'], adoptedReadable = readable,
-  adoptedResults = ['records'], adoptedResultBytes, sourceResources = ['Test_Record__c'], extraObjects = [],
-  writableObjects = [],
+  adoptedResults = ['records'], adoptedResultBytes, adoptedCancellation = false,
+  sourceResources = ['Test_Record__c'], extraObjects = [], writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
-  queryPageSize, queryResponse, temporalFields = false,
+  queryPageSize, queryResponse, onQuery, temporalFields = false,
   numberFields = false, numberNativeType = 'double', integerFilters, multiPicklistFields = false,
   geolocationFields = false, addressFields = false, addressCodes = false, addressCustom = false,
   retainedRelationOutput = false,
@@ -229,7 +230,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     queryFailureStatus, queryFailureOnRequest, storedRecords,
-    recordsByResource, queryPageSize, queryResponse, extraObjects,
+    recordsByResource, queryPageSize, queryResponse, onQuery, extraObjects,
     writableObjects,
     temporalFields,
     numberFields, numberNativeType, integerFilters, multiPicklistFields, geolocationFields,
@@ -376,22 +377,24 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     const account = await adoptHttpsSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site, environment,
       realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
-      results: adoptedResults, resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner,
+      results: adoptedResults, resultBytes: adoptedResultBytes, cancellation: adoptedCancellation,
+      siteFile: basename(sitePath), principal: owner,
       additionalSources, sourceInOperatorConfig: secondInstallation});
     return {directory, account};
   };
   const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
-  const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver) => {
+  const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver,
+    resolveSourceSecret: () => Promise<string> = secret) => {
     const {directory, account} = await adopt();
     if (transport === 'local') {
       const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-        installation: {directory, resolveSourceSecret: secret,
+        installation: {directory, resolveSourceSecret,
           ...(observe === undefined ? {} : {authorization: {observe}})}});
       const close = () => client.close();
       closers.push(close);
       return {client, close};
     }
-    const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret: secret,
+    const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret,
       authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
       authorization: {principal: owner, connection: 'cli', realization: salesforceSourceRealization,
         currentAccount: principal => principal === owner ? account : undefined,
@@ -846,62 +849,85 @@ for (const secondInstallation of [true, false]) {
   });
 }
 
-test('two-view capture stays owned when cancellation precedes the second read',
-  async t => {
-    let reachedFirst: () => void;
-    const firstCaptured = new Promise<void>(resolve => { reachedFirst = resolve; });
-    let releaseFirst: () => void;
-    const pause = new Promise<void>(resolve => { releaseFirst = resolve; });
-    t.after(() => releaseFirst!());
-    const observations: Observation[] = [];
+testAdoptedSource('two-view capture stays owned when cancellation precedes the second read',
+  async (t, transport) => {
+    let firstReplyCompleted = false;
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
-      writableObjects: ['Other_Record__c'], retainedRelationOutput: true,
+      writableObjects: ['Other_Record__c'], adoptedResults: twoViewResultNames, adoptedCancellation: true,
+      onQuery() { firstReplyCompleted = true; },
     });
     await setup.publish();
-    const {client, close} = await setup.open({authorization: checkpointAuthorization({
-      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-      faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
-        if (name === 'acquisition_completed' && detail.task === 0) {
-          reachedFirst!();
-          return pause;
-        }
-      },
-    })});
-    const document = twoViewJoinProgram();
-    const requestId = 'salesforce-two-view-cancel';
-    const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
-    await firstCaptured;
-    assert.equal(setup.queries().length, 1);
-    assert.equal(observations.filter(item => item.name ===
-      'acquisition_cleanup_completed').length, 0);
-    await execution.cancel();
-    releaseFirst!();
-    const state = await execution.wait();
-    assert.equal(state.status, 'cancelled', JSON.stringify(state));
-    assert.equal(state.result_available, false);
-    await assert.rejects(execution.result('joined').all());
-    assert.equal(setup.queries().length, 1);
-    assert.equal(observations.filter(item => item.name ===
-      'acquisition_cleanup_completed').length, 1);
-    await assertNoSnapshotFiles(t, setup.root);
-    const resent = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
-    assert.deepEqual(resent.ref, execution.ref);
-    assert.equal((await resent.wait()).status, 'cancelled');
-    assert.equal(setup.queries().length, 1);
-    await close();
-    const reopened = await setup.open({authorization:
-      checkpointAuthorization()});
-    const attached = await reopened.client.attach(execution.ref);
-    const restored = await attached.wait();
-    assert.equal(restored.status, 'cancelled');
-    assert.equal(restored.result_available, false);
-    await assert.rejects(attached.result('joined').all());
-    assert.equal(setup.queries().length, 1);
+    const {directory} = await setup.adopt();
+    const nextCredential = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const deadline = AbortSignal.timeout(12_000);
+    const cleanups: Parameters<LocalRunObserver>[1][] = [];
+    let entered = false;
+    const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+    }, async () => {
+      // The first Query reply has been sent. Pause the next credential use before it sends.
+      if (!entered && firstReplyCompleted && setup.queries().length === 1) {
+        entered = true;
+        nextCredential.resolve();
+        await release.promise;
+      }
+      return secret();
+    });
+    const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-cancel'});
+    const document = JSON.stringify(twoViewJoinProgram());
+    const pending = client.startSource(document, {format: 'json', submissionRef});
+    const submitted = Promise.resolve(pending).then(run => ({run}), error => ({error}));
+    const abort = () => nextCredential.reject(deadline.reason);
+    deadline.addEventListener('abort', abort, {once: true});
+    try {
+      const early = await Promise.race([nextCredential.promise, submitted.then(outcome => {
+        if ('error' in outcome) throw outcome.error;
+        return outcome.run;
+      })]);
+      const execution = early ?? await (async () => {
+        const saved = await client.lookupSubmission(submissionRef, {signal: deadline});
+        assert.equal(saved.kind, 'ready', JSON.stringify(saved));
+        return client.attach(saved.admission.ref, {signal: deadline});
+      })();
+      await nextCredential.promise;
+      assert.deepEqual(setup.queries().map(item => new URL(item.path!, setup.org.origin).searchParams.get('q')),
+        ['SELECT Id,Name,External_Key__c FROM Test_Record__c']);
+      assert.equal(cleanups.length, 0);
+      const stopped = await execution.cancel({signal: deadline});
+      assert.equal(stopped.kind, 'accepted');
+      release.resolve();
+      const state = await execution.wait({signal: deadline});
+      assert.equal(state.status, 'cancelled', JSON.stringify(state));
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      await assert.rejects(execution.result('joined').all());
+      assert.equal(setup.queries().length, 1);
+      const resent = await client.startSource(document, {format: 'json', submissionRef});
+      assert.deepEqual(resent.ref, execution.ref);
+      assert.equal((await resent.wait({signal: deadline})).status, 'cancelled');
+      assert.equal(setup.queries().length, 1);
+      await close();
+      assert.equal(cleanups.length, 1);
+      assert.deepEqual(cleanups[0]!.ref, execution.ref);
+      assert.equal(cleanups[0]!.resourceUsage?.holdings, '0');
+      await assertNoSnapshotFiles(t, directory);
+
+      const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+      const attached = await reopened.client.attach(execution.ref);
+      assert.deepEqual(attached.ref, execution.ref);
+      const restored = await attached.status();
+      assert.equal(restored.status, 'cancelled');
+      assert.equal(restored.result_available, false);
+      await assert.rejects(attached.result('joined').all());
+      assert.equal(setup.queries().length, 1);
+    } finally {
+      deadline.removeEventListener('abort', abort);
+      release.resolve();
+      await submitted;
+    }
   });
 
 testAdoptedSource('second Salesforce view failure releases the first retained capture',
