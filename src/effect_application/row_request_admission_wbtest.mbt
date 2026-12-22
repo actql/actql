@@ -142,3 +142,61 @@ test "Effect mapped rows use the same value and target comparison as the Preview
     }),
   )
 }
+
+///|
+test "Effect request admission preserves exact Unicode values and target selectors" {
+  let original_value = @json.stringify_value(
+    @json.from_json({ "Name": "é\r\nx" }, 8, 2, 128, data_keys=true),
+    128,
+    8,
+    2,
+  )
+  let normalized_value = @json.stringify_value(
+    @json.from_json({ "Name": "é\r\nx" }, 8, 2, 128, data_keys=true),
+    128,
+    8,
+    2,
+  )
+  let original_target = @json.stringify_value(
+    @json.from_json("éa00000000000001", 8, 2, 128, data_keys=true),
+    128,
+    8,
+    2,
+  )
+  let normalized_target = @json.stringify_value(
+    @json.from_json("éa00000000000001", 8, 2, 128, data_keys=true),
+    128,
+    8,
+    2,
+  )
+  for
+    (value, target, expected) in [
+      (original_value, original_target, true),
+      (normalized_value, original_target, false),
+      (original_value, normalized_target, false),
+    ] {
+    let field = (role : EffectRowRequestField) => {
+      match role {
+        RequestValue => value
+        RequestTarget => target
+        MappedValue | ApprovedAfter => original_value
+        MappedTarget | ApprovedTarget => original_target
+        ApprovedIntended => abort("used Command value for an Update")
+      }
+    }
+    assert_eq(
+      effect_row_mapped_request_matches("update", () => true, () => true, field),
+      expected,
+    )
+    assert_eq(
+      effect_row_request_matches(
+        "update",
+        "request",
+        Some("request"),
+        () => true,
+        field,
+      ),
+      expected,
+    )
+  }
+}

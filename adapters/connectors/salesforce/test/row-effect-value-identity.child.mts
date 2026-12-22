@@ -1,15 +1,9 @@
-// One value-identity scenario of the installed row Effect, run as a node:test
+// One outcome-identity scenario of the installed row Effect, run as a node:test
 // file with `--experimental-test-module-mocks`
 // (installed-salesforce-effect.test.mjs runs it). The real Salesforce write
-// driver is wrapped so that one fact it reports differs from the Program or
-// the provider's reply only by Unicode normalization:
-// - `value`: the request's value is reported composed; the Program's is
-//   decomposed.
-// - `target`: the request's target is reported composed; the Program's
-//   selector is decomposed.
-// - `outcome`: the provider's failure outcome carries decomposed text and
-//   CRLF, which the combined Journal must keep exactly. The key cases
-//   also recover the saved HTTP response across a Host restart.
+// driver reports a failure outcome with decomposed text and CRLF, which the
+// combined Journal must keep exactly. The key cases recover the saved HTTP
+// response across a Host restart.
 import assert from 'node:assert/strict';
 import {sign} from 'node:crypto';
 import {join} from 'node:path';
@@ -30,6 +24,7 @@ type ProjectionError = {outcome: {error: Record<string, unknown>}};
 const projectedOutcomes: ProjectionError['outcome'][] = [];
 const keyScenario = scenario === 'outcome-keys' ||
   scenario === 'outcome-single-key';
+assert.ok(scenario === 'outcome' || keyScenario, `Unknown outcome scenario ${scenario}`);
 const exactDetails = scenario === 'outcome-single-key'
   ? {[`${decomposed}\r\n`]: `${decomposed}\r\nvalue`}
   : {[composed]: 'composed', [decomposed]: 'decomposed',
@@ -37,55 +32,24 @@ const exactDetails = scenario === 'outcome-single-key'
     nested: [{$json: {[composed]: `${composed}\n`,
       [decomposed]: `${decomposed}\r\n`}}]};
 let interruptAfterResponse = keyScenario;
-const prefixed = <T,>(prefix: string, value: T) => typeof value === 'string'
-  ? `${prefix}${value}` : value;
-const unprefixed = (value: string) => typeof value === 'string' &&
-  value.startsWith(decomposed) ? value.slice(decomposed.length) : value;
 
 mock.module(driverUrl, {namedExports: {...realDriver,
   salesforceWriteDriver(options: Parameters<typeof realDriver.salesforceWriteDriver>[0]) {
     const driver = realDriver.salesforceWriteDriver(options);
-    if (scenario === 'value') {
-      return Object.freeze({...driver, requestFacts(request: Parameters<Driver['requestFacts']>[0]) {
-        const facts = driver.requestFacts(request);
-        return {...facts, value: Object.fromEntries(Object.entries(
-          facts.value as Record<string, unknown>).map(([key, item]) => [key, typeof item === 'string'
-          ? item.normalize('NFC') : item]))};
-      }});
-    }
-    if (scenario === 'target') {
-      // The provider sees the plain record Id; the driver reports the target
-      // with a composed prefix where the Program's selector has it
-      // decomposed.
-      return Object.freeze({...driver,
-        prepareRequest: (facts: Parameters<Driver['prepareRequest']>[0]) => driver.prepareRequest({...facts,
-          selector: unprefixed(facts.selector)}),
-        requestFacts(request: Parameters<Driver['requestFacts']>[0]) {
-          const facts = driver.requestFacts(request);
-          return {...facts, target: prefixed(composed, facts.target)};
-        },
-        async observeTargets(facts: Parameters<Driver['observeTargets']>[0]) {
-          return (await driver.observeTargets(facts)).map(row =>
-            ({...row, identity: prefixed(composed, row.identity)}));
-        }});
-    }
-    if (scenario === 'outcome' || keyScenario) {
-      return Object.freeze({...driver, project(facts: Parameters<Driver['project']>[0]) {
-        const projected = driver.project(facts);
-        if (projected?.kind !== 'typed-failure-response') return projected;
-        const outcome = {...(projected as ProjectionError).outcome, error: {
-          ...(projected as ProjectionError).outcome.error,
-          message: `${decomposed}\r\nrejected`,
-          ...(keyScenario ? {details: exactDetails} : {})}};
-        projectedOutcomes.push(outcome);
-        if (interruptAfterResponse) {
-          interruptAfterResponse = false;
-          throw Object.assign(new Error('InterruptedAfterResponse'), {code: 'InterruptedAfterResponse'});
-        }
-        return {...projected, outcome};
-      }});
-    }
-    throw new Error(`Unknown scenario ${scenario}`);
+    return Object.freeze({...driver, project(facts: Parameters<Driver['project']>[0]) {
+      const projected = driver.project(facts);
+      if (projected?.kind !== 'typed-failure-response') return projected;
+      const outcome = {...(projected as ProjectionError).outcome, error: {
+        ...(projected as ProjectionError).outcome.error,
+        message: `${decomposed}\r\nrejected`,
+        ...(keyScenario ? {details: exactDetails} : {})}};
+      projectedOutcomes.push(outcome);
+      if (interruptAfterResponse) {
+        interruptAfterResponse = false;
+        throw Object.assign(new Error('InterruptedAfterResponse'), {code: 'InterruptedAfterResponse'});
+      }
+      return {...projected, outcome};
+    }});
   }}});
 const {openSalesforceValuesHost} = await import('./installed-salesforce-effect.fixture.mjs');
 const {effectProgram, installedSalesforceValues, recordEntry} = await import(
@@ -111,14 +75,12 @@ test(`row Effect value identity: ${scenario}`, async t => {
   const installation = await installedSalesforceValues(t, {writes: [
     {resource: 'Test_Record__c', kind: 'update', fields: ['Name']}],
   ...(keyScenario ? {entries: [recordEntry(orgId, 'read'), recordEntry(orgId, 'effect', 'delegate')]} : {}),
-  ...((scenario === 'outcome' || keyScenario) ? {org: {rejectWrites: [1]}} : {})});
+    org: {rejectWrites: [1]}});
   const host = await openSalesforceValuesHost(installation, undefined, keyScenario ? {leaseMs} : undefined);
   const [mapping] = host.installed.mappings;
-  const id = scenario === 'target' ? `${decomposed}a00000000000001`
-    : 'a00000000000001';
   const program = effectProgram({save: {update: {target: mapping!.target,
     mapping: mapping!.mappingRef, from: {result: 'rows'}, id: 'id',
-    set: {Name: {field: 'name'}}}}}, [{id, name: `${decomposed}\r\nx`}],
+    set: {Name: {field: 'name'}}}}}, [{id: 'a00000000000001', name: `${decomposed}\r\nx`}],
   schema);
   const run = await host.start(program, `value-identity-${scenario}`);
   if (keyScenario) {
@@ -180,35 +142,26 @@ test(`row Effect value identity: ${scenario}`, async t => {
     assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
     await second.close();
   }
-  if (scenario === 'outcome' || keyScenario) {
-    if (!keyScenario) {
-      assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'failed');
-      assert.equal(projectedOutcomes.length, 1);
-    }
-    assert.equal(writesOf(installation.org).length, 1);
-    const receipts = journalRows(installation, 'client_effect_row_receipt');
-    assert.equal(receipts.length, 1);
-    const receipt = receipts[0]!.toString('utf8');
-    const {typed_outcome: outcome} = JSON.parse(receipt);
-    assert.deepEqual(outcome, projectedOutcomes[0]);
-    assert.equal(outcome.error.message, `${decomposed}\r\nrejected`);
-    assert.ok(receipt.includes(JSON.stringify(`${decomposed}\r\nrejected`)));
-    if (keyScenario) {
-      assert.deepEqual(outcome.error.details, exactDetails);
-      const reopened = await openSalesforceValuesHost(installation, host.keys, {leaseMs});
-      const saved = await reopened.client.attach(run.ref);
-      assert.equal((await saved.status()).status, 'failed');
-      assert.deepEqual(journalRows(installation, 'client_effect_row_receipt'), receipts);
-      assert.equal(projectedOutcomes.length, 2);
-      assert.equal(writesOf(installation.org).length, 1);
-      await reopened.close();
-    }
-    return;
+  if (!keyScenario) {
+    assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'failed');
+    assert.equal(projectedOutcomes.length, 1);
   }
-  // The request differs from the Program only by normalization: the common
-  // owner refuses it as another request, before any later check or send.
-  await assert.rejects(run.wait({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
-  assert.deepEqual(host.captureFailures.map(failure => (failure as {code: string}).code),
-    ['ForeignInstalledRowEffectRequest']);
-  assert.equal(writesOf(installation.org).length, 0);
+  assert.equal(writesOf(installation.org).length, 1);
+  const receipts = journalRows(installation, 'client_effect_row_receipt');
+  assert.equal(receipts.length, 1);
+  const receipt = receipts[0]!.toString('utf8');
+  const {typed_outcome: outcome} = JSON.parse(receipt);
+  assert.deepEqual(outcome, projectedOutcomes[0]);
+  assert.equal(outcome.error.message, `${decomposed}\r\nrejected`);
+  assert.ok(receipt.includes(JSON.stringify(`${decomposed}\r\nrejected`)));
+  if (keyScenario) {
+    assert.deepEqual(outcome.error.details, exactDetails);
+    const reopened = await openSalesforceValuesHost(installation, host.keys, {leaseMs});
+    const saved = await reopened.client.attach(run.ref);
+    assert.equal((await saved.status()).status, 'failed');
+    assert.deepEqual(journalRows(installation, 'client_effect_row_receipt'), receipts);
+    assert.equal(projectedOutcomes.length, 2);
+    assert.equal(writesOf(installation.org).length, 1);
+    await reopened.close();
+  }
 });

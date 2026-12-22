@@ -204,12 +204,9 @@ test('an upsert 300 stays unknown without another send after reopening', async t
   await second.close();
 });
 
-// The common owner compares data values by their exact text, never by a
-// configuration normalization: a request whose value or target differs from
-// the Program only by Unicode normalization is refused before any send, and a
-// provider outcome is stored with its exact text. Each scenario wraps the
-// real driver in its own process (see row-effect-value-identity.child.mjs).
-for (const scenario of ['value', 'target', 'outcome', 'outcome-keys',
+// Provider outcomes are retained with their exact text. Each scenario wraps
+// the real driver in its own process to supply the outcome.
+for (const scenario of ['outcome', 'outcome-keys',
   'outcome-single-key']) {
   test(`installed row Effect keeps exact data values: ${scenario}`,
     async () => {
