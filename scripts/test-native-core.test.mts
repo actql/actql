@@ -1036,6 +1036,8 @@ test('Native Core retains admitted Darwin profiles and selects Linux for common 
   }
 });
 
+const effectPublicationCapacity = 'src/platform_native/client_host/local_effect_publication_capacity_wbtest.mbt';
+
 function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = false, relationWork = false, effectTargets = false,
   effectCapture = false} = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-native-namespace-test-')));
@@ -1160,9 +1162,11 @@ process.exitCode=process.env.ACTQL_FIXTURE_SOURCE_FAILED==='1'?9:0;
       writeFileSync(join(checkout, 'src/cmd/native_client', name), source);
     }
     if (effectCapture) {
-      const path = 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt';
-      mkdirSync(dirname(join(checkout, path)), {recursive: true});
-      copyFileSync(new URL('../' + path, import.meta.url), join(checkout, path));
+      for (const path of ['src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt',
+        effectPublicationCapacity]) {
+        mkdirSync(dirname(join(checkout, path)), {recursive: true});
+        copyFileSync(new URL('../' + path, import.meta.url), join(checkout, path));
+      }
     }
     mkdirSync(join(checkout, 'src/platform_native/host_bootstrap'), {recursive: true});
     for (const name of ['root_control_unavailable_wbtest.mbt', 'root_control_physical_scoped_wbtest.mbt']) {
@@ -1328,7 +1332,7 @@ if (process.argv.includes('--dry-run')) {
       (process.env.ACTQL_FIXTURE_CORE_EFFECT_TARGETS === '1'
         ? 'src/platform_native/client_host/run_effect_file_response_wbtest.mbt ' : '') +
       (process.env.ACTQL_FIXTURE_CORE_EFFECT_CAPTURE === '1'
-        ? 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt ' : '') +
+        ? 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt ${effectPublicationCapacity} ' : '') +
       '--target native --pkg-name fixture/client_host --driver-kind whitebox');
     if (process.env.ACTQL_FIXTURE_CORE_RELATION_WORK === '1') console.log('moon generate-test-driver ' +
       '--output-driver _build/native/release/test/platform_native/relation_file_work_tests/driver.mbt ' +
@@ -2379,8 +2383,13 @@ test('Native first-member capture uses the original scoped Request provider and 
   const captureFile = 'src/cmd/native_client/local_effect_capture_wbtest.mbt';
   const fileCapacity = 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt';
   const capturePath = fileURLToPath(new URL('../' + captureFile, import.meta.url));
-  const expectedCases = registeredMoonCases([capturePath]).get(capturePath);
+  const publicationPath = fileURLToPath(new URL('../' + effectPublicationCapacity, import.meta.url));
+  const registered = registeredMoonCases([capturePath, publicationPath]);
+  const expectedCases = registered.get(capturePath);
   assert(expectedCases && expectedCases.length > 0);
+  assert.deepEqual(registered.get(publicationPath)?.map(test => test.name), [
+    'Native completed canonical dependencies retain data without accumulating parser scratch',
+  ]);
   for (const zero of [false, true]) {
     const f = fixture(t, {scoped: true, effectCapture: true});
     const commands = join(f.root, 'capture-commands.jsonl');
@@ -2397,6 +2406,8 @@ test('Native first-member capture uses the original scoped Request provider and 
     assert.equal(ordinary.profile, 'ordinary', 'both original checkpoint producers precede ordinary Core');
     assert(!ordinary.args.includes(captureFile));
     assert(!ordinary.args.includes(fileCapacity));
+    assert.deepEqual(calls.filter(call => call.args.includes(effectPublicationCapacity)), [ordinary],
+      'the relocated dependency capacity case runs in ordinary Core');
     assert(ordinary.args.includes('src/platform_native/host_bootstrap/root_control_unavailable_wbtest.mbt'),
       'the original ordinary provider-absence case remains required');
     const captures = calls.filter(call => call.args.includes(captureFile));
@@ -2420,8 +2431,8 @@ test('Native first-member capture uses the original scoped Request provider and 
       assert.equal(capacity.length, 1);
       assert.equal(capacity[0].args[capacity[0].args.indexOf('--index') + 1], '0');
       assert.equal(capacity[0].profile, 'runtime-values');
-      assert.equal(calls.length, 27, 'both checkpoints, ordinary Core and all 24 scoped cases execute');
-      assert.match(result.stdout, /"ordinary":3,"http":0,"source":0,"scoped":24,"physical":23,"repeatedGeometry":1/u);
+      assert.equal(calls.length, 26, 'both checkpoints, ordinary Core and all 23 scoped cases execute');
+      assert.match(result.stdout, /"ordinary":4,"http":0,"source":0,"scoped":23,"physical":22,"repeatedGeometry":1/u);
     }
     f.verifyExternal();
   }

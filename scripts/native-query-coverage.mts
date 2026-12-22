@@ -238,8 +238,11 @@ function queryDependencySources(sources: Sources, reasons: string[]) {
         const token = list[index];
         if (!token) throw new Error('Unclosed query import metadata');
         if (token.kind !== 'string') continue;
+        // The Journal uses both the local wrapper and types from the same
+        // mizchi/sqlite tree verified by pinned_sqlite_dependency.py.
         const pinnedLocalDependency =
-          (path === 'src/platform_local/journal_sqlite' && token.value === 'actql/sqlite_binding') ||
+          (path === 'src/platform_local/journal_sqlite' &&
+            (token.value === 'actql/sqlite_binding' || token.value === 'mizchi/sqlite')) ||
           (path === 'src/platform_native/signature' && token.value === 'moonbitlang/x/crypto');
         if (!pinnedLocalDependency && !token.value.startsWith('actql/actql/') && !/^moonbitlang\/core(?:\/|$)/u.test(token.value))
           reasons.push(`unreviewed external query dependency: ${token.value}`);

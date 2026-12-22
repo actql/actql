@@ -252,6 +252,22 @@ test('transitive imports and literal FFI includes retain unknown environment dep
     'src/provider/moon.pkg': 'import { "unknown/environment" }'}).mode, 'full-fallback');
 });
 
+test('the pinned SQLite import is reviewed only at the Local Journal boundary', () => {
+  const provider = 'src/provider/moon.pkg';
+  const journal = 'src/platform_local/journal_sqlite/moon.pkg';
+  const input = {...sources,
+    [provider]: 'import { "actql/actql/platform_local/journal_sqlite" }',
+    [journal]: 'import { "actql/sqlite_binding", "mizchi/sqlite" }',
+  };
+  assert.equal(select('http-client', input).mode, 'subset');
+  for (const [path, value] of [[provider, 'mizchi/sqlite'], [journal, 'mizchi/sqlite/other']]) {
+    const selection = select('http-client', {...input, [path]: `import { "${value}" }`});
+    assert.equal(selection.mode, 'full-fallback');
+    assert.ok(selection.reasons.includes(`unreviewed external query dependency: ${value}`));
+    assert.equal(selection.expected, declaredQueryCases(sources));
+  }
+});
+
 test('new reads beside the reviewed WAL fixture and new fixture callers fall back', () => {
   const path = 'src/platform_native/sqlite/sqlite_stub.c';
   const input = {...sources,

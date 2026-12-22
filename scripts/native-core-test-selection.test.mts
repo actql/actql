@@ -1051,7 +1051,6 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     'Native proposal projection funds both pair arrays beside the decoded row',
     'Native proposal return drops only its old workspace before the next construction',
     'Native proposal append reserves the returned strings and replacement slots',
-    'Native completed canonical dependencies retain data without accumulating parser scratch',
     'Native complete Unit inventory keeps an unconsumed Result alias',
     'Native serial Source snapshots reuse the actual overlapping constructor peak',
     'Native inventory Source binding funds the same operation before checking roots',
