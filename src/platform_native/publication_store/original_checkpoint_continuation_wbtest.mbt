@@ -225,10 +225,11 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     }
     store.database.begin_immediate().unwrap()
     let funded = Ref(0)
-    match retire(_ => {
-      funded.val += 1
-      funded.val == 1
-    }) {
+    match
+      retire(_ => {
+        funded.val += 1
+        funded.val == 1
+      }) {
       Err(RecoveryRequired) => ()
       _ => fail("retirement must refuse the second funding request")
     }

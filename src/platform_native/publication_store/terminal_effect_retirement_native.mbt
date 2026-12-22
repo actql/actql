@@ -93,14 +93,10 @@ fn Store::retire_terminal_effect_ciphertext(
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let original = checkpoint.checkpoint
-  guard self.database.transaction_state()
-    is Ok(@sqlite.ActiveSqliteTransaction) &&
+  guard self.database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction) &&
     original.run_definition_cid() is Some(run_cid) &&
     run_cid == @publication.publication_contract_identity(run) &&
-    @publication.effect_computation_record_holding_cid(
-      run,
-      self.authority_cid,
-    )
+    @publication.effect_computation_record_holding_cid(run, self.authority_cid)
     is Some(capture_holding) &&
     @publication.effect_preview_private_holding_cid_from_original(
       authoring,
@@ -120,9 +116,7 @@ fn Store::retire_terminal_effect_ciphertext(
         "effect-capture",
         "effect_capture",
         @publication.publication_contract_identity(captured),
-        @sha.hex(
-          @utf8.encode(@publication.publication_contract_json(captured)),
-        ),
+        @sha.hex(@utf8.encode(@publication.publication_contract_json(captured))),
       ),
       (
         "effect_preview_custody",
@@ -156,8 +150,7 @@ fn Store::retire_terminal_effect_ciphertext(
     }
     guard header.revision == 0L &&
       header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_envelope_construction(header.body_bytes)
-      is Some(layout) &&
+      private_evidence_envelope_construction(header.body_bytes) is Some(layout) &&
       fund(layout) else {
       return Err(RecoveryRequired)
     }
