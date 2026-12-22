@@ -525,6 +525,8 @@ priv enum NativeLocalFileEffectTerminalFailure {
   ApprovalRequired
   TargetRefused
   TargetUnavailable
+  EvidenceRetentionLimit
+  EvidenceExecutionLimit
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
 }
@@ -543,6 +545,14 @@ fn file_effect_terminal_failure(
       Some(WriteValueRefused(refusal))
     NativeLocalDirectFileEffectIssue::Target(_)
     | NativeLocalFileEffectTargetIssue::_ => Some(TargetUnavailable)
+    NativeLocalDirectFileEffectIssue::Evidence(
+      Ledger(RetentionLimit)
+      | Installed(Ledger(RetentionLimit)),
+    ) => Some(EvidenceRetentionLimit)
+    NativeLocalDirectFileEffectIssue::Evidence(
+      Ledger(ExecutionLimit)
+      | Installed(Ledger(ExecutionLimit)),
+    ) => Some(EvidenceExecutionLimit)
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
       Some(SourceRefused(issue))
     _ => None
@@ -565,6 +575,14 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
     TargetUnavailable =>
       (
         "ACTQL_E_EFFECT_TARGET_UNAVAILABLE", "The Effect target could not be prepared",
+      )
+    EvidenceRetentionLimit =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Effect evidence exceeded the Run's retained memory limit",
+      )
+    EvidenceExecutionLimit =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Effect evidence exceeded the Run's execution memory limit",
       )
     SourceRefused(issue) => issue.diagnostic()
     WriteValueRefused(refusal) =>
