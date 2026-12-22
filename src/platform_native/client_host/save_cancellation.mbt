@@ -453,13 +453,15 @@ fn NativeClientSubmittedIntentRecord::with_saved_work_recovery(
   self : Self,
   run : NativeClientRunRecord?,
 ) -> Self {
-  {
-    ..self,
-    needs_cancelled_save_recovery: run is Some(original) &&
-    self.cancelled_save_definition(original) is Some(_),
-    unstarted_run_replay: run is Some(original) &&
-    self.can_replay_unstarted_run(original),
+  let needs_cancelled_save_recovery = run is Some(original) &&
+    self.cancelled_save_definition(original) is Some(_)
+  let unstarted_run_replay = run is Some(original) &&
+    self.can_replay_unstarted_run(original)
+  if needs_cancelled_save_recovery == self.needs_cancelled_save_recovery &&
+    unstarted_run_replay == self.unstarted_run_replay {
+    return self
   }
+  { ..self, needs_cancelled_save_recovery, unstarted_run_replay, }
 }
 
 ///|
