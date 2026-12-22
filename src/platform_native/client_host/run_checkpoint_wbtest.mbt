@@ -7,7 +7,7 @@ fn checkpoint_test_artifact(
       checkpoint_id: "client-original-checkpoint",
       continuation_state_cid: "sha256:" + "2".repeat(64),
       subject: RunUnit(
-        run_id="checkpoint-run",
+        run_id=@publication.run_definition_run_id(definition).unwrap(),
         unit_id="unit-1",
         run_definition_cid=@publication.publication_contract_identity(
           definition,
@@ -25,6 +25,26 @@ fn checkpoint_test_artifact(
     },
     native_checkpoint_limits(),
   ).unwrap()
+}
+
+///|
+fn checkpoint_test_persist(
+  database : @sqlite.Database,
+  artifact : @checkpoint.SealedCheckpoint,
+) -> @checkpoint.PersistedCheckpoint raise {
+  // This Journal fixture confirms the saved artifact without Preview creation.
+  database
+  .insert(
+    "test_checkpoint_artifacts",
+    artifact.checkpoint_cid,
+    @utf8.encode(artifact.wire),
+  )
+  .unwrap()
+  |> ignore
+  let physical = @utf8.decode(
+    database.read("test_checkpoint_artifacts", artifact.checkpoint_cid).unwrap().body,
+  )
+  @checkpoint.confirm_checkpoint_persisted(artifact, physical).unwrap()
 }
 
 ///|
@@ -68,21 +88,10 @@ fn checkpoint_test_waiting(
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("original Run missing")
   }
-  let artifact = checkpoint_test_artifact(definition)
-  // This transaction fixture confirms its explicit durable artifact through
-  // the shared persistence law. It is not Native Effect preview acceptance.
-  database
-  .insert(
-    "test_checkpoint_artifacts",
-    artifact.checkpoint_cid,
-    @utf8.encode(artifact.wire),
+  let persisted = checkpoint_test_persist(
+    database,
+    checkpoint_test_artifact(definition),
   )
-  .unwrap()
-  |> ignore
-  let physical = @utf8.decode(
-    database.read("test_checkpoint_artifacts", artifact.checkpoint_cid).unwrap().body,
-  )
-  let persisted = @checkpoint.confirm_checkpoint_persisted(artifact, physical).unwrap()
   let waiting = journal
     .wait_checkpoint(
       request,
@@ -108,6 +117,84 @@ fn checkpoint_test_waiting(
   )
   assert_eq(waiting.checkpoint.unwrap().declared_results, ["answer"])
   (journal, request, waiting)
+}
+
+///|
+test "Effect Checkpoint keeps its revision when physical stop is confirmed and reopened" {
+  let name = "waiting-effect-physical-stop"
+  let (database, journal, request, _, compiled, original, reference) = run_observation_reuse_fixture(
+    name,
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let operations = standalone_journal_access(database)
+  journal
+  .bind_publication(request, "waiting-effect-store", () => true, operations)
+  .unwrap()
+  let start = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  let persisted = checkpoint_test_persist(
+    database,
+    checkpoint_test_artifact(original.definition),
+  )
+  let started = journal.retained(request).unwrap().unwrap()
+  let waiting = journal
+    .wait_checkpoint(
+      request,
+      compiled,
+      persisted,
+      started.revision,
+      {
+        authorization_context_cid: "sha256:" + "a".repeat(64),
+        environment_binding_cid: "sha256:" + "b".repeat(64),
+      },
+      [],
+      "2026-10-10T00:00:30.000Z",
+      () => true,
+    )
+    .unwrap()
+  let retain = current => {
+    journal.retain_waiting_effect_stop(
+      reference, start, waiting, current, operations,
+    )
+  }
+  assert_true(retain(() => false) is Err(AuthorizationDenied))
+  assert_true(
+    journal.retained_submission(reference).unwrap().unwrap().run_state_original
+    is None,
+  )
+  retain(() => true).unwrap()
+  let saved = journal.retained_submission(reference).unwrap().unwrap()
+  assert_true(
+    saved.restored_state_original
+    is Some({ control: Some((revision, true)), .. }) &&
+    revision == waiting.revision,
+  )
+  retain(() => true).unwrap()
+  assert_eq(
+    journal.retained_submission(reference).unwrap().unwrap().revision,
+    saved.revision,
+  )
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database(name)
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  let (submitted, run) = cold
+    .retained_submission_with_run(reference)
+    .unwrap()
+    .unwrap()
+  let run = run.unwrap()
+  assert_eq(run.revision, waiting.revision)
+  assert_eq(
+    run.checkpoint.unwrap().state.wire,
+    waiting.checkpoint.unwrap().state.wire,
+  )
+  let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  assert_eq(restored.control_revision(), waiting.revision)
+  assert_true(restored.wire().contains("\"status\":\"waiting_checkpoint\""))
+  assert_true(restored.wire().contains("\"physical_stop\":\"confirmed\""))
+  reopened.close_checked().unwrap()
 }
 
 ///|
