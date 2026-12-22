@@ -8,6 +8,7 @@ import {DatabaseSync} from 'node:sqlite';
 const cid = /^sha256:[0-9a-f]{64}$/u;
 type Leaf = {role: string; cid: string; holding_cid: string};
 type HttpFailure = {status: number; responseBody: string};
+type UsageFixture = 'reported' | 'zero' | 'absent';
 type FailureJournal = {state: 'SavedFailure'; settled: true; settledAt: string; scopeCid: string;
   slotCid: string; attemptCid: string; providerBindingCid: string;
   evidence: Record<string, {cid: string; holdingCid: string}>;
@@ -15,7 +16,7 @@ type FailureJournal = {state: 'SavedFailure'; settled: true; settledAt: string; 
 const digest = (bytes: Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 type Observation = {attemptCid: string; modelTaskCid: string; providerId: string; slotCid: string;
   objects: {cid: string; byteCount: number}[]} &
-  ({rawCid: string; contentCid: string; tokens: number[]} | {terminalFailure: string; failureJournal?: FailureJournal});
+  ({rawCid: string; contentCid: string; tokens: (number | null)[]} | {terminalFailure: string; failureJournal?: FailureJournal});
 const json = (body: unknown) => {
   assert(body instanceof Uint8Array);
   return JSON.parse(Buffer.from(body).toString('utf8'));
@@ -54,7 +55,9 @@ function retainedRegisteredProvider(project: string, definition: string, scope: 
   });
 }
 
-export function adoptedRegisteredEvidence(project: string, definition: string, terminal: boolean | HttpFailure = false) {
+export function adoptedRegisteredEvidence(project: string, definition: string, terminal: boolean | HttpFailure = false,
+  usage: UsageFixture = 'reported') {
+  const expectedTokens = usage === 'zero' ? [0, 0] : usage === 'absent' ? [null, null] : [2, 3];
   const journal = new DatabaseSync(project + '/state/client.sqlite3', {readOnly: true});
   const key = readFileSync(project + '/state/private-evidence.key');
   try {
@@ -160,7 +163,7 @@ export function adoptedRegisteredEvidence(project: string, definition: string, t
       assert.deepEqual([accounting.attempt_cid, accounting.slot_cid, invocation.model_call_slot_cid,
         invocation.response_complete, accounting.input_tokens, accounting.output_tokens,
         invocation.input_tokens, invocation.output_tokens],
-      [attempt.record_key, original.slot_cid, accounting.slot_cid, true, 2, 3, 2, 3]);
+      [attempt.record_key, original.slot_cid, accounting.slot_cid, true, ...expectedTokens, ...expectedTokens]);
       const rawCid = invocation.raw_response_artifact_cid as string;
       assert.match(rawCid, cid);
       const holdingCid = 'sha256:' + createHash('sha256').update(JSON.stringify({

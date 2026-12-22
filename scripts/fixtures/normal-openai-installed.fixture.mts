@@ -1265,7 +1265,8 @@ const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 
   return {runDefinitionCid: ref.runDefinitionCid, evidence: entry};
 })) : undefined;
 const registeredEvidence = evidenceObserver === undefined || warmCampaign ? undefined
-  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, registeredHttpFailure ?? (failedAnswer !== undefined));
+  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, registeredHttpFailure ?? (failedAnswer !== undefined),
+    usageMode === 'zero' || usageMode === 'absent' ? usageMode : 'reported');
 if (warmOriginals !== undefined) {
   if (fresh) await writeFile('warm-originals.json', JSON.stringify(warmOriginals), {flag: 'wx', mode: 0o600});
   else assert.deepEqual(warmOriginals, JSON.parse(await readFile('warm-originals.json', 'utf8')));
