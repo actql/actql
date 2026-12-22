@@ -356,6 +356,18 @@ async function stopAfterApproval(fixture: Awaited<ReturnType<typeof holdAdoptedS
   return signed;
 }
 
+function claimedUpdateLeaseExpiry(database: DatabaseSync, runDefinitionCid: string) {
+  const original = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
+    AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
+  assert.equal(typeof original?.wire, 'string');
+  const {checkpoint} = JSON.parse(String(original!.wire));
+  const resume = JSON.parse(JSON.parse(checkpoint).resume_intent);
+  assert.equal(resume.state, 'claimed');
+  const expiry = Number(resume.lease_expires_ms);
+  assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+  return expiry;
+}
+
 // Select the physical crash at the original COMMIT. Outside this hook the
 // client verifies recovery and the provider's requests through public calls.
 function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at: ResponseStop, mark: string) {
@@ -375,14 +387,7 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
     assert.equal(Buffer.from(metadata[0]!.body as Uint8Array).toString('utf8').split('\n')[1], '204');
     assert.equal(Buffer.from(raw[0]!.body as Uint8Array).byteLength, 0);
     assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
-    const original = this.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
-      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
-    assert.equal(typeof original?.wire, 'string');
-    const {checkpoint} = JSON.parse(String(original!.wire));
-    const resume = JSON.parse(JSON.parse(checkpoint).resume_intent);
-    assert.equal(resume.state, 'claimed');
-    const expiry = Number(resume.lease_expires_ms);
-    assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+    const expiry = claimedUpdateLeaseExpiry(this, runDefinitionCid);
     writeFileSync(mark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
   };
@@ -774,7 +779,7 @@ if (process.argv[2] === 'read-committed-source-update') {
 
   test('an adopted Salesforce Catalog outage preserves its approved Source-backed UPDATE', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-catalog-outage', {withSource: true});
-    const {held, open, org, run, submissionRef, writes} = fixture;
+    const {directory, held, open, org, run, submissionRef, writes} = fixture;
     const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
     assert.equal(queries().length, 1);
     await stopAfterApproval(fixture);
@@ -817,6 +822,38 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(await restored.status(), observation);
     assert.equal(org.seen.length, traffic);
     await cold.close();
+
+    // Read the original lease only to position the test clock. The public
+    // Run, Result, and provider transcript establish what actually happened.
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      t.mock.timers.setTime(claimedUpdateLeaseExpiry(database, run.ref.runDefinitionCid) + 1);
+    } finally {
+      database.close();
+    }
+    const retry = await open();
+    const same = await retry.client.attach(run.ref);
+    assert.deepEqual(same.ref, run.ref);
+    await same.reconcile();
+    const completed = await same.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+    assert.equal(completed.run_id, held.run_id);
+    assert.deepEqual(await same.result('updates').all(), expectedUpdates);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]),
+      expectedUpdates.map(({Id, next_name}) =>
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${Id}`, JSON.stringify({Name: next_name})]));
+    assert.equal(queries().length, 1);
+    await retry.close();
+
+    const completedTraffic = org.seen.length;
+    const final = await open();
+    const saved = await final.client.attach(run.ref);
+    await saved.reconcile();
+    assert.deepEqual(await saved.status(), completed);
+    assert.deepEqual(await saved.result('updates').all(), expectedUpdates);
+    assert.equal(org.seen.length, completedTraffic);
+    await final.close();
   });
 
   for (const {title, initialTransport, orderUpdates} of [
