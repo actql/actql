@@ -44,8 +44,7 @@ type Options = Readonly<{moon: unknown; origin: string; portalId: string; connec
   installedFor(member: HubSpotUpdateMember): InstalledHubSpotUpdateMapping | undefined; limits: unknown}>;
 type Prepare = Readonly<{member: HubSpotUpdateMember; value: unknown; selector: unknown}>;
 type Finalize = Readonly<{request: unknown; requestTag?: string}>;
-type Restore = Readonly<{member: HubSpotUpdateMember; wire: unknown; requestTag?: string;
-  approved?: Readonly<{valueWire: string; selectorWire: string}>}>;
+type Restore = Readonly<{member: HubSpotUpdateMember; wire: unknown; requestTag?: string}>;
 type Logical = Readonly<{version: string; connectorId: string; origin: string; portalId: string; resource: string;
   mappingRef: string; mappingCid: string; markerProperty: string; valueWire: string; selectorWire: string}>;
 type Original = {selected: InstalledHubSpotUpdateMapping; logical: Logical; logicalCid: string;
@@ -219,7 +218,7 @@ export function createHubSpotUpdateRequestAdapter({moon, origin, portalId, conne
       }
       return final;
     },
-    restore({member, wire, requestTag, approved}: Restore) {
+    restore({member, wire, requestTag}: Restore) {
       if (typeof wire !== 'string' || Buffer.byteLength(wire) > (policy.maxRecoveryBytes as number)) fail('HubSpotUpdateRecoveryLimit');
       const saved = own(exact(wire), ['logical', 'logicalCid', 'requestTag', 'requestCid', 'body']);
       const logical = own(saved.logical, ['version', 'connectorId', 'origin', 'portalId', 'resource',
@@ -232,12 +231,6 @@ export function createHubSpotUpdateRequestAdapter({moon, origin, portalId, conne
       const final = finalize({request: original.request, requestTag});
       assertFinalized(final.request, requestTag);
       if (final.requestCid !== saved.requestCid || savedWire(final.request) !== wire) fail('HubSpotUpdateRecoveryMismatch');
-      if (approved !== undefined) {
-        const facts = requestFacts(final.request);
-        if (encode(facts.value) !== approved.valueWire || encode(facts.target) !== approved.selectorWire) {
-          fail('ForeignHubSpotUpdateRecovery');
-        }
-      }
       return final;
     },
   });
