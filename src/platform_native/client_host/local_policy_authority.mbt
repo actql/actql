@@ -7,6 +7,7 @@ priv enum NativeLocalPolicyAuthorityPurpose {
   WriteConfiguredHttps(String, String, () -> Bytes?)
   CancelConfiguredHttps(() -> Bytes?)
   ReadRunMaterials
+  ReadEffectCheckpointMetadata
   ReadResultPolicy(String)
 }
 
@@ -41,7 +42,8 @@ fn NativeLocalPolicyAuthority::current_for(
   if self.material is None && self.capture is Some(capture) {
     return physical_equal(self.host.journal, journal) &&
       @host.client_request_authority_scope_cid(request) == self.scope &&
-      self.current_in_original_run_read(capture)
+      self.belongs_to_original_checkpoint_read(capture) &&
+      capture.check_current_in_original_read() is Ok(_)
   }
   guard self.current_material_for(journal, request) is Some(material) else {
     return false
@@ -158,7 +160,9 @@ fn native_local_policy_account_allowed(
   let operation = match purpose {
     SubmitOriginals => "submit"
     PublishRun => "publish"
-    WriteConfiguredHttps(_, _, _) | CancelConfiguredHttps(_) => return false
+    WriteConfiguredHttps(_, _, _)
+    | CancelConfiguredHttps(_)
+    | ReadEffectCheckpointMetadata => return false
     ReadRunMaterials | ReadResultPolicy(_) => "read"
   }
   let resources = match purpose {

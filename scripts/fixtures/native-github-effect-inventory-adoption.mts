@@ -10,12 +10,12 @@ export type EffectInventoryOriginal = Readonly<{name: string; sitePath: string; 
 export type EffectInventoryReviewer = Readonly<{principal: string; keyId: string; reviewerId: string; publicKey: string}>;
 export type EffectInventoryAdoption = Readonly<{directory: string; artifactDirectory: string;
   sites: readonly EffectInventoryOriginal[]; reviewer?: EffectInventoryReviewer;
-  reviewReaders?: readonly string[]; reorder?: 'original' | 'reverse'}>;
+  reviewReaders?: readonly string[]; metadataReadPrincipals?: readonly string[]; reorder?: 'original' | 'reverse'}>;
 export type EffectInventoryAdopted = Readonly<{operatorHome: string; directory: string; principal: string;
   connection: string; accountPath: string; selectedFiles: readonly string[]}>;
 
 async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactDirectory, reviewer, reviewReaders,
-  reorder}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
+  metadataReadPrincipals, reorder}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'Supply the Native adopter from the selected Local runtime');
@@ -69,11 +69,15 @@ async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactD
     ...permission('inventory-reviewer-run', 'run', ['read', 'resolve']),
     principal: {any_of: [reviewer.principal]},
   }];
+  const metadataAccess = metadataReadPrincipals === undefined ? [] : [{
+    ...permission('inventory-metadata-run', 'run', 'read'),
+    principal: {any_of: metadataReadPrincipals},
+  }];
   const accountWire = canonicalJson({...account, entries: [...account.entries,
     permission('reviewer-run', 'run', 'resolve'),
     permission('host-attestation', 'key/initial-host-attestation', 'sign'),
     permission('effect-issuer', 'credential/' + credentialAuthorityId, 'issue'),
-    ...providerAccess, ...reviewerAccess,
+    ...providerAccess, ...reviewerAccess, ...metadataAccess,
   ].sort((left, right) => left.entry_id.localeCompare(right.entry_id))});
   const issuerFile = 'effect-issuer.json';
   await Promise.all([

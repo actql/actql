@@ -671,6 +671,11 @@ checking the original Checkpoint and the reader's current scope. An answered
 Effect Checkpoint can still be read while its original Review is retained and
 the same disclosure and RunRead permissions apply.
 
+On configured HTTPS, a trusted Effect reviewer or administrator-selected
+Preview reader with current signed RunRead can open a metadata connection
+and look up the original Effect Checkpoint by ID. That connection carries the
+mounted owner's scope, with no submission epoch or owner-wide enumeration.
+
 ## Remote Host Run acceptance and the public Client (informative)
 
 The installed Remote Host (`openInstalledRemoteHttpHost` with an

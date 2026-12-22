@@ -12,7 +12,7 @@ pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read
   guard requested_bytes > 0 &&
     @publication.valid_contract_cid(checkpoint_cid) &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) &&
-    authority.belongs_to_original_run_read(self) else {
+    authority.belongs_to_original_checkpoint_read(self) else {
     return Err("CheckpointReviewDenied")
   }
   let effect_reader = self.effect_review_reader_selected(authority)
@@ -174,7 +174,7 @@ fn NativeLocalJournalCapture::with_checkpoint_public_review_read(
   ) -> Result[Result[String, String], NativeClientRunJournalIssue],
 ) -> Result[String, String] {
   let check_current = fn() -> Result[Unit, NativeLocalAdoptionIssue] {
-    guard authority.belongs_to_original_run_read(self) else {
+    guard authority.belongs_to_original_checkpoint_read(self) else {
       return Err(Journal(AuthorizationDenied))
     }
     self.check_current_in_original_read()

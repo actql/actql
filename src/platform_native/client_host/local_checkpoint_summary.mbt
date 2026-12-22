@@ -8,6 +8,30 @@ pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(
   (NativeLocalPolicyAuthority, @local.ClientLocalRunInstallationData),
   NativeLocalAdoptionIssue,
 ] {
+  if https_subject is Some((principal, wire)) &&
+    !self.accepts_configured_https_peer("remote", principal) {
+    guard self.accepts_configured_https_checkpoint_peer(
+      "remote", principal, "checkpoints",
+    ) else {
+      return Err(Journal(AuthorizationDenied))
+    }
+    // Select the owner's original Runtime and Store before evaluating the
+    // peer. The same Read keeps the peer's Account memo through disclosure.
+    return self
+      .bind_adopted_sdk_run_policy_in_original_read()
+      .bind(policy => {
+        guard policy.sdk_publication_store() is Some(installation) else {
+          return Err(CustodyLost)
+        }
+        self
+        .bind_adopted_sdk_runtime_in_original_read(runtime, policy)
+        .bind(_ => self.admit_configured_effect_checkpoint_read(principal, wire))
+        .bind(authority => {
+          guard policy.scope == authority.scope else { return Err(CustodyLost) }
+          Ok((authority, installation))
+        })
+      })
+  }
   self
   .select_installed_run_read_policy(https_subject)
   .bind(pair => {
@@ -129,14 +153,23 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err(InvalidInput)
   }
-  guard authority.belongs_to_original_run_read(self) else {
+  guard authority.belongs_to_original_checkpoint_read(self) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  let effect_only = authority.purpose is ReadEffectCheckpointMetadata
+  // A foreign peer may look up an exact Checkpoint. The owner order index
+  // also contains other kinds and its cursors carry their original CIDs.
+  guard !effect_only || checkpoint_id is Some(_) else {
     return Err(Journal(AuthorizationDenied))
   }
   let scope = authority.run_read_scope()
   guard @host.client_checkpoint_pending_page(scope, after, limit) is Ok(page) else {
     return Err(InvalidInput)
   }
-  let current = () => authority.current_in_original_run_read(self)
+  let current = () => {
+    authority.belongs_to_original_checkpoint_read(self) &&
+    self.check_current_in_original_read() is Ok(_)
+  }
   self.with_original_journal_queries((host, queries) => {
     let fund = (bytes, nodes, depth) => {
       self
@@ -249,7 +282,7 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
             return Err(InvalidInput)
           }
           let key = @host.client_checkpoint_locator_key(scope, id)
-          let pending = match read("client_checkpoint_id_index", key) {
+          let selected = match read("client_checkpoint_id_index", key) {
             Ok(None) => None
             Ok(Some(locator)) =>
               match admit(locator, Some(at)) {
@@ -257,6 +290,12 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
                 Err(issue) => return Err(Journal(issue))
               }
             Err(issue) => return Err(Journal(issue))
+          }
+          let pending = match selected {
+            Some(value) if !effect_only ||
+              value.checkpoint.checkpoint.kind == @checkpoint.EffectSet =>
+              Some(value)
+            _ => None
           }
           let summary_bytes = pending
             .map(value => value.checkpoint.wire.length() * 3)

@@ -995,7 +995,12 @@ pub fn client_admit_installed_configured_https_peer(
 ) -> Result[String?, String] {
   if original.configured_https_scope is Some(_) &&
     original.journal is Some(journal) &&
-    journal.accepts_configured_https_peer(mode, principal) {
+    (
+      journal.accepts_configured_https_peer(mode, principal) ||
+      journal.accepts_configured_https_checkpoint_peer(
+        mode, principal, operation,
+      )
+    ) {
     return Ok(None)
   }
   if operation == "check" {
@@ -1019,6 +1024,17 @@ pub fn client_installed_configured_https_connect(
     return Err(Adoption(Closed))
   }
   original.with_installed_connect_read(journal, recovery => {
+    if !journal.accepts_configured_https_peer("remote", authenticated_principal) {
+      guard current_account() is Some(account) else {
+        return Err(Adoption(Journal(AuthorizationDenied)))
+      }
+      return journal
+        .configured_https_checkpoint_scope_in_original_read(
+          authenticated_principal, account,
+        )
+        .bind(scope => original.installed_profile(true, scope, workspace, None))
+        .map_err(issue => Adoption(issue))
+    }
     match current_account() {
       Some(account) =>
         journal

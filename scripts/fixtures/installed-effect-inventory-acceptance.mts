@@ -36,7 +36,7 @@ type AcceptancePorts = Readonly<{
 export const effectInventoryPrograms = [
   'alpha-both-positions', 'beta-both-positions',
   'missing-mapping-refusal', 'mixed-multistage-refusal', 'waiting-cancellation',
-  'lost-reply', 'singular-control',
+  'lost-reply', 'singular-control', 'reviewer-metadata',
 ] as const;
 export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha';
 export const effectObservationPrograms = [
@@ -54,6 +54,9 @@ const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 const ownerToken = 'synthetic-owner-token';
 const reviewerToken = 'synthetic-reviewer-token';
 const foreignReviewer = 'inventory-reviewer-principal';
+const metadataReader = 'inventory-preview-reader';
+const outsider = 'inventory-unselected-peer';
+const deniedReader = 'inventory-preview-reader-without-run-read';
 const alpha = {name: 'alpha', owner: 'alpha-org', repositoryId: 'R_ALPHA', databaseId: 4101, subjectId: 'I_ALPHA', number: 7};
 const beta = {name: 'beta', owner: 'beta-org', repositoryId: 'R_BETA', databaseId: 4202, subjectId: 'I_BETA', number: 9};
 const canonical = (value: unknown) => JSON.stringify(value, function (_key, member) {
@@ -182,7 +185,7 @@ async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffe
   }
 }
 
-async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, publishEffect, setup}: AcceptancePorts,
+async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, publishEffect, setup, program}: AcceptancePorts,
   root: string, providers: readonly Provider[], tls: Awaited<ReturnType<typeof fixtureCertificates>>,
   loseReply: boolean, review: boolean, plural: boolean, runSites: (sites: readonly Site[], selectedFiles: readonly string[]) => Promise<Value>) {
   const opened: Awaited<ReturnType<typeof openInventoryProvider>>[] = [];
@@ -199,8 +202,11 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
       keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer',
     };
     const installed = plural ? opened : opened.filter(site => site.provider === alpha);
+    const metadataMode = program === 'reviewer-metadata';
+    const reviewReaders = metadataMode ? [metadataReader, deniedReader] : review ? [foreignReviewer] : undefined;
+    const metadataReadPrincipals = metadataMode ? [metadataReader, outsider] : undefined;
     const input: EffectInventoryAdoption = {directory: root, sites: installed.map(site => site.originals),
-      artifactDirectory, reviewer: reviewerOriginal, reviewReaders: review ? [foreignReviewer] : undefined};
+      artifactDirectory, reviewer: reviewerOriginal, reviewReaders, metadataReadPrincipals};
     const selected = await nativeAdoption(setup, input);
     let reversed = false;
     async function reverseOrder() {
@@ -226,13 +232,19 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
     };
     async function withClient<T>(use: (client: Client, connection: CliConnection) => Promise<T>) {
       const beforeOpen = opened.map(site => site.observation());
+      const accountSubjects = [selected.principal, ...(review ? [foreignReviewer] : []),
+        ...(metadataMode ? [metadataReader, outsider, deniedReader] : [])];
       const host = await openInstalledRemoteHttpHost({directory: selected.directory, resolveEffectSecret,
         authenticate(header) {
           if (header === `Bearer ${ownerToken}`) return selected.principal;
           if (header === `Bearer ${reviewerToken}`) return foreignReviewer;
+          if (metadataMode && header?.startsWith('Bearer ')) {
+            const peer = header.slice('Bearer '.length);
+            if (accountSubjects.includes(peer) && peer !== selected.principal && peer !== foreignReviewer) return peer;
+          }
         }, authorization: {principal: selected.principal, connection: selected.connection,
           realization: 'source-free-values',
-          currentAccount: subject => subject === selected.principal || (review && subject === foreignReviewer) ? account : undefined,
+          currentAccount: subject => accountSubjects.includes(subject) ? account : undefined,
           observe(operation, {ref}) { if (operation === 'physical_start_reserved') starts.push(ref); }}});
       const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
       try {
@@ -324,6 +336,51 @@ async function cancelled(site: Site) {
     assert.equal(state.result_available, false);
   });
   assert.deepEqual(site.observation(), after);
+}
+
+async function reviewerMetadata(site: Site, connectClient: typeof connect) {
+  const body = 'only the explicit Review reader may see this';
+  const rows = [{node_id: site.provider.subjectId, comment: body}];
+  const saved = await begin(site, 'configured-reviewer-metadata', rows, true);
+  const before = site.observation();
+  const result = await site.withClient(async (owner, {endpoint}) => {
+    const run = await original(owner, saved);
+    const waiting = await waitingEffect(run, true);
+    const checkpointId = waiting.checkpoint?.checkpoint_id;
+    assert.ok(checkpointId);
+    const [checkpoint] = (await owner.checkpoints({checkpointId})).items;
+    assert.equal(checkpoint.checkpointId, checkpointId);
+    assert.equal(checkpoint.kind, 'effect_set');
+    await assert.rejects(owner.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
+
+    const peer = (token: string) => connectClient({mode: 'remote', durability: 'durable', endpoint, token});
+    await assert.rejects(peer(outsider), {code: 'ClientConnectionDenied'});
+    await assert.rejects(peer(deniedReader), {code: 'ClientConnectionDenied'});
+    await using reviewer = await peer(reviewerToken);
+    await using reader = await peer(metadataReader);
+    assert.deepEqual((await reviewer.checkpoints({checkpointId})).items, [checkpoint]);
+    assert.deepEqual((await reader.checkpoints({checkpointId})).items, [checkpoint]);
+    assert.deepEqual((await reader.checkpoints({checkpointId: 'absent-checkpoint'})).items, []);
+    await assert.rejects(reader.checkpoints(), {code: 'ClientConnectionDenied'});
+    await assert.rejects(reviewer.reviewCheckpoint(checkpoint), {code: 'ClientConnectionDenied'});
+    const review = await reader.reviewCheckpoint(checkpoint);
+    assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+    assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+    assert.ok(Buffer.from(review.bytes).includes(Buffer.from(body)));
+    assert.throws(() => reader.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+    await assert.rejects(reader.attach(saved.runRef), {code: 'ClientConnectionDenied'});
+    assert.ok(site.reviewer);
+    await assert.rejects(reader.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+      {signer: {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid}}),
+      {code: 'ClientConnectionDenied'});
+    assert.deepEqual(await run.status(), waiting);
+    return {runId: saved.runId, checkpointCid: checkpoint.checkpointCid,
+      reviewerSummary: true, explicitReaderPreview: true, outsiderDenied: true, missingRunReadDenied: true,
+      runStatus: waiting.status};
+  });
+  const after = site.observation();
+  assert.deepEqual(after, before, 'Checkpoint metadata and Preview perform no provider or credential I/O');
+  return {...result, providerRequests: after.requests - before.requests, credentialReads: after.secrets - before.secrets};
 }
 
 async function approved(site: Site, body: string, lost: boolean,
@@ -423,10 +480,11 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
     const tls = await fixtureCertificates(tlsRoot);
     setDefaultCACertificates([...originalCAs, tls.ca.toString('utf8')]);
     const cli = name === 'reviewer-handoff' ? ports.cliHandoff : undefined;
-    const plural = name !== 'singular-control' && name !== 'reviewer-handoff';
+    const metadata = name === 'reviewer-metadata';
+    const plural = name !== 'singular-control' && name !== 'reviewer-handoff' && !metadata;
     const providers = name.endsWith('-refusal') || name === 'waiting-cancellation' ||
       name === 'lost-reply' ? [beta, alpha] : [alpha, beta];
-    const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply', cli !== undefined, plural,
+    const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply', cli !== undefined || metadata, plural,
       async (sites, selectedFiles) => {
         const selectedProvider = name === 'beta-both-positions' || name === 'lost-reply' ? beta : alpha;
         const site = sites.find(candidate => candidate.provider === selectedProvider);
@@ -434,7 +492,9 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
         const peer = sites.find(candidate => candidate !== site);
         const untouched = peer?.observation();
         const runs: Awaited<ReturnType<typeof approved>>[] = [];
-        if (name.endsWith('-refusal')) await refuse(sites, name === 'mixed-multistage-refusal');
+        let metadataEvidence;
+        if (metadata) metadataEvidence = await reviewerMetadata(site, ports.connect);
+        else if (name.endsWith('-refusal')) await refuse(sites, name === 'mixed-multistage-refusal');
         else if (name === 'waiting-cancellation') await cancelled(site);
         else {
           const body = name === 'lost-reply' ? 'beta lost reply' :
@@ -452,7 +512,7 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
         const providerSends = sites.map(member => member.observation().sends);
         assert.deepEqual(providerSends, sites.map(member => member === site ? runs.length : 0));
         return {program: name, providerOrder: providers.map(provider => provider.name), selectedFiles,
-          distinctCredentialJournals: sites.length, providerSends, runs, result: runs.at(-1)};
+          distinctCredentialJournals: sites.length, providerSends, runs, result: runs.at(-1), metadataEvidence};
       });
     passed = true;
     return result;
