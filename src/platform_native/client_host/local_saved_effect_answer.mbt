@@ -887,15 +887,13 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
       self._retained_publisher = None
       self._retained_publication_service = None
       if self.rejected_review is Some((selected, namespace_id)) {
-        guard store is Some(owner) else {
-          return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
-        }
-        match
-          journal.retire_selected_terminal_effect_in_original_read(
+        self.rejected_review = None
+        // The rejection already committed. Maintenance revisits the exact
+        // review if retirement cannot finish on this Store.
+        if store is Some(owner) {
+          let _ = journal.retire_selected_terminal_effect_in_original_read(
             owner, namespace_id, selected,
-          ) {
-          Ok(_) => self.rejected_review = None
-          Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
+          )
         }
       }
       Ok(())

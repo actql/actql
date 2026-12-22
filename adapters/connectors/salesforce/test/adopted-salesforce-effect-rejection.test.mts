@@ -594,6 +594,53 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
+  test('a committed Salesforce rejection survives damage to its encrypted review', async t => {
+    const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true, initialTransport: 'https'});
+    const {held, open, org, run, signer, writes} = await holdAdoptedSalesforceUpdate(
+      t, 'salesforce-rejected-review-delete-refusal', {withSource: true}, fixture);
+    assert.ok(held.checkpoint);
+    const requests = org.seen.length;
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journal = join(fixture.directory, stateDirectory, journalDatabaseFile);
+    const answering = await open('https');
+    const checkpoint = await updateCheckpoint(answering.client, held.checkpoint.checkpoint_id,
+      held.checkpoint.checkpoint_cid);
+    let damaged = false;
+    const execute = DatabaseSync.prototype.exec;
+    // Damage only the selected review after the signed answer commits.
+    const fault = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = execute.call(this, sql);
+      if (damaged || sql !== 'COMMIT' || this.location('main') !== journal) return result;
+      const saved = this.prepare(`SELECT json_extract(json_extract(CAST(body AS TEXT), '$.checkpoint'),
+          '$.resolution_cid') AS resolution FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+        .get(run.ref.runDefinitionCid);
+      if (typeof saved?.resolution !== 'string') return result;
+      const changed = this.prepare(`UPDATE actql_records SET body = zeroblob(length(body))
+        WHERE namespace = 'effect_continuation_custody' AND record_key = ?`).run(checkpoint.checkpointCid);
+      assert.equal(Number(changed.changes), 1);
+      damaged = true;
+      return result;
+    });
+    try {
+      const answer = await answering.client.resolveCheckpoints([{checkpoint, decision: 'rejected'}], {signer});
+      assert.deepEqual(answer.results.map(result => result.status), ['committed']);
+      assert.ok(damaged);
+      await answering.close();
+    } finally {
+      fault.mock.restore();
+    }
+
+    const reopened = await open('local');
+    const original = await reopened.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    assert.equal((await original.status()).status, 'cancelled');
+    assert.deepEqual((await reopened.client.checkpoints()).items, []);
+    assert.equal(writes().length, 0);
+    assert.equal(org.seen.length, requests);
+    await reopened.close();
+  });
+
   for (const withSource of [false, true]) {
   test(`an approved Salesforce Effect Set resumes after a restart and publishes once${withSource ? ' with an adopted Source' : ''}`, async t => {
     let installed: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>> | undefined;
