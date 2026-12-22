@@ -2467,6 +2467,12 @@ test('normal Project file JOIN driver uses one verified install and refuses fail
     const originalRef = {runDefinitionCid: 'same-original'}, first = new Error('OriginalProjectCaptureFailed');
     const run = load('runProjectFileJoinConsumer', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink,
       unlink, join, dirname, process, nodeBenchmarkFailure, assertProjectFileJoinOutcome: check,
+      async adoptProjectFileJoinForTest(runtime: string, directory: string, environment: NodeJS.ProcessEnv) {
+        assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
+        assert.equal(directory, join(root, 'collection/project-files/state'));
+        assert.equal(environment.HOME, join(root, 'collection/project-files/home'));
+        commands.push('adopt');
+      },
       verifyNodeBenchmarkPackages: async (_manifest, _path, installation) => assert.equal(installation, consumer)});
     const execute = run({prepared: {consumer}, root, repository, report, cleanup,
       async command(executable: string, args: readonly string[], options: CommandOptions) {
@@ -2487,7 +2493,7 @@ test('normal Project file JOIN driver uses one verified install and refuses fail
       }});
     if (mode === 'passed') {await execute; assert(report.projectFiles.every(row => row.completed));}
     else await assert.rejects(execute, error => mode === 'capture-failed' ? error === first : (error as FixtureError).code === 'ERR_ASSERTION');
-    assert.deepEqual(commands, mode === 'capture-failed' ? ['capture'] : ['capture', 'saved']);
+    assert.deepEqual(commands, mode === 'capture-failed' ? ['adopt', 'capture'] : ['adopt', 'capture', 'saved']);
     assert.deepEqual(cleanup, []);
     await assert.rejects(readlink(join(root, 'collection/project-files/node_modules')), {code: 'ENOENT'});
     if (mode === 'capture-failed') assert.equal(report.projectFiles[1].status, 'unexecuted');
