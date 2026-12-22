@@ -1115,7 +1115,6 @@ pub fn[Issue] NativeClientMockModelWork::drive_original_model_steps(Self, (() ->
 pub fn NativeClientMockModelWork::enable_model_waiting(Self) -> Bool
 pub fn NativeClientMockModelWork::enter_managed_model_step(Self, @client_infer_host.Execution) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::entered_model_http_call(Self, NativeLocalPackagedRuntime?) -> Result[NativeClientModelHttpCall?, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)], (@execution_relation.ExecutionCapacity) -> Bool) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
@@ -1147,10 +1146,8 @@ pub fn NativeClientMockModelWork::prepare_local_observation(Self) -> Result[Unit
 pub fn NativeClientMockModelWork::prepare_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_observation(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_settlement_export(Self, @model_execution.ModelCaptureExportLimits) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::requires_model_output_dependencies(Self) -> Bool
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]
 pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(Self, @publication_store.Store, @model_execution.ModelCaptureExportLimits, (() -> Result[Bool, Issue]) -> Result[Bool, Issue], (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue) -> Result[Unit, Issue]
@@ -2599,7 +2596,6 @@ pub fn NativeLocalFileRun::finish_model_terminal(Self) -> Result[Unit, NativeLoc
 pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(Self) -> Bool noraise
 pub fn NativeLocalFileRun::has_project_listings(Self) -> Bool
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
-pub fn NativeLocalFileRun::matches_unused_entry(Self, NativeClientRelationFileWorkEntry) -> Bool
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
 pub fn NativeLocalFileRun::new() -> Self
 pub fn NativeLocalFileRun::prepare_adopted_source_context(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalAdoptedRequestEnvironment, NativeLocalRunPolicyBinding, String, ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
@@ -2614,7 +2610,6 @@ pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(Self, @client_loca
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(Self, async () -> Bool noraise) -> Bool
-pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
 pub fn NativeLocalFileRun::source_site_ports(Self, NativeLocalInstalledPureInputs?, NativeLocalSiteSources?, (() -> Unit)?) -> (NativeLocalSiteSources?, (() -> Unit)?)

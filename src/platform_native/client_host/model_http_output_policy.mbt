@@ -273,7 +273,7 @@ priv struct NativeRetainedModelDependencies {
 }
 
 ///|
-pub fn NativeClientMockModelWork::requires_model_output_dependencies(
+fn NativeClientMockModelWork::requires_model_output_dependencies(
   self : Self,
 ) -> Bool {
   self.provider_role is PortableHttp(http) &&
@@ -341,7 +341,7 @@ fn native_retained_model_dependency_capacity(
 /// Authenticate the durable producers in the original HostRead. The
 /// resulting observation does not admit B until its actual Source and Reader
 /// originals have been checked in the restored Compute.
-pub fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
+fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
@@ -458,7 +458,7 @@ fn NativeClientMockModelWork::model_dependency_boundaries_current(
 /// The real retained File Sources can be observed once the original Compute
 /// has resumed. Resolve exactly the already authenticated producers and
 /// staged Readers here, before the receiving task registers or opens.
-pub fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(
+fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],

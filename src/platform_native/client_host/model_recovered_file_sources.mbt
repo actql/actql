@@ -400,6 +400,9 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   resumed_namespace~ : String? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
+  guard self.matches_unused_entry(entry) else {
+    return Err(FileWorkSourceBinding)
+  }
   let resumed = match (self.model_recovery, resumed_namespace) {
     (None, None) => None
     (Some(original), Some(namespace_id)) => Some((original, namespace_id))

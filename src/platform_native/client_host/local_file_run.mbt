@@ -466,7 +466,7 @@ fn NativeLocalFileRun::has_entry(self : Self) -> Bool {
 }
 
 ///|
-pub fn NativeLocalFileRun::matches_unused_entry(
+fn NativeLocalFileRun::matches_unused_entry(
   self : Self,
   entry : NativeClientRelationFileWorkEntry,
 ) -> Bool {
@@ -476,7 +476,7 @@ pub fn NativeLocalFileRun::matches_unused_entry(
 }
 
 ///|
-pub fn NativeLocalFileRun::retain_work(
+fn NativeLocalFileRun::retain_work(
   self : Self,
   work : Result[
     NativeClientRelationFileWork,

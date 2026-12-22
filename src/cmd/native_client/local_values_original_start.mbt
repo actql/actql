@@ -503,11 +503,11 @@ fn LocalCommandBusinessPreparation::special_run_execution(
           None
         }
         Ok(execution => {
-          let { accepted, operation, publisher, .. } = execution
+          let { accepted, operation, publisher, store, .. } = execution
           Ok(
             local_publish_original_model_execution(
               self, settings, run, compiled, definition, prepared, request, reference,
-              attempt, owner, operation, publisher, model, accepted, values_publication,
+              attempt, owner, operation, publisher, store, model, accepted, values_publication,
             ),
           ) catch {
             ClientStop(_) as issue => Err(issue)
@@ -543,6 +543,7 @@ async fn local_publish_original_model_execution(
   business : LocalCommandBusinessOriginal,
   operation : @local_host.NativeLocalStoreOperation,
   publisher : @local_host.NativeLocalPublisherBinding,
+  store : @local_store.Store,
   model : LocalCommandModelRun,
   accepted : @local_host.NativeClientSubmittedIntentRecord,
   result_policy_cid : String?,
@@ -560,9 +561,7 @@ async fn local_publish_original_model_execution(
       Files(entry, generations)
     }
   }
-  errdefer (if inputs is Files(_, _) {
-    business.file.cancel_unclaimed_entry()
-  })
+  errdefer (if inputs is Files(_, _) { business.file.cancel_unclaimed_entry() })
   let model_wait_driver = selection.original.configured_model_wait_driver(
     selection,
     business,
@@ -577,43 +576,63 @@ async fn local_publish_original_model_execution(
   operation
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
-  let opened = match inputs {
-    Files(entry, generations) =>
-      selection
-      .open_file_work(entry, attempt, run, reference, model_wait_driver~)
-      .map(work => {
-        @local_host.CompletedOriginalWholeModelFiles(work, generations)
+  let work = match inputs {
+    Files(entry, generations) => {
+      let driver = model_wait_driver.unwrap_or_else(() => {
+        selection.configured_model_task_driver(business, model, run, reference)
       })
-    Values(policy) =>
-      selection
-      .open_values_work(
-        run,
-        compiled,
-        definition,
-        request,
-        reference,
-        publisher,
-        model_wait_driver~,
-      )
-      .map(work => @local_host.CompletedOriginalModelValues(work, policy))
-  }
-  let work = match opened {
-    Ok(value) => value
-    Err(waiting) => {
-      command_preparation_result(
-        operation
-        .return_business_to_original_read()
-        .map_err(issue => CommandStoreOperation(issue)),
-      )
-      business.active = false
-      return waiting
+      match
+        business.file.drive_original_whole_model(
+          selection.host,
+          operation,
+          store,
+          entry,
+          generations,
+          attempt,
+          local_utc_now,
+          driver,
+          model.owner,
+          business.model_work,
+          run.retention,
+          issue => {
+            selection.original.retain_primary(CommandBusinessModel(issue))
+          },
+        ) {
+        Ok(work) => work
+        Err(issue) => stop(local_file_open_failure_message(issue))
+      }
     }
+    Values(policy) =>
+      match
+        selection.open_values_work(
+          run,
+          compiled,
+          definition,
+          request,
+          reference,
+          publisher,
+          model_wait_driver~,
+        ) {
+        Ok(work) => @local_host.CompletedOriginalModelValues(work, policy)
+        Err(waiting) => @local_host.WaitingOriginalModel(waiting)
+      }
+  }
+  if work is @local_host.WaitingOriginalModel(waiting) {
+    command_preparation_result(
+      operation
+      .return_business_to_original_read()
+      .map_err(issue => CommandStoreOperation(issue)),
+    )
+    business.active = false
+    return waiting
   }
   let prepared_normalization = if inputs is Files(_, _) {
     local_values_publication_payload_limit(run) |> ignore
-    Some(selection.normalization.unwrap_or_else(() => {
-      stop("LocalOriginalNormalizationNotInstalled")
-    }))
+    Some(
+      selection.normalization.unwrap_or_else(() => {
+        stop("LocalOriginalNormalizationNotInstalled")
+      }),
+    )
   } else {
     None
   }
