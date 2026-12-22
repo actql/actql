@@ -81,6 +81,42 @@ export function selectInstalledEffectCredentialOperation(moon: object, recipe: I
     .clientSelectInstalledEffectCredentialOperation(operations, phase, slot);
 }
 
+// Validate the owner's existing named-read and row-mutation slots before a
+// registered Update borrows its capture. These are plan operations only.
+// A saved HTTP loan still requires the corresponding installed physical ports.
+export function installedEffectRegisteredUpdateRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
+  operations: Readonly<{describe: string; target: string; write: string}>) {
+  if (recipe?.captureConstruction === undefined ||
+      recipe.recoveryConstruction?.inputExtent === undefined ||
+      recipe.requestConstruction === undefined || recipe.physicalWrite !== undefined ||
+      operations.describe === operations.target || operations.describe === operations.write ||
+      operations.target === operations.write ||
+      recipe.captureConstruction.operationIndex === recipe.recoveryConstruction.operationIndex ||
+      recipe.memberOperations[recipe.captureConstruction.operationIndex]?.operation !== operations.write ||
+      recipe.memberOperations[recipe.recoveryConstruction.operationIndex]?.operation !== operations.write ||
+      recipe.rowOperations[recipe.requestConstruction.operationIndex]?.operation !== operations.write) return false;
+
+  const phases = [
+    {phase: 'capture-describe', perRow: false, operation: operations.describe},
+    {phase: 'capture-target', perRow: true, operation: operations.target},
+    {phase: 'resume-describe', perRow: false, operation: operations.describe},
+    {phase: 'resume-target', perRow: true, operation: operations.target},
+    {phase: 'write', perRow: true, operation: operations.write},
+  ];
+  const seen = new Set<string>();
+  return phases.every(({phase, perRow, operation}) => {
+    const slot = selectInstalledEffectCredentialOperation(moon, recipe, phase);
+    const selected = perRow ? recipe.rowOperations : recipe.memberOperations;
+    if (slot === undefined || (slot.perRow ?? true) !== perRow ||
+        selected[slot.operationIndex]?.operation !== operation ||
+        (phase !== 'write' && slot.responseExtent === undefined)) return false;
+    const occurrence = `${perRow}:${slot.operationIndex}`;
+    if (seen.has(occurrence)) return false;
+    seen.add(occurrence);
+    return true;
+  });
+}
+
 export function selectInstalledEffectWriteBranch(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
   kind: string, previewRow: WriteBranchPreview | undefined): CredentialOperation | undefined {
   const operations = recipe?.credentialOperations;

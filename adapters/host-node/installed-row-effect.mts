@@ -98,6 +98,7 @@ import {installedRowCredentialOperationSite} from './installed-row-source.mjs';
 import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
+import {installedEffectRegisteredUpdateRecipe, selectInstalledEffectCredentialOperation} from './installed-effect-recipe.mjs';
 import {finalizedRowHttpRecovery} from './installed-row-effect-standard-write.mjs';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectConstruction} from './installed-row-effect-construction.mjs';
@@ -185,6 +186,8 @@ type Driver = ConstructedOwner['owned'] & CaptureOwner['owned'] & TargetOwner['o
   Parameters<typeof createInstalledRowEffectRecoveryEntries>[0]['owners'][number]['owned'] & Readonly<{
     assertRequestFinalized?(request: unknown, requestTag: string): SynchronousRuntimeData;
     kinds?: readonly string[];
+    describeOperation?: string;
+    recoverRegisteredUpdate?: (...args: never[]) => unknown;
     project(facts: object): NonNullable<ReturnType<RouteControls['projectOwnedResponse']>> & {then?: never};
   }>;
 type Owner = Omit<ConstructedOwner,'moon'|'site'|'installed'|'installedCommands'|'storeMappings'|'owned'> &
@@ -431,17 +434,40 @@ export function installedRowEffectMappingAccess(adapter: object) {
   return {connection: owner.connection, resources: [...new Set(owner.installed.map(mapping => mapping.resource))]};
 }
 
-// The adopted Host may lend a Mapping only when its forecast and finalized
-// recovery share the registered target and write ports.
+// Startup and the saved loan use the same owner and recipe selection. A
+// forecast alone cannot supply a missing saved CREATE check or write port.
+function adoptedCreateRecovery(owner: Owner) {
+  const {owned, moon} = owner;
+  const target = createTargetLoans.get(owner);
+  const driver = finalizedRowHttpRecovery(owned);
+  const recipe = owner.managedPlanRecipes === undefined ? owner.managedPlanRecipe : owner.managedPlanRecipes.create;
+  const recovery = recipe?.recoveryConstruction;
+  if (target === undefined || driver === undefined || owned.check === undefined ||
+      driver.targetCheck === undefined || owner.resources !== undefined ||
+      owned.issueCapability !== undefined || recipe?.captureConstruction === undefined ||
+      recovery === undefined || recovery.inputExtent !== undefined) return undefined;
+
+  const captureCheck = selectInstalledEffectCredentialOperation(moon, recipe, 'capture-check');
+  const resumeCheck = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-check');
+  const write = selectInstalledEffectCredentialOperation(moon, recipe, 'write');
+  const confirmation = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-confirm');
+  if (captureCheck === undefined || captureCheck.perRow === false ||
+      recipe.rowOperations[captureCheck.operationIndex]?.operation !== owned.check.operation ||
+      resumeCheck === undefined || resumeCheck.perRow === false ||
+      recipe.rowOperations[resumeCheck.operationIndex]?.operation !== owned.check.operation ||
+      write === undefined || write.perRow === false) return undefined;
+  const extent = recipe.memberOperations[recovery.operationIndex]?.extent;
+  const physicalExtent = recipe.rowOperations[write.operationIndex]?.extent;
+  const checkExtent = recipe.rowOperations[resumeCheck.operationIndex]?.extent;
+  const confirmationExtent = confirmation === undefined ? undefined : recipe.rowOperations[confirmation.operationIndex]?.extent;
+  if (extent === undefined || physicalExtent === undefined || checkExtent === undefined ||
+      (driver.confirmation !== undefined && confirmationExtent === undefined)) return undefined;
+  return {target, driver, extent, physicalExtent, checkExtent, confirmationExtent};
+}
+
 export function installedRowEffectAdoptedMappingAccess(adapter: object) {
   const owner = rowInstallations.get(adapter);
-  if (owner === undefined || !('connection' in owner) ||
-      !createTargetLoans.has(owner) || finalizedRowHttpRecovery(owner.owned) === undefined) return undefined;
-  const recipe = owner.managedPlanRecipes === undefined ? owner.managedPlanRecipe : owner.managedPlanRecipes.create;
-  if (recipe?.captureConstruction === undefined || recipe.recoveryConstruction === undefined ||
-      recipe.recoveryConstruction.inputExtent !== undefined ||
-      !recipe.credentialOperations?.some(operation => operation.phase === 'capture-check') ||
-      !recipe.credentialOperations.some(operation => operation.phase === 'write')) return undefined;
+  if (owner === undefined || !('connection' in owner) || adoptedCreateRecovery(owner) === undefined) return undefined;
   return installedRowEffectMappingAccess(adapter);
 }
 
@@ -487,27 +513,13 @@ export function borrowInstalledRowEffectSavedCreate(adapter: object, input: Save
   const owner = rowInstallations.get(adapter);
   if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');
   const {owned, moon, bindingCid, connection, connectorRevision} = owner;
-  const driver = finalizedRowHttpRecovery(owned), target = createTargetLoans.get(owner);
-  const recipe = owner.managedPlanRecipes === undefined ? owner.managedPlanRecipe : owner.managedPlanRecipes.create;
-  const recovery = recipe?.recoveryConstruction;
-  const extent = recovery === undefined ? undefined : recipe?.memberOperations[recovery.operationIndex]?.extent;
-  const writeSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'write');
-  const physicalExtent = writeSlot === undefined ? undefined : recipe?.rowOperations[writeSlot.operationIndex]?.extent;
-  const checkSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'resume-check');
-  const checkExtent = checkSlot === undefined ? undefined : recipe?.rowOperations[checkSlot.operationIndex]?.extent;
-  const confirmationSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'resume-confirm');
-  const confirmationExtent = confirmationSlot === undefined ? undefined : recipe?.rowOperations[confirmationSlot.operationIndex]?.extent;
   const current = () => {
     if (!input.current()) fail('OriginalEffectTargetUnavailable');
   };
   current();
-  if (driver === undefined || target === undefined || extent === undefined || physicalExtent === undefined ||
-      recovery?.inputExtent !== undefined || owner.resources !== undefined || owned.issueCapability !== undefined) {
-    fail('InstalledEffectRecoveryUnavailable');
-  }
-  if (owned.check !== undefined && (checkExtent === undefined || driver.targetCheck === undefined)) {
-    fail('InstalledEffectRecoveryUnavailable');
-  }
+  const selectedPorts = adoptedCreateRecovery(owner);
+  if (selectedPorts === undefined) fail('InstalledEffectRecoveryUnavailable');
+  const {driver, target, extent, physicalExtent, checkExtent, confirmationExtent} = selectedPorts;
   const site = installedRowCredentialOperationSite(owner.site.credential);
   if (!('construction' in site) || site.construction === undefined) fail('InstalledEffectRecoveryUnavailable');
   const {authority} = site.construction.issuer;
@@ -838,15 +850,21 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
       fail('InstalledEffectProgramMismatch');
     }
     const [member] = members;
-    const {owned, resources, connection: targetConnection} = ownerOf(member);
+    const owner = ownerOf(member);
+    const {owned, resources, connection: targetConnection} = owner;
     const recipe = recipeOf(member), capture = recipe?.captureConstruction;
-    const update = member.kind === 'update';
-    const requiresRead = update ? 'capture-target' : 'capture-check';
     if (resources !== undefined || recipe === undefined || capture === undefined ||
-        recipe.physicalWrite !== undefined ||
-        (update ? (owned.observeTargets === undefined || owned.targetRead === undefined ||
-          !recipe.credentialOperations?.some(operation => operation.phase === 'capture-describe')) : owned.check === undefined) ||
-        !recipe.credentialOperations?.some(operation => operation.phase === requiresRead)) {
+        recipe.physicalWrite !== undefined) fail('InstalledEffectCaptureConstructionUnavailable');
+    const update = member.kind === 'update';
+    if (update) {
+      const write = installedEffectWriteOperation(owned, member, owner.updateWriteSlot);
+      if (owned.describe === undefined || owned.observeTargets === undefined ||
+          owned.recoveryEntry === undefined || typeof owned.recoverRegisteredUpdate !== 'function' ||
+          owned.describeOperation === undefined || owned.targetRead === undefined || typeof write !== 'string' ||
+          !installedEffectRegisteredUpdateRecipe(moon, recipe, {describe: owned.describeOperation,
+            target: owned.targetRead.operation, write})) fail('InstalledEffectCaptureConstructionUnavailable');
+    } else if (owned.check === undefined ||
+        selectInstalledEffectCredentialOperation(moon, recipe, 'capture-check') === undefined) {
       fail('InstalledEffectCaptureConstructionUnavailable');
     }
     const runInvocationCid = moon.strategyPublicationContractIdentity(invocation);

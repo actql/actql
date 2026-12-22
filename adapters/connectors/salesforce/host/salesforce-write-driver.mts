@@ -20,16 +20,21 @@ import {checkedSalesforceCatalogPreparation} from
 import {issueSalesforceEffectCapability,
   inspectSalesforceEffectCapability} from
   '../site/salesforce-effect-capability.mjs';
+import {salesforceDescribeOperation} from '../site/salesforce-named-describe.mjs';
 import {observeSalesforceTargetSet} from
   '../site/salesforce-target-observation.mjs';
 import {projectSalesforceSingleObservation,
   sendRawSalesforceSingleRecord} from '../site/salesforce-single-write.mjs';
-import {recoverCapturedSalesforceSingleRequests} from
+import {recoverCapturedSalesforceSingleRequests, recoverCheckedSalesforceSingleUpdate} from
   './salesforce-effect-request-recovery.mjs';
 
 import type {ObservationBinding, loadInstalledSalesforceSite} from './installed-salesforce-site.mjs';
 
 type Rebuild = Parameters<typeof recoverCapturedSalesforceSingleRequests>[0];
+type CheckedUpdateRecovery = Parameters<typeof recoverCheckedSalesforceSingleUpdate>[0];
+type CheckedUpdateBinding = Pick<CheckedUpdateRecovery['moon'], 'salesforceRecoverSelectedSingleWriteRequest'>;
+type RegisteredUpdateInput = Pick<CheckedUpdateRecovery, 'preview' | 'invocationCid' | 'rows' |
+  'recovery' | 'reserveRecoveryInput'> & MemberInput;
 type Target = Parameters<typeof observeSalesforceTargetSet>[0];
 type TargetMember = Target['members'][number];
 type Capability = Parameters<typeof issueSalesforceEffectCapability>[0];
@@ -54,8 +59,9 @@ type Runtime = Rebuild['moon'] & Target['moon'] & Capability['moon'] & Sender['m
 type Kind = keyof typeof kindCodes;
 type Member = Readonly<{kind: Kind; effectId: string; memberIndex: number; resource: string;
   mapping: Readonly<{mappingCid: string; mappingRef: string}>}>;
-type Installed = Readonly<{write: Readonly<{kind: (typeof installedKinds)[Kind];
-  fields?: readonly string[]; sources?: readonly Readonly<{target: string}>[]; key?: string}>; mapping: unknown}>;
+type Installed = Readonly<{write: Readonly<{kind: (typeof installedKinds)[Kind]; resource?: string;
+  fields?: readonly string[]; sources?: readonly Readonly<{target: string}>[]; key?: string}>;
+  mapping: unknown; mappingRef?: string}>;
 type Dispatch = Readonly<{runInvocationCid: string; dispatchRequestCid: string}>;
 type Grant = Dispatch & Readonly<{operation: string; decision: unknown; resource: string; subjectCid?: string}>;
 type Current = Readonly<{observation: unknown}>;
@@ -67,7 +73,7 @@ type DescribeSite = NonNullable<Parameters<Site['describeEffectCatalog']>[0]>;
 type ReadDecision = Parameters<Site['admitCheckpointEffectTargetRead']>[0];
 type ReadBinding = Parameters<Site['admitCheckpointEffectTargetRead']>[1];
 type GrantDecision = Parameters<Site['issueGrant']>[0]['decision'];
-type Options = Readonly<{salesforceMoon: Runtime; site: Site; mappingOf(cid: string): Installed | undefined;
+type Options = Readonly<{salesforceMoon: Runtime & Partial<CheckedUpdateBinding>; site: Site; mappingOf(cid: string): Installed | undefined;
   nextOccurrence(label: string): string; siteBindingCid: string; generationCid: string;
   limits: Readonly<{preview: Rebuild['previewLimits']; body: Rebuild['bodyLimits']; request: Rebuild['requestLimits'];
     maxMembers: number; maxRows: number; maxRetainedBytes: number; maxIdentityBytes: number; maxTotalResponseBytes: number;
@@ -177,8 +183,25 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
       currents: rebuilt.catalogs.map(observation => Object.freeze({observation}))};
   };
 
+  const checkedUpdateMoon = typeof salesforceMoon.salesforceRecoverSelectedSingleWriteRequest === 'function'
+    ? salesforceMoon as Runtime & CheckedUpdateBinding : undefined;
+  const recoverRegisteredUpdate = checkedUpdateMoon === undefined ? undefined :
+    ({member, ...input}: RegisteredUpdateInput) => {
+      const installed = installedOf(member);
+      if (member.kind !== 'update' || member.memberIndex !== 0 ||
+          installed.write.resource !== member.resource || installed.mappingRef !== member.mapping.mappingRef) {
+        fail('SalesforceEffectMappingNotInstalled');
+      }
+      return recoverCheckedSalesforceSingleUpdate({...input, resource: member.resource,
+        moon: checkedUpdateMoon,
+        bodyLimits: limits.body, requestLimits: limits.request, maxIdentityBytes: limits.maxIdentityBytes,
+        maxRows: limits.maxRows, maxRetainedBytes: limits.maxRetainedBytes});
+    };
+
   return Object.freeze({
     kinds: Object.freeze(['create', 'update', 'upsert']),
+    describeOperation: salesforceDescribeOperation,
+    ...(recoverRegisteredUpdate === undefined ? {} : {recoverRegisteredUpdate}),
     targetRead: Object.freeze({operation: OBSERVE_OPERATION}),
     writeOperation: (member: Member) => grantOperations[member.kind],
 
