@@ -294,7 +294,13 @@ fn run_local_full_join_branches(cancel : Bool) -> Unit raise {
         assert_false(observation.complete)
         assert_eq(observation.work, 1L)
       }
+      assert_false((operations.execution_stopped)())
       assert_true((operations.request_cancel)())
+      assert_true(
+        sources.all(index => {
+          @execution.managed_completed_output_available(upstream_outputs[index])
+        }),
+      )
       assert_true((operations.advance)(1) is Err(_))
       assert_true((operations.execution_stopped)())
       assert_true((operations.output_row)(0) is Err(_))

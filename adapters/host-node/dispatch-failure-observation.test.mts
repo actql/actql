@@ -6,6 +6,13 @@ import {dispatchFailureSnapshot, publicBudgetFailureMessage} from './client-disp
 
 type RaisedFailure = Readonly<{code?: unknown; cause?: unknown}>;
 
+test('Source cleanup diagnostics expose inert text without the original nested failures', () => {
+  const failure = new AggregateError([new Error('PrivateSourceCloseFailure')], 'ClientSourceCleanupPending');
+  const snapshot = dispatchFailureSnapshot(failure);
+  assert.equal(snapshot?.message, 'ClientSourceCleanupPending');
+  assert.equal(Object.hasOwn(snapshot ?? {}, 'errors'), false);
+});
+
 // Explicit typed-runtime DATA ports. The companion real Core test passes its
 // actual compiled original tuple through this same imported decoder.
 const row = (position: number, rejection: string) => runtimeTupleFromFields({0: position, 1: rejection});

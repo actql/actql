@@ -1894,8 +1894,15 @@ test('checked source-free Program executes through the standard Local Host',
     }
   });
 
-for (const retained of [false, true]) test(
-  `input-only Stage completes through the checked standard Host (${retained ? 'Store' : 'memory'})`, async t => {
+for (const mode of ['memory', 'Store', 'append', 'seal']) test(
+  mode === 'memory' || mode === 'Store'
+    ? `input-only Stage completes through the checked standard Host (${mode})`
+    : `checked retained output reclaims a lost Store ${mode} acknowledgement`, async t => {
+  const retained = mode !== 'memory';
+  const lost = mode === 'append' || mode === 'seal' ? mode : undefined;
+  const acknowledgementLost = new Error('FixtureRetainedOutputAcknowledgementLost');
+  let acknowledgementsLost = 0;
+  let acceptedBytes = 0;
   const {environment} = await checkedFixture();
   const prepared = moon.clientProgramPrepareEffectFree(
     JSON.stringify(inputStageResultProgram), 'json', environment);
@@ -1935,17 +1942,51 @@ for (const retained of [false, true]) test(
         capacityBytes: bytes, maxFrameBytes: frame, maxEntries: 1});
       stores.push(store);
       return store;
+    }, lost === undefined ? undefined : async (effect, details) => {
+      if (effect !== (lost === 'append' ? 'local_retained_output_appended' : 'local_retained_output_sealed')) return;
+      acknowledgementsLost++;
+      acceptedBytes = details.admittedWriteBytes ?? details.sealedBytes;
+      assert.ok(acceptedBytes > 0);
+      assert.ok(details.reservedBytes > 0);
+      assert.equal(stores.length, 1);
+      const status = stores[0].status();
+      assert.equal(status.admittedWriteBytes, acceptedBytes);
+      assert.equal(status.reservedBytes, details.reservedBytes);
+      assert.equal(status.holdings, lost === 'seal' ? 1 : 0);
+      assert.ok((await readdir(directory)).length > 0);
+      throw acknowledgementLost;
     });
   }
   const execution = await runCapturedStrategy(setup, {local});
   try {
-    assert.equal(execution.status, 'host-tasks-completed', inspect(execution.failure, {depth: 12}));
-    assert.deepEqual(execution.completed.map(value => value.task), [0, 1]);
-    assert.deepEqual(execution.resultInventory.map(value => value.name), ['answer']);
+    if (lost === undefined) {
+      assert.equal(execution.status, 'host-tasks-completed', inspect(execution.failure, {depth: 12}));
+      assert.deepEqual(execution.completed.map(value => value.task), [0, 1]);
+      assert.deepEqual(execution.resultInventory.map(value => value.name), ['answer']);
+      const representation = retained ? 'retained-file' : 'managed-local-memory';
+      assert.deepEqual(execution.completed.map(value => value.outputRepresentation),
+        [representation, representation]);
+    } else {
+      assert.equal(execution.status, 'host-tasks-failed', inspect(execution.failure, {depth: 12}));
+      assert.equal(execution.failure.primaryFailure.code, 'ManagedExecutionFailed');
+      assert.equal(execution.failure.primaryFailure.primaryFailure, acknowledgementLost);
+      assert.deepEqual(execution.completed, []);
+      assert.equal(acknowledgementsLost, 1);
+    }
   } finally {
     await execution.close();
-    assert.equal(execution.cleanupPending(), false);
   }
+  if (lost !== undefined) {
+    assert.equal(execution.cleanupPending(), true);
+    assert.equal(await execution.cleanup(), true);
+    assert.equal(acknowledgementsLost, 1);
+    assert.equal(stores.length, 1);
+    assert.equal(stores[0].status().admittedWriteBytes, acceptedBytes);
+    assert.equal(stores[0].status().reservedBytes, 0);
+    assert.equal(execution.usage().heldBytes, 0n);
+    assert.equal(execution.usage().reservedExecutionBytes, 0n);
+  }
+  assert.equal(execution.cleanupPending(), false);
 });
 
 test('normal Node Run issuance rejects a valid foreign Definition before journaling',

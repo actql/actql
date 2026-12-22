@@ -66,6 +66,12 @@ priv struct InstalledQueryTasksFixture {
       @resources.Ledger,
     )?,
   ) -> @row_source_host.RowSourceCapture raise
+  refuse_page : (
+    ClientInstalledPendingSourceSlot,
+    ClientInstalledManagedRun,
+    @resources.Ledger,
+    Bytes,
+  ) -> Unit raise
   controls : @resources.CapacityReservation
   ledger : @resources.Ledger
   verify_hooks : Array[Ref[(() -> Unit)?]]
@@ -271,7 +277,7 @@ fn installed_query_tasks_fixture(
   let verify_hooks : Array[Ref[(() -> Unit)?]] = Array::makei(count, _ => {
     Ref(None)
   })
-  let acquire = fn(
+  let open_read = fn(
     index : Int32,
     slot : (
       ClientInstalledPendingSourceSlot,
@@ -331,6 +337,37 @@ fn installed_query_tasks_fixture(
         )
     }).unwrap()
     @row_source_host.begin_row_run(source, 4096, 3, 3).unwrap()
+    (source, acquisition)
+  }
+  let retain_page = fn(source, acquisition, page) {
+    let original_page : Ref[Bytes?] = Ref(Some(page))
+    provider_pages.push(original_page)
+    let responses = @row_source_host.borrow_row_run_responses(
+      source, acquisition,
+    ).unwrap()
+    // Witness release of the component's actual page root only.
+    @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => {
+      original_page.val is None
+    }).unwrap()
+    original_page
+  }
+  let refuse_page = fn(
+    slot : ClientInstalledPendingSourceSlot,
+    original : ClientInstalledManagedRun,
+    ledger : @resources.Ledger,
+    page : Bytes,
+  ) raise {
+    let (source, acquisition) = open_read(
+      slot.occurrence,
+      Some((slot, original, ledger)),
+    )
+    let original_page = retain_page(source, acquisition, page)
+    let outcome = @row_source_host.accept_row_run_page(source, page)
+    original_page.val = None
+    assert_true(outcome is Err(Source(_)))
+  }
+  let acquire = fn(index, slot) raise {
+    let (source, acquisition) = open_read(index, slot)
     let page = @utf8.encode(
       if original_filter {
         // Schema-directed int64 wire after Native's document projection.
@@ -343,16 +380,7 @@ fn installed_query_tasks_fixture(
       },
     )
     if retained_provider {
-      let original_page : Ref[Bytes?] = Ref(Some(page))
-      provider_pages.push(original_page)
-      let responses = @row_source_host.borrow_row_run_responses(
-        source, acquisition,
-      ).unwrap()
-      // This observer witnesses only release of this component's actual
-      // in-memory page root, never Native file/Reader/physical stop.
-      @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => {
-        original_page.val is None
-      }).unwrap()
+      retain_page(source, acquisition, page) |> ignore
     }
     @row_source_host.accept_row_run_page(source, page).unwrap() |> ignore
     @row_source_host.finish_row_run(source).unwrap()
@@ -411,6 +439,7 @@ fn installed_query_tasks_fixture(
     setup,
     captures,
     acquire,
+    refuse_page,
     controls,
     ledger: parent.ledger,
     verify_hooks,
@@ -2245,6 +2274,16 @@ async fn check_pending_query_source_cancellation(
 
 ///|
 async test "retrying cleanup after two Query captures returns the original retained child" {
+  check_retry_query_cleanup(false)
+}
+
+///|
+async test "retrying cleanup after a rejected second Query page preserves the charged reply" {
+  check_retry_query_cleanup(true)
+}
+
+///|
+async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
   let value = installed_query_tasks_fixture(
     pending=true,
     retained_provider=true,
@@ -2258,6 +2297,10 @@ async test "retrying cleanup after two Query captures returns the original retai
   observe_installed_managed_run_cleanup(value.owner, usage => {
     cleanups.push(usage)
   })
+  let attempts_after_acquisition = Ref(0)
+  let bytes_after_acquisition = Ref(0L)
+  let rejected_page = b"{\"errors\":[\"refused second Query\"]}"
+  let rejected_page_charge = Ref(0L)
   let scope = prepare_installed_pending_source_scope(
     value.owner,
     value.plan.prepared,
@@ -2267,6 +2310,15 @@ async test "retrying cleanup after two Query captures returns the original retai
     10000,
     () => true,
     fn(slot, original, ledger) {
+      if refuse_right && slot.occurrence == 1 {
+        let before = @resources.ledger_usage(ledger).transferred_bytes
+        try! (value.refuse_page)(slot, original, ledger, rejected_page)
+        let usage = @resources.ledger_usage(ledger)
+        rejected_page_charge.val = usage.transferred_bytes - before
+        attempts_after_acquisition.val = usage.attempts
+        bytes_after_acquisition.val = usage.transferred_bytes
+        return Err(MissingOutput)
+      }
       let capture = try! (value.acquire)(
         slot.occurrence,
         Some((slot, original, ledger)),
@@ -2292,7 +2344,6 @@ async test "retrying cleanup after two Query captures returns the original retai
       true
     }),
   ).unwrap()
-  let attempts_after_acquisition = Ref(0)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
     if task == 2 {
       guard installed_pending_source_capture_original(value.owner, 0)
@@ -2302,7 +2353,9 @@ async test "retrying cleanup after two Query captures returns the original retai
         physical_equal(right, value.captures[1]) else {
         return Err(())
       }
-      attempts_after_acquisition.val = @resources.ledger_usage(value.ledger).attempts
+      let usage = @resources.ledger_usage(value.ledger)
+      attempts_after_acquisition.val = usage.attempts
+      bytes_after_acquisition.val = usage.transferred_bytes
       return Err(())
     }
     Ok(())
@@ -2314,12 +2367,19 @@ async test "retrying cleanup after two Query captures returns the original retai
     () => 0.0,
     () => true,
   )
-  guard result is Err((failure, Some(_))) else {
-    fail("the original scope must refuse Compute with both captures held")
+  guard result is Err((failure, task)) else {
+    fail("the original scope must stop before completing Compute")
   }
-  assert_true(local_values_execution_failure_issue(failure) is Fenced)
+  if refuse_right {
+    assert_true(task is None)
+    assert_true(local_values_execution_failure_issue(failure) is MissingOutput)
+    assert_eq(rejected_page_charge.val, rejected_page.length().to_int64())
+  } else {
+    assert_true(task is Some(_))
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+  }
   assert_true(@strategy.captured_task_completed(run, 0))
-  assert_true(@strategy.captured_task_completed(run, 1))
+  assert_eq(@strategy.captured_task_completed(run, 1), !refuse_right)
   assert_false(@strategy.captured_task_completed(run, 2))
   assert_true(attempts_after_acquisition.val > 0)
   assert_false(retry_local_values_execution_failure_cleanup(failure))
@@ -2328,6 +2388,7 @@ async test "retrying cleanup after two Query captures returns the original retai
   assert_true(left_pending.length() >= 2)
   for usage in left_pending {
     assert_eq(usage.attempts, attempts_after_acquisition.val)
+    assert_eq(usage.transferred_bytes, bytes_after_acquisition.val)
     assert_true(usage.held_bytes > 0L)
   }
   assert_true(cleanups.is_empty())
@@ -2343,6 +2404,7 @@ async test "retrying cleanup after two Query captures returns the original retai
   close_installed_query_tasks_fixture(value)
   assert_eq(cleanups.length(), 1)
   assert_eq(cleanups[0].attempts, attempts_after_acquisition.val)
+  assert_eq(cleanups[0].transferred_bytes, bytes_after_acquisition.val)
   assert_eq(cleanups[0].held_bytes, 0L)
   assert_false(@resources.ledger_usage_has_pending_resources(cleanups[0]))
 }

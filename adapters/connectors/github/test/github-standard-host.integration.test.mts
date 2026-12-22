@@ -41,7 +41,6 @@ import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION} from
   '../host/installed-github-source.mjs';
 
 type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
-type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['faults'];
 type HostSources = Parameters<typeof publishInstalledSourceProfile>[1];
 type Publication = Awaited<ReturnType<typeof import('../host/installed-github-source.mjs').publishInstalledGitHubSource>>;
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
@@ -52,20 +51,9 @@ type MutableRepository = Omit<ProviderRepository, 'issues'> & {issues: Issue[]};
 type FixtureWorld = Omit<World, 'repositories' | 'names'> & {
   repositories: Map<string, MutableRepository>; names: Map<string, string>;
 };
-type Detail = {
-  task: number; ref: unknown; work: string; progress: string; joinInputRows: number;
-  resourceUsage: Readonly<Record<string, string>>;
-  outputRepresentations: {task: number; representation: string}[];
-  admittedWriteBytes?: number; sealedBytes: number; reservedBytes: number;
-  phase: string; status: string; [key: string]: unknown;
-};
-type Observation = readonly [name: string, detail: Detail];
-type Diagnostic = (name: string, detail: Detail) => unknown;
 const adoptedModes = ['https', 'local'] as const;
 type AdoptedMode = typeof adoptedModes[number];
 type ParametersAtInstall = {
-  faults?: Faults; retainedRelationOutput?: boolean;
-  observe?: Diagnostic; faultInjection?: Diagnostic;
   secondSource?: boolean; mixedSource?: boolean;
   issueComments?: boolean;
   beforeIssueReply?: () => Promise<void>;
@@ -75,7 +63,6 @@ type PublicHost = Awaited<ReturnType<typeof import('@actql/local-node/http-host'
 type TestHost = Pick<PublicHost, 'handler'> & {close(): Promise<unknown>};
 type HostFailure = Error & {code?: string; primaryFailure?: Error & {code?: string}; cause?: Error;
   cleanupHandle: {status(): {pending: boolean}};
-  failures: {owner: string; cleanup?: {message: string; errors?: unknown}; error?: unknown}[];
 };
 type DuckDB = Parameters<typeof observeTwoSourceProvider>[0];
 type Step = {
@@ -139,20 +126,6 @@ const accountConfiguration = (connection: string, issueComments = false) => cano
     principal: {all: true}, connection: {any_of: [connection]},
     resource: {any_of: issueComments ? ['issue_comments', 'issues'] : ['issues']}, operation: {any_of: ['read']}}]});
 
-// The Source Account above still authorizes provider reads only. Host Run
-// creation and public Run/Result observations have independent finite grants.
-const hostReadEntry = {entry_id:'host-original-observations',outcome:'allow',exclusions:[],
-  principal:{all:true},connection:{any_of:['actql-remote-host']},
-  resource:{any_of:['run',...['issues','audit','grouped','windowed','consumed','consumed_a','consumed_b','joined']
-    .map(name=>'result/'+name)].sort()},operation:{any_of:['read']}};
-const hostRunEntry = {entry_id:'host-run-acceptance',outcome:'allow',exclusions:[],
-  principal:{all:true},connection:{any_of:['actql-remote-host']},
-  resource:{any_of:['installed-multi-acquired','row-source-acquired']},
-  operation:{any_of:['write']}};
-const sourceHostAuthorization = {accountConfiguration:canonicalJson({
-  version:'actql-execution-account-config/0.1',account_id:'github-source-host',
-  entries:[hostReadEntry,hostRunEntry]})};
-
 const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
   stages: [{id: 'acquire',
     inputs: {remote: {connector: 'gh-hello', resource: 'issues'}},
@@ -165,8 +138,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
     results: {r: {from: 'out', fields: ['number', 'title', 'author']}}}],
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
-async function installation(t: TestContext, {faults = [], retainedRelationOutput = false,
-  observe, faultInjection, secondSource = false, mixedSource = false, issueComments = false,
+async function installation(t: TestContext, {secondSource = false, mixedSource = false, issueComments = false,
   beforeIssueReply, requestMemory}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
@@ -181,7 +153,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     state.names.set('octocat/copy', 'R_copy');
   }
   const issues = graphqlRoute(() => state);
-  const api = await openHttpsExchangeFixture(t, {faults, routes: beforeIssueReply === undefined ? [issues] : [
+  const api = await openHttpsExchangeFixture(t, {routes: beforeIssueReply === undefined ? [issues] : [
     {...issues, bodyIncludes: 'query ActqlIssues(', async handle(exchange) {
       await beforeIssueReply();
       return issues.handle(exchange);
@@ -266,19 +238,6 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     }));
   }
   const hostRoot = join(root, 'state');
-  const hostKeys = observe === undefined ? undefined :
-    generateKeyPairSync('ed25519');
-  const hostAuthorization = hostKeys === undefined ? undefined : {
-    accountConfiguration: canonicalJson({
-      version: 'actql-execution-account-config/0.1',
-      account_id: 'github-retained-host', entries: [hostReadEntry, hostRunEntry]}),
-    hostKey: {keyId: 'host', privateKey: hostKeys.privateKey.export({
-      type: 'pkcs8', format: 'pem'})},
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer',
-      principalId: owner, publicKey: hostKeys.publicKey.export({
-        type: 'spki', format: 'pem'})}],
-    observe, faultInjection,
-  };
   const publish = async () => {
     const first = await publishInstalledSourceProfile(profilePath, {
       root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
@@ -287,17 +246,6 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
       resolveSecret: secret});
     return first;
-  };
-  const open = async () => {
-    const {openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
-    const host = await openInstalledRemoteHttpHost({directory: hostRoot,
-      authenticate,
-      ...(secondSource || mixedSource ? {sourceProfilePaths: [profilePath,
-        secondSource ? secondProfilePath : mixedProfilePath]}
-        : {sourceProfilePath: profilePath}),
-      resolveSourceSecret: secret,
-      retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
-    return openClient(host);
   };
   const adopt = async ({selectedSite = site, results = ['issues'], cancellation = false, observe, githubPair = false}: {
     selectedSite?: typeof site; results?: readonly string[]; cancellation?: boolean;
@@ -402,7 +350,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     closers.push(() => client.close());
     return {client, close, host};
   };
-  return {api, state, root, site, profile, publish, open, adopt, adoptMixed, openAdopted, duckdb,
+  return {api, state, root, site, profile, publish, adopt, adoptMixed, openAdopted, duckdb,
     connection};
 }
 
@@ -410,12 +358,6 @@ const listings = (api: Api) => issueReads(api);
 
 function testAdopted(name: string, run: (t: TestContext, mode: AdoptedMode) => Promise<void>) {
   for (const mode of adoptedModes) test(`${name} (${mode})`, t => run(t, mode));
-}
-
-function testAdoptedWithRetainedFileCheck(name: string,
-  run: (t: TestContext, mode?: AdoptedMode) => Promise<void>) {
-  testAdopted(name, run);
-  test(`${name} (retained-file representations)`, t => run(t));
 }
 
 for (const withComment of [false, true]) {
@@ -520,16 +462,24 @@ const carrierSnapshots = async (root: string) => {
     throw error;
   }
 };
-const assertAcquisitionReleased = (observations: readonly Observation[]) => {
-  const finished = observations.filter(([name]) =>
-    name === 'dispatch_cleanup_completed');
-  assert.ok(finished.length > 0, 'the shared acquisition owner completed cleanup');
-  assertRunResourcesReleased(finished.at(-1)![1].resourceUsage);
-};
 function assertRunResourcesReleased(usage: Readonly<Record<string, string>>) {
   for (const key of ['reservedTransferBytes', 'heldBytes',
     'reservedRetentionBytes', 'reservedExecutionBytes',
     'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
+}
+function captureDispatchCleanup() {
+  type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+  const cleanups: Parameters<Observe>[1][] = [];
+  const observe: Observe = (event, detail) => {
+    if (event === 'dispatch_cleanup_completed') cleanups.push(detail);
+  };
+  return {observe, assertSettled(refs: readonly RunReference[]) {
+    assert.deepEqual(cleanups.map(detail => detail.ref), refs);
+    for (const {resourceUsage} of cleanups) {
+      assert.ok(resourceUsage);
+      assertRunResourcesReleased(resourceUsage);
+    }
+  }};
 }
 // Every provider request is the GraphQL endpoint: no name-addressed REST.
 const onlyGraphql = (api: Api) => api.seen().every(entry =>
@@ -614,11 +564,11 @@ async function verifyGitHubPeerCancellation(t: TestContext, mode: AdoptedMode, s
     }
   }});
   await setup.publish();
-  const output = secondSource ? 'joined' : 'issues';
+  const results = secondSource ? ['joined', 'consumed_a', 'consumed_b'] : ['issues'];
   const authored = secondSource ? JSON.stringify(twoRowSourceProgram()) : program;
   const nonce = secondSource ? 'github-two-source-cancel' : 'github-peer-stop';
   const open = await setup.adopt({cancellation: true, githubPair: secondSource,
-    results: secondSource ? ['joined', 'consumed_a', 'consumed_b'] : ['issues'], observe(name, {ref}) {
+    results, observe(name, {ref}) {
     if (name === 'physical_start_reserved') started.resolve(ref);
     if (name === 'dispatch_cleanup_completed') cleaned.push(ref);
   }});
@@ -664,7 +614,11 @@ async function verifyGitHubPeerCancellation(t: TestContext, mode: AdoptedMode, s
     assert.deepEqual(cleaned, [ref]);
     assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), found);
     if (secondSource) {
-      await assert.rejects(run.result(output).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      for (const name of results) {
+        assert.equal(stopped.result_availability[name].state, 'unavailable');
+        await assert.rejects(run.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      }
+      assert.deepEqual(await carrierSnapshots(setup.root), []);
     }
     await original.close();
     await peer.close();
@@ -674,7 +628,9 @@ async function verifyGitHubPeerCancellation(t: TestContext, mode: AdoptedMode, s
     assert.deepEqual(await cold.lookupCancellation(cancelRef, {signal}), found);
     assert.deepEqual(await cold.status({signal}), stopped);
     if (secondSource) {
-      await assert.rejects(cold.result(output).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      for (const name of results) {
+        await assert.rejects(cold.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      }
       assert.deepEqual((await reopened.client.startSource(authored, {format: 'json',
         signal, submissionRef})).ref, ref);
     }
@@ -690,7 +646,8 @@ test('GitHub Source confirms a peer cancellation only after the original Work cl
 
 // The Common test “a first Query Source cancellation prevents the second
 // physical acquisition” pauses after the first capture and checks its held
-// bytes and exact retirement. The HTTP fixture holds the last provider page.
+// bytes and exact retirement. “Local same-stage full join cancels without
+// reclaiming its branches” covers the later stop after charged Compute work.
 testAdopted('two-source cancellation retains the first row capture until stop and cleanup',
   (t, mode) => verifyGitHubPeerCancellation(t, mode, true));
 
@@ -738,35 +695,14 @@ testAdopted('installed row source retains public output across Host reopen',
     assert.equal(listings(setup.api).length, reads);
   });
 
-test('installed row source uses the retained-file representation for both tasks', async t => {
-  let outputRepresentations;
-  const setup = await installation(t, {retainedRelationOutput: true,
-    observe(name, detail) {
-      if (name === 'computed') outputRepresentations = detail.outputRepresentations;
-    }});
-  await setup.publish();
-  const {client} = await setup.open().catch(error => {
-    assert.fail((error as HostFailure).primaryFailure?.stack ?? error.stack);
-  });
-  const run = await client.startSource(githubAuditProgram(), {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'github-retained-read'})});
-  const state = await run.wait();
-  assert.equal(state.status, 'succeeded', JSON.stringify(state));
-  assert.deepEqual(outputRepresentations,
-    [{task: 1, representation: 'retained-file'},
-      {task: 2, representation: 'retained-file'}]);
-});
-
 // GitHub's numeric identities are int64, not Number measurements or clocks.
 // These authored fixture titles independently contain decimal Number data.
 const issueTitleNumber = (field: string) => ({cast: {value: {substring: {
   value: {field}, start: {literal: 7}}}, target: {type: 'number'}}});
 
-testAdoptedWithRetainedFileCheck('retained acquired rows feed numeric group slots and two consumers',
+testAdopted('retained acquired rows feed numeric group slots and two consumers',
   async (t, mode) => {
-    const observations: Observation[] = [];
-    const setup = await installation(t, mode === undefined ? {retainedRelationOutput: true,
-      observe(name, detail) { observations.push([name, detail]); }} : {});
+    const setup = await installation(t);
     const repository = setup.state.repositories.get('R_hello')!;
     repository.issues = repository.issues.map((issue, index) => index === 2
       ? {...issue, author: {login: 'zed'}} : issue);
@@ -795,8 +731,7 @@ testAdoptedWithRetainedFileCheck('retained acquired rows feed numeric group slot
       consumed_a: {from: {stage: 'consumer_a', result: 'r'}},
       consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
     };
-    const open = mode === undefined ? setup.open
-      : await setup.adopt({results: ['grouped', 'consumed_a', 'consumed_b']});
+    const open = await setup.adopt({results: ['grouped', 'consumed_a', 'consumed_b']});
     const {client, close} = await open(mode);
     const run = await client.startSource(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-retained-group'})});
@@ -812,13 +747,6 @@ testAdoptedWithRetainedFileCheck('retained acquired rows feed numeric group slot
     assert.deepEqual(await run.result('consumed_b').all(), [
       {n: 2, total: 6, mean: 3}, {n: 1, total: 4, mean: 4},
     ]);
-    if (mode === undefined) {
-      assert.deepEqual(observations.filter(([name]) => name === 'computed')
-        .at(-1)?.[1].outputRepresentations,
-      [{task: 1, representation: 'retained-file'},
-        {task: 2, representation: 'retained-file'},
-        {task: 3, representation: 'retained-file'}]);
-    }
     const empty = structuredClone(document);
     empty.id = 'github-retained-empty-numeric-group';
     empty.stages[1].steps = [
@@ -845,7 +773,7 @@ testAdoptedWithRetainedFileCheck('retained acquired rows feed numeric group slot
     const reads = listings(setup.api).length;
     await close();
     assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const reopened = await open(mode === undefined ? undefined : mode === 'https' ? 'local' : 'https');
+    const reopened = await open(mode === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(run.ref);
     assert.deepEqual(attached.ref, run.ref);
     assert.deepEqual(await attached.result('grouped').all(), [
@@ -1067,8 +995,12 @@ testAdopted('adopted GitHub Sites retain the original joined Named Results', asy
   await setup.publish();
   const beforeOpen = setup.api.seen().length;
   const events: string[] = [];
+  const cleanups = captureDispatchCleanup();
   const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
-    observe(event) {events.push(event);}});
+    observe(event, detail, connection) {
+      events.push(event);
+      cleanups.observe(event, detail, connection);
+    }});
   const {client, close} = await open(mode);
   assert.equal(setup.api.seen().length, beforeOpen);
   const document = JSON.stringify(twoRowSourceProgram());
@@ -1102,70 +1034,16 @@ testAdopted('adopted GitHub Sites retain the original joined Named Results', asy
   assert.equal(listings(setup.api).length, 3);
   assert.equal(setup.api.seen().length, beforeOpen + 3);
   assert.deepEqual(events, ['physical_start_reserved', 'dispatch_cleanup_completed']);
+  cleanups.assertSettled([run.ref]);
 });
 
-test('two installed row sources retain a joined public Named Result',
-  async t => {
-    let outputRepresentations;
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      secondSource: true,
-      observe(name, detail) {
-        observations.push([name, detail]);
-        if (name === 'computed') outputRepresentations = detail.outputRepresentations;
-      }});
-    await setup.publish();
-    const document = twoRowSourceProgram();
-    const {client, close} = await setup.open();
-    const submissionRef = client.newSubmission({nonce: 'github-two-source-join'});
-    const run = await client.startSource(JSON.stringify(document), {format: 'json',
-      submissionRef}).catch(error => {
-        assert.fail(`${error.stack}\n${(error as HostFailure).cause?.stack ?? ''}\n${JSON.stringify(observations)}`);
-      });
-    const state = await run.wait();
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    const {joined, consumedA, consumedB} = githubJoinedResults();
-    assert.deepEqual(await run.result('joined').all(), joined);
-    assert.deepEqual(await run.result('consumed_a').all(), consumedA);
-    assert.deepEqual(await run.result('consumed_b').all(), consumedB);
-    assert.deepEqual(outputRepresentations,
-      [{task: 2, representation: 'retained-file'},
-        {task: 3, representation: 'retained-file'},
-        {task: 4, representation: 'retained-file'}]);
-    assert.equal(observations.filter(([name]) => name === 'acquisition_completed').length, 2);
-    assert.equal(observations.filter(([name]) => name === 'acquisition_cleanup_completed').length, 2);
-    const capturedUsage = observations.filter(([name]) =>
-      name === 'acquisition_completed').map(([, detail]) => detail.resourceUsage);
-    assert.ok(capturedUsage.every(usage => BigInt(usage.transferredBytes) > 0n));
-    assert.equal(capturedUsage.at(-1)!.holdings, '2');
-    assertAcquisitionReleased(observations);
-    assert.deepEqual(listings(setup.api).map(request => request.variables.id),
-      ['R_hello', 'R_hello', 'R_copy']);
-    assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const resent = await client.startSource(JSON.stringify(document), {format: 'json',
-      submissionRef});
-    assert.deepEqual(resent.ref, run.ref);
-    assert.equal(listings(setup.api).length, 3);
-    await client.close();
-    await close();
-    const reopened = await setup.open();
-    const attached = await reopened.client.attach(run.ref);
-    assert.deepEqual(await attached.result('joined').all(), joined);
-    assert.deepEqual(await attached.result('consumed_a').all(), consumedA);
-    assert.deepEqual(await attached.result('consumed_b').all(), consumedB);
-    assert.equal(listings(setup.api).length, 3);
-  });
-
-testAdoptedWithRetainedFileCheck('retained two-source Join feeds an Events window and consumer', async (t, mode) => {
-  const observations: Observation[] = [];
-  const setup = await installation(t, {secondSource: true,
-    ...(mode === undefined ? {retainedRelationOutput: true,
-      observe(name, detail) { observations.push([name, detail]); }} : {}),
-  });
+testAdopted('retained two-source Join feeds an Events window and consumer', async (t, mode) => {
+  const setup = await installation(t, {secondSource: true});
   await setup.publish();
   const document = twoSourceEventsWindowProgram();
-  const open = mode === undefined ? setup.open
-    : await setup.adopt({githubPair: true, results: ['windowed', 'consumed']});
+  const cleanups = captureDispatchCleanup();
+  const open = await setup.adopt({githubPair: true, results: ['windowed', 'consumed'],
+    observe: cleanups.observe});
   const {client, close} = await open(mode);
   const run = await client.startSource(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-two-source-events-window'})});
@@ -1182,41 +1060,27 @@ testAdoptedWithRetainedFileCheck('retained two-source Join feeds an Events windo
     {number: '1', window_start_ms: 0},
     {number: '5', window_start_ms: 4},
   ]);
-  if (mode === undefined) {
-    assert.equal(observations.filter(([name]) =>
-      name === 'acquisition_completed').length, 2);
-    assertAcquisitionReleased(observations);
-    const representations = observations.filter(([name]) =>
-      name === 'computed').at(-1)?.[1].outputRepresentations;
-    assert.ok(representations?.some(item => item.task === 2 &&
-      item.representation === 'retained-file'));
-    assert.ok(representations!.some(item =>
-      item.representation === 'managed-local-memory'));
-  }
   const reads = listings(setup.api).length;
   assert.equal(reads, 3);
   assert.deepEqual(listings(setup.api).map(request => request.variables.id),
     ['R_hello', 'R_hello', 'R_copy']);
   await close();
-  const reopened = await open(mode === undefined ? undefined : mode === 'https' ? 'local' : 'https');
+  cleanups.assertSettled([run.ref]);
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(run.ref);
   assert.deepEqual(attached.ref, run.ref);
   assert.deepEqual(await attached.result('windowed').all(), expected);
   assert.equal(listings(setup.api).length, reads);
 });
 
-testAdoptedWithRetainedFileCheck('mixed GitHub and DuckDB captures feed a retained Events window', async (t, mode) => {
-  const observations: Observation[] = [];
-  const setup = await installation(t, {mixedSource: true,
-    ...(mode === undefined ? {retainedRelationOutput: true,
-      observe(name, detail) { observations.push([name, detail]); }} : {}),
-  });
+testAdopted('mixed GitHub and DuckDB captures feed a retained Events window', async (t, mode) => {
+  const setup = await installation(t, {mixedSource: true});
   await setup.publish();
-  const open = mode === undefined ? setup.open : await setup.adoptMixed(['windowed', 'consumed']);
+  const cleanups = captureDispatchCleanup();
+  const open = await setup.adoptMixed(['windowed', 'consumed'], {observe: cleanups.observe});
   assert.ok(setup.duckdb);
-  const provider = observeTwoSourceProvider(setup.duckdb, {mixed: mode === undefined
-    ? join(setup.root, 'mixed-source.duckdb')
-    : join(setup.root, 'state', 'mixed-source.duckdb')});
+  const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
+    join(setup.root, 'state', 'mixed-source.duckdb')});
   t.after(() => provider.restore());
   const document = useDuckDBAsSecondSource(twoSourceEventsWindowProgram());
   document.id = 'github-duckdb-retained-events-window';
@@ -1239,24 +1103,14 @@ testAdoptedWithRetainedFileCheck('mixed GitHub and DuckDB captures feed a retain
     {number: '1', window_start_ms: 0},
     {number: '5', window_start_ms: 4},
   ]);
-  if (mode === undefined) {
-    assert.equal(observations.filter(([name]) =>
-      name === 'acquisition_completed').length, 2);
-    assertAcquisitionReleased(observations);
-    const representations = observations.filter(([name]) =>
-      name === 'computed').at(-1)?.[1].outputRepresentations;
-    assert.ok(representations?.some(item => item.task === 2 &&
-      item.representation === 'retained-file'));
-    assert.ok(representations!.some(item =>
-      item.representation === 'managed-local-memory'));
-  }
   const providerReads = provider.snapshot().sourceReads;
   assert.ok(providerReads > 0);
   const githubReads = listings(setup.api).length;
   assert.equal(githubReads, 2);
   await client.close();
   await close();
-  const reopened = await open(mode === undefined ? undefined : mode === 'https' ? 'local' : 'https');
+  cleanups.assertSettled([run.ref]);
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(run.ref);
   assert.deepEqual(attached.ref, run.ref);
   assert.deepEqual(await attached.result('windowed').all(), expected);
@@ -1312,63 +1166,6 @@ testAdopted('two-source Events filter failure retains the original unpublished R
     await assert.rejects(saved.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
   }
   assert.equal(setup.api.seen().length, requests);
-});
-
-test('retained two-source Events failure keeps cleanup for retry', async t => {
-  let failClose = true;
-  let failedCloseAttempts = 0;
-  const closeFailure = new Error('FixtureEventsInputCloseFailed');
-  let reachedClose: () => void;
-  const firstClose = new Promise<void>(resolve => { reachedClose = resolve; });
-  const observations: Observation[] = [];
-  const setup = await installation(t, {retainedRelationOutput: true,
-    secondSource: true,
-    observe(name, detail) { observations.push([name, detail]); },
-    faultInjection(name, detail) {
-      if (name === 'acquisition_cleanup_started' && detail.task === 0) {
-        reachedClose!();
-        if (failClose) { failedCloseAttempts++; throw closeFailure; }
-      }
-    }});
-  await setup.publish();
-  const {client, host} = await setup.open();
-  const run = await client.startSource(failingTwoSourceEventsWindowProgram(), {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'github-two-source-events-failure'})});
-  await firstClose;
-  // The demanded arithmetic fails in the selected execution task before
-  // publication. Its original Source holders still own cleanup and retry.
-  assert.ok(observations.some(([name, detail]) =>
-    name === 'dispatch_failed' && detail.code === 'CapturedRunExecutionFailed'),
-  JSON.stringify(observations));
-  const reads = listings(setup.api).length;
-  await assert.rejects(host.close(), error => {
-    assert.equal((error as HostFailure).code, 'ClientDispatchCleanupPending');
-    assert.ok((error as HostFailure).failures?.some(failure =>
-      failure.cleanup?.message === 'ClientSourceCleanupPending'));
-    assert.ok((error as HostFailure).failures.every(failure => failure.cleanup?.errors === undefined));
-    return true;
-  });
-  assert.ok(failedCloseAttempts >= 2);
-  const pending = observations.filter(([name, detail]) =>
-    name === 'acquisition_cleanup_started' && detail.task === 0);
-  assert.ok(pending.length >= 2);
-  assert.ok(pending.every(([, detail]) =>
-    BigInt(detail.resourceUsage.heldBytes) > 0n));
-  failClose = false;
-  await host.close();
-  assert.equal(listings(setup.api).length, reads);
-  assert.equal(observations.filter(([name]) =>
-    name === 'acquisition_started').length, 2);
-  assertAcquisitionReleased(observations);
-  assert.deepEqual(await carrierSnapshots(setup.root), []);
-  const reopened = await setup.open();
-  const attached = await reopened.client.attach(run.ref);
-  const state = await attached.status();
-  assert.equal(state.status, 'failed', JSON.stringify(state));
-  assert.equal(state.result_available, false);
-  await assert.rejects(attached.result('windowed').all(),
-    {code: 'ResultAccessDenied'});
-  assert.equal(listings(setup.api).length, reads);
 });
 
 function mixedAdoptedQueryPrograms() {
@@ -1489,13 +1286,16 @@ testAdopted('a failed second row source preserves first-input cleanup without pu
     await setup.publish();
     const normal = graphqlRoute(() => ({...setup.state, answer: undefined}));
     let page = 0;
-    setup.state.answer = variables => ++page <= 2
-      ? normal.handle({body: JSON.stringify({query: 'query ActqlIssues(',
-        variables})})
-      : {headers: {'x-ratelimit-remaining': '0',
-        'x-ratelimit-reset': '1790000000'},
-        body: {data: null, errors: [{type: 'RATE_LIMITED',
-          message: 'API rate limit exceeded'}]}};
+    const responseBytes: number[] = [];
+    setup.state.answer = variables => {
+      const response = ++page <= 2
+        ? normal.handle({body: JSON.stringify({query: 'query ActqlIssues(', variables})}) as GraphQLReply
+        : {headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790000000'},
+          body: {data: null, errors: [{type: 'RATE_LIMITED', message: 'API rate limit exceeded'}]}};
+      const body = JSON.stringify(response.body);
+      responseBytes.push(Buffer.byteLength(body));
+      return {...response, body};
+    };
     type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
     const cleanups: Parameters<Observe>[1][] = [];
     const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
@@ -1524,13 +1324,15 @@ testAdopted('a failed second row source preserves first-input cleanup without pu
     await client.close();
     await close();
 
-    // The Host's refused cooperative Source test observes the original first
-    // capture and the refused second slot before and after their cleanup.
+    // The Common retry test retains the first Query capture and the charged
+    // rejected reply until the original Source owner acknowledges cleanup.
     assert.equal(cleanups.length, 1);
     assert.deepEqual(cleanups[0].ref, run.ref);
     const usage = cleanups[0].resourceUsage;
     assert.ok(usage);
     assertRunResourcesReleased(usage);
+    assert.equal(responseBytes.length, 3);
+    assert.equal(BigInt(usage.transferredBytes), responseBytes.reduce((sum, bytes) => sum + BigInt(bytes), 0n));
     assert.deepEqual(await carrierSnapshots(setup.root), []);
     const stored = await readdir(join(setup.root, 'state', 'results'));
     assert.deepEqual(stored.filter(name => name !== '.actql-publication.lock'), []);
@@ -1542,200 +1344,6 @@ testAdopted('a failed second row source preserves first-input cleanup without pu
     await assert.rejects(saved.result('joined').all(), {code: 'ResultUnavailable'});
     assert.equal(setup.api.seen().length, requests);
   });
-
-test('two-source row cleanup retries without reacquisition after a later failure',
-  async t => {
-    let failClose = true;
-    let failedCloseAttempts = 0;
-    const closeFailure = new Error('FixtureRowCaptureCloseFailed');
-    let reachedClose: () => void;
-    const firstClose = new Promise<void>(resolve => { reachedClose = resolve; });
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      secondSource: true,
-      observe(name, detail) { observations.push([name, detail]); },
-      faultInjection(name, detail) {
-        if (name === 'acquisition_cleanup_started' && detail.task === 0) {
-          reachedClose!();
-          if (failClose) { failedCloseAttempts++; throw closeFailure; }
-        }
-      }});
-    await setup.publish();
-    const normal = graphqlRoute(() => ({...setup.state, answer: undefined}));
-    let page = 0;
-    const responseBytes: number[] = [];
-    setup.state.answer = variables => {
-      const response = ++page <= 2
-        ? normal.handle({body: JSON.stringify({query: 'query ActqlIssues(',
-          variables})}) as GraphQLReply
-        : {headers: {'x-ratelimit-remaining': '0',
-          'x-ratelimit-reset': '1790000000'},
-          body: {data: null, errors: [{type: 'RATE_LIMITED',
-            message: 'API rate limit exceeded'}]}};
-      const body = JSON.stringify(response.body);
-      responseBytes.push(Buffer.byteLength(body));
-      return {...response, body};
-    };
-    const {client, host} = await setup.open();
-    const run = await client.startSource(JSON.stringify(twoRowSourceProgram()),
-      {format: 'json', submissionRef: client.newSubmission({nonce: 'github-two-source-cleanup-retry'})});
-    await firstClose;
-    const beforeRetry = listings(setup.api).length;
-    await assert.rejects(host.close(), error => {
-      assert.equal((error as HostFailure).code, 'ClientDispatchCleanupPending');
-      assert.ok((error as HostFailure).failures?.some(failure =>
-        failure.cleanup?.message === 'ClientSourceCleanupPending'));
-      // Public diagnostics retain inert text, never nested original failures.
-      assert.ok((error as HostFailure).failures.every(failure => failure.cleanup?.errors === undefined));
-      return true;
-    });
-    assert.ok(failedCloseAttempts >= 2);
-    const pending = observations.filter(([name, detail]) =>
-      name === 'acquisition_cleanup_started' && detail.task === 0);
-    assert.ok(pending.length >= 2);
-    assert.ok(pending.every(([, detail]) => BigInt(detail.resourceUsage.heldBytes) > 0n));
-    const transferred = responseBytes.reduce((sum, bytes) => sum + BigInt(bytes), 0n);
-    assert.ok(pending.every(([, detail]) =>
-      BigInt(detail.resourceUsage.transferredBytes) === transferred));
-    failClose = false;
-    await host.close();
-    assert.equal(listings(setup.api).length, beforeRetry);
-    const completed = observations.filter(([name, detail]) =>
-      name === 'acquisition_cleanup_completed' && detail.task === 0);
-    assert.equal(completed.length, 1);
-    assert.equal(BigInt(completed[0][1].resourceUsage.transferredBytes), transferred);
-    assert.equal(responseBytes.length, 3);
-    // This event retires task zero only. Its sibling and the same Request's
-    // preparation can still own reservations until dispatch cleanup below.
-    for (const key of ['reservedTransferBytes', 'heldBytes']) {
-      assert.equal(completed[0][1].resourceUsage[key], '0', key);
-    }
-    assert.equal(observations.filter(([name]) => name === 'acquisition_started').length, 2);
-    assertAcquisitionReleased(observations);
-    const reopened = await setup.open();
-    const state = await (await reopened.client.attach(run.ref)).status();
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    assert.equal(state.result_available, false);
-  });
-
-test('two-source Join cancellation waits for Compute stop before input cleanup',
-  {timeout: 30000}, async t => {
-    let reachedAdvance: (detail: Detail) => void;
-    const advanced = new Promise<Detail>(resolve => { reachedAdvance = resolve; });
-    let releaseAdvance: () => void;
-    const pause = new Promise<void>(resolve => { releaseAdvance = resolve; });
-    let paused = false;
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      secondSource: true,
-      observe(name, detail) { observations.push([name, detail]); },
-      faultInjection(name, detail) {
-        if (name === 'local_compute_advanced' && detail.task === 2 &&
-            BigInt(detail.progress) > 0n && !paused) {
-          paused = true;
-          reachedAdvance!(detail);
-          return pause;
-        }
-      }});
-    t.after(() => releaseAdvance!());
-    const rows = Array.from({length: 100}, (_, index) =>
-      ({number: index + 1}));
-    setup.state.repositories.get('R_hello')!.issues = rows;
-    setup.state.repositories.get('R_copy')!.issues = rows.map(({number}) =>
-      ({number, title: `Copy ${number}`}));
-    setup.state.pageSize = 100;
-    await setup.publish();
-    const {client} = await setup.open();
-    const document = JSON.stringify(twoRowSourceProgram());
-    const submissionRef = client.newSubmission({nonce: 'github-two-source-join-in-flight-cancel'});
-    const run = await client.startSource(document, {format: 'json',
-      submissionRef});
-    const first = await Promise.race([
-      advanced.then(detail => ({kind: 'advance' as const, detail})),
-      run.wait().then(state => ({kind: 'terminal' as const, state})),
-    ]);
-    assert.equal(first.kind, 'advance', JSON.stringify({first,
-      observationNames: observations.map(([name]) => name)}));
-    const advance = first.detail;
-    assert.ok(BigInt(advance.work) > 0n);
-    assert.equal(observations.filter(([name]) =>
-      name === 'acquisition_completed').length, 2);
-    const reads = listings(setup.api).length;
-    await run.cancel();
-    assert.equal(observations.filter(([name]) =>
-      name === 'acquisition_cleanup_started').length, 0);
-    releaseAdvance!();
-    const state = await run.wait();
-    assert.equal(state.status, 'cancelled', JSON.stringify(state));
-    assert.equal(state.control!.physical_stop, 'confirmed');
-    assert.equal(state.result_available, false);
-    for (const name of ['joined', 'consumed_a', 'consumed_b']) {
-      assert.equal(state.result_availability[name].state, 'unavailable');
-      await assert.rejects(run.result(name).all(),
-        {code: 'ResultAccessDenied'});
-    }
-    assert.equal(observations.filter(([name]) =>
-      name === 'acquisition_cleanup_completed').length, 2);
-    assertAcquisitionReleased(observations);
-    assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const resent = await client.startSource(document, {format: 'json',
-      submissionRef});
-    assert.deepEqual(resent.ref, run.ref);
-    assert.equal(listings(setup.api).length, reads);
-  });
-
-async function verifyLostRetainedStoreAcknowledgement(t: TestContext, phase: string, event: string) {
-  const observations: Observation[] = [];
-  let accepted;
-  let faultCalls = 0;
-  const setup = await installation(t, {retainedRelationOutput: true,
-    secondSource: true,
-    observe(name, detail) { observations.push([name, detail]); },
-    faultInjection(name, detail) {
-      if (name === event) {
-        faultCalls++;
-        accepted = detail;
-        throw new Error(`FixtureRetained${phase}AcknowledgementLost`);
-      }
-    }});
-  await setup.publish();
-  const {client} = await setup.open();
-  const document = JSON.stringify(twoRowSourceProgram());
-  const submissionRef = client.newSubmission({nonce: `github-two-source-store-${phase}-failure`});
-  const run = await client.startSource(document, {format: 'json',
-    submissionRef});
-  const state = await run.wait();
-  assert.equal(state.status, 'failed', JSON.stringify(state));
-  assert.equal(state.result_available, false);
-  assert.equal(faultCalls, 1);
-  assert.ok((accepted!.admittedWriteBytes ?? accepted!.sealedBytes) > 0);
-  assert.ok(accepted!.reservedBytes > 0);
-  for (const name of ['joined', 'consumed_a', 'consumed_b']) {
-    assert.equal(state.result_availability[name].state, 'unavailable');
-    await assert.rejects(run.result(name).all(),
-      {code: 'ResultAccessDenied'});
-  }
-  assert.equal(observations.filter(([name]) =>
-    name === 'acquisition_completed').length, 2);
-  assert.equal(observations.filter(([name]) =>
-    name === 'acquisition_cleanup_completed').length, 2);
-  assertAcquisitionReleased(observations);
-  assert.deepEqual(await carrierSnapshots(setup.root), []);
-  const reads = listings(setup.api).length;
-  const resent = await client.startSource(document, {format: 'json',
-    submissionRef});
-  assert.deepEqual(resent.ref, run.ref);
-  assert.equal(listings(setup.api).length, reads);
-  assert.equal(faultCalls, 1);
-}
-
-for (const [phase, event] of [
-  ['append', 'local_retained_output_appended'],
-  ['finalize', 'local_retained_output_sealed'],
-]) {
-  test(`two-source retained Join reclaims a lost Store ${phase} acknowledgement`,
-    t => verifyLostRetainedStoreAcknowledgement(t, phase, event));
-}
 
 testAdopted('retained row source does not publish after a later page fails',
   async (t, mode) => {
