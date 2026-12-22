@@ -2636,12 +2636,13 @@ if (process.argv[2] === 'read-committed-source-update') {
   });
 
   test('adopted Salesforce preserves approved decimal, timestamp and null update values across restarts', async t => {
+    const exactName = 'e\u0301\r\nline\rreturn\n' + JSON.stringify({nested: 'e\u0301'});
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-typed', {
       effectFields: typedSalesforceUpdateFields,
       sourceProvider: {numberFields: true, temporalFields: true, patchFields: typedSalesforceUpdateFields,
         storedRecords: typedSalesforceUpdateRecords.map(record => ({...record}))},
       valuesProgram: mapping => typedSalesforceUpdateProgram(mapping, [
-        {id: 'a00000000000001', amount: '12.50', at: '2024-06-01T09:30:00.000Z', name: 'one'},
+        {id: 'a00000000000001', amount: '12.50', at: '2024-06-01T09:30:00.000Z', name: exactName},
         {id: 'a00000000000002', amount: null, at: null, name: 'two'},
       ]),
     });
@@ -2663,16 +2664,16 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(writes().map(({method, path, body}) =>
       [method, decodeURIComponent(path!.split('/').at(-1)!), body]).sort(), [
       ['PATCH', 'a00000000000001',
-        '{"Amount__c":12.50,"Due_At__c":"2024-06-01T09:30:00.000Z","Name":"one"}'],
+        `{"Amount__c":12.50,"Due_At__c":"2024-06-01T09:30:00.000Z","Name":${JSON.stringify(exactName)}}`],
       ['PATCH', 'a00000000000002',
         '{"Amount__c":null,"Due_At__c":null,"Name":"two"}'],
     ]);
     assert.deepEqual(org.records()!.map(record => [record.Id, record.Name, record.Due_At__c]), [
-      ['a00000000000001', 'one', '2024-06-01T09:30:00.000Z'],
+      ['a00000000000001', exactName, '2024-06-01T09:30:00.000Z'],
       ['a00000000000002', 'two', null],
     ]);
     const savedRows = await attached.result('answer').all();
-    assert.equal(savedRows.length, 2);
+    assert.deepEqual(savedRows.map(row => row.name), [exactName, 'two']);
     const traffic = org.seen.length;
     await resumed.close();
 
