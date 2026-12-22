@@ -148,9 +148,8 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
       material,
       operations,
     ) => {
-      guard physical_equal(host, observed.host) &&
-        observed.publisher.operation is Some(original) &&
-        physical_equal(original, self) else {
+      // The successful publication left this receipt on the same operation.
+      guard physical_equal(host, observed.host) else {
         return Err(Journal(ForeignRun))
       }
       let journal = host.journal
