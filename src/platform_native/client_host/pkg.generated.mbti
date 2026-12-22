@@ -4800,8 +4800,8 @@ pub struct NativeRecoveredWholeModelFiles {
 pub(all) struct NativeRegisteredEffectApplication[Cause] {
   extent : @client_local_host.ClientInstalledEffectOperationExtent
   confirmation_extent : @client_local_host.ClientInstalledEffectOperationExtent?
-  member_check : NativeRegisteredEffectRead[Bool, Cause]?
-  target_check : (@client_local_host.ClientInstalledEffectOperationExtent, (Int32, NativeRegisteredEffectHttpRow) -> Result[NativeRegisteredEffectRead[Bool, Cause], NativeLocalInitialHostAttestationIssue])?
+  member_checks : FixedArray[NativeRegisteredEffectRead[Bool, Cause]]
+  row_checks : FixedArray[NativeRegisteredEffectRowCheck[Cause]]
   request : (Int32) -> Result[NativeRegisteredEffectHttpRow, NativeLocalInitialHostAttestationIssue]
   exchange : (Int32, String, String) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
   unsent : Cause
@@ -4865,6 +4865,12 @@ pub(all) struct NativeRegisteredEffectRecoveryRow {
   source_index : Int32
   dispatch_key_cid : String
   guard_version_cid : String?
+}
+
+pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
+  extent : @client_local_host.ClientInstalledEffectOperationExtent
+  checks_target : Bool
+  prepare : (Int32, NativeRegisteredEffectHttpRow) -> Result[NativeRegisteredEffectRead[Bool, Cause], NativeLocalInitialHostAttestationIssue]
 }
 
 pub(all) struct NativeRegisteredEffectSavedResponse {

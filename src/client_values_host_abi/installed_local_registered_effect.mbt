@@ -97,14 +97,26 @@ extern "js" fn InstalledSavedEffectRows::confirmation_extent(
 ) -> @client.ClientInstalledEffectOperationExtent? = "rows => rows.confirmationExtent"
 
 ///|
-extern "js" fn InstalledSavedEffectRows::prepare_member_check(
+extern "js" fn InstalledSavedEffectRows::prepare_member_checks(
   self : Self,
-) -> InstalledSavedEffectRead = "rows => rows.prepareMemberCheck?.()"
+) -> FixedArray[InstalledSavedEffectRead] = "rows => rows.prepareMemberChecks()"
 
 ///|
-extern "js" fn InstalledSavedEffectRows::check_extent(
+#external
+priv type InstalledSavedEffectRowCheck
+
+///|
+extern "js" fn InstalledSavedEffectRows::row_checks(
   self : Self,
-) -> @client.ClientInstalledEffectOperationExtent? = "rows => rows.checkExtent"
+) -> FixedArray[InstalledSavedEffectRowCheck] = "rows => rows.rowChecks"
+
+///|
+extern "js" fn InstalledSavedEffectRowCheck::extent(
+  self : Self,
+) -> @client.ClientInstalledEffectOperationExtent = "check => check.physicalExtent"
+
+///|
+extern "js" fn InstalledSavedEffectRowCheck::checks_target(self : Self) -> Bool = "check => check.checksTarget"
 
 ///|
 priv struct InstalledRegisteredEffectRequest {
@@ -304,14 +316,14 @@ extern "js" fn InstalledSavedEffectProjection::outcome_wire(
 priv type InstalledSavedEffectRead
 
 ///|
-extern "js" fn InstalledSavedEffectRows::prepare_check(
+extern "js" fn InstalledSavedEffectRowCheck::prepare(
   self : Self,
   ordinal : Int32,
   dispatch_key_cid : String,
   request_cid : String,
 ) -> InstalledSavedEffectRead =
-  #| (rows, ordinal, dispatchKeyCid, requestCid) => {
-  #|   try { return rows.prepareCheck(ordinal, {dispatchKeyCid, requestCid}); }
+  #| (slot, ordinal, dispatchKeyCid, requestCid) => {
+  #|   try { return slot.prepare(ordinal, {dispatchKeyCid, requestCid}); }
   #|   catch { return undefined; }
   #| }
 
@@ -514,6 +526,17 @@ async fn InstalledRegisteredEffectWork::project(
 }
 
 ///|
+fn installed_current_check_reply(
+  reply : InstalledSavedEffectProjection,
+) -> Bool? {
+  if reply.has_target_decision() {
+    Some(reply.target_current())
+  } else {
+    None
+  }
+}
+
+///|
 fn InstalledRegisteredEffectWork::borrow(
   self : Self,
   input : @installed_host.NativeRegisteredEffectRecoveryRead,
@@ -537,55 +560,52 @@ fn InstalledRegisteredEffectWork::borrow(
   let profile = adopted_profile.select_registered_effect_profile(
     input.selected_effect,
   )
-  let selected_check = rows.prepare_member_check()
+  let selected_checks = rows.prepare_member_checks()
   guard !(input.selected_effect.kind is ("update" | "upsert")) ||
-    selected_check.supplied() else {
+    !selected_checks.is_empty() else {
     return Err(HostAttestationUnavailable)
   }
-  let member_check = if selected_check.supplied() {
-    match
-      self.bind_read(selected_check, selected_check.extent(), reply => {
-        if reply.has_target_decision() {
-          Some(reply.target_current())
-        } else {
-          None
-        }
-      }) {
-      Ok(read) => Some(read)
+  let member_checks = Array(capacity=selected_checks.length())
+  for check in selected_checks {
+    guard check.supplied() else { return Err(HostAttestationUnavailable) }
+    match self.bind_read(check, check.extent(), installed_current_check_reply) {
+      Ok(read) => member_checks.push(read)
       Err(issue) => return Err(issue)
     }
-  } else {
-    None
   }
   Ok({
     extent: rows.extent(),
     confirmation_extent: rows.confirmation_extent(),
-    member_check,
-    target_check: rows
-    .check_extent()
-    .map(extent => {
-      (
+    member_checks: FixedArray::from_array(member_checks),
+    row_checks: rows
+    .row_checks()
+    .map(slot => {
+      let extent = slot.extent()
+      let checks_target = slot.checks_target()
+      {
         extent,
-        (ordinal, row) => {
-          let target = rows.prepare_check(
+        checks_target,
+        prepare: (ordinal, row) => {
+          let check = slot.prepare(
             ordinal,
             row.dispatch_key_cid,
             row.request_cid,
           )
-          guard target.supplied() else {
+          guard check.supplied() && input.rows.get(ordinal) is Some(selected) else {
             return Err(HostAttestationUnavailable)
           }
-          guard input.rows.get(ordinal) is Some(selected) else {
-            return Err(HostAttestationUnavailable)
-          }
-          let expected_version = selected.guard_version_cid
-          let expects_absent = input.selected_effect.kind == "upsert" &&
-            expected_version is None
-          self.bind_read(target, extent, reply => {
-            reply.matches_saved_target(expected_version, expects_absent)
+          self.bind_read(check, extent, reply => {
+            if checks_target {
+              let expected_version = selected.guard_version_cid
+              let expects_absent = input.selected_effect.kind == "upsert" &&
+                expected_version is None
+              reply.matches_saved_target(expected_version, expects_absent)
+            } else {
+              installed_current_check_reply(reply)
+            }
           })
         },
-      )
+      }
     }),
     request: ordinal => rows.request(ordinal, profile),
     exchange: (ordinal, key_cid, request_cid) => {

@@ -109,10 +109,14 @@ test "registered saved Effect accounts one member read before the row operations
   let original : NativeRegisteredEffectApplication[Unit] = {
     extent: extent("write", 23L, 90L),
     confirmation_extent: Some(extent("confirm", 19L, 110L)),
-    member_check: None,
-    target_check: Some(
-      (target_extent, (_, _) => Err(HostAttestationUnavailable)),
-    ),
+    member_checks: [],
+    row_checks: [
+      {
+        extent: target_extent,
+        checks_target: true,
+        prepare: (_, _) => Err(HostAttestationUnavailable),
+      },
+    ],
     request: _ => Err(HostAttestationUnavailable),
     exchange: (_, _, _) => (_, _) => Err(@effect.DefinitelyNotSent(())),
     unsent: (),
@@ -122,9 +126,74 @@ test "registered saved Effect accounts one member read before the row operations
   let create = original.application_capacity().unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(create), 49L)
   assert_eq(@execution.execution_capacity_execution_bytes(create), 140L)
-  let update = { ..original, member_check: Some(check), }
+  let update = { ..original, member_checks: [check], }
     .application_capacity()
     .unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(update), 60L)
   assert_eq(@execution.execution_capacity_execution_bytes(update), 151L)
+  let compound = {
+      ..original,
+      row_checks: [
+        {
+          extent: member_extent,
+          checks_target: false,
+          prepare: (_, _) => Err(HostAttestationUnavailable),
+        },
+        original.row_checks[0],
+        {
+          extent: extent("properties", 13L, 270L),
+          checks_target: false,
+          prepare: (_, _) => Err(HostAttestationUnavailable),
+        },
+      ],
+    }
+    .application_capacity()
+    .unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(compound), 73L)
+  assert_eq(@execution.execution_capacity_execution_bytes(compound), 288L)
+}
+
+///|
+test "saved HTTP checks use the same request identity for an old slot and distinct identities for ordered reads" {
+  let request : NativeOperatorEffectHttpRequest = {
+    operation: "catalog:properties",
+    verb: "GET",
+    path: "/catalog/properties",
+    body: "",
+  }
+  let origin = "https://example.invalid"
+  let expected = @sha.text_hex(
+    "actql-effect-target-check-request/0.1\u{0}intent\u{0}claimant\u{0}7\u{0}row\u{0}" +
+    origin +
+    "\u{0}catalog:properties\u{0}GET\u{0}/catalog/properties\u{0}body",
+  ).unwrap()
+  let original = registered_effect_check_request_cid(
+    "intent",
+    "claimant",
+    7L,
+    "row",
+    origin,
+    request,
+    "body",
+    None,
+  )
+  assert_eq(original, Some("sha256:" + expected))
+  let identity = (generation, occurrence) => {
+    registered_effect_check_request_cid(
+      "intent",
+      "claimant",
+      generation,
+      "row",
+      origin,
+      request,
+      "body",
+      Some(occurrence),
+    ).unwrap()
+  }
+  let before = identity(7L, RowCheck(0))
+  assert_eq(before, identity(7L, RowCheck(0)))
+  assert_true(Some(before) != original)
+  assert_true(before != identity(7L, RowCheck(2)))
+  assert_true(before != identity(7L, MemberCheck(0)))
+  assert_true(before != identity(8L, RowCheck(0)))
 }

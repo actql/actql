@@ -61,10 +61,56 @@ type NativeOperatorEffectHttpBinding = (
 ) -> Result[NativeOperatorEffectHttpTarget, NativeClientRunJournalIssue]
 
 ///|
+/// The saved Host assigns these ordinals while borrowing the ordered checks.
+/// They never come from a connector's HTTP projector.
+priv enum NativeRegisteredEffectCheckOccurrence {
+  MemberCheck(Int32)
+  RowCheck(Int32)
+}
+
+///|
 priv enum NativeOperatorEffectHttpPurpose {
   Mutation(@effect.EffectLedgerEntry)
   ConfirmResponse(@effect.EffectLedgerEntry, String)
-  CheckTarget
+  CheckTarget(NativeRegisteredEffectCheckOccurrence?)
+}
+
+///|
+fn registered_effect_check_request_cid(
+  intent_id : String,
+  claimant : String,
+  generation : Int64,
+  key_cid : String,
+  origin : String,
+  request : NativeOperatorEffectHttpRequest,
+  body_cid : String,
+  occurrence : NativeRegisteredEffectCheckOccurrence?,
+) -> String? {
+  let domain = "actql-effect-target-check-request/0.1\u{0}"
+  let preimage = domain +
+    intent_id +
+    "\u{0}" +
+    claimant +
+    "\u{0}" +
+    generation.to_string() +
+    "\u{0}" +
+    key_cid +
+    "\u{0}" +
+    origin +
+    "\u{0}" +
+    request.operation +
+    "\u{0}" +
+    request.verb +
+    "\u{0}" +
+    request.path +
+    "\u{0}" +
+    body_cid
+  let suffix = match occurrence {
+    None => ""
+    Some(MemberCheck(index)) => "\u{0}member\u{0}" + index.to_string()
+    Some(RowCheck(index)) => "\u{0}row\u{0}" + index.to_string()
+  }
+  @sha.text_hex(preimage + suffix).to_option().map(digest => "sha256:" + digest)
 }
 
 ///|
@@ -103,7 +149,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   let preview_cid = checkpoint.artifact.checkpoint.required_artifact_cid
   let dispatch = match purpose {
     Mutation(dispatch) | ConfirmResponse(dispatch, _) => Some(dispatch)
-    CheckTarget => None
+    CheckTarget(_) => None
   }
   if dispatch is Some(dispatching) {
     guard dispatching.unit_definition_cid == self.unit_definition_cid &&
@@ -165,7 +211,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
         checkpoint.artifact.checkpoint.requirements,
       )
       is Ok(_)
-    CheckTarget | ConfirmResponse(_, _) =>
+    CheckTarget(_) | ConfirmResponse(_, _) =>
       @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
   }
   if !authorized || !(self.configured_effect_target_current(tuple) is Ok(true)) {
@@ -231,33 +277,22 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
       }
       (use_cid, "sha256:" + digest, use_cid)
     }
-    CheckTarget => {
-      // Scope a repeatable read to this claim and row independently of the
-      // mutation occurrence. A replacement claimant cannot lend its grant.
-      guard @sha.text_hex(
-          "actql-effect-target-check-request/0.1\u{0}" +
-          claim.intent_id +
-          "\u{0}" +
-          claim.claim.claimant +
-          "\u{0}" +
-          claim.claim.generation.to_string() +
-          "\u{0}" +
-          key_cid +
-          "\u{0}" +
-          target.origin +
-          "\u{0}" +
-          request.operation +
-          "\u{0}" +
-          request.verb +
-          "\u{0}" +
-          request.path +
-          "\u{0}" +
+    CheckTarget(selected) => {
+      // Scope each repeatable read to this claim, row and ordered occurrence.
+      // A replacement claimant cannot reuse the preceding claim's grant.
+      guard registered_effect_check_request_cid(
+          claim.intent_id,
+          claim.claim.claimant,
+          claim.claim.generation,
+          key_cid,
+          target.origin,
+          request,
           body_cid,
+          selected,
         )
-        is Ok(digest) else {
+        is Some(cid) else {
         return Err(Encoding)
       }
-      let cid = "sha256:" + digest
       (cid, cid, cid)
     }
   }
@@ -830,6 +865,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   check : NativeRegisteredEffectRead[Bool, Cause],
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
   unsent : Cause,
+  occurrence : NativeRegisteredEffectCheckOccurrence?,
 ) -> Result[Bool, NativeLocalInitialHostAttestationIssue] noraise {
   guard self.action is Some(Claimed(claim)) else {
     return Err(HostAttestationUnavailable)
@@ -843,7 +879,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
       ordinal,
       row,
       check,
-      CheckTarget,
+      CheckTarget(occurrence),
       (journal, reads) => {
         let now = @env.now().reinterpret_as_int64()
         journal

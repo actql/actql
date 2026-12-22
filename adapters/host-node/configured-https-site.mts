@@ -301,35 +301,38 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 return Object.freeze({
                   profileOriginal: selected.profileOriginal,
                   physicalExtent: loan.physicalExtent,
-                  checkExtent: loan.checkExtent,
+                  rowChecks: loan.checkExtent === undefined ? [] : [Object.freeze({
+                    physicalExtent: loan.checkExtent,
+                    checksTarget: true,
+                    prepare(...[index, head]: Parameters<SavedCreate['prepareCheck']>) {
+                      const check = loan.prepareCheck(index, head);
+                      if (check === undefined) return undefined;
+                      return Object.freeze({
+                        request: check.request,
+                        selectEffectHttp(grantCid: string) {
+                          return selectEffectHttp(check.prepareExchange(grantCid));
+                        },
+                        projectResponse: check.projectResponse,
+                      });
+                    },
+                  })],
                   confirmationExtent: loan.confirmationExtent,
                   projectRequest: loan.projectRequest,
                   selectEffectHttp(...[index, head, grantCid]: Parameters<SavedCreate['prepareExchange']>) {
                     return selectEffectHttp(loan.prepareExchange(index, head, grantCid));
                   },
-                  prepareMemberCheck() {
-                    if (!('prepareMemberCheck' in loan)) return undefined;
+                  prepareMemberChecks() {
+                    if (!('prepareMemberCheck' in loan)) return [];
                     const check = loan.prepareMemberCheck();
-                    if (check === undefined) return undefined;
-                    return Object.freeze({
+                    if (check === undefined) return [];
+                    return [Object.freeze({
                       request: check.request,
                       physicalExtent: check.physicalExtent,
                       selectEffectHttp(grantCid: string) {
                         return selectEffectHttp(check.prepareExchange(grantCid));
                       },
                       projectResponse: check.projectResponse,
-                    });
-                  },
-                  prepareCheck(...[index, head]: Parameters<SavedCreate['prepareCheck']>) {
-                    const check = loan.prepareCheck(index, head);
-                    if (check === undefined) return undefined;
-                    return Object.freeze({
-                      request: check.request,
-                      selectEffectHttp(grantCid: string) {
-                        return selectEffectHttp(check.prepareExchange(grantCid));
-                      },
-                      projectResponse: check.projectResponse,
-                    });
+                    })];
                   },
                   prepareConfirmation(...[index, head, evidence]: Parameters<SavedCreate['prepareConfirmation']>) {
                     const confirmation = loan.prepareConfirmation(index, head, evidence);

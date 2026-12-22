@@ -32,17 +32,21 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
 }
 
 ///|
+pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
+  extent : @local.ClientInstalledEffectOperationExtent
+  checks_target : Bool
+  prepare : (Int32, NativeRegisteredEffectHttpRow) -> Result[
+    NativeRegisteredEffectRead[Bool, Cause],
+    NativeLocalInitialHostAttestationIssue,
+  ]
+}
+
+///|
 pub(all) struct NativeRegisteredEffectApplication[Cause] {
   extent : @local.ClientInstalledEffectOperationExtent
   confirmation_extent : @local.ClientInstalledEffectOperationExtent?
-  member_check : NativeRegisteredEffectRead[Bool, Cause]?
-  target_check : (
-    @local.ClientInstalledEffectOperationExtent,
-    (Int32, NativeRegisteredEffectHttpRow) -> Result[
-      NativeRegisteredEffectRead[Bool, Cause],
-      NativeLocalInitialHostAttestationIssue,
-    ],
-  )?
+  member_checks : FixedArray[NativeRegisteredEffectRead[Bool, Cause]]
+  row_checks : FixedArray[NativeRegisteredEffectRowCheck[Cause]]
   request : (Int32) -> Result[
     NativeRegisteredEffectHttpRow,
     NativeLocalInitialHostAttestationIssue,
@@ -71,26 +75,26 @@ fn[Cause] NativeRegisteredEffectApplication::application_capacity(
         @local.installed_effect_operation_extent_capacity(read),
       )
   }
-  let targets = match self.target_check {
-    None => application
-    Some((check, _)) =>
-      application.bind(capacity => {
-        saved_effect_file_next_phase_capacity(
-          @local.installed_effect_operation_extent_capacity(check),
-          capacity,
-        )
-      })
+  let mut capacity = application
+  for index = self.row_checks.length() - 1; index >= 0; index = index - 1 {
+    guard capacity is Some(next) else { return None }
+    capacity = saved_effect_file_next_phase_capacity(
+      @local.installed_effect_operation_extent_capacity(
+        self.row_checks[index].extent,
+      ),
+      next,
+    )
   }
-  match self.member_check {
-    None => targets
-    Some(check) =>
-      targets.bind(capacity => {
-        saved_effect_file_next_phase_capacity(
-          @local.installed_effect_operation_extent_capacity(check.extent),
-          capacity,
-        )
-      })
+  for index = self.member_checks.length() - 1; index >= 0; index = index - 1 {
+    guard capacity is Some(next) else { return None }
+    capacity = saved_effect_file_next_phase_capacity(
+      @local.installed_effect_operation_extent_capacity(
+        self.member_checks[index].extent,
+      ),
+      next,
+    )
   }
+  capacity
 }
 
 ///|
@@ -252,7 +256,13 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     reserve,
   })
   .bind(physical => {
-    if guarded && physical.target_check is None {
+    let mut targets = 0
+    for check in physical.row_checks {
+      if check.checks_target {
+        targets += 1
+      }
+    }
+    if targets > 1 || (guarded && targets == 0) {
       Err(HostAttestationUnavailable)
     } else {
       Ok((physical, count))
@@ -354,6 +364,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   rows : Array[NativeRegisteredEffectHttpRow],
   check : NativeRegisteredEffectRead[Bool, Cause],
   physical : NativeRegisteredEffectApplication[Cause],
+  occurrence : NativeRegisteredEffectCheckOccurrence?,
   untouched~ : Bool,
   first_check~ : Bool,
 ) -> Result[
@@ -415,6 +426,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     check,
     transfer.observe(check.exchange, physical.unsent),
     physical.unsent,
+    occurrence,
   )
   let returned = self.return_registered_effect_transfer(
     ledger,
@@ -598,7 +610,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   RegisteredEffectTerminalObservation?,
   NativeLocalSavedEffectAnswerIssue,
 ] noraise {
-  if physical.member_check is Some(check) {
+  let ordered = physical.member_checks.length() > 1 ||
+    physical.row_checks.length() > 1
+  for index, check in physical.member_checks {
     let row = rows[first]
     guard row.resource == check.resource else {
       return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
@@ -614,17 +628,22 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         rows,
         check,
         physical,
+        if ordered {
+          Some(MemberCheck(index))
+        } else {
+          None
+        },
         untouched~,
-        first_check=first == 0,
+        first_check=first == 0 && index == 0,
       ) {
       Ok(None) => ()
       result => return result
     }
   }
-  if physical.target_check is Some((_, prepare_check)) {
-    for ordinal in first..<rows.length() {
-      let row = rows[ordinal]
-      let check = match prepare_check(ordinal, row) {
+  for ordinal in first..<rows.length() {
+    let row = rows[ordinal]
+    for index, slot in physical.row_checks {
+      let check = match (slot.prepare)(ordinal, row) {
         Ok(value) => value
         Err(issue) => return Err(SavedEffectAnswerResume(issue))
       }
@@ -639,8 +658,15 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
           rows,
           check,
           physical,
+          if ordered {
+            Some(RowCheck(index))
+          } else {
+            None
+          },
           untouched~,
-          first_check=ordinal == 0 && physical.member_check is None,
+          first_check=ordinal == 0 &&
+            index == 0 &&
+            physical.member_checks.is_empty(),
         ) {
         Ok(None) => ()
         result => return result
