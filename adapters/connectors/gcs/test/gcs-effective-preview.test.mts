@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {admitGcsObjectMetadata, prepareGcsObjectBinding,
   prepareOwnedGcsEffectMetadataPatch, projectOwnedGcsMetadataPatchTarget}
   from '../site/gcs-owned-object-request.mjs';
@@ -80,7 +82,7 @@ test('effective Preview borrow stays on the original request current fence and c
   const child = createGcsMutationRequestChild({moon, binding, kind: 'patch_metadata', name: 'in/a',
     value: {content_type: 'text/csv'}, valueEncoding: 'effect_value', marker: cid('d'),
     maxProjectionBytes: 8192, maxRequestBytes: 4096, maxSecretBytes: 128,
-    credential: {control: {identity: () => cid('a')}, journal: {claim() {}, authorize() {}, finish() {}},
+    credential: {control: registerCredentialHttpAdmission({identity: () => cid('a')}, fixtureCommonRuntime), journal: {claim() {}, authorize() {}, finish() {}},
       resolveSecret: async () => 'fixture-only'} as unknown as ChildOptions['credential'],
     assertCurrent() {fences++;if (!current) throw primary;},
     authorizationForRow: async () => ({scope, grant: {}, useId: 'original-read'}),

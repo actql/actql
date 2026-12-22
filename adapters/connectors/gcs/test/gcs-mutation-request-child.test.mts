@@ -5,6 +5,8 @@ import {open, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {createGcsMutationRequestChild, prepareGcsObjectBinding,
@@ -50,7 +52,7 @@ function options(extra: FixtureOverrides = {}): Omit<ChildOptions, 'credential'>
     metadata, maxPathBytes: 4096, maxBodyBytes: 8192, maxIdentityBytes: 16384}),
   name, value: {content_type: 'text/csv', metadata: {keep: 'kept', new: '=e\u0301\r\n'}},
   marker: cid('d'), maxProjectionBytes: 8192, maxRequestBytes: 4096, maxSecretBytes: 128,
-  credential: {control: {identity: () => cid('a')}, journal: {claim() {}, authorize() {}, finish() {}},
+  credential: {control: registerCredentialHttpAdmission({identity: () => cid('a')}, fixtureCommonRuntime), journal: {claim() {}, authorize() {}, finish() {}},
     resolveSecret: async () => 'fixture-only'},
   authorizationForRow: async () => authorization(), assertCurrent() {}, callResource: async () => response(),
   ...extra} as Omit<ChildOptions, 'credential'> & {credential: Credential};
@@ -235,7 +237,7 @@ test('original mutation child retains null thrown failure and retries a rejected
 test('original mutation child uses the existing active Credential binding until resolver retirement without TCP', async () => {
   const gate = deferred();let resolutions = 0, claims = 0, finished = 0, physical = 0;
   const child = createGcsMutationRequestChild(options({callResource: callHttpsCredentialResource,
-    credential: {control: {identity: () => cid('a')},
+    credential: {control: registerCredentialHttpAdmission({identity: () => cid('a')}, fixtureCommonRuntime),
       journal: {claim() {claims++;return {replayed: false, record: {grantCid: cid('a'), useCid: cid('e')}, use: {}};},
         authorize() {physical++;assert.fail('Retired binding cannot enter physical send');}, finish() {finished++;}},
       resolveSecret: async () => {resolutions++;await gate.promise;return 'original-secret';}}}));

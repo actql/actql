@@ -1,9 +1,11 @@
 // Original GCS mutation response classification at the provider boundary.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import * as provider from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {prepareGcsObjectBinding, admitGcsObjectMetadata, prepareOwnedGcsEffectMetadataPatch,
-  prepareOwnedGcsObjectDelete, projectOwnedGcsObjectResponse, ownedGcsObjectResponseMatches}
+  prepareOwnedGcsObjectDelete, projectOwnedGcsObjectResponse, ownedGcsObjectResponseMatches,
+  ownedGcsObjectRequestCid, restoreOwnedGcsObjectMutationRequest}
   from '../site/gcs-owned-object-request.mjs';
 
 type MutationKind = 'patch_metadata' | 'delete';
@@ -70,6 +72,30 @@ test('original DELETE classifies only direct empty 204 and conditional 412 witho
     {kind: 'typed-failure-response', outcome: {state: 'failed', error: {
       code: 'conflict', message: 'The original GCS mutation precondition failed'}}});
 });
+
+for (const kind of ['delete', 'patch_metadata'] as const) {
+  test(`GCS ${kind} projects the exact saved response after rebinding its original request`, () => {
+    const {binding, request} = requestOf(kind);
+    const reopenedBinding = bindingOf(kind, provider);
+    const restored = restoreOwnedGcsObjectMutationRequest({moon: provider, binding: reopenedBinding,
+      name: 'in/e\u0301.csv', responseStatus: 200, responseHeaders: [], responseBytes: originalBody,
+      responseSha256: createHash('sha256').update(originalBody).digest('hex'),
+      changesBytes: Buffer.from(JSON.stringify(request.value)), body: request.body,
+      requestCid: request.request_cid, maxProjectionBytes: 8192});
+    assert.equal(ownedGcsObjectRequestCid(restored, reopenedBinding), request.request_cid);
+    assert.throws(() => ownedGcsObjectRequestCid(restored, binding), {code: 'GcsForeignObjectBinding'});
+    assert.deepEqual(restored, request);
+
+    const response = kind === 'delete'
+      ? {statusCode: 204, body: Buffer.alloc(0)}
+      : {statusCode: 200, body: answer()};
+    const saved = Buffer.from(response.body);
+    const expected = {kind: 'typed-success-response', outcome: {state: 'applied', result: {}}};
+    assert.deepEqual(projectOwnedGcsObjectResponse(request, response, 1024), expected);
+    assert.deepEqual(projectOwnedGcsObjectResponse(restored, response, 1024), expected);
+    assert.deepEqual(response.body, saved);
+  });
+}
 
 test('missing mutation response ABI refuses without classifying or replacing the original request', () => {
   const {request, original} = requestOf('patch_metadata', {...provider,

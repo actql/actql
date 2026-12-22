@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {prepareGcsObjectBinding, admitGcsObjectMetadata,
   prepareOwnedGcsEffectMetadataPatch, prepareOwnedGcsMetadataPatch,
   createGcsMutationRequestChild, ownedGcsObjectRequestCid} from '../site/gcs-owned-object-request.mjs';
@@ -67,7 +69,7 @@ type ResourceInvocation = Parameters<typeof callHttpsCredentialResource>[0];
 const childOptions = (extra: object) => ({moon, binding: binding(), kind: 'patch_metadata' as const, name: 'in/é%2F.csv',
   value: {content_type: 'text/csv', metadata: {$json: {keep: 'kept', new: '=é\r\n'}}},
   valueEncoding: 'effect_value' as const, marker: cid('d'), maxProjectionBytes: 8192, maxRequestBytes: 4096,
-  maxSecretBytes: 128, credential: {control: {identity: () => cid('a')},
+  maxSecretBytes: 128, credential: {control: registerCredentialHttpAdmission({identity: () => cid('a')}, fixtureCommonRuntime),
     journal: {claim() {}, authorize() {}, finish() {}}, resolveSecret: async () => 'fixture-only',
   // Only the physical test port is replaced here. It supplies the fixture reply below.
   } as unknown as ChildOptions['credential'],

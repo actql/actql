@@ -398,6 +398,13 @@ jobs:
         run: |
           node scripts/stage-node-runtime.mjs connectors_builtin_node connectors_builtin_node_rela connectors/gcs/host_node
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-file-listing.test.mjs adapters/connectors/gcs/test/gcs-object-rowrun.test.mjs adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs adapters/connectors/kintone/test/installed-kintone-managed-loader.test.mjs adapters/connectors/kintone/test/kintone-managed-sequence.test.mjs
+          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- \
+            adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs \
+            adapters/connectors/gcs/test/gcs-effective-preview.test.mjs \
+            adapters/connectors/gcs/test/gcs-mutation-ledger-response.test.mjs \
+            adapters/connectors/gcs/test/gcs-mutation-request-child.test.mjs \
+            adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs \
+            adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs
   focused-tests:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'focused-tests' || needs.select-targets.outputs.profile == 'draft-focused') }}

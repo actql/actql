@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {prepareGcsObjectBinding, createGcsMutationRequestChild,
   borrowOwnedGcsObjectDeleteTarget, ownedGcsObjectRequestCid}
   from '../site/gcs-owned-object-request.mjs';
@@ -29,7 +31,7 @@ function fixture(overrides: Partial<ChildOptions> = {}) {
   const child=createGcsMutationRequestChild({moon,binding,kind,name:'in/é%2F.csv',
     value:kind==='delete'?{}:{content_type:'text/csv'},marker:cid('d'),
     maxProjectionBytes:8192,maxRequestBytes:4096,maxSecretBytes:128,
-    credential:{control:{identity:()=>cid('a')},journal:{claim(){},authorize(){},finish(){}},
+    credential:{control:registerCredentialHttpAdmission({identity:()=>cid('a')},fixtureCommonRuntime),journal:{claim(){},authorize(){},finish(){}},
       resolveSecret:async()=>'fixture-only'} as unknown as ChildOptions['credential'],
     authorizationForRow:async()=>({scope,grant:{},useId:'original-read'}),
     assertCurrent(){fences++;if(!current)throw new Error('OriginalSiteRetired');},
