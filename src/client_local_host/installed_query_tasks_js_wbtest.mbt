@@ -2057,6 +2057,18 @@ async test "a refused cooperative Source does not start its dependent JOIN" {
 
 ///|
 async test "a returned Query Source cannot start Compute after cancellation while waiting" {
+  check_pending_query_source_cancellation(after_occurrence=1)
+}
+
+///|
+async test "a first Query Source cancellation prevents the second physical acquisition" {
+  check_pending_query_source_cancellation(after_occurrence=0)
+}
+
+///|
+async fn check_pending_query_source_cancellation(
+  after_occurrence~ : Int32,
+) -> Unit {
   let value = installed_query_tasks_fixture(
     pending=true,
     retained_provider=true,
@@ -2084,11 +2096,16 @@ async test "a returned Query Source cannot start Compute after cancellation whil
         slot.occurrence,
         Some((slot, original, ledger)),
       )
-      if slot.occurrence == 1 {
+      if slot.occurrence == after_occurrence {
         // The selected physical wait has a valid capture to return. The
         // original scope loses currentness before that return is observed.
         @async.pause()
-        after_source_attempts.val = @resources.ledger_usage(ledger).attempts
+        let usage = @resources.ledger_usage(ledger)
+        guard @row_source_host.row_capture_source(capture) is Ok(_) &&
+          usage.held_bytes > 0L else {
+          return Err(MissingOutput)
+        }
+        after_source_attempts.val = usage.attempts
         current.val = false
       }
       Ok(capture)
@@ -2119,9 +2136,12 @@ async test "a returned Query Source cannot start Compute after cancellation whil
     fail("the stopped scope cannot return a Compute Result")
   }
   assert_true(local_values_execution_failure_issue(failure) is Fenced)
-  assert_eq(selected, [0, 1])
-  assert_true(@strategy.captured_task_completed(dag, 1))
-  assert_eq(@strategy.next_captured_task(dag), Some(2))
+  let next = after_occurrence + 1
+  assert_eq(selected, if after_occurrence == 0 { [0] } else { [0, 1] })
+  assert_eq(value.captures.length(), next)
+  assert_true(@strategy.captured_task_completed(dag, after_occurrence))
+  assert_false(@strategy.captured_task_completed(dag, next))
+  assert_eq(@strategy.next_captured_task(dag), Some(next))
   assert_true(after_source_attempts.val > 0)
   assert_eq(
     @resources.ledger_usage(value.ledger).attempts,
@@ -2129,6 +2149,11 @@ async test "a returned Query Source cannot start Compute after cancellation whil
   )
   assert_false(retry_local_values_execution_failure_cleanup(failure))
   assert_true(cleanups.is_empty())
+  assert_true(
+    @resources.ledger_usage_has_pending_resources(
+      @resources.ledger_usage(value.ledger),
+    ),
+  )
   for original in value.provider_pages {
     original.val = None
   }
@@ -2136,6 +2161,9 @@ async test "a returned Query Source cannot start Compute after cancellation whil
   close_installed_query_tasks_fixture(value)
   retire_installed_managed_run(value.owner).unwrap()
   assert_eq(cleanups.length(), 1)
+  assert_true(
+    @row_source_host.row_capture_source(value.captures[0]) is Err(Unavailable),
+  )
   assert_eq(cleanups[0].attempts, after_source_attempts.val)
   assert_false(@resources.ledger_usage_has_pending_resources(cleanups[0]))
 }
