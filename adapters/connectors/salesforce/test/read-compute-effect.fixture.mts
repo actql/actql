@@ -6,9 +6,9 @@
 // ActQL output.
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
-import {appendFileSync, existsSync} from 'node:fs';
+import {appendFileSync} from 'node:fs';
 import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
-import {mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile} from
+import {mkdir, mkdtemp, readFile, rm, unlink, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
@@ -374,63 +374,31 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
       journal.close();
     }
   };
-  // Select the durable objects of a held Effect by role. Both storage paths
-  // use the original Effect input to distinguish upstream dependencies.
-  // - 'effect-input': the Effect input body, named by an `effect-source`
-  //   holding;
-  // - 'upstream-dependency': a body only the `effect-capture` holding names,
-  //   such as an acquired Program's upstream Stage Result.
+  // Select Effect inputs and upstream dependencies from the combined Journal.
   const heldObjects = async () => {
-    if (existsSync(journalPath)) {
-      const journal = new DatabaseSync(journalPath, {readOnly: true});
-      try {
-        const select = journal.prepare('SELECT record_key AS key, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ? ORDER BY record_key');
-        const inputs = select.all('effect_source_custody').map(row =>
-          JSON.parse(String(row.body)) as {payload_request: string; physical_digest: string});
-        const requests = new Set(inputs.map(input => input.payload_request));
-        const inputDigests = new Set(inputs.map(input => input.physical_digest));
-        const results = join(hostRoot, localSqlitePublicationFormat.storeLocation.resultsDirectory);
-        const effects: string[] = [], dependencies: string[] = [];
-        for (const row of select.all('publication_payload')) {
-          const record = JSON.parse(String(row.body)) as {
-            state: string; request_json: string; physical_digest: string;
-          };
-          if (record.state !== 'sealed') continue;
-          assert.match(String(row.key), /^sha256:[a-f0-9]{64}$/u);
-          const path = join(results, 'payload-' + String(row.key).slice(7));
-          if (requests.has(record.request_json)) effects.push(path);
-          else if (!inputDigests.has(record.physical_digest)) dependencies.push(path);
-        }
-        return {'effect-input': effects, 'upstream-dependency': dependencies};
-      } finally {
-        journal.close();
+    const journal = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const select = journal.prepare('SELECT record_key AS key, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ? ORDER BY record_key');
+      const inputs = select.all('effect_source_custody').map(row =>
+        JSON.parse(String(row.body)) as {payload_request: string; physical_digest: string});
+      const requests = new Set(inputs.map(input => input.payload_request));
+      const inputDigests = new Set(inputs.map(input => input.physical_digest));
+      const results = join(hostRoot, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+      const effects: string[] = [], dependencies: string[] = [];
+      for (const row of select.all('publication_payload')) {
+        const record = JSON.parse(String(row.body)) as {
+          state: string; request_json: string; physical_digest: string;
+        };
+        if (record.state !== 'sealed') continue;
+        assert.match(String(row.key), /^sha256:[a-f0-9]{64}$/u);
+        const path = join(results, 'payload-' + String(row.key).slice(7));
+        if (requests.has(record.request_json)) effects.push(path);
+        else if (!inputDigests.has(record.physical_digest)) dependencies.push(path);
       }
+      return {'effect-input': effects, 'upstream-dependency': dependencies};
+    } finally {
+      journal.close();
     }
-    const holdings: {namespace: string; objects: string[]}[] = [];
-    const walk = async (directory: string) => {
-      for (const entry of await readdir(directory, {withFileTypes: true})) {
-        const path = join(directory, entry.name);
-        if (entry.isDirectory()) await walk(path);
-        else if (entry.name.endsWith('.json') &&
-            directory.includes('physical-holdings')) {
-          const holding: {namespace: string; objects: {cid: string}[]} = JSON.parse(await readFile(path, 'utf8'));
-          const store = directory.slice(0,
-            directory.indexOf('physical-holdings'));
-          holdings.push({namespace: holding.namespace,
-            objects: holding.objects.map(object =>
-              join(store, 'objects', object.cid.slice(7)))});
-        }
-      }
-    };
-    await walk(hostRoot);
-    const named = (namespace: string) => new Set(holdings.filter(holding =>
-      holding.namespace === namespace).flatMap(holding => holding.objects));
-    const input = named('effect-source');
-    return {
-      'effect-input': [...input],
-      'upstream-dependency': [...named('effect-capture')].filter(path =>
-        !input.has(path)),
-    };
   };
   // Remove or alter exactly one durable object of `role` while the Host is
   // stopped. Exactly one object per role is expected here; anything else
