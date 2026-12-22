@@ -486,7 +486,7 @@ test "SDK read originals bind actual Common stored chain selected sink and saved
   assert_true(
     bodies[1].0.contains("\"expires_at\":\"2026-10-14T00:00:00.001Z\""),
   )
-  assert_true(bodies[1].0.contains("\"max_bytes\":65536,\"max_uses\":1"))
+  assert_true(bodies[1].0.contains("\"max_bytes\":536870912,\"max_uses\":1"))
   assert_true(bodies[2].0.contains("\"purpose\":\"python-local-read\""))
   assert_true(bodies[2].0.contains("\"sink\":\"sdk-rows\""))
   assert_false(bodies[2].0.contains("native_local_read"))

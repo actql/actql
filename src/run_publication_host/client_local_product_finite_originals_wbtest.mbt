@@ -182,9 +182,11 @@ test "default stdout uses the same finite policy for an SDK-created installation
     @publication.local_sdk_result_read_selection_parameters(sdk.read).2,
     "python-local-read",
   )
-  let file = finite_file_selection_fixture.replace(
-    old="\"run_file\":\"run.json\"",
-    new="\"run_file\":\"compute.json\"",
-  )
+  let file = finite_file_selection_fixture
+    .replace(
+      old="\"run_file\":\"run.json\"",
+      new="\"run_file\":\"compute.json\"",
+    )
+    .replace(old="\"max_bytes\":65536", new="\"max_bytes\":536870912")
   assert_eq(sdk.file_read, Some(file))
 }

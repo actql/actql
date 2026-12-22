@@ -637,7 +637,10 @@ fn product_sdk_bootstrap_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let baseline = if bootstrap is StandardLocal && mock is None {
+  let full_stream = bootstrap is StandardLocal &&
+    scope is (RequestedOriginal | RequestedNamedOriginal) &&
+    mock is None
+  let baseline = if full_stream {
     match
       client_local_product_default_environment(
         baseline.environment,
@@ -676,7 +679,7 @@ fn product_sdk_bootstrap_originals(
         .unwrap_or("local-cli"),
       connection~,
       accepted_run_policy=file_account is Some(_) || mock_accepted_run_policy,
-      full_stream=bootstrap is StandardLocal && mock is None,
+      full_stream~,
     ) {
     Ok(value) => value
     Err(_) => return Err(ConfigurationLimit)

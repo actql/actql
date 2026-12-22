@@ -147,7 +147,7 @@ test "SDK grant requires exact retained original evidence and preserves selected
     body.get("expires_at"),
     Some(@json.to_json("2026-10-14T00:00:00.001Z")),
   )
-  assert_eq(body.get("max_bytes"), Some(@json.to_json(65536.0)))
+  assert_eq(body.get("max_bytes"), Some(@json.to_json(536870912.0)))
   assert_eq(body.get("max_uses"), Some(@json.to_json(1.0)))
   assert_eq(
     body.get("data_ceiling_cid"),
