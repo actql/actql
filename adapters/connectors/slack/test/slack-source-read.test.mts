@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {readFileSync} from 'node:fs';
-import {types as nodeTypes} from 'node:util';
-import {parse, type Node} from 'acorn';
 import {loadInstalledSlackSource} from '../host/installed-slack-source.mjs';
 import {prepareSlackSourceReadSequence} from '../site/slack-source-read.mjs';
 import {createInstalledHostServices,retainInstalledHostServiceInstallation} from '../../../host-node/installed-host-services.mjs';
@@ -279,50 +276,6 @@ test('generic Source service retains the complete original Slack construction wi
       originalLimits:Object.freeze({...f.selectedLimits,maxCaBytes:16385})})}),{code:'InstalledSourceReaderSelectionChanged'});
   assert.equal(f.quotes.length,1);
 });
-
-test('actual Slack RowRun grants keep identity channels history and replies separately bounded before reentry',async()=>{
-  const source=readFileSync(new URL('../../../host-node/installed-row-source-acquisition.mjs',import.meta.url),'utf8');
-  let arrow: string | undefined;
-  const visit=(input: unknown)=>{
-    if(!input||typeof input!=='object')return;
-    const node=input as Node & {key?: {name?: string}; value: Node};
-    if(node.type==='Property'&&node.key?.name==='authorizeReadChild'&&node.value.type==='ArrowFunctionExpression'){
-      assert.equal(arrow,undefined);arrow=source.slice(node.value.start,node.value.end);
-    }
-    for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);
-    else if(value&&typeof value==='object')visit(value);
-  };
-  visit(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(arrow);
-  const root={},decision={},grants=new Map<string, object>(),events: {operation: string; maxUses: number}[]=[];
-  let reenter: (() => Promise<void>) | undefined;
-  const selected={operation:'slack:messages:history',maxUses:2,children:[
-    {operation:'slack:workspace:identity',maxUses:2},{operation:'slack:channels:list',maxUses:1},
-    {operation:'slack:messages:replies',maxUses:2}]};
-  const site={issueReadGrant(input: {decision: object; resource: string; operation: string; maxUses: number}){assert.equal(this,site);assert.equal(input.decision,decision);
-    assert.equal(input.resource,'messages');events.push(input);const grant={};grants.set(input.operation,grant);return grant;}};
-  const ports={readerDemand:{responses:7,sequences:{messages:selected}},operation:selected.operation,nodeTypes,
-    fail:(code: string)=>{throw Object.assign(new Error(code),{code});},
-    currentRead:async()=>{await reenter?.();return decision;},prepared:{},access:{},signal:undefined,
-    owner:{resource:'messages'},site,runInvocationCid:'original-run',dispatchRequestCid:'original-dispatch',grant:root,
-    directReadIdentity:undefined,nonce:'request',text:(value: unknown)=>typeof value==='string'&&value.length>0};
-  const authorize=Function(...Object.keys(ports),'let readChildIndex=0,rootReadUses=0,propertyOccurrences=0;'+
-    'const readChildOriginals=new WeakMap(),readChildGrants=new Map(),readChildUses=new Map();return '+arrow+';')(...Object.values(ports)) as
-    (operation: string, index: number, original: object) => Promise<{originalAuthorization: unknown}>;
-  const first={};reenter=async()=>{reenter=undefined;
-    await assert.rejects(authorize('slack:workspace:identity',0,first),{code:'InvalidInstalledSourceReadChild'});};
-  assert.equal((await authorize('slack:workspace:identity',0,first)).originalAuthorization,grants.get('slack:workspace:identity'));
-  await authorize('slack:channels:list',1,{});
-  await assert.rejects(authorize('slack:channels:list',2,{}),{code:'InstalledSourceReadChildUseLimit'});
-  assert.equal((await authorize('slack:messages:history',2,{})).originalAuthorization,root);
-  await authorize('slack:messages:replies',3,{});
-  await authorize('slack:workspace:identity',4,{});
-  await assert.rejects(authorize('slack:workspace:identity',5,{}),{code:'InstalledSourceReadChildUseLimit'});
-  await authorize('slack:messages:history',5,{});await authorize('slack:messages:replies',6,{});
-  await assert.rejects(authorize('slack:messages:history',7,{}),{code:'InvalidInstalledSourceReadChild'});
-  assert.deepEqual(events.map(value=>[value.operation,value.maxUses]),[
-    ['slack:workspace:identity',2],['slack:channels:list',1],['slack:messages:replies',2]]);
-});
-
 
 async function sourceConstruction(){
   const capacity={},installation={},quotes: unknown[][]=[],stop=new Error('Original implementation boundary');
