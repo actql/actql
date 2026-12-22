@@ -359,21 +359,29 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let next = if prior_key is None &&
-    prior_revision == 0L &&
-    run.checkpoint is Some(_) {
-    // The first publication or terminal observation follows the public
-    // Checkpoint state of this same Run, even if they use the same Run row.
+  let revision = match observation.next_revision(prior_key, prior_revision) {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  let revision = if run.checkpoint is Some(checkpoint) &&
+    (
+      prior_key is None ||
+      (
+        revision != prior_revision &&
+        original.restored_state_original.bind(saved => {
+          saved.effect_checkpoint_stopped_revision(checkpoint)
+        })
+        is Some(_)
+      )
+    ) {
+    // Until settlement the Checkpoint exposes the current Run row revision.
+    // Publication must follow that revision even when Producer stop was saved.
     if run.revision < 0L || run.revision >= 9007199254740991L {
       return Err(CustodyLost)
     }
-    Ok(run.revision + 1L)
+    Int64::max(revision, run.revision + 1L)
   } else {
-    observation.next_revision(prior_key, prior_revision)
-  }
-  let revision = match next {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
+    revision
   }
   let state_wire = match observation.wire(revision) {
     Ok(value) => value

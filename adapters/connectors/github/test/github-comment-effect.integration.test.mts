@@ -215,8 +215,10 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const packageEntry = import.meta.resolve('@actql/local-node');
   const artifactDirectory = realpathSync(fileURLToPath(new URL('./_build/local-runtime', packageEntry)));
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
+  // Both Runs keep their Results and Effect evidence in the same Store.
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
-    directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer'});
+    directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
+    ...(twoMappings ? {storeObjects: 16} : {})});
   const model = existingCombined ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
     adoptedPrincipal, adoptedConnection) : undefined;
   const sitePath = join(source, 'github-site.json');

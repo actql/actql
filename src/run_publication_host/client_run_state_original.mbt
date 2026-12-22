@@ -289,6 +289,20 @@ pub struct ClientSavedRunState {
 }
 
 ///|
+/// The stopped Effect producer does not own the Checkpoint's lifecycle.
+pub fn ClientRetainedRunStateOriginal::effect_checkpoint_stopped_revision(
+  self : Self,
+  checkpoint : ClientCheckpointJournalRecord,
+) -> Int64? {
+  guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    self.original.status == @publication.Running &&
+    self.control is Some((revision, true)) else {
+    return None
+  }
+  Some(revision)
+}
+
+///|
 /// Restore the state of an already authenticated Submission/Run pair. The
 /// original state and observation coordinates must agree. An active checkpoint
 /// with no saved observation retains its own original projection and revision.
@@ -334,9 +348,8 @@ pub fn[E] restore_client_saved_run_state(
   // A waiting Effect's stopped producer has a separate Running observation.
   // The checkpoint still owns lifecycle, availability and the next action.
   if checkpoint is Some(current) &&
-    current.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-    selected.original.status == @publication.Running &&
-    selected.control is Some((stopped_revision, true)) {
+    selected.effect_checkpoint_stopped_revision(current)
+    is Some(stopped_revision) {
     guard stopped_revision <= control_revision else {
       return Err(InvalidSavedState)
     }
