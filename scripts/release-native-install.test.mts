@@ -150,7 +150,8 @@ async function positiveAuthorization() {
   const originalArgv = process.argv;
   let authorization: Authorization | undefined;
   try {
-    process.argv = [...originalArgv.slice(0, 2), 'unused-native-executable'];
+    // This probe checks the policy used when opening an already adopted Host.
+    process.argv = [...originalArgv.slice(0, 2), 'unused-native-executable', '--shared-saved-restart'];
     await assert.rejects(runReleaseFixture('release-native-host', {
       'node:fs/promises': {
         readFile: async (name: string) => {
