@@ -2818,6 +2818,10 @@ jobs:
         run: |
           node scripts/build-local-node-adapters.mjs
           node --test adapters/host-node/client-run-budget-observation.test.mjs
+      - name: Test adopted Salesforce Effect execution and cold recovery
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node --test adapters/connectors/salesforce/test/adopted-salesforce-effect-rejection.test.mjs
       - name: Test Salesforce Site Catalog and bounded query acquisition
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client

@@ -98,6 +98,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/host-node/client-owner-observations-public.test.mjs',
   'adapters/host-node/client-effect-cancellation-public.test.mjs',
   'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs',
+  'adapters/connectors/salesforce/test/read-compute-effect.program.fixture.mjs',
   'adapters/connectors/salesforce/test/read-compute-effect.embedded-child.mjs',
   'adapters/connectors/salesforce/test/salesforce-effect-site.fixture.mjs',
   'scripts/fixtures/client-effect-cancellation.child.mjs',
