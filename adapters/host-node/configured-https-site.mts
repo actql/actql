@@ -1,6 +1,7 @@
 import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {checked, requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {effectWriteValueRefusal, isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
+import {installedEffectConstructionIssue} from './installed-effect-child-construction.mjs';
 import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment, verifyInstalledEnvironmentConnectorBindings}
@@ -270,6 +271,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 async observe() {
                   try {return await loan.observe();}
                   catch (cause) {
+                    const constructionIssue = installedEffectConstructionIssue(cause);
+                    if (constructionIssue !== undefined) return {constructionIssue};
                     const writeRefusal = effectWriteValueRefusal(cause);
                     if (writeRefusal !== undefined) return {writeRefusal};
                     if (isEffectPreparationRefusal(cause)) return undefined;

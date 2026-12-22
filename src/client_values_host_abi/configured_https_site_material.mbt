@@ -117,6 +117,10 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
     @installed_host.NativeLocalRegisteredEffectPreviewTarget,
     @installed_host.NativeLocalFileEffectTargetIssue,
   ],
+  construction_refused : (@client.ClientInstalledManagedRunIssue) -> Result[
+    @installed_host.NativeLocalRegisteredEffectPreviewTarget,
+    @installed_host.NativeLocalFileEffectTargetIssue,
+  ],
   write_refused : (String, String, String) -> Result[
     @installed_host.NativeLocalRegisteredEffectPreviewTarget,
     @installed_host.NativeLocalFileEffectTargetIssue,
@@ -127,7 +131,7 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
     @installed_host.NativeLocalFileEffectTargetIssue,
   ],
 ] =
-  #| async (loan, input, accept, reject, writeRefused) => {
+  #| async (loan, input, accept, reject, constructionRefused, writeRefused) => {
   #|   const target = loan.borrowCreateTargets({
   #|     prepared: input.prepared, identity: input.request, compilation: input.compilation,
   #|     managed: input.managed, plan: input.plan, invocation: input.invocation,
@@ -136,6 +140,7 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|   });
   #|   const observed = await target.observe();
   #|   if (observed === undefined) return reject();
+  #|   if (observed.constructionIssue !== undefined) return constructionRefused(observed.constructionIssue);
   #|   if (observed.writeRefusal !== undefined) {
   #|     const {field, kind, expected_type} = observed.writeRefusal;
   #|     if (typeof field !== 'string' || typeof kind !== 'string' || typeof expected_type !== 'string') {

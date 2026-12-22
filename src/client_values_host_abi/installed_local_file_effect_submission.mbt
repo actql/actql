@@ -321,6 +321,7 @@ async fn InstalledLocalSubmission::run_file_effect(
               input,
               target => Ok(target),
               () => Err(RejectedTarget),
+              issue => Err(Managed(issue)),
               (field, kind, expected_type) => {
                 Err(
                   @installed_host.native_local_effect_write_value_refusal(

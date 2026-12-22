@@ -1,11 +1,34 @@
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {rejectInstalledEffectPlan as fail} from './installed-effect-recipe.mjs';
 
 const NativePromise = Promise;
 const nativePromiseThen = Promise.prototype.then;
 export {NativePromise, nativePromiseThen};
+
+class InstalledEffectConstructionFailure extends Error {
+  readonly code = 'MoonBitHostFailure';
+  readonly #issue: unknown;
+
+  constructor(issue: unknown) {
+    super('MoonBitHostFailure', {cause: issue});
+    this.#issue = issue;
+  }
+
+  static original(error: unknown): unknown {
+    return typeof error === 'object' && error !== null && #issue in error
+      ? error.#issue : undefined;
+  }
+}
+
+export const installedEffectConstructionIssue = InstalledEffectConstructionFailure.original;
+
+function checkedConstruction(result: unknown): unknown {
+  if (runtimeIsError(result)) throw new InstalledEffectConstructionFailure(runtimeField(result, 0));
+  return checked(result);
+}
 
 type CoreResult = Extract<SynchronousRuntimeData, object>;
 type Runtime = Readonly<{
@@ -229,7 +252,7 @@ function prepareInstalledEffectConstructorChild<Value>({run, memberIndex, rowInd
   // Retained input/output backing precedes Source/Preview and its callbacks.
   // Temporary workspace is not reserved while this constructor is only held.
   originalRecord();
-  let token = checked(Reflect.apply(retain, runtime,
+  let token = checkedConstruction(Reflect.apply(retain, runtime,
     [parent, prepared, request, plan, memberIndex, perRow, operationIndex, rowIndex, operation]));
   let construct: ConstructorOptions<Value>['construct'] | undefined = originalConstruct, inputExtent = originalInputExtent;
   originalConstruct = originalInputExtent = undefined;
@@ -257,11 +280,11 @@ function prepareInstalledEffectConstructorChild<Value>({run, memberIndex, rowInd
         originalRecord();
         // Atomic Core entry grows this SAME original backing to its captured
         // extent and observes current once, before any constructor allocation.
-        if (inputExtent === undefined) checked(Reflect.apply(begin, runtime, [token]));
+        if (inputExtent === undefined) checkedConstruction(Reflect.apply(begin, runtime, [token]));
         else {
           const extent = inputExtent();
           originalRecord();
-          checked(Reflect.apply(beginInput!, runtime, [token, extent]));
+          checkedConstruction(Reflect.apply(beginInput!, runtime, [token, extent]));
         }
         originalRecord();
         // The constructor may observe its actual nested input under this
@@ -273,7 +296,7 @@ function prepareInstalledEffectConstructorChild<Value>({run, memberIndex, rowInd
             fail('InstalledEffectOperationRuntimeUnavailable');
           }
           originalRecord();
-          checked(Reflect.apply(growInput, runtime, [token, extent]));
+          checkedConstruction(Reflect.apply(growInput, runtime, [token, extent]));
           originalRecord();
         };
         let value: Value | Promise<Value>;

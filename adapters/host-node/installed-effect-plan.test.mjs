@@ -14,6 +14,7 @@ import {captureInstalledEffectPlanRecipe, selectInstalledEffectWriteBranch, prep
   from './installed-effect-plan.mjs';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
 import {bindEffectLedgerCodecs} from './effect-ledger-frames.mjs';
+import {installedEffectConstructionIssue} from './installed-effect-child-construction.mjs';
 import {recoverProjectedEffectResponse} from './effect-response-recovery.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit}
@@ -781,6 +782,18 @@ test('constructor atomic borrow owns its current boundary without a preceding ca
     operationIndex: 0, operation: 'construct', construct: () => assert.fail('No constructor selected'), requestsRetired: () => true});
   assert.equal(reads, 0); assert.equal(borrows, 1);
   assert.equal(child.release(), true); assert.equal(retired, true);
+});
+
+test('a refused construction debit carries its original issue to the installed Host', () => {
+  const issue = Object.freeze({});
+  const fixture = constructorControlFixture(() => assert.fail('No funded construction'));
+  fixture.run.runtime.clientProgramInstalledEffectOperationConstructionRetain =
+    () => ({$tag: 0, _0: issue});
+  assert.throws(() => prepareInstalledEffectRequestChild(fixture), failure =>
+    failure.code === 'MoonBitHostFailure' &&
+    failure.cause === issue &&
+    installedEffectConstructionIssue(failure) === issue);
+  assert.equal(installedEffectConstructionIssue(new Error('MoonBitHostFailure', {cause: issue})), undefined);
 });
 
 test('atomic borrow reentry keeps the returned original child before the constructor current fence', async () => {

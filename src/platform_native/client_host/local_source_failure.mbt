@@ -525,8 +525,8 @@ priv enum NativeLocalFileEffectTerminalFailure {
   ApprovalRequired
   TargetRefused
   TargetUnavailable
-  EvidenceRetentionLimit
-  EvidenceExecutionLimit
+  RetentionLimit
+  ExecutionLimit
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
 }
@@ -543,16 +543,22 @@ fn file_effect_terminal_failure(
     | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
     NativeLocalDirectFileEffectIssue::Target(WriteValueRefused(refusal)) =>
       Some(WriteValueRefused(refusal))
+    NativeLocalDirectFileEffectIssue::Target(Managed(Ledger(RetentionLimit)))
+    | NativeLocalFileEffectTargetIssue::Managed(Ledger(RetentionLimit)) =>
+      Some(RetentionLimit)
+    NativeLocalDirectFileEffectIssue::Target(Managed(Ledger(ExecutionLimit)))
+    | NativeLocalFileEffectTargetIssue::Managed(Ledger(ExecutionLimit)) =>
+      Some(ExecutionLimit)
     NativeLocalDirectFileEffectIssue::Target(_)
     | NativeLocalFileEffectTargetIssue::_ => Some(TargetUnavailable)
     NativeLocalDirectFileEffectIssue::Evidence(
       Ledger(RetentionLimit)
       | Installed(Ledger(RetentionLimit)),
-    ) => Some(EvidenceRetentionLimit)
+    ) => Some(RetentionLimit)
     NativeLocalDirectFileEffectIssue::Evidence(
       Ledger(ExecutionLimit)
       | Installed(Ledger(ExecutionLimit)),
-    ) => Some(EvidenceExecutionLimit)
+    ) => Some(ExecutionLimit)
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
       Some(SourceRefused(issue))
     _ => None
@@ -576,13 +582,13 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
       (
         "ACTQL_E_EFFECT_TARGET_UNAVAILABLE", "The Effect target could not be prepared",
       )
-    EvidenceRetentionLimit =>
+    RetentionLimit =>
       (
-        "ACTQL_E_EXECUTION_LIMIT", "Effect evidence exceeded the Run's retained memory limit",
+        "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect exceeded the Run's retained memory limit",
       )
-    EvidenceExecutionLimit =>
+    ExecutionLimit =>
       (
-        "ACTQL_E_EXECUTION_LIMIT", "Effect evidence exceeded the Run's execution memory limit",
+        "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect exceeded the Run's execution memory limit",
       )
     SourceRefused(issue) => issue.diagnostic()
     WriteValueRefused(refusal) =>

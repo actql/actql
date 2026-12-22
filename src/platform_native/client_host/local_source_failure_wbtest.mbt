@@ -86,25 +86,25 @@ test "Resident Compute search limits preserve the refused dimension" {
 }
 
 ///|
-test "Effect evidence reports the refused memory dimension" {
+test "Effect preparation reports the refused memory dimension" {
   let limits : Array[(@resources.LedgerIssue, String)] = [
     (RetentionLimit, "retained"),
     (ExecutionLimit, "execution"),
   ]
   for (limit, dimension) in limits {
-    let evidence_failures : Array[NativeLocalEffectSourceIdentityIssue] = [
-      Ledger(limit),
-      Installed(Ledger(limit)),
+    let failures : Array[Error] = [
+      NativeLocalDirectFileEffectIssue::Evidence(Ledger(limit)),
+      NativeLocalDirectFileEffectIssue::Evidence(Installed(Ledger(limit))),
+      NativeLocalDirectFileEffectIssue::Target(Managed(Ledger(limit))),
+      NativeLocalFileEffectTargetIssue::Managed(Ledger(limit)),
     ]
-    for evidence in evidence_failures {
-      let refusal = file_effect_terminal_failure(
-        NativeLocalDirectFileEffectIssue::Evidence(evidence),
-      ).unwrap()
+    for issue in failures {
+      let refusal = file_effect_terminal_failure(issue).unwrap()
       assert_eq(
         refusal.diagnostic(),
         (
           "ACTQL_E_EXECUTION_LIMIT",
-          "Effect evidence exceeded the Run's \{dimension} memory limit",
+          "Preparing the Effect exceeded the Run's \{dimension} memory limit",
         ),
       )
     }
