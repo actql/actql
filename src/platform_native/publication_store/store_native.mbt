@@ -47,6 +47,7 @@ struct Store {
 priv enum NativePayloadVerificationCleanup {
   Open(@filesystem.NativeReaderOpenFailure)
   Reader(@filesystem.Reader)
+  PinnedReader(PayloadReader)
   RootOpen(@filesystem.NativeRootOpenFailure)
   Child(
     @filesystem.Root,
@@ -6899,12 +6900,12 @@ fn Store::close_in_scope(
   if self.retire_saved_result_lookup() is Err(issue) {
     return Err(issue)
   }
-  if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
-    return Err(CleanupPending)
-  }
   match self.finish_payload_verification_cleanup() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
+    return Err(CleanupPending)
   }
   if !self.retiring {
     if self.payload_admission_failure is Some(_) {

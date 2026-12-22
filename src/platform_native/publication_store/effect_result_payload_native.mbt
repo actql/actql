@@ -56,6 +56,9 @@ fn read_effect_result_payload_bytes(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard store.pending_payload_verification is None else {
+    return Err(CleanupPending)
+  }
   let generation = @payload.publication_payload_material_identity(request)
   let info = match store.reconcile_payload_in_scope(read, request) {
     Ok(Some(value)) => value
@@ -110,12 +113,22 @@ fn read_effect_result_payload_bytes(
       .map_err(issue => NativePublicationStoreIssue::PrivateEvidence(issue))
     })
   })()
-  if result is Err(_) && !reader.closed {
-    if reader.close_in_scope() is Err(_) {
-      return Err(CleanupPending)
-    }
+  result.map_err(issue => reader.return_failed_effect_result_read(issue))
+}
+
+///|
+fn PayloadReader::return_failed_effect_result_read(
+  self : PayloadReader,
+  primary : NativePublicationStoreIssue,
+) -> NativePublicationStoreIssue {
+  if self.closed {
+    return primary
   }
-  result
+  self.store.pending_payload_verification = Some(PinnedReader(self))
+  match self.store.finish_payload_verification_cleanup() {
+    Ok(_) => primary
+    Err(_) => CleanupPending
+  }
 }
 
 ///|

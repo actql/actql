@@ -922,3 +922,71 @@ test "terminal Effect reclaims only its authenticated private Result generation"
   private_result_test_crash(store)
   crypto.close_checked().unwrap()
 }
+
+///|
+fn payload_cleanup_reader(store : Store, authority : String) -> PayloadReader {
+  let request = native_payload_request(authority, "payload-cleanup-reader", 16L)
+  let writer = store.begin_payload(request).unwrap()
+  writer.append(b"payload").unwrap()
+  let seal = writer.seal().unwrap()
+  store.open_payload_reader(seal.material_generation_cid).unwrap()
+}
+
+///|
+test "Store cleanup returns only its retained payload reader pin" {
+  guard native_payload_fixture("confirmed-payload-reader-close", 64L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let retained = payload_cleanup_reader(store, authority)
+  let generation = retained.material_generation_cid
+  let external = store.open_payload_reader(generation).unwrap()
+  store.pending_payload_verification = Some(PinnedReader(retained))
+  assert_eq(store.active_readers.get(generation), Some(2))
+
+  assert_true(store.close() is Err(CleanupPending))
+  assert_true(retained.closed)
+  assert_true(store.pending_payload_verification is None)
+  assert_eq(store.active_readers.get(generation), Some(1))
+  assert_eq(external.next(16).unwrap().bytes, b"payload")
+  retained.close().unwrap()
+  assert_eq(store.active_readers.get(generation), Some(1))
+
+  external.close().unwrap()
+  assert_true(store.active_readers.is_empty())
+  assert_true(store.close().unwrap())
+}
+
+///|
+#borrow(reader)
+extern "C" fn lose_payload_reader_close_ack(
+  reader : @filesystem.Reader,
+) -> Int32 = "actql_native_filesystem_test_reader_consumed_unknown"
+
+///|
+test "Store shutdown holds the exact payload reader after close acknowledgement is lost" {
+  guard native_payload_fixture("unknown-payload-reader-close", 64L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let reader = payload_cleanup_reader(store, authority)
+  let generation = reader.material_generation_cid
+  assert_eq(lose_payload_reader_close_ack(reader.physical), 1)
+  assert_true(
+    store.with_read(fn(_) -> Result[Unit, NativePublicationStoreIssue] {
+      Err(reader.return_failed_effect_result_read(DigestMismatch))
+    })
+    is Err(CleanupPending),
+  )
+
+  for _ in 0..<2 {
+    assert_true(store.close() is Err(Filesystem(_)))
+    guard store.pending_payload_verification is Some(PinnedReader(retained)) else {
+      fail("unconfirmed cleanup lost its original payload reader")
+    }
+    assert_true(physical_equal(retained, reader))
+    assert_false(retained.closed)
+    assert_eq(store.active_readers.get(generation), Some(1))
+    assert_true(store.open_payload_reader(generation) is Err(CleanupPending))
+  }
+}

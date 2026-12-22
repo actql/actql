@@ -241,21 +241,18 @@ fn Store::finish_payload_verification_cleanup(
     return Ok(())
   }
   let result = match original {
-    Open(failure) => failure.retry_cleanup()
-    Reader(reader) => reader.close()
-    RootOpen(failure) => failure.retry_cleanup()
-    Child(root, None) => root.close()
+    Open(failure) => filesystem(failure.retry_cleanup())
+    Reader(reader) => filesystem(reader.close())
+    PinnedReader(reader) => reader.close_in_scope()
+    RootOpen(failure) => filesystem(failure.retry_cleanup())
+    Child(root, None) => filesystem(root.close())
     Child(root, Some(close_reader)) =>
-      close_reader().bind(_ => {
-        self.pending_payload_verification = Some(Child(root, None))
-        root.close()
-      })
+      filesystem(
+        close_reader().bind(_ => {
+          self.pending_payload_verification = Some(Child(root, None))
+          root.close()
+        }),
+      )
   }
-  match result {
-    Ok(_) => {
-      self.pending_payload_verification = None
-      Ok(())
-    }
-    Err(issue) => Err(Filesystem(issue))
-  }
+  result.map(_ => self.pending_payload_verification = None)
 }
