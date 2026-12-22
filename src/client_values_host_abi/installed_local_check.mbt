@@ -639,6 +639,7 @@ fn InstalledLocalRuntime::check_installed_request(
       policy,
       loan => check.effect_mapping = Some(loan),
       read_visibility=https_visibility,
+      checking=true,
     ).bind(context => {
       check.file
       .prepare_adopted_source_context(

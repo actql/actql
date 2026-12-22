@@ -87,7 +87,7 @@ pub fn prepare_local_whole_unit_result_export(
       plan.capacity_plan,
       limits,
       port,
-      geometry,
+      geometry.entries,
       rows,
     )
     is Some(limits) &&
@@ -136,7 +136,7 @@ fn local_whole_producer_result_limits(
   plan : ClientLocalCapacityPlan,
   limits : @publication_host.PublicationOutputExportLimits,
   port : @results.ResultPort,
-  geometry : @execution.ManagedPublicationBridgeLimits,
+  columns : Int32,
   rows : Int32,
 ) -> @publication_host.PublicationOutputExportLimits? {
   let width = @schema.field_count(@results.port_schema(port))
@@ -146,7 +146,7 @@ fn local_whole_producer_result_limits(
     terms.to_int64()
   guard client_local_result_port_mapping_work(
       width,
-      geometry.entries,
+      columns,
       @results.port_projection_count(port),
       terms,
     )
@@ -188,6 +188,27 @@ fn local_whole_producer_result_limits(
       max_bytes: client_node_publication_schema_bytes(),
     },
   })
+}
+
+///|
+/// An Effect import uses its producer's checked view. The final Named Result
+/// envelope sizes a different port and may contain fewer rows or columns.
+pub fn installed_effect_intermediate_result_limits(
+  plan : ClientInstalledEffectManagedPlan,
+  borrow : @strategy.CapturedAnyResultBorrow,
+  limits : @publication_host.PublicationOutputExportLimits,
+) -> @publication_host.PublicationOutputExportLimits? {
+  guard @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) else {
+    return None
+  }
+  let port = @execution.managed_result_occurrence_port(
+    @strategy.captured_any_result_borrow_occurrence(borrow),
+  )
+  let capacity = plan.capacity_plan
+  let columns = @strategy.captured_any_result_borrow_cell_output(borrow)
+    .map(@execution.completed_column_count)
+    .unwrap_or(capacity.exports.wire.max_columns)
+  local_whole_producer_result_limits(capacity, limits, port, columns, rows)
 }
 
 ///|

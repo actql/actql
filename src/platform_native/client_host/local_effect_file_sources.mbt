@@ -25,7 +25,8 @@ pub fn prepare_native_local_file_effect_sources(
   )?,
 ) -> Array[LocalProjectMockEffectSourceInput]? {
   guard @host.select_client_effect_direct_acquisition_occurrences(
-      prepared, 1000000,
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
     )
     is Ok(occurrences) else {
     return None
@@ -124,8 +125,101 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 }
 
 ///|
+pub struct NativeLocalEffectSiteSource {
+  source_ref : String
+  resource : String
+  profile : NativeLocalSiteProfile
+  input : @local.ClientInstalledEffectSourceInput
+  coordinates : (Int32, Int32, Int32)
+}
+
+///|
+pub fn select_native_local_effect_site_sources(
+  prepared : @host.PreparedClientEffectComputation,
+  describe : (String) -> NativeLocalSiteProfile?,
+) -> Result[
+  Array[NativeLocalEffectSiteSource],
+  @local.ClientInstalledManagedRunIssue,
+] {
+  guard @host.select_client_effect_direct_acquisition_occurrences(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(direct) else {
+    return Err(ForeignOriginal)
+  }
+  let inputs = []
+  for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
+    guard @host.client_direct_acquisition_occurrence_subject(direct, index)
+      is Some(subject) &&
+      @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
+      describe(facts.source_ref) is Some(profile) &&
+      @rows.row_declaration_view(profile.declaration, facts.source_ref)
+      is Some(view) &&
+      @host.client_direct_acquisition_occurrence_at(direct, index)
+      is Some(coordinates) else {
+      return Err(Unsupported)
+    }
+    let provider = match profile.provider {
+      Some(_) => profile.provider
+      None => profile.listing_report
+    }
+    match
+      @local.prepare_installed_effect_row_source_input(
+        profile.declaration,
+        provider,
+        input_limits=Some(profile.input_limits),
+      ) {
+      Ok(input) =>
+        inputs.push({
+          source_ref: facts.source_ref,
+          resource: view.resource,
+          profile,
+          input,
+          coordinates,
+        })
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(inputs)
+}
+
+///|
+pub fn prepare_native_local_registered_effect_plan(
+  sources : Array[NativeLocalEffectSiteSource],
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  query_contracts : (String, String)?,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  operations : FixedArray[@local.ClientInstalledEffectOperationDemand],
+) -> Result[
+  @local.ClientInstalledEffectManagedPlan,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  let (query, evidence) = query_contracts.unwrap_or(("", ""))
+  @local.prepare_installed_effect_managed_source_plan(
+    prepared,
+    request,
+    sources.map(value => value.input),
+    query,
+    evidence,
+    sources.map(value => value.profile.transfer_bytes),
+    sources.map(value => value.profile.execution_bytes),
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    Array::from_fixed_array(operations),
+    provider_factory=native_local_request_provider_factory(),
+    runtime_admission=true,
+  )
+}
+
+///|
 pub struct NativeLocalFileEffectSources {
   sources : Array[@row_file.NativeRelationFileCapture]
+  site_returns : Array[() -> Bool]
   source_failures : Array[@row_file.NativeRelationFileFailure]
   source_reads : Array[
     @checkpoint.EffectReadGate[@local.ClientInstalledSourceRead],
@@ -138,6 +232,7 @@ pub struct NativeLocalFileEffectSources {
 pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
   {
     sources: [],
+    site_returns: [],
     source_failures: [],
     source_reads: [],
     captured_inputs: [],
@@ -280,6 +375,7 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
   Open(NativeLocalFileEffectSourceIssue)
   Advance(@row_file.NativeRelationFileIssue)
   InputUnavailable
+  SiteRefused(NativeLocalSourceReadFailure)
 }
 
 ///|
@@ -342,6 +438,96 @@ pub fn NativeLocalFileEffectSources::capture_all(
 }
 
 ///|
+/// Acquire each registered Query on the admitted Plan and retain its physical
+/// return before the controlled operation returns the original Read.
+async fn NativeLocalFileEffectWork::capture_registered_sources(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  operation : NativeLocalStoreOperation,
+  namespace_id : String,
+  physical : NativeLocalRegisteredEffectPorts,
+  authorize : (String, String) -> Unit raise Error,
+  progress : () -> Unit raise Error,
+) -> Unit raise Error {
+  let request = self.first.request
+  for index, source in physical.sources {
+    let (_, requirement, acquisition, _) = match
+      @local.prepared_installed_effect_managed_source(
+        self._retained_plan,
+        index,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    let authorize_source = fn() raise Error {
+      authorize(source.profile.connection, source.resource)
+    }
+    authorize_source()
+    let ledger = match
+      @local.installed_effect_source_acquisition_ledger(
+        run,
+        self._retained_prepared,
+        request,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    let source_current = () => {
+      match
+        operation.with_original_source_control_read(_ => {
+          try {
+            authorize_source()
+            true
+          } catch {
+            _ => false
+          }
+        }) {
+        Ok(value) => value
+        Err(_) => false
+      }
+    }
+    let observed = match
+      operation.with_original_controlled_work(
+        namespace_id,
+        @host.client_request_authority_scope_cid(request),
+        @publication.publication_contract_identity(self.first.definition),
+        async fn() noraise {
+          let obtained = (physical.read_source)(
+            source,
+            self._retained_prepared,
+            request,
+            index,
+            run,
+            ledger,
+            requirement,
+            source_current,
+          )
+          self.acquisition.site_returns.push(obtained.close)
+          Ok(obtained)
+        },
+        issue => NativeLocalDirectFileEffectIssue::Store(issue),
+        stop=Some(physical.stop),
+      ) {
+      Ok(value) => value
+      Err(issue) => raise issue
+    }
+    progress()
+    authorize_source()
+    if observed.failure is Some(issue) {
+      raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
+    }
+    guard observed.capture is Some(capture) &&
+      @rows.row_capture_input(capture) is Some(input) else {
+      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+    }
+    self.acquisition.input_originals.push(
+      QueryEffectInput(acquisition, source.profile.input_limits),
+    )
+    self.acquisition.captured_inputs.push(input)
+  }
+}
+
+///|
 pub fn NativeLocalFileEffectSources::retry_failed_sources(
   self : Self,
 ) -> Result[Bool, @row_file.NativeRelationFileIssue] {
@@ -361,6 +547,12 @@ pub fn NativeLocalFileEffectSources::retry_failed_sources(
 pub fn NativeLocalFileEffectSources::close_captures(
   self : Self,
 ) -> Result[Bool, @row_file.NativeRelationFileIssue] {
+  while self.site_returns.last() is Some(close) {
+    if !close() {
+      return Ok(false)
+    }
+    self.site_returns.pop() |> ignore
+  }
   for source in self.sources {
     match source.close() {
       Err(issue) => return Err(issue)
@@ -413,10 +605,7 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
   ),
   @local.ClientInstalledManagedRunIssue,
 ] {
-  guard self._retained_models.is_empty() &&
-    captured_inputs.length() == self._retained_sources.length() else {
-    return Err(ForeignOriginal)
-  }
+  guard self._retained_models.is_empty() else { return Err(ForeignOriginal) }
   let sources = []
   for input in captured_inputs {
     guard @rows.row_captured_input_source(input) is Some(source) else {

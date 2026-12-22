@@ -455,3 +455,33 @@ test "a supplied manifest is admitted even when no Mapping names it" {
     is Err(InvalidManifest(InvalidEntry(0))),
   )
 }
+
+///|
+test "installed Effect projection lends one catalog and its same-connector UPDATE Mapping" {
+  let limits = mapping_shape_limits()
+  let source = mapping_shape_fixture("")
+  let update = mapping_shape_preimage()
+    .replace(old="\"effect_kind\":\"create\"", new="\"effect_kind\":\"update\"")
+    .replace(old="\"scope:create\"", new="\"scope:update\"")
+    .replace(old="\"selector_class\":\"none\"", new="\"selector_class\":\"id\"")
+  let effect = mapping_shape_fixture(mapping_shape_seal(update))
+  let (wire, identity) = @check_environment.project_installed_effect_environment(
+    source,
+    Some(effect),
+    limits,
+  ).unwrap()
+  let combined = @check_environment.read(@utf8.encode(wire), identity, limits).unwrap()
+  let manifest = @check_environment.check_connector_manifest(combined, limits).unwrap()
+  assert_eq(manifest.entries.length(), 1)
+  assert_eq(@check_environment.member_count(combined, ConnectorCatalogs), 1)
+  assert_eq(@check_environment.member_count(source, MappingContracts), 0)
+  let mappings = @check_environment.check_mapping_contract_shapes(
+    combined, limits, 100,
+  ).unwrap()
+  let mapping = @check_environment.mapping_shape_at(mappings, 0).unwrap()
+  assert_eq(
+    @check_environment.mapping_shape_reference(mapping),
+    "mapping:crm.account.v1",
+  )
+  assert_eq(@check_environment.member_count(combined, MappingContracts), 1)
+}

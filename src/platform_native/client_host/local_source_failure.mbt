@@ -514,6 +514,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
   ApprovalRequired
   TargetRefused
   TargetUnavailable
+  SourceRefused(NativeLocalSourceReadFailure)
 }
 
 ///|
@@ -526,6 +527,8 @@ fn file_effect_terminal_failure(
     | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
     NativeLocalDirectFileEffectIssue::Target(_)
     | NativeLocalFileEffectTargetIssue::_ => Some(TargetUnavailable)
+    NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
+      Some(SourceRefused(issue))
     _ => None
   }
 }
@@ -545,6 +548,7 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
       (
         "ACTQL_E_EFFECT_TARGET_UNAVAILABLE", "The Effect target could not be prepared",
       )
+    SourceRefused(issue) => issue.diagnostic()
   }
 }
 

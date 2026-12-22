@@ -185,13 +185,13 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, p
     occurrence = {stage: 0, input: 0, task: 0}, ledger,
     originalOperationScope, managedRun, requestIdentity, sourceFacts, ...mode}: AcquisitionOptions,
     finish: (session: RowRun, context: Completion) => Promise<Output>) {
-    const selected = {preparedProgram, sourceAccess: access, occurrence, managedRun, requestIdentity};
+    const selected = {preparedProgram, preparedEffect, sourceAccess: access, occurrence, managedRun, requestIdentity};
     let prepared: Prepared;
     if ('originalOnly' in mode && mode.originalOnly) {
       if (prepareOriginal === undefined) fail('InstalledSourcePlanUnavailable');
       prepared = await prepareOriginal!({...selected, sourceFacts});
     } else {
-      prepared = preparedSource ?? await prepare({...selected, preparedEffect,
+      prepared = preparedSource ?? await prepare({...selected,
         registry: registry!, values: values!, fragment, ordered});
     }
     const owner = preparations.get(prepared);

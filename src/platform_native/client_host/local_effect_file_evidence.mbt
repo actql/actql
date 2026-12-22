@@ -356,12 +356,9 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       return Err(Coverage)
     }
     direct_source_original(
-      @local.begin_installed_effect_operation_controls(
-        run,
-        prepared,
-        first.request,
-        plan,
-      ).map_err(issue => Installed(issue)),
+      first
+      .retain_original_operation_controls(run, plan)
+      .map_err(issue => Installed(issue)),
     )
     |> ignore
     let publication = direct_source_original(
@@ -396,6 +393,30 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
 }
 
 ///|
+// Registered target constructors borrow their synchronous workspace after
+// proposal construction has returned its workspace on the same Run.
+fn NativeLocalEffectCompilation::retain_original_operation_controls(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+) -> Result[
+  @local.ClientInstalledEffectManagedPlan,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  let prepared = self.materials.prepared
+  let request = self.request
+  if @local.installed_effect_managed_plan_has_host_input(plan) {
+    @local.retain_installed_effect_operation_controls_before_construction(
+      run, prepared, request, plan,
+    )
+  } else {
+    @local.begin_installed_effect_operation_controls(
+      run, prepared, request, plan,
+    )
+  }
+}
+
+///|
 // The actual managed Run receives the Common no-external-source Observation
 // Set. Its pinned compilation and same checked DAG must agree before binding.
 pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
@@ -418,24 +439,11 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
   }
   try {
     let held = first.reserve_file_effect_evidence(run, metadata, retain)
-    // Registered target constructors lend the synchronous workspace from
-    // these same Run controls after the proposal's workspace has returned.
-    let controls = if @local.installed_effect_managed_plan_has_host_input(plan) {
-      @local.retain_installed_effect_operation_controls_before_construction(
-        run,
-        prepared,
-        first.request,
-        plan,
-      )
-    } else {
-      @local.begin_installed_effect_operation_controls(
-        run,
-        prepared,
-        first.request,
-        plan,
-      )
-    }
-    direct_source_original(controls.map_err(issue => Installed(issue)))
+    direct_source_original(
+      first
+      .retain_original_operation_controls(run, plan)
+      .map_err(issue => Installed(issue)),
+    )
     |> ignore
     let original = direct_source_original(
       @host.issue_client_effect_source_free_invocation_original(

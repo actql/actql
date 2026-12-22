@@ -339,12 +339,18 @@ pub(all) struct NativeLocalDirectEffectProposalInputs {
   first : NativeLocalEffectCompilation
   prepared : @host.PreparedClientEffectComputation
   plan : @local.ClientInstalledEffectManagedPlan
-  capture_recipes : Array[Array[@execution.ExecutionCapacity]]
+  producer : NativeLocalEffectProposalProducer
   direct : NativeLocalFileEffectEvidence
   captured : @strategy.CapturedEffectRunDAG
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue]
   execution : @local.LocalValuesExecution
   acquisition : NativeLocalFileEffectSources
+}
+
+///|
+pub(all) enum NativeLocalEffectProposalProducer {
+  FileRecipes(Array[Array[@execution.ExecutionCapacity]])
+  Registered
 }
 
 ///|
@@ -451,7 +457,7 @@ pub fn prepare_native_local_direct_effect_proposals(
     first,
     prepared,
     plan,
-    capture_recipes,
+    producer,
     direct,
     captured,
     execution,
@@ -461,13 +467,11 @@ pub fn prepare_native_local_direct_effect_proposals(
   let (held, limits, unit) = prepare_original_effect_proposal_inputs(
     run, original, max_bytes, retain, report,
   )
-  let registered = capture_recipes.is_empty() &&
-    acquisition.captured_inputs.is_empty() &&
-    first._retained_models.is_empty() &&
-    held.members.length() == 1 &&
-    @local.installed_effect_managed_plan_has_host_input(plan)
-  guard (registered || capture_recipes.length() == 2) &&
-    direct.publication_originals() is Some((observation, invocation)) else {
+  let registered = producer is Registered
+  guard direct.publication_originals() is Some((observation, invocation)) else {
+    raise NativeLocalEffectProposalStop::Unavailable
+  }
+  if registered && held.members.length() != 1 {
     raise NativeLocalEffectProposalStop::Unavailable
   }
   let request = first.request
@@ -515,7 +519,9 @@ pub fn prepare_native_local_direct_effect_proposals(
       .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
       .require_native_local_effect_proposal(report)
     held.members[0].capture_operation = Some(operation)
-    let recipe = capture_recipes[0]
+    guard producer is FileRecipes([recipe, _]) else {
+      raise NativeLocalEffectProposalStop::Unavailable
+    }
     @local.prepare_installed_effect_capture_recipe_extent(
       "native.mock.file.capture", recipe,
     )
@@ -634,6 +640,17 @@ pub fn prepare_native_local_direct_effect_proposals(
       if @strategy.captured_effect_local_result_stage(result) != stage {
         continue
       }
+      let borrow = @strategy.captured_effect_local_result_borrow(result)
+      let limits = if registered && stage != unit {
+        guard @local.installed_effect_intermediate_result_limits(plan, borrow, limits)
+          is Some(original_limits) else {
+          raise NativeLocalEffectProposalStop::ResultUnavailable
+        }
+        original_limits
+      } else {
+        limits
+      }
+      let wire = limits.payload_wire
       if registered {
         @local.reserve_installed_effect_registered_capture_result(
           run, prepared, request, plan, inputs, index, limits,
@@ -643,9 +660,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
       let entry = native_local_effect_unit_result(index)
       held.unit_results.push(entry)
-      let exported = if @strategy.captured_any_result_borrow_requires_managed_export(
-          @strategy.captured_effect_local_result_borrow(result),
-        ) {
+      let exported = if @strategy.captured_any_result_borrow_requires_managed_export(borrow) {
         let managed = execution
           .prepare_effect_result_export(
             captured,

@@ -1,6 +1,7 @@
 ///|
 priv struct InstalledSiteEffectDeclaration {
   environment : @checked.CheckEnvironment
+  publication_environment : @checked.CheckEnvironment
   publication : @source_publication.PreparedPublishedQueryEnvironment
 }
 
@@ -12,7 +13,8 @@ priv type InstalledEffectMappingBorrow
 extern "js" fn NodeConfiguredHttpsSite::borrow_effect_mapping(
   site : NodeConfiguredHttpsSite,
   visible : (String, String) -> Bool,
-) -> InstalledEffectMappingBorrow = "(site, visible) => site?.borrowEffectMapping?.(visible)"
+  checking~ : Bool = false,
+) -> InstalledEffectMappingBorrow = "(site, visible, checking) => site?.borrowEffectMapping?.(visible, checking)"
 
 ///|
 extern "js" fn InstalledEffectMappingBorrow::supplied(
@@ -26,7 +28,7 @@ extern "js" fn InstalledEffectMappingBorrow::original(
   #| value => {try {return value.original();} catch {return undefined;}}
 
 ///|
-extern "js" fn InstalledEffectMappingBorrow::prepare_source_free_plan(
+extern "js" fn InstalledEffectMappingBorrow::prepare_original_plan(
   value : InstalledEffectMappingBorrow,
   prepared : @host.PreparedClientEffectComputation,
   identity : @host.ClientRequestIdentity,
@@ -43,10 +45,10 @@ extern "js" fn InstalledEffectMappingBorrow::prepare_source_free_plan(
   @client.ClientInstalledEffectManagedPlan,
   @client.ClientInstalledManagedRunIssue,
 ]? =
-  #| (loan, prepared, identity, compilation, installedContracts, values, fragment, ordered, prepareSourceFree) => {
+  #| (loan, prepared, identity, compilation, installedContracts, values, fragment, ordered, prepareOnOriginal) => {
   #|   try {
-  #|     return loan.prepareSourceFree(Object.freeze({prepared, identity, compilation}),
-  #|       Object.freeze({installedContracts, values, fragment, ordered, prepareSourceFree}));
+  #|     return loan.prepareOnOriginal(Object.freeze({prepared, identity, compilation}),
+  #|       Object.freeze({installedContracts, values, fragment, ordered, prepareOnOriginal}));
   #|   } catch {return undefined;}
   #| }
 
@@ -110,19 +112,26 @@ fn borrow_effect_check_context(
   policy : @installed_host.NativeLocalRunPolicyBinding,
   retain : (InstalledEffectMappingBorrow) -> Unit,
   read_visibility~ : ((String, String) -> Bool)? = None,
+  checking~ : Bool = false,
 ) -> Result[@installed_host.NativeLocalAdoptedRequestEnvironment, String] {
-  guard context.source is None && site is Some(site) else { return Ok(context) }
+  guard site is Some(site) &&
+    (
+      context.source is None ||
+      context.source is Some(@installed_host.HttpsSite(_))
+    ) else {
+    return Ok(context)
+  }
   let visible = match read_visibility {
     Some(visible) => visible
     None => policy.source_diagnostic_visibility(journal)
   }
-  let loan = site.borrow_effect_mapping(visible)
+  let loan = site.borrow_effect_mapping(visible, checking~)
   guard loan.supplied() else { return Ok(context) }
   retain(loan)
   guard loan.original() is Some(original) &&
     @source_publication.prepared_published_query_environment_matches(
       original.publication,
-      original.environment,
+      original.publication_environment,
     ) else {
     return Err("ClientHostFailure")
   }
@@ -189,6 +198,7 @@ pub struct ConfiguredHttpsSiteMaterial {
   ]
   root : String
   base_environment_wire : String
+  effect_base_environment_wire : String?
   accept_cleanup : () -> Unit
   prepare_publication : (@checked.CheckEnvironment, String) -> Result[
     @source_publication.PreparedPublishedQueryEnvironment,
@@ -368,6 +378,16 @@ async fn InstalledLocalRuntime::initialize_site_material(
       }
       _ => return Err("InstalledSourceInitializationUnavailable")
     }
+    let effect_base_environment_wire = if sources.get(0) is Some(source) &&
+      effect is Some(effect) {
+      guard effect.principal == source.principal &&
+        journal.configured_effect_site_seed_in_original_read() is Ok(seed) else {
+        return Err("InstalledEffectInitializationUnavailable")
+      }
+      Some(seed)
+    } else {
+      None
+    }
     let runtime_cid = match
       original.observe_configured_https_runtime(runtime_window, observe_runtime) {
       Ok(cid) => cid
@@ -386,6 +406,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
         capacity,
         root,
         base_environment_wire: base_environment,
+        effect_base_environment_wire,
         accept_cleanup: () => owner.accept_cleanup(),
         prepare_publication,
       },

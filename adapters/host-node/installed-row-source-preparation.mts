@@ -52,7 +52,8 @@ type PreparationSelection = Readonly<{
 }>;
 type PrepareOptions = ContractInputs & PreparationSelection;
 type OriginalPrepareOptions = Pick<PreparationSelection,
-  'preparedProgram' | 'sourceAccess' | 'requestIdentity' | 'managedRun' | 'occurrence' | 'sourceFacts'>;
+  'preparedProgram' | 'preparedEffect' | 'sourceAccess' | 'requestIdentity' |
+  'managedRun' | 'occurrence' | 'sourceFacts'>;
 type PreparationInput = PrepareOptions | (OriginalPrepareOptions & Partial<PrepareOptions>);
 type SourceReadInput = Readonly<{
   checkedOwner: unknown;

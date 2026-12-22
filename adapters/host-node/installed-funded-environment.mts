@@ -2,10 +2,12 @@
 // borrowed admitted original. This is not a wire/CID admission cache.
 import {checked} from '../host-common/runtime-result.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import type {ConfigurationReader} from './source-alias-construction.mjs';
+import {captureSourceAliasConstruction, sourceBindingCollectionConstructionGeometry,
+  type ConfigurationReader} from './source-alias-construction.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {installedSourceEnvironmentConstructionReader, isInstalledSourceInitializationRetired} from './installed-host-services.mjs';
-import {composeAdmittedCheckEnvironmentOriginals} from './installed-check-environment.mjs';
+import {composeAdmittedCheckEnvironmentOriginals, verifyAdmittedInstalledConnectorBindings}
+  from './installed-check-environment.mjs';
 import type {PublicationBody} from './installed-check-environment.mjs';
 import {admitInstalledCalendar} from './installed-calendar.mjs';
 import {installedEnvironmentParseConstructionGeometry,
@@ -172,6 +174,35 @@ export function composeInstalledSourceEnvironment(services: object, moon: Enviro
 // equal merge or an unfunded compatibility check. No wire/CID cache is added.
 export function readInstalledSourceEnvironment(services: object, moon: EnvironmentRuntime, wire: EnvironmentInput) {
   return composeEnvironment(services, moon, undefined, wire, undefined, undefined, true)!;
+}
+
+// Compare the physical roles using their already funded catalogs. No second
+// parse or TS checker composition is needed to prove the shared connector.
+export function verifyInstalledEnvironmentConnectorBindings(services: object, moon: EnvironmentRuntime,
+  source: CheckedOriginal, sourceBindings: unknown, effect: CheckedOriginal, effectBindings: unknown) {
+  const reader = installedSourceEnvironmentConstructionReader(services, moon) as ConfigurationReader;
+  const owner = owners.get(services), sourceRecord = originals.get(source), effectRecord = originals.get(effect);
+  if (owner === undefined || owner.failed || owner.busy || owner.reader !== reader ||
+      sourceRecord === undefined || effectRecord === undefined ||
+      sourceRecord.services !== services || effectRecord.services !== services ||
+      sourceRecord.reader !== reader || effectRecord.reader !== reader ||
+      sourceRecord.native !== undefined || effectRecord.native !== undefined ||
+      sourceRecord.retired === true || effectRecord.retired === true) {
+    fail('ForeignInstalledEnvironmentOriginal');
+  }
+  const bindingCount = (bindings: unknown) => BigInt(Array.isArray(bindings) ? bindings.length : 0);
+  const count = BigInt(sourceRecord.counts.catalogs + effectRecord.counts.catalogs) +
+    bindingCount(sourceBindings) + bindingCount(effectBindings);
+  const {retained, workspace} = sourceBindingCollectionConstructionGeometry(count);
+  captureSourceAliasConstruction(reader, moon)({
+    retained: {nodes: 1n, text: 0n, wire: 0n},
+    workspace: {nodes: retained.nodes + workspace.nodes + 8n, text: 0n, wire: 0n},
+  }, () => {
+    verifyAdmittedInstalledConnectorBindings(
+      {catalogs: source.body.connector_catalogs, connectorBindings: sourceBindings},
+      {catalogs: effect.body.connector_catalogs, connectorBindings: effectBindings});
+    return Object.freeze({});
+  });
 }
 
 // The final Host checker consumes exact DATA text (including decomposed public

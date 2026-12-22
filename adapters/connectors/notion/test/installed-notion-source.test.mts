@@ -125,7 +125,8 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
       const initialized=site.load({input,effect:undefined,capacity,
         root:f.root,prepare_publication,
         accept_cleanup(){cleanupHandoffs++;},
-        base_environment_wire:f.options.baseEnvironmentWire},f.options.runtimeBundleCid);
+        base_environment_wire:f.options.baseEnvironmentWire,
+        effect_base_environment_wire:undefined},f.options.runtimeBundleCid);
       if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});
       else {
         assert.equal(await initialized,true);

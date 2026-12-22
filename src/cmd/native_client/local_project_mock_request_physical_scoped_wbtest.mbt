@@ -4413,7 +4413,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
         first: self.first,
         prepared: self._retained_prepared,
         plan: self._retained_plan,
-        capture_recipes: self._retained_import_recipes,
+        producer: FileRecipes(self._retained_import_recipes),
         direct,
         captured,
         host,

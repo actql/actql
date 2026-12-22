@@ -273,7 +273,23 @@ extern "js" fn NodeConfiguredHttpsSite::read_original(
     FixedArray[String],
     String,
   ],
-) -> @js_async.Promise[NodeConfiguredHttpsSiteOutcome] = "(owner, source, prepared, request, occurrence, stage, input, task, managed, ledger, current, sourceFacts) => owner.read(source, prepared, request, {task:occurrence, stage, input, computeTask:task}, managed, ledger, current, sourceFacts)"
+) -> @js_async.Promise[NodeConfiguredHttpsSiteOutcome] = "(owner, source, prepared, request, occurrence, stage, input, task, managed, ledger, current, sourceFacts) => owner.read(source, {preparedProgram: prepared}, request, {task:occurrence, stage, input, computeTask:task}, managed, ledger, current, sourceFacts)"
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::read_effect_original(
+  self : Self,
+  source_ref : String,
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  occurrence : Int32,
+  stage : Int32,
+  input : Int32,
+  task : Int32,
+  managed : @client.ClientInstalledManagedRun,
+  ledger : @resources.Ledger,
+  current : () -> Bool,
+  source_facts : () -> Result[FixedArray[String], String],
+) -> @js_async.Promise[NodeConfiguredHttpsSiteOutcome] = "(owner, source, prepared, request, occurrence, stage, input, task, managed, ledger, current, sourceFacts) => owner.read(source, {preparedEffect: prepared}, request, {task:occurrence, stage, input, computeTask:task}, managed, ledger, current, sourceFacts)"
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteOutcome::read_fields(

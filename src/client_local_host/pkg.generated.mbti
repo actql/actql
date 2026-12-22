@@ -803,6 +803,8 @@ pub fn installed_effect_imported_model_evidence_body_capacity(String, @encode_co
 
 pub fn installed_effect_imported_model_evidence_frame_capacity(Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_intermediate_result_limits(ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedAnyResultBorrow, @run_publication_host.PublicationOutputExportLimits) -> @run_publication_host.PublicationOutputExportLimits?
+
 pub fn installed_effect_keyed_input_work_limit(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Int32, ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_keyed_lookup_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientKeyedLookupInput) -> Result[@run_publication_host.ClientKeyedLookupInput, ClientInstalledManagedRunIssue]
@@ -860,6 +862,8 @@ pub fn installed_effect_preview_dispatch_capacity(@run_publication.EffectPreview
 pub fn installed_effect_public_result_capacity(Array[(String, @encode_core.EncodingConstructionGeometry)], String) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_response_buffer_construction_capacity(Int32, response_read_quantum? : Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
 

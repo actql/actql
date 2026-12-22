@@ -69,12 +69,15 @@ async fn InstalledLocalSubmission::run_file_effect(
     let configuration = require_installed_local_submission(
       journal.configuration_in_original_read().map_err(issue => Journal(issue)),
     )
-    guard @installed_host.prepare_native_local_file_effect_sources(
-        prepared,
-        sources.map(value => (value.declarations, value.listings)),
-      )
-      is Some(source_inputs) else {
-      return Err(UnsupportedProfile)
+    let source_inputs = match sources {
+      Some(files) =>
+        match @installed_host.prepare_native_local_file_effect_sources(
+          prepared, Some((files.declarations, files.listings)),
+        ) {
+          Some(inputs) => inputs
+          None => return Err(UnsupportedProfile)
+        }
+      None => []
     }
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
       Some(0) {
@@ -120,7 +123,17 @@ async fn InstalledLocalSubmission::run_file_effect(
         source_inputs~,
       ).map_err(_ => UnsupportedProfile),
     )
-    let query_contracts = if source_inputs.is_empty() {
+    let site_sources = match (sources, site.physical_ports()) {
+      (None, Some(ports)) =>
+        require_installed_local_submission(
+          @installed_host.select_native_local_effect_site_sources(
+            prepared,
+            ports.describe,
+          ).map_err(issue => Managed(issue)),
+        )
+      _ => []
+    }
+    let query_contracts = if source_inputs.is_empty() && site_sources.is_empty() {
       None
     } else {
       require_installed_local_submission(
@@ -152,7 +165,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 return Err(UnsupportedProfile)
               }
               let plan = match
-                mapping.prepare_source_free_plan(
+                mapping.prepare_original_plan(
                   prepared,
                   request,
                   first.allowed.compilation,
@@ -161,21 +174,9 @@ async fn InstalledLocalSubmission::run_file_effect(
                   assets.fragment,
                   assets.ordered,
                   demands => {
-                    @client.prepare_installed_effect_managed_source_plan(
-                      prepared,
-                      request,
-                      [],
-                      "",
-                      "",
-                      [],
-                      [],
-                      contracts,
-                      assets.values,
-                      Some(assets.fragment),
-                      assets.ordered,
-                      Array::from_fixed_array(demands),
-                      provider_factory=@installed_host.native_local_request_provider_factory(),
-                      runtime_admission=true,
+                    @installed_host.prepare_native_local_registered_effect_plan(
+                      site_sources, prepared, request, query_contracts, contracts,
+                      assets, demands,
                     )
                   },
                 ) {
@@ -222,6 +223,51 @@ async fn InstalledLocalSubmission::run_file_effect(
       (sources, self.effect_mapping) {
       (None, Some(mapping)) =>
         Some({
+          sources: site_sources,
+          read_source: async fn(
+            source,
+            prepared,
+            request,
+            index,
+            managed,
+            ledger,
+            requirement,
+            current,
+          ) noraise {
+            let (stage, input, task) = source.coordinates
+            let facts = () => {
+              match
+                @planning.query_requirement_source_evidence_facts(requirement) {
+                Some(value) =>
+                  Ok(@planning.query_source_evidence_fact_values_fixed(value))
+                None => Err("CheckedSourceEvidenceFactsUnavailable")
+              }
+            }
+            let observed = site
+              .read_effect_original(
+                source.source_ref,
+                prepared,
+                request,
+                index,
+                stage,
+                input,
+                task,
+                managed,
+                ledger,
+                current,
+                facts,
+              )
+              .wait() catch {
+                _ =>
+                  return {
+                    capture: None,
+                    close: () => false,
+                    stopped: false,
+                    failure: None,
+                  }
+              }
+            observed.observe()
+          },
           observe_target: async fn(input) noraise {
             try {
               match mapping.observe_create_target(input).wait() {

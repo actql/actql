@@ -730,7 +730,6 @@ pub fn reserve_installed_effect_registered_capture_capacity(
   guard owner.preparation is Some(preparation) &&
     preparation is PlannedEffectManaged(admission, plan) &&
     physical_equal(plan, expected) &&
-    plan.source_free is Some(_) &&
     plan.model is None &&
     plan.content is None &&
     plan.operations is [demand] &&

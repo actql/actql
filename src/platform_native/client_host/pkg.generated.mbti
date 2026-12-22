@@ -557,6 +557,8 @@ pub fn prepare_native_local_original_store_operation(NativeLocalJournalCapture, 
 
 pub fn prepare_native_local_product_configuration_capture_in_current_read_context(String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue]
 
+pub fn prepare_native_local_registered_effect_plan(Array[NativeLocalEffectSiteSource], @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, FixedArray[@client_local_host.ClientInstalledEffectOperationDemand]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
+
 pub fn[I] prepare_native_local_resident_capture_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[NativeLocalResidentSourceDeclaration], @client_local_host.ClientInstalledSequenceContracts, String, String) -> Result[Unit, (@client_local_host.ClientRequestCapturePlanIssue, NativeLocalResidentCaptureSelectionIssue?)]
 
 pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool) -> NativeLocalRetainedProductOpening
@@ -594,6 +596,8 @@ pub fn saved_effect_file_application_capacity(Int32, @execution_relation.Executi
 pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
 pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
+
+pub fn select_native_local_effect_site_sources(@run_publication_host.PreparedClientEffectComputation, (String) -> NativeLocalSiteProfile?) -> Result[Array[NativeLocalEffectSiteSource], @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 
@@ -672,6 +676,7 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
   Open(NativeLocalFileEffectSourceIssue)
   Advance(@row_source.NativeRelationFileIssue)
   InputUnavailable
+  SiteRefused(NativeLocalSourceReadFailure)
 }
 
 pub(all) suberror NativeLocalFileEffectContentIssue {
@@ -1944,7 +1949,7 @@ pub(all) struct NativeLocalDirectEffectProposalInputs {
   first : NativeLocalEffectCompilation
   prepared : @run_publication_host.PreparedClientEffectComputation
   plan : @client_local_host.ClientInstalledEffectManagedPlan
-  capture_recipes : Array[Array[@execution_relation.ExecutionCapacity]]
+  producer : NativeLocalEffectProposalProducer
   direct : NativeLocalFileEffectEvidence
   captured : @physical_strategy_host.CapturedEffectRunDAG
   host : @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
@@ -2222,6 +2227,11 @@ pub(all) struct NativeLocalEffectProposalMember {
   rows : Array[(String, String)]
 }
 
+pub(all) enum NativeLocalEffectProposalProducer {
+  FileRecipes(Array[Array[@execution_relation.ExecutionCapacity]])
+  Registered
+}
+
 pub(all) struct NativeLocalEffectProposals {
   inputs : @physical_strategy_host.CapturedEffectInputs
   bridge_limits : @execution_relation.ManagedPublicationBridgeLimits
@@ -2320,6 +2330,14 @@ pub(all) enum NativeLocalEffectReviewerIssue {
 
 #derive(Eq)
 type NativeLocalEffectReviewerSelection
+
+pub struct NativeLocalEffectSiteSource {
+  source_ref : String
+  resource : String
+  profile : NativeLocalSiteProfile
+  input : @client_local_host.ClientInstalledEffectSourceInput
+  coordinates : (Int32, Int32, Int32)
+}
 
 pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Read(@run_publication_host.ClientModelReadPreparationIssue)
@@ -2467,6 +2485,7 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 
 pub struct NativeLocalFileEffectSources {
   sources : Array[@row_source.NativeRelationFileCapture]
+  site_returns : Array[() -> Bool]
   source_failures : Array[@row_source.NativeRelationFileFailure]
   source_reads : Array[@checkpoint_runtime.EffectReadGate[@client_local_host.ClientInstalledSourceRead]]
   captured_inputs : Array[@client_row_source_host.RowCapturedInput]
@@ -3501,6 +3520,8 @@ pub(all) enum NativeLocalReadSink {
 }
 
 pub(all) struct NativeLocalRegisteredEffectPorts {
+  sources : Array[NativeLocalEffectSiteSource]
+  read_source : async (NativeLocalEffectSiteSource, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, @query_planning.QueryRequirement, () -> Bool) -> NativeLocalSiteReadOutcome noraise
   observe_target : async (NativeLocalRegisteredEffectTargetInput) -> Result[NativeLocalRegisteredEffectPreviewTarget, NativeLocalFileEffectTargetIssue] noraise
   retain_recovery : async (FixedArray[@effect_application.EffectDispatchKey]) -> Result[@review.EffectConnectorRecovery, NativeLocalFileEffectTargetIssue] noraise
   return_targets : async () -> Bool noraise

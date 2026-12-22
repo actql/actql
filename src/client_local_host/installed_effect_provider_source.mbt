@@ -247,6 +247,17 @@ pub fn begin_installed_effect_managed_whole_source_read(
 ///|
 /// Borrow this Plan's one admitted Ledger after every selected Source has
 /// attached its exact original read. No caller capacity number is a proof.
+pub fn installed_effect_source_acquisition_ledger(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
+  require_installed_effect_operation_plan(owner, prepared, request).map(pair => {
+    pair.1
+  })
+}
+
+///|
 pub fn installed_effect_managed_sources_ledger(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,

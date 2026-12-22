@@ -24,6 +24,7 @@ type Checker = Readonly<{
       Extract<SynchronousRuntimeData, object> | undefined;
 }>;
 type BoundAdapter = Readonly<{environmentWire: string; connectorBindings?: unknown}>;
+type AdmittedBindingAdapter = Readonly<{catalogs: unknown; connectorBindings?: unknown}>;
 type BindingData = Readonly<{connectorId?: unknown; bindingCid?: unknown}> | null | undefined;
 const maxEnvironmentBytes = 16 * 1024 * 1024;
 
@@ -187,10 +188,19 @@ export function composeAdmittedCheckEnvironmentOriginals<Original extends Readon
 // address the same physical Site or principal. Compare adapter-issued,
 // non-secret bindings before either role can perform provider I/O.
 export function verifyInstalledConnectorBindings(source: BoundAdapter | undefined, effect: BoundAdapter | undefined) {
-  function inventory(adapter: BoundAdapter | undefined) {
-    const ids = new Set(adapter === undefined ? []
-      : (JSON.parse(adapter.environmentWire) as {connector_catalogs: readonly Member[]}).connector_catalogs
-        .map(catalog => catalog.connector_id));
+  const admitted = (adapter: BoundAdapter | undefined) => adapter === undefined ? undefined : {
+    catalogs: JSON.parse(adapter.environmentWire).connector_catalogs,
+    connectorBindings: adapter.connectorBindings,
+  };
+  verifyAdmittedInstalledConnectorBindings(admitted(source), admitted(effect));
+}
+
+export function verifyAdmittedInstalledConnectorBindings(source: AdmittedBindingAdapter | undefined,
+  effect: AdmittedBindingAdapter | undefined) {
+  function inventory(adapter: AdmittedBindingAdapter | undefined) {
+    const catalogs = adapter === undefined ? [] : adapter.catalogs;
+    if (!Array.isArray(catalogs)) refuse('ConnectorBinding');
+    const ids = new Set((catalogs as readonly Member[]).map(catalog => catalog.connector_id));
     const result = new Map<unknown, string>();
     const declared = adapter?.connectorBindings === undefined
       ? [] : adapter.connectorBindings;

@@ -2880,6 +2880,7 @@ pub struct ConfiguredHttpsSiteMaterial {
   capacity : @physical_resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit]
   root : String
   base_environment_wire : String
+  effect_base_environment_wire : String?
   accept_cleanup : () -> Unit
   prepare_publication : (@program_check.CheckEnvironment, String) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
 }

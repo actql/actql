@@ -76,6 +76,17 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
 
 ///|
 pub(all) struct NativeLocalRegisteredEffectPorts {
+  sources : Array[NativeLocalEffectSiteSource]
+  read_source : async (
+    NativeLocalEffectSiteSource,
+    @host.PreparedClientEffectComputation,
+    @host.ClientRequestIdentity,
+    Int32,
+    @local.ClientInstalledManagedRun,
+    @resources.Ledger,
+    @planning.QueryRequirement,
+    () -> Bool,
+  ) -> NativeLocalSiteReadOutcome noraise
   observe_target : async (NativeLocalRegisteredEffectTargetInput) -> Result[
     NativeLocalRegisteredEffectPreviewTarget,
     NativeLocalFileEffectTargetIssue,
@@ -662,9 +673,23 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       ),
     )
   }
-  let (started, completed) = self.capture_file_sources_in_original_read(
-    journal, run, ports, authorize, progress,
-  )
+  let (started, completed) = if registered is Some(physical) &&
+    !physical.sources.is_empty() {
+    let started = (ports.clock)()
+    self.capture_registered_sources(
+      run,
+      operation,
+      installation.namespace_id,
+      physical,
+      authorize,
+      progress,
+    )
+    (started, (ports.clock)())
+  } else {
+    self.capture_file_sources_in_original_read(
+      journal, run, ports, authorize, progress,
+    )
+  }
   let (host, captured, direct) = self.capture_direct_effect_in_original_read(
     journal,
     run,
@@ -692,7 +717,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
           first: self.first,
           prepared: self._retained_prepared,
           plan: self._retained_plan,
-          capture_recipes: self._retained_import_recipes,
+          producer: if registered is Some(_) {
+            Registered
+          } else {
+            FileRecipes(self._retained_import_recipes)
+          },
           direct,
           captured,
           host,

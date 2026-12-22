@@ -57,7 +57,7 @@ type ManagedPlanOptions<Member extends Readonly<{effectId: string}>> = Readonly<
     installedContracts: unknown; values: string; fragment?: string; ordered?: string;
     sourceInputs?: SourceInputs; modelDemand?: unknown; modelComponents?: readonly unknown[];
     contentPreparation?: unknown;
-    prepareSourceFree?: Constructor<[demands: readonly unknown[]]>;
+    prepareOnOriginal?: Constructor<[demands: readonly unknown[]]>;
   }>;
   unit: Readonly<{stageIndex: number}>;
   members: readonly Member[];
@@ -78,7 +78,8 @@ export function prepareInstalledEffectManagedPlan<Member extends Readonly<{effec
   const sources = inputs.sourceInputs;
   const nativeInputs = sources?.inputs;
   if (!Number.isSafeInteger(count) || count < 0 ||
-      count !== 0 && sources === undefined || sources !== undefined &&
+      count !== 0 && sources === undefined && inputs.prepareOnOriginal === undefined ||
+      sources !== undefined &&
       (sources === null || typeof sources !== 'object' || !Object.isFrozen(sources) ||
        !(['transferBytes', 'executionBytes'] as const).every(name =>
          Array.isArray(sources[name]) && Object.isFrozen(sources[name]) && sources[name].length === count) ||
@@ -108,8 +109,8 @@ export function prepareInstalledEffectManagedPlan<Member extends Readonly<{effec
       recipe.memberOperations.map(entry => entry.extent), recipe.rowOperations.map(entry => entry.extent),
       ...(recipe.controlsPerRow === undefined ? [] : [recipe.controlsPerRow])]));
   });
-  if (inputs.prepareSourceFree !== undefined) {
-    return inputs.prepareSourceFree(demands);
+  if (inputs.prepareOnOriginal !== undefined) {
+    return inputs.prepareOnOriginal(demands);
   }
   const model = inputs.modelDemand !== undefined, providers = sources?.providers;
   const content = inputs.contentPreparation;

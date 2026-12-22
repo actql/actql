@@ -1001,7 +1001,6 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
       signal.throwIfAborted();
     };
     current();
-    if (moon.clientProgramEffectAcquisitionCount(prepared) !== 0) fail('InstalledEffectProgramMismatch');
     type ControlRun = Parameters<typeof prepareInstalledEffectControlConstruction>[0];
     type ManagedEffect = NonNullable<CaptureInput['managedEffect']>;
     const runtime = moon as Runtime & ControlRun['runtime'] & ManagedEffect['runtime'] & Readonly<{
