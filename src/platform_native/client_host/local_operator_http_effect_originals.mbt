@@ -11,7 +11,7 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
   match local_operator_http_effect_registration(cursor) {
     Some("github") => Some("github")
-    Some("salesforce") if @salesforce_host.salesforce_single_update_effect_profile(
+    Some("salesforce") if @salesforce_host.salesforce_single_catalog_effect_profile(
         cursor,
       ) => Some("salesforce")
     _ => None

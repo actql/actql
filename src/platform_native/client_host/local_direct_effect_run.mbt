@@ -790,11 +790,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
           captured, proposals, proposal, artifact, invocation,
         )
       }
-      let describe_account = if self.first.is_source_free_create() {
-        None
-      } else {
-        policy.registered_describe_account_in_original_read(journal, request)
-      }
+      let describe_account = policy.registered_describe_account_in_original_read(
+        journal, request,
+      )
       let input : NativeLocalRegisteredEffectTargetInput = {
         prepared: self._retained_prepared,
         request,

@@ -158,8 +158,8 @@ fn effect_publication_binding(
 }
 
 ///|
-/// The adopted SDK assembly currently loads the single named Update profile.
-pub fn salesforce_single_update_effect_profile(
+/// The adopted SDK can lend one named-Catalog CREATE or UPDATE mapping.
+pub fn salesforce_single_catalog_effect_profile(
   profile : @decode.Cursor,
 ) -> Bool {
   guard open_salesforce_effect_profile(profile) is Ok(fields) &&
@@ -172,6 +172,7 @@ pub fn salesforce_single_update_effect_profile(
   }
   let selected = effect_publication_write(write) catch { _ => return false }
   match selected {
+    (_, @catalog.CreateFromResult(sources)) => !sources.is_empty()
     (_, @catalog.UpdateById(fields)) => !fields.is_empty()
     _ => false
   }

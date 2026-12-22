@@ -106,7 +106,7 @@ pub fn salesforce_resource_peek_subject(String, String, String, FixedArray[Strin
 
 pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
-pub fn salesforce_single_update_effect_profile(@decode_core.Cursor) -> Bool
+pub fn salesforce_single_catalog_effect_profile(@decode_core.Cursor) -> Bool
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
 

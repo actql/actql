@@ -49,7 +49,7 @@ test "Registered Local Describe binds the original named metadata and use to its
   let digest = @catalog.catalog_response_sha256(body)
   let use_cid = cid("7")
   let catalog = project_registered_salesforce_local_describe(
-    sync, binding, "Account", use_cid, digest, 4096,
+    sync, binding, "Account", "update", use_cid, digest, 4096,
   ).unwrap()
   assert_true(
     @catalog.catalog_observation_matches_local_binding(catalog, binding),
@@ -64,7 +64,13 @@ test "Registered Local Describe binds the original named metadata and use to its
   assert_true(evidence.contains(use_cid) && evidence.contains(digest))
   assert_true(
     project_registered_salesforce_local_describe(
-      sync, binding, "Foreign", use_cid, digest, 4096,
+      sync, binding, "Account", "create", use_cid, digest, 4096,
+    )
+    is None,
+  )
+  assert_true(
+    project_registered_salesforce_local_describe(
+      sync, binding, "Foreign", "update", use_cid, digest, 4096,
     )
     is None,
   )
@@ -73,6 +79,7 @@ test "Registered Local Describe binds the original named metadata and use to its
       sync,
       binding,
       "Account",
+      "update",
       use_cid,
       "f".repeat(64),
       4096,
@@ -81,7 +88,7 @@ test "Registered Local Describe binds the original named metadata and use to its
   )
   assert_true(
     project_registered_salesforce_local_describe(
-      sync, binding, "Account", use_cid, digest, 64,
+      sync, binding, "Account", "update", use_cid, digest, 64,
     )
     is None,
   )

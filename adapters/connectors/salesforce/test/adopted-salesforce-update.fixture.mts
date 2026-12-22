@@ -83,6 +83,7 @@ type UpdateOptions = Readonly<{
   valuesIds?: readonly string[];
   valuesProgram?: (mappingRef: string) => string;
   effectFields?: readonly string[];
+  create?: boolean;
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
   commitOutcome?: 'delegate' | 'deny';
@@ -96,7 +97,7 @@ type UpdateOptions = Readonly<{
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
-  requestMemory, effectFields = ['Name'], commitOutcome = 'delegate'}: UpdateOptions) {
+  requestMemory, effectFields = ['Name'], create = false, commitOutcome = 'delegate'}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -171,7 +172,10 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   await writeFile(profile, canonicalJson({
     version: 'actql-installed-salesforce-effect/0.1', connectorId: 'crm-main',
     siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
-    accountConfigurationWire: configuration, writes: [{resource, kind: 'update', fields: effectFields}],
+    accountConfigurationWire: configuration, writes: [create
+      ? {resource, kind: 'createFromResult', sources: ['External_Key__c', 'Name'].map(target =>
+          ({target, field: 'id', nullBehavior: 'reject'}))}
+      : {resource, kind: 'update', fields: effectFields}],
   }));
   const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
   const {publishInstalledEffectProfile}: typeof import('../../../host-node/installed-effect.mjs') =
