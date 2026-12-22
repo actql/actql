@@ -72,6 +72,26 @@ test "Source terminal retention separates row rejection from unavailable executi
 }
 
 ///|
+test "Resident publication keeps an unconfirmed write or commit out of terminal cleanup" {
+  let failed = (cleanup : @publication_store.NativePublicationStoreIssue) => {
+    let output : @native_publication.NativePublicationOutputIssue = StoreCleanup(
+      Filesystem(Write("injected write")),
+      cleanup,
+    )
+    let issue : NativeLocalValuesExecutionPublicationIssue = SourceSave(
+      Prepare(Publication(Publication(Prepare(Output(1, output))))),
+    )
+    resident_publication_pending_write_result(issue)
+  }
+  assert_eq(failed(Filesystem(Cleanup("return refused"))), Some(1))
+  assert_eq(failed(Filesystem(GenerationMismatch)), None)
+  assert_eq(
+    resident_publication_pending_write_result(Commit(CommitFenceUnavailable)),
+    None,
+  )
+}
+
+///|
 test "Resident Compute search limits preserve the refused dimension" {
   let refusals : Array[(@strategy.SearchIssue, String)] = [
     (OfferLimit, "offer count"),

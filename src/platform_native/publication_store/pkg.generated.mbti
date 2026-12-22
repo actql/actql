@@ -422,6 +422,7 @@ pub fn Store::open_confirmed_payload_delivery(Self, String, String, String, Arra
 pub fn Store::open_payload_delivery(Self, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int64) -> Result[PayloadDelivery, NativePublicationStoreIssue]
 pub fn Store::open_payload_reader(Self, String, expected_seal? : NativePublicationPayloadInfo) -> Result[PayloadReader, NativePublicationStoreIssue]
 pub fn Store::open_saved_result_material(Self, @run_publication.CommittedResultRead, String, String, Int32, Int32, @run_publication.CommittedPublicationLimits, Int64) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue]
+pub fn Store::pending_result_writer_return(Self, String, String) -> (() -> Bool)?
 pub fn Store::prepare_captured_content_custody(Self, @run_publication.CapturedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_carrier_snapshot_stage(Self, @run_publication.PublicationContract, Int32, Int32) -> Result[NativeCarrierSnapshotStage, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_capture_custody(Self, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes) -> Result[EffectCaptureCustody, NativePublicationStoreIssue]

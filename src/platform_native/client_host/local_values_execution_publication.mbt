@@ -874,6 +874,31 @@ fn finish_stopped_source_execution(
 }
 
 ///|
+// Retain only the pre-commit writer failure whose cleanup can still return
+// the original generation. An unknown write extent must not reach a terminal.
+fn resident_publication_pending_write_result(
+  issue : NativeLocalValuesExecutionPublicationIssue,
+) -> Int32? {
+  match issue {
+    SourceSave(
+      Prepare(
+        Publication(
+          Publication(
+            Prepare(
+              Output(
+                result,
+                StoreCleanup(Filesystem(Write(_)), Filesystem(Cleanup(_))),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ) => Some(result)
+    _ => None
+  }
+}
+
+///|
 /// The Store releases its original Read before any DuckDB callback waits.
 /// Preparation, close duties and terminal publication retain that same Run.
 async fn NativeLocalJournalCapture::publish_original_resident_source(
@@ -918,11 +943,39 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
         Err(issue) => Err(SourceWork(issue))
         Ok(work) =>
           match work.execute_compute_cooperative(compute, yield_turn) {
-            Ok(_) =>
-              staged.prepare(
+            Ok(_) => {
+              let prepared = staged.prepare(
                 work, publisher, terminal, run, result_payload_bytes, authoring,
                 retain,
               )
+              if prepared is Err(issue) &&
+                work.original_start is Some(start) &&
+                resident_publication_pending_write_result(issue) is Some(result) &&
+                staged.generations.get(result) is Some(generation) &&
+                store.pending_result_writer_return(
+                  start.definition_cid,
+                  generation,
+                )
+                is Some(return_publication) {
+                original.acquisition_failure = Some(
+                  self.defer_late_source_failure(
+                    operation,
+                    {
+                      start,
+                      managed: entry.managed,
+                      failure: None,
+                      placed: false,
+                    },
+                    publisher,
+                    reference,
+                    run.compiled,
+                    now,
+                    return_publication=Some(return_publication),
+                  ),
+                )
+              }
+              prepared
+            }
             Err(failure) => {
               let (issue, finish_stopped, diagnostic) = match failure {
                 Acquisition(issue) => (issue, true, None)

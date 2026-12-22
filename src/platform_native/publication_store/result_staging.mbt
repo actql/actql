@@ -780,12 +780,13 @@ pub fn NativeStagedResult::cancel(
             physical: self.writer,
             staged: Some(self.record),
             stopped: false,
+            reclaimed: false,
           }),
         )
         return Err(issue)
       }
       ignore(store.active_writers.remove(key))
-      store.cancel_staged_result_in_scope(write, self.record)
+      store.cancel_staged_result_in_scope(write, self.record).map(_ => ())
     },
     physical_cleanup=true,
     cleanup_work=true,
@@ -793,17 +794,50 @@ pub fn NativeStagedResult::cancel(
 }
 
 ///|
+/// Lend the already retained writer of this Run and generation. Only the
+/// original cleanup's successful Store return can acknowledge reclamation.
+pub fn Store::pending_result_writer_return(
+  self : Self,
+  run : String,
+  generation : String,
+) -> (() -> Bool)? {
+  for key, pending in self.pending_writers {
+    if pending.staged is Some(record) &&
+      record.run == run &&
+      record.generation == generation {
+      return Some(() => {
+        if pending.reclaimed {
+          // A different cleanup may have returned this exact writer.
+          // Its original Store scope must also have returned.
+          !self.operation_body_active && !self.operation_return_pending
+        } else {
+          self.with_write(
+            write => {
+              retry_pending_writer(write, self, key, original=Some(pending))
+            },
+            physical_cleanup=true,
+            cleanup_work=true,
+          )
+          is Ok(true)
+        }
+      })
+    }
+  }
+  None
+}
+
+///|
 fn Store::cancel_staged_result_in_scope(
   self : Store,
   write : @sqlite.NativeStoreWrite,
   record : @payload.PublicationResultStagingRecord,
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[Bool, NativePublicationStoreIssue] {
   match
     write
     .read_access()
     .read_with_body_limit(RESULT_STAGING_NAMESPACE, record.generation, 1024L) {
-    Ok(row) => self.recover_result_staging_row(write, record, row).map(_ => ())
-    Err(@sqlite.NotFound) => Ok(())
+    Ok(row) => self.recover_result_staging_row(write, record, row)
+    Err(@sqlite.NotFound) => Ok(false)
     Err(issue) => Err(Database(issue))
   }
 }

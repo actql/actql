@@ -1166,6 +1166,7 @@ priv struct PendingPayloadCleanup {
   physical : @filesystem.Writer
   staged : @payload.PublicationResultStagingRecord?
   mut stopped : Bool
+  mut reclaimed : Bool
 }
 
 ///|
@@ -2014,7 +2015,12 @@ fn retain_pending_writer(
   stopped : Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let key = record_key(@payload.publication_payload_record_request(record))
-  store.retain_pending_writer_for_key(key, { physical, staged: None, stopped, })
+  store.retain_pending_writer_for_key(key, {
+    physical,
+    staged: None,
+    stopped,
+    reclaimed: false,
+  })
 }
 
 ///|
@@ -2036,8 +2042,12 @@ fn retry_pending_writer(
   store_write : @sqlite.NativeStoreWrite,
   store : Store,
   key : String,
+  original~ : PendingPayloadCleanup? = None,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   guard store.pending_writers.get(key) is Some(pending) else {
+    return Ok(false)
+  }
+  if original is Some(expected) && !physical_equal(expected, pending) {
     return Ok(false)
   }
   if !pending.stopped {
@@ -2051,11 +2061,16 @@ fn retry_pending_writer(
     Some(record) => store.cancel_staged_result_in_scope(store_write, record)
     None =>
       load_record(store_write.read_access(), key).bind(current => {
-        reclaim_record_internal(store_write, store, current, false, true)
+        reclaim_record_internal(store_write, store, current, false, true).map(_ => {
+          true
+        })
       })
   }
   match reclaimed {
-    Ok(_) => Ok(true)
+    Ok(confirmed) => {
+      pending.reclaimed = confirmed
+      Ok(confirmed)
+    }
     Err(issue) => {
       store.pending_writers[key] = pending
       Err(issue)
@@ -2613,7 +2628,12 @@ fn Store::finish_payload_allocation(
   if self.operation_original is Some(_) {
     // Keep the exact writer until its fallible original Read return. Only
     // with_payload_writer can hand it to the caller after that acknowledgement.
-    self.pending_writers[key] = { physical, staged: None, stopped: false, }
+    self.pending_writers[key] = {
+      physical,
+      staged: None,
+      stopped: false,
+      reclaimed: false,
+    }
   }
   Ok({
     store: self,

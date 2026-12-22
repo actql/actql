@@ -4963,6 +4963,136 @@ test "Native staged Result cancel keeps its writer for Store close retry" {
 }
 
 ///|
+test "Native staged Result returns only its original pending writer before Store close" {
+  let label = "staged-result-original-return"
+  let capacity = 4096L
+  let (store, database, state, authority, fixture, _, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let other = native_commit_fixture(store, authority, label + "-other-run")
+  let reader = store.open_payload_reader(other.material_generation_cid).unwrap()
+  let generation = native_payload_cid(label + "-generation")
+  let staged = store
+    .begin_staged_result(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode(label + "-index")),
+      capacity,
+    )
+    .unwrap()
+  staged.append(b"partial").unwrap()
+  let area = store.root.open_child(staged.record.directory()).unwrap()
+  let directory = root + "/results/" + staged.record.directory() + "/"
+  assert_true(
+    store.pending_result_writer_return(staged.record.run, generation) is None,
+  )
+  let path = @utf8.encode(directory + ALLOCATION_FILE + "\u{0000}")
+  let held = @utf8.encode(directory + "held-payload\u{0000}")
+  assert_eq(move_staged_result_test_file(path, held), 0)
+  let foreign = area.create_writer(ALLOCATION_FILE, 64L).unwrap()
+  foreign.append(b"foreign").unwrap()
+  let foreign_generation = area.inspect_generation(ALLOCATION_FILE).unwrap()
+  assert_true(
+    staged.cancel() is Err(Filesystem(@filesystem.GenerationMismatch)),
+  )
+  assert_true(
+    store.pending_result_writer_return(
+      @publication.publication_contract_identity(other.run_definition),
+      generation,
+    )
+    is None,
+  )
+  assert_true(
+    store.pending_result_writer_return(
+      staged.record.run,
+      native_payload_cid(label),
+    )
+    is None,
+  )
+  let retry = store
+    .pending_result_writer_return(staged.record.run, generation)
+    .unwrap()
+  assert_false(retry())
+  assert_eq(
+    area.inspect_generation(ALLOCATION_FILE).unwrap(),
+    foreign_generation,
+  )
+  assert_eq(
+    database
+    .read_capacity("publication_payload", staged.record.reservation())
+    .unwrap().reserved_bytes,
+    7L,
+  )
+  foreign.cancel().unwrap()
+  assert_eq(move_staged_result_test_file(held, path), 0)
+  area.close().unwrap()
+  // The existing staged cancellation can win before this owner retries.
+  staged.cancel().unwrap()
+  assert_true(retry())
+  assert_true(retry())
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read_capacity("publication_payload", staged.record.reservation())
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(reader.next(1).unwrap().bytes, b"[")
+  reader.close().unwrap() |> ignore
+  store.reclaim_payload(other.material_generation_cid).unwrap()
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
+test "Native staged Result does not confirm writer return after losing cleanup COMMIT" {
+  let label = "staged-result-cleanup-commit-unknown"
+  let capacity = 4096L
+  let (store, database, state, _, fixture, _, _) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let generation = native_payload_cid(label + "-generation")
+  let staged = store
+    .begin_staged_result(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode(label + "-index")),
+      capacity,
+    )
+    .unwrap()
+  staged.append(b"partial").unwrap()
+  store
+  .retain_pending_writer_for_key(staged.record.reservation(), {
+    physical: staged.writer,
+    staged: Some(staged.record),
+    stopped: false,
+    reclaimed: false,
+  })
+  .unwrap()
+  let retry = store
+    .pending_result_writer_return(staged.record.run, generation)
+    .unwrap()
+  test_payload_admission_lose_commit_reply(database, 1)
+  assert_false(retry())
+  assert_eq(
+    store.root.inspect_directory(staged.record.directory()).unwrap(),
+    None,
+  )
+  guard store.payload_admission_failure is Some(Commit(failure)) else {
+    fail("missing original staging cleanup COMMIT failure")
+  }
+  assert_true(failure.outcome is @sqlite.CommitUnknown)
+  assert_true(database.transaction_fenced())
+  assert_false(retry())
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
 test "Native staged Result releases its allocation after its staging name fails to sync" {
   let label = "staged-result-name-sync-failure"
   let capacity = 4096L

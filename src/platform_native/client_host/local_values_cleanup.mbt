@@ -161,6 +161,13 @@ pub fn[E] close_original_local_run_work(
   return_execution : (Bool) -> Result[Unit, E],
   pending : E,
 ) -> Result[Unit, E] {
+  if resident.acquisition_failure is Some(failure) &&
+    failure.return_publication is Some(return_publication) {
+    if !return_publication() {
+      return Err(pending)
+    }
+    failure.return_publication = None
+  }
   let live = resident.has_work() ||
     file.has_work() ||
     work is Some(_) ||

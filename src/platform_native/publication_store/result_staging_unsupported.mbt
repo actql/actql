@@ -56,3 +56,12 @@ pub fn NativeStagedResult::cancel(
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Store::pending_result_writer_return(
+  _ : Self,
+  _ : String,
+  _ : String,
+) -> (() -> Bool)? {
+  None
+}
