@@ -307,10 +307,25 @@ async function updateCheckpoint(client: UpdateClient, checkpointId: string, chec
   return checkpoint;
 }
 
-type ResponseStop = 'raw-response' | 'typed-receipt';
+function stopAtCaptureCommit(directory: string, at: CaptureStop) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const execute = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function(sql) {
+    if (sql === 'COMMIT' && this.location('main') === journal &&
+        this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'effect_capture_custody'").get() !== undefined) {
+      if (at === 'after-capture-commit') execute.call(this, sql);
+      process.exit(committedEffectApprovalExit);
+    }
+    return execute.call(this, sql);
+  };
+}
 
-type UpdateCut = {host: UpdateHost; ref: RunReference} & (
-  {at: 'approval'} | {at: ResponseStop; mark: string}
+type ResponseStop = 'raw-response' | 'typed-receipt';
+type CaptureStop = 'before-capture-commit' | 'after-capture-commit';
+
+type UpdateCut = {host: UpdateHost} & (
+  {at: 'approval'; ref: RunReference} | {at: ResponseStop; ref: RunReference; mark: string} | {at: CaptureStop}
 );
 
 async function withStoppedUpdateHost<T>(input: UpdateCut, use: (client: UpdateClient) => Promise<T>) {
@@ -428,10 +443,11 @@ if (process.argv[2] === 'read-committed-source-update') {
   } finally {await close();}
 } else if (process.argv[2] === 'stop-at-update-commit') {
   const [input] = await once(process, 'message') as [UpdateCut];
-  const {host, ref, at} = input;
+  const {host, at} = input;
   const listening = await openUpdateHost(host);
-  if (input.at === 'approval') stopAfterCommittedEffectApproval(host.directory, ref.runDefinitionCid);
-  else stopAfterFirstResponse(host.directory, ref.runDefinitionCid, input.at, input.mark);
+  if (!('ref' in input)) stopAtCaptureCommit(host.directory, input.at);
+  else if (input.at === 'approval') stopAfterCommittedEffectApproval(host.directory, input.ref.runDefinitionCid);
+  else stopAfterFirstResponse(host.directory, input.ref.runDefinitionCid, input.at, input.mark);
   process.send!({endpoint: listening.endpoint});
   await once(process, 'disconnect');
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
@@ -724,6 +740,47 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assert.rejects(restored.result('updates').all());
       assert.deepEqual(org.seen.slice(seen), requests);
       await reopened.close();
+    });
+  }
+
+  for (const at of ['before-capture-commit', 'after-capture-commit'] as const) {
+    test(`cold Salesforce reconciliation observes an unconfirmed stop after a crash at ${at}`, async t => {
+      const {open, org, mapping, hostInput} = await installAdoptedSalesforceUpdate(t, {withSource: true});
+      const providerRequestsBefore = org.seen.length;
+      const document = readComputeEffectProgram(mapping.mappingRef);
+      const submissionRef = await withStoppedUpdateHost({host: hostInput, at}, async client => {
+        const ref = client.newSubmission({nonce: `salesforce-source-effect-${at}`});
+        await assert.rejects(client.startSource(document, {format: 'json', submissionRef: ref}),
+          {code: 'SubmissionUnknown'});
+        return ref;
+      });
+
+      const cold = await open('https');
+      const found = await cold.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      const run = await cold.client.attach(found.admission.ref);
+      const status = await run.status();
+      assert.equal(status.status, 'running');
+      assert.equal(status.control?.physical_stop, 'unknown');
+      assert.equal(status.result_available, false);
+      const replay = await cold.client.startSource(document, {format: 'json', submissionRef});
+      assert.deepEqual(replay.ref, run.ref);
+      assert.deepEqual(await replay.status(), status);
+
+      const observation = await run.reconcile();
+      assert.equal(observation.run_id, status.run_id);
+      assert.equal(observation.status, 'needs_reconciliation');
+      assert.equal(observation.next_action.kind, 'reconcile_run');
+      assert.equal(observation.control?.physical_stop, 'unknown');
+      assert.equal(observation.result_available, false);
+      assert.deepEqual(await run.reconcile(), observation);
+      assert.deepEqual(await run.status(), status);
+      assert.deepEqual((await cold.client.checkpoints()).items, []);
+      await cold.close();
+
+      const requests = org.seen.slice(providerRequestsBefore);
+      assert.equal(requests.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
+      assert.equal(requests.filter(item => item.method === 'PATCH').length, 0);
     });
   }
 
