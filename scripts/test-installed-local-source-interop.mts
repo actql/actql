@@ -761,7 +761,7 @@ const remoteOperation = `
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -806,6 +806,19 @@ if (operation === 'narrow-body') {
     await assert.rejects(openInstalledRemoteHttpHost(unsupported),
       {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
   }
+  const original = await stat(journal, {bigint: true});
+  for (const observe of [null, {}]) {
+    await assert.rejects(
+      openInstalledRemoteHttpHost({...options, authorization: {...options.authorization, observe}}),
+      error => {
+        assert.equal(error.code, 'InstalledHostInitializationFailed');
+        assert.equal(error.primaryFailure?.message, 'InvalidDiagnosticObserver');
+        return true;
+      });
+  }
+  const retained = await stat(journal, {bigint: true});
+  assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
+  assert.deepEqual(starts, []);
 }
 const host = await openInstalledRemoteHttpHost(options);
 const server = createServer({cert, key: await readFile(join(sourceDirectory, 'host.key'))}, host.handler);
