@@ -92,7 +92,9 @@ pub fn[E] close_original_local_values_children(
       Some(original) =>
         original.finish_model_values_stop_after_return().map_err(refuse_stop)
     }
-    store().bind(_ => observation)
+    // Store return still runs after a stop refusal. Keep the earlier cause.
+    let returned = store()
+    observation.bind(_ => returned)
   })
 }
 
@@ -102,7 +104,24 @@ fn NativeLocalStoreOperation::finish_waiting_effect_stop_after_return(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
   guard receiver.waiting_effect_stop is Some(retain) else { return Ok(()) }
-  guard !receiver.waiting_effect_stop_read else {
+  match self.with_returned_business_stop_read(retain) {
+    Ok(_) | Err(Journal(AuthorizationDenied)) => {
+      receiver.waiting_effect_stop = None
+      Ok(())
+    }
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+// Lend the still-bound Journal only to a pending stop observation. The same
+// Business must have returned its cleanup scope before this Read can proceed.
+fn NativeLocalStoreOperation::with_returned_business_stop_read(
+  self : Self,
+  observe : () -> Result[Unit, NativeLocalAdoptionIssue],
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let receiver = self.receiver
+  guard !receiver.returned_business_stop_read else {
     return Err(OriginalResourceScopePending)
   }
   if receiver.domain is StoreBusinessDomain(execution) &&
@@ -117,20 +136,12 @@ fn NativeLocalStoreOperation::finish_waiting_effect_stop_after_return(
       Ok(true) => return Err(OriginalResourceScopePending)
       Err(issue) => return Err(journal_store_operation_issue(issue))
     }
-    // The stopped execution cannot lend Business again. Only this stop record
-    // may borrow the original Journal Read through its still-bound Store route.
-    receiver.waiting_effect_stop_read = true
+    receiver.returned_business_stop_read = true
   }
   defer {
-    receiver.waiting_effect_stop_read = false
+    receiver.returned_business_stop_read = false
   }
-  match retain() {
-    Ok(_) | Err(Journal(AuthorizationDenied)) => {
-      receiver.waiting_effect_stop = None
-      Ok(())
-    }
-    Err(issue) => Err(issue)
-  }
+  observe()
 }
 
 ///|

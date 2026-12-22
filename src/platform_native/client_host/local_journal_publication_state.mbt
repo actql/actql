@@ -141,7 +141,8 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     return Ok(())
   }
   let capture = self.receiver.capture
-  let retained = capture
+  let retained = self.with_returned_business_stop_read(() => {
+    capture
     .with_original_read(_ => {
       capture.with_current_adoption_material_in_original_read((
         host,
@@ -174,6 +175,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
       })
     })
     .bind(value => value)
+  })
   match retained {
     Ok(_) | Err(Journal(AuthorizationDenied)) => {
       self.receiver.model_values_stop = None

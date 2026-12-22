@@ -82,7 +82,7 @@ priv struct NativeLocalStoreOperationReceiver {
     NativeLocalObservedRunState,
   )?
   mut waiting_effect_stop : (() -> Result[Unit, NativeLocalAdoptionIssue])?
-  mut waiting_effect_stop_read : Bool
+  mut returned_business_stop_read : Bool
   mut primary : NativeLocalStoreOperationIssue?
   mut cleanup_issue : NativeLocalStoreOperationIssue?
   // Same Read retains every prepared delivery, including failed constructors.
@@ -184,7 +184,7 @@ fn native_local_store_operation_receiver(
     return_acknowledged: false,
     model_values_stop: None,
     waiting_effect_stop: None,
-    waiting_effect_stop_read: false,
+    returned_business_stop_read: false,
     primary: None,
     cleanup_issue: None,
     delivery_preparation_bytes: 0L,
@@ -516,7 +516,7 @@ fn NativeLocalStoreOperationReceiver::originals(
   }
   match self.domain {
     StoreBusinessDomain(execution) =>
-      if self.waiting_effect_stop_read {
+      if self.returned_business_stop_read {
         guard self.capture.read_operation.is_entered() &&
           original.host.observe_domain_retained_execution_cleanup_scope(
             execution,
@@ -683,11 +683,11 @@ fn NativeLocalStoreOperationReceiver::begin_original(
     Ok(value) => value
     Err(issue) => return Err(StoreOperationResources(issue))
   }
-  if self.waiting_effect_stop_read && !(read is @arena.ReadEntered) {
+  if self.returned_business_stop_read && !(read is @arena.ReadEntered) {
     return Err(StoreOperationUnavailable)
   }
   let business = match self.domain {
-    StoreBusinessDomain(_) if self.waiting_effect_stop_read =>
+    StoreBusinessDomain(_) if self.returned_business_stop_read =>
       Some(@resources.RetainedReadUnentered)
     StoreBusinessDomain(execution) =>
       match original.host.observe_domain_retained_execution_scope(execution) {

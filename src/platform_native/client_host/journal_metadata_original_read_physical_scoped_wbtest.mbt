@@ -1070,6 +1070,18 @@ fn native_business_journal_loan_case(
       operation.receiver.originals(Some(library), false)
       is Err(StoreOperationExecution(_)),
     )
+    // A Model stop write uses the same Read. Preserve its original refusal
+    // and return the route before any subsequent cleanup borrows it.
+    assert_true(
+      operation.with_returned_business_stop_read(() => {
+        capture
+        .with_original_read(_ => Err(NativeLocalAdoptionIssue::CustodyLost))
+        .bind(value => value)
+      })
+      is Err(CustodyLost),
+    )
+    assert_false(operation.receiver.returned_business_stop_read)
+    assert_false(operation.pending_scope().unwrap())
     let calls = Ref(0)
     operation.receiver.waiting_effect_stop = Some(() => {
       calls.val += 1
@@ -1098,7 +1110,7 @@ fn native_business_journal_loan_case(
     operation.finish_waiting_effect_stop_after_return().unwrap()
     assert_eq(calls.val, 1)
     assert_false(operation.pending_scope().unwrap())
-    assert_false(operation.receiver.waiting_effect_stop_read)
+    assert_false(operation.receiver.returned_business_stop_read)
     assert_true(operation.receiver.waiting_effect_stop is None)
     assert_true(
       operation.receiver.originals(Some(library), false)
