@@ -4,6 +4,82 @@ fn target_observation_test_limits() -> TargetObservationLimits {
 }
 
 ///|
+test "compound target Preview keeps the original component values and authored changes" {
+  for
+    (describe, fields, raw, before, after) in [
+      (
+        geolocation_describe(),
+        ["Location__Latitude__s", "Location__Longitude__s"],
+        (
+          #|{"Id":"a01000000000001AAA","Location__Latitude__s":37.5,"Location__Longitude__s":-122.25}
+        ),
+        (
+          #|{"Location__Latitude__s":"37.500000000000000","Location__Longitude__s":"-122.250000000000000"}
+        ),
+        (
+          #|{"Location__Latitude__s":"37.750000000000000","Location__Longitude__s":"-122.500000000000000"}
+        ),
+      ),
+      (
+        address_describe(),
+        ["BillingCity", "BillingStreet"],
+        (
+          #|{"Id":"a01000000000001AAA","BillingCity":"old city","BillingStreet":"old street"}
+        ),
+        (
+          #|{"BillingCity":"old city","BillingStreet":"old street"}
+        ),
+        (
+          #|{"BillingCity":"東京","BillingStreet":"line 1\nline 2"}
+        ),
+      ),
+      (
+        address_describe(custom=true),
+        ["Address__CountryCode__s", "Address__StateCode__s"],
+        (
+          #|{"Id":"a01000000000001AAA","Address__CountryCode__s":"JP","Address__StateCode__s":"13"}
+        ),
+        (
+          #|{"Address__CountryCode__s":"JP","Address__StateCode__s":"13"}
+        ),
+        (
+          #|{"Address__CountryCode__s":"JP","Address__StateCode__s":"13"}
+        ),
+      ),
+    ] {
+    let (observation, binding) = declared_observation(describe)
+    let projection = prepare_write_projection(
+      observation,
+      binding,
+      "Record__c",
+      WriteUpdateById,
+      fields,
+      2,
+    ).unwrap()
+    let body = prepare_write_body(
+      projection,
+      @utf8.encode(after),
+      write_body_test_limits(),
+    ).unwrap()
+    let request = prepare_single_write_request(
+      body,
+      "v62.0",
+      RecordId("a01000000000001"),
+      write_request_test_limits(),
+    ).unwrap()
+    let observed = prepare_target_observation(
+      request,
+      200,
+      @utf8.encode(raw),
+      target_observation_test_limits(),
+    ).unwrap()
+    let preview = prepare_observed_target_preview_row(request, observed, 1024).unwrap()
+    assert_eq(target_preview_row_before_wire(preview), before)
+    assert_eq(target_preview_row_after_wire(preview), after)
+  }
+}
+
+///|
 test "target observation binds the exact record before a guard exists" {
   let update = prepare_single_write_request(
     write_request_body(WriteUpdateById),

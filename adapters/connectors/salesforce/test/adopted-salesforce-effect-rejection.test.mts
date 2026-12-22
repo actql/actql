@@ -24,7 +24,8 @@ import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, ex
   multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateFields, temporalSalesforceUpdateProgram,
   typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
-import {typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
+import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
+import {numberText, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
   resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
   type Transport, type UpdateHost, type UpdateOptions}
@@ -1855,6 +1856,57 @@ if (process.argv[2] === 'read-committed-source-update') {
       ['PATCH', 'a00000000000003', '{"Choices__c":""}'],
       ['PATCH', 'a00000000000004', '{"Choices__c":null}'],
     ]);
+    assert.deepEqual(await original.result('answer').all(), rows);
+    const traffic = org.seen.length;
+    await resumed.close();
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'succeeded', rows, result: 'answer'});
+    assert.equal(org.seen.length, traffic);
+  });
+
+  for (const {name, originalFields, changes, describe, decimal, expected} of [
+    {name: 'geolocation', describe: {geolocationFields: true}, decimal: true,
+      originalFields: {Location__Latitude__s: numberText('37.5'), Location__Longitude__s: numberText('-122.25')},
+      changes: {Location__Latitude__s: '37.750000000000000', Location__Longitude__s: '-122.500000000000000'},
+      expected: '{"Location__Latitude__s":37.750000000000000,"Location__Longitude__s":-122.500000000000000}'},
+    {name: 'standard-address', describe: {addressFields: true}, decimal: false,
+      originalFields: {BillingCity: 'old city', BillingStreet: 'old street'},
+      changes: {BillingCity: '東京', BillingStreet: 'line 1\nline 2'},
+      expected: '{"BillingCity":"東京","BillingStreet":"line 1\\nline 2"}'},
+    {name: 'custom-address', describe: {addressFields: true, addressCustom: true}, decimal: false,
+      originalFields: {Address__CountryCode__s: 'JP', Address__StateCode__s: '13'},
+      changes: {Address__CountryCode__s: 'JP', Address__StateCode__s: '13'},
+      expected: '{"Address__CountryCode__s":"JP","Address__StateCode__s":"13"}'},
+  ]) test(`adopted Salesforce UPDATE preserves ${name} component wire values`, async t => {
+    const id = storedRecords[0]!.Id;
+    const fields = Object.keys(changes);
+    const rows = [{id, ...changes}];
+    const fixture = await holdAdoptedSalesforceUpdate(t, `${name}-components-update`, {
+      effectFields: fields,
+      sourceProvider: {...describe, patchFields: fields,
+        storedRecords: [{...storedRecords[0]!, ...originalFields}]},
+      valuesProgram: mapping => {
+        const column = decimal
+          ? {type: 'decimal', precision: 18, scale: 15, nullable: false} as const
+          : {type: 'string', nullable: false} as const;
+        const schema = {id: {type: 'string', nullable: false} as const,
+          ...Object.fromEntries(fields.map(field => [field, column]))};
+        return JSON.stringify(effectProgram({save: {update: {
+          target: `connector://crm-main/${resource}`, mapping, from: {result: 'rows'},
+          id: 'id', set: Object.fromEntries(fields.map(field => [field, {field}]))}}}, rows, schema));
+      },
+    });
+    const {held, hostInput, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    const state = await original.reconcile();
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.run_id, held.run_id);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path?.split('/').at(-1), body]),
+      [['PATCH', id, expected]]);
     assert.deepEqual(await original.result('answer').all(), rows);
     const traffic = org.seen.length;
     await resumed.close();
