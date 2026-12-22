@@ -24,12 +24,6 @@ const acquired =
 const cases: readonly [file: string, name: string, expectedTests?: number, expectedCompute?: number][] = [
   [installed, 'a restart after a partial apply sends only the unsent rows'],
   [installed, 'an unknown row is never resent after a restart'],
-  [acquired, 'a reply lost after the org applied the write is unknown and ' +
-    'never resent'],
-  [acquired, 'halt: applied, then a definite failure, and the rest never ' +
-    'sent'],
-  [acquired, 'an acquired Effect cancelled before dispatch retires its inputs after restart'],
-  [acquired, 'an acquired Effect rejected before dispatch retires its inputs after restart'],
   [acquired, 'a missing or altered durable Effect input or upstream dependency is refused before any write, never refilled', 5, 4],
 ];
 const pattern = (name: string) => `^${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`;

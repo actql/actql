@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {writeFileSync} from 'node:fs';
-import {readFile, unlink, writeFile} from 'node:fs/promises';
+import {existsSync, writeFileSync} from 'node:fs';
+import {readFile, readdir, unlink, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
@@ -33,6 +33,54 @@ import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateC
   from './adopted-salesforce-update.fixture.mjs';
 
 type UpdateClient = Awaited<ReturnType<typeof connect>>;
+type UpdateRun = Awaited<ReturnType<UpdateClient['attach']>>;
+
+async function effectComputeAttempts(run: UpdateRun): Promise<readonly WireRunExecutionAttempt[]> {
+  const explanation = await run.explain();
+  assert.deepEqual(explanation.run_ref, run.ref);
+  const attempts = explanation.execution_attempts;
+  assert.ok(attempts);
+  assert.equal(attempts.length, 1);
+  const [attempt] = attempts;
+  assert.ok(attempt);
+  assert.equal(attempt.task, 1);
+  assert.equal(attempt.attempt, 1);
+  assert.equal(attempt.site, 'local');
+  assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
+    [{registration: 'local', state: 'selected'}]);
+  const {plan_view} = await run.plan();
+  const computeSteps = plan_view.logical_map.steps.filter(step =>
+    step.key.stage_ordinal === 1 && step.key.occurrence.kind === 'operation');
+  assert.deepEqual(computeSteps.map(step => step.operator), ['derive', 'select']);
+  assert.deepEqual(attempt.logical_step_ids, computeSteps.map(step => step.step_id));
+  return attempts;
+}
+
+function effectCaptureCustody(directory: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(directory, stateDirectory, journalDatabaseFile);
+  if (!existsSync(path)) return [];
+  const journal = new DatabaseSync(path, {readOnly: true});
+  try {
+    return journal.prepare(`SELECT namespace, record_key, revision FROM actql_records
+      WHERE namespace IN ('effect_capture_custody', 'effect_source_custody',
+        'effect_continuation_custody', 'effect_result_payload_owner')
+      AND NOT (namespace = 'effect_result_payload_owner' AND revision = 1 AND body = X'72657469726564')
+      ORDER BY namespace, record_key`).all();
+  } finally {
+    journal.close();
+  }
+}
+
+async function heldEffectComputeAttempts(fixture: Awaited<ReturnType<typeof holdAdoptedSalesforceUpdate>>,
+    transport: Transport) {
+  const {client, close} = await fixture.open(transport);
+  try {
+    return await effectComputeAttempts(await client.attach(fixture.run.ref));
+  } finally {
+    await close();
+  }
+}
 
 async function updateCheckpoint(client: UpdateClient, checkpointId: string, checkpointCid: string) {
   const {items} = await client.checkpoints({checkpointId: checkpointId});
@@ -553,9 +601,23 @@ if (process.argv[2] === 'read-committed-source-update') {
     ['local', 'cancelRequest'], ['https', 'cancelRequest'],
   ] as const) {
     test(`a waiting Source-backed Salesforce Effect keeps its cancelled Run after ${action} over ${transport}`, async t => {
+      const options = {withSource: true, cancellation: true};
+      const fixture = await installAdoptedSalesforceUpdate(t, options);
+      const results = join(fixture.directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+      const capturedObjects = async () => {
+        const entries = await readdir(results).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return [];
+          throw error;
+        });
+        return entries.filter(name => name.startsWith('payload-') || name.startsWith('alloc-')).sort();
+      };
+      const before = await capturedObjects();
+      const custodyBefore = effectCaptureCustody(fixture.directory);
       const {held, open, org, run, signer, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
-        t, `salesforce-waiting-source-${action}-${transport}`, {withSource: true, cancellation: true});
+        t, `salesforce-waiting-source-${action}-${transport}`, options, fixture);
       assert.ok(held.checkpoint);
+      assert.notDeepEqual(await capturedObjects(), before);
+      assert.ok(effectCaptureCustody(fixture.directory).some(row => row.namespace === 'effect_capture_custody'));
       const providerRequests = org.seen.length;
       assert.equal(org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
       assert.deepEqual(writes(), []);
@@ -563,6 +625,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const reviewing = await open(transport);
       const original = await reviewing.client.attach(run.ref);
       assert.deepEqual(original.ref, run.ref);
+      const executionAttempts = await effectComputeAttempts(original);
       const checkpoint = await updateCheckpoint(reviewing.client,
         held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
       if (action === 'cancel') {
@@ -581,6 +644,8 @@ if (process.argv[2] === 'read-committed-source-update') {
       }
       assert.equal((await original.wait({signal: AbortSignal.timeout(12_000)})).status, 'cancelled');
       await reviewing.close();
+      assert.deepEqual(await capturedObjects(), before);
+      assert.deepEqual(effectCaptureCustody(fixture.directory), custodyBefore);
 
       const cold = await open(transport === 'local' ? 'https' : 'local');
       const found = await cold.client.lookupSubmission(submissionRef);
@@ -595,7 +660,10 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(state.result_available, false);
       assert.deepEqual((await cold.client.checkpoints()).items, []);
       await assert.rejects(restored.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.deepEqual((await restored.explain()).execution_attempts, executionAttempts);
       await cold.close();
+      assert.deepEqual(await capturedObjects(), before);
+      assert.deepEqual(effectCaptureCustody(fixture.directory), custodyBefore);
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, providerRequests);
     });
@@ -1228,6 +1296,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const sourceReads = () => org.seen.filter(({path}) =>
         path?.startsWith('/services/data/v62.0/query?')).length;
       assert.equal(sourceReads(), withSource ? 1 : 0);
+      const executionAttempts = withSource ? await heldEffectComputeAttempts(fixture, transport) : undefined;
       const signed = await stopAfterApproval(fixture);
       assert.deepEqual(writes(), []);
       const traffic = org.seen.length;
@@ -1257,6 +1326,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const coldTransport = transport === 'local' ? 'https' : 'local';
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
         transport: coldTransport, status: 'failed', result, code,
+        ...(executionAttempts === undefined ? {} : {executionAttempts}),
         ...(healthy === undefined ? {} : {unrelated: {...healthy, rows: healthyRows}})});
       assert.deepEqual(writes(), []);
       if (withSource) assert.deepEqual(org.records(), storedRecords);
@@ -1507,6 +1577,10 @@ if (process.argv[2] === 'read-committed-source-update') {
           {code: 'SubmissionUnknown'});
         return ref;
       });
+      const interruptedCustody = effectCaptureCustody(hostInput.directory);
+      assert.equal(interruptedCustody.filter(row => row.namespace === 'effect_capture_custody').length,
+        at === 'after-capture-commit' ? 1 : 0);
+      assert.equal(interruptedCustody.filter(row => row.namespace === 'effect_result_payload_owner').length, 1);
 
       const cold = await open('https');
       const found = await cold.client.lookupSubmission(submissionRef);
@@ -1516,6 +1590,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(status.status, 'running');
       assert.equal(status.control?.physical_stop, 'unknown');
       assert.equal(status.result_available, false);
+      const executionAttempts = await effectComputeAttempts(run);
       const replay = await cold.client.startSource(document, {format: 'json', submissionRef});
       assert.deepEqual(replay.ref, run.ref);
       assert.deepEqual(await replay.status(), status);
@@ -1529,7 +1604,9 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(await run.reconcile(), observation);
       assert.deepEqual(await run.status(), status);
       assert.deepEqual((await cold.client.checkpoints()).items, []);
+      assert.deepEqual((await run.explain()).execution_attempts, executionAttempts);
       await cold.close();
+      assert.deepEqual(effectCaptureCustody(hostInput.directory), interruptedCustody);
 
       const requests = org.seen.slice(providerRequestsBefore);
       assert.equal(requests.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
@@ -2424,6 +2501,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
         const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
         assert.equal(queries().length, 1);
+        const executionAttempts = await heldEffectComputeAttempts(fixture, transport);
         const signed = await stopAfterApproval(fixture);
         assert.deepEqual(writes(), []);
 
@@ -2467,7 +2545,8 @@ if (process.argv[2] === 'read-committed-source-update') {
         assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
         await cold.close();
         await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: failed.run_id,
-          transport: coldTransport, status: 'failed', result: 'updates', code: failed.terminal_error?.code});
+          transport: coldTransport, status: 'failed', result: 'updates', code: failed.terminal_error?.code,
+          executionAttempts});
         assert.equal(org.seen.length, traffic);
       });
     }
@@ -2502,23 +2581,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         assert.equal(waiting.revision, held.revision);
         assert.deepEqual(waiting.control, held.control);
         assert.deepEqual(waiting.checkpoint, held.checkpoint);
-        const explanation = await original.explain();
-        assert.deepEqual(explanation.run_ref, run.ref);
-        assert.ok(explanation.execution_attempts);
-        executionAttempts = explanation.execution_attempts;
-        assert.equal(executionAttempts.length, 1);
-        const [attempt] = executionAttempts;
-        assert.ok(attempt);
-        assert.equal(attempt.task, 1);
-        assert.equal(attempt.attempt, 1);
-        assert.equal(attempt.site, 'local');
-        assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
-          [{registration: 'local', state: 'selected'}]);
-        const {plan_view} = await original.plan();
-        const computeSteps = plan_view.logical_map.steps.filter(step =>
-          step.key.stage_ordinal === 1 && step.key.occurrence.kind === 'operation');
-        assert.deepEqual(computeSteps.map(step => step.operator), ['derive', 'select']);
-        assert.deepEqual(attempt.logical_step_ids, computeSteps.map(step => step.step_id));
+        executionAttempts = await effectComputeAttempts(original);
       } finally {
         await observing.close();
       }
@@ -2600,6 +2663,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         const expectedSends = policy === 'halt' ? [1, 1, 0] : [1, 1, 1];
         assert.equal(targets.length, expectedSends.length);
         assert.equal(queries().length, 1);
+        const executionAttempts = await heldEffectComputeAttempts(fixture, transport);
         const signed = await stopAfterApproval(fixture);
         assert.deepEqual(writes(), []);
 
@@ -2635,7 +2699,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         assert.deepEqual(await saved.status(), uncertain);
         await cold.close();
         const coldInput: ColdUpdate = {host: hostInput, ref: run.ref, expectedRunId: uncertain.run_id,
-          transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation'};
+          transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation', executionAttempts};
         await verifyColdUpdate(coldInput);
         assert.equal(org.seen.length, traffic);
         if (policy === 'halt' && transport === 'https') {
