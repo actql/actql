@@ -101,6 +101,17 @@ fn checkpoint_journal_status_wire(
   revision : Int64,
   control~ : @publication.RunControlFacts? = None,
 ) -> Result[String, ClientCheckpointJournalIssue] {
+  checkpoint_journal_status_observation(state, revision, control~).bind(observation => {
+    observation.wire(revision).map_err(_ => InvalidMaterial)
+  })
+}
+
+///|
+fn checkpoint_journal_status_observation(
+  state : @checkpoint.RunStateView,
+  revision : Int64,
+  control~ : @publication.RunControlFacts? = None,
+) -> Result[@publication.RunStateObservation, ClientCheckpointJournalIssue] {
   @publication.prepare_run_state_observation(
     state.wire,
     state.run_id,
@@ -109,9 +120,7 @@ fn checkpoint_journal_status_wire(
     8192,
     64,
     control~,
-  )
-  .bind(observation => observation.wire(revision))
-  .map_err(_ => InvalidMaterial)
+  ).map_err(_ => InvalidMaterial)
 }
 
 ///|

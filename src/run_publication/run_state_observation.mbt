@@ -191,6 +191,18 @@ pub fn RunStateObservation::next_revision(
 }
 
 ///|
+/// Project the owner of the same admitted state at its returned revision.
+pub fn RunStateObservation::owner_observation(
+  self : Self,
+  revision : Int64,
+) -> RunOwnerObservation {
+  let (revision, physical_stop_confirmed) = self
+    .control_revision_and_stop()
+    .unwrap_or((revision, false))
+  { status: self.state.status, revision, physical_stop_confirmed, }
+}
+
+///|
 /// Prepare bounded DATA; the durable owner exposes it only after confirming
 /// its original row's revision commit. Serialization proves no execution right.
 pub fn RunStateObservation::wire(

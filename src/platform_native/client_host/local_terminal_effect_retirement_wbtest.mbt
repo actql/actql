@@ -192,6 +192,7 @@ test "registered revalidation retirement requires an exact stopped unsent approv
   let observation : NativeClientSavedRunState = {
     original: None,
     state_wire: checkpoint.state.wire,
+    owner_observation: None,
     control_revision: saved.revision,
     checkpoint_terminal: true,
     cancellation_requested: false,

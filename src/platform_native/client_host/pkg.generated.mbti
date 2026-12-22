@@ -441,7 +441,7 @@ pub fn native_local_sdk_adoption_input(String, String, @run_publication_host.Cli
 
 pub fn native_local_select_project_metadata(String, String?) -> Result[(@run_publication_host.ClientProjectConfiguration, String?, Bool), NativeLocalProjectSelectionIssue]
 
-pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts) -> Result[(String, NativeClientSavedRunState), @run_publication_host.ClientStatusIssue[NativeClientStatusCause]] noraise
+pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts, observe_owner? : ((@actql/actql/run_publication.RunOwnerObservation) -> Unit)?) -> Result[(String, NativeClientSavedRunState), @run_publication_host.ClientStatusIssue[NativeClientStatusCause]] noraise
 
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
@@ -1388,6 +1388,7 @@ pub fn NativeClientSavedRunState::control_revision(Self) -> Int64
 pub fn NativeClientSavedRunState::has_published_manifest(Self) -> Bool
 pub fn NativeClientSavedRunState::is_original_checkpoint(Self) -> Bool
 pub fn NativeClientSavedRunState::is_unpublished_terminal(Self) -> Bool
+pub fn NativeClientSavedRunState::owner_observation(Self) -> @actql/actql/run_publication.RunOwnerObservation?
 pub fn NativeClientSavedRunState::wire(Self) -> String
 
 pub(all) enum NativeClientSavedRunStateIssue {
@@ -1673,7 +1674,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedTaskStart(Int32)
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
-  ObservedOwner(String, Int64, Bool?, String, Int32?)
+  ObservedOwner(@actql/actql/run_publication.RunOwnerObservation, Int32?)
 }
 
 pub(all) struct NativeInstalledRunObservation {

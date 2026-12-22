@@ -46,6 +46,7 @@ fn restore_native_saved_run_state(
             original.state.status
             is (@publication.Cancelled | @publication.Failed),
             state_wire: value.state_wire,
+            owner_observation: Some(value.owner_observation),
             control_revision: value.control_revision,
             cancellation_requested: run.cancellation_requested(),
           }),

@@ -3721,6 +3721,14 @@ pub(all) enum RunOutcomeStatus {
   Cancelled
 }
 
+pub(all) struct RunOwnerObservation {
+  status : RunOutcomeStatus
+  revision : Int64
+  physical_stop_confirmed : Bool
+}
+pub fn RunOwnerObservation::key(Self) -> String?
+pub fn RunOwnerObservation::outcome(Self) -> String
+
 #derive(Eq)
 pub(all) enum RunPhysicalStop {
   Unknown
@@ -3824,6 +3832,7 @@ type RunStateObservation
 pub fn RunStateObservation::control_revision_and_stop(Self) -> (Int64, Bool)?
 pub fn RunStateObservation::key(Self) -> String
 pub fn RunStateObservation::next_revision(Self, String?, Int64) -> Result[Int64, RunStateObservationIssue]
+pub fn RunStateObservation::owner_observation(Self, Int64) -> RunOwnerObservation
 pub fn RunStateObservation::wire(Self, Int64) -> Result[String, RunStateObservationIssue]
 
 #derive(Eq, @debug.Debug)
@@ -3848,7 +3857,6 @@ pub struct RunStateWire {
   status : RunOutcomeStatus
   status_text : String
 }
-pub fn RunStateWire::observation_fact(Self) -> (String, Int64, Bool?, String)?
 pub fn RunStateWire::order(Self) -> RunStateOrder
 pub fn RunStateWire::wait_ready(Self, Int64?, RunWaitUntil) -> Result[Bool, RunWaitIssue]
 

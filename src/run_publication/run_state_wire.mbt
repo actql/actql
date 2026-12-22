@@ -164,32 +164,6 @@ pub fn decode_run_state_wire(
 }
 
 ///|
-pub fn RunStateWire::observation_fact(
-  self : RunStateWire,
-) -> (String, Int64, Bool?, String)? {
-  let (revision, physical_stop) = match self.order.control {
-    Some(control) => {
-      let ControlRevision(revision) = control.revision
-      (
-        revision,
-        if control.physical_stop is Confirmed {
-          Some(true)
-        } else {
-          None
-        },
-      )
-    }
-    None => {
-      let RunRevision(revision) = self.order.revision
-      (revision, None)
-    }
-  }
-  run_observation_key(self.status_text, revision, None, physical_stop).map(key => {
-    (self.status_text, revision, physical_stop, key)
-  })
-}
-
-///|
 pub fn RunStateWire::order(self : RunStateWire) -> RunStateOrder {
   self.order
 }

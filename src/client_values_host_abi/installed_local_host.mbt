@@ -79,24 +79,36 @@ extern "js" fn InstalledLocalRunObserver::observe_check(
 ) -> ((String, String, Double, String?) -> Unit)? = "(ports) => ports.observeCheck"
 
 ///|
-extern "js" fn InstalledLocalRunObserver::observe_task_start(
-  self : Self,
-) -> ((String, String, String, Int32) -> Unit)? = "(ports) => ports.observeTaskStart"
+#external
+priv type InstalledObservedRunFact
 
 ///|
-extern "js" fn InstalledLocalRunObserver::observe_task_completion(
-  self : Self,
-) -> ((String, String, String, Int32, Double) -> Unit)? = "(ports) => ports.observeTaskCompletion"
+extern "js" fn installed_task_start_fact(
+  task : Int32,
+) -> InstalledObservedRunFact = "(task) => ({event: 'task_started', task})"
 
 ///|
-extern "js" fn InstalledLocalRunObserver::observe_result_commit(
-  self : Self,
-) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeResultCommit"
+extern "js" fn installed_task_completion_fact(
+  task : Int32,
+  duration_ms : Double,
+) -> InstalledObservedRunFact = "(task, durationMs) => ({event: 'task_completed', task, durationMs})"
 
 ///|
-extern "js" fn InstalledLocalRunObserver::observe_owner(
+extern "js" fn installed_result_commit_fact() -> InstalledObservedRunFact = "() => ({event: 'result_committed'})"
+
+///|
+extern "js" fn installed_owner_fact(
+  outcome : String,
+  revision : Int64,
+  physical_stop_confirmed : Bool,
+  key : String,
+  selected_rows : Int32?,
+) -> InstalledObservedRunFact = "(outcome, revision, physicalStop, ownerFactKey, returnedRows) => ({event: 'owner_observed', outcome, revision, physicalStop, ownerFactKey, returnedRows})"
+
+///|
+extern "js" fn InstalledLocalRunObserver::observe_run_fact(
   self : Self,
-) -> ((String, String, String, String, Int64, Bool, String, Int32?) -> Unit)? = "(ports) => ports.observeOwner"
+) -> ((String, String, String, InstalledObservedRunFact) -> Unit)? = "(ports) => ports.emitRunFact"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::bind_observation(
@@ -119,38 +131,29 @@ fn InstalledLocalRunObserver::installed_run_observation(
   self : Self,
   project : (() -> Unit) -> Unit,
 ) -> @installed_host.NativeInstalledRunObservation? {
-  guard self.observe_task_start() is Some(start) &&
-    self.observe_task_completion() is Some(complete) &&
-    self.observe_result_commit() is Some(commit) &&
-    self.observe_owner() is Some(owner) else {
-    return None
-  }
+  guard self.observe_run_fact() is Some(emit) else { return None }
   Some({
     now: installed_check_monotonic_time,
     emit: (key, fact) => {
       let { namespace_id, authority_scope_cid, definition_cid, } = key
       project(() => {
-        match fact {
-          ObservedTaskStart(task) =>
-            start(namespace_id, authority_scope_cid, definition_cid, task)
+        let payload = match fact {
+          ObservedTaskStart(task) => installed_task_start_fact(task)
           ObservedTaskCompletion(task, duration) =>
-            complete(
-              namespace_id, authority_scope_cid, definition_cid, task, duration,
-            )
-          ObservedResultCommit =>
-            commit(namespace_id, authority_scope_cid, definition_cid)
-          ObservedOwner(outcome, revision, stop, fact_key, selected_rows) =>
-            owner(
-              namespace_id,
-              authority_scope_cid,
-              definition_cid,
-              outcome,
-              revision,
-              stop is Some(true),
+            installed_task_completion_fact(task, duration)
+          ObservedResultCommit => installed_result_commit_fact()
+          ObservedOwner(fact, selected_rows) => {
+            guard fact.key() is Some(fact_key) else { return }
+            installed_owner_fact(
+              fact.outcome(),
+              fact.revision,
+              fact.physical_stop_confirmed,
               fact_key,
               selected_rows,
             )
+          }
         }
+        emit(namespace_id, authority_scope_cid, definition_cid, payload)
       })
     },
   })

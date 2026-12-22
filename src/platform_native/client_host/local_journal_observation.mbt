@@ -3,7 +3,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedTaskStart(Int32)
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
-  ObservedOwner(String, Int64, Bool?, String, Int32?)
+  ObservedOwner(@publication.RunOwnerObservation, Int32?)
 }
 
 ///|

@@ -87,6 +87,7 @@ pub(all) struct NativeLocalStatusPorts {
 pub async fn native_local_status_saved_run(
   namespace_id : String,
   ports : NativeLocalStatusPorts,
+  observe_owner~ : ((@publication.RunOwnerObservation) -> Unit)? = None,
 ) -> Result[
   (String, NativeClientSavedRunState),
   @host.ClientStatusIssue[NativeClientStatusCause],
@@ -185,13 +186,31 @@ pub async fn native_local_status_saved_run(
       }
     },
   }
-  @host.client_status_saved_run(journal, observer, clock, ports.fund, (_, _) => {
-    false
-  }).bind(wire => {
-    match observed.val {
-      Some(evidence) => Ok((wire, evidence.prior()))
-      None => Err(@host.StatusOriginalUnavailable)
+  let updated_owner = Ref(None)
+  @host.client_status_saved_run(
+    journal,
+    observer,
+    clock,
+    ports.fund,
+    (_, _) => false,
+    observe_owner=observe_owner.map(_ => {
+      owner => updated_owner.val = Some(owner)
+    }),
+  ).bind(wire => {
+    guard observed.val is Some(evidence) else {
+      return Err(@host.StatusOriginalUnavailable)
     }
+    let prior = evidence.prior()
+    if observe_owner is Some(observe) {
+      let actual = match updated_owner.val {
+        Some(_) as updated => updated
+        None => prior.owner_observation()
+      }
+      if actual is Some(owner) {
+        observe(owner)
+      }
+    }
+    Ok((wire, prior))
   })
 }
 

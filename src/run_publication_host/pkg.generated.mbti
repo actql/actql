@@ -2455,7 +2455,7 @@ pub fn client_static_source_pushdown_wire(ClientStaticPureExplanationOriginal, C
 
 pub fn client_status_journal_only_wire(String) -> String?
 
-pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, access? : ClientSavedStatusAccess) -> Result[String, ClientStatusIssue[Cause]] noraise
+pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, access? : ClientSavedStatusAccess, observe_owner? : ((@run_publication.RunOwnerObservation) -> Unit)?) -> Result[String, ClientStatusIssue[Cause]] noraise
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -9301,6 +9301,7 @@ pub struct ClientRetainedRunStateOriginal {
 pub fn ClientRetainedRunStateOriginal::effect_checkpoint_stopped_revision(Self, ClientCheckpointJournalRecord) -> Int64?
 pub fn ClientRetainedRunStateOriginal::matches(Self, @run_publication.PublicationContract, String, Int64, String) -> Bool
 pub fn[E] ClientRetainedRunStateOriginal::model_terminal_for_cancellation(Self, (String, String) -> Result[Unit, E], (String, String) -> Result[Unit, E]) -> Result[Bool, ClientSavedRunStateRestoreIssue[E]]
+pub fn ClientRetainedRunStateOriginal::owner_observation(Self) -> @run_publication.RunOwnerObservation?
 pub fn ClientRetainedRunStateOriginal::resolve(Self, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?, resolve_dependent_model_unknown? : ((String, String) -> Bool)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
 
 pub struct ClientRetainedSourceCleanup {
@@ -9766,6 +9767,7 @@ pub struct ClientSavedRunState {
   original : ClientRunStateOriginal?
   state_wire : String
   control_revision : Int64
+  owner_observation : @run_publication.RunOwnerObservation
 }
 
 pub(all) enum ClientSavedRunStateRestoreIssue[E] {
@@ -9783,6 +9785,7 @@ pub struct ClientSavedRunStateUpdate {
   revision : Int64
   body : Bytes
   state_wire : String
+  owner_observation : @run_publication.RunOwnerObservation
   original_read : (ClientJournalOriginalDataStamp, Int64)?
 }
 pub fn ClientSavedRunStateUpdate::matches_original_read(Self, ClientJournalOriginalDataStamp, Int64) -> Bool

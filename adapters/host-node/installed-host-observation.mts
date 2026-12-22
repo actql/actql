@@ -5,6 +5,13 @@ import type {HostObservationConnection} from '../../packages/local-node/observat
 export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read',
   headers: Readonly<{traceparent?: unknown}> | undefined, work: () => Promise<Result>) => Promise<Result>;
 
+type InstalledObservedRunFact =
+  | Readonly<{event: 'task_started'; task: number}>
+  | Readonly<{event: 'task_completed'; task: number; durationMs: number}>
+  | Readonly<{event: 'result_committed'}>
+  | Readonly<{event: 'owner_observed'; outcome: string; revision: bigint; physicalStop: boolean;
+      ownerFactKey: string; returnedRows: number | undefined}>;
+
 export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {
   const diagnostics = prepareLocalRunObserver(observe);
   if (connection === undefined) return diagnostics;
@@ -57,34 +64,37 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
       return await projection.run(operation, trace, work, {segments: false});
     },
     bindObservation(emit: () => void) { return projection?.bindCurrentObservation(emit) ?? emit; },
-    observeTaskStart(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, task: number) {
-      projection?.emit('compute', 'task_started', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), task});
-    },
-    observeTaskCompletion(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-      task: number, durationMs: number) {
-      projection?.emit('compute', 'task_completed',
-        {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), task, outcome: 'succeeded'},
-        {durationMs: projection.canMeasure('compute') ? durationMs : undefined});
-    },
-    observeResultCommit(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
-      projection?.emit('publication', 'result_committed',
-        {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), outcome: 'succeeded'});
+    emitRunFact(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, fact: InstalledObservedRunFact) {
+      if (projection === undefined) return;
+      const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
+      switch (fact.event) {
+        case 'task_started':
+          projection.emit('compute', fact.event, {ref, task: fact.task});
+          break;
+        case 'task_completed':
+          projection.emit('compute', fact.event, {ref, task: fact.task, outcome: 'succeeded'},
+            {durationMs: projection.canMeasure('compute') ? fact.durationMs : undefined});
+          break;
+        case 'result_committed':
+          projection.emit('publication', fact.event, {ref, outcome: 'succeeded'});
+          break;
+        case 'owner_observed': {
+          const emitted = projection.emit('run', fact.event, {ref, outcome: fact.outcome,
+            revision: Number(fact.revision), physicalStop: fact.physicalStop ? 'confirmed' : undefined},
+            {ownerFactKey: fact.ownerFactKey});
+          if (emitted && fact.returnedRows !== undefined) {
+            projection.diagnostic('selected_rows_observed', {ref, selection: 'run-definition',
+              rowKind: 'run', returnedRows: fact.returnedRows, coverage: 'selected-returned'});
+          }
+          break;
+        }
+      }
     },
     resourceObserver() {
       const original = projection;
       if (!original?.canMeasureResources()) return undefined;
       return (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, values: readonly bigint[]) =>
         original.captureManagedRun(reference(namespaceId, authorityScopeCid, runDefinitionCid), () => values)?.();
-    },
-    observeOwner(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-      outcome: string, revision: bigint, physicalStop: boolean, ownerFactKey: string, returnedRows: number | undefined) {
-      const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
-      const emitted = projection?.emit('run', 'owner_observed', {ref, outcome, revision: Number(revision),
-        physicalStop: physicalStop ? 'confirmed' : undefined}, {ownerFactKey});
-      if (emitted && returnedRows !== undefined) {
-        projection?.diagnostic('selected_rows_observed', {ref, selection: 'run-definition',
-          rowKind: 'run', returnedRows, coverage: 'selected-returned'});
-      }
     },
     accepted(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, requestId: string) {
       const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);

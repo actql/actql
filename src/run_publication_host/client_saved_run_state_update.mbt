@@ -10,6 +10,7 @@ pub struct ClientSavedRunStateUpdate {
   revision : Int64
   body : Bytes
   state_wire : String
+  owner_observation : @publication.RunOwnerObservation
   original_read : (ClientJournalOriginalDataStamp, Int64)?
 }
 
@@ -182,6 +183,7 @@ fn prepare_client_run_state_update_body(
       revision: snapshot.submission.revision,
       body: snapshot.submission.body,
       state_wire: response_wire,
+      owner_observation: observation.owner_observation(next),
       original_read,
     })
   }
@@ -238,6 +240,7 @@ fn prepare_client_run_state_update_body(
     revision: snapshot.submission.revision + 1L,
     body,
     state_wire: state.state_wire(),
+    owner_observation: observation.owner_observation(next),
     original_read,
   })
 }

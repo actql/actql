@@ -100,6 +100,7 @@ async fn StatusContractFixture::status(
     original,
   read_only~ : Bool = false,
   retain_unpublished~ : Bool = false,
+  observe_owner~ : ((@publication.RunOwnerObservation) -> Unit)? = None,
   at~ : String = "2026-10-21T00:00:02.000Z",
 ) -> Result[String, ClientStatusIssue[String]] {
   let read = () => {
@@ -239,6 +240,7 @@ async fn StatusContractFixture::status(
     (_, _) => true,
     (_, _) => false,
     access=if read_only { ReadSavedStatus } else { RefreshSavedStatus },
+    observe_owner~,
   )
 }
 
@@ -327,11 +329,22 @@ async test "status refuses an unauthorized original before reading and an expire
 async test "status resolves a lost COMMIT reply only after the original attempt and Read return are confirmed" {
   for commit in [LostReplyProven, LostReplyUnproven, LostReplyReadFailed] {
     let fixture = status_contract_fixture()
-    let reply = fixture.status(true, commit)
+    let facts : Array[(@publication.RunOwnerObservation, Int32)] = []
+    let reply = fixture.status(
+      true,
+      commit,
+      observe_owner=Some(fact => facts.push((fact, fixture.releases))),
+    )
     if commit is LostReplyProven {
       status_contract_assert(reply.unwrap(), 8L, true)
+      assert_eq(facts.length(), 1)
+      let (fact, released) = facts[0]
+      assert_eq(released, 1)
+      assert_eq(fact.key(), Some("succeeded;3;?;?"))
+      assert_false(fact.physical_stop_confirmed)
     } else {
       assert_true(reply is Err(StatusCommitUnknown(Some("COMMIT reply lost"))))
+      assert_true(facts.is_empty())
     }
     let saved = fixture.original().state_original.unwrap().resolve().unwrap()
     status_contract_assert(saved.state_wire(), 8L, true)

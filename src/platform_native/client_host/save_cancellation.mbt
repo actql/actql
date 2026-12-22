@@ -224,6 +224,7 @@ fn retained_cancelled_save_terminal(
     original: Some(saved.original),
     checkpoint_terminal: false,
     state_wire: saved.original.state_wire(),
+    owner_observation: saved.owner_observation(),
     control_revision: run.revision,
     cancellation_requested: run.cancellation_requested(),
   })
@@ -697,6 +698,7 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
         original: None,
         checkpoint_terminal: false,
         state_wire,
+        owner_observation: Some(projection.owner_observation(0L)),
         control_revision: run.revision,
         cancellation_requested: run.cancellation_requested(),
       }),

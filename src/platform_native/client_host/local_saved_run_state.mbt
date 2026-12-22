@@ -7,6 +7,7 @@ struct NativeClientSavedRunState {
   state_wire : String
   control_revision : Int64
   cancellation_requested : Bool
+  owner_observation : @publication.RunOwnerObservation?
 }
 
 ///|
@@ -14,6 +15,13 @@ pub fn NativeClientSavedRunState::wire(
   self : NativeClientSavedRunState,
 ) -> String {
   self.state_wire
+}
+
+///|
+pub fn NativeClientSavedRunState::owner_observation(
+  self : Self,
+) -> @publication.RunOwnerObservation? {
+  self.owner_observation
 }
 
 ///|
@@ -501,6 +509,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
     original: Some(state),
     checkpoint_terminal: false,
     state_wire: state.state_wire(),
+    owner_observation: Some(observation.owner_observation(revision)),
     control_revision: run.revision,
     cancellation_requested: run.cancellation_requested(),
   })

@@ -286,6 +286,39 @@ pub struct ClientSavedRunState {
   original : ClientRunStateOriginal?
   state_wire : String
   control_revision : Int64
+  owner_observation : @publication.RunOwnerObservation
+}
+
+///|
+pub fn ClientRetainedRunStateOriginal::owner_observation(
+  self : Self,
+) -> @publication.RunOwnerObservation? {
+  self.observation.map(observed => {
+    let (revision, physical_stop_confirmed) = self.control.unwrap_or(
+      (observed.0, false),
+    )
+    { status: self.original.status, revision, physical_stop_confirmed, }
+  })
+}
+
+///|
+fn restore_checkpoint_saved_run_state(
+  state : @checkpoint.RunStateView,
+  control_revision : Int64,
+  control : @publication.RunControlFacts?,
+) -> Result[ClientSavedRunState, ClientCheckpointJournalIssue] {
+  checkpoint_journal_status_observation(state, control_revision, control~).bind(observation => {
+      observation
+      .wire(control_revision)
+      .map_err(_ => ClientCheckpointJournalIssue::InvalidMaterial)
+      .map(state_wire => {
+        original: None,
+        state_wire,
+        control_revision,
+        owner_observation: observation.owner_observation(control_revision),
+      })
+    },
+  )
 }
 
 ///|
@@ -329,15 +362,13 @@ pub fn[E] restore_client_saved_run_state(
       _ => false
     }
     if original_wire is None && unobserved && checkpoint is Some(current) {
-      return checkpoint_journal_status_wire(
+      return restore_checkpoint_saved_run_state(
           current.state,
           control_revision,
-          control=checkpoint_control,
+          checkpoint_control,
         )
         .map_err(_ => InvalidSavedState)
-        .map(state_wire => {
-          Some({ original: None, state_wire, control_revision, })
-        })
+        .map(state => Some(state))
     }
     return Ok(None)
   }
@@ -383,13 +414,13 @@ pub fn[E] restore_client_saved_run_state(
         ),
       }
     })
-    return checkpoint_journal_status_wire(
+    return restore_checkpoint_saved_run_state(
         current.state,
         control_revision,
-        control~,
+        control,
       )
       .map_err(_ => InvalidSavedState)
-      .map(state_wire => Some({ original: None, state_wire, control_revision, }))
+      .map(state => Some(state))
   }
   let state = match selected.model_locator {
     None => selected.original
@@ -421,11 +452,15 @@ pub fn[E] restore_client_saved_run_state(
       }
     }
   }
+  guard selected.owner_observation() is Some(owner_observation) else {
+    return Err(InvalidSavedState)
+  }
   Ok(
     Some({
       original: Some(state),
       state_wire: state.state_wire(),
       control_revision,
+      owner_observation,
     }),
   )
 }

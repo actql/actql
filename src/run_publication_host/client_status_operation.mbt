@@ -17,6 +17,12 @@ type ClientSavedStatusObserver[Evidence, Cause] = ClientStatusObservationPort[
 ]
 
 ///|
+priv struct ClientStatusReply {
+  wire : String
+  owner_observation : @publication.RunOwnerObservation?
+}
+
+///|
 priv enum StatusReadProgress {
   NoObservedAdvance
   OriginalAdvancedBeforeWrite
@@ -59,6 +65,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
   fund : (Int64, Int64) -> Bool,
   same_mark : (Mark, Mark) -> Bool,
   access~ : ClientSavedStatusAccess = RefreshSavedStatus,
+  observe_owner~ : ((@publication.RunOwnerObservation) -> Unit)? = None,
 ) -> Result[String, ClientStatusIssue[Cause]] noraise {
   @async.handle_cancellation(() => {
     for pass = 0; ; pass = pass + 1 {
@@ -92,8 +99,8 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
         }).unwrap_or(Err(StatusCancelled))
       }
       // An uncertain COMMIT retains its original cause if release also fails.
-      if result is Err(StatusCommitUnknown(_)) {
-        return result
+      if result is Err(StatusCommitUnknown(_) as issue) {
+        return Err(issue)
       }
       if released.val is Err(issue) {
         return Err(issue)
@@ -103,7 +110,13 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
         result is Err(StatusObservationChanged) {
         continue
       }
-      return result
+      return result.map(reply => {
+        if observe_owner is Some(observe) &&
+          reply.owner_observation is Some(owner) {
+          observe(owner)
+        }
+        reply.wire
+      })
     }
   }).unwrap_or(Err(StatusCancelled)) catch {
     cause => Err(StatusExecutionFailure(cause))
@@ -120,7 +133,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   access : ClientSavedStatusAccess,
   same_mark : (Mark, Mark) -> Bool,
   progress : Ref[StatusReadProgress],
-) -> Result[String, ClientStatusIssue[Cause]] {
+) -> Result[ClientStatusReply, ClientStatusIssue[Cause]] {
   if (observer.authorize)() is Err(issue) {
     return Err(issue)
   }
@@ -143,7 +156,8 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
     return match current_client_run_state_storage_original(before, original) {
       Err(issue) => Err(StatusStateFailure(issue))
       Ok(false) => Err(status_read_changed(before, original, progress))
-      Ok(true) => check().map(_ => observed.value)
+      Ok(true) =>
+        check().map(_ => { wire: observed.value, owner_observation: None, })
     }
   }
   guard client_saved_submission_run_identity(original) is Some((_, definition)) else {
@@ -175,7 +189,10 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
     Ok(Some(update)) => update
   }
   if client_run_state_storage_update_retained_wire(update) is Some(wire) {
-    return check().map(_ => wire)
+    return check().map(_ => {
+      wire,
+      owner_observation: Some(update.update.owner_observation),
+    })
   }
   if access is ReadSavedStatus {
     if observed.manifest is None &&
@@ -184,7 +201,8 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
       // Inspect needs the exact Run revision in the projected control. Its
       // current-only read must not persist a pending Debug observation.
       return check().map(_ => {
-        client_saved_run_state_update_candidate_wire(update.update)
+        wire: client_saved_run_state_update_candidate_wire(update.update),
+        owner_observation: Some(update.update.owner_observation),
       })
     }
     return Err(StatusObservationChanged)
@@ -195,7 +213,11 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   @async.protect_from_cancel(() => {
     let plan = client_run_state_storage_update_plan(update)
     let committed = (journal.compare_exchange)(plan, observed.evidence)
-    confirm_saved_status_commit(journal, check, update, committed, same_mark)
+    confirm_saved_status_commit(journal, check, update, committed, same_mark).map(wire => {
+        wire,
+        owner_observation: Some(update.update.owner_observation),
+      },
+    )
   })
 }
 
