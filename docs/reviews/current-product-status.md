@@ -77,7 +77,7 @@ execution, recovery, packaged availability, or live-service acceptance.
   computation and a Result-referencing Effect in the same Program. Source read
   is immediately allowed or denied; read deferral within this Effect profile
   remains unsupported. Commit approval may wait across Host restarts. The
-  [shared computation owner](../../adapters/host-node/acquired-effect-computation.mjs)
+  [shared computation owner](../../src/platform_native/client_host/local_effect_source_work.mbt)
   and [Salesforce source adapter](../../adapters/connectors/salesforce/host/installed-salesforce-source.mjs)
   use the checked captured owner; this is not a second execution engine.
 - **Fixed-SHA public/packed acceptance:** the
