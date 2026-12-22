@@ -179,6 +179,34 @@ test('completed Local provider requires the original runtime sources and header 
   await assert.rejects(f.admit(), /compile every pinned MoonBit runtime source exactly once/u);
 });
 
+test('completed Local provider accepts the compiler path to the pinned SQLite stub', async t => {
+  const f = await fixture(t);
+  const relative = './.mooncakes/mizchi/sqlite/stub.c';
+  const sourcePath = join(f.repository, relative);
+  const stub = Buffer.from('synthetic-pinned-SQLite-stub');
+  await mkdir(dirname(sourcePath), {recursive: true});
+  await writeFile(sourcePath, stub);
+  await f.json(join(f.provider, 'inputs.json'), [...f.inputs,
+    {path: sourcePath, bytes: stub.length, sha256: sha(stub)}]);
+  const outputPath = join(dirname(f.binary.path), 'sqlite-stub.o');
+  const output = Buffer.from('synthetic-SQLite-object');
+  await writeFile(outputPath, output);
+  const stubStep = {
+    original: ['-o', outputPath, '-c', relative],
+    selected: ['selected-clang', '-o', outputPath, '-c', sourcePath],
+    receipt: join(f.provider, 'cc-sqlite.json'),
+  };
+  await f.json(join(f.provider, 'commands.json'), [f.step.selected, f.runtimeStep.selected, stubStep.selected]);
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, f.runtimeStep, stubStep]});
+  await f.json(join(f.provider, 'build.json'), {...f.receipt, commands_completed: 3, completed_c_steps: 3});
+  const result = {...stubStep, exit: 0, output: {path: outputPath, bytes: output.length, sha256: sha(output)}};
+  await f.json(stubStep.receipt, {...result, original: stubStep.original.map(value => value === relative ? sourcePath : value)});
+  assert.equal((await f.admit()).binary, f.binary.path);
+
+  await f.json(stubStep.receipt, {...result, original: ['-o', outputPath, '-c', join(f.repository, 'other/stub.c')]});
+  await assert.rejects(f.admit());
+});
+
 test('changed input, executable and generated C each refuse completion', async t => {
   const f = await fixture(t);
   for (const item of [f.inputs[0], f.binary, f.generated]) {

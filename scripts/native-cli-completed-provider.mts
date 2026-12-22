@@ -32,7 +32,8 @@ const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest(
 // Include order/options, outputs and all other arguments remain unchanged.
 const canonicalCArguments = (arguments_: readonly string[], repository: string) => arguments_.map(value =>
   value.startsWith('-I./.toolchains/') ? `-I${resolve(repository, value.slice(2))}`
-    : ((value.startsWith('./src/') && value.endsWith('.c')) || value.startsWith('./.toolchains/'))
+    : (value === './.mooncakes/mizchi/sqlite/stub.c' ||
+      (value.startsWith('./src/') && value.endsWith('.c')) || value.startsWith('./.toolchains/'))
     ? resolve(repository, value) : value);
 
 async function observedFile(path: string, expected: Member, maximum = 512 * 1024 * 1024) {
