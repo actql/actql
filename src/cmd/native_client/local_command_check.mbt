@@ -1657,6 +1657,10 @@ fn local_file_driver_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-control-work"
     LogicalWorkLimit(_, _, _) =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-logical-work"
+    CaptureWorkRefusal(step, limit, remaining, _) =>
+      local_file_sequence_failure_message(
+        Capture(step, CaptureWorkRefusal(limit, remaining)),
+      )
     ExecutionCapacityRefusal(original, _, _, _) =>
       local_file_driver_capacity_failure_message(original)
   }

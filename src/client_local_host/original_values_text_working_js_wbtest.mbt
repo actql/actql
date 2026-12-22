@@ -193,6 +193,8 @@ test "original few long Values retain their complete text working demand" {
               ControlWorkLimit(_) => "OriginalValuesExecution:ControlWorkLimit"
               LogicalWorkLimit(_, _, _) =>
                 "OriginalValuesExecution:LogicalWorkLimit"
+              CaptureWorkRefusal(_, _, _, _) =>
+                "OriginalValuesExecution:CaptureWorkRefusal"
               Preparation(_) => "OriginalValuesExecution:Preparation"
               Dispatch(_) => "OriginalValuesExecution:Dispatch"
               Execution(cause) =>

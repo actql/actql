@@ -4245,13 +4245,11 @@ test "selected 100000 collection retains exact original Capture work cause and c
     fail("original typed Driver failure missing")
   }
   guard issue
-    is @local_driver.Configuration(
-      @connector.Execution(
-        @execution.Capture(
-          step,
-          @execution.CaptureWorkRefusal(limit, remaining),
-        ),
-      ),
+    is @local_driver.CaptureWorkRefusal(
+      step,
+      limit,
+      remaining,
+      SourceFreeInstallation,
     ) else {
     fail("expected the original typed Capture work refusal")
   }
@@ -4266,7 +4264,7 @@ test "selected 100000 collection retains exact original Capture work cause and c
   )
   assert_eq(
     @local_driver.local_managed_advance_capture_work(issue),
-    Some([41, 100000]),
+    Some({ step: 41, limit: 100000, }),
   )
   assert_eq(@local_driver.local_managed_advance_control_work_limit(issue), None)
 }

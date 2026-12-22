@@ -6,6 +6,7 @@ fn local_dispatch_issue(
     Configuration(_) => InvalidConfiguration
     ControlWorkLimit(_) => InvalidConfiguration
     LogicalWorkLimit(_, _, _) => InvalidConfiguration
+    CaptureWorkRefusal(_, _, _, _) => InvalidConfiguration
     Preparation(Candidate(issue)) => Candidate(issue)
     Preparation(NotSelected) => ForeignSelection
     Preparation(Capacity) => Run(Physical(InvalidLimits))

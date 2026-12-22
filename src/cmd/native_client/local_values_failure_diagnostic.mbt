@@ -9,7 +9,7 @@ fn local_values_command_diagnostic(
       command_preparation_diagnostic.val = RuntimeRowExecutionLimit
     Execution(Driver(original)) =>
       if @local_driver.local_managed_failure_budget(original)
-        is Some((_, true, _, _, _)) {
+        is Some(Memory(_, ..)) {
         command_preparation_diagnostic.val = RuntimeExecutionByteLimit
       }
     _ => ()
@@ -26,9 +26,13 @@ fn local_values_capacity_message(
   match issue {
     Execution(Driver(original)) =>
       match @local_driver.local_managed_failure_budget(original) {
-        Some((dimension, true, requested, available, limit)) =>
+        Some(Memory(dimension, requested~, remaining~, limit~)) =>
           local_byte_limit_message(
-            message, dimension, requested, available, limit,
+            message,
+            dimension.diagnostic_name(),
+            requested,
+            remaining,
+            limit,
           )
         _ => message
       }

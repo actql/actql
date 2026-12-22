@@ -222,6 +222,7 @@ fn NativeLocalPreparedValuesTasks::finish(
           ModelActivationRefused
           | Driver(
             Configuration(Execution(Capture(_, CaptureWorkRefusal(_, _))))
+            | CaptureWorkRefusal(_, _, _, _)
             | Configuration(
               Execution(
                 Rows(
@@ -697,7 +698,6 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 ///|
 fn original_values_failure_message(
   failure : NativeClientValuesWorkIssue,
-  source_free_max_work~ : Int32?,
 ) -> String? {
   guard failure is Execution(Driver(issue)) else { return None }
   if issue
@@ -717,26 +717,22 @@ fn original_values_failure_message(
       return @local_driver.local_managed_failure_cause(issue)
     _ => ()
   }
-  guard @local_driver.local_managed_failure_budget(issue)
-    is Some((dimension, exact, requested, remaining, policy)) else {
-    return None
-  }
-  if !exact {
-    guard source_free_max_work.map(limit => limit.to_int64()) == Some(policy) else {
-      return None
+  match @local_driver.local_managed_failure_budget(issue) {
+    Some(Memory(dimension, requested~, remaining~, limit~)) => {
+      let diagnostic = dimension.diagnostic_name()
+      let setting = dimension.installation_setting()
+      Some(
+        "Budget exceeded: phase=local_managed_advance; dimension=\{diagnostic}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=logical_bytes; setting=installation.requestMemory.\{setting}. Logical quota, not process RSS.",
+      )
     }
-    return Some(
-      "Budget exceeded: phase=local_managed_advance; dimension=\{dimension}; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{policy}; unit=work_units; setting=installation.sourceFreeMaxWork. Logical Compute work, not Program parsing/checking.",
-    )
+    Some(CaptureWork(SourceFreeInstallation, remaining~, limit~, ..)) => {
+      let requested = remaining.to_int64() + 1L
+      Some(
+        "Budget exceeded: phase=local_managed_advance; dimension=value_capture_work; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=work_units; setting=installation.sourceFreeMaxWork. Logical Compute work, not Program parsing/checking.",
+      )
+    }
+    _ => None
   }
-  let setting = if dimension == "retained_bytes" {
-    "retainedBytes"
-  } else {
-    "executionBytes"
-  }
-  Some(
-    "Budget exceeded: phase=local_managed_advance; dimension=\{dimension}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{policy}; unit=logical_bytes; setting=installation.requestMemory.\{setting}. Logical quota, not process RSS.",
-  )
 }
 
 ///|
@@ -746,38 +742,36 @@ fn original_values_budget_event(
   failure : NativeClientValuesWorkFailure,
   publisher : NativeLocalPublisherBinding,
   start : NativeClientWorkFirstStart,
-  source_free_max_work : Int32?,
 ) -> String? {
   guard failure.issue is Execution(Driver(issue)) &&
     failure.task is Some(task) &&
-    @local_driver.local_managed_failure_budget(issue)
-    is Some((dimension, exact, requested, remaining, policy)) else {
+    @local_driver.local_managed_failure_budget(issue) is Some(budget_failure) else {
     return None
-  }
-  let budget : Json = {
-    "requested": requested.to_string(),
-    "remaining": remaining.to_string(),
-    "policy": policy.to_string(),
-    "requestedIsLowerBound": !exact,
   }
   let primary : Map[String, Json] = {
     "code": "MoonBitHostFailure",
     "phase": "local_managed_advance",
     "task": Json::number(task.to_double()),
-    "budget": budget,
   }
-  if exact {
-    primary["kind"] = "resource"
-    primary["dimension"] = Json::string(dimension)
-  } else {
-    guard @local_driver.local_managed_advance_capture_work(issue)
-      is Some([step, work_limit]) &&
-      source_free_max_work == Some(work_limit) else {
-      return None
+  let (requested, remaining, limit, lower_bound) = match budget_failure {
+    Memory(dimension, requested~, remaining~, limit~) => {
+      primary["kind"] = "resource"
+      primary["dimension"] = Json::string(dimension.diagnostic_name())
+      (requested, remaining, limit, false)
     }
-    primary["kind"] = "value_capture_work"
-    primary["step"] = Json::number(step.to_double())
-    primary["workLimit"] = Json::number(work_limit.to_double())
+    CaptureWork(SourceFreeInstallation, step~, remaining~, limit~) => {
+      primary["kind"] = "value_capture_work"
+      primary["step"] = Json::number(step.to_double())
+      primary["workLimit"] = Json::number(limit.to_double())
+      (remaining.to_int64() + 1L, remaining.to_int64(), limit.to_int64(), true)
+    }
+    CaptureWork(Unspecified, ..) => return None
+  }
+  primary["budget"] = {
+    "requested": requested.to_string(),
+    "remaining": remaining.to_string(),
+    "policy": limit.to_string(),
+    "requestedIsLowerBound": lower_bound,
   }
   let detail : Json = {
     "ref": {

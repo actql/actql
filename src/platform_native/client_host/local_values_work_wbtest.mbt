@@ -116,10 +116,28 @@ test "Native Local Values preserves the original demanded arithmetic failure" {
   )
   assert_true(failure.close())
   assert_eq(
-    original_values_failure_message(failure.issue, source_free_max_work=None),
+    original_values_failure_message(failure.issue),
     Some("evaluation.arithmetic_failure"),
   )
   assert_false(journal.claim_physical_start(request, true).unwrap())
+}
+
+///|
+test "Capture work diagnostic uses the original work policy" {
+  let configured : NativeClientValuesWorkIssue = Execution(
+    Driver(CaptureWorkRefusal(4, 100000, 7, SourceFreeInstallation)),
+  )
+  let acquired : NativeClientValuesWorkIssue = Execution(
+    Driver(CaptureWorkRefusal(4, 100000, 7, Unspecified)),
+  )
+  assert_true(
+    original_values_failure_message(configured)
+    .unwrap()
+    .contains(
+      "requested_delta=>=8; remaining=7; policy=100000; unit=work_units; setting=installation.sourceFreeMaxWork",
+    ),
+  )
+  assert_eq(original_values_failure_message(acquired), None)
 }
 
 ///|

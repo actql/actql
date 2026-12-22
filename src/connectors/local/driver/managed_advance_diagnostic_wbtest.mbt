@@ -141,7 +141,10 @@ test "managed advance preserves the original Capture step and selected work allo
       @execution.Capture(41, @execution.CaptureWorkLimit(100000)),
     ),
   )
-  assert_eq(local_managed_advance_capture_work(original), Some([41, 100000]))
+  assert_eq(
+    local_managed_advance_capture_work(original),
+    Some({ step: 41, limit: 100000, }),
+  )
   assert_eq(local_managed_advance_control_work_limit(original), None)
   for
     issue in [
@@ -177,13 +180,13 @@ test "original memory refusal retains failed delta remaining and policy without 
   )
   assert_eq(
     local_managed_failure_budget(issue),
-    Some(("retained_bytes", true, 19L, 7L, 512L)),
+    Some(Memory(RetainedMemory, requested=19L, remaining=7L, limit=512L)),
   )
   assert_eq(
     local_managed_failure_budget(
       ExecutionCapacityRefusal(@resources.ExecutionLimit, 23L, 5L, 1024L),
     ),
-    Some(("execution_bytes", true, 23L, 5L, 1024L)),
+    Some(Memory(ExecutionMemory, requested=23L, remaining=5L, limit=1024L)),
   )
   for
     issue in [
@@ -204,10 +207,13 @@ test "original UTF8 work refusal retains remaining and only a proved demand lowe
       @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
     ),
   )
-  assert_eq(local_managed_advance_capture_work(issue), Some([41, 100]))
+  assert_eq(
+    local_managed_advance_capture_work(issue),
+    Some({ step: 41, limit: 100, }),
+  )
   assert_eq(
     local_managed_failure_budget(issue),
-    Some(("value_capture_work", false, 8L, 7L, 100L)),
+    Some(CaptureWork(Unspecified, step=41, remaining=7, limit=100)),
   )
   assert_eq(
     local_managed_failure_budget(

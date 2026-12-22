@@ -78,7 +78,7 @@ pub fn local_dispatch_rejection(LocalDispatchModule, Int32) -> String?
 
 pub fn local_dispatch_work_slots() -> Int32
 
-pub fn local_managed_advance_capture_work(LocalDispatchIssue) -> Array[Int32]?
+pub fn local_managed_advance_capture_work(LocalDispatchIssue) -> LocalManagedCaptureWorkLocation?
 
 pub fn local_managed_advance_control_work_limit(LocalDispatchIssue) -> Int32?
 
@@ -94,7 +94,7 @@ pub fn[T] local_managed_dispatch_site_capacity(LocalManagedDispatchConfiguration
 
 pub fn[T] local_managed_dispatch_uses_provider(LocalManagedDispatchConfiguration[T]) -> Bool
 
-pub fn local_managed_failure_budget(LocalDispatchIssue) -> (String, Bool, Int64, Int64, Int64)?
+pub fn local_managed_failure_budget(LocalDispatchIssue) -> LocalManagedBudgetFailure?
 
 pub fn local_managed_failure_cause(LocalDispatchIssue) -> String?
 
@@ -166,6 +166,7 @@ pub(all) enum LocalDispatchIssue {
   CarrierSnapshot(@managed_carrier_runtime.SnapshotIssue)
   ControlWorkLimit(Int32)
   LogicalWorkLimit(Int32, Int64, LocalWorkPolicy)
+  CaptureWorkRefusal(Int32, Int32, Int32, LocalWorkPolicy)
   ExecutionCapacityRefusal(@physical_resources.LedgerIssue, Int64, Int64, Int64)
 }
 
@@ -264,6 +265,18 @@ pub enum LocalManagedAvailableOutput[T] {
   CarrierOutput(@execution_relation.CarrierManagedCompletedOutput, @managed_carrier_runtime.Material)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum LocalManagedBudgetFailure {
+  Memory(LocalManagedMemoryDimension, requested~ : Int64, remaining~ : Int64, limit~ : Int64)
+  CaptureWork(LocalWorkPolicy, step~ : Int32, remaining~ : Int32, limit~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LocalManagedCaptureWorkLocation {
+  step : Int32
+  limit : Int32
+}
+
 type LocalManagedDispatchConfiguration[T]
 
 pub struct LocalManagedDispatchOperations[T] {
@@ -303,6 +316,14 @@ pub struct LocalManagedInputTransfer[T] {
   finish : () -> Result[Unit, LocalDispatchIssue]
   // private fields
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LocalManagedMemoryDimension {
+  RetainedMemory
+  ExecutionMemory
+}
+pub fn LocalManagedMemoryDimension::diagnostic_name(Self) -> String
+pub fn LocalManagedMemoryDimension::installation_setting(Self) -> String
 
 pub(all) struct LocalManagedMetadataLimits {
   name_bytes : Int32

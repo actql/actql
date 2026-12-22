@@ -62,7 +62,10 @@ pub fn local_managed_advance_capture_work(
   ],
 ) -> Array[Int32]? {
   match result {
-    Err(issue) => @local_driver.local_managed_advance_capture_work(issue)
+    Err(issue) =>
+      @local_driver.local_managed_advance_capture_work(issue).map(location => {
+        [location.step, location.limit]
+      })
     _ => None
   }
 }
@@ -91,7 +94,21 @@ pub fn local_managed_advance_budget(
   ],
 ) -> (String, Bool, Int64, Int64, Int64)? {
   match result {
-    Err(issue) => @local_driver.local_managed_failure_budget(issue)
+    Err(issue) =>
+      @local_driver.local_managed_failure_budget(issue).map(budget => {
+        match budget {
+          Memory(dimension, requested~, remaining~, limit~) =>
+            (dimension.diagnostic_name(), true, requested, remaining, limit)
+          CaptureWork(_, remaining~, limit~, ..) =>
+            (
+              "value_capture_work",
+              false,
+              remaining.to_int64() + 1L,
+              remaining.to_int64(),
+              limit.to_int64(),
+            )
+        }
+      })
     _ => None
   }
 }

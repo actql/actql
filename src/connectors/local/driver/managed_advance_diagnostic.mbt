@@ -39,6 +39,7 @@ pub fn local_managed_failure_cause(issue : LocalDispatchIssue) -> String? {
     CarrierSnapshot(_) => Some("local.carrier_snapshot")
     ControlWorkLimit(_) => Some("local.control_work_limit")
     LogicalWorkLimit(_, _, _) => Some("logical.work_limit")
+    CaptureWorkRefusal(_, _, _, _) => Some("capture.work_refusal")
     ExecutionCapacityRefusal(resource, _, _, _) =>
       Some(local_managed_resource_failure_cause(resource))
   }
@@ -238,6 +239,9 @@ fn local_managed_provider_failure_for_sequence(
     return local_managed_provider_failure(issue, initial_work_limit)
   }
   match issue {
+    @connector.Execution(
+      @execution.Capture(step, @execution.CaptureWorkRefusal(limit, remaining)),
+    ) => CaptureWorkRefusal(step, limit, remaining, preparation.work_policy)
     @connector.Execution(@execution.Rows(step, original)) if @execution.row_failure_is_logical_work_limit(
         original,
       ) =>
@@ -285,27 +289,69 @@ pub fn local_managed_advance_control_work_limit(
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) struct LocalManagedCaptureWorkLocation {
+  step : Int32
+  limit : Int32
+}
+
+///|
 /// The original value-capture work allowance and Capture step are distinct
 /// from the provider control counter. No generic CaptureLimit is classified.
 pub fn local_managed_advance_capture_work(
   issue : LocalDispatchIssue,
-) -> Array[Int32]? {
+) -> LocalManagedCaptureWorkLocation? {
+  if local_managed_failure_budget(issue)
+    is Some(CaptureWork(_, step~, limit~, ..)) {
+    return Some({ step, limit, })
+  }
   match issue {
-    Configuration(
-      @connector.Execution(
-        @execution.Capture(
-          step,
-          @execution.CaptureWorkRefusal(limit, remaining),
-        ),
-      ),
-    ) if step >= 0 && limit >= 0 && remaining >= 0 && remaining <= limit =>
-      Some([step, limit])
     Configuration(
       @connector.Execution(
         @execution.Capture(step, @execution.CaptureWorkLimit(limit)),
       ),
-    ) if step >= 0 && limit >= 0 => Some([step, limit])
+    ) if step >= 0 && limit >= 0 => Some({ step, limit, })
     _ => None
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum LocalManagedMemoryDimension {
+  RetainedMemory
+  ExecutionMemory
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum LocalManagedBudgetFailure {
+  Memory(
+    LocalManagedMemoryDimension,
+    requested~ : Int64,
+    remaining~ : Int64,
+    limit~ : Int64,
+  )
+  CaptureWork(
+    LocalWorkPolicy,
+    step~ : Int32,
+    remaining~ : Int32,
+    limit~ : Int32,
+  )
+}
+
+///|
+pub fn LocalManagedMemoryDimension::diagnostic_name(self : Self) -> String {
+  match self {
+    RetainedMemory => "retained_bytes"
+    ExecutionMemory => "execution_bytes"
+  }
+}
+
+///|
+pub fn LocalManagedMemoryDimension::installation_setting(self : Self) -> String {
+  match self {
+    RetainedMemory => "retainedBytes"
+    ExecutionMemory => "executionBytes"
   }
 }
 
@@ -330,37 +376,38 @@ pub fn local_managed_failure_resource_dimension(
 
 ///|
 /// Closed diagnostic quantities from this original failed reserve/probe.
-/// The Bool distinguishes exact demand from a proved lower bound. All memory
-/// quantities are logical bytes; work is the original UTF8 probe's work unit.
+/// Memory preserves the exact demand. Capture preserves the original step,
+/// remaining work and policy, without inventing an exact attempted work count.
 pub fn local_managed_failure_budget(
   issue : LocalDispatchIssue,
-) -> (String, Bool, Int64, Int64, Int64)? {
+) -> LocalManagedBudgetFailure? {
   match issue {
     ExecutionCapacityRefusal(original, needed, available, policy) if needed >
       available &&
       available >= 0L &&
       policy >= available => {
       let dimension = match original {
-        @resources.RetentionLimit => "retained_bytes"
-        @resources.ExecutionLimit => "execution_bytes"
+        @resources.RetentionLimit => RetainedMemory
+        @resources.ExecutionLimit => ExecutionMemory
         _ => return None
       }
-      Some((dimension, true, needed, available, policy))
+      Some(
+        Memory(dimension, requested=needed, remaining=available, limit=policy),
+      )
     }
+    CaptureWorkRefusal(step, limit, remaining, origin) if step >= 0 &&
+      limit >= 0 &&
+      remaining >= 0 &&
+      remaining <= limit => Some(CaptureWork(origin, step~, remaining~, limit~))
     Configuration(
       @connector.Execution(
-        @execution.Capture(_, @execution.CaptureWorkRefusal(policy, available)),
-      ),
-    ) if policy >= 0 && available >= 0 && available <= policy =>
-      Some(
-        (
-          "value_capture_work",
-          false,
-          available.to_int64() + 1L,
-          available.to_int64(),
-          policy.to_int64(),
+        @execution.Capture(
+          step,
+          @execution.CaptureWorkRefusal(limit, remaining),
         ),
-      )
+      ),
+    ) if step >= 0 && limit >= 0 && remaining >= 0 && remaining <= limit =>
+      Some(CaptureWork(Unspecified, step~, remaining~, limit~))
     _ => None
   }
 }
