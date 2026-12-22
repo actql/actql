@@ -284,7 +284,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/outbound-site-gateway.mjs
 !/adapters/host-node/outbound-site-gateway.test.mjs
 !/adapters/host-node/preparation-capacity-refusal.test.mjs
-!/adapters/host-node/preparation-initial-failure-public.test.mjs
 !/adapters/host-node/preparation-journal-failure-public.test.mjs
 !/adapters/host-node/private-evidence-key-bounded.test.mjs
 !/adapters/host-node/public-star-replace-order.test.mjs

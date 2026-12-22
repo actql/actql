@@ -582,7 +582,19 @@ Parameterized names are shown with their original expressions. Their source link
 
 | Previous tests | Disposition | Evidence or retirement reason |
 | --- | --- | --- |
-| ordinary Local confirms the original physical stop after a lost COMMIT reply | Standalone only | This fault was injected below the removed journal’s original adapter. The installed Local/HTTPS restart and refusal suites exercise the shared Run lifecycle without reopening the standalone schema. |
+| Old first-write module and execution-owner/Facts insert hooks | Retired seam | The public Local entry uses the installed Common Host. The real SQLite trigger case still checks two refused preparations, immutable input diagnostics, zero Run/public-index rows, and successful reopen. `a refused combined Run Write rolls back its original plan and admission together` covers the admitted plan and Run rollback. |
+| Old payload addon and staging choreography | Retired seam | `native publication recovery reclaims an allocation stopped before or after its ownership is durable and leaves foreign staging`, `native publication retains failed writer cleanup for Store retry`, and `native publication retries directory sync after payload unlink` cover physical custody. The Local crash case keeps the sibling Result and the foreign staging rows, files and reservations. |
+| Physical-stop COMMIT, publication, delivery and clock hooks selected by old SQL and sink error shape | Retired seam | `terminal Native Values reconciles a lost commit response after output retirement` and `SDK terminal observes actual saved receipt after lost ACK without proposing replay` cover Common recovery. The adopted read-opening suite checks durable START and receipt reread with zero physical replay. Current Local cases keep confirmed success and scalar failure, changed terminal bytes, and selected delivery lookup. |
+| Configured HTTPS clock cases with inline `authorization.accountConfiguration` | Retired setup | The production opener requires adopted authority. The Local controls still test missing and rolled-back confirmed clocks, and `saved Result START refuses a missing or rolled-back confirmed clock` checks the Common clock decision. |
+
+The current Local clock controls compare with the clock row established by Run publication. They still check monotonic revisions, fail-closed unreadable clocks, no delivery admission, and selected-point reads after cold open.
+
+Remaining Common whitebox checks from the retired hooks
+
+- Refuse Result selection for two prepared requests before the first Run Write and verify both original preparation owners retire, without issuing a Run or reserving publication.
+- Refuse the Result schema row in the atomic publication Write and verify that no sibling Result index or payload reservation escapes the rollback.
+- Exercise the original saved-delivery admission Read and terminal Write under refusal. An unconfirmed admission spends no grant. A refused terminal Write retries the original prefix record without re-offering acknowledged bytes.
+- Exercise the combined description clock and manifest-use Write on either side of a lost acknowledgement. Verify that the unknown owner neither grants another description nor changes the clock until recovery. A confirmed update needs no second clock read.
 
 ### [requested-effect-checkpoints.test.mjs](https://github.com/actql/actql/blob/ae5354a212a0cd8ca6313efff0a5b280d6509cc1/adapters/host-node/requested-effect-checkpoints.test.mjs)
 
