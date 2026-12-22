@@ -220,14 +220,13 @@ test "common DuckDB start cannot borrow external or exhausted reservations" {
     )
     is Err(ForeignOwner),
   )
-  assert_true(
-    @strategy.settle_task_execution(
-      run,
-      @duckdb_driver.captured_duckdb_execution(attempt),
-      true,
-    )
-    is Err(ForeignOwner),
-  )
+  // The original owner's repeated settlement acknowledges the closed attempt.
+  @strategy.settle_task_execution(
+    run,
+    @duckdb_driver.captured_duckdb_execution(attempt),
+    true,
+  ).unwrap()
+  assert_eq(@resources.ledger_usage(ledger), released)
   assert_true(@duckdb_driver.captured_duckdb_query(run, attempt) is None)
   @strategy.close_task_execution(
     run,
