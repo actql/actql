@@ -136,7 +136,7 @@ async function cancel(mode: Mode) {
       assert.equal(state.status, 'cancelled');
       assert.equal(state.control!.physical_stop, 'confirmed');
       assert.equal(state.result_available, false);
-      await assert.rejects(restored.result('answer').all(), {code: 'ResultAccessDenied'});
+      await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await client.startSource(source, options(submissionRef))).ref, producer.ref);
       assert.deepEqual((await client.attach(producer.ref)).ref, producer.ref);
     } finally { await client.close(); }

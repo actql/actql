@@ -118,9 +118,9 @@ async function verifyUnpublishedResult(recordStart: () => void) {
     const saved = await client.lookupSubmission(submissionRef, {signal});
     assert.equal(saved.kind, 'ready');
     const execution = await client.attach(saved.admission.ref, {signal});
-    await assert.rejects(execution.result('answer').describe(), code('ResultAccessDenied'));
+    await assert.rejects(execution.result('answer').describe(), code('ResultDescriptionUnavailable'));
     await assert.rejects(execution.result('answer').all(), error =>
-      code('ResultAccessDenied')(error) && (error as {rowsYielded?: number}).rowsYielded === 0);
+      code('ResultUnavailable')(error) && (error as {rowsYielded?: number}).rowsYielded === 0);
     const unauthorized = await fetch(new URL('actql/client/0.1/result-describe', endpoint),
       {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer wrong'},
         body: '{}'});
