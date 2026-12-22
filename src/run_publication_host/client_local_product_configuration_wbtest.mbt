@@ -470,8 +470,21 @@ test "finite Mock product originals retain the closed selected Account and Resul
     product_test_original(selected, "account.json"),
     @authorization.local_mock_account_configuration(subjects).unwrap(),
   )
+  let max_result_bytes = @publication.LOCAL_SDK_RESULT_STREAM_BYTES.to_string()
+  let expected_run = product_test_original(baseline, "run.json")
+    .replace(
+      old="\"result_payload_bytes\":65536",
+      new="\"result_payload_bytes\":" + max_result_bytes,
+    )
+    .replace(
+      old="\"store_capacity_bytes\":1048576",
+      new="\"store_capacity_bytes\":" + max_result_bytes,
+    )
+  assert_eq(product_test_original(selected, "run.json"), expected_run)
   for name in ["read.json", "material-read.json", "file-read.json"] {
-    let value = product_asset_value(product_test_original(selected, name)).unwrap()
+    let read = product_test_original(selected, name)
+    assert_true(read.contains("\"max_bytes\":" + max_result_bytes + ","))
+    let value = product_asset_value(read).unwrap()
     assert_true(
       product_test_field(value, ["native", "result_read", "accepted_run_policy"])
       is @canonical.Bool(true),
@@ -507,10 +520,11 @@ test "finite Mock product originals retain the closed selected Account and Resul
       is None,
     )
   }
-  // A fresh Mock selection changes only these four initial originals. It
-  // cannot rewrite a restored Account, deadline, Run policy or compiler asset.
+  // The fresh Mock selection has its own Account, Result capacity and read
+  // originals. It keeps the same deadlines, retention and compiler assets.
   for (name, bytes) in baseline {
     if name != "account.json" &&
+      name != "run.json" &&
       name != "read.json" &&
       name != "material-read.json" &&
       name != "file-read.json" {

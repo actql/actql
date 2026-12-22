@@ -93,11 +93,14 @@ const mockEffectProject = join(root, 'effect-mock');
 const mockEffectHome = join(mockEffectProject, 'home');
 await mkdir(mockInferHome, {recursive: true, mode: 0o700});
 await mkdir(mockEffectHome, {recursive: true, mode: 0o700});
+const mockResultProject = join(root, 'large-result-mock');
+const mockResultHome = join(mockResultProject, 'home');
+await mkdir(mockResultHome, {recursive: true, mode: 0o700});
 for (const [name, contents] of Object.entries(mockTemplate)) {
   const path = join(root, 'source-mock', name);
   await mkdir(dirname(path), {recursive: true});
   await writeFile(path, contents, {flag: 'wx'});
-  for (const project of [mockInferProject, mockEffectProject]) {
+  for (const project of [mockInferProject, mockEffectProject, mockResultProject]) {
     const projectPath = join(project, name);
     await mkdir(dirname(projectPath), {recursive: true});
     await writeFile(projectPath, contents, {flag: 'wx', mode: 0o600});
@@ -118,6 +121,13 @@ await copyFile(join(repository, 'scripts/fixtures', 'packed-mock-project-effect.
 for (const phase of ['fresh', 'cold']) {
   console.log(run(process.execPath, [mockEffectFixture, phase],
     mockEffectProject, {...mockInferEnvironment, HOME: mockEffectHome}).trimEnd());
+}
+for (const fixture of ['large-default-result.mjs', 'packed-mock-large-default-result.mjs']) {
+  await copyFile(join(repository, 'scripts/fixtures', fixture), join(root, fixture));
+}
+for (const phase of ['fresh', 'cold']) {
+  console.log(run(process.execPath, [join(root, 'packed-mock-large-default-result.mjs'), phase],
+    mockResultProject, {...mockInferEnvironment, HOME: mockResultHome}).trimEnd());
 }
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());

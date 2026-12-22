@@ -188,6 +188,11 @@ export async function acceptInstalledNativeCli(directory: string) {
     await adoptRemote(join(launcherHost, 'host-state'), {cancellation: true});
     await run(process.execPath, ['release-native-host.mjs', launcher], {cwd: launcherHost,
       env: {...env, NODE_EXTRA_CA_CERTS: join(launcherHost, 'remote.crt')}});
+    await copyFile(join(repository, 'scripts/fixtures/large-default-result.mjs'), join(host, 'large-default-result.mjs'));
+    for (const phase of ['--large-result-fresh', '--large-result-cold']) {
+      await run(process.execPath, ['release-native-host.mjs', launcher, phase],
+        {cwd: host, env: {...env, NODE_EXTRA_CA_CERTS: join(host, 'remote.crt')}});
+    }
     const authorizationState = join(host, 'authorization-host-state');
     await mkdir(authorizationState, {mode: 0o700});
     for (const omitRead of ['run-read', 'result-main-read'] as const) {

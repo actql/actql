@@ -22,6 +22,7 @@ import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {admitInstalledLocalRuntime, installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {nativeFiniteRunPolicyFixture} from './fixtures/native-finite-run-policy.mjs';
+import {assertLargeDefaultResult, largeDefaultResultProgram} from './fixtures/large-default-result.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   generateArrayOriginalCases, farmFingerprintOriginal, sha256Original, toJsonStringOriginal,
   jsonValueOriginals,
@@ -659,6 +660,21 @@ export async function observeNativeDefaultUnionMetadata({root, cli}: RootCli) {
     assert.deepEqual(rows((await cli(['result', runId, '--format', 'jsonl'], project)).stdout), [{total}]);
   }
   return {profile: 'ordinary-unmodified-init', cases: observations, oldestSavedAfterLaterSubmissions: true};
+}
+
+async function observeNativeMockLargeDefaultResult({root, cli}: RootCli) {
+  const project = join(root, 'mock-large-default-result');
+  const program = 'large-default-result.json';
+  await cli(['init', '--template', 'churn-risk-mock', project], root);
+  const path = join(project, program);
+  await writeFile(path, JSON.stringify(largeDefaultResultProgram), {flag: 'wx'});
+  const state = JSON.parse((await cli(['run', program, '--format', 'json', '--json'], project)).stdout) as NativeRunState;
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  await unlink(path);
+  const saved = await cli(['result', state.run_id, '--result', 'main', '--format', 'jsonl'], project);
+  const result = assertLargeDefaultResult(saved.stdout.trimEnd().split('\n').map(line => JSON.parse(line)));
+  assert.equal(Buffer.byteLength(saved.stdout), result.jsonlBytes);
+  console.log(JSON.stringify({fixture: 'mock-large-default-result', runId: state.run_id, ...result}));
 }
 
 export async function observeNativeFileSourceNumeric({root, cli}: RootCli) {
@@ -1822,6 +1838,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     });
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));
+    await phase('Mock default Result capacity', () => observeNativeMockLargeDefaultResult({root, cli}));
     const fileSourceNumeric = await phase('file-numeric', () => observeNativeFileSourceNumeric({root, cli}));
     const fileTaskBoundary = await phase('file-task-boundary', () => observeNativeFileTaskBoundary({root, cli, environment: env}));
     await writeFile(join(project, 'query.sql'), 'SELECT 1 AS n\n');

@@ -418,7 +418,7 @@ pub fn issue_client_local_accepted_source_read_selection(
   @publication.LocalSDKResultReadSelection,
   @publication.LocalSDKReadSelectionIssue,
 ] {
-  let (_, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+  let (_, connection, _, _, _, max_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
     read,
   )
   @publication.issue_local_sdk_result_read_selection(
@@ -426,6 +426,7 @@ pub fn issue_client_local_accepted_source_read_selection(
     @publication.local_sdk_result_read_selection_data_policy_cid(read),
     connection~,
     accepted_run_policy=true,
+    full_stream=max_bytes == @publication.LOCAL_SDK_RESULT_STREAM_BYTES,
   )
 }
 
@@ -637,10 +638,9 @@ fn product_sdk_bootstrap_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let full_stream = bootstrap is StandardLocal &&
-    scope is (RequestedOriginal | RequestedNamedOriginal) &&
-    mock is None
-  let baseline = if full_stream {
+  let ordinary = bootstrap is (StandardLocal | ConfiguredHttpsHost) &&
+    scope is (RequestedOriginal | RequestedNamedOriginal)
+  let baseline = if ordinary {
     match
       client_local_product_default_environment(
         baseline.environment,
@@ -679,7 +679,7 @@ fn product_sdk_bootstrap_originals(
         .unwrap_or("local-cli"),
       connection~,
       accepted_run_policy=file_account is Some(_) || mock_accepted_run_policy,
-      full_stream~,
+      full_stream=ordinary,
     ) {
     Ok(value) => value
     Err(_) => return Err(ConfigurationLimit)

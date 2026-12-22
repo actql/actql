@@ -793,6 +793,11 @@ fn product_assemble_originals(
   if assets.ordered is Some(wire) && source_free is Object(fields) {
     fields["ordered"] = Json::string(wire)
   }
+  let result_payload_bytes = if finite_run_profile && mock is Some(_) {
+    @publication.LOCAL_SDK_RESULT_STREAM_BYTES
+  } else {
+    65536L
+  }
   let run = product_require(
     product_wire(
       product_object([
@@ -806,7 +811,12 @@ fn product_assemble_originals(
                 ("namespace_id", Json::string("local")),
                 ("store_name", Json::string("results")),
                 ("store_authority_cid", Json::string(product_cid(common.store))),
-                ("store_capacity_bytes", Json::number(1048576)),
+                (
+                  "store_capacity_bytes",
+                  Json::number(
+                    Int64::max(1048576L, result_payload_bytes).to_double(),
+                  ),
+                ),
                 (
                   "store_objects",
                   Json::number(
@@ -814,7 +824,10 @@ fn product_assemble_originals(
                   ),
                 ),
                 ("store_record_bytes", Json::number(1048576)),
-                ("result_payload_bytes", Json::number(65536)),
+                (
+                  "result_payload_bytes",
+                  Json::number(result_payload_bytes.to_double()),
+                ),
                 ("retention_policy_wire", Json::string(common.retention_policy)),
                 ("source_free", source_free),
               ]),
@@ -865,7 +878,7 @@ fn product_assemble_originals(
                 } else {
                   ("data_policy_cids", product_texts([policy]))
                 },
-                ("max_bytes", Json::number(65536)),
+                ("max_bytes", Json::number(result_payload_bytes.to_double())),
                 ("max_uses", Json::number(1)),
                 ("expires_at", Json::string(common.expires)),
               ]),

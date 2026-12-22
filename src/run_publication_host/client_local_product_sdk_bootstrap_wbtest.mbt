@@ -457,6 +457,48 @@ test "configured SDK bootstrap keeps the selected Account bytes and control subj
     ConfiguredHost,
   ).unwrap()
   assert_eq(source.original.common.account, bytes)
+  assert_eq(
+    @publication.local_sdk_result_read_selection_parameters(source.read).5,
+    65536L,
+  )
+  let https = client_local_product_sdk_bootstrap_with_installed_account(
+    "/project/.actql/source",
+    "2026-12-07T00:00:00.000Z",
+    account,
+    bytes,
+    "host-owner",
+    "configured-site",
+    ConfiguredHttpsHost,
+  ).unwrap()
+  assert_eq(https.original.common.account, bytes)
+  assert_eq(https.original.common.store, source.original.common.store)
+  assert_eq(
+    https.original.common.retention_policy,
+    source.original.common.retention_policy,
+  )
+  assert_eq(
+    https.original.common.result_policy,
+    source.original.common.result_policy,
+  )
+  assert_eq(
+    https.original.environment,
+    client_local_product_default_environment(
+      source.original.environment,
+      ordinary=true,
+    ).unwrap().0,
+  )
+  let (https_principal, https_connection, _, _, _, https_bytes, https_uses) = @publication.local_sdk_result_read_selection_parameters(
+    https.read,
+  )
+  assert_eq(
+    (https_principal, https_connection, https_bytes, https_uses),
+    (
+      "host-owner",
+      "configured-site",
+      @publication.LOCAL_SDK_RESULT_STREAM_BYTES,
+      1,
+    ),
+  )
   let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
     source.read,
   )
@@ -509,6 +551,14 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     _ => true,
   ).unwrap()
   let read_wire = @publication.local_sdk_result_read_selection_wire(sdk.read)
+  let ordinary = client_local_product_sdk_bootstrap_originals(
+    source, "2026-11-01T00:00:00.000Z",
+  ).unwrap()
+  assert_eq(sdk.original.environment, ordinary.original.environment)
+  assert_eq(
+    @publication.local_sdk_result_read_selection_parameters(sdk.read).5,
+    @publication.LOCAL_SDK_RESULT_STREAM_BYTES,
+  )
   let profile = client_local_run_policy_profile_cid(sdk.profile)
   let policy = sdk.profile.result_policy_cid
   let settings = @utf8.encode("exact settings")
@@ -553,7 +603,24 @@ test "installed SDK Mock uses the exact adopted original Result role" {
       profile,
       policy,
       accepted_run_policy=true,
+      full_stream=true,
     ).unwrap(),
+  )
+  let narrow = @publication.issue_local_sdk_result_read_selection(
+    profile, policy,
+  ).unwrap()
+  let narrow_wire = @publication.local_sdk_result_read_selection_wire(narrow)
+  assert_eq(
+    admit_client_local_product_installed_sdk_read(
+      original, narrow_wire, profile, policy,
+    ),
+    Ok(narrow),
+  )
+  assert_eq(
+    @publication.local_sdk_result_read_selection_parameters(
+      issue_client_local_accepted_source_read_selection(sdk.profile, narrow).unwrap(),
+    ).5,
+    65536L,
   )
   let fixed_stdout = client_local_default_stdout_read_original(
     sdk.profile,
@@ -587,9 +654,6 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     ),
     Ok(accepted),
   )
-  let ordinary = client_local_product_sdk_bootstrap_originals(
-    source, "2026-11-01T00:00:00.000Z",
-  ).unwrap()
   assert_true(
     admit_client_local_product_installed_sdk_read(
       install(ordinary.original.common.account),

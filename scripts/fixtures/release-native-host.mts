@@ -33,7 +33,10 @@ const executable = process.argv[2]; assert(executable);
 const sharedClients = process.argv[3] === '--shared-clients';
 const sharedSavedRestart = process.argv[3] === '--shared-saved-restart';
 const pythonSdk = process.argv[3] === '--python-sdk';
-assert(process.argv.length === 3 || (process.argv.length === 4 && (sharedClients || sharedSavedRestart)) ||
+const largeResultFresh = process.argv[3] === '--large-result-fresh';
+const largeResultCold = process.argv[3] === '--large-result-cold';
+assert(process.argv.length === 3 || (process.argv.length === 4 &&
+  (sharedClients || sharedSavedRestart || largeResultFresh || largeResultCold)) ||
   (pythonSdk && process.argv.length === 6 && isAbsolute(process.argv[4])),
   'Unknown Remote Host fixture selection');
 const root = process.cwd(), records: Command[] = [];
@@ -46,7 +49,8 @@ const childEnvironment = standaloneHome === undefined ? undefined : {
   ...(standaloneRuntime === undefined ? {} : {ACTQL_NATIVE_LOCAL_RUNTIME: standaloneRuntime}),
 };
 const principal = 'operator', connection = 'cli';
-const hostName = 'host-state', hostDirectory = join(root, hostName);
+const hostName = largeResultFresh || largeResultCold ? 'large-result-host-state' : 'host-state';
+const hostDirectory = join(root, hostName);
 const installedHost = (path: string) => new URL(path, import.meta.resolve('@actql/local-node/http-host')).href;
 
 type BootstrapAbi = Pick<ConfiguredHttpsAbi,
@@ -90,7 +94,8 @@ async function initializeInstalledHost() {
 // The release parent has already installed the selected SDK. Its configured
 // genesis owns the fresh Journal for the configured HTTPS Host.
 // A cold reopen must use the directory left by the first original owner.
-if (!sharedSavedRestart && lstatSync(hostDirectory, {throwIfNoEntry: false}) === undefined) {
+if (largeResultFresh) assert.equal(lstatSync(hostDirectory, {throwIfNoEntry: false}), undefined);
+if (!sharedSavedRestart && !largeResultCold && lstatSync(hostDirectory, {throwIfNoEntry: false}) === undefined) {
   // The installed SDK's configuration owner requires a private parent.
   chmodSync(root, 0o700);
   await initializeInstalledHost();
@@ -531,8 +536,36 @@ async function singleClientCase() {
     rows, computes, operations: records}, null, 2));
   console.log('Installed Native Remote CLI: real Host connect, submit, wait, lookup, Result/schema, terminal cancel and cleanup passed');
 }
+async function largeDefaultResultCase() {
+  const {assertLargeDefaultResult, largeDefaultResultProgram} = await import('./large-default-result.mjs');
+  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
+    token: 'fixture-token', durability: 'durable'});
+  const savedFile = 'large-result-host-run.json';
+  const signal = AbortSignal.timeout(30_000);
+  let run;
+  if (largeResultFresh) {
+    run = await client.startSource(JSON.stringify(largeDefaultResultProgram), {format: 'json'});
+    const state = await run.wait({signal});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  } else {
+    const saved: {ref: RunReference; ownerPid: number} = JSON.parse(await readFile(savedFile, 'utf8'));
+    assert.notEqual(process.pid, saved.ownerPid);
+    run = await client.attach(saved.ref);
+    assert.deepEqual(run.ref, saved.ref);
+    assert.equal((await run.status()).status, 'succeeded');
+  }
+  const result = assertLargeDefaultResult(await run.result('main').all({signal}));
+  assert.equal(computes, largeResultFresh ? 1 : 0);
+  if (largeResultFresh) {
+    await writeFile(savedFile, JSON.stringify({ref: run.ref, ownerPid: process.pid}), {flag: 'wx'});
+  }
+  console.log(JSON.stringify({fixture: 'configured-https-large-default-result', fresh: largeResultFresh, ref: run.ref, ...result}));
+}
+
 try {
-  if (sharedSavedRestart) {
+  if (largeResultFresh || largeResultCold) {
+    await largeDefaultResultCase();
+  } else if (sharedSavedRestart) {
     await sharedSavedRestartCase();
     console.log('Installed Native shared Host: explicit owner restart and SAME original Saved reads passed');
   } else if (sharedClients) {

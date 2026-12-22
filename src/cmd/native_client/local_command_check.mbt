@@ -575,7 +575,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
     let selected = local_product_policy_originals(
       selected,
       Some(@local_values.client_local_resource_policy()),
-      ordinary=mock is None,
+      ordinary=true,
     )
     if !(parent.bootstrap_parent_ownership() is Ok(current) &&
       current == ownership) {
