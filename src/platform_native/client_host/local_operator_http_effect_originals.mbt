@@ -296,18 +296,3 @@ fn loan_local_sdk_https_effects(
   }
   Ok(documents)
 }
-
-///|
-pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
-  self : Self,
-) -> Result[NativeLocalAdoptedHttpsEffectDocuments?, NativeLocalAdoptionIssue] {
-  self
-  .adopted_sdk_https_effects_in_original_read()
-  .bind(effects => {
-    match effects {
-      [] => Ok(None)
-      [effect] => Ok(Some(effect))
-      _ => Err(CustodyLost)
-    }
-  })
-}
