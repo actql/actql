@@ -665,6 +665,11 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
         )
       }
       if !checked_targets {
+        if continuation.preflight_registered_effect_ledger(
+            operation, original, rows, ordinal, effect_id,
+          ) is Err(issue) {
+          return Err(SavedEffectAnswerResume(issue))
+        }
         match
           self.check_registered_unsent(
             continuation, policy, operation, ledger, run_id, ordinal, rows, physical,

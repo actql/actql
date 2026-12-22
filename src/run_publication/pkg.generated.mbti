@@ -444,6 +444,8 @@ pub fn cold_static_plan_validation_construction(String, Bool, Int32, Int64, Int3
 
 pub fn committed_result_record_key(String, String, CommittedPublicationLimits) -> Result[String, CommittedPublicationIssue]
 
+pub fn committed_run_state_projection_wire(PublicationContract, PublicationContract, String, Int32, Int32, Int32) -> Result[String, ObservedPublicationRunStateIssue]
+
 pub fn complete_effect_preview_dispatch_keys(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[String, EffectPreviewIdentityIssue]
 
 pub fn complete_effect_preview_dispatch_keys_with_identity(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]

@@ -505,6 +505,8 @@ pub fn[E] check_client_captured_task_first_run_rows_current(ClientCapturedTaskFi
 
 pub fn check_client_compiled_run_definition(ClientCompiledRun, @run_publication.PublicationContract) -> Result[Unit, ClientCompiledRunIssue]
 
+pub fn check_client_effect_companion_extent(ClientRunJournalEncoding, ClientCheckpointJournalRecord, String?, String?, Int32, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Unit, ClientJournalEncodingIssue]
+
 pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status? : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_client_effect_unit_artifact_export(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, ClientEffectLocalResultArtifactIssue]
@@ -2108,6 +2110,8 @@ pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double
 pub async fn[View, Value, Failure] client_read_static_plan(ClientStaticPlanReadPorts[View, Value, Failure]) -> Result[Value, Failure]
 
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
+
+pub fn client_registered_effect_projected_ledger_entries(Array[@effect_application.EffectLedgerEntry], Iter[(String, String)]) -> Result[Int32, ClientEffectRowDispatchIssue]
 
 pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload?) -> Int64
 

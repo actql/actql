@@ -4,6 +4,65 @@
 pub const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
 
 ///|
+/// Project the reachable history of the registered serial owner. Each row has
+/// one dispatch and at most one response and receipt. Repeated observation
+/// of Unknown reuses the original head. Only the history may have more than
+/// one Unknown entry on a historical row.
+pub fn client_registered_effect_projected_ledger_entries(
+  entries : Array[@effect.EffectLedgerEntry],
+  rows : Iter[(String, String)],
+) -> Result[Int32, ClientEffectRowDispatchIssue] {
+  let mut growth = 0L
+  let mut count = 0L
+  let mut covered = 0
+  for row in rows {
+    let (key, request) = row
+    let mut head = None
+    for entry in entries {
+      if entry.dispatch_key_cid == key {
+        if entry.canonical_request_cid != request {
+          return Err(InvalidEffectDispatch)
+        }
+        covered += 1
+        head = Some(entry.state)
+      }
+    }
+    count += 1L
+    growth += match head {
+      None => 4L
+      Some(@effect.Prepared) => 3L
+      Some(@effect.Dispatching) => 2L
+      Some(@effect.Unknown) => 1L
+      Some(@effect.Applied | @effect.Accepted | @effect.Failed) => 0L
+    }
+  }
+  if covered != entries.length() {
+    return Err(InvalidEffectDispatch)
+  }
+  let projected = entries.length().to_int64() + growth
+  // The three base fields have width 71 plus their newlines. Each entry
+  // contributes another CID and separator. The two possible suffixes use
+  // exactly the same ASCII delimiters and identities as the witness writers.
+  let suffix_bytes : Int64 = "\nresponse\n".length().to_int64() +
+    71L +
+    1L +
+    64L +
+    "\nreceipt\n".length().to_int64() +
+    71L +
+    1L +
+    71L
+  let bytes = 216L +
+    projected * 72L -
+    (if projected > 0L { 1L } else { 0L }) +
+    count * suffix_bytes
+  if projected > CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() ||
+    bytes > CLIENT_EFFECT_LEDGER_WITNESS_BYTES {
+    return Err(EffectDispatchCapacity)
+  }
+  Ok(growth.to_int())
+}
+
+///|
 fn client_effect_response_witness_fragment(
   dispatch_cid : String,
   metadata_digest : String,

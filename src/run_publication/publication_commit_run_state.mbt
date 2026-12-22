@@ -85,11 +85,32 @@ fn committed_run_state_wire_from_original(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, ObservedPublicationRunStateIssue] {
-  let run_id = match run_definition_run_id(computation.run_definition) {
+  committed_run_state_projection_wire(
+    computation.run_definition,
+    computation.manifest,
+    observed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// Project the succeeded envelope from the original Run and Result manifest.
+/// This does not grant publication or acknowledge a Store Write.
+pub fn committed_run_state_projection_wire(
+  definition : PublicationContract,
+  manifest : PublicationContract,
+  observed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ObservedPublicationRunStateIssue] {
+  let run_id = match run_definition_run_id(definition) {
     Ok(value) => value
     Err(issue) => return Err(Projection(issue))
   }
-  let names = match manifest_result_names(computation.manifest) {
+  let names = match manifest_result_names(manifest) {
     Ok(value) => value
     Err(issue) => return Err(Projection(issue))
   }
