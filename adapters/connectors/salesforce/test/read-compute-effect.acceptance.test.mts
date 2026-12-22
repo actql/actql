@@ -361,49 +361,34 @@ test('continue: applied, a definite failure, then the rest applied',
     await restartSendsNothing(setup, execution, host, 'failed');
   });
 
-test('a denied or deferred source read is refused before any provider request',
+test('a deferred source read is refused before any provider request',
   async t => {
-    for (const sourceRead of ['deny', 'delegate']) {
-      const setup = await readComputeEffectInstallation(t, {sourceRead});
-      const diagnostics: Diagnostics = [];
-      const host = await setup.openHost({diagnostics});
-      const client = await host.as('owner-token');
-      const before = setup.org.seen.length;
-      const submissionRef = await setup.persistSubmission(
-        client.newSubmission({nonce: `rce-read-${sourceRead}`}));
-      let run: Awaited<ReturnType<typeof submitReadComputeEffect>> | undefined;
-      const refused = await submitReadComputeEffect(client, setup.program(),
-        submissionRef).then(async execution => {
-        run = execution;
-        const state = await waitFor(async () => {
-          const current = await execution.status();
-          return ['failed', 'cancelled'].includes(current.status)
-            ? current : undefined;
-        });
-        return state.status;
-      }, error => {
-        if ((error as {code?: string}).code === 'ReadComputeEffectNotConnected') throw error;
-        return (error as {code?: string}).code;
+    const sourceRead = 'delegate';
+    const setup = await readComputeEffectInstallation(t, {sourceRead});
+    const diagnostics: Diagnostics = [];
+    const host = await setup.openHost({diagnostics});
+    const client = await host.as('owner-token');
+    const before = setup.org.seen.length;
+    const submissionRef = await setup.persistSubmission(
+      client.newSubmission({nonce: `rce-read-${sourceRead}`}));
+    const refused = await submitReadComputeEffect(client, setup.program(),
+      submissionRef).then(async execution => {
+      const state = await waitFor(async () => {
+        const current = await execution.status();
+        return ['failed', 'cancelled'].includes(current.status)
+          ? current : undefined;
       });
-      assert.ok(refused, sourceRead);
-      // Nothing reached the org: no describe, query, target read or write.
-      assert.equal(setup.org.seen.length, before, sourceRead);
-      const reviewer = await host.as('reviewer-token');
-      assert.deepEqual((await reviewer.checkpoints()).items, [], sourceRead);
-      assert.equal(diagnostics.filter(event => event.name === 'effect_computation_completed').length, 0);
-      if (sourceRead === 'deny') {
-        assert.ok(run, JSON.stringify({refused, diagnostics}));
-        assert.equal(refused, 'failed');
-        assert.equal((await run.status()).result_available, false);
-        await host.close();
-        const reopened = await setup.openHost();
-        const same = await (await reopened.as('owner-token')).attach(run.ref);
-        assert.deepEqual(same.ref, run.ref);
-        assert.equal((await same.status()).status, 'failed');
-        assert.equal(setup.org.seen.length, before);
-        await reopened.close();
-      }
-    }
+      return state.status;
+    }, error => {
+      if ((error as {code?: string}).code === 'ReadComputeEffectNotConnected') throw error;
+      return (error as {code?: string}).code;
+    });
+    assert.ok(refused, sourceRead);
+    // Nothing reached the org: no describe, query, target read or write.
+    assert.equal(setup.org.seen.length, before, sourceRead);
+    const reviewer = await host.as('reviewer-token');
+    assert.deepEqual((await reviewer.checkpoints()).items, [], sourceRead);
+    assert.equal(diagnostics.filter(event => event.name === 'effect_computation_completed').length, 0);
   });
 
 for (const outcome of ['cancelled', 'rejected'] as const) {
