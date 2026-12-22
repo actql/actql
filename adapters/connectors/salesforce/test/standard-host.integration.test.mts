@@ -23,6 +23,7 @@ import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '@actql/node';
+import {getSubmissionOutcome as getAdoptedSubmissionOutcome} from '@actql/sdk';
 import type {LocalRunObserver} from '@actql/local-node';
 import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
@@ -1563,15 +1564,13 @@ testAdoptedSource('a supported Salesforce IN filter reaches the Named Result wit
   assert.equal(setup.queries().length, 1);
 });
 
-test('a lost read permission acquires nothing and discloses nothing',
-  async t => {
-    const setup = await installation(t);
+testAdoptedSource('a lost read permission acquires nothing and discloses nothing',
+  async (t, transport) => {
+    const setup = await installation(t, {adoptedReadable: []});
     await setup.publish();
-    // The same installation restarted with no read on this org.
-    await writeFile(setup.profilePath, JSON.stringify({...setup.profile,
-      accountConfigurationWire: accountConfiguration(setup.org.orgId,
-        ['Other_Object__c'])}));
-    const {client} = await setup.open();
+    // The Source declaration remains published. The adopted Account has no
+    // read grant for its Resource.
+    const {client, close} = await setup.openAdopted(transport);
     const before = setup.org.seen.length;
     assert.deepEqual((await client.resources(setup.connection)).resources,
       []);
@@ -1582,13 +1581,19 @@ test('a lost read permission acquires nothing and discloses nothing',
     let deniedOutcome: PreparationFailed | undefined;
     await assert.rejects(client.startSource(program, {format: 'json', submissionRef}), error => {
       assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
-      deniedOutcome = getSubmissionOutcome(error) as PreparationFailed;
+      const outcome = getAdoptedSubmissionOutcome(error);
+      assert.equal(outcome?.kind, 'preparation_failed');
+      deniedOutcome = outcome;
       assert.match(deniedOutcome.problem.code, /^ACTQL_E_ACCOUNT_/u);
       assert.equal(deniedOutcome.problem.classification, 'operation_failed');
       assert.equal(Object.hasOwn(deniedOutcome, 'admission'), false);
       return true;
     });
+    assert.ok(deniedOutcome);
     assert.deepEqual(await client.lookupSubmission(submissionRef), deniedOutcome);
+    await close();
+    const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+    assert.deepEqual(await reopened.client.lookupSubmission(submissionRef), deniedOutcome);
     assert.equal(setup.org.seen.length, before);
     assert.equal(setup.queries().length, 0);
   });
