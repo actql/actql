@@ -253,6 +253,29 @@ fn verify_delegated_source_original(
     assert_eq(scope, client_request_authority_scope_cid(request))
     assert_eq(run, @publication.publication_contract_identity(definition))
     assert_eq(source, "connector://crm/main/r#v")
+    let point = client_source_acquisition_original_point(request, definition)
+    assert_eq(point.key, client_request_scope_cid(request) + ":" + run)
+    guard @canonical.object_field(one, "installation_binding") is Some(binding) &&
+      @canonical.object_field(binding, "connector_registration")
+      is Some(@canonical.String(registration)) &&
+      @canonical.object_field(binding, "binding_cid")
+      is Some(@canonical.String(binding_cid)) &&
+      @canonical.object_field(one, "read_tuple_cid")
+      is Some(@canonical.String(read_tuple_cid)) &&
+      @canonical.object_field(one, "physical_binding_cid")
+      is Some(@canonical.String(physical_binding_cid)) else {
+      fail(
+        "Source admission records the installation and exact physical identities",
+      )
+    }
+    assert_eq(registration, original.connector_registration)
+    assert_eq(binding_cid, original.binding_cid)
+    assert_eq(read_tuple_cid, original.read_tuple_cid)
+    assert_eq(physical_binding_cid, original.physical_binding_cid)
+    assert_true(@canonical.object_field(one, "connection") is None)
+    assert_true(@canonical.object_field(one, "instance_origin") is None)
+    assert_true(@canonical.object_field(binding, "connection") is None)
+    assert_true(@canonical.object_field(binding, "instance_origin") is None)
   }
   let measured_nodes = Ref(0)
   let restored = observe(exact.body, 0L, (_, nodes, _) => {
