@@ -81,56 +81,43 @@ fn recover_cancelled_effect_before_claim(
   InstalledLocalRuntimeIssue,
 ] {
   let (principal, connection) = policy.subjects()
-  guard journal.admit_run_read_in_original_read(principal, connection)
-    is Ok(authority) &&
-    authority.run_read_scope() == reference.scope else {
-    return Ok(None)
-  }
-  let (run, names) = match
-    journal.select_cancelled_effect_save_in_original_read(
-      authority,
-      reference.definition_cid,
-      reference.namespace_id,
-      pending_only=true,
-    ) {
-    Ok(Some(value)) => value
-    Ok(None) => return Ok(None)
-    Err(issue) => return Err(Adoption(issue))
-  }
-  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) &&
-    journal.original_host() is Some(host) else {
-    return Err(Adoption(CustodyLost))
-  }
-  work.with_store(original, runtime, journal, installation, store => {
-    guard work.publication_store.operation is Some(operation) else {
-      return Err(Adoption(OriginalResourceScopePending))
-    }
-    host
-    .bind_original_run_publisher(
-      operation,
-      principal,
-      connection,
-      run.request(),
-      run.definition(),
-      policy.run_installation_name(),
-      store,
-      journal_operation=Some(operation),
-      sdk_policy=Some(policy),
-    )
-    .map_err(issue => Submission(Publisher(issue)))
-    .bind(publisher => {
-      journal
-      .retain_recovered_cancelled_effect_save_in_original_read(
-        publisher,
-        run,
-        names,
-        at,
-        pending_only=true,
-      )
-      .map(saved => Some(saved))
-      .map_err(issue => Adoption(issue))
-    })
-  })
+  let at = @values.epoch_milliseconds_timestamp(now.to_int64())
+  journal.recover_cancelled_effect_save_in_original_read(
+    principal,
+    connection,
+    reference.scope,
+    reference.definition_cid,
+    reference.namespace_id,
+    {
+      clock: () => at.unwrap_or(""),
+      bind_publisher: (request, definition) => {
+        guard at is Some(_) && journal.original_host() is Some(host) else {
+          return Err(Adoption(CustodyLost))
+        }
+        work.with_store(original, runtime, journal, installation, store => {
+          guard work.publication_store.operation is Some(operation) else {
+            return Err(Adoption(OriginalResourceScopePending))
+          }
+          host
+          .bind_original_run_publisher(
+            operation,
+            principal,
+            connection,
+            request,
+            definition,
+            policy.run_installation_name(),
+            store,
+            journal_operation=Some(operation),
+            sdk_policy=Some(policy),
+          )
+          .map_err(issue => Submission(Publisher(issue)))
+        })
+      },
+      read_error: issue => Adoption(issue),
+      save_error: issue => Adoption(issue),
+    },
+    pending_only=true,
+  )
 }
 
 ///|

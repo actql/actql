@@ -54,52 +54,52 @@ fn LocalCommandPreparationOriginal::reconcile_cancelled_effect_save(
   definition_cid : String,
 ) -> String? raise ClientStop {
   let settings = configuration.settings
-  guard capture.admit_run_read_in_original_read(
-      settings.principal,
-      settings.connection,
-    )
-    is Ok(authority) &&
-    authority.run_read_scope() == scope else {
-    return None
-  }
-  let recovery = local_host_result(
-    capture.select_cancelled_effect_save_in_original_read(
-      authority, definition_cid, namespace_id,
-    ),
+  let result = capture.recover_cancelled_effect_save_in_original_read(
+    settings.principal,
+    settings.connection,
+    scope,
+    definition_cid,
+    namespace_id,
+    {
+      clock: local_utc_now,
+      bind_publisher: (request, definition) => {
+        try {
+          guard self.host is Some(physical) &&
+            self.pair is Some(pair) &&
+            capture.original_host() is Some(host) &&
+            self.run_observation is Some(observation) &&
+            settings.run_file is Some(run_file) else {
+            stop("LocalCancellationNeedsReconciliation")
+          }
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
+          let store = self.open_captured_reference_store(
+            host, capture, configuration, sqlite, namespace_id,
+          )
+          let publisher = host
+            .bind_original_run_publisher(
+              observation.operation,
+              settings.principal,
+              settings.connection,
+              request,
+              definition,
+              run_file,
+              store,
+              journal_operation=Some(observation.operation),
+            )
+            .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
+          Ok(publisher)
+        } catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      read_error: issue => ClientStop(local_host_issue(issue)),
+      save_error: _ => ClientStop("LocalCancellationNeedsReconciliation"),
+    },
   )
-  guard recovery is Some((original, names)) else { return None }
-  guard self.host is Some(physical) &&
-    self.pair is Some(pair) &&
-    capture.original_host() is Some(host) &&
-    self.run_observation is Some(observation) &&
-    settings.run_file is Some(run_file) else {
-    stop("LocalCancellationNeedsReconciliation")
+  match result {
+    Ok(value) => value.map(saved => saved.wire())
+    Err(issue) => raise issue
   }
-  let sqlite = physical
-    .borrow_local_host_sqlite(pair)
-    .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
-  let store = self.open_captured_reference_store(
-    host, capture, configuration, sqlite, namespace_id,
-  )
-  let publisher = host
-    .bind_original_run_publisher(
-      observation.operation,
-      settings.principal,
-      settings.connection,
-      original.request(),
-      original.definition(),
-      run_file,
-      store,
-      journal_operation=Some(observation.operation),
-    )
-    .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
-  let saved = capture
-    .retain_recovered_cancelled_effect_save_in_original_read(
-      publisher,
-      original,
-      names,
-      local_utc_now(),
-    )
-    .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
-  Some(saved.wire())
 }

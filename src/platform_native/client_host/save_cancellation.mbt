@@ -804,9 +804,51 @@ fn NativeClientRunJournal::confirm_cancelled_effect_before_save(
 }
 
 ///|
+/// Select the original accepted cancellation before borrowing its publisher.
+pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_effect_save_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  scope : String,
+  definition_cid : String,
+  namespace_id : String,
+  recovery : NativeLocalCancelledSaveRecovery[Failure],
+  pending_only~ : Bool = false,
+) -> Result[NativeClientSavedRunState?, Failure] {
+  guard self.admit_run_read_in_original_read(principal, connection)
+    is Ok(authority) &&
+    authority.run_read_scope() == scope else {
+    return Ok(None)
+  }
+  self
+  .select_cancelled_effect_save_in_original_read(
+    authority,
+    definition_cid,
+    namespace_id,
+    pending_only~,
+  )
+  .map_err(recovery.read_error)
+  .bind(selected => {
+    guard selected is Some((original, names)) else { return Ok(None) }
+    (recovery.bind_publisher)(original.request, original.definition).bind(publisher => {
+      self
+      .retain_recovered_cancelled_effect_save_in_original_read(
+        publisher,
+        original,
+        names,
+        (recovery.clock)(),
+        pending_only~,
+      )
+      .map(saved => Some(saved))
+      .map_err(recovery.save_error)
+    })
+  })
+}
+
+///|
 /// Read the cancelled Effect's Run and original Submission before opening the
 /// Store. This recovery entrance never constructs approval or dispatch custody.
-pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
+fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   definition_cid : String,
@@ -905,7 +947,7 @@ pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
 ///|
 /// Reuse the accepted fence and retained Effect custody from the original
 /// Journal. Resuming the output cannot acquire a signed or dispatch claim.
-pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original_read(
+fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   original : NativeClientOriginalRunSelection,
