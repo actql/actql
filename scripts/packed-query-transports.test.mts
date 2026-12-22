@@ -155,7 +155,8 @@ for (const [name, expression] of Object.entries({
 test('public query adopts the same DuckDB source and original policies on both transports', async () => {
   const {source, nodes} = await fixtureSyntax('./fixtures/packed-public-query.mjs');
   const entry = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'exerciseAdoptedDuckDb');
-  assert.ok(entry);
+  const adopt = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'adoptPackedDuckDb');
+  assert.ok(entry && adopt);
   const accounts: string[] = [];
   const adopted: object[] = [];
   const prepared: string[] = [];
@@ -164,7 +165,7 @@ test('public query adopts the same DuckDB source and original policies on both t
   const driver = Function('process', 'assert', 'publicQueryResultOracles', 'execFileSync', 'join', 'basename',
     'database', 'hostCapacityPolicy', 'environment', 'withPackedAdoptedQueryHost', 'realization',
     'exercisePublicQueryInput', 'connect', 'observe', 'prepareCase', 'recordCohort',
-    `return (${source.slice(entry.start, entry.end)});`)(
+    `${source.slice(adopt.start, adopt.end)}\nreturn (${source.slice(entry.start, entry.end)});`)(
       {execPath: 'node', env: {ACTQL_TEST_QUERY_DUCKDB_ADOPTER: 'original-adopter.mjs'}}, assert,
       publicQueryResultOracles, (program: string, args: string[]) => {
         assert.equal(program, 'node');
@@ -190,6 +191,7 @@ test('public query adopts the same DuckDB source and original policies on both t
   for (const mode of ['local', 'remote']) await driver(mode, '/fixture/' + mode, grain);
   assert.deepEqual(adopted, ['local', 'remote'].map(mode => ({
     directory: '/fixture/' + mode, capacity, checkedEnvironment: environment,
+    searchLimits: {max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: 10},
     sources: [{database: '/fixture/records.duckdb', schema: 'main', table: 'records', alias: 'records',
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     resultNames: ['selected', 'secondary', 'failed'], standardResultStore: true, configuredHttps: mode === 'remote',
