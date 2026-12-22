@@ -872,6 +872,22 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.match(decodeURIComponent(queries()[0]!.path!), / FROM Test_Record__c(?:&|$)/u);
       assert.deepEqual(writes(), []);
       assert.deepEqual(org.records(), storedRecords);
+      assert.equal(held.control?.physical_stop, 'confirmed');
+      const waitingTraffic = org.seen.length;
+      const observing = await open(initialTransport);
+      try {
+        const original = await observing.client.attach(run.ref);
+        assert.deepEqual(original.ref, run.ref);
+        const waiting = await original.status();
+        assert.equal(waiting.status, 'waiting_checkpoint');
+        assert.equal(waiting.run_id, held.run_id);
+        assert.equal(waiting.revision, held.revision);
+        assert.deepEqual(waiting.control, held.control);
+        assert.deepEqual(waiting.checkpoint, held.checkpoint);
+      } finally {
+        await observing.close();
+      }
+      assert.equal(org.seen.length, waitingTraffic);
       const signed = await stopAfterApproval(fixture);
       assert.equal(queries().length, 1);
       assert.deepEqual(writes(), []);
