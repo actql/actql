@@ -4,19 +4,17 @@ import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test, {type TestContext} from 'node:test';
+import test from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
 import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
-import {temporalSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
 import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues, recordEntry,
-  temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
+  updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type Org = Installation['org'];
 type Mappings = Awaited<ReturnType<Installation['load']>>['mappings'];
-type Preview = {effects: [{changes: {before: unknown; after: {state: string; value: {
-  Due_Date__c: string; Amount__c: unknown}}}[]}]};
+type Preview = {effects: [{changes: {before: unknown}[]}]};
 const writesOf = (org: Org) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const recordReads = (org: Org) => org.seen.filter(item => item.method === 'GET' &&
@@ -232,108 +230,6 @@ test('an upsert 300 stays unknown without another send after reopening', async t
   assert.deepEqual(sent(), [ids[0]]);
   await second.close();
 });
-
-test('an approved date and whole-second timestamp are previewed and sent as they are',
-  async t => {
-    const installation = await temporalEffect(t);
-    const host = await openSalesforceValuesHost(installation);
-    const rows = [
-      {id: ids[0], due: '2024-06-01', at: '2024-06-01T09:30:00.000Z'},
-      {id: ids[1], due: '4000-12-31', at: '1700-01-01T00:00:00.000Z'}];
-    const mapping = host.installed.mappings[0]!;
-    const result = await host.run(temporalSalesforceUpdateProgram(mapping.target, mapping.mappingRef, rows),
-      'temporal-update');
-    assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
-    // Independently expected: each value is sent exactly as approved, in
-    // canonical key order.
-    assert.deepEqual(writesOf(installation.org).map(item => [
-      item.path!.split('/').slice(-2).join('/'), item.body]), [
-      [`Test_Record__c/${ids[0]}`,
-        '{"Due_At__c":"2024-06-01T09:30:00.000Z","Due_Date__c":"2024-06-01"}'],
-      [`Test_Record__c/${ids[1]}`,
-        '{"Due_At__c":"1700-01-01T00:00:00.000Z","Due_Date__c":"4000-12-31"}'],
-    ]);
-    // The approved Preview names the same values, and the observed target's
-    // `+0000` datetime as the same UTC instant ending in Z.
-    const preview = host.captured[0] as Preview;
-    const changes = preview.effects[0].changes;
-    assert.deepEqual(changes.map(change => change.before), ids.map(() => ({
-      state: 'present', value: {Due_At__c: '2012-07-12T17:49:01.123Z',
-        Due_Date__c: '2024-05-22'}})));
-    assert.deepEqual(changes.map(change => change.after).sort((a, b) =>
-      a.value.Due_Date__c < b.value.Due_Date__c ? -1 : 1), [
-      {state: 'present', value: {Due_At__c: '2024-06-01T09:30:00.000Z',
-        Due_Date__c: '2024-06-01'}},
-      {state: 'present', value: {Due_At__c: '1700-01-01T00:00:00.000Z',
-        Due_Date__c: '4000-12-31'}}]);
-  });
-
-// An update of the Number(15,2) `Amount__c` from a Result of ActQL decimals.
-const numberUpdate = {resource: 'Test_Record__c', kind: 'update',
-  fields: ['Amount__c']};
-const numberRows = (mappings: Mappings, rows: Parameters<typeof effectProgram>[1]) => effectProgram({save: {update: {
-  target: mappings[0]!.target, mapping: mappings[0]!.mappingRef,
-  from: {result: 'rows'}, id: 'id', set: {Amount__c: {field: 'amount'}}}}},
-rows, {id: {type: 'string', nullable: false},
-  amount: {type: 'decimal', precision: 15, scale: 2, nullable: false}});
-const numberEffect = (t: TestContext) => installedSalesforceValues(t, {writes: [numberUpdate],
-  org: {numberFields: true, patchFields: ['Amount__c']}});
-
-test('an approved decimal is previewed as decimal text and sent as the same number text',
-  async t => {
-    const installation = await numberEffect(t);
-    const host = await openSalesforceValuesHost(installation);
-    const rows = [{id: ids[0], amount: '9999999999999.99'},
-      {id: ids[1], amount: '-0.10'}];
-    const result = await host.run(numberRows(host.installed.mappings,
-      rows), 'number-update');
-    assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
-    // Independently expected: the provider bodies spell the approved digits
-    // as JSON numbers, trailing zero kept.
-    assert.deepEqual(writesOf(installation.org).map(item => [
-      item.path!.split('/').slice(-2).join('/'), item.body]), [
-      [`Test_Record__c/${ids[0]}`, '{"Amount__c":9999999999999.99}'],
-      [`Test_Record__c/${ids[1]}`, '{"Amount__c":-0.10}'],
-    ]);
-    // The Preview states the approved decimal text, and the observed
-    // `1.2345678E7` as the same decimal at scale 2.
-    const preview = host.captured[0] as Preview;
-    const changes = preview.effects[0].changes;
-    assert.deepEqual(changes.map(change => change.before), ids.map(() => ({
-      state: 'present', value: {Amount__c: '12345678.00'}})));
-    assert.deepEqual(changes.map(change => change.after.value.Amount__c)
-      .sort(), ['-0.10', '9999999999999.99']);
-  });
-
-for (const numberNativeType of ['currency', 'percent']) {
-test(`an approved ${numberNativeType} preserves original preview digits and physical PATCH bytes`,
-  async t => {
-    const installation = await installedSalesforceValues(t, {writes: [numberUpdate],
-      org: {numberFields: true, numberNativeType, patchFields: ['Amount__c']}});
-    const host = await openSalesforceValuesHost(installation);
-    const rows = [{id: ids[0], amount: '9999999999999.99'},
-      {id: ids[1], amount: '-0.10'}];
-    const result = await host.run(numberRows(host.installed.mappings,
-      rows), `${numberNativeType}-update`);
-    assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
-    // Independently expected: the provider bodies spell the approved digits
-    // as JSON numbers, trailing zero kept.
-    assert.deepEqual(writesOf(installation.org).map(item => [
-      item.path!.split('/').slice(-2).join('/'), item.body]), [
-      [`Test_Record__c/${ids[0]}`, '{"Amount__c":9999999999999.99}'],
-      [`Test_Record__c/${ids[1]}`, '{"Amount__c":-0.10}'],
-    ]);
-    // The Preview states the approved decimal text, and the observed
-    // `1.2345678E7` as the same decimal at scale 2.
-    const preview = host.captured[0] as Preview;
-    const changes = preview.effects[0].changes;
-    assert.deepEqual(changes.map(change => change.before), ids.map(() => ({
-      state: 'present', value: {Amount__c: '12345678.00'}})));
-    assert.deepEqual(changes.map(change => change.after.value.Amount__c)
-      .sort(), ['-0.10', '9999999999999.99']);
-  });
-
-}
 
 // The common owner compares data values by their exact text, never by a
 // configuration normalization: a request whose value or target differs from

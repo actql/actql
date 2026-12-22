@@ -383,6 +383,35 @@ test "an observed target datetime is read in UTC as the Preview's before value" 
 }
 
 ///|
+test "adopted scalar target Preview retains normalized UTC and original date values" {
+  let raw =
+    #|{"Id":"a01000000000001AAA","Due_On__c":"2024-05-22","Starts_At__c":"2012-07-12T17:49:01.123+0000"}
+  let before =
+    #|{"Due_On__c":"2024-05-22","Starts_At__c":"2012-07-12T17:49:01.123Z"}
+  for
+    after in [
+      "{\"Due_On__c\":\"2024-06-01\",\"Starts_At__c\":\"2024-06-01T09:30:00.000Z\"}",
+      "{\"Due_On__c\":\"4000-12-31\",\"Starts_At__c\":\"1700-01-01T00:00:00.000Z\"}",
+    ] {
+    let request = prepare_single_write_request(
+      temporal_body(after).unwrap(),
+      "v62.0",
+      RecordId("a01000000000001"),
+      write_request_test_limits(),
+    ).unwrap()
+    let observed = prepare_target_observation(
+      request,
+      200,
+      @utf8.encode(raw),
+      target_observation_test_limits(),
+    ).unwrap()
+    let preview = prepare_observed_target_preview_row(request, observed, 1024).unwrap()
+    assert_eq(target_preview_row_before_wire(preview), before)
+    assert_eq(target_preview_row_after_wire(preview), after)
+  }
+}
+
+///|
 test "the write capability states whole-second datetime writes" {
   let body = prepare_write_body(
     temporal_write_projection(WriteUpdateById, ["Due_On__c", "Starts_At__c"]),

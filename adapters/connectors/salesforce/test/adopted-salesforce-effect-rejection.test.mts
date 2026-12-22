@@ -25,7 +25,7 @@ import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, ex
   typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
 import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
-import {numberText, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
+import {numberText, temporalValues, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
   resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
   type Transport, type UpdateHost, type UpdateOptions}
@@ -1914,6 +1914,59 @@ if (process.argv[2] === 'read-committed-source-update') {
       transport: 'local', status: 'succeeded', rows, result: 'answer'});
     assert.equal(org.seen.length, traffic);
   });
+
+  for (const kind of ['temporal', 'double', 'currency', 'percent'] as const) {
+    test(`adopted Salesforce UPDATE preserves approved ${kind} scalar wire values`, async t => {
+      const ids = ['a00000000000001', 'a00000000000002'];
+      const temporal = kind === 'temporal';
+      const fields = temporal ? temporalSalesforceUpdateFields : ['Amount__c'];
+      const dates = [
+        {id: ids[0]!, due: '2024-06-01', at: '2024-06-01T09:30:00.000Z'},
+        {id: ids[1]!, due: '4000-12-31', at: '1700-01-01T00:00:00.000Z'},
+      ];
+      const amounts = [{id: ids[0]!, amount: '9999999999999.99'}, {id: ids[1]!, amount: '-0.10'}];
+      const fixture = await holdAdoptedSalesforceUpdate(t, `${kind}-scalar-update`, {
+        effectFields: fields,
+        sourceProvider: {
+          ...(temporal ? {temporalFields: true} : {numberFields: true, numberNativeType: kind}),
+          patchFields: fields,
+          storedRecords: storedRecords.slice(0, 2).map(record => ({
+            ...record, ...(temporal ? temporalValues[1] : {Amount__c: numberText('1.2345678E7')}),
+          })),
+        },
+        valuesProgram: mapping => {
+          const target = `connector://crm-main/${resource}`;
+          return JSON.stringify(temporal ? temporalSalesforceUpdateProgram(target, mapping, dates)
+            : effectProgram({save: {update: {target, mapping, from: {result: 'rows'},
+              id: 'id', set: {Amount__c: {field: 'amount'}}}}}, amounts,
+            {id: {type: 'string', nullable: false},
+              amount: {type: 'decimal', precision: 15, scale: 2, nullable: false}}));
+        },
+      });
+      const {held, hostInput, open, org, run, writes} = fixture;
+      await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+
+      const resumed = await open();
+      const original = await resumed.client.attach(run.ref);
+      const state = await original.reconcile();
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      assert.equal(state.run_id, held.run_id);
+      const bodies = temporal ? [
+        '{"Due_At__c":"2024-06-01T09:30:00.000Z","Due_Date__c":"2024-06-01"}',
+        '{"Due_At__c":"1700-01-01T00:00:00.000Z","Due_Date__c":"4000-12-31"}',
+      ] : ['{"Amount__c":9999999999999.99}', '{"Amount__c":-0.10}'];
+      assert.deepEqual(writes().map(({method, path, body}) => [method, path?.split('/').slice(-2).join('/'), body]),
+        ids.map((id, index) => ['PATCH', `${resource}/${id}`, bodies[index]]));
+      const rows = temporal ? dates : amounts;
+      assert.deepEqual(await original.result('answer').all(), rows);
+      const traffic = org.seen.length;
+      await resumed.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: 'local', status: 'succeeded', rows, result: 'answer'});
+      assert.equal(org.seen.length, traffic);
+    });
+  }
 
   for (const {label, choices, representable} of [
     {label: 'a singleton empty item', choices: [''], representable: false},

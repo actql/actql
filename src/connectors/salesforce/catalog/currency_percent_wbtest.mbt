@@ -227,6 +227,49 @@ test "Currency and Percent target observation Preview and recovery retain origin
 }
 
 ///|
+test "adopted scalar target Preview retains exponent and fixed-scale decimal digits" {
+  let raw =
+    #|{"Id":"a01000000000001AAA","Value__c":1.2345678E7}
+  for native_type in ["double", "currency", "percent"] {
+    let (observation, binding) = money_rate_observation(
+      native_type,
+      precision=Some(15),
+    )
+    let projection = prepare_write_projection(
+      observation,
+      binding,
+      "Record__c",
+      WriteUpdateById,
+      ["Value__c"],
+      1,
+    ).unwrap()
+    for digits in ["9999999999999.99", "-0.10"] {
+      let request = prepare_single_write_request(
+        money_rate_body(projection, "\"" + digits + "\"").unwrap(),
+        "v62.0",
+        RecordId("a01000000000001"),
+        write_request_test_limits(),
+      ).unwrap()
+      let observed = prepare_target_observation(
+        request,
+        200,
+        @utf8.encode(raw),
+        target_observation_test_limits(),
+      ).unwrap()
+      let preview = prepare_observed_target_preview_row(request, observed, 1024).unwrap()
+      assert_eq(
+        target_preview_row_before_wire(preview),
+        "{\"Value__c\":\"12345678.00\"}",
+      )
+      assert_eq(
+        target_preview_row_after_wire(preview),
+        "{\"Value__c\":\"" + digits + "\"}",
+      )
+    }
+  }
+}
+
+///|
 test "missing or unsupported Currency and Percent digit metadata never receives a default contract" {
   for native_type in ["currency", "percent"] {
     for
