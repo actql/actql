@@ -208,7 +208,7 @@ export async function observeNativeNamedResults({root, cli}: RootCli) {
   assert.deepEqual(Object.keys(state.result_availability).sort(), names);
   const absent = await cli(['result', state.run_id, '--result', 'undeclared', '--format', 'jsonl'], project, 1);
   assert.equal(absent.stdout, '');
-  assert.match(absent.stderr, /\bLocalResultNotDeclared\b/u);
+  assert.match(absent.stderr, /^actql-native-client: ResultAccessDenied\b/u);
   const foreignProject = join(root, 'foreign-named-results');
   await cli(['init', '--template', 'source-free', foreignProject], root);
   const foreign = await cli(['result', state.run_id, '--result', names[0], '--format', 'jsonl'],

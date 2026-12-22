@@ -331,7 +331,7 @@ test('Native Local names implicit SQL and AQL Results main across process exits'
     const missing = runNative(['result', state.run_id, '--result', 'answer', '--format', 'jsonl']);
     assert.equal(missing.status, 1, missing.stderr);
     assert.equal(missing.stdout, '');
-    assert.match(missing.stderr, /LocalResultNotDeclared/u);
+    assert.match(missing.stderr, /^actql-native-client: ResultAccessDenied\b/u);
   }
 });
 
