@@ -342,11 +342,18 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
     Some(queries) => queries.operation_access()
   }
   let reads = Some(operations.reads)
-  let scope_in_read = in_original_open.map(queries => {
-    (principal, connection) => {
-      self.host.signing_scope_in_original_open(queries, principal, connection)
-    }
-  })
+  let scope_in_read = match in_original_open {
+    Some(queries) =>
+      Some((principal, connection) => {
+        self.host.signing_scope_in_original_open(queries, principal, connection)
+      })
+    None =>
+      self.capture.map(capture => {
+        (principal, connection) => {
+          capture.authority_scope_cid_in_original_read(principal, connection)
+        }
+      })
+  }
   let current = () => {
     match in_original_open {
       None => self.require_current_account()

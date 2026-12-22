@@ -2739,7 +2739,7 @@ pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(Self
 pub fn NativeLocalHostConnection::acquire_credential_issuer(Self, @signature.Library, String, String, String, String) -> Result[NativeLocalCredentialIssuerBinding, NativeLocalCredentialIssuerIssue]
 pub fn NativeLocalHostConnection::acquire_initial_host_signing_account(Self, NativeLocalInitialHostSigningOriginal, NativeLocalInstalledEffectReviewer, String, String, String) -> Result[NativeLocalInitialHostSigningAccount, NativeLocalSigningAccountIssue]
 pub fn NativeLocalHostConnection::acquire_initial_reviewer_signing_key(Self, NativeLocalInitialSigningOriginal, NativeLocalInstalledEffectReviewer) -> Result[NativeLocalInitialReviewerSigningKey, NativeLocalSigningOriginalIssue]
-pub fn NativeLocalHostConnection::acquire_signing_key_account(Self, @signature.Library, String, @checkpoint_runtime.CheckpointKind, reviewer? : NativeLocalInstalledEffectReviewer?) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue]
+pub fn NativeLocalHostConnection::acquire_signing_key_account(Self, @signature.Library, String, @checkpoint_runtime.CheckpointKind, reviewer? : NativeLocalInstalledEffectReviewer?, capture? : NativeLocalJournalCapture?) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue]
 pub fn NativeLocalHostConnection::adopted_current_material(Self) -> Result[@run_publication_host.ClientLocalAdoptedHostMaterial[@sqlite.Database, NativeLocalAdoptionIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::adoption_cid(Self) -> String
 pub fn NativeLocalHostConnection::authority_scope_cid(Self, String, String, @signature.Library, capture? : NativeLocalJournalCapture?) -> Result[String, NativeLocalAdoptionIssue]

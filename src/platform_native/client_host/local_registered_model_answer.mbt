@@ -206,6 +206,7 @@ fn NativeLocalRegisteredModelReview::registered_reviewer(
       installation.key_configuration_file,
       @checkpoint.ModelInvocation,
       reviewer=Some(installed),
+      capture=Some(capture),
     ) {
     Ok(value) => value
     Err(issue) => return Err(RegisteredModelAnswerKey(SigningAccount(issue)))
@@ -586,6 +587,7 @@ fn NativeLocalRegisteredModelReviewerAnswer::adopt_registered_host_answer(
       capture.crypto,
       installation.key_configuration_file,
       @checkpoint.ModelInvocation,
+      capture=Some(capture),
     ) {
     Ok(value) => value
     Err(issue) => return Err(RegisteredModelAnswerKey(SigningAccount(issue)))

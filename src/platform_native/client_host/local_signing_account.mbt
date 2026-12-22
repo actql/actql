@@ -4,6 +4,7 @@
 /// or a credential claim. The same existing Host/Account Owners are used.
 struct NativeLocalSigningAccountBinding {
   host : NativeLocalHostConnection
+  capture : NativeLocalJournalCapture?
   crypto : @crypto.Library
   file : NativeLocalSelectedFile
   selection : @credential_resource.NativeLocalSigningKeySelection
@@ -65,10 +66,14 @@ fn NativeLocalSigningAccountBinding::require_account_selection_current(
 pub fn NativeLocalSigningAccountBinding::require_current_account(
   self : NativeLocalSigningAccountBinding,
 ) -> Result[Unit, NativeLocalSigningAccountIssue] {
-  self.host
-  .adopted_current_material()
+  let account = match self.capture {
+    None =>
+      self.host.adopted_current_material().map(material => material.account)
+    Some(original) => original.configuration_in_original_read()
+  }
+  account
   .map_err(_ => SigningUnavailable)
-  .bind(material => self.require_account_selection_current(material.account))
+  .bind(account => self.require_account_selection_current(account))
 }
 
 ///|
@@ -115,12 +120,24 @@ pub fn NativeLocalHostConnection::acquire_signing_key_account(
   configuration_file : String,
   kind : @checkpoint.CheckpointKind,
   reviewer~ : NativeLocalInstalledEffectReviewer? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue] {
+  if capture is Some(original) {
+    guard original.original_host() is Some(host) && physical_equal(host, self) else {
+      return Err(SigningUnavailable)
+    }
+  }
+  let selected = name => {
+    match capture {
+      None => self.selected_configuration(name)
+      Some(original) => original.selected_configuration_in_original_read(name)
+    }
+  }
   guard self.session.settings.files
     .iter()
     .find_first(file => file.name == configuration_file)
     is Some(file) &&
-    self.selected_configuration(file.name) is Ok(bytes) &&
+    selected(file.name) is Ok(bytes) &&
     bytes == file.body else {
     return Err(SigningUnavailable)
   }
@@ -131,9 +148,15 @@ pub fn NativeLocalHostConnection::acquire_signing_key_account(
     kind,
     reviewer,
     (principal, connection) => {
-      self.authority_scope_cid(principal, connection, crypto)
+      self.authority_scope_cid(principal, connection, crypto, capture~)
     },
-    () => self.configuration(),
+    () => {
+      match capture {
+        None => self.configuration()
+        Some(original) => original.configuration_in_original_read()
+      }
+    },
+    capture~,
   )
   .bind(binding => binding.require_current_account().map(_ => binding))
 }
@@ -150,6 +173,7 @@ fn NativeLocalHostConnection::select_signing_key_account(
     @authorization.AdmittedAccountConfiguration,
     NativeLocalAdoptionIssue,
   ],
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue] {
   let wire = @utf8.decode(file.body) catch {
     _ => return Err(SigningUnavailable)
@@ -179,6 +203,7 @@ fn NativeLocalHostConnection::select_signing_key_account(
   }
   Ok({
     host: self,
+    capture,
     crypto,
     file,
     selection,
