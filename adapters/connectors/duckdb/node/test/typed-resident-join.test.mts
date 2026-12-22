@@ -210,5 +210,64 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       assert.deepEqual(JSON.parse(observed), {outputs: JSON.parse(result), pending: true, closed: true, settled: true});
       assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
     });
+    await t.test('two consumers read the same bounded Nest of captured DuckDB rows', async () => {
+      for (const [path, rows] of [
+        [left, '(1, 1), (2, 1), (3, NULL), (4, 2)'],
+        [right, '(2, 1), (1, 1), (3, NULL)'],
+      ]) {
+        const database = await DuckDBInstance.create(path);
+        const connection = await database.connect();
+        try {
+          await connection.run('DELETE FROM records');
+          await connection.run(`INSERT INTO records VALUES ${rows}`);
+        } finally { connection.closeSync(); database.closeSync(); }
+      }
+      const original = JSON.parse(program);
+      const [parents, children] = original.stages;
+      const result = (stage: string) => ({result: {stage, result: 'rows'}});
+      const orderedChildren = {
+        id: 'ordered_children',
+        inputs: {input: result(children.id)},
+        from: 'input',
+        steps: [{sort: [{id: 'desc'}, {amount: 'asc'}], as: 'out'}],
+        results: {rows: {from: 'out', fields: ['id', 'amount']}},
+      };
+      const nested = {
+        id: 'nested',
+        inputs: {parents: result(parents.id), children: result(orderedChildren.id)},
+        from: 'parents',
+        steps: [
+          {nest: {with: 'children', on: [{left: 'amount', right: 'amount'}],
+            into: 'items', fields: [{child: 'id'}], max_items: 2}, as: 'grouped'},
+          {sort: [{id: 'asc'}], as: 'out'},
+        ],
+        results: {rows: {from: 'out', fields: ['id', 'amount', 'items']}},
+      };
+      const consumers = [['first', ['id', 'items']], ['second', ['amount', 'items', 'id']]] as const;
+      const document = {...original,
+        stages: [parents, children, orderedChildren, nested, ...consumers.map(([id, fields]) => ({
+          id, inputs: {input: result(nested.id)}, from: 'input',
+          steps: [{select: fields, as: 'out'}], results: {rows: {from: 'out', fields}},
+        }))],
+        results: {producer: {from: {stage: nested.id, result: 'rows'}},
+          ...Object.fromEntries(consumers.map(([id]) => [id, {from: {stage: id, result: 'rows'}}]))},
+      };
+      const rows = [
+        {id: 1, amount: 1, items: [{child: 2}, {child: 1}]},
+        {id: 2, amount: 1, items: [{child: 2}, {child: 1}]},
+        {id: 3, amount: null, items: []},
+        {id: 4, amount: 2, items: []},
+      ];
+      const readsBefore = readPaths.length;
+      const observed = JSON.parse(await run(true, 100n, () => true, noDuckDB, JSON.stringify(document)));
+      assert.equal(observed.length, 3);
+      assert.deepEqual(Object.fromEntries(observed.map(({name, rows}: {name: string; rows: unknown}) =>
+        [name, rows])), {
+        first: rows.map(({id, items}) => ({id, items})),
+        producer: rows,
+        second: rows,
+      });
+      assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+    });
   } finally { await rm(directory, {recursive: true, force: true}); }
 });
