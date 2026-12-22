@@ -5,7 +5,7 @@ import {writeFileSync} from 'node:fs';
 import {readFile, readdir, unlink, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -107,7 +107,9 @@ type CaptureStop = 'before-capture-commit' | 'after-capture-commit';
 
 type UpdateCut = {host: UpdateHost} & (
   {at: 'approval'; ref: RunReference} |
-  {at: ResponseStop; ref: RunReference; mark: string; response?: ExpectedSavedResponse} | {at: CaptureStop}
+  {at: 'dispatching'; ref: RunReference; mark: string; dispatchOrdinal?: 1 | 2} |
+  {at: Exclude<ResponseStop, 'dispatching'>; ref: RunReference; mark: string; response?: ExpectedSavedResponse} |
+  {at: CaptureStop}
 );
 type UpdateReceiptCut = Extract<UpdateCut, {at: ResponseStop}>;
 
@@ -179,6 +181,24 @@ async function stopAfterApproval(fixture: Awaited<ReturnType<typeof holdAdoptedS
   return signed;
 }
 
+function holdTwoSalesforceWrites(t: TestContext, kind: 'create' | 'upsert', nonce: string,
+    transport: Transport, response?: {status: 200 | 201; raw: string}) {
+  const creating = kind === 'create';
+  const ids = creating ? ['a00000000000001', 'a00000000000002'] : ['..', 'a/b'];
+  return holdAdoptedSalesforceUpdate(t, nonce, {
+    create: creating, upsert: !creating, initialTransport: transport, valuesIds: ids,
+    valuesProgram: mapping => {
+      const selected = {target: `connector://crm-main/${resource}`, mapping, from: {result: 'rows'}};
+      const write = creating ? selected : {...selected, key: 'id', set: {Name: {field: 'id'}}};
+      return JSON.stringify(effectProgram({save: {[kind]: write}}, ids.map(id => ({id}))));
+    },
+    sourceProvider: {
+      ...(response === undefined ? {} : {writeReplies: {1: {...response, applied: true}}}),
+      ...(creating ? {} : {storedRecords: [{Id: 'a00000000000001', External_Key__c: ids[0], Name: 'before'}]}),
+    },
+  });
+}
+
 function claimedUpdateLeaseExpiry(database: DatabaseSync, runDefinitionCid: string) {
   const original = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
     AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
@@ -196,22 +216,26 @@ function claimedUpdateLeaseExpiry(database: DatabaseSync, runDefinitionCid: stri
 
 // Select the physical crash at the original COMMIT. Outside this hook the
 // client verifies recovery and the provider's requests through public calls.
-function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at: ResponseStop, mark: string,
-    expected: ExpectedSavedResponse = 204) {
+function stopAfterFirstResponse(input: UpdateReceiptCut) {
+  const {host, ref, at, mark} = input;
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const journal = join(host.directory, stateDirectory, journalDatabaseFile);
   const execute = DatabaseSync.prototype.exec;
   DatabaseSync.prototype.exec = function(sql) {
     const result = execute.call(this, sql);
     if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
     if (at === 'dispatching') {
-      const dispatching = this.prepare(`SELECT 1 FROM actql_records AS entry JOIN actql_records AS run
+      const ordinal = input.dispatchOrdinal ?? 1;
+      const dispatching = this.prepare(`SELECT COUNT(*) AS count FROM actql_records AS entry JOIN actql_records AS run
         ON run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
         WHERE entry.namespace = 'client_effect_ledger_entries' AND run.namespace = 'client_runs'
         AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
-        AND json_extract(CAST(entry.body AS TEXT), '$.state') = 'dispatching'`).get(runDefinitionCid);
-      if (dispatching === undefined) return result;
+        AND json_extract(CAST(entry.body AS TEXT), '$.state') = 'dispatching'`).get(ref.runDefinitionCid);
+      if (dispatching?.count !== ordinal) return result;
+      const receipts = this.prepare("SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'client_effect_row_receipt'").get();
+      assert.equal(receipts?.count, ordinal - 1);
     } else {
+      const expected = input.response ?? 204;
       const rows = (namespace: string) => this.prepare('SELECT body FROM actql_records WHERE namespace = ?').all(namespace);
       const selected = at === 'typed-receipt' ? 'client_effect_row_receipt' : 'client_effect_response_meta';
       if (rows(selected).length === 0) return result;
@@ -227,7 +251,7 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
       else assert.equal(JSON.parse(body.toString('utf8'))[0].errorCode, 'INVALID_FIELD');
       assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
     }
-    const expiry = claimedUpdateLeaseExpiry(this, runDefinitionCid);
+    const expiry = claimedUpdateLeaseExpiry(this, ref.runDefinitionCid);
     assert.ok(expiry !== undefined && expiry > Date.now());
     writeFileSync(mark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
@@ -406,13 +430,14 @@ if (process.argv[2] === 'read-committed-source-update') {
   const [input] = await once(process, 'message') as [LocalUpdateStep];
   await runLocalUpdateRestartChild(input);
 } else if (process.argv[2] === 'stop-at-local-update-receipt') {
-  const [{host, ref, at, mark, response}] = await once(process, 'message') as [UpdateReceiptCut];
+  const [input] = await once(process, 'message') as [UpdateReceiptCut];
+  const {host, ref, at} = input;
   setDefaultCACertificates([...getCACertificates('default'), host.ca]);
   const {client, close} = await openUpdateClient(host, 'local');
   try {
     const original = await client.attach(ref);
     assert.deepEqual(original.ref, ref);
-    stopAfterFirstResponse(host.directory, ref.runDefinitionCid, at, mark, response);
+    stopAfterFirstResponse(input);
     await original.reconcile({signal: AbortSignal.timeout(12_000)});
     assert.fail(`Local Salesforce did not stop at the ${at} COMMIT`);
   } finally {await close();}
@@ -438,7 +463,7 @@ if (process.argv[2] === 'read-committed-source-update') {
   const listening = await openUpdateHost(host);
   if (!('ref' in input)) stopAtCaptureCommit(host.directory, input.at);
   else if (input.at === 'approval') stopAfterCommittedEffectApproval(host.directory, input.ref.runDefinitionCid);
-  else stopAfterFirstResponse(host.directory, input.ref.runDefinitionCid, input.at, input.mark, input.response);
+  else stopAfterFirstResponse(input);
   process.send!({endpoint: listening.endpoint});
   await once(process, 'disconnect');
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
@@ -2302,7 +2327,12 @@ if (process.argv[2] === 'read-committed-source-update') {
       const creating = kind === 'create';
       const interruptedBy = creating ? 'https' : 'local';
       const reopenedBy = creating ? 'local' : 'https';
-      const ids = creating ? ['a00000000000001', 'a00000000000002'] : ['..', 'a/b'];
+      const raw = creating
+        ? '{ "success": true, "id": "a00000000000009", "errors": [] }'
+        : '{ "created": false, "success": true, "id": "a00000000000001", "errors": [] }';
+      const status = creating ? 201 : 200;
+      const fixture = await holdTwoSalesforceWrites(t, kind, `salesforce-${kind}-raw-response`, interruptedBy, {status, raw});
+      const {directory, held, hostInput, ids, open, org, run, writes} = fixture;
       const values = ids.map(id => ({id}));
       const path = `/services/data/v62.0/sobjects/${resource}/`;
       const targetPath = path + 'External_Key__c/';
@@ -2310,23 +2340,6 @@ if (process.argv[2] === 'read-committed-source-update') {
         ? ids.map(id => ['POST', path, JSON.stringify({External_Key__c: id, Name: id})])
         : ['..', 'a%2Fb'].map((key, index) =>
           ['PATCH', targetPath + key, JSON.stringify({Name: ids[index]})]);
-      const raw = creating
-        ? '{ "success": true, "id": "a00000000000009", "errors": [] }'
-        : '{ "created": false, "success": true, "id": "a00000000000001", "errors": [] }';
-      const status = creating ? 201 : 200;
-      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-${kind}-raw-response`, {
-        create: creating, upsert: !creating, initialTransport: interruptedBy,
-        valuesProgram: mapping => {
-          const selected = {target: `connector://crm-main/${resource}`, mapping, from: {result: 'rows'}};
-          const write = creating ? selected : {...selected, key: 'id', set: {Name: {field: 'id'}}};
-          return JSON.stringify(effectProgram({save: {[kind]: write}}, values));
-        },
-        sourceProvider: {
-          writeReplies: {1: {status, raw, applied: true}},
-          ...(creating ? {} : {storedRecords: [{Id: 'a00000000000001', External_Key__c: ids[0], Name: 'before'}]}),
-        },
-      });
-      const {directory, held, hostInput, open, org, run, writes} = fixture;
       const executionAttempts = await heldEffectComputeAttempts(fixture, interruptedBy, 'values');
       const signed = await stopAfterApproval(fixture);
       const mark = join(dirname(directory), 'raw-response.lease-expiry');
@@ -2370,6 +2383,74 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(org.seen.length, settledTraffic);
     });
   }
+
+  for (const kind of ['create', 'upsert', 'update'] as const) {
+    const prefixReceipt = kind === 'update';
+    const interruptedBy = prefixReceipt ? 'local' : 'https';
+    const description = prefixReceipt ? ' (after a saved first receipt)' : '';
+    test(`adopted Salesforce ${kind.toUpperCase()} stays unknown after Dispatching COMMIT${description}`, async t => {
+      const nonce = `salesforce-${kind}-dispatching-crash`;
+      const fixture = kind === 'update'
+        ? await holdAdoptedSalesforceUpdate(t, nonce, {
+          initialTransport: interruptedBy, valuesIds: storedRecords.map(record => record.Id),
+        })
+        : await holdTwoSalesforceWrites(t, kind, nonce, interruptedBy);
+      const {directory, document, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      const records = org.records()?.map(record => ({...record}));
+      const executionAttempts = await heldEffectComputeAttempts(fixture, interruptedBy, 'values');
+      const signed = await stopAfterApproval(fixture);
+      const mark = join(dirname(directory), 'dispatching.lease-expiry');
+      await stopAtUpdateReceipt(interruptedBy, {host: hostInput, ref: run.ref, at: 'dispatching', mark,
+        ...(prefixReceipt ? {dispatchOrdinal: 2} : {})});
+      assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), prefixReceipt
+        ? [['PATCH', `/services/data/v62.0/sobjects/${resource}/${fixture.ids[0]}`, JSON.stringify({Name: fixture.ids[0]})]]
+        : []);
+      const expectedRecords = prefixReceipt
+        ? records?.map(record => record.Id === fixture.ids[0] ? {...record, Name: fixture.ids[0]} : record)
+        : records;
+      assert.deepEqual(org.records(), expectedRecords);
+
+      const trafficAfterCut = org.seen.length;
+      t.mock.timers.enable({apis: ['Date'], now: Number(await readFile(mark, 'utf8')) + 1});
+      const reopened = await open(interruptedBy);
+      const found = await reopened.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const recovered = await reopened.client.attach(run.ref);
+      assert.deepEqual(recovered.ref, run.ref);
+      const uncertain = await recovered.reconcile({signal: AbortSignal.timeout(12_000)});
+      assert.equal(uncertain.run_id, held.run_id);
+      assert.equal(uncertain.status, 'needs_reconciliation', JSON.stringify(uncertain));
+      assert.equal(uncertain.result_available, false);
+      assert.deepEqual(await recovered.reconcile(), uncertain);
+      await assert.rejects(recovered.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.deepEqual((await reopened.client.startSource(document, {format: 'json', submissionRef})).ref, run.ref);
+      assert.deepEqual((await reopened.client.resolveCheckpoints(signed)).results.map(result => result.status),
+        ['duplicate']);
+      await reopened.close();
+
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: interruptedBy === 'https' ? 'local' : 'https',
+        status: 'needs_reconciliation', result: 'answer', executionAttempts});
+      assert.equal(org.seen.length, trafficAfterCut);
+      assert.deepEqual(org.records(), expectedRecords);
+    });
+  }
+
+  test('a changed Salesforce Site binding after approval is refused before provider I/O', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-changed-site-after-approval');
+    const {hostInput, open, org, writes} = fixture;
+    await stopAfterApproval(fixture);
+    const traffic = org.seen.length;
+    const sitePath = join(dirname(hostInput.accountPath), 'salesforce-site.json');
+    const site = JSON.parse(await readFile(sitePath, 'utf8'));
+    assert.equal(typeof site.siteKey, 'string');
+    await writeFile(sitePath, canonicalJson({...site, siteKey: site.siteKey + '-changed'}));
+
+    await assert.rejects(open('https'), {code: 'LocalHostOpeningUnavailable'});
+    assert.deepEqual(writes(), []);
+    assert.equal(org.seen.length, traffic);
+  });
 
   test('adopted Salesforce multi-select UPDATE preserves exact PATCH bytes and cold Result', async t => {
     const rows = [
