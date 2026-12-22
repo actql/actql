@@ -669,6 +669,53 @@ if (process.argv[2] === 'read-committed-source-update') {
     await cold.close();
   });
 
+  test('an adopted Salesforce Catalog outage preserves its approved Source-backed UPDATE', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-catalog-outage', {withSource: true});
+    const {held, open, org, run, submissionRef, writes} = fixture;
+    const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
+    assert.equal(queries().length, 1);
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    // Keep the same claim lease across the outage and the cold retry.
+    t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+    org.setDescribeStatus(503);
+    const beforeOutage = org.seen.length;
+    const resumed = await open();
+    const attached = await resumed.client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    await assert.rejects(attached.reconcile(), {code: 'RunStateObservationUnavailable'});
+    const duringOutage = org.seen.slice(beforeOutage);
+    assert.equal(duringOutage.filter(item => item.method === 'GET' &&
+      item.path === `/services/data/v62.0/sobjects/${resource}/describe`).length, 1);
+    const resuming = await attached.status();
+    assert.equal(resuming.run_id, held.run_id);
+    assert.equal(resuming.status, 'resuming');
+    assert.equal(resuming.result_available, false);
+    assert.deepEqual(writes(), []);
+    assert.equal(queries().length, 1);
+    await resumed.close();
+
+    org.setDescribeStatus(200);
+    const traffic = org.seen.length;
+    const cold = await open();
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const restored = await cold.client.attach(run.ref);
+    const observation = await restored.status();
+    assert.equal(observation.status, 'resuming');
+    assert.equal(observation.run_id, resuming.run_id);
+    assert.equal(observation.revision, resuming.revision);
+    assert.equal(observation.result_available, false);
+    assert.deepEqual(writes(), []);
+    assert.equal(queries().length, 1);
+    await assert.rejects(restored.reconcile(), {code: 'RunStateObservationUnavailable'});
+    assert.deepEqual(await restored.status(), observation);
+    assert.equal(org.seen.length, traffic);
+    await cold.close();
+  });
+
   for (const initialTransport of ['local', 'https'] as const) {
     test(`an adopted Salesforce Source feeds the approved UPDATE on the same Run (${initialTransport})`, async t => {
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-query-update-${initialTransport}`,
