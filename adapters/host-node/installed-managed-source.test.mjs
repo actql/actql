@@ -116,10 +116,10 @@ test('DuckDB quotes its actual pending capture and physical transport without se
     },
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {assert.strictEqual(value, pending); calls.push('typed-capacity'); return capacity;},
   };
-  const create = await new AsyncFunction('loadDuckDBSession', 'readFile', 'checked',
+  const create = await new AsyncFunction('readFile', 'checked',
     'computePhysicalCapacity', 'importMetaUrl', 'contentCid', 'duckDBPhysicalTarget',
     text.slice(node.start, node.end).replaceAll('import.meta.url', 'importMetaUrl') + ';return createInstalledDuckDBSource;')(
-    async () => {}, readFile, value => value, computePhysicalCapacity, new URL('./installed-duckdb-source.mjs', import.meta.url).href,
+    readFile, value => value, computePhysicalCapacity, new URL('./installed-duckdb-source.mjs', import.meta.url).href,
     contentCid, duckDBPhysicalTarget);
   const adapter = await create(profile, moon, {root: '/unused', principalId: 'original'});
   const selection = adapter.managedEffectPlanSelection();
@@ -167,10 +167,10 @@ test('DuckDB bound recovery keeps the original preparation and selected installa
     if (originalIssue !== undefined) throw originalIssue;
     return {_0: requirement, _1: capacity};
   }};
-  const create = await new AsyncFunction('loadDuckDBSession', 'readFile', 'checked',
+  const create = await new AsyncFunction('readFile', 'checked',
     'contentCid', 'duckDBPhysicalTarget', 'validInstallationBinding', 'prepareCapturedDuckDBSource',
     'runtimeField', 'importMetaUrl', text.slice(node.start, node.end).replaceAll('import.meta.url', 'importMetaUrl') +
-      ';return createInstalledDuckDBSource;')(async () => {}, readFile, value => value,
+      ';return createInstalledDuckDBSource;')(readFile, value => value,
     contentCid, duckDBPhysicalTarget, validInstallationBinding, async options => {
       prepares++; forwardedCapture = options.originalCapture; forwardedContracts = options.originalContracts; return next;
     }, runtimeField,
@@ -278,7 +278,7 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
     clientProgramQueryRequirementCid: () => 'requirement', clientProgramQueryRequirementInputContractCid: () => 'input',
     clientProgramQueryRequirementOutputContractCid: () => 'output',
   };
-  const ports = {loadDuckDBSession() {}, readFile, contentCid, duckDBPhysicalTarget,
+  const ports = {readFile, contentCid, duckDBPhysicalTarget,
     validInstallationBinding, prepareRetainedCapturedDuckDBSource, capturedDuckDBRequirement,
     computePhysicalCapacity, checked: value => {assert.equal(value.$tag, 1); return value._0;}};
   const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;

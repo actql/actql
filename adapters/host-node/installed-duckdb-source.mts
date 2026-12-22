@@ -10,7 +10,6 @@ import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-profile.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
-import {loadDuckDBSession} from '../connectors/duckdb/node/native-runtime.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
 import {prepareCapturedDuckDBSource, prepareRetainedCapturedDuckDBSource,
   capturedDuckDBConfiguration, capturedDuckDBPhysicalCapacity,
@@ -115,7 +114,6 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   if (typeof closeAuthorization !== 'function') throw new TypeError('InstalledSourceAuthorizationCleanupMissing');
   let closing = false, closed = false;
   const current = () => {if (closing) throw new TypeError('InstalledSourceReaderNotCurrent');};
-  await loadDuckDBSession();
   const capacityContracts = Object.freeze(await Promise.all([
     'actql-query-acquisition.json', 'actql-query-process-evidence.json',
   ].map(name => {

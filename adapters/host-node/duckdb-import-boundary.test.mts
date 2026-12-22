@@ -27,6 +27,16 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
     }});
     const captured = await import('./adapters/host-node/captured-duckdb-source.mjs');
     await import('./adapters/host-node/installed-source.mjs');
+    const {createInstalledDuckDBSource} = await import('./adapters/host-node/installed-duckdb-source.mjs');
+    const sourceRef = 'connector://example/main/logs#rows';
+    const profile = {
+      environmentWire: '{"connector_catalogs":[]}', database: '/UNOPENED/logs.duckdb',
+      schema: 'main', table: 'logs', sourceRef,
+      sourceAccess: {authorization: {close: () => true}},
+    };
+    const source = await createInstalledDuckDBSource(profile, {}, {root: process.cwd(), principalId: 'fixture'});
+    assert.equal(source.admitsSource(sourceRef), true);
+    source.close();
     assert.throws(() => captured.capturedDuckDBConfiguration({}),
       {message: 'InstalledSourcePreparationMismatch'});
   `);

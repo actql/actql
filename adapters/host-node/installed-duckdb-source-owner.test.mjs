@@ -188,8 +188,8 @@ async function nativeConstructor(ports) {
   const text = await readFile(moduleURL, 'utf8');
   const at = text.indexOf('export async function createInstalledDuckDBSource(');
   assert(at >= 0);
-  // Keep the original module URL for its actual contract paths. The selected
-  // native-library and semantic/Account ports are explicit, not imported code.
+  // Keep the original module URL for its actual contract paths. The fixture
+  // supplies the semantic and Account ports explicitly.
   const body = text.slice(at).replaceAll('import.meta.url', 'moduleURL');
   return Function(...Object.keys(ports), 'moduleURL', 'installedConnectors', 'INSTALLED_DUCKDB_SOURCE_VERSION',
     body.replace('export async function', 'async function') + '\nreturn createInstalledDuckDBSource;')
@@ -203,7 +203,7 @@ test('builtin native constructor keeps original Environment contracts and pendin
   // automatic selector is covered through the public loader/selector cases.
   const context = beginInstalledSourceInitialization(f.services, f.installation, 'crm/main', f.baseWire);
   const environment = context.preparePublishedEnvironment(f.sourceWire);
-  let canClose = false, closes = 0, nativeLoads = 0;
+  let canClose = false, closes = 0;
   const contractsRead = [];
   const authorization = Object.freeze({close() {assert.equal(this, authorization); closes++; return canClose;}});
   const ports = {assertInstalledSourceConstruction, retainInstalledSourceConstruction,
@@ -212,21 +212,20 @@ test('builtin native constructor keeps original Environment contracts and pendin
       contractsRead.push(path.pathname.split('/').at(-1));
       return readInstalledSourceAcquisitionContract(original, path);
     },
-    loadDuckDBSession() {nativeLoads++;}, checked: value => value,
+    checked: value => value,
     contentCid, duckDBPhysicalTarget, computePhysicalCapacity() {assert.fail('No Request capacity call');},
     capturedDuckDBRequirement() {assert.fail('No capture');}, capturedDuckDBPendingCapacity() {assert.fail('No capture');},
     capturedDuckDBPhysicalCapacity() {assert.fail('No capture');}, capturedDuckDBConfiguration() {assert.fail('No capture');},
-    prepareCapturedDuckDBSource() {assert.fail('No source prepare');}, openCapturedDuckDBSource() {assert.fail('No physical acquisition');}, readFile};
+    prepareCapturedDuckDBSource() {assert.fail('No source prepare');}, readFile};
   const construct = await nativeConstructor(ports);
   const profile = {environmentWire: f.sourceWire, database: '/UNOPENED/original.duckdb', schema: 'main', table: 'records',
     sourceRef: 'connector://crm/main/r#v', sourceAccess: {authorization}, readAuthorization: {}, acquisitionPlanning: {}};
   await assert.rejects(construct(profile, f.moon, {root: '/UNOPENED/builtin-owner', principalId: 'fixture',
     sourceInitialization: {...context}, environment}), {code: 'ForeignInstalledSourceConstruction'});
-  assert.equal(nativeLoads, 0, 'copied original refuses before native loader');
+  assert.deepEqual(contractsRead, [], 'copied original refuses before reading contracts');
   const adapter = await construct(profile, f.moon, {root: '/UNOPENED/builtin-owner', principalId: 'fixture',
     sourceInitialization: context, environment});
   finishInstalledSourceInitialization(context, adapter);
-  assert.equal(nativeLoads, 1);
   assert(f.events.includes('compose'), 'the original common native Environment capacity stays in its construction quote');
   assert.equal(f.events.filter(event => event === 'check').length, 2, 'same Environment is not reissued');
   assert.deepEqual(contractsRead, ['actql-query-acquisition.json', 'actql-query-process-evidence.json']);
@@ -356,7 +355,7 @@ test('Whole Source preparation rejects an absent, foreign or stale installation'
     schema: 'main', table: 'records', sourceRef: 'source:original', sourceAccess: {authorization},
     transportLimits: {}, acquisitionPlanning: {}};
   const moon = {};
-  const construct = await nativeConstructor({loadDuckDBSession() {}, readFile,
+  const construct = await nativeConstructor({readFile,
     contentCid, duckDBPhysicalTarget});
   const adapter = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture'});
   assert.throws(() => adapter.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
@@ -388,7 +387,6 @@ test('retained native Query metadata preserves its exact Plan and Request throug
   const physical = duckDBPhysicalTarget(profile);
   let prepared;
   const ports = {contentCid, duckDBPhysicalTarget, readFile, checked: value => value,
-    loadDuckDBSession() {},
     prepareRetainedCapturedDuckDBSource(facts) {
       assert.equal(facts.preparedProgram, checkedOwner); assert.equal(facts.requestIdentity, requestIdentity);
       prepared = Object.freeze({checkedSource: Object.freeze({sourceRef, sourceViewContractCid: view}),
