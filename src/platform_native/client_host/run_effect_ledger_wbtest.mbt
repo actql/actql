@@ -1042,61 +1042,67 @@ test "Native row storage capacity refusal leaves both original history and custo
   let database = epoch_test_database("client-row-bounded-storage")
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
-  let mut refused = false
-  for row = 0; row < 128; row = row + 1 {
-    let (locator, key, basis) = effect_row_test_binding(
-      request,
-      row="row-" + row.to_string(),
+  let operations = standalone_journal_access(database)
+  let (first_locator, first_key, first_basis) = effect_row_test_binding(request)
+  assert_true(
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      first_locator,
+      first_key,
+      first_basis,
+      () => true,
+      () => 1001L,
+      operations,
     )
-    guard journal.lookup(request, true) is Ok(Retained(before)) else {
-      fail("original Run missing")
-    }
-    let witness = database
-      .read("client_effect_custody", @host.client_request_scope_cid(request))
-      .unwrap()
-    match
-      journal.record_effect_row_dispatch_with_operations(
-        claim,
-        locator,
-        key,
-        basis,
-        () => true,
-        () => 1001L,
-        standalone_journal_access(journal.database),
-      ) {
-      Ok(DispatchRecorded(_)) => ()
-      Err(Physical(@sqlite.BodyTooLarge))
-      | Err(CapacityExceeded)
-      | Err(Encoding) => {
-        refused = true
-        assert_true(
-          journal.lookup_effect_row(request, locator, () => true) is Ok(None),
-        )
-        guard journal.lookup(request, true) is Ok(Retained(after)) else {
-          fail("original custody lost")
-        }
-        assert_eq(after.revision, before.revision)
-        assert_eq(
-          after.checkpoint.unwrap().effect_ledger.length(),
-          before.checkpoint.unwrap().effect_ledger.length(),
-        )
-        let restored = database
-          .read(
-            "client_effect_custody",
-            @host.client_request_scope_cid(request),
-          )
-          .unwrap()
-        assert_eq(restored.body, witness.body)
-        assert_eq(restored.revision, witness.revision)
-        break
+    is Ok(DispatchRecorded(_)),
+  )
+  let scope = @host.client_request_scope_cid(request)
+  let witness = database.read("client_effect_custody", scope).unwrap()
+  let run = database.read("client_runs", scope).unwrap()
+  let max_witness_bytes = witness.body.length()
+  let bounded = {
+    ..operations,
+    compare_exchange: (table, key, revision, body) => {
+      if table == "client_effect_custody" && body.length() > max_witness_bytes {
+        Err(@sqlite.BodyTooLarge)
+      } else {
+        (operations.compare_exchange)(table, key, revision, body)
       }
-      _ =>
-        fail(
-          "capacity diagnostic must not authorize a dispatch or report another row's result",
-        )
-    }
+    },
   }
-  assert_true(refused)
+  let (locator, key, basis) = effect_row_test_binding(request, row="row-2")
+  let staged = Ref(false)
+  let grant_capacity = "test_resume_grant_capacity"
+  assert_true(
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      bounded,
+      retain_resume_grant=(write, _) => {
+        (write.reserve_capacity)(grant_capacity, scope, 64L, 1L, 64L, 1L)
+        .map(value => staged.val = value)
+        .map_err(issue => Physical(issue))
+      },
+    )
+    is Err(Physical(@sqlite.BodyTooLarge)),
+  )
+  assert_true(staged.val)
+  assert_true(
+    journal.lookup_effect_row(request, locator, () => true) is Ok(None),
+  )
+  let retained_run = database.read("client_runs", scope).unwrap()
+  let retained_witness = database.read("client_effect_custody", scope).unwrap()
+  assert_eq(retained_run.body, run.body)
+  assert_eq(retained_run.revision, run.revision)
+  assert_eq(retained_witness.body, witness.body)
+  assert_eq(retained_witness.revision, witness.revision)
+  let reservation = database.capacity_usage(grant_capacity).unwrap()
+  assert_eq(reservation.reserved_bytes, 0L)
+  assert_eq(reservation.reserved_objects, 0L)
   database.close_checked().unwrap()
   let reopened = epoch_test_database("client-row-bounded-storage")
   assert_true(open_native_client_run_journal(reopened, 8) is Ok(_))
