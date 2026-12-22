@@ -3,12 +3,14 @@ import fs, {type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
+import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
 import {installedConnectorForRegistration, loadInstalledConnectorModule} from '../../../host-node/installed-connectors.mjs';
 import {readSourceProfileJson} from '../../../host-node/source-profile-json.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {loadInstalledGcsSource, installedGcsSourceIdentityParts} from '../host/installed-gcs-source.mjs';
+import {readInstalledGcsSite} from '../host/installed-gcs-site.mjs';
 
 async function fixture(t: TestContext) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
@@ -118,6 +120,30 @@ test('GCS Site identity uses the same 1 MiB ceiling without changing its origina
     {message: 'InvalidInstalledSourceProfile'});
   assert.equal(f.state.bytes, 1048577);
   assert.equal(f.coreCalls(), 0);
+  assert.equal(f.secretCalls(), 0);
+});
+
+test('adopted GCS Effect Site uses the catalog field checks after the original read', async t => {
+  const f = await fixture(t);
+  const site = {...f.site, credentialAuthorityId: 'é'.repeat(128),
+    siteGeneration: Number.MAX_SAFE_INTEGER, tokenEnvironment: '_' + 'A'.repeat(63)};
+  await fs.writeFile(f.path, JSON.stringify(site));
+  assert.deepEqual(await readInstalledGcsSite(f.path, readSourceProfileJson, gcs), site);
+  const invalid = [
+    {credentialAuthorityId: site.credentialAuthorityId + 'a'},
+    {credentialPrivateKeyPath: 'relative/key'},
+    {journalRoot: '/control\n'},
+    {tokenEnvironment: '1TOKEN'},
+    {tokenEnvironment: site.tokenEnvironment + 'A'},
+    {siteGeneration: Number.MAX_SAFE_INTEGER + 1},
+  ];
+  for (const changed of invalid) {
+    await fs.writeFile(f.path, JSON.stringify({...site, ...changed}));
+    await assert.rejects(readInstalledGcsSite(f.path, readSourceProfileJson, gcs),
+      {code: 'InvalidInstalledGcsSite'});
+  }
+  assert.equal(f.state.opens, invalid.length + 1);
+  assert.equal(f.state.closes, invalid.length + 1);
   assert.equal(f.secretCalls(), 0);
 });
 

@@ -7,7 +7,8 @@ import {installedRowCredentialOperationSite} from '../../../host-node/installed-
 import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
 import {createGcsDeleteDriver} from './gcs-delete-driver.mjs';
 import {gcsDeleteBounds, gcsDeleteRecipe} from './gcs-delete-recipe.mjs';
-import {installedGcsResourceOrigin, readInstalledGcsSite} from './installed-gcs-site.mjs';
+import {installedGcsResourceOrigin, readInstalledGcsSite,
+  type GcsInstalledSiteFieldValidator} from './installed-gcs-site.mjs';
 
 const profileVersion = 'actql-installed-gcs-effect/0.1';
 const keys = ['accountConfigurationWire', 'bucket', 'catalogCid', 'connectorId', 'prefix', 'project',
@@ -27,7 +28,8 @@ type Runtime = Recipe['moon'] & Readonly<{
   clientProgramInstalledSourceConstructionCapacity(
     nodes: bigint, text: bigint, wire: bigint, workspaceNodes: bigint, workspaceText: bigint, workspaceWire: bigint): unknown;
 }>;
-type Provider = Recipe['providerMoon'] & Driver['moon'] & Parameters<typeof prepareGcsObjectBinding>[0];
+type Provider = Recipe['providerMoon'] & Driver['moon'] & Parameters<typeof prepareGcsObjectBinding>[0] &
+  GcsInstalledSiteFieldValidator;
 type Mapping = Readonly<{target_ref?: unknown; mapping_ref?: unknown; mapping_contract_cid?: unknown;
   permission_rules?: readonly Readonly<{effect_kind?: unknown}>[]}>;
 type Construction = Readonly<{
@@ -74,14 +76,15 @@ export async function installedGcsEffectIdentityParts(profile: unknown, read: Re
 
 export async function loadInstalledGcsEffect(profile: unknown, {construction, adopted, moon, providerMoon,
   runtimeBundleCid, resolveSecret, ledgerRoot, installation}: Install) {
-  if (construction === undefined || adopted?.registration !== 'gcs' || installation.registration !== 'gcs') {
+  if (construction === undefined || adopted?.registration !== 'gcs' || installation.registration !== 'gcs' ||
+      typeof providerMoon?.gcsInstalledSiteTextFieldValid !== 'function') {
     return fail('InstalledGcsEffectOriginalUnavailable');
   }
   const installed = checkInstalledGcsEffectProfile(profile);
   adopted.current();
   const publication = await construction.configurationReader.readText(installed.publicationPath, originalLimits);
   const environment = construction.preparePublishedEnvironment(publication, installed.publicationEvidenceCid);
-  const siteProfile = await readInstalledGcsSite(installed.siteProfilePath, construction.configurationReader.readJson);
+  const siteProfile = await readInstalledGcsSite(installed.siteProfilePath, construction.configurationReader.readJson, providerMoon);
   const connection = `gcs:${installed.project}/${installed.bucket}`;
   adopted.current();
   const {site, authorization} = await construction.openRowSite({

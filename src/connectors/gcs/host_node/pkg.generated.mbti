@@ -52,6 +52,8 @@ pub fn gcs_content_metadata_json(Bytes, String, String, String, Int64, Int32) ->
 
 pub fn gcs_delete_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn gcs_installed_site_text_field_valid(String, String, Int32) -> Bool
+
 pub fn gcs_object_check_patch_input(@catalog.ObjectMutationBinding, Bytes, String, Bool) -> Result[Unit, GcsFailure]
 
 pub fn gcs_object_delete_effect_target(@catalog.ObjectMutationBinding, @catalog.ObjectMutationRequest, Int32) -> Result[String, GcsFailure]

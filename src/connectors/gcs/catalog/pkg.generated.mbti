@@ -33,6 +33,8 @@ pub fn content_metadata_json(Bytes, String, String, String, Int64, ObjectMetadat
 
 pub let installed_gcs_effect_profile_version : String
 
+pub fn installed_gcs_site_text_field_valid(String, String, Int32) -> Bool
+
 pub fn object_collection_identity_cid(ObjectCollectionBinding) -> String
 
 pub fn object_collection_identity_json(ObjectCollectionBinding) -> String

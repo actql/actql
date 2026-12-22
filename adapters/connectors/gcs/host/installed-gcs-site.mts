@@ -7,12 +7,15 @@ const siteKeys = ['version', 'credentialAuthorityId', 'credentialKeyId',
   'credentialPrivateKeyPath', 'environment', 'journalRoot', 'namespaceId',
   'siteGeneration', 'siteKey', 'tokenEnvironment'];
 type ReadSite = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
+export type GcsInstalledSiteFieldValidator = Readonly<{
+  gcsInstalledSiteTextFieldValid(field: string, value: string, maxPathBytes: number): boolean;
+}>;
 type CleanupError = {code?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown} | null | undefined;
 
-const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 &&
-  value.isWellFormed() && !/[\u0000-\u001f\u007f]/u.test(value);
-const siteIdentityText = (value: unknown): value is string => text(value) && Buffer.byteLength(value) <= 256;
-const absolute = (value: unknown): value is string => text(value) && isAbsolute(value);
+const wireText = (value: unknown): value is string => typeof value === 'string' && value.isWellFormed();
+const text = (value: string) => value.length > 0 && !/[\u0000-\u001f\u007f]/u.test(value);
+const siteIdentityText = (value: string) => text(value) && Buffer.byteLength(value) <= 256;
+const absolute = (value: string) => text(value) && isAbsolute(value);
 const fail: (cause?: unknown) => never = cause => {
   throw Object.assign(new Error('InvalidInstalledGcsSite', {cause}), {code: 'InvalidInstalledGcsSite'});
 };
@@ -25,25 +28,37 @@ function siteDocument(value: unknown): value is Record<string, unknown> {
 
 // The borrowed configuration reader owns the Site original. Checking this
 // document neither opens its credential paths nor calls the provider.
-export async function readGcsSiteProfile(path: string, read: ReadSite) {
+export async function readGcsSiteProfile(path: string, read: ReadSite, validator?: GcsInstalledSiteFieldValidator) {
   const site = await read(path, siteLimits);
   if (!siteDocument(site)) fail();
   const {version, credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath, environment,
     journalRoot, namespaceId, siteGeneration, siteKey, tokenEnvironment} = site;
-  if (version !== INSTALLED_GCS_SITE_VERSION || !siteIdentityText(credentialAuthorityId) ||
-      !siteIdentityText(credentialKeyId) || !siteIdentityText(environment) || !siteIdentityText(namespaceId) ||
-      !siteIdentityText(siteKey) || !absolute(credentialPrivateKeyPath) || !absolute(journalRoot) ||
-      typeof siteGeneration !== 'number' || !Number.isSafeInteger(siteGeneration) || siteGeneration < 0 ||
-      typeof tokenEnvironment !== 'string' || !/^[A-Z_][A-Z0-9_]{0,63}$/u.test(tokenEnvironment)) fail();
+  if (version !== INSTALLED_GCS_SITE_VERSION || !wireText(credentialAuthorityId) ||
+      !wireText(credentialKeyId) || !wireText(environment) || !wireText(namespaceId) ||
+      !wireText(siteKey) || !wireText(credentialPrivateKeyPath) || !wireText(journalRoot) ||
+      !wireText(tokenEnvironment) || typeof siteGeneration !== 'number' ||
+      !Number.isSafeInteger(siteGeneration) || siteGeneration < 0) fail();
+  if (validator === undefined) {
+    if (!siteIdentityText(credentialAuthorityId) || !siteIdentityText(credentialKeyId) ||
+        !siteIdentityText(environment) || !siteIdentityText(namespaceId) || !siteIdentityText(siteKey) ||
+        !absolute(credentialPrivateKeyPath) || !absolute(journalRoot) ||
+        !/^[A-Z_][A-Z0-9_]{0,63}$/u.test(tokenEnvironment)) fail();
+  } else {
+    const values = {credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath, environment,
+      journalRoot, namespaceId, siteKey, tokenEnvironment};
+    for (const [field, value] of Object.entries(values)) {
+      if (!validator.gcsInstalledSiteTextFieldValid(field, value, siteLimits.maxBytes)) fail();
+    }
+  }
   return Object.freeze({version, credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath,
     environment, journalRoot, namespaceId, siteGeneration, siteKey, tokenEnvironment});
 }
 
 export type InstalledGcsSiteProfile = Awaited<ReturnType<typeof readGcsSiteProfile>>;
 
-export async function readInstalledGcsSite(path: string, read: ReadSite) {
+export async function readInstalledGcsSite(path: string, read: ReadSite, validator?: GcsInstalledSiteFieldValidator) {
   try {
-    return await readGcsSiteProfile(path, read);
+    return await readGcsSiteProfile(path, read, validator);
   } catch (error) {
     const original = error as CleanupError;
     if (original?.cleanupHandle !== undefined || original?.cleanupPending === true) {

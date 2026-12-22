@@ -94,6 +94,35 @@ fn gcs_effect_token(text : String, limit : Int32) -> Bool {
 }
 
 ///|
+pub fn installed_gcs_site_text_field_valid(
+  field : String,
+  value : String,
+  max_path_bytes : Int32,
+) -> Bool {
+  match field {
+    "credentialAuthorityId"
+    | "credentialKeyId"
+    | "environment"
+    | "namespaceId"
+    | "siteKey" => gcs_effect_token(value, 256)
+    "credentialPrivateKeyPath" | "journalRoot" =>
+      value.has_prefix("/") && gcs_effect_token(value, max_path_bytes)
+    "tokenEnvironment" =>
+      value.length() > 0 &&
+      value.length() <= 64 &&
+      (value[0] == '_' || (value[0] >= 'A' && value[0] <= 'Z')) &&
+      value
+      .iter()
+      .all(character => {
+        character == '_' ||
+        (character >= 'A' && character <= 'Z') ||
+        (character >= '0' && character <= '9')
+      })
+    _ => false
+  }
+}
+
+///|
 fn gcs_effect_site_issuer(
   wire : Bytes,
   expected_cid : String,
@@ -127,35 +156,18 @@ fn gcs_effect_site_issuer(
   for
     key in [
       "credentialAuthorityId", "credentialKeyId", "environment", "namespaceId", "siteKey",
+      "credentialPrivateKeyPath", "journalRoot", "tokenEnvironment",
     ] {
     guard gcs_effect_text(cursor, key) is Some(value) &&
-      gcs_effect_token(value, 256) else {
+      installed_gcs_site_text_field_valid(key, value, limits.max_bytes) else {
       return None
     }
   }
-  for key in ["credentialPrivateKeyPath", "journalRoot"] {
-    guard gcs_effect_text(cursor, key) is Some(value) &&
-      gcs_effect_token(value, limits.max_bytes) &&
-      value.has_prefix("/") else {
-      return None
-    }
-  }
-  guard gcs_effect_text(cursor, "tokenEnvironment") is Some(token) &&
-    token.length() > 0 &&
-    token.length() <= 64 &&
-    (token[0] == '_' || (token[0] >= 'A' && token[0] <= 'Z')) &&
-    token
-    .iter()
-    .all(character => {
-      character == '_' ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9')
-    }) else {
+  guard gcs_effect_text(cursor, "credentialAuthorityId") is Some(authority) &&
+    gcs_effect_text(cursor, "tokenEnvironment") is Some(token) else {
     return None
   }
-  gcs_effect_text(cursor, "credentialAuthorityId").map(authority => {
-    (authority, token)
-  })
+  Some((authority, token))
 }
 
 ///|

@@ -486,6 +486,7 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
 }
 
 declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {
+  type EffectSite = import('../../adapters/connectors/gcs/host/installed-gcs-site.mjs').GcsInstalledSiteFieldValidator;
   type Installation = NonNullable<Parameters<typeof import('../../adapters/connectors/gcs/host/installed-gcs-source.mjs').loadInstalledGcsSource>[1]['providerMoon']>;
   type ObjectMutation = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareOwnedGcsObjectDelete>[0]['moon'];
   type ObjectBinding = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareGcsObjectBinding>[0];
@@ -497,6 +498,7 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   type RawMetadata = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').projectGcsObjectMetadata>[0];
   type ReadUpload = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').readGcsUploadTarget>[0]['moon'];
 
+  export const gcsInstalledSiteTextFieldValid: EffectSite['gcsInstalledSiteTextFieldValid'];
   export const gcsCollectionCheckBinding: Installation['gcsCollectionCheckBinding'];
   export const gcsCollectionResourceJson: Installation['gcsCollectionResourceJson'];
   export const gcsCollectionIdentityCid: Installation['gcsCollectionIdentityCid'];
