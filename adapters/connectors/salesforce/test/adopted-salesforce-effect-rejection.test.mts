@@ -1552,8 +1552,12 @@ if (process.argv[2] === 'read-committed-source-update') {
 
   for (const permission of ['read', 'commit'] as const) {
     test(`revoking Salesforce ${permission} before first dispatch stops the same approved Run`, async t => {
-      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-revoked-${permission}-before-dispatch`);
+      const installed = await installAdoptedSalesforceUpdate(t, {});
+      const before = await capturedPayloadFiles(installed.directory);
+      const fixture = await holdAdoptedSalesforceUpdate(
+        t, `salesforce-revoked-${permission}-before-dispatch`, {}, installed);
       const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      assert.notDeepEqual(await capturedPayloadFiles(directory), before);
       const signed = await stopAfterApproval(fixture);
       const records = org.records();
       const traffic = org.seen.length;
@@ -1580,6 +1584,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(org.seen.length, traffic);
       assert.deepEqual(writes(), []);
       await resumed.close();
+      assert.deepEqual(await capturedPayloadFiles(directory), before);
 
       const cold = await open('https', current);
       const found = await cold.client.lookupSubmission(submissionRef);
@@ -1591,6 +1596,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
       await cold.close();
+      assert.deepEqual(await capturedPayloadFiles(directory), before);
       assert.equal(org.seen.length, traffic);
       assert.deepEqual(writes(), []);
       assert.deepEqual(org.records(), records);
