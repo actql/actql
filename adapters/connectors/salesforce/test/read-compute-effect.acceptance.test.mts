@@ -131,45 +131,6 @@ test('Values-origin: a missing or altered durable Effect input is refused before
     }
   });
 
-test('Read→Compute→Effect previews, waits across a restart, writes once and publishes',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const first = await setup.openHost();
-    const execution = await heldForApproval(setup, first, 'rce-success', {orderUpdates: true});
-    // Held: the source was acquired once, nothing was written.
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    await first.close();
-    const second = await setup.openHost();
-    await approveHeldSet(second, execution);
-    await second.close();
-    const queriesBeforeResume = setup.queries();
-    const {host: third, attached, state} = await resumed(setup, execution);
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    // The approved rows were written once each, as their exact bodies; the
-    // filtered-out record was not written.
-    assert.deepEqual(setup.writes().map(write =>
-      [write.method, targetOf(write), write.body]).sort(), [
-      ['PATCH', 'a00000000000001', expectedBodies.a00000000000001],
-      ['PATCH', 'a00000000000003', expectedBodies.a00000000000003],
-    ]);
-    // No re-acquisition after the restart: the write used the durable input.
-    assert.equal(setup.queries(), queriesBeforeResume);
-    const orderedUpdates = [...expectedUpdates].reverse();
-    assert.deepEqual(await attached.result('updates').all(), orderedUpdates);
-    assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
-    await third.close();
-    // A further restart writes and acquires nothing more.
-    const writes = setup.writes().length;
-    const queries = setup.queries();
-    const fourth = await setup.openHost();
-    const again = await (await fourth.as('owner-token')).attach(execution.ref);
-    assert.equal((await again.status()).status, 'succeeded');
-    assert.deepEqual(await again.result('updates').all(), orderedUpdates);
-    assert.equal(setup.writes().length, writes);
-    assert.equal(setup.queries(), queries);
-  });
-
 for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
   test(`acquired Effect recovers after process death at ${boundary}`, async t => {
     const setup = await readComputeEffectInstallation(t);

@@ -80,6 +80,7 @@ type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
+  sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider, conflictingCatalog, conflictingSite}: UpdateOptions) {
@@ -239,7 +240,9 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
     results: {answer: {from: {stage: 'source', result: 'rows'}}}};
   const first = await open(options.initialTransport);
   const submissionRef = first.client.newSubmission({nonce});
-  const document = withSource ? readComputeEffectProgram(mapping.mappingRef) : JSON.stringify(program);
+  const document = withSource
+    ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)
+    : JSON.stringify(program);
   const run = await first.client.startSource(document, {format: 'json', submissionRef});
   const deadline = AbortSignal.timeout(12_000);
   let held = await run.status();
@@ -361,8 +364,8 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
 }
 
 if (process.argv[2] === 'read-committed-source-update') {
-  const [{host, ref, expectedRunId, transport}] = await once(process, 'message') as
-    [{host: UpdateHost; ref: RunReference; expectedRunId: string; transport: Transport}];
+  const [{host, ref, expectedRunId, transport, rows}] = await once(process, 'message') as
+    [{host: UpdateHost; ref: RunReference; expectedRunId: string; transport: Transport; rows: typeof expectedUpdates}];
   setDefaultCACertificates([...getCACertificates('default'), host.ca]);
   const {client, close} = await openUpdateClient(host, transport);
   try {
@@ -371,7 +374,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     const state = await run.status();
     assert.equal(state.run_id, expectedRunId);
     assert.equal(state.status, 'succeeded');
-    assert.deepEqual(await run.result('updates').all(), expectedUpdates);
+    assert.deepEqual(await run.result('updates').all(), rows);
   } finally {await close();}
 } else if (process.argv[2] === 'stop-at-update-commit') {
   const [input] = await once(process, 'message') as [UpdateCut];
@@ -716,10 +719,16 @@ if (process.argv[2] === 'read-committed-source-update') {
     await cold.close();
   });
 
-  for (const initialTransport of ['local', 'https'] as const) {
-    test(`an adopted Salesforce Source feeds the approved UPDATE on the same Run (${initialTransport})`, async t => {
+  for (const {title, initialTransport, orderUpdates} of [
+    {title: 'an adopted Salesforce Source feeds the approved UPDATE on the same Run (local)', initialTransport: 'local'},
+    {title: 'an adopted Salesforce Source feeds the approved UPDATE on the same Run (https)', initialTransport: 'https'},
+    {title: 'an adopted Source-backed Salesforce UPDATE retains its ordered Result across restarts',
+      initialTransport: 'https', orderUpdates: true},
+  ] satisfies {title: string; initialTransport: Transport; orderUpdates?: boolean}[]) {
+    test(title, async t => {
+      const expectedResult = orderUpdates ? [...expectedUpdates].reverse() : expectedUpdates;
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-query-update-${initialTransport}`,
-        {withSource: true, initialTransport});
+        {withSource: true, initialTransport, sourceProgram: {orderUpdates}});
       const {directory, document, held, hostInput, open, org, run, submissionRef, writes} = fixture;
       const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
       assert.equal(queries().length, 1);
@@ -743,7 +752,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         expectedUpdates.map(({Id, next_name}) =>
           ['PATCH', `/services/data/v62.0/sobjects/${resource}/${Id}`, JSON.stringify({Name: next_name})]));
       assert.deepEqual(org.records(), expectedOrgAfterSuccess);
-      assert.deepEqual(await sameRun.result('updates').all(), expectedUpdates);
+      assert.deepEqual(await sameRun.result('updates').all(), expectedResult);
       const traffic = org.seen.length;
       const repeated = await resumed.client.startSource(document, {format: 'json', submissionRef});
       assert.deepEqual(repeated.ref, run.ref);
@@ -754,7 +763,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update']);
       const closed = once(child, 'close');
       child.send({host: hostInput, ref: run.ref, expectedRunId: terminal.run_id,
-        transport: initialTransport === 'local' ? 'https' : 'local'});
+        transport: initialTransport === 'local' ? 'https' : 'local', rows: expectedResult});
       assert.deepEqual(await closed, [0, null]);
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
