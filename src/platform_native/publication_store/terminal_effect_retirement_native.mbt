@@ -61,7 +61,8 @@ fn Store::reclaim_terminal_effect_results(
 
 ///|
 /// Finish the exact encrypted children atomically after their physical Result
-/// generations return. Keep Journal checkpoint and decision rows for replay.
+/// generations return. A receipt-backed failure can retire the Capture alone
+/// while the original Review is still readable. Keep the Journal originals.
 pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   self : Store,
   write : @sqlite.NativeStoreWrite,
@@ -72,10 +73,19 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  retain_review~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_borrowed_journal_write(write, write => {
     self.retire_terminal_effect_ciphertext(
-      write, checkpoint, run, captured, authoring, crypto, key, fund,
+      write,
+      checkpoint,
+      run,
+      captured,
+      authoring,
+      crypto,
+      key,
+      fund,
+      retain_review~,
     )
   })
 }
@@ -91,6 +101,7 @@ fn Store::retire_terminal_effect_ciphertext(
   crypto : @signature.Library,
   key : Bytes,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  retain_review~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let original = checkpoint.checkpoint
   guard self.database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction) &&
@@ -143,6 +154,9 @@ fn Store::retire_terminal_effect_ciphertext(
         original.continuation_state_cid[7:].to_owned(),
       ),
     ] {
+    if retain_review && role != "effect_capture" {
+      continue
+    }
     let read = write.read_access()
     let header = match read.observe_body_extent(table, holding) {
       Ok(value) => value

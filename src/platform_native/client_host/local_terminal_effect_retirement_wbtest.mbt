@@ -133,7 +133,7 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
       assert_true(select(binding) is Ok(None))
       continue
     }
-    guard select(binding) is Ok(Some(retired)) else {
+    guard select(binding) is Ok(Some(RetireUnsentReview(retired))) else {
       fail("missing exact stopped review")
     }
     assert_true(

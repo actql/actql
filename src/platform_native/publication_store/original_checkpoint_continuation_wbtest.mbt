@@ -131,8 +131,17 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     max_nodes: 100,
     max_depth: 16,
   }
-  for inline in [false, true] {
-    let name = "retired-review-" + inline.to_string()
+  for
+    (inline, retain_review) in [
+      (false, false),
+      (true, false),
+      (false, true),
+      (true, true),
+    ] {
+    let name = "retired-review-" +
+      inline.to_string() +
+      "-" +
+      retain_review.to_string()
     guard native_payload_fixture(name, 65536L)
       is Some((store, authority, library, root)) else {
       fail("terminal Effect retirement requires physical SQLite")
@@ -157,20 +166,19 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       },
       limits,
     ).unwrap()
-    store
-    .with_write(write => {
-      store.save_effect_checkpoint_in_journal_write(
-        write,
-        artifact,
-        continuation,
-        authority,
-        crypto,
-        key,
-        _ => (),
-      )
-    })
-    .unwrap()
-    |> ignore
+    let persisted = store
+      .with_write(write => {
+        store.save_effect_checkpoint_in_journal_write(
+          write,
+          artifact,
+          continuation,
+          authority,
+          crypto,
+          key,
+          _ => (),
+        )
+      })
+      .unwrap()
     let capture_holding = @publication.effect_computation_record_holding_cid(
       run, authority,
     ).unwrap()
@@ -219,21 +227,30 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     let retire = (fund : (PrivateEvidenceCustodyConstruction) -> Bool) => {
       store.with_write(write => {
         store.retire_terminal_effect_ciphertext(
-          write, artifact, run, captured, authoring, crypto, key, fund,
+          write,
+          artifact,
+          run,
+          captured,
+          authoring,
+          crypto,
+          key,
+          fund,
+          retain_review~,
         )
       })
     }
     store.database.begin_immediate().unwrap()
     let funded = Ref(0)
+    let refused_at = if retain_review { 1 } else { 2 }
     match
       retire(_ => {
         funded.val += 1
-        funded.val == 1
+        funded.val < refused_at
       }) {
       Err(RecoveryRequired) => ()
-      _ => fail("retirement must refuse the second funding request")
+      _ => fail("retirement must keep the original funding refusal")
     }
-    assert_eq(funded.val, 2)
+    assert_eq(funded.val, refused_at)
     store.database.rollback().unwrap()
     for (table, holding, row) in selected {
       let restored = store.database.read(table, holding).unwrap()
@@ -259,18 +276,72 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     assert_eq(other.body, sibling.body)
     assert_eq(other.revision, sibling.revision)
     let mut retired_bytes = 0L
+    let mut retired_objects = 0L
     for (table, holding, row) in selected {
-      assert_true(
-        reopened.database.read(table, holding) is Err(@sqlite.NotFound),
+      if retain_review && table != "effect_capture_custody" {
+        let original = reopened.database.read(table, holding).unwrap()
+        assert_eq(original.body, row.body)
+        assert_eq(original.revision, row.revision)
+      } else {
+        assert_true(
+          reopened.database.read(table, holding) is Err(@sqlite.NotFound),
+        )
+        retired_bytes += row.body.length().to_int64()
+        retired_objects += 1L
+      }
+    }
+    if retain_review {
+      let entry = counted_standalone_publication_read(Ref(0))
+      let restored : Result[
+        Result[(NativeRestoredEffectCheckpoint, Unit), String],
+        _,
+      ] = reopened.observe_restored_effect_checkpoint(
+        artifact,
+        authority,
+        crypto,
+        _ => Ok((key, ())),
+        entry,
       )
-      retired_bytes += row.body.length().to_int64()
+      guard restored
+        is Ok(Ok(((_, restored_checkpoint, restored_continuation), _))) else {
+        fail("the original Review must reopen without its Capture")
+      }
+      assert_eq(
+        (restored_checkpoint, restored_continuation),
+        (persisted, continuation),
+      )
+      let restored_preview = reopened
+        .with_publication_read(read => {
+          read
+          .effect_preview_restore_construction(restored_checkpoint, authoring)
+          .bind(pair => {
+            read.read_effect_preview_original_wire(pair.0, crypto, key)
+          })
+        })
+        .unwrap()
+      assert_eq(restored_preview, preview)
+      reopened.database.begin_immediate().unwrap()
+      assert_true(
+        reopened.with_write(write => {
+          reopened.retire_terminal_effect_ciphertext(
+            write,
+            artifact,
+            run,
+            captured,
+            authoring,
+            crypto,
+            key,
+            _ => true,
+            retain_review=true,
+          )
+        })
+        is Err(Database(@sqlite.NotFound)),
+      )
+      reopened.database.rollback().unwrap()
     }
     let after = reopened.capacity_usage().unwrap()
     assert_eq(after.reserved_bytes, before.reserved_bytes - retired_bytes)
-    assert_eq(
-      after.reserved_objects,
-      before.reserved_objects - selected.length().to_int64(),
-    )
+    assert_eq(after.reserved_objects, before.reserved_objects - retired_objects)
     assert_true(reopened.close().unwrap())
   }
 }

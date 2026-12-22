@@ -408,6 +408,35 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
     effect_ledger_head(closed.effect_ledger, locator.cid).unwrap().cid,
     failed.cid,
   )
+  assert_true(
+    stopped_effect_with_definitive_failure(
+      terminal,
+      closed,
+      Some(terminal.revision),
+    ),
+  )
+  assert_false(stopped_effect_with_definitive_failure(terminal, closed, None))
+  assert_false(
+    stopped_effect_with_definitive_failure(
+      terminal,
+      closed,
+      Some(before.revision),
+    ),
+  )
+  assert_false(
+    stopped_effect_with_definitive_failure(
+      terminal,
+      { ..closed, unknown_effects: ["WriteOne"], },
+      Some(terminal.revision),
+    ),
+  )
+  assert_false(
+    stopped_effect_with_definitive_failure(
+      terminal,
+      { ..closed, effect_ledger: [], },
+      Some(terminal.revision),
+    ),
+  )
   assert_eq(
     cold
     .effect_resume_fence_with_operations(

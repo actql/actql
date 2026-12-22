@@ -149,7 +149,7 @@ fn unsent_terminal_effect_successor(
 }
 
 ///|
-fn completed_unsent_effect_approval(
+fn completed_effect_approval_for_retirement(
   checkpoint : NativeClientCheckpointRecord,
 ) -> Bool {
   checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
@@ -157,8 +157,6 @@ fn completed_unsent_effect_approval(
   checkpoint.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }) &&
   checkpoint.source_read_entered_generation is None &&
   !checkpoint.settlement_only &&
-  checkpoint.unknown_effects.is_empty() &&
-  checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
   checkpoint.resolution_cid is Some(cid) &&
   checkpoint.verified_wire is Some(wire) &&
   @checkpoint.inspect_stored_checkpoint_decision(
@@ -170,6 +168,40 @@ fn completed_unsent_effect_approval(
   decision.approval is Some(_) &&
   decision.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
   decision.resolution_cid == cid
+}
+
+///|
+fn completed_unsent_effect_approval(
+  checkpoint : NativeClientCheckpointRecord,
+) -> Bool {
+  checkpoint.unknown_effects.is_empty() &&
+  checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+  completed_effect_approval_for_retirement(checkpoint)
+}
+
+///|
+// The saved Run read already checked the companion Ledger against the
+// independent witness and the original responses and receipts.
+fn stopped_effect_with_definitive_failure(
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  stopped_revision : Int64?,
+) -> Bool {
+  stopped_revision == Some(run.revision) &&
+  !run.cancellation_requested() &&
+  checkpoint.state.status == @publication.Failed &&
+  checkpoint.effect_ledger.any(entry => {
+    entry.state == @effect.Failed && entry.has_definite_receipt()
+  }) &&
+  !save_cancellation_has_unresolved_effects(checkpoint) &&
+  completed_effect_approval_for_retirement(checkpoint) &&
+  @host.complete_unpublished_effect_checkpoint(
+    checkpoint,
+    checkpoint.updated_at,
+    [],
+  )
+  is Ok(original) &&
+  original.state.wire == checkpoint.state.wire
 }
 
 ///|
@@ -259,6 +291,12 @@ pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_unsent_refusal_i
 }
 
 ///|
+priv enum NativeTerminalEffectRetirement {
+  RetireUnsentReview(NativeClientRunRecord)
+  RetireFailedCapture(NativeClientRunRecord)
+}
+
+///|
 fn NativeLocalHostConnection::select_terminal_effect_retirement(
   self : Self,
   binding : String,
@@ -268,7 +306,7 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
   locator_body : Bytes,
   operations : NativeClientJournalOperationAccess,
   stopped_refusal~ : NativeClientSavedRunState? = None,
-) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
+) -> Result[NativeTerminalEffectRetirement?, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.journal.transaction_with_reads(
     () => {
@@ -280,12 +318,8 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       }
       guard selected.publication_binding == Some(binding) &&
         selected.checkpoint is Some(checkpoint) &&
-        checkpoint.state.status ==
-        (if stopped_refusal is Some(_) {
-          @publication.Failed
-        } else {
-          @publication.Cancelled
-        }) &&
+        checkpoint.state.status
+        is (@publication.Failed | @publication.Cancelled) &&
         checkpoint.artifact.checkpoint_cid == location.checkpoint_cid &&
         location.matches_active(
           locator_body,
@@ -335,6 +369,37 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       let stopped_revision = submitted.restored_state_original.bind(saved => {
         saved.effect_checkpoint_stopped_revision(checkpoint)
       })
+      if stopped_refusal is None &&
+        checkpoint.state.status is @publication.Failed {
+        guard stopped_effect_with_definitive_failure(
+          run, checkpoint, stopped_revision,
+        ) else {
+          return Ok(None)
+        }
+        let key = @publication.publication_contract_identity(run.definition)
+        match
+          (operations.reads.read_bounded)(
+            @publication_store.CANCELLABLE_SAVE_NAMESPACE,
+            key,
+            @publication_store.CANCELLABLE_SAVE_MAX_BYTES,
+          ) {
+          Err(@sqlite.NotFound) => ()
+          Ok(_) => return Ok(None)
+          Err(issue) => return Err(Physical(issue))
+        }
+        return observe_combined_original_commit(
+          run,
+          namespace_id,
+          max_record_bytes,
+          operations.reads,
+        ).map(committed => {
+          if committed {
+            None
+          } else {
+            Some(RetireFailedCapture(run))
+          }
+        })
+      }
       if stopped_refusal is None && checkpoint.resume_intent is Some(_) {
         guard stopped_approved_effect_cancellation(
           run,
@@ -355,7 +420,7 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
               operations.reads,
             )
           })
-          .map(_ => Some(run))
+          .map(_ => Some(RetireUnsentReview(run)))
       }
       let retired = if stopped_refusal is Some(expected) {
         stopped_registered_unsent_refusal(
@@ -427,7 +492,13 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
         namespace_id,
         max_record_bytes,
         operations.reads,
-      ).map(committed => if committed { None } else { Some(run) })
+      ).map(committed => {
+        if committed {
+          None
+        } else {
+          Some(RetireUnsentReview(run))
+        }
+      })
     },
     reads~,
   )
@@ -449,7 +520,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
   write : @sqlite.NativeStoreWrite,
   stopped_refusal~ : NativeClientSavedRunState? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let run = match
+  let (run, retain_review) = match
     self.select_terminal_effect_retirement(
       binding,
       namespace_id,
@@ -459,7 +530,8 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
       operations,
       stopped_refusal~,
     ) {
-    Ok(Some(value)) => value
+    Ok(Some(RetireUnsentReview(run))) => (run, false)
+    Ok(Some(RetireFailedCapture(run))) => (run, true)
     Ok(None) => return Ok(())
     Err(issue) => return Err(issue)
   }
@@ -521,6 +593,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     ) {
     Ok(Ok(value)) => value
     Ok(Err(_)) => return Err(CapacityExceeded)
+    Err(Database(@sqlite.NotFound)) if retain_review => return Ok(())
     Err(issue) => return Err(PublicationObservation(issue))
   }
   // Use the existing capture wire decoder and construction shape.
@@ -561,16 +634,18 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     @publication.publication_contract_json(captured) == wire else {
     return Err(CustodyLost)
   }
-  match
-    store.reclaim_terminal_effect_results_in_journal_write(
-      write,
-      run.definition,
-      run.request,
-      artifact,
-      captured,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(PublicationObservation(issue))
+  if !retain_review {
+    match
+      store.reclaim_terminal_effect_results_in_journal_write(
+        write,
+        run.definition,
+        run.request,
+        artifact,
+        captured,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(PublicationObservation(issue))
+    }
   }
   self.journal.transaction_with_reads(
     () => {
@@ -591,6 +666,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           )
           is Ok(_)
         },
+        retain_review~,
       )
       .map_err(issue => PublicationObservation(issue))
     },
