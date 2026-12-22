@@ -37,6 +37,7 @@ import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLoca
   residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture, writeFiniteValuesOperatorFixture}
   from './test-native-local-source-result.mjs';
 import type {RunReference, SubmissionReference} from '../packages/sdk/index.mjs';
+import {checkAdoptedDuckDbPhysicalIdentifiers} from '../adapters/connectors/duckdb/test/adopted-physical-identifiers.fixture.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary] = process.argv.slice(2);
 assert.equal(process.argv.length, 6,
@@ -2273,6 +2274,10 @@ try {
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
     checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
   ]);
+  checks.push(...await Promise.allSettled([checkAdoptedDuckDbPhysicalIdentifiers({
+    root: join(scratch.path, 'duckdb-physical-identifiers'), consumer,
+    cli: join(platformPackage, 'bin/actql-native-client'),
+  }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkDirectFileModelEffect('local'), checkDirectFileModelEffect('remote')]));
