@@ -45,7 +45,10 @@ type RegisteringContext = {registeredSdkSelected(id: string): boolean; prepareBi
 const [phase, adoptedProvisioner, sourceSha] = process.argv.slice(2);
 const adoptedRegistered = adoptedProvisioner !== undefined;
 assert.ok(adoptedRegistered && sourceSha, 'Select a Native-adopted registered Model');
-assert(['warm', 'cold', 'rate-limit', 'registered-project', 'registered-too-late', 'registered-invalid',
+assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-reported', 'usage-zero', 'usage-absent',
+  'timeout-headers', 'timeout-body', 'timeout-call', 'registered-project', 'registered-too-late', 'registered-invalid',
+  'registered-foreign-model', 'registered-missing-routes', 'registered-capabilities', 'changed-route', 'retained-unbound',
+  'registered-openai-responses-over-limit', 'registered-response-loss', 'registered-entered-cancel',
   'registered-credential-reference', 'registered-credential-header', 'registered-anthropic',
   'registered-google', 'registered-mixed', 'registered-mistral', 'registered-openai-responses',
   'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal',
@@ -226,12 +229,6 @@ const route = (name: keyof typeof routeFixtures, providerId: string, index: numb
 const routes = [route(providerName, 'models/http', 0)];
 if (mixed) routes.push(route('anthropic', 'models/messages', 1));
 const selectedRoute = routes[0];
-if (adoptedRegistered) {
-  assert(sourceSha);
-  assert(['registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed', 'registered-mistral',
-    'registered-openai-responses', 'registered-external', 'registered-external-double', 'cold'].includes(phase) ||
-    failedAnswer !== undefined || credentialMismatch || startupRefusal || warmCampaign || registeredHttpFailure !== undefined);
-}
 const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
 const routesByHost = new Map(routes.map(original => [original.officialHost, original]));
@@ -812,7 +809,6 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
   const rejected = phase === 'registered-missing-routes' ? 'InvalidInstalledModelSdkInstallation'
     : credentialMismatch ? 'RegisteredSdkCredentialMismatch' : 'MoonBitHostFailure';
   let bindingIssue;
-  if (!credentialMismatch) await mkdir('.state', {mode: 0o700});
   server.on('connection', () => {peerConnections++;});
   process.env = new Proxy(env, {get(target, name, receiver) {
     if (name === 'OPENAI_API_KEY' || name === 'ACTQL_TEST_UNAPPROVED_MODEL_KEY') credentialReads++;

@@ -27,8 +27,7 @@ const [phase, caseId, adoptedProvisioner, sourceSha] = process.argv.slice(2);
 const adopted = adoptedProvisioner !== undefined;
 const park = phase === caseId, approve = phase === 'approve', expire = phase === 'expire';
 assert(park || approve || expire || phase === 'cold');
-assert.ok(adopted && String(caseId) === 'registered-checkpoint' && sourceSha,
-  'Select the Native-adopted registered Checkpoint case');
+assert.ok(adopted && sourceSha, 'Select the Native-adopted registered Checkpoint case');
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 const rawDenied = caseId === 'registered-checkpoint-raw-denied';
 const changedRoute = caseId === 'registered-checkpoint-changed-route';

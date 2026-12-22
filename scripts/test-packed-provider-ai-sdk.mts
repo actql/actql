@@ -722,15 +722,11 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         ...(publicRegistry && 'publicPayload' in prepared ? {publicPayload: prepared.publicPayload} : {})});
       const checkpoint = registeredCheckpointCases.includes(id);
       const adoptedDirect = isAdoptedDirectModelCase(id);
-      const adoptedRegistered = id === 'warm' || registeredProviderCases.includes(id) || externalCases.includes(id) ||
-        id === registeredCheckpointCase || registeredCredentialRefusals.includes(id) || registeredStartupRefusals.includes(id) ||
-        Object.hasOwn(registeredTerminalFailures, id) || Object.hasOwn(registeredHttpFailures, id);
       const fixtureName = adoptedDirect ? 'adopted-direct-model.fixture.mjs'
         : checkpoint ? 'registered-model-checkpoint.fixture.mjs' : 'normal-openai-installed.fixture.mjs';
       await copyFile(join(repository, 'scripts/fixtures', fixtureName), join(prepared.consumer, 'fixture.mjs'));
       for (const helper of ['direct-model-physical.fixture.mjs',
-        ...(adoptedRegistered || checkpoint ? ['adopted-registered-model-evidence.fixture.mjs'] : []),
-        ...(adoptedDirect ? ['adopted-direct-model-observation.fixture.mjs'] : [])]) {
+        adoptedDirect ? 'adopted-direct-model-observation.fixture.mjs' : 'adopted-registered-model-evidence.fixture.mjs']) {
         await copyFile(join(repository, 'scripts/fixtures', helper), join(prepared.consumer, helper));
       }
       await copyFile(join(repository, 'scripts/fixtures/external-rest/conformance.mjs'),
@@ -755,10 +751,12 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         record.status = 'running'; delete record.reason;
         try {
           const args = checkpoint ? ['fixture.mjs', phase, id] : ['fixture.mjs', phase];
-          if (adoptedDirect) args.push(join(repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), source.revision, id);
-          if (adoptedRegistered) args.push(join(repository, 'scripts/fixtures/adopted-registered-model-project.mjs'), source.revision);
-          const phaseEnvironment = adoptedDirect || adoptedRegistered
-            ? {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI} : env;
+          if (adoptedDirect) {
+            args.push(join(repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), source.revision, id);
+          } else {
+            args.push(join(repository, 'scripts/fixtures/adopted-registered-model-project.mjs'), source.revision);
+          }
+          const phaseEnvironment = {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI};
           const actual = await run(process.execPath, args,
             {cwd: prepared.consumer, env: phaseEnvironment, name: phase, timeout: 120_000});
           const value = JSON.parse(actual.stdout.trim()) as Observation;
