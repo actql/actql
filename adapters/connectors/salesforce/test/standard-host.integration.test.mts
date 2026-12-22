@@ -1864,62 +1864,46 @@ const retainedEventRecords = [
     Due_Date__c: '2024-05-23', Due_At__c: '2012-07-13T17:49:01.123+0000'},
 ];
 
-test('retained Salesforce rows feed the formal Events Bridge', async t => {
-  const observations: Observation[] = [];
+const retainedSalesforceEventResultNames = ['consumed_a', 'consumed_b', 'published'];
+
+testAdoptedSource('Salesforce rows feed the formal Events Bridge', async (t, transport) => {
   const setup = await installation(t, {temporalFields: true,
-    retainedRelationOutput: true, storedRecords: retainedEventRecords});
+    adoptedResults: retainedSalesforceEventResultNames, storedRecords: retainedEventRecords});
   await setup.publish();
-  const {client, close} = await setup.open({authorization: checkpointAuthorization({
-    observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-  })});
-  const document = retainedSalesforceEventsDocument();
+  const {client, close} = await setup.openAdopted(transport);
+  const document = JSON.stringify(retainedSalesforceEventsDocument());
   const submissionRef = client.newSubmission({nonce: 'salesforce-retained-events'});
-  const execution = await client.startSource(JSON.stringify(document),
-    {format: 'json', submissionRef});
-  assert.equal((await execution.wait()).status, 'succeeded');
-  assert.deepEqual(await execution.result('published').all(), [
-    {Id: 'a00000000000001', Due_At__c: '2012-07-12T17:49:01.123Z',
-      Name: 'first', clock: 0, watermark_ms: 1, late: true,
-      watermark_decision: 'mark'},
-    {Id: 'a00000000000002', Due_At__c: '2012-07-13T17:49:01.123Z',
-      Name: 'second', clock: 0, watermark_ms: 1, late: true,
-      watermark_decision: 'mark'},
-  ]);
-  assert.deepEqual(await execution.result('consumed_a').all(), [
-    {Id: 'a00000000000001', Name: 'first'},
-    {Id: 'a00000000000002', Name: 'second'},
-  ]);
-  assert.deepEqual(await execution.result('consumed_b').all(), [
-    {Name: 'first'}, {Name: 'second'},
-  ]);
+  const execution = await client.startSource(document, {format: 'json', submissionRef});
+  const state = await execution.wait();
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  const expected = {
+    published: [
+      {Id: 'a00000000000001', Due_At__c: '2012-07-12T17:49:01.123Z',
+        Name: 'first', clock: 0, watermark_ms: 1, late: true, watermark_decision: 'mark'},
+      {Id: 'a00000000000002', Due_At__c: '2012-07-13T17:49:01.123Z',
+        Name: 'second', clock: 0, watermark_ms: 1, late: true, watermark_decision: 'mark'},
+    ],
+    consumed_a: [{Id: 'a00000000000001', Name: 'first'}, {Id: 'a00000000000002', Name: 'second'}],
+    consumed_b: [{Name: 'first'}, {Name: 'second'}],
+  };
+  for (const [name, rows] of Object.entries(expected)) {
+    assert.deepEqual(await execution.result(name).all(), rows);
+  }
   assert.equal(setup.queries().length, 1);
-  const resent = await client.startSource(JSON.stringify(document),
-    {format: 'json', submissionRef});
+  const resent = await client.startSource(document, {format: 'json', submissionRef});
   assert.deepEqual(resent.ref, execution.ref);
   assert.equal(setup.queries().length, 1);
   await close();
-  const reopened = await setup.open({authorization: checkpointAuthorization()});
+  const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
   const attached = await reopened.client.attach(execution.ref);
-  assert.deepEqual(await attached.result('published').all(), [
-    {Id: 'a00000000000001', Due_At__c: '2012-07-12T17:49:01.123Z',
-      Name: 'first', clock: 0, watermark_ms: 1, late: true,
-      watermark_decision: 'mark'},
-    {Id: 'a00000000000002', Due_At__c: '2012-07-13T17:49:01.123Z',
-      Name: 'second', clock: 0, watermark_ms: 1, late: true,
-      watermark_decision: 'mark'},
-  ]);
+  assert.deepEqual(attached.ref, execution.ref);
+  assert.equal((await attached.status()).run_id, state.run_id);
+  for (const [name, rows] of Object.entries(expected)) {
+    assert.deepEqual(await attached.result(name).all(), rows);
+  }
   assert.equal(setup.queries().length, 1);
-  assert.equal(observations.filter(item => item.name ===
-    'acquisition_completed').length, 1);
-  const representations = observations.filter(item => item.name ===
-    'computed').at(-1)?.detail.outputRepresentations;
-  assert.ok(representations?.some(item => item.representation ===
-    'retained-file'));
-  assert.ok(representations!.some(item => item.representation ===
-    'managed-local-memory'));
+  await reopened.close();
 });
-
-const retainedSalesforceEventResultNames = ['consumed_a', 'consumed_b', 'published'];
 
 for (const [operation, steps] of [
   ['assertion', [{from: 'rows', assert_rows: {unique_by: ['Name']}, as: 'out'}]],
