@@ -323,7 +323,9 @@ pub struct InstalledCommentProfile {
   connector_id : String
   site_path : String
   publication_path : String
+  // private fields
 }
+pub fn InstalledCommentProfile::owns_create_mapping(Self, String, @decode_core.Cursor) -> Bool
 
 pub struct InstalledRepositoryPublication {
   database_id : Int64

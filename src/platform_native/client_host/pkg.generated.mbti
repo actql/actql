@@ -1684,7 +1684,9 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
   issuer : (String, Bytes)?
   principal : String
   registration : String
+  // private fields
 }
+pub fn NativeLocalAdoptedHttpsEffectDocuments::select_registered_effect_profile(Self, NativeRegisteredEffectRecoveryMember) -> NativeRegisteredEffectProfileSelection
 
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
@@ -4728,10 +4730,13 @@ pub(all) struct NativeRegisteredEffectHttpRow {
   resource : String
   request_cid : String
   dispatch_key_cid : String
+  profile_selection : NativeRegisteredEffectProfileSelection?
   request : NativeOperatorEffectHttpRequest
   operation : @credential_resource.NativeCredentialOperation
   response_bytes : Int32
 }
+
+type NativeRegisteredEffectProfileSelection
 
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)

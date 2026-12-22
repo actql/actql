@@ -360,20 +360,45 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
 }
 
 ///|
+priv enum NativeEffectHttpInstallation {
+  ExactOperatorPath(String)
+  RegisteredRow(NativeRegisteredEffectHttpRow, Int32)
+}
+
+///|
 fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   run_id : String,
-  profile_path? : String,
+  installation : NativeEffectHttpInstallation,
   controlled? : NativeLocalStoreOperation,
-) -> Result[NativeLocalOperatorHttpEffectOriginal, NativeLocalInitialHostAttestationIssue] {
+) -> Result[
+  NativeLocalOperatorHttpEffectOriginal,
+  NativeLocalInitialHostAttestationIssue,
+] {
   guard self.saved_effect_application_subject() is Some(read) else {
     return Err(HostAttestationUnavailable)
   }
   self.with_approved_effect_read(
     () => {
+      let profile = match installation {
+        ExactOperatorPath(path) => OperatorProfilePath(Some(path))
+        RegisteredRow(row, index) =>
+          match row.profile_selection {
+            None => OperatorProfilePath(None)
+            Some(selected) => {
+              guard self.same_saved_effect_application_record(read) &&
+                selected.matches_saved_member(read.original, index) else {
+                return Err(HostAttestationOriginal(CustodyLost))
+              }
+              AdoptedRegisteredProfile(selected, read.original, row)
+            }
+          }
+      }
       read.owner.capture
-      .read_adopted_operator_http_effect_in_original_read(policy, run_id, profile_path?)
+      .read_selected_operator_http_effect_in_original_read(
+        policy, run_id, profile,
+      )
       .map_err(issue => HostAttestationOriginal(issue))
     },
     controlled?,
@@ -396,9 +421,11 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
   bind_target : NativeOperatorEffectHttpBinding,
   max_response_bytes : Int32,
   installed_operation : @credential_resource.NativeCredentialOperation,
-  exchange : (@effect.EffectLedgerEntry) -> @credential_resource.NativeLocalCredentialExchange[Cause],
+  exchange : (@effect.EffectLedgerEntry) -> @credential_resource.NativeLocalCredentialExchange[
+    Cause,
+  ],
   unsent : Cause,
-  profile_path? : String,
+  installation~ : NativeEffectHttpInstallation,
   controlled? : NativeLocalStoreOperation,
 ) -> Result[
   @effect.EffectSendClaim[
@@ -413,7 +440,12 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     return Err(HostAttestationUnavailable)
   }
   let selected = match
-    self.select_operator_effect_http_installation(policy, run_id, profile_path?, controlled?) {
+    self.select_operator_effect_http_installation(
+      policy,
+      run_id,
+      installation,
+      controlled?,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -429,7 +461,9 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
       operations,
       Mutation(dispatch),
     )
-    .bind(value => self.prepare_operator_effect_http_use(value, installed_operation))
+    .bind(value => {
+      self.prepare_operator_effect_http_use(value, installed_operation)
+    })
     .map(prepared => retained.val = Some(prepared))
   }
   let invoke : @host.ClientEffectHttpSend[
@@ -438,12 +472,16 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     let refused = @effect.DefinitelyNotSent(
       @credential_resource.CredentialExchangePhysical(unsent),
     )
-    guard retained.val is Some(prepared) else {
-      return Err(refused)
-    }
+    guard retained.val is Some(prepared) else { return Err(refused) }
     retained.val = None
-    self.observe_operator_effect_http_use(prepared, exchange(dispatch), unsent, controlled?)
-      .map(response => response.http_receipt())
+    self
+    .observe_operator_effect_http_use(
+      prepared,
+      exchange(dispatch),
+      unsent,
+      controlled?,
+    )
+    .map(response => response.http_receipt())
   }
   self.drive_approved_effect_row_http_with_resume_grant(
     read.original.preview,
@@ -460,6 +498,50 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
 }
 
 ///|
+/// The exact adopted profile loan paired with the saved member it will serve.
+/// This selector carries no authority until the current original rechecks it.
+struct NativeRegisteredEffectProfileSelection {
+  documents : NativeLocalAdoptedHttpsEffectDocuments
+  saved_member : NativeRegisteredEffectRecoveryMember
+}
+
+///|
+pub fn NativeLocalAdoptedHttpsEffectDocuments::select_registered_effect_profile(
+  self : Self,
+  saved_member : NativeRegisteredEffectRecoveryMember,
+) -> NativeRegisteredEffectProfileSelection {
+  { documents: self, saved_member, }
+}
+
+///|
+fn NativeRegisteredEffectProfileSelection::matches_saved_member(
+  self : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  index : Int32,
+) -> Bool {
+  let saved_member = self.saved_member
+  let preview = original.preview
+  @publication.publication_contract_identity(original.invocation) ==
+  saved_member.invocation_cid &&
+  @publication.effect_preview_member_effect_id(preview, index) ==
+  Some(saved_member.effect_id) &&
+  @publication.effect_preview_member_kind(preview, index) == Some(saved_member.kind) &&
+  @publication.effect_preview_member_source_binding_cid(preview, index) ==
+  Some(saved_member.binding_cid) &&
+  @publication.effect_preview_member_capability_evidence_cid(preview, index) ==
+  Some(saved_member.capability_cid) &&
+  @publication.effect_preview_member_resolved_contract(preview, index)
+  is Some(Mapping(reference, cid)) &&
+  reference == saved_member.mapping &&
+  cid == saved_member.mapping_cid &&
+  @canonical.object_field(original.preview_original, "effects")
+  is Some(@canonical.Array(effects)) &&
+  @canonical.array_at(effects, index) is Some(effect) &&
+  @canonical.object_field(effect, "target") is Some(@canonical.String(target)) &&
+  target == saved_member.target
+}
+
+///|
 /// One checked request lent by the installed connector's saved-row owner.
 /// Credential prepared and delivery state stay with the original Host.
 pub(all) struct NativeRegisteredEffectHttpRow {
@@ -470,6 +552,7 @@ pub(all) struct NativeRegisteredEffectHttpRow {
   resource : String
   request_cid : String
   dispatch_key_cid : String
+  profile_selection : NativeRegisteredEffectProfileSelection?
   request : NativeOperatorEffectHttpRequest
   operation : @credential_resource.NativeCredentialOperation
   response_bytes : Int32
@@ -552,7 +635,12 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
   let selected = match
-    self.select_operator_effect_http_installation(policy, run_id, controlled~) {
+    self.select_operator_effect_http_installation(
+      policy,
+      run_id,
+      RegisteredRow(row, member_index),
+      controlled~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -976,6 +1064,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           row.operation,
           send,
           unsent,
+          installation=RegisteredRow(row, member_index),
           controlled~,
         ) {
         Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch

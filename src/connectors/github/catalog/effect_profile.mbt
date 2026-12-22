@@ -99,6 +99,7 @@ pub struct InstalledCommentProfile {
   connector_id : String
   site_path : String
   publication_path : String
+  priv writes : Array[CommentProfileWrite]
 }
 
 ///|
@@ -170,5 +171,49 @@ pub fn read_installed_comment_profile(
     writes.push(write)
   }
   guard check_comment_profile_writes(writes) is Ok(_) else { return None }
-  Some({ connector_id, site_path, publication_path, })
+  Some({ connector_id, site_path, publication_path, writes, })
+}
+
+///|
+/// Match the authored fields against the row mapping of an already checked
+/// CREATE contract. Profiles for the same repository can own different Mappings.
+pub fn InstalledCommentProfile::owns_create_mapping(
+  self : Self,
+  resource : String,
+  mapping : @decode.Cursor,
+) -> Bool {
+  guard @decode.lookup_original_field(mapping, "target_ref").bind(value => {
+      @decode.text(value).to_option()
+    }) ==
+    Some("connector://" + self.connector_id + "/" + resource) &&
+    @decode.lookup_original_field(mapping, "row_mapping") is Some(row) &&
+    @decode.object_length(row) is Some(count) else {
+    return false
+  }
+  self.writes.any(write => {
+    if write.resource != resource || write.sources.length() != count {
+      return false
+    }
+    let normalized = normalized_profile_write(write) catch { _ => return false }
+    for index in 0..<count {
+      guard @decode.field_at(row, index) is Some((target, source)) &&
+        installed_repository_field_text(source, "field") is Some(field) &&
+        installed_repository_field_text(source, "null_behavior")
+        is Some(null_behavior) &&
+        normalized.sources.contains({ target, field, null_behavior, }) else {
+        return false
+      }
+    }
+    true
+  })
+}
+
+///|
+fn installed_repository_field_text(
+  cursor : @decode.Cursor,
+  field : String,
+) -> String? {
+  @decode.lookup_original_field(cursor, field).bind(value => {
+    @decode.text(value).to_option()
+  })
 }

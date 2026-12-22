@@ -195,6 +195,8 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
   issuer : (String, Bytes)?
   principal : String
   registration : String
+  priv selected : NativeLocalHttpEffectFiles
+  priv settings_original : @host.ClientLocalJournalSettingsOriginal
 }
 
 ///|
@@ -240,7 +242,7 @@ fn loan_local_sdk_https_effects(
 ] {
   let count = effects.length().to_int64()
   let metadata = operator_metadata_price(
-    operator_metadata_units(2L * count + 1L, 13L * count, 0L, 0L),
+    operator_metadata_units(2L * count + 1L, 15L * count, 0L, 0L),
   ) catch {
     _ => return Err(ConfigurationLimit)
   }
@@ -288,6 +290,8 @@ fn loan_local_sdk_https_effects(
       issuer,
       principal,
       registration,
+      selected: effect,
+      settings_original: settings.original,
     })
   }
   Ok(documents)

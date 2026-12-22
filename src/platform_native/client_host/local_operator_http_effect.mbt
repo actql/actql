@@ -11,6 +11,16 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
 }
 
 ///|
+priv enum NativeOperatorEffectProfile {
+  OperatorProfilePath(String?)
+  AdoptedRegisteredProfile(
+    NativeRegisteredEffectProfileSelection,
+    NativeLocalSavedEffectApprovalOriginal,
+    NativeRegisteredEffectHttpRow,
+  )
+}
+
+///|
 pub fn NativeLocalOperatorHttpEffectOriginal::selected_files(
   self : Self,
 ) -> ((Bytes, String), (Bytes, String), (Bytes, String)) {
@@ -117,20 +127,54 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
   run_id : String,
   profile_path? : String,
 ) -> Result[NativeLocalOperatorHttpEffectOriginal, NativeLocalAdoptionIssue] {
+  self.read_selected_operator_http_effect_in_original_read(
+    policy,
+    run_id,
+    OperatorProfilePath(profile_path),
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  run_id : String,
+  selection : NativeOperatorEffectProfile,
+) -> Result[NativeLocalOperatorHttpEffectOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     guard self.retained_operator_settings() is Some((settings, _, _)) &&
       settings.effect_http_installation is Some(effects) &&
-      select_local_operator_http_effect_profile(
-        effects,
-        settings.installation_files,
-        host.session.source_path,
-        profile_path,
-      )
-      is Some(effect) &&
-      local_http_effect_files_selected(settings.installation_files, effect) &&
       settings.principal == policy.principal &&
       settings.connection == policy.connection &&
       policy.current_in_original_read(self, None, false) else {
+      return Err(CustodyLost)
+    }
+    let effect = match selection {
+      OperatorProfilePath(path) => {
+        guard select_local_operator_http_effect_profile(
+            effects,
+            settings.installation_files,
+            host.session.source_path,
+            path,
+          )
+          is Some(value) else {
+          return Err(CustodyLost)
+        }
+        value
+      }
+      AdoptedRegisteredProfile(profile, _, _) => {
+        let documents = profile.documents
+        guard physical_equal(
+            documents.settings_original,
+            host.session.settings.original,
+          ) &&
+          effects.any(effect => physical_equal(effect, documents.selected)) else {
+          return Err(CustodyLost)
+        }
+        documents.selected
+      }
+    }
+    guard local_http_effect_files_selected(settings.installation_files, effect) else {
       return Err(CustodyLost)
     }
     guard operations.reads.http_effect_original_funding() is Some(fund) else {
@@ -147,6 +191,23 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
+    }
+    if selection is AdoptedRegisteredProfile(registered, approval, row) {
+      match
+        validate_registered_effect_profile(
+          registered.saved_member,
+          approval.materials.prepared,
+          row,
+          profile,
+          site,
+          publication,
+          host.session.source_body,
+          settings.principal,
+          fund,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
     let run = match
       host.lookup_submitted_run_original_by_id_with_operations(
@@ -170,6 +231,103 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
       site: (site.body, site.content_cid),
       publication: (publication.body, publication.content_cid),
       issuer: effect.issuer,
+    })
+  })
+}
+
+///|
+fn validate_registered_effect_profile(
+  saved_member : NativeRegisteredEffectRecoveryMember,
+  prepared : @host.PreparedClientEffectComputation,
+  row : NativeRegisteredEffectHttpRow,
+  profile : NativeLocalSelectedFile,
+  site : NativeLocalSelectedFile,
+  publication : NativeLocalSelectedFile,
+  account : Bytes,
+  principal : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let candidate = @host.prepared_client_effect_computation_candidate(prepared)
+  let environment = @checked.effect_program_static_environment(candidate)
+  local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {
+    local_operator_http_effect_cursor(site.body, fund).bind(site_cursor => {
+      match local_operator_http_effect_registration(profile_cursor) {
+        Some("github") => {
+          guard saved_member.kind == "create" &&
+            row.registration == "github" &&
+            @github.read_installed_site(
+              site_cursor,
+              origin => {
+                @credential.valid_origin(origin) && !origin.contains("\\")
+              },
+              path => path.has_prefix("/"),
+            )
+            is Ok(identity) &&
+            identity.authority == row.authority &&
+            identity.connection == row.connection &&
+            identity.origin == row.operation.resource_origin &&
+            @github.read_installed_comment_profile(profile_cursor, account)
+            is Some(original) else {
+            return Err(CustodyLost)
+          }
+          let count = @environment.member_count(environment, MappingContracts)
+          let working = operator_metadata_price(
+            operator_metadata_units(
+              8L * count.to_int64(),
+              24L * count.to_int64(),
+              0L,
+              0L,
+            ),
+          ) catch {
+            _ => return Err(ConfigurationLimit)
+          }
+          let text = local_account_file_read_construction(
+              profile.body.length().to_int64(),
+              false,
+            ).execution
+          guard local_account_construction_cost(text) is Some(bytes) &&
+            fund(0L, working + bytes) else {
+            return Err(ConfigurationLimit)
+          }
+          for index in 0..<count {
+            guard @environment.member_at(environment, MappingContracts, index)
+              is Some(mapping) else {
+              continue
+            }
+            let body = @environment.member_body(mapping)
+            guard @decode.lookup_original_field(body, "mapping_contract_cid").bind(value => {
+                  @decode.text(value).to_option()
+                },
+              ) ==
+              Some(saved_member.mapping_cid) else {
+              continue
+            }
+            if original.owns_create_mapping(row.resource, body) {
+              return Ok(())
+            }
+            return Err(CustodyLost)
+          }
+          Err(CustodyLost)
+        }
+        Some("salesforce") => {
+          guard row.registration == "salesforce" &&
+            @salesforce_host.decode_salesforce_effect_site(
+              site_cursor, principal,
+            )
+            is Some((site, authority, _)) &&
+            authority == row.authority &&
+            row.connection == "salesforce:" + site.org_id &&
+            row.operation.resource_origin == site.resource_origin else {
+            return Err(CustodyLost)
+          }
+          local_operator_http_effect_cursor(publication.body, fund).bind(publication_cursor => {
+            restore_operator_salesforce_effect_publication(
+              site, profile_cursor, publication_cursor, prepared, fund,
+            ).map(_ => ())
+          })
+        }
+        _ => Err(CustodyLost)
+      }
     })
   })
 }
@@ -268,38 +426,62 @@ pub fn NativeLocalJournalCapture::restore_operator_salesforce_effect_in_original
       }
       local_operator_http_effect_cursor(original.profile.0, fund).bind(profile => {
         local_operator_http_effect_cursor(original.publication.0, fund).bind(publication => {
-          let restored = @salesforce_host.restore_salesforce_effect_publication(
+          restore_operator_salesforce_effect_publication(
             site,
             profile,
             publication,
-            @host.prepared_client_effect_computation_environment_cid(
-              materials.prepared,
-            ),
-            { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
-            { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
-            quote => {
-              fund(
-                @execution.execution_capacity_retained_bytes(quote),
-                @execution.execution_capacity_execution_bytes(quote),
-              )
-            },
-          ) catch {
-            @salesforce_host.SalesforceEffectPublicationCapacity =>
-              return Err(ConfigurationLimit)
-            _ => return Err(CustodyLost)
-          }
-          guard operator_salesforce_publication_matches_program(
-              restored,
-              materials.prepared,
-            ) &&
-            policy.current_in_original_read(self, Some(run.request), false) else {
-            return Err(CustodyLost)
-          }
-          Ok(restored)
+            materials.prepared,
+            fund,
+          ).bind(restored => {
+            guard policy.current_in_original_read(
+              self,
+              Some(run.request),
+              false,
+            ) else {
+              return Err(CustodyLost)
+            }
+            Ok(restored)
+          })
         })
       })
     })
   })
+}
+
+///|
+fn restore_operator_salesforce_effect_publication(
+  site : @salesforce_host.InstalledSalesforceSite,
+  profile : @decode.Cursor,
+  publication : @decode.Cursor,
+  prepared : @host.PreparedClientEffectComputation,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @salesforce_host.SalesforceEffectPublication,
+  NativeLocalAdoptionIssue,
+] {
+  let restored = @salesforce_host.restore_salesforce_effect_publication(
+    site,
+    profile,
+    publication,
+    @host.prepared_client_effect_computation_environment_cid(prepared),
+    { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
+    { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
+    quote => {
+      fund(
+        @execution.execution_capacity_retained_bytes(quote),
+        @execution.execution_capacity_execution_bytes(quote),
+      )
+    },
+  ) catch {
+    @salesforce_host.SalesforceEffectPublicationCapacity =>
+      return Err(ConfigurationLimit)
+    _ => return Err(CustodyLost)
+  }
+  if operator_salesforce_publication_matches_program(restored, prepared) {
+    Ok(restored)
+  } else {
+    Err(CustodyLost)
+  }
 }
 
 ///|
@@ -441,6 +623,6 @@ pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_sal
     installed_operation,
     _ => exchange,
     unsent,
-    profile_path~,
+    installation=ExactOperatorPath(profile_path),
   )
 }
