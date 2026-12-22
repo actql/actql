@@ -222,14 +222,13 @@ fn NativeLocalFileEffectEvidence::identify(
 }
 
 ///|
-pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
+fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
   first : Self,
   run : @local.ClientInstalledManagedRun,
   plan : @local.ClientInstalledEffectManagedPlan,
   bound : @host.PreparedClientEffectRun,
   captured : @strategy.CapturedEffectRunDAG,
   captured_inputs : Array[@rows.RowCapturedInput],
-  physical_sources : Array[@row_file.NativeRelationFileCapture],
   input_originals : Array[NativeLocalFileEffectSourceOriginal],
   started : String,
   completed : String,
@@ -241,7 +240,6 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
     guard first._retained_models.is_empty() &&
       count > 0 &&
       count <= 1024 &&
-      count == physical_sources.length() &&
       count == input_originals.length() &&
       @local.prepared_installed_effect_source_occurrences(
         plan,
@@ -285,6 +283,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
     )
     for index, input in captured_inputs {
       guard @rows.row_captured_input_source(input) is Some(source) &&
+        @rows.row_captured_input_live_capture(input) is Some(physical) &&
         @host.client_direct_acquisition_occurrence_at(occurrences, index)
         is Some((_, _, task)) else {
         return Err(Coverage)
@@ -294,19 +293,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       let bounds = match original {
         WholeEffectInput(_, acquisition) =>
           @rows.row_input_acquisition_limits(acquisition)
-        QueryEffectInput(_) => {
-          guard first._retained_sources[index]._retained_reader is Rows(binding) else {
-            return Err(Coverage)
-          }
-          let page = binding.limits.page
-          @local.installed_row_input_policy(
-            page.max_rows,
-            page.max_bytes,
-            page.max_nodes,
-            page.max_depth,
-            page.max_rows,
-          )
-        }
+        QueryEffectInput(_, bounds) => bounds
       }
       let identity = held.identify(source, bounds)
       let logical = direct_source_original(
@@ -319,7 +306,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
               acquisition,
               task~,
             )
-          QueryEffectInput(acquisition) =>
+          QueryEffectInput(acquisition, _) =>
             @host.issue_captured_source_input_logical(
               graph,
               source,
@@ -330,9 +317,6 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
         }).map_err(issue => Logical(issue)),
       )
       held.logicals.push(logical)
-      guard physical_sources[index].capture() is Ok(physical) else {
-        return Err(Coverage)
-      }
       let evidence = direct_source_original(
         (match original {
           WholeEffectInput(_, acquisition) => {
@@ -347,7 +331,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
               completed,
             )
           }
-          QueryEffectInput(acquisition) => {
+          QueryEffectInput(acquisition, _) => {
             let requirement = @rows.row_acquisition_requirement(acquisition)
             guard @planning.query_requirement_source_evidence_facts(requirement)
               is Some(facts) else {

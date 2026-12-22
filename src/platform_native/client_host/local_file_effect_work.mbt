@@ -121,7 +121,6 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
     bound,
     captured,
     self.acquisition.captured_inputs,
-    self.acquisition.sources,
     self.acquisition.input_originals,
     started,
     completed,

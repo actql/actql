@@ -576,7 +576,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         is Some((source_stage, _, _)) &&
         source_stage == stage &&
         stage < unit &&
-        acquisition.input_originals is [QueryEffectInput(_)] else {
+        acquisition.input_originals is [QueryEffectInput(_, _)] else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
       stage

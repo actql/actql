@@ -11,6 +11,7 @@ pub(all) struct LocalProjectMockEffectSourceInput {
   _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @local.ClientInstalledEffectSourceInput
+  _retained_bounds : @rows.RowInputLimits
   _retained_reader : LocalProjectMockEffectReader
 }
 
@@ -83,18 +84,17 @@ pub fn prepare_native_local_file_effect_sources(
         (listing.capacity(), local_project_mock_file_limits().page)
       }
     }
+    let bounds = @local.installed_row_input_policy(
+      page.max_rows,
+      page.max_bytes,
+      page.max_nodes,
+      page.max_depth,
+      page.max_rows,
+    )
     guard @local.prepare_installed_effect_row_source_input(
         source._retained_declaration,
         Some(provider),
-        input_limits=Some(
-          @local.installed_row_input_policy(
-            page.max_rows,
-            page.max_bytes,
-            page.max_nodes,
-            page.max_depth,
-            page.max_rows,
-          ),
-        ),
+        input_limits=Some(bounds),
       )
       is Ok(input) else {
       return None
@@ -103,6 +103,7 @@ pub fn prepare_native_local_file_effect_sources(
       _retained_coordinates: coordinates,
       _retained_source: source,
       _retained_input: input,
+      _retained_bounds: bounds,
       _retained_reader: reader,
     })
   }
@@ -119,7 +120,7 @@ pub(all) enum NativeLocalFileEffectSourceIssue {
 ///|
 pub(all) enum NativeLocalFileEffectSourceOriginal {
   WholeEffectInput(@sourceviews.SourceAcquisition, @rows.RowInputAcquisition)
-  QueryEffectInput(@rows.RowAcquisition)
+  QueryEffectInput(@rows.RowAcquisition, @rows.RowInputLimits)
 }
 
 ///|
@@ -216,7 +217,9 @@ pub fn NativeLocalFileEffectSources::open(
         Err(issue) => return Err(Read(issue))
       }
       self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
-      self.input_originals.push(QueryEffectInput(acquisition))
+      self.input_originals.push(
+        QueryEffectInput(acquisition, selected._retained_bounds),
+      )
       binding.provider.open_managed_rows(
         arena,
         execution,

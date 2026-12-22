@@ -481,6 +481,8 @@ pub fn row_capture_source(RowSourceCapture) -> Result[@execution_query.CapturedI
 
 pub fn row_captured_input_at(RowCapturedInputs, Int32) -> RowSourceCapture?
 
+pub fn row_captured_input_live_capture(RowCapturedInput) -> RowSourceCapture?
+
 pub fn row_captured_input_requirement_at(RowCapturedInputs, Int32) -> @query_planning.QueryRequirement?
 
 pub fn row_captured_input_source(RowCapturedInput) -> @execution_query.CapturedInputSource?

@@ -3350,7 +3350,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   let capture = state.acquisition
     .open(state.first, run, facility.arena, facility.physical, 0)
     .native_file_route_value("open the same physical Query Read")
-  guard state.acquisition.input_originals[0] is QueryEffectInput(acquisition) else {
+  guard state.acquisition.input_originals[0] is QueryEffectInput(acquisition, _) else {
     fail("expected the admitted Query acquisition")
   }
   assert_true(

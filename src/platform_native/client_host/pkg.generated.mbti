@@ -798,6 +798,7 @@ pub(all) struct LocalProjectMockEffectSourceInput {
   _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @client_local_host.ClientInstalledEffectSourceInput
+  _retained_bounds : @client_row_source_host.RowInputLimits
   _retained_reader : LocalProjectMockEffectReader
 }
 
@@ -2036,7 +2037,6 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(Self, @client_loc
 pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledEffectManagedPlan, () -> Unit, (@run_publication_host.ClientModelReadScope) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalFileEffectAdoptionIssue]
 pub fn NativeLocalEffectCompilation::drive_file_effect_tasks(Self, @client_local_host.ClientInstalledManagedRun, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, () -> Bool, start_time? : (() -> String)?) -> Result[@client_local_host.LocalValuesExecution, @client_local_host.LocalValuesExecutionFailure]
 pub fn NativeLocalEffectCompilation::is_source_free_create(Self) -> Bool
-pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], Array[@row_source.NativeRelationFileCapture], Array[NativeLocalFileEffectSourceOriginal], String, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
 pub fn NativeLocalEffectCompilation::open_file_effect_source_host(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@client_row_source_host.RowCapturedInput]) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG), @client_local_host.ClientInstalledManagedRunIssue]
@@ -2462,7 +2462,7 @@ pub(all) enum NativeLocalFileEffectSourceIssue {
 
 pub(all) enum NativeLocalFileEffectSourceOriginal {
   WholeEffectInput(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition)
-  QueryEffectInput(@client_row_source_host.RowAcquisition)
+  QueryEffectInput(@client_row_source_host.RowAcquisition, @client_row_source_host.RowInputLimits)
 }
 
 pub struct NativeLocalFileEffectSources {

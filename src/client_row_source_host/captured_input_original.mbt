@@ -104,6 +104,18 @@ pub fn row_captured_input_source(
 }
 
 ///|
+/// Borrow the live capture already retained by the input. Evidence issuers
+/// still bind the capture to its own acquisition and completed observation.
+pub fn row_captured_input_live_capture(
+  value : RowCapturedInput,
+) -> RowSourceCapture? {
+  match value.original {
+    Live(capture) => Some(capture)
+    Restored(_, _, _, _, _, _, _) => None
+  }
+}
+
+///|
 pub fn row_captured_input_source_original(
   value : RowCapturedInput,
 ) -> @sourcequery.SourceAcquisition? {
