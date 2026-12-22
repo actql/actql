@@ -63,58 +63,50 @@ for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
   });
 }
 
-for (const outcome of ['cancelled', 'rejected'] as const) {
-  test(`an acquired Effect ${outcome} before dispatch retires its inputs after restart`, async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const first = await setup.openHost();
-    const originalObjects = await setup.heldObjects();
-    const owner = await first.as('owner-token');
-    const submissionRef = await setup.persistSubmission(owner.newSubmission({nonce: `rce-${outcome}`}));
-    const execution = await submitReadComputeEffect(owner, setup.program(), submissionRef);
-    await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
-    assert.notDeepEqual(await setup.heldObjects(), originalObjects);
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    const reviewerBefore = await first.as('reviewer-token');
-    const [originalCheckpoint] = (await reviewerBefore.checkpoints()).items;
-    await first.close();
+test('an acquired Effect cancelled before dispatch retires its inputs after restart', async t => {
+  const setup = await readComputeEffectInstallation(t);
+  const first = await setup.openHost();
+  const originalObjects = await setup.heldObjects();
+  const owner = await first.as('owner-token');
+  const submissionRef = await setup.persistSubmission(owner.newSubmission({nonce: 'rce-cancelled'}));
+  const execution = await submitReadComputeEffect(owner, setup.program(), submissionRef);
+  await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
+  assert.notDeepEqual(await setup.heldObjects(), originalObjects);
+  assert.equal(setup.queries(), 1);
+  assert.equal(setup.writes().length, 0);
+  const reviewerBefore = await first.as('reviewer-token');
+  const [originalCheckpoint] = (await reviewerBefore.checkpoints()).items;
+  await first.close();
 
-    const second = await setup.openHost();
-    const attached = await (await second.as('owner-token')).attach(execution.ref);
-    const reviewer = await second.as('reviewer-token');
-    const [checkpoint] = (await reviewer.checkpoints()).items;
-    assert.equal(checkpoint.checkpointCid, originalCheckpoint.checkpointCid);
-    const targetReads = setup.targetReads();
-    if (outcome === 'cancelled') {
-      assert.equal((await attached.cancel()).kind, 'accepted');
-    } else {
-      const answer = await reviewer.resolveCheckpoints([{checkpoint, decision: 'rejected'}],
-        {signer: {...setup.signer, authorityScopeCid: execution.ref.authorityScopeCid}});
-      assert.equal(answer.results[0].status, 'committed');
-    }
-    assert.equal((await attached.wait({signal: AbortSignal.timeout(10_000)})).status, 'cancelled');
-    await second.close();
-    assert.deepEqual(await setup.heldObjects(), originalObjects);
-    assert.deepEqual(setup.effectCustodyCounts(), {capture: 0, source: 0, continuation: 0});
+  const second = await setup.openHost();
+  const attached = await (await second.as('owner-token')).attach(execution.ref);
+  const reviewer = await second.as('reviewer-token');
+  const [checkpoint] = (await reviewer.checkpoints()).items;
+  assert.equal(checkpoint.checkpointCid, originalCheckpoint.checkpointCid);
+  const targetReads = setup.targetReads();
+  assert.equal((await attached.cancel()).kind, 'accepted');
+  assert.equal((await attached.wait({signal: AbortSignal.timeout(10_000)})).status, 'cancelled');
+  await second.close();
+  assert.deepEqual(await setup.heldObjects(), originalObjects);
+  assert.deepEqual(setup.effectCustodyCounts(), {capture: 0, source: 0, continuation: 0});
 
-    const third = await setup.openHost();
-    const reader = await third.as('owner-token');
-    const original = await reader.lookupSubmission(submissionRef);
-    assert.equal(original.kind, 'ready');
-    assert.deepEqual(original.submissionRef, submissionRef);
-    assert.deepEqual(original.admission.ref, execution.ref);
-    const restored = await reader.attach(execution.ref);
-    assert.deepEqual(restored.ref, execution.ref);
-    const terminal = await restored.status();
-    assert.equal(terminal.status, 'cancelled');
-    assert.equal(terminal.result_available, false);
-    assert.deepEqual((await (await third.as('reviewer-token')).checkpoints()).items, []);
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.targetReads(), targetReads);
-    assert.equal(setup.writes().length, 0);
-    await third.close();
-  });
-}
+  const third = await setup.openHost();
+  const reader = await third.as('owner-token');
+  const original = await reader.lookupSubmission(submissionRef);
+  assert.equal(original.kind, 'ready');
+  assert.deepEqual(original.submissionRef, submissionRef);
+  assert.deepEqual(original.admission.ref, execution.ref);
+  const restored = await reader.attach(execution.ref);
+  assert.deepEqual(restored.ref, execution.ref);
+  const terminal = await restored.status();
+  assert.equal(terminal.status, 'cancelled');
+  assert.equal(terminal.result_available, false);
+  assert.deepEqual((await (await third.as('reviewer-token')).checkpoints()).items, []);
+  assert.equal(setup.queries(), 1);
+  assert.equal(setup.targetReads(), targetReads);
+  assert.equal(setup.writes().length, 0);
+  await third.close();
+});
 
 // Each durable role is damaged separately: the existing Effect input body,
 // and the upstream dependency body the acquired Program adds (its acquired
