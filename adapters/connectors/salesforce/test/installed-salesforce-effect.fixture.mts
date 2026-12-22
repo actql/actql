@@ -23,13 +23,12 @@ type PhysicalWrite = Parameters<Parameters<RunJournalRowDispatch>[0]['project']>
 
 export async function openSalesforceValuesHost(installation: ValuesInstallation,
   keys = {host: generateKeyPairSync('ed25519'), reviewer: generateKeyPairSync('ed25519')},
-  {leaseMs, https = false, checkpointTtlMs, beforeRecoveredDispatch, beforeRecoveredObservation,
+  {leaseMs, https = false, checkpointTtlMs, beforeRecoveredDispatch,
     beforeProjection, afterRecoveredPreparation, observe}:
     {leaseMs?: number; https?: boolean; checkpointTtlMs?: number;
     afterRecoveredPreparation?(stage: Awaited<ReturnType<ReturnType<typeof salesforceEffectSiteHooks>['prepareRecovered']>>): void;
     observe?(event: string, detail: unknown): void;
     beforeRecoveredDispatch?(memberIndex: number, rowIndex: number): void;
-    beforeRecoveredObservation?(): void;
     beforeProjection?(requestCid: string, physical: PhysicalWrite): void} = {}) {
   const owner = userInfo().username;
   const directory = join(installation.root, 'host');
@@ -55,27 +54,19 @@ export async function openSalesforceValuesHost(installation: ValuesInstallation,
         return stage;
       };
       const original = facts.journalRecovery;
-      if (original === undefined ||
-          (beforeRecoveredDispatch === undefined && beforeRecoveredObservation === undefined && beforeProjection === undefined)) {
+      if (original?.dispatch === undefined ||
+          (beforeRecoveredDispatch === undefined && beforeProjection === undefined)) {
         return prepare(facts);
       }
+      const originalDispatch = original.dispatch;
       const recovery = {...original};
-      if ((beforeRecoveredDispatch !== undefined || beforeProjection !== undefined) && original.dispatch !== undefined) {
-        const originalDispatch = original.dispatch;
-        recovery.dispatch = recorded => {
-          const dispatch = observeProjection(originalDispatch(recorded));
-          return work => {
-            beforeRecoveredDispatch?.(work.memberIndex, work.rowIndex);
-            return dispatch(work);
-          };
+      recovery.dispatch = recorded => {
+        const dispatch = observeProjection(originalDispatch(recorded));
+        return work => {
+          beforeRecoveredDispatch?.(work.memberIndex, work.rowIndex);
+          return dispatch(work);
         };
-      }
-      if (beforeRecoveredObservation !== undefined) {
-        recovery.recover = async (...args) => {
-          beforeRecoveredObservation();
-          return original.recover(...args);
-        };
-      }
+      };
       return prepare({...facts, journalRecovery: recovery});
     },
     async prepareCaptured(facts: Parameters<EffectSiteOptions['prepareCaptured']>[0]) {

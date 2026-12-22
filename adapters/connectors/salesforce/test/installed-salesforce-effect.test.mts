@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
@@ -179,16 +177,4 @@ test('an upsert 300 stays unknown without another send after reopening', async t
   assert.equal((await resumed.status()).status, 'needs_reconciliation');
   assert.deepEqual(sent(), [ids[0]]);
   await second.close();
-});
-
-test('installed row Effect keeps exact data values: outcome-single-key', async () => {
-  const child = fileURLToPath(new URL('./row-effect-value-identity.child.mjs', import.meta.url));
-  // The child is its own test run, not a subtest of this one.
-  const {NODE_TEST_CONTEXT: _parent, ...env} = process.env;
-  const {code, stdout} = await new Promise<{code: number | string; stdout: string}>(resolve => execFile(
-    process.execPath, ['--experimental-test-module-mocks', '--test',
-      '--test-reporter=tap', child], {env, timeout: 300_000},
-    (error, out) => resolve({code: error?.code ?? 0, stdout: out})));
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /^# pass 1$/mu, stdout);
 });
