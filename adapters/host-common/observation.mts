@@ -55,7 +55,7 @@ type ObservationFacts = Readonly<{
 type EmitOptions = Readonly<{
   logicalBoundaryMarker?: symbol; logicalAttributes?: Attributes; logicalCustody?: LogicalCustody;
   selectedRows?: object; resources?: object; segment?: string; durationMs?: number;
-  ingress?: boolean; ownerFactKey?: string;
+  ingress?: boolean; ownerFactKey?: string; preRun?: Readonly<{parent?: ObservationContext}>;
 }>;
 
 type StorageBinding = Readonly<{ref: RunReference; scope: string; revision: string}>;
@@ -525,7 +525,7 @@ export function installHostObservation(connection: ObservationConnection | undef
         drop('requiredAttributeExcluded'); return;
       }
       const current = contexts.getStore();
-      const context = current?.owner === contextOwner ? current : undefined;
+      const context = options.preRun === undefined && current?.owner === contextOwner ? current : undefined;
       if (context && context.records >= Math.min(config.selected.requestRecords,
         config.selected.segmentRecords)) {context.records++; drop('limited'); return;}
       const ref = event === 'selected_rows_observed' ? facts.ref : facts.ref ?? context?.ref;
@@ -561,13 +561,14 @@ export function installHostObservation(connection: ObservationConnection | undef
       if (managedResourceSnapshots.has(options.resources as object)) Object.assign(attributes, options.resources);
       if (selectedRowSnapshots.has(options.selectedRows as object)) Object.assign(attributes, options.selectedRows);
       if (logical) Object.assign(attributes, options.logicalAttributes);
+      const parent = options.preRun?.parent ?? context?.trace;
       const record: Omit<ObservationRecord, 'link'> & {link?: ObservationContext} = {version: observationVersion, operation, event,
         sequence: sequence++, observedAt: Date.now(),
         monotonicAt: performance.now(), attributes,
         ...(options.segment === undefined ? {} : {segment: options.segment}),
         ...(!Number.isFinite(options.durationMs) || options.durationMs! < 0
           ? {} : {durationMs: options.durationMs}),
-        ...(!config.correlation || context?.trace === undefined ? {} : {parent: context.trace}),
+        ...(!config.correlation || parent === undefined ? {} : {parent}),
       };
       if (config.correlations.has('run') && cid(ref?.runDefinitionCid)) {
         attributes['actql.run.definition_cid'] = ref!.runDefinitionCid;
@@ -727,22 +728,29 @@ export function installHostObservation(connection: ObservationConnection | undef
       }
     } catch { drop('budgetUnavailable'); }
   };
+  const readTraceParent = (trace: unknown) => {
+    if (!config.correlation) return undefined;
+    if (trace === undefined && config.currentContext !== undefined) {
+      const leaveCallback = enterApplicationCallback();
+      try { trace = config.currentContext(); } catch { /* Optional context. */ }
+      finally { leaveCallback(); }
+    }
+    return trace;
+  };
+  const checkCompleted = (checkVerdict: string, outcome: string, durationMs: number, trace: unknown) => {
+    if (closed || !config.allowed.has('check')) return;
+    emit('check', 'check_completed', {checkVerdict, outcome},
+      {durationMs, preRun: {parent: snapshotObservationContext(readTraceParent(trace))}});
+  };
   const run = async <Result,>(operation: string, trace: unknown, work: () => Result,
     {http}: Readonly<{http?: IngressFacts}> = {}) => {
     if (closed || config.allowed.size === 0) return work();
-    let parent = trace;
-    if (config.correlation && parent === undefined) {
-      if (config.currentContext !== undefined) {
-        const leaveCallback = enterApplicationCallback();
-        try { parent = config.currentContext(); } catch { /* Optional context. */ }
-        finally {leaveCallback();}
-      }
-    }
+    const parent = readTraceParent(trace);
     if (activeSegments >= config.selected.activeSegments) {
       drop('limited'); return work();
     }
     activeSegments++;
-    const context: ObservationFrame = {owner: contextOwner, trace: config.correlation ? snapshotObservationContext(parent) : undefined,
+    const context: ObservationFrame = {owner: contextOwner, trace: snapshotObservationContext(parent),
       records: 0, http, children: 0, ingressSettled: false, finished: false};
     if (observeRows) activeContexts.add(context);
     try { return await contexts.run(context, async () => {
@@ -770,7 +778,7 @@ export function installHostObservation(connection: ObservationConnection | undef
       }
     }); } finally {context.ingressSettled = true; finishContext(context);}
   };
-  const projection = Object.freeze({run, accepted, emit, retainOperation, captureCurrentOperation,
+  const projection = Object.freeze({run, accepted, emit, checkCompleted, retainOperation, captureCurrentOperation,
     canObserveLogicalBoundaries: () => !closed && config.allowed.has('compute') && config.correlations.has('task'),
     logicalBoundaryUnavailable: () => {drop('logicalBoundaryUnavailable');},
     returnLogicalBoundary: releaseDropped,

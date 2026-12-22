@@ -1,5 +1,5 @@
 import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
-import {installHostObservation, snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
+import {installHostObservation, observationTraceParent, snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
 export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {
@@ -61,6 +61,14 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     },
     observeCleanup(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
       projection?.diagnostic('dispatch_cleanup_completed', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
+    },
+    observeCheck(verdict: string, outcome: string, durationMs: number, traceparent: string | undefined) {
+      try {
+        // HTTPS without a valid header has no parent. Local can use the
+        // application context supplied by its observation connection.
+        projection?.checkCompleted(verdict, outcome, durationMs,
+          traceparent === undefined ? undefined : observationTraceParent({traceparent}) ?? null);
+      } catch { /* Observation cannot replace the checked reply. */ }
     },
     noteObservationLoss() { projection?.noteLoss(); },
     async drainObservation() {

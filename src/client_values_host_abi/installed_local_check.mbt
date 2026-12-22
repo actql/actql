@@ -479,14 +479,69 @@ pub fn client_installed_configured_https_static_plan(
 }
 
 ///|
+#external
+pub type InstalledLocalCheckReply
+
+///|
+extern "js" fn installed_check_reply(wire : String) -> InstalledLocalCheckReply = "wire => JSON.parse(wire)"
+
+///|
+extern "js" fn InstalledLocalCheckReply::outcome(self : Self) -> String = "reply => reply.outcome"
+
+///|
+extern "js" fn InstalledLocalCheckReply::verdict(self : Self) -> String? = "reply => reply.report?.verdict"
+
+///|
+extern "js" fn installed_check_monotonic_time() -> Double = "() => performance.now()"
+
+///|
+fn InstalledLocalRuntime::observe_installed_check(
+  self : Self,
+  request : InstalledLocalCheckRequest,
+  connection~ : @host.ClientLocalConnectionLease? = None,
+  https~ : (String, () -> Bytes?)? = None,
+  site~ : NodeConfiguredHttpsSite? = None,
+  traceparent~ : String? = None,
+) -> Result[InstalledLocalCheckReply, String] {
+  let observe = self.run_observer.bind(observer => observer.observe_check())
+  let started = observe.map(_ => installed_check_monotonic_time())
+  self
+  .check_installed_request(request, connection~, https~, site~)
+  .map(wire => {
+    // Decode the same reply the transport returns, after the original Read
+    // and checker scope have both returned.
+    let reply = installed_check_reply(wire)
+    if (observe, started) is (Some(emit), Some(started_at)) &&
+      reply.outcome() == "completed" &&
+      reply.verdict() is Some(verdict) {
+      let outcome = match verdict {
+        "invalid" => Some("failed")
+        "verified" => Some("succeeded")
+        "undetermined" => Some("unknown")
+        _ => None
+      }
+      if outcome is Some(outcome) {
+        emit(
+          verdict,
+          outcome,
+          installed_check_monotonic_time() - started_at,
+          traceparent,
+        )
+      }
+    }
+    reply
+  })
+}
+
+///|
 #export_name("clientInstalledLocalCheck")
 pub fn client_installed_local_check(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
   site : NodeConfiguredHttpsSite,
-) -> Result[String, String] {
+) -> Result[InstalledLocalCheckReply, String] {
   guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
-  lease.original.check_installed_request(
+  lease.original.observe_installed_check(
     request,
     connection=Some(lease.connection),
     site=Some(site),
@@ -501,14 +556,16 @@ pub fn client_installed_configured_https_check(
   account : () -> Bytes?,
   request : InstalledLocalCheckRequest,
   site : NodeConfiguredHttpsSite,
-) -> Result[String, String] {
+  traceparent : String,
+) -> Result[InstalledLocalCheckReply, String] {
   guard original.configured_https_scope is Some(_) else {
     return Err("ClientConnectionDenied")
   }
-  original.check_installed_request(
+  original.observe_installed_check(
     request,
     https=Some((principal, account)),
     site=Some(site),
+    traceparent=Some(traceparent),
   )
 }
 

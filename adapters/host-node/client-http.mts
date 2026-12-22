@@ -40,11 +40,12 @@ type BodyLifetime = Readonly<{
 }>;
 type AuthorizationReply = boolean | Readonly<{code: string}> | Readonly<{body: unknown}>;
 type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnection' | 'negotiate' | 'maxRowBytes' |
-  'bindOwnedRequest' | 'captureResultOperation' | 'stateService'> & Readonly<{
+  'bindOwnedRequest' | 'captureResultOperation' | 'stateService' | 'check'> & Readonly<{
   authenticate(authorization: string | undefined): unknown;
   authorizeConnection(input: Parameters<HostInstallation['authorizeConnection']>[0]):
     AuthorizationReply | PromiseLike<AuthorizationReply>;
   negotiate?: Handler<'connect'>;
+  check?(request: Parameters<Handler<'check'>>[0], traceparent?: string): ReturnType<Handler<'check'>>;
   maxRequestBytes?: number;
   loopbackHttp?: boolean;
 }> & (
@@ -496,7 +497,10 @@ export function createClientHttpHandler({
       } else if (operation === 'check') {
         const observer = observationAttempt(response);
         try {
-          sendJson(await invoke(check, observer.signal));
+          const header = request.headers.traceparent;
+          const traceparent = typeof header === 'string' && header.length === 55 ? header : undefined;
+          sendJson(await invoke(check === undefined ? undefined :
+            (original: Parameters<Handler<'check'>>[0]) => check(original, traceparent), observer.signal));
         } finally { observer.release(); }
       } else if (operation === 'resources' ||
           operation === 'resource-inspect' || operation === 'resource-peek') {

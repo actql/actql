@@ -89,7 +89,7 @@ pub fn client_installed_configured_https_cancel_request(InstalledLocalRuntime, S
 
 pub fn client_installed_configured_https_cancellation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool) -> Result[String, String]
 
-pub fn client_installed_configured_https_check(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
+pub fn client_installed_configured_https_check(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, NodeConfiguredHttpsSite, String) -> Result[InstalledLocalCheckReply, String]
 
 pub fn client_installed_configured_https_checkpoint_review(InstalledLocalRuntime, String, Bytes, String, Int32, Double) -> Result[String, String]
 
@@ -139,7 +139,7 @@ pub fn client_installed_local_cancel_request(InstalledLocalSdkLease, String) -> 
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
 
-pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
+pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[InstalledLocalCheckReply, String]
 
 pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, Int32, Double) -> Result[String, String]
 
@@ -2884,6 +2884,9 @@ pub struct ConfiguredHttpsSiteMaterial {
   accept_cleanup : () -> Unit
   prepare_publication : (@program_check.CheckEnvironment, String, @program_check.CheckEnvironment?) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
 }
+
+#external
+pub type InstalledLocalCheckReply
 
 #external
 pub type InstalledLocalCheckRequest

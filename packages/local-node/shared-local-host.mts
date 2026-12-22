@@ -49,7 +49,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown, OperationIssue>;
   clientSealInstalledLocalSdk(lease: unknown): void;
   clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string, OperationIssue>;
-  clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
+  clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<unknown, string>;
   clientInstalledLocalResourceDiscovery(lease: unknown): import(
     '../../adapters/host-node/installed-site-initialization.mjs').ResourceDiscoveryAdmission;
   clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined,
@@ -253,7 +253,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalCheck(lease, request, site?.request(signal));
           signal?.throwIfAborted();
-          return JSON.parse(requireHostOperationReply(reply));
+          return requireHostOperationReply(reply);
         }
         if (operation === 'resources' || operation === 'resource-inspect' || operation === 'resource-peek') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);

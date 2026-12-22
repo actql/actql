@@ -64,6 +64,11 @@ extern "js" fn InstalledLocalRunObserver::observe_cleanup(
 ) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeCleanup"
 
 ///|
+extern "js" fn InstalledLocalRunObserver::observe_check(
+  self : Self,
+) -> ((String, String, Double, String?) -> Unit)? = "(ports) => ports.observeCheck"
+
+///|
 extern "js" fn InstalledLocalRunObserver::note_observation_loss(
   self : Self,
 ) -> Unit = "(ports) => ports.noteObservationLoss?.()"

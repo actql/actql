@@ -74,7 +74,9 @@ for (const [transport, mode] of [['local', 'normal'], ['https', 'normal'],
   ['local', 'export-failure'], ['local', 'overflow'], ['local', 'disabled'],
   ['https', 'unsampled-parent'], ['local', 'denied-run-read'],
   ['https', 'export-failure'], ['https', 'denied-run-read'],
-  ['local', 'observation-commit-lost'], ['local', 'row-diagnostics']]) {
+  ['local', 'observation-commit-lost'], ['local', 'row-diagnostics'],
+  ['local', 'check-only'], ['https', 'check-only'], ['https', 'check-only-unsampled'],
+  ['local', 'check-only-export-failure'], ['https', 'check-only-export-failure']]) {
 test(`public ${transport} Host: ${mode} observations preserve execution`, async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-otel-public-')));
   let diagnosticRunCid: string | undefined;
@@ -110,7 +112,10 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       return result;
     });
   }
-  const sink = await collect(t, mode === 'export-failure');
+  const checkOnly = mode.startsWith('check-only');
+  const exportFailure = mode.endsWith('export-failure');
+  const unsampled = mode === 'unsampled-parent' || mode === 'check-only-unsampled';
+  const sink = await collect(t, exportFailure);
   const adapter = createNodeHostObservability(mode === 'disabled' ? {} : {endpoint: sink.endpoint,
     metrics: {endpoint: `${sink.endpoint}/v1/metrics`},
     logs: {endpoint: `${sink.endpoint}/v1/logs`},
@@ -140,9 +145,14 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     omitRead: transport === 'local' && mode === 'denied-run-read' ? 'run-read' : undefined,
   }));
   const observeJournal = observeCombinedRunJournal(installation.directory);
-  const caller = {...parent, traceFlags: mode === 'unsampled-parent' ? 0 : 1};
+  const caller = {...parent, traceFlags: unsampled ? 0 : 1};
   let current = trace.setSpanContext(ROOT_CONTEXT, caller);
   current = propagation.setBaggage(current, propagation.createBaggage({secret: {value: sentinel}}));
+  const closeHost = async () => {
+    await client?.close();
+    if (server) { await new Promise<Error | undefined>(resolve => server!.close(resolve)); server = undefined; }
+    await host?.close(); host = undefined;
+  };
   await context.with(current, async () => {
     if (transport === 'https') {
       execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
@@ -166,6 +176,10 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     const check = await client.check(`SELECT ${sentinel} FROM`, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.equal((check as ReportedCheck).report.verdict, 'invalid');
     assert.equal(runRows(), 0, 'checking creates no Run');
+    if (checkOnly) {
+      await closeHost();
+      return;
+    }
     if (transport === 'https' && mode === 'denied-run-read') {
       // Check and Wait borrow the current Account separately. Keep the
       // original owner's submit grant and remove only the later Run read.
@@ -221,14 +235,42 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
           'each unchanged public status suppresses the same Owner fact');
       }
     }
-    await client.close();
-    if (server) { await new Promise<Error | undefined>(resolve => server!.close(resolve)); server = undefined; }
-    await host?.close(); host = undefined;
+    await closeHost();
   });
   const databaseOpens = observeJournal();
   t.diagnostic(`Run Journal SQLite opens: ${JSON.stringify(databaseOpens)}`);
   const logs = Buffer.concat(sink.packets.filter(packet => packet.path === '/v1/logs').map(packet => packet.body));
   for (const packet of sink.packets) assert.equal(packet.body.includes(Buffer.from(sentinel)), false);
+  if (checkOnly) {
+    const checkFacts = records(sink.packets, 'logs').map(record => attributes(record, 6));
+    assert.deepEqual(checkFacts, [{
+      'actql.operation': 'check',
+      'actql.event': 'check_completed',
+      'actql.observation.version': 'actql-observation/0.1',
+      'actql.check.verdict': 'invalid',
+      'actql.outcome': 'failed',
+    }]);
+    const spans = records(sink.packets, 'traces');
+    if (unsampled) {
+      assert.deepEqual(spans, []);
+    } else {
+      assert.ok(spans.length >= 1);
+      for (const span of spans) {
+        const traceId = field(span, 1), parentSpanId = field(span, 4);
+        assert.ok(Buffer.isBuffer(traceId) && Buffer.isBuffer(parentSpanId));
+        assert.equal(traceId.toString('hex'), parent.traceId);
+        assert.equal(parentSpanId.toString('hex'), parent.spanId);
+        assert.equal(field(span, 5)?.toString(), 'actql.check');
+        const started = field(span, 7), finished = field(span, 8);
+        assert.ok(Buffer.isBuffer(started) && Buffer.isBuffer(finished));
+        assert.ok(finished.readBigUInt64LE() > started.readBigUInt64LE());
+        assert.deepEqual(attributes(span, 9), checkFacts[0]);
+      }
+      if (exportFailure) assert.ok(adapter.status().signals.traces.failed > 0);
+      else assert.equal(spans.length, 1);
+    }
+    return;
+  }
   if (mode === 'observation-commit-lost') {
     assert.equal(observationCommitLosses, 1);
     assert.ok(runWriter);
@@ -293,7 +335,7 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   assert.equal(logs.includes(Buffer.from('actql.check.verdict')), true);
   assert.equal(logs.includes(Buffer.from('invalid')), true);
   assert.equal(sink.packets.some(packet => packet.path === '/v1/traces' &&
-    packet.body.includes(Buffer.from(parent.traceId, 'hex'))), mode !== 'unsampled-parent',
+    packet.body.includes(Buffer.from(parent.traceId, 'hex'))), !unsampled,
     'caller sampling decision reaches Host without affecting execution');
   for (const packet of sink.packets) {
     assert.equal(packet.body.includes(Buffer.from(sentinel)), false, packet.path);

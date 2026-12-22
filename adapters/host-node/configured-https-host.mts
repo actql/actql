@@ -46,7 +46,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
-    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string, string>;
+    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
+    traceparent: string): Reply<unknown, string>;
   clientInstalledConfiguredHttpsResourceDiscovery(original: unknown, principal: string,
     account: CurrentAccount): ResourceDiscoveryAdmission;
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
@@ -235,9 +236,9 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         if (admitted.$tag === 0) return {code: admitted._0};
         return admitted._0 === undefined ? true : {body: JSON.parse(admitted._0)};
       },
-      check({principalId, signal, ...request}: Request) {
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
-          observedAccount(principalId), request, site?.request(signal))));
+      check({principalId, signal, ...request}: Request, traceparent?: string) {
+        return operationReply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
+          observedAccount(principalId), request, site?.request(signal), traceparent ?? ''));
       },
       discovery({operation, request}) {
         const principal = request.principalId;
