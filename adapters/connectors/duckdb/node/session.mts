@@ -82,7 +82,6 @@ type Session = Readonly<{
   copyParquet(selectSql: string, parameters: readonly PhysicalParameter[], outputPath: string):
     Promise<Readonly<{device: number; inode: number; bytes: number}>>;
   usage(): Usage;
-  lastReadFraming(): Readonly<{headerBytes: number; widestRowBytes: number}>;
 }>;
 type TransactionBoundary = () => Promise<boolean>;
 type CooperativeSessionBody = (begin: TransactionBoundary, session: Session, commit: TransactionBoundary) => Promise<boolean>;
@@ -259,7 +258,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     );
     return promise;
   };
-  let headerBytes = 0, widestRowBytes = 0;
   const usage = { statements: 0, preparations: 0, chunks: 0,
     appendedRows: 0,
     commandMilliseconds: 0, prepareMilliseconds: 0, receiveCallbackMilliseconds: 0, cleanupMilliseconds: 0 };
@@ -391,7 +389,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     requireOperation(budget.containers(0, parameters.length, 0, 0));
     // Snapshot plain transport parameters before the first await. No Neo object
     // or caller-owned mutable array may change a bound command during execution.
-    headerBytes = widestRowBytes = 0;
     const bound = parameters.map(({ type, value }) => {
       if (bounded) {
         if (typeof value === 'string' && Buffer.byteLength(value, 'utf8') > limits.maxChunkBytes) {
@@ -473,7 +470,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       const metadataBytes = Buffer.byteLength(JSON.stringify({ fields }) + '\n', 'utf8');
       if (bounded && metadataBytes > limits.maxChunkBytes) throw new DuckDBTransportError('ChunkBytes');
       chargeBytes(metadataBytes);
-      headerBytes = parameterBytes + metadataBytes;
       // The same cursor's typed metadata also exists for an empty result.
       if (receiveMetadata !== undefined) {await receiveMetadata(fields);assertLive();}
       for (;;) {
@@ -526,9 +522,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
               break;
             }
             for (let i = 0; i < fields.length; i++) columns[i].push(candidate[i]);
-            // The row's existing physical charge plus empty frame overhead
-            // bounds the same unchanged row if it arrives on its own frame.
-            widestRowBytes = Math.max(widestRowBytes, emptyFrameBytes + nextBytes - batchBytes);
             batchBytes = nextBytes;
             rowCount++;
             rowLimit = frameLimit;
@@ -701,7 +694,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       // choose a format, option, glob or arbitrary destination.
       copyParquet,
       usage: () => Object.freeze({ ...budget.usage(), ...usage }),
-      lastReadFraming: () => Object.freeze({headerBytes, widestRowBytes}),
     });
     if (typeof body === 'function') {
       await begin();

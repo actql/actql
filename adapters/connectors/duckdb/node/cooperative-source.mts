@@ -4,8 +4,6 @@ import {sourceFieldsFrame, type SourceAccounting, type SourceChunk, type SourceF
   type SourceSession} from './source-acquisition.mjs';
 import {DuckDBTransportError} from './configuration.mjs';
 
-export {authorizeLocalDatabase} from './session.mjs';
-
 type PhysicalStatement = Readonly<{sql: string; parameters: readonly string[]}>;
 type PhysicalCommand = (statement: PhysicalStatement, fields: (wire: string) => boolean,
   chunk: (rows: number, wire: string) => boolean) => Promise<boolean>;
@@ -27,29 +25,6 @@ function readCooperativeSourceCommand(session: SourceSession, statement: Physica
   fields: (fields: SourceFields) => unknown, chunk: (frame: SourceChunk) => unknown) {
   return session.command(statement.sql, statement.parameters.map(parameter => JSON.parse(parameter)),
     chunk, false, 'ordinary', fields);
-}
-
-export type WholeSourcePhysicalCommand = (sql: string,
-  page: (fields: string, columns: string, rows: number) => Promise<unknown>) => Promise<Readonly<{
-    rows: number; cells: bigint; bytes: bigint; headerBytes: bigint; widestRowBytes: bigint;
-  }>>;
-
-// The installed Whole reader can consume both commands from the same granted
-// transaction. MoonBit decides which commands and pages the RowRun can admit.
-export function readCooperativeDuckDBWholeSource<Value>(grant: object, limits: SourceLimits,
-  read: (command: WholeSourcePhysicalCommand) => Promise<Value>, signal: AbortSignal | undefined,
-  accounting: SourceAccounting) {
-  return withCooperativeSourceSession(grant, limits, session => read(async (sql, page) => {
-    let fieldsWire: string;
-    await readCooperativeSourceCommand(session, {sql, parameters: []}, fields => {
-      fieldsWire = sourceFieldsFrame(fields);
-      return page(fieldsWire, JSON.stringify(fields.map(() => [])), 0);
-    }, frame => page(fieldsWire, JSON.stringify(frame.columns), frame.rowCount));
-    const {rows, cells, transportBytes} = session.usage();
-    const {headerBytes, widestRowBytes} = session.lastReadFraming();
-    return {rows, cells: BigInt(cells), bytes: BigInt(transportBytes),
-      headerBytes: BigInt(headerBytes), widestRowBytes: BigInt(widestRowBytes)};
-  }), signal, accounting);
 }
 
 export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSignal, owned?: GrantedRead) {
