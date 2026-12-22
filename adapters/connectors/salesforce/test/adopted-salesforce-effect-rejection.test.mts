@@ -952,6 +952,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       if (cancellation === 'run') {
         const accepted = await original.cancel();
         assert.equal(accepted.kind, 'accepted');
+        assert.equal(accepted.cancellation.kind, 'accepted');
         assert.deepEqual(accepted.cancellation.ref, run.ref);
         assert.deepEqual(await original.lookupCancellation(accepted.cancellation.cancelRef),
           {kind: 'found', cancellation: accepted.cancellation});
@@ -966,14 +967,14 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(before.control?.physical_stop, 'unknown');
       await active.close();
 
-      if (transport === 'local') {
+      const readOnlyAccountPath = transport === 'local' ? join(directory, 'read-only-account.json') : undefined;
+      if (readOnlyAccountPath !== undefined) {
         const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
         const resolve = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'reviewer-run');
         assert.equal(resolve?.outcome, 'allow');
         resolve.outcome = 'deny';
-        const accountPath = join(directory, 'read-only-account.json');
-        await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
-        const readOnly = await open('https', {...hostInput, accountPath});
+        await writeFile(readOnlyAccountPath, canonicalJson(account), {mode: 0o600});
+        const readOnly = await open('https', {...hostInput, accountPath: readOnlyAccountPath});
         const observed = await readOnly.client.attach(run.ref);
         assert.deepEqual(await observed.status(), before);
         await readOnly.close();
@@ -995,6 +996,13 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(await restored.reconcile(), cancelled);
       assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
       await cold.close();
+      if (readOnlyAccountPath !== undefined) {
+        const readOnly = await open('https', {...hostInput, accountPath: readOnlyAccountPath});
+        const observed = await readOnly.client.attach(run.ref);
+        assert.deepEqual(observed.ref, run.ref);
+        assert.deepEqual(await observed.status(), cancelled);
+        await readOnly.close();
+      }
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);

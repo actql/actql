@@ -620,23 +620,17 @@ test('an approved Salesforce Effect retries transient recovery on the same Host 
     await reopened.close();
   });
 
-for (const {reopen, byRequest} of [
-  {reopen: false, byRequest: false},
-  {reopen: true, byRequest: false},
-  {reopen: false, byRequest: true},
-  {reopen: true, byRequest: true},
-]) {
-  test(`an approved Salesforce Effect can be cancelled${byRequest ? ' by request ID' : ''} without a write ${reopen ? 'across a Host restart' : 'on the same Host'}`,
+for (const byRequest of [false, true]) {
+  test(`an approved Salesforce Effect can be cancelled${byRequest ? ' by request ID' : ''} without a write on the same Host`,
     async t => {
       const x = await setup(t);
       const root = join(x.directory, 'state');
       t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
-      const open = () => remoteHost(t, x.installation, x.directory, {
+      const host = await remoteHost(t, x.installation, x.directory, {
         configuration: x.configuration, combinedSite: true, resumeAfterAnswer: false,
       });
-      let host = await open();
       const client = await host.as('owner-token');
-      let run = await client.startSource(x.program, {format: 'json',
+      const run = await client.startSource(x.program, {format: 'json',
         submissionRef: client.newSubmission({nonce: 'cancel-approved-effect'})});
       const ref = run.ref;
       await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
@@ -658,12 +652,6 @@ for (const {reopen, byRequest} of [
       } else {
         assert.deepEqual(receipt.ref, ref);
       }
-      if (reopen) {
-        await host.close();
-        host = await open();
-        run = await (await host.as('owner-token')).attach(ref);
-        assert.deepEqual(run.ref, ref);
-      }
 
       let status: string | undefined;
       try {
@@ -676,7 +664,7 @@ for (const {reopen, byRequest} of [
         await host.close();
       } finally {
         const writes = writesOf(x.installation.org).length;
-        t.diagnostic(JSON.stringify({cancellation: receipt.kind, reopen, status, writes}));
+        t.diagnostic(JSON.stringify({cancellation: receipt.kind, reopen: false, status, writes}));
         assert.equal(writes, 0);
       }
       await assertNoLegacyModelDatabases(root);
