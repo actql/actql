@@ -120,7 +120,8 @@ import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision
 import {createInstalledRowEffectMembers, createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
 import {createInstalledRowEffectRunControls, createInstalledRowEffectRunLimits} from './installed-row-effect-run-controls.mjs';
 import {createInstalledRowEffectOwnerProjection} from './installed-row-effect-owner-projection.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {effectApplicationControl} from '../host-common/effect-application-control.mjs';
+import {publicationCleanupControl} from '../host-common/publication-progress-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
 import {canonicalJson} from './local-account-config.mjs';
@@ -134,7 +135,6 @@ import {prepareInstalledEffectCaptureChild, prepareInstalledEffectControlConstru
 import {assertUpdateTargetSelectionMembersCurrent} from './update-target-original-shape.mjs';
 import {closeInstalledSourceConstruction} from './installed-host-services.mjs';
 
-import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {InstalledEffectPlanRecipe, InstalledRegisteredCatalogRead} from './installed-effect-recipe.mjs';
@@ -968,7 +968,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     moon, limits, owners, singular, routes, installedEffectKinds, retainMember, ownerOf,
     assertPrepared, installedRowEffectUnit, recipeOf, fail,
   });
-  const effect = runtimeCore(moon).effectApplicationControl as ReturnType<typeof effectApplicationControl>;
+  const effect = effectApplicationControl(moon as unknown as Parameters<typeof effectApplicationControl>[0]);
   const memberDispatch = (runInvocationCid: string, member: RowMember) => cid({
     version: ownerOf(member).profile.dispatch, run_invocation_cid: runInvocationCid,
     effect_id: member.effectId});
@@ -1150,7 +1150,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     const physicalOperations: Parameters<typeof checkRows>[0]['physicalOperations'] =
       facts => prepareCredentialOperation({...facts, managedEffect, requestChildren, retireRequestAliases});
     const read = {runInvocationCid, signal, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'capture'};
-    const releaseControl = runtimeCore(moon).publicationControl;
+    const releaseControl = publicationCleanupControl(moon as unknown as Parameters<typeof publicationCleanupControl>[0]);
     let cleanup: CompletedRunPublicationError['cleanupHandle'];
     const release = async () => {
       if (cleanup !== undefined) {

@@ -7,7 +7,7 @@ import {runtimeField, runtimeOptionalField, runtimeTupleFromFields} from '../hos
 import {createHash} from 'node:crypto';
 import {checkedTableWriteBinding, verifyTableWriteBinding} from './table-write-binding.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
 import {captureCompletedEffectfulComputationEvidence, releasePreparedResults,
   returnCompletedEffectCaptureLoans}
@@ -34,7 +34,6 @@ import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, cl
   from './installed-host-services.mjs';
 
 import type {createNodeAuthorizationGate} from './authorization.mjs';
-import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import type {EffectResultRetention} from './installed-row-effect-capture-entry.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
@@ -293,7 +292,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
   if (new Set(installed.map(target => wire([target.effectId, target.mappingRef]))).size !== installed.length) {
     fail('DuplicateInstalledTableMapping');
   }
-  const effect: EffectControl = runtimeCore(moon).effectApplicationControl;
+  const effect: EffectControl = effectApplicationControl(moon as unknown as Parameters<typeof effectApplicationControl>[0]);
   const resolve = (descriptor: unknown, capabilityCid: unknown) => {
     const target = installed.find(target => (capabilityCid === undefined
       ? target.effectId === runtimeField(descriptor, 1) : target.capabilityCid === capabilityCid) && target.targetRef === runtimeField(descriptor, 3) &&

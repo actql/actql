@@ -10,7 +10,8 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {types as nodeTypes} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {createInstallationPreparationMetadata} from '../host-common/installation-preparation-metadata.mjs';
+import {registerCredentialHttpAdmission, remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
 import {canonicalJson, contentCid} from
@@ -140,7 +141,15 @@ const cid = (value: unknown) => `sha256:${createHash('sha256')
 const contractRoot = new URL('../../spec/contracts/', import.meta.url);
 
 type CredentialSites = ReturnType<typeof createInstalledRowSourceCredentialSite>;
-const credentialSites = createInstalledRowSourceCredentialSite({runtimeCore, text, cidPattern});
+const credentialSites = createInstalledRowSourceCredentialSite({
+  runtimeCore: moon => ({
+    remoteCredentialControl: remoteCredentialControl(moon as Parameters<typeof remoteCredentialControl>[0]),
+    installationPreparationMetadata: () =>
+      createInstallationPreparationMetadata(moon, control => { registerCredentialHttpAdmission(control, moon); }),
+  }),
+  text,
+  cidPattern,
+});
 export const installedRowCredentialOperationSite: CredentialSites['installedRowCredentialOperationSite'] =
   credentialSites.installedRowCredentialOperationSite;
 export const loadRowSourceCredentialCustody: CredentialSites['loadRowSourceCredentialCustody'] =

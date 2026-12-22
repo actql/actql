@@ -755,6 +755,14 @@ The standard entry retains its strategy methods and the Common publication type 
 | Packed no-DuckDB check | `test-packed-local-without-duckdb.mts` checks npm optional-peer absence and the installed Host's connector startup, Mock, and Result paths. Its older consumer still probes the standalone publication lease and profile options. Those assertions and the checkout strategy subset cover distinct boundaries. |
 | Effect apply and Model plan glue | Row capture, Row recovery, and Table Effect code declare the port types they still use. The retired TypeScript apply loop has no runtime callers. The old Model continuation and plan tests still use `installed-effect-managed-run.mts` and `infer-operation.mts`. These links remain pending in the entry retirement. |
 
+### Installed connector controls
+
+Row and Table Effect adapters load the existing Effect application control directly.
+The Row Effect cleanup adapter uses the two Common release decisions in
+`publication-progress-control.mts`. The Row Source adapter loads the credential and
+installation metadata ports and registers the same original HTTP admission.
+The full runtime facade remains available to the package and Worker paths that still use it.
+
 ### Stored Effect response recovery
 
 The only caller of `effect-response-recovery.mts` outside the module at [the pre-removal revision](https://github.com/actql/actql/tree/d7d6a291c2779d01b9a74ca9f8be177ac169a4db) was `installed-effect-plan.test.mjs`. The retired cases checked the private JS Ledger-to-projector call order and an unfinished constructor prefix after the projector threw `undefined`. The mixed suite retains its independent construction, recovery, and retirement tests. The Common saved-response and terminal-receipt handoff tests cover authenticated original custody, current disclosure, and no repeated dispatch. Public adopted Salesforce recovery retains the saved raw-response and no-resend cases.

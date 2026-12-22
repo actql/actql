@@ -38,6 +38,46 @@ type CommonPublicationProgressBindings = {
   strategySupersededPublicationFinalizationAction(record: unknown): number;
 };
 
+export function publicationCleanupControl(moon: Pick<CommonPublicationProgressBindings,
+  'strategyPublicationPreparedReleaseAction' | 'strategyPublicationCleanupOwnerAction'>) {
+  return {
+    publicationPreparedReleaseAction(
+      currentIndex: number,
+      ownerCount: number,
+      statusChecked: boolean,
+      pending: boolean,
+      releaseAttempted: boolean,
+    ) {
+      return publicationAction('preparedRelease',
+        moon.strategyPublicationPreparedReleaseAction(
+          currentIndex,
+          ownerCount,
+          statusChecked,
+          pending,
+          releaseAttempted,
+        ));
+    },
+    publicationCleanupOwnerAction(
+      currentIndex: number,
+      ownerCount: number,
+      statusChecked: boolean,
+      pending: boolean,
+      retryAvailable: boolean,
+      retryAttempted: boolean,
+    ) {
+      return publicationAction('cleanupOwner',
+        moon.strategyPublicationCleanupOwnerAction(
+          currentIndex,
+          ownerCount,
+          statusChecked,
+          pending,
+          retryAvailable,
+          retryAttempted,
+        ));
+    },
+  };
+}
+
 export function publicationProgressControl(
   moon: CommonPublicationProgressBindings, token: (contract: unknown) => unknown,
 ) {
@@ -147,39 +187,6 @@ export function publicationProgressControl(
         throw new TypeError('Invalid Result access progression');
       }
     },
-    publicationPreparedReleaseAction(
-      currentIndex: number,
-      ownerCount: number,
-      statusChecked: boolean,
-      pending: boolean,
-      releaseAttempted: boolean,
-    ) {
-      return publicationAction('preparedRelease',
-        moon.strategyPublicationPreparedReleaseAction(
-          currentIndex,
-          ownerCount,
-          statusChecked,
-          pending,
-          releaseAttempted,
-        ));
-    },
-    publicationCleanupOwnerAction(
-      currentIndex: number,
-      ownerCount: number,
-      statusChecked: boolean,
-      pending: boolean,
-      retryAvailable: boolean,
-      retryAttempted: boolean,
-    ) {
-      return publicationAction('cleanupOwner',
-        moon.strategyPublicationCleanupOwnerAction(
-          currentIndex,
-          ownerCount,
-          statusChecked,
-          pending,
-          retryAvailable,
-          retryAttempted,
-        ));
-    },
+    ...publicationCleanupControl(moon),
   };
 }
