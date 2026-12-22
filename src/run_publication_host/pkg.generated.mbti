@@ -585,6 +585,8 @@ pub async fn[Original, Cause] client_attach_run(ClientAttachRequest, ClientAttac
 
 pub let client_authored_field_presence_problem : String
 
+pub let client_authored_program_structure_problem : String
+
 pub let client_authored_query_input_problem : String
 
 pub let client_authored_query_parameter_problem : String

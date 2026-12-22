@@ -370,6 +370,11 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   environment : NativeLocalAdoptedRequestEnvironment,
 ) -> (String, String)? {
   match self {
+    Request(Preparation(ProgramJson(Syntax(issue)))) if @checked.diagnostic_category(
+        @checked.program_input_diagnostic(issue),
+      )
+      is InvalidInput =>
+      Some((@host.client_authored_program_structure_problem, "invalid_input"))
     Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) if @stage_results.effect_static_mapping_input_invalid(
         issue,
       ) => Some(("ClientProgramRejected", "operation_failed"))

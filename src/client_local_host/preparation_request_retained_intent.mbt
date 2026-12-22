@@ -94,6 +94,11 @@ pub fn[I] check_request_retained_submitted_intent(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   public_primary~ : Bool,
   values_max_rows~ : Int32? = None,
+  observe_structure_refusal~ : ((
+    ClientRequestTerminalIssue,
+    BytesView,
+    BytesView?,
+  ) -> Unit)? = None,
 ) -> Result[
   @publication_host.ClientProgramPreparationLimits,
   ClientRequestRetainedIntentIssue,
@@ -109,6 +114,7 @@ pub fn[I] check_request_retained_submitted_intent(
     publication,
     public_primary~,
     values_max_rows~,
+    observe_structure_refusal~,
   )
 }
 
@@ -123,6 +129,11 @@ pub fn[I] check_request_owned_submitted_intent(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   public_primary~ : Bool,
   values_max_rows~ : Int32? = None,
+  observe_structure_refusal~ : ((
+    ClientRequestTerminalIssue,
+    BytesView,
+    BytesView?,
+  ) -> Unit)? = None,
 ) -> Result[
   @publication_host.ClientProgramPreparationLimits,
   ClientRequestRetainedIntentIssue,
@@ -134,15 +145,15 @@ pub fn[I] check_request_owned_submitted_intent(
   guard request_submitted_intent_original(owner, input) is Some(intent) else {
     return Err(Preparation(WrongPhase))
   }
+  let original_wire = @utf8.encode(
+    @publication_host.client_submitted_intent_wire(intent),
+  )
   let source = match
-    @source.parse_json_bytes_preserving(
-      @utf8.encode(@publication_host.client_submitted_intent_wire(intent)),
-      {
-        max_input_bytes: limits.max_input_bytes,
-        max_nodes: limits.max_nodes,
-        max_depth: limits.max_depth,
-      },
-    ) {
+    @source.parse_json_bytes_preserving(original_wire, {
+      max_input_bytes: limits.max_input_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    }) {
     Err(_) => return Err(InvalidInput)
     Ok(value) => value
   }
@@ -214,7 +225,24 @@ pub fn[I] check_request_owned_submitted_intent(
     return Err(InvalidInput)
   }
   match prepared {
-    Err(issue) => return Err(Request(issue))
+    Err(issue) => {
+      if kind == "program" &&
+        issue is Preparation(ProgramJson(Syntax(syntax))) &&
+        owner.program_json is Some(program) &&
+        program.structural_issue is Some(original) &&
+        physical_equal(original, syntax) &&
+        selected is Some(body) &&
+        observe_structure_refusal is Some(observe) {
+        // The admitted intent already verified the SDK's canonical input.
+        // Its original spans supply the evidence without reading either tree again.
+        let document = original_wire[body.span.start_byte:body.span.end_byte]
+        let parameters = supplied
+          .bind(node => node)
+          .map(node => original_wire[node.span.start_byte:node.span.end_byte])
+        observe(issue, document, parameters)
+      }
+      return Err(Request(issue))
+    }
     Ok(_) => ()
   }
   // These checkers read the authored Program and Parameters directly from

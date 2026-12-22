@@ -212,6 +212,7 @@ pub fn client_submission_problem_evidence(
   match code {
     "ClientProgramInvalidInput"
     | "ClientAuthoredQueryInputInvalid"
+    | "ClientAuthoredProgramStructureInvalid"
     | "ClientAuthoredQueryParameterUndeclared"
     | "ClientProgramParameterUndeclared"
     | "ClientProgramTimestampPatternInvalid"
@@ -232,6 +233,10 @@ pub let client_authored_field_presence_problem : String = "ClientAuthoredFieldPr
 ///|
 /// Authored query syntax and frame shape are independent of installed Sources.
 pub let client_authored_query_input_problem : String = "ClientAuthoredQueryInputInvalid"
+
+///|
+/// An authored envelope rejected before a Program or any Source was selected.
+pub let client_authored_program_structure_problem : String = "ClientAuthoredProgramStructureInvalid"
 
 ///|
 /// Report an undeclared authored Parameter without disclosing its name.
@@ -282,6 +287,7 @@ pub fn client_submission_problem_view(
   }
   if code == client_authored_field_presence_problem ||
     code == client_authored_query_input_problem ||
+    code == client_authored_program_structure_problem ||
     code == client_authored_query_parameter_problem {
     if classification == "invalid_input" {
       (

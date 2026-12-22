@@ -220,6 +220,72 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
 }
 
 ///|
+fn InstalledLocalRuntime::structural_submit_refusal_report(
+  self : Self,
+  submission : InstalledLocalSubmission,
+  input : InstalledLocalSubmissionInput,
+  scope : String,
+  environment : @checked.CheckEnvironment,
+  publication_wire : String,
+  issue : @client.ClientRequestTerminalIssue,
+  document : BytesView,
+  parameters : BytesView?,
+) -> Json? {
+  let parameter_bytes = parameters.map(body => body.length()).unwrap_or(0)
+  guard submission.parent is Some(owner) &&
+    @client.reserve_request_native_static_observation(
+      owner,
+      input,
+      publication_wire,
+      document.length().to_int64() + parameter_bytes.to_int64(),
+    )
+    is Ok(_) else {
+    return None
+  }
+  let documents = (
+    @utf8.decode(document),
+    parameters.map(body => @utf8.decode(body)),
+  ) catch {
+    _ => return None
+  }
+  guard self.check_observation(
+      {
+        document: documents.0,
+        format: @frontend.Json,
+        scope: "bound_input",
+        declarations: None,
+        parameters: documents.1,
+      },
+      scope,
+      environment,
+      publication_wire,
+    )
+    is Some(observation) &&
+    @client.project_request_check_outcome(
+      owner,
+      input,
+      issue,
+      publication_wire,
+      observation.reference,
+      "program",
+      observation.revision,
+      document.length(),
+      None,
+      0,
+      observation.parameters_revision,
+      parameter_bytes,
+      observation.correlation,
+      None,
+    )
+    is Ok(Some(wire)) else {
+    return None
+  }
+  @client.authored_query_refusal_report(
+    wire, @host.client_authored_program_structure_problem,
+  )
+}
+
+///|
 fn installed_plan_refusal(
   issue : @client.ClientRequestTerminalIssue,
   fallback : String,
