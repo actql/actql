@@ -1524,6 +1524,13 @@ try {
     console.log('held');
   } else if (step === 'rce-resume' || step === 'finish-immediate-after-approval') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    if (process.argv[3] === 'expired-on-connect') {
+      const execution = await client.attach(ref);
+      assert.deepEqual(execution.ref, ref);
+      const state = await execution.status();
+      assert.equal(state.status, 'cancelled', 'connecting retires the unanswered Review before any resume');
+      assert.equal(state.result_available, false);
+    }
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
     const lookup = await client.lookupSubmission(submission.submissionRef);
     assert.deepEqual(lookup.submissionRef, submission.submissionRef);
@@ -2740,8 +2747,10 @@ try {
             environment.PACKED_DENY_EFFECT = '1';
           }
           for (let restart = 0; restart < 2; restart++) {
+            const args = boundary === 'expired-checkpoint'
+              ? ['rce-resume', 'expired-on-connect'] : ['rce-resume'];
             const done = JSON.parse((await runChild('effect-run.mjs', environment,
-              ['rce-resume'])).trim());
+              args)).trim());
             const approved = boundary === 'valid-approval-after-answer-deadline';
             // The common waiting-exit contract cancels an unanswered expired
             // Checkpoint; resumed current-authority refusal fails before send.

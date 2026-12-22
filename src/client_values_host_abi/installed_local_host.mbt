@@ -805,7 +805,7 @@ pub fn client_installed_local_connect(
     original.saved_read is None else {
     return Err(installed_connection_public_issue(Adoption(Closed)))
   }
-  let connected = journal.with_original_read(_ => {
+  original.with_installed_connect_read(journal, recovery => {
     journal
     .bind_adopted_sdk_run_policy_in_original_read()
     .map_err(issue => Adoption(issue))
@@ -832,19 +832,30 @@ pub fn client_installed_local_connect(
         .bind(profile => {
           original
           .recover_installed_checkpoint_reviews_in_original_read(
-            journal, runtime, policy, now,
+            journal, runtime, () => Ok(Some(policy)), now, recovery,
           )
           .map(_ => profile)
         })
       })
     })
-  })
-  let reply = connected.map_err(issue => Adoption(issue)).bind(value => value)
-  let returned = match original.saved_read {
-    Some(read) => original.return_saved_read(read, reply)
+  }).map_err(installed_connection_public_issue)
+}
+
+///|
+fn InstalledLocalRuntime::with_installed_connect_read(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  connect : (Ref[InstalledLocalSavedRead?]) -> Result[String, InstalledLocalRuntimeIssue],
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  let recovery = Ref(None)
+  let reply = journal
+    .with_original_read(_ => connect(recovery))
+    .map_err(issue => Adoption(issue))
+    .bind(value => value)
+  match recovery.val {
+    Some(read) => self.return_saved_read(read, reply)
     None => reply
   }
-  returned.map_err(installed_connection_public_issue)
 }
 
 ///|
@@ -880,8 +891,7 @@ pub fn client_installed_configured_https_connect(
     original.submission is None else {
     return Err(Adoption(Closed))
   }
-  journal
-  .with_original_read(_ => {
+  original.with_installed_connect_read(journal, recovery => {
     match current_account() {
       Some(account) =>
         journal
@@ -891,16 +901,47 @@ pub fn client_installed_configured_https_connect(
         .bind(pair => {
           original.installed_profile(true, pair.0, workspace, Some(pair.1))
         })
+        .map_err(issue => Adoption(issue))
+        .bind(profile => {
+          guard original.runtime is Some(runtime) else { return Ok(profile) }
+          original
+          .recover_installed_checkpoint_reviews_in_original_read(
+              journal,
+              runtime,
+              () => {
+                match journal.admit_configured_https_run_read_in_original_read(
+                  authenticated_principal, account,
+                ) {
+                  // The profile can connect without a grant to inspect Runs.
+                  Err(RunReadDenied) => Ok(None)
+                  Err(RunReadUnavailable) => Err(Adoption(CustodyLost))
+                  Err(RunReadScope(issue)) => Err(Adoption(issue))
+                  Ok(authority) => journal
+                  .bind_configured_https_read_policy_in_original_read(authority)
+                  .bind(policy => {
+                    journal
+                    .bind_adopted_sdk_runtime_in_original_read(
+                      runtime, policy, https_authority=Some(authority),
+                    )
+                    .map(_ => Some(policy))
+                  })
+                  .map_err(issue => Adoption(issue))
+                }
+              },
+              now,
+              recovery,
+            )
+          .map(_ => profile)
+        })
       None =>
         journal
         .configured_https_discovery_scope_in_original_read(
           authenticated_principal,
         )
         .bind(scope => original.installed_profile(true, scope, workspace, None))
+        .map_err(issue => Adoption(issue))
     }
   })
-  .bind(value => value)
-  .map_err(issue => Adoption(issue))
 }
 
 ///|

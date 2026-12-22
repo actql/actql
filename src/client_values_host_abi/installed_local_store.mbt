@@ -120,9 +120,21 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
-  policy : @installed_host.NativeLocalRunPolicyBinding,
+  bind_policy : () -> Result[
+    @installed_host.NativeLocalRunPolicyBinding?,
+    InstalledLocalRuntimeIssue,
+  ],
   now : Double,
+  recovery : Ref[InstalledLocalSavedRead?],
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  // A connection may already have another Store borrower on this Host.
+  // Recovery is opportunistic and returns only the Read it actually opened.
+  if self.saved_read is Some(_) ||
+    self.checkpoint_answer is Some(_) ||
+    self.submission is Some(_) ||
+    self.retained_carrier_cleanup is Some(_) {
+    return Ok(())
+  }
   journal
   .has_checkpoint_review_holdings_in_original_read()
   .map_err(issue => Adoption(issue))
@@ -130,26 +142,30 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
     if !has_reviews {
       return Ok(())
     }
-    guard policy.sdk_publication_store() is Some(installation) else {
-      return Err(Adoption(CustodyLost))
-    }
-    let read : InstalledLocalSavedRead = {
-      connection: None,
-      publication_store: local_store_access(),
-      running: true,
-      terminal: None,
-    }
-    self.saved_read = Some(read)
-    read.publication_store
-    .open(runtime, journal, installation, self.root_primitives)
-    .map(store => {
-      journal.recover_unselected_expired_reviews_in_original_read(
-        store,
-        installation.namespace_id,
-        now.to_int64(),
-        model_policy=Some(policy),
-      )
+    bind_policy().bind(policy => {
+      guard policy is Some(policy) else { return Ok(()) }
+      guard policy.sdk_publication_store() is Some(installation) else {
+        return Err(Adoption(CustodyLost))
+      }
+      let read : InstalledLocalSavedRead = {
+        connection: None,
+        publication_store: local_store_access(),
+        running: true,
+        terminal: None,
+      }
+      self.saved_read = Some(read)
+      recovery.val = Some(read)
+      read.publication_store
+      .open(runtime, journal, installation, self.root_primitives)
+      .map(store => {
+        journal.recover_unselected_expired_reviews_in_original_read(
+          store,
+          installation.namespace_id,
+          now.to_int64(),
+          model_policy=Some(policy),
+        )
+      })
+      .map_err(issue => Submission(issue))
     })
-    .map_err(issue => Submission(issue))
   })
 }
