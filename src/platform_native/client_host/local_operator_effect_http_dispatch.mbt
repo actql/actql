@@ -465,12 +465,11 @@ priv enum NativeEffectHttpInstallation {
 }
 
 ///|
-fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation(
+fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation_in_approved_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   run_id : String,
   installation : NativeEffectHttpInstallation,
-  controlled? : NativeLocalStoreOperation,
 ) -> Result[
   NativeLocalOperatorHttpEffectOriginal,
   NativeLocalInitialHostAttestationIssue,
@@ -478,30 +477,23 @@ fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation(
   guard self.saved_effect_application_subject() is Some(read) else {
     return Err(HostAttestationUnavailable)
   }
-  self.with_approved_effect_read(
-    () => {
-      let profile = match installation {
-        ExactOperatorPath(path) => OperatorProfilePath(Some(path))
-        RegisteredRow(row, index) =>
-          match row.profile_selection {
-            None => OperatorProfilePath(None)
-            Some(selected) => {
-              guard self.same_saved_effect_application_record(read) &&
-                selected.matches_saved_member(read.original, index) else {
-                return Err(HostAttestationOriginal(CustodyLost))
-              }
-              AdoptedRegisteredProfile(selected, read.original, row)
-            }
+  let profile = match installation {
+    ExactOperatorPath(path) => OperatorProfilePath(Some(path))
+    RegisteredRow(row, index) =>
+      match row.profile_selection {
+        None => OperatorProfilePath(None)
+        Some(selected) => {
+          guard self.same_saved_effect_application_record(read) &&
+            selected.matches_saved_member(read.original, index) else {
+            return Err(HostAttestationOriginal(CustodyLost))
           }
+          AdoptedRegisteredProfile(selected, read.original, row)
+        }
       }
-      read.owner.capture
-      .read_selected_operator_http_effect_in_original_read(
-        policy, run_id, profile,
-      )
-      .map_err(issue => HostAttestationOriginal(issue))
-    },
-    controlled?,
-  )
+  }
+  read.owner.capture
+  .read_selected_operator_http_effect_in_original_read(policy, run_id, profile)
+  .map_err(issue => HostAttestationOriginal(issue))
 }
 
 ///|
@@ -539,10 +531,12 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     return Err(HostAttestationUnavailable)
   }
   let selected = match
-    self.select_operator_effect_http_installation(
-      policy,
-      run_id,
-      installation,
+    self.with_approved_effect_read(
+      () => {
+        self.select_operator_effect_http_installation_in_approved_read(
+          policy, run_id, installation,
+        )
+      },
       controlled?,
     ) {
     Ok(value) => value
@@ -742,18 +736,17 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
   if read.operation.resource_origin != row.operation.resource_origin {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
-  let selected = match
-    self.select_operator_effect_http_installation(
-      policy,
-      run_id,
-      RegisteredRow(row, member_index),
-      controlled~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   self.with_approved_effect_read(
     () => {
+      let selected = match
+        self.select_operator_effect_http_installation_in_approved_read(
+          policy,
+          run_id,
+          RegisteredRow(row, member_index),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       controlled.receiver.capture
       .with_original_journal_queries((host, queries) => {
         let operations = queries.operation_access()
