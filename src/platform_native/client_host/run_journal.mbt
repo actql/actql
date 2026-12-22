@@ -1725,7 +1725,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
   }
   self.transaction_with_reads(
     () => {
-      // A separate owner can commit cancellation after dispatch reservation.
+      // Another owner can commit cancellation or park after reservation.
       // Read the Run in this Write before evaluating or changing its claim.
       self.invalidate_cached_run_relationship()
       let record = match
@@ -1744,6 +1744,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
           !record.physical_start_claimed,
           current_authorization,
           cancellation_requested=record.cancellation_requested(),
+          debug_park=record.debug_park,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Start(issue))

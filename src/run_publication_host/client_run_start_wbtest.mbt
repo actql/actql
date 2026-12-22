@@ -185,6 +185,26 @@ test "Client Run physical start requires exact retained and unstarted evidence" 
     ),
     Ok(false),
   )
+  let park : ClientDebugPark = {
+    paused_at: "2026-10-10T00:00:01.000Z",
+    expires_at: "2026-10-10T00:01:00.000Z",
+    step_id: None,
+    logical_map_cid: None,
+    task: None,
+  }
+  assert_eq(
+    prepare_client_run_physical_start(
+      request,
+      request,
+      definition,
+      run_cid,
+      true,
+      true,
+      true,
+      debug_park=Some(park),
+    ),
+    Ok(false),
+  )
   assert_eq(
     prepare_client_run_physical_start(
       request, request, definition, run_cid, true, true, true,

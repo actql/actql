@@ -141,6 +141,78 @@ test "First start reads an independent cancellation committed after dispatch res
 }
 
 ///|
+test "Native first start retains a committed Debug park after reservation and reopen" {
+  let name = "start-after-debug-park"
+  let parked = {
+    let (database, journal, request) = journal_start_operation_fixture(name)
+    defer database.close_checked().unwrap()
+    let independent = epoch_test_database(name)
+    defer independent.close_checked().unwrap()
+    let key = @host.client_request_scope_cid(request)
+    let starts = Ref(0)
+    journal.authorization_observer = Some((_, _, _) => starts.val += 1)
+    let rechecks = Ref(0)
+    let retained = Ref(None)
+    let result = claim_native_client_retained_work_first_start(
+      journal,
+      request,
+      () => {
+        rechecks.val += 1
+        if rechecks.val == 2 {
+          let before = independent.read("client_runs", key).unwrap()
+          let run = read_run_record(before).unwrap()
+          guard run.dispatch_reserved && !run.physical_start_claimed &&
+            run.debug_park is None else {
+            abort("Expected the original dispatch reservation")
+          }
+          // Supply the canonical Run row of an entry park at the physical
+          // boundary. This case exercises consumption of an existing park.
+          let park =
+            #|{"expires_at":"2026-10-10T00:01:00.000Z","logical_map_cid":null,"paused_at":"2026-10-10T00:00:01.000Z","step_id":null}
+          let wire = @utf8.decode(before.body) catch {
+            _ => abort("Expected the canonical Run row")
+          }
+          let body = @utf8.encode(wire.replace(
+            old="\"dispatch_reserved\":true",
+            new="\"debug_park\":" + park + ",\"dispatch_reserved\":true",
+          ))
+          let revision = independent
+            .compare_exchange("client_runs", key, before.revision, body)
+            .unwrap()
+          let row = independent.read("client_runs", key).unwrap()
+          guard row.revision == revision && row.body == body &&
+            read_run_record(row) is Ok({ debug_park: Some(_), .. }) else {
+            abort("Expected a committed canonical Debug park")
+          }
+          retained.val = Some(row)
+        }
+        true
+      },
+    )
+    assert_true(result is Err(NeedsOriginalReconciliation))
+    assert_eq(starts.val, 0)
+    assert_eq(rechecks.val, 2)
+    let original = retained.val.unwrap()
+    let after = database.read("client_runs", key).unwrap()
+    assert_eq(after.revision, original.revision)
+    assert_eq(after.body, original.body)
+    (request, key, original)
+  }
+  let (request, key, original) = parked
+  let reopened = epoch_test_database(name)
+  defer reopened.close_checked().unwrap()
+  let journal = open_native_client_run_journal(reopened, 8).unwrap()
+  assert_false(journal.claim_physical_start(request, true).unwrap())
+  let after = reopened.read("client_runs", key).unwrap()
+  assert_eq(after.revision, original.revision)
+  assert_eq(after.body, original.body)
+  let run = read_run_record(after).unwrap()
+  assert_true(run.debug_park is Some(_))
+  assert_true(run.dispatch_reserved)
+  assert_false(run.physical_start_claimed)
+}
+
+///|
 test "Work original routing rolls back an observed start CAS when its original operation refuses" {
   let (database, journal, request) = journal_start_operation_fixture(
     "work-original-rollback",

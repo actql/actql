@@ -138,7 +138,8 @@ pub fn prepare_client_run_start(
 /// A retained reservation may be resumed only when the Host durably proves
 /// that no physical start claim was made. A missing or legacy observation
 /// cannot authorize another Compute. The ordinary start decision still binds
-/// exact request intent, Run Definition and current authorization.
+/// exact request intent, Run Definition and current authorization. A retained
+/// Debug park must be consumed by its original control transition first.
 pub fn prepare_client_run_physical_start(
   requested : ClientRequestIdentity,
   retained : ClientRequestIdentity,
@@ -149,6 +150,7 @@ pub fn prepare_client_run_physical_start(
   current_authorization : Bool,
   cancellation_requested~ : Bool = false,
   pre_start_failure_confirmed~ : Bool = false,
+  debug_park~ : ClientDebugPark? = None,
 ) -> Result[Bool, ClientRunStartIssue] {
   match
     prepare_client_run_start(
@@ -157,6 +159,7 @@ pub fn prepare_client_run_physical_start(
     ) {
     Ok(action) =>
       Ok(
+        debug_park is None &&
         client_reserved_run_can_start(
           action, physically_unstarted, cancellation_requested, pre_start_failure_confirmed,
         ),
