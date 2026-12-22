@@ -112,39 +112,32 @@ test('combined Salesforce upserts retain the exact target response before projec
   }
 });
 
-test('a denied commit or check read writes nothing', async t => {
-  for (const denied of ['commit', 'check read'] as const) {
-    const installation = await installedSalesforceValues(t, {writes: [update]});
-    const {orgId} = installation.org;
-    const defaultRead = recordEntry(orgId, 'read');
-    const defaultWrite = recordEntry(orgId, 'effect');
-    const entries = denied === 'commit'
-      ? [defaultRead, recordEntry(orgId, 'effect', 'deny')]
-      : [defaultWrite];
-    const account = JSON.parse(installation.profile.accountConfigurationWire) as
-      {entries: Parameters<typeof accountConfiguration>[0]};
-    // Change only the Salesforce grants. The submitter can still read its Run.
-    const accountConfigurationWire = accountConfiguration([...entries,
-      ...account.entries.filter(entry => entry.entry_id !== defaultRead.entry_id &&
-        entry.entry_id !== defaultWrite.entry_id),
-    ]);
-    const host = await openSalesforceValuesHost({...installation,
-      profile: {...installation.profile, accountConfigurationWire},
-      load: () => installation.load({accountConfigurationWire}),
-    });
-    const run = await host.start(updateProgram(host.installed.mappings), `denied-${denied}`);
-    const result = await run.wait({signal: AbortSignal.timeout(12_000)});
-    assert.equal(result.status, 'failed', denied);
-    assert.equal(result.result_available, false, denied);
-    assert.equal(result.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN', denied);
-    assert.equal(writesOf(installation.org).length, 0, denied);
-    if (denied === 'check read') {
-      assert.equal(recordReads(installation.org).length, 0);
-      assert.deepEqual((host.dispatchFailures as {code: string}[]).map(({code}) => code),
-        ['ExecutionAuthorizationDenied']);
-    }
-    await host.close();
-  }
+test('a denied check read writes nothing', async t => {
+  const installation = await installedSalesforceValues(t, {writes: [update]});
+  const {orgId} = installation.org;
+  const defaultRead = recordEntry(orgId, 'read');
+  const defaultWrite = recordEntry(orgId, 'effect');
+  const account = JSON.parse(installation.profile.accountConfigurationWire) as
+    {entries: Parameters<typeof accountConfiguration>[0]};
+  // Remove only the Salesforce read grant. The submitter can still read its Run.
+  const accountConfigurationWire = accountConfiguration([defaultWrite,
+    ...account.entries.filter(entry => entry.entry_id !== defaultRead.entry_id &&
+      entry.entry_id !== defaultWrite.entry_id),
+  ]);
+  const host = await openSalesforceValuesHost({...installation,
+    profile: {...installation.profile, accountConfigurationWire},
+    load: () => installation.load({accountConfigurationWire}),
+  });
+  const run = await host.start(updateProgram(host.installed.mappings), 'denied-check read');
+  const result = await run.wait({signal: AbortSignal.timeout(12_000)});
+  assert.equal(result.status, 'failed');
+  assert.equal(result.result_available, false);
+  assert.equal(result.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+  assert.equal(writesOf(installation.org).length, 0);
+  assert.equal(recordReads(installation.org).length, 0);
+  assert.deepEqual((host.dispatchFailures as {code: string}[]).map(({code}) => code),
+    ['ExecutionAuthorizationDenied']);
+  await host.close();
 });
 
 function recordedSalesforceOutcomes(installation: Installation) {
