@@ -79,6 +79,7 @@ type ManagedReadInput<Member> = Readonly<{
   signal?: AbortSignal;
   originalTargetAuthorization?(authorization: GrantView | undefined, rowIndex: number): GrantView | undefined;
   accountTargetRead?: boolean;
+  accountTargetPurpose?: 'read' | 'target-read';
 }>;
 type ReadChildControls<Member> = Readonly<{
   moon: object;
@@ -127,7 +128,7 @@ type ReadOwner = Readonly<{
     check?: Readonly<{resource: string; operation: string}>;
     checkRequest?(facts: object): unknown;
     observeTargets?(facts: object): unknown;
-    targetRead?: Readonly<{operation: string}>;
+    targetRead?: Readonly<{operation: string; accountGrantPurpose?: 'read' | 'target-read'}>;
   }>;
   site: CheckedSite;
   updateWriteSlot?: unknown;
@@ -225,7 +226,7 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
 }: ReadChildControls<Member>) {
   const reject: ReadChildControls<Member>['fail'] = fail;
   const managedReadChild = ({member, phase, physicalOperations, runInvocationCid,
-    dispatchRequestCid, assertCurrent, signal, originalTargetAuthorization, accountTargetRead}: ManagedReadInput<Member>) => {
+    dispatchRequestCid, assertCurrent, signal, originalTargetAuthorization, accountTargetRead, accountTargetPurpose}: ManagedReadInput<Member>) => {
     const recipe = recipeOf(member);
     const ownedRead = recipe?.ownedReadOperations?.find(entry => entry.phase === phase);
     if (ownedRead !== undefined) {
@@ -268,10 +269,11 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
         if(field!==undefined&&!Object.hasOwn(field,'value'))reject('InvalidInstalledEffectReadProjector');
         responsePreparation=field?.value;
       }
-      // Target purpose follows its original authority. Both an already encoded
-      // operation and a deferred operation can borrow an Account read grant.
+      // Account target reads can carry different purposes from different
+      // issuers. Checkpoint target grants still require target-read.
       const ordinaryRead = selected.perRow === false || selected.resource !== undefined ||
-        (targetUse && accountTargetRead === true);
+        (targetUse && accountTargetRead && (accountTargetPurpose === 'read' ||
+          (accountTargetPurpose === undefined && prepareOperations !== undefined)));
       // Per-row metadata slots keep their own declared resource and issuer.
       // Their use joins the same bounded read path as the target occurrence.
       const boundedRead = targetUse || (selected.perRow !== false && selected.resource !== undefined);
@@ -360,7 +362,8 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
     const phase = `${operationPhase}-target`;
     const readChild = managedReadChild({member, phase,
       physicalOperations, runInvocationCid, dispatchRequestCid, assertCurrent, signal,
-      originalTargetAuthorization: read.consumeOriginal, accountTargetRead: read.approval === undefined});
+      originalTargetAuthorization: read.consumeOriginal, accountTargetRead: read.approval === undefined,
+      accountTargetPurpose: owned.targetRead?.accountGrantPurpose});
     const observe = (targetEntry: object) => owned.observeTargets!({member, entries, current,
       ...targetEntry, signal,
       ...(readChild === undefined ? {} : typeof readChild === 'function' ? {

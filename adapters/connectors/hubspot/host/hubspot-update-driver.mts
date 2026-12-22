@@ -276,7 +276,9 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
   });
 
   return Object.freeze({
-    kind: 'update', targetRead: Object.freeze({operation: HUBSPOT_OBJECT_BATCH_READ_OPERATION, slot: 'target'}),
+    kind: 'update', targetRead: Object.freeze({
+      operation: HUBSPOT_OBJECT_BATCH_READ_OPERATION, slot: 'target', accountGrantPurpose: 'read' as const,
+    }),
     registeredCatalogHttp,
     operation: HUBSPOT_INSTALLED_UPDATE_OPERATION,
     requestFacts: requests.requestFacts, requestCid: requests.requestCid, capabilityRequestCid: requests.capabilityRequestCid,

@@ -249,7 +249,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
     ...(registeredCatalogHttp === undefined ? {} : {registeredCatalogHttp}),
     describeOperation: salesforceDescribeOperation,
     ...(recoverRegisteredCatalog === undefined ? {} : {recoverRegisteredCatalog}),
-    targetRead: Object.freeze({operation: OBSERVE_OPERATION}),
+    targetRead: Object.freeze({operation: OBSERVE_OPERATION, accountGrantPurpose: 'target-read' as const}),
     writeOperation: (member: Member) => grantOperations[member.kind],
 
     // The Resource's current describe, bound to the member's dispatch.
