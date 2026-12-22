@@ -210,6 +210,92 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       assert.deepEqual(JSON.parse(observed), {outputs: JSON.parse(result), pending: true, closed: true, settled: true});
       assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
     });
+    await t.test('captured DuckDB branches feed TopK and deduplication into the same Result graph', async () => {
+      const original = JSON.parse(program);
+      const [leftSource, rightSource, , independent] = original.stages;
+      const from = (stage: string) => ({result: {stage, result: 'rows'}});
+      const output = {rows: {from: 'out', fields: ['id', 'amount']}};
+      const ranked = {
+        id: 'ranked',
+        inputs: {right: from(rightSource.id)},
+        steps: [
+          {from: 'right', assert_rows: {unique_by: ['id']}, as: 'unique'},
+          {top_k: {k: 2, by: [{id: 'desc'}]}, as: 'out'},
+        ],
+        results: output,
+      };
+      const deduplicated = {
+        id: 'deduplicated',
+        inputs: {left: from(leftSource.id), right: from(rightSource.id)},
+        steps: [
+          {from: 'left', append: {with: 'right'}, as: 'combined'},
+          {filter: 'id < 3', as: 'small_ids'},
+          {assert_rows: {unique_by: ['id', 'amount']}, as: 'unique_pairs'},
+          {dedupe_rows: {by: ['id'], order_by: [{amount: 'asc'}]}, as: 'picked'},
+          {sort: [{id: 'asc'}, {amount: 'asc'}], as: 'out'},
+        ],
+        results: output,
+      };
+      const partitioned = {
+        id: 'partitioned',
+        inputs: {left: from(leftSource.id), right: from(rightSource.id)},
+        steps: [
+          {from: 'left', derive: {cohort: {literal: 1}, score: 'id'}, as: 'left_candidates'},
+          {from: 'right', derive: {cohort: {literal: 2}, score: 'id + 10'}, as: 'right_candidates'},
+          {from: 'left_candidates', append: {with: 'right_candidates'}, as: 'candidates'},
+          {assert_rows: {unique_by: ['score']}, as: 'unique_scores'},
+          {top_k_by: {partition_by: ['cohort'], k: 1, by: [{score: 'desc'}]}, as: 'winners'},
+          {select: ['id', 'amount'], as: 'winners_only'},
+          {sort: [{id: 'asc'}, {amount: 'asc'}], as: 'out'},
+        ],
+        results: output,
+      };
+      const combined = {
+        id: 'combined',
+        inputs: {ranked: from(ranked.id), deduplicated: from(deduplicated.id)},
+        steps: [{from: 'ranked', append: {with: 'deduplicated'}, as: 'out'}],
+        results: output,
+      };
+      const document = {...original,
+        stages: [leftSource, rightSource, independent, ranked, deduplicated, combined],
+        results: Object.fromEntries([independent, ranked, deduplicated, combined]
+          .map(({id}) => [id, {from: from(id).result}]))};
+      const documentWire = JSON.stringify(document);
+      const small = [{id: 1, amount: 11}, {id: 2, amount: 22}];
+      const top = [{id: 3, amount: 333}, {id: 2, amount: 222}];
+      const readsBefore = readPaths.length;
+      const locally = JSON.parse(await run(true, 100n, () => true, noDuckDB, documentWire));
+      assert.equal(locally.length, 4);
+      assert.deepEqual(Object.fromEntries(locally.map(({name, rows}: {name: string; rows: unknown}) =>
+        [name, rows])), {
+        [independent.id]: small, [ranked.id]: top, [deduplicated.id]: small,
+        [combined.id]: [...top, ...small],
+      });
+      assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+      let duckdbCalls = 0;
+      const mixed = JSON.parse(await run(true, 1n, () => true, (...args) => {
+        duckdbCalls++;
+        return physicalCompute(...args);
+      }, documentWire));
+      assert.equal(duckdbCalls, 1);
+      assert.deepEqual(mixed, locally);
+      assert.deepEqual(readPaths.slice(readsBefore), [left, right, left, right]);
+
+      const partitionedDocument = {...original,
+        stages: [leftSource, rightSource, independent, partitioned],
+        results: Object.fromEntries([independent, partitioned]
+          .map(({id}) => [id, {from: from(id).result}]))};
+      const partitionedWire = JSON.stringify(partitionedDocument);
+      const readsBeforePartition = readPaths.length;
+      const grouped = JSON.parse(await run(true, 100n, () => true, noDuckDB, partitionedWire));
+      assert.equal(grouped.length, 2);
+      assert.deepEqual(Object.fromEntries(grouped.map(({name, rows}: {name: string; rows: unknown}) =>
+        [name, rows])), {
+        [independent.id]: small,
+        [partitioned.id]: [{id: 2, amount: 22}, {id: 3, amount: 333}],
+      });
+      assert.deepEqual(readPaths.slice(readsBeforePartition), [left, right]);
+    });
     await t.test('two consumers read the same bounded Nest of captured DuckDB rows', async t => {
       for (const [path, rows] of [
         [left, '(1, 1), (2, 1), (3, NULL), (4, 2)'],
