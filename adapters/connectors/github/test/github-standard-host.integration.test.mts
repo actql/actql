@@ -538,16 +538,17 @@ function githubStartupRefusal(code: string) {
   };
 }
 
-test('GitHub Issues refuses an unpublished repository binding before provider I/O', async t => {
-  const setup = await installation(t);
-  await setup.publish();
-  const open = await setup.adopt();
-  // Install the checked declaration before testing startup with its publication missing.
-  await unlink(setup.profile.publicationPath);
-  const before = setup.api.seen().length;
-  await assert.rejects(open(), githubStartupRefusal('GitHubPublicationMissing'));
-  assert.equal(setup.api.seen().length, before);
-});
+testAdopted('GitHub Issues refuses an unpublished repository binding before provider I/O',
+  async (t, mode) => {
+    const setup = await installation(t);
+    await setup.publish();
+    const before = setup.api.seen().length;
+    const open = await setup.adopt();
+    // Install the checked declaration before testing startup with its publication missing.
+    await unlink(setup.profile.publicationPath);
+    await assert.rejects(open(mode), githubStartupRefusal('GitHubPublicationMissing'));
+    assert.equal(setup.api.seen().length, before);
+  });
 
 testAdopted('public Client reads published GitHub Issues to a Named Result', async (t, mode) => {
   const setup = await installation(t);
@@ -1748,13 +1749,13 @@ testAdopted('retained row source does not publish after a later page fails',
     assert.equal(setup.api.seen().length, requests);
   });
 
-test('a renamed repository binding is refused until it is published again',
-  async t => {
+testAdopted('a renamed repository binding is refused until it is published again',
+  async (t, mode) => {
     const setup = await installation(t);
     await setup.publish();
-    const open = await setup.adopt({selectedSite: {...setup.site, repo: 'hello-renamed'}});
     const seen = setup.api.seen().length;
-    await assert.rejects(open(), githubStartupRefusal('GitHubRepositoryBindingChanged'));
+    const open = await setup.adopt({selectedSite: {...setup.site, repo: 'hello-renamed'}});
+    await assert.rejects(open(mode), githubStartupRefusal('GitHubRepositoryBindingChanged'));
     assert.equal(setup.api.seen().length, seen);
   });
 
