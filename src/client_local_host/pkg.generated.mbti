@@ -861,6 +861,8 @@ pub fn installed_effect_preview_dispatch_capacity(@run_publication.EffectPreview
 
 pub fn installed_effect_public_result_capacity(Array[(String, @encode_core.EncodingConstructionGeometry)], String) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_registered_capture_codec(ClientInstalledEffectManagedPlan) -> @source_value.ParseLimits?
+
 pub fn installed_effect_response_buffer_construction_capacity(Int32, response_read_quantum? : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]

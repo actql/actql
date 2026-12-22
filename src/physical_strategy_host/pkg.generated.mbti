@@ -905,7 +905,7 @@ pub fn prepare_captured_effect_pin_admission(CapturedEffectRunDAG) -> CapturedEf
 
 pub fn prepare_captured_effect_plan_verifier(CapturedEffectPreviewInputs, Int32, Int32, Int32, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?) -> Result[CapturedEffectPlanVerifier, CapturedEffectPlanVerifyIssue]
 
-pub fn prepare_captured_effect_proposal_plan(CapturedEffectInputs, Int32, Int32, Int32, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?) -> Result[CapturedEffectProposalPlan, CapturedEffectProposalIssue]
+pub fn prepare_captured_effect_proposal_plan(CapturedEffectInputs, Int32, Int32, Int32, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?, create_max_fields? : Int32?) -> Result[CapturedEffectProposalPlan, CapturedEffectProposalIssue]
 
 pub fn prepare_captured_effect_task_control(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, CapturedTaskControlIssue]
 

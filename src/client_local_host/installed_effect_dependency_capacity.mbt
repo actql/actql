@@ -713,6 +713,31 @@ pub fn installed_effect_dependency_envelope_capacity(
 }
 
 ///|
+fn registered_effect_capture_codec(
+  demand : ClientInstalledEffectOperationDemand,
+) -> (Int32, @source.ParseLimits)? {
+  for index, extent in demand.member_extents {
+    if extent.host_input_limits is Some(limits) {
+      return Some((index, limits))
+    }
+  }
+  None
+}
+
+///|
+/// Borrow the selected registered capture codec's original bounds. The same
+/// member slot owns the measured proposal reservation below.
+pub fn installed_effect_registered_capture_codec(
+  plan : ClientInstalledEffectManagedPlan,
+) -> @source.ParseLimits? {
+  guard plan.operations is [demand] &&
+    registered_effect_capture_codec(demand) is Some((_, limits)) else {
+    return None
+  }
+  Some(limits)
+}
+
+///|
 /// Grow the existing capture DATA reservation. Registered provider slots
 /// keep their own physical work and are never selected by this constructor.
 pub fn reserve_installed_effect_registered_capture_capacity(
@@ -733,10 +758,7 @@ pub fn reserve_installed_effect_registered_capture_capacity(
     plan.model is None &&
     plan.content is None &&
     plan.operations is [demand] &&
-    demand.member_extents.search_by(extent => {
-      extent.host_input_limits is Some(_)
-    })
-    is Some(capture) &&
+    registered_effect_capture_codec(demand) is Some((capture, _)) &&
     owner.ledger is Some(ledger) &&
     owner.source_free_captured is Some(captured) &&
     owner.effect_operation_controls is Some(control) &&

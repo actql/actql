@@ -78,6 +78,7 @@ pub fn prepare_captured_effect_proposal_plan(
   max_work : Int32,
   published_target~ : CapturedEffectCommandTarget? = None,
   input_key~ : CapturedEffectCommandKeyValidation? = None,
+  create_max_fields~ : Int32? = None,
 ) -> Result[CapturedEffectProposalPlan, CapturedEffectProposalIssue] {
   if max_fields < 0 || max_work < 0 {
     return Err(Plan(@results.EffectPlanBindingIssue::InvalidLimits))
@@ -135,7 +136,10 @@ pub fn prepare_captured_effect_proposal_plan(
   let create_terminal = if terminal is None && command is None {
     match
       @results.effect_create_row_terminal_for_member(
-        rules, member_index, max_fields, max_work,
+        rules,
+        member_index,
+        create_max_fields.unwrap_or(max_fields),
+        max_work,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Plan(issue))
