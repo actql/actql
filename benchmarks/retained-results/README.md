@@ -97,54 +97,15 @@ ACTQL_NATIVE_PROBE_PROFILE=debug node scripts/local-checks.mjs test node \
   --timeout-seconds 90 -- benchmarks/retained-results/native-owner-acceptance.mjs
 ```
 
-The explicitly selected Node diagnostics use the same 100-row fixture,
-standard acquisition/Compute owners, independent expected identities and
-benchmark bounds. Run each command sequentially; the observer-cost diagnostic
-must not run concurrently with the cancellation diagnostic:
-
-```sh
-node scripts/local-checks.mjs test node --timeout-seconds 45 -- benchmarks/retained-results/node-acquisition-acceptance.mjs
-node scripts/local-checks.mjs test node --timeout-seconds 45 -- benchmarks/retained-results/node-owner-acceptance.mjs
-node scripts/local-checks.mjs test node --timeout-seconds 45 -- benchmarks/retained-results/node-cancellation-acceptance.mjs
-node scripts/local-checks.mjs test node --timeout-seconds 60 -- benchmarks/retained-results/node-observation-cost.mjs
-```
-
-Prepare the affected JS release runtime before these direct imports. Acquisition
-compares actual Native/Broad choices over the original checked physical query
-preparation, including Broad residual processing. Cancellation uses the real
-managed request signal after task-1 completion acknowledgement, before task-2
-Compute. Its fixed installed worker only synchronizes a copied observation;
-it adds no execution owner or completion-verification substitute.
-
-Planner observations are opt-in through the comparator's `observePlanner`
-condition; the ordinary benchmark keeps its original completion observer and
-does not add per-task planner explanation work. `node-observation-cost.mjs`
-always runs the prescribed off/on/on/off samples, with independent output,
-selection and resource checks in both conditions. It reports preparation,
-execution, transfer/identity, holding and cleanup observations for every sample.
-Each sample starts a new process/resident environment; later tasks reuse that
-environment. OS/compile caches are uncontrolled. These finite diagnostics do
-not establish a statistical overhead bound, a performance improvement, public
-Client Native/Broad equivalence or the full registered matrix.
-
-The test uses declared diagnostic estimates, not calibrated performance inputs.
-Actual candidate projections and selected registrations precede execution;
-owner snapshots bind resident environment reservations, consumed import and
-Compute attempts, and holding charges to completed tasks. Confirmed environment
-close returns its reserved attempt slot. Canonical Rows bytes and charged
-retained bytes remain separate.
-Phase endpoints enclose real execution boundaries. Nested task, planning and
-observer intervals must not be summed with the enclosing process interval.
-See the [planner/resident boundary record](../../docs/reviews/2026-10-05-planner-resident-benchmark-boundary.md)
-for incomplete acceptance and measurement obligations.
+The Node product-leg probes that used the retired DuckDB acquisition Host are
+archived with that implementation. The adopted Host still needs corresponding
+planner, cancellation and observer-cost measurements for the registered matrix.
 
 The correctness smoke checks run without importing the ActQL evaluator:
 
 ```sh
 node --test benchmarks/retained-results/fixtures.test.mjs
 node --test adapters/connectors/duckdb/node/test/benchmark-fixtures.test.mjs
-node --test adapters/connectors/duckdb/node/test/benchmark-profile.test.mjs
-node --test adapters/connectors/duckdb/node/test/benchmark-execution.test.mjs
 ```
 
 The second command requires the pinned DuckDB Node dependency. It compares all
@@ -153,118 +114,6 @@ generation and expected values/cardinalities, not ActQL eligibility or speed.
 The expectation encoder covers only these finite exact integers and ASCII
 strings/keys; it is not a replacement for the common typed canonical encoder.
 
-The profile test prepares every registered size through the public checker without
-opening a source. The execution smoke uses the installed managed Host and real
-DuckDB at 100, 1000 and 10000 rows across all nine shapes, checking independent logical
-CIDs, process exit, surviving file holdings and explicit cleanup. These require
-the pinned MoonBit toolchain; they are correctness tests, not timing samples.
-Wide retained reuse also re-admits the same output in a fresh installed process
-and binds its exact downstream port without reading the source again. It then
-reads the retained bytes through shared Store access, with both admission and
-consumer reads charged. This is input readmission and physical access, not
-another Compute execution or Program continuation.
-The smoke's cumulative transfer allowance covers acquisition plus the configured
-per-task import/return envelopes; it is not a per-file byte ceiling.
-
-Run the full preregistered size matrix explicitly (including one million narrow
-rows and 100000-row wide layouts):
-
-```sh
-ACTQL_RETAINED_CASES=registered node --test adapters/connectors/duckdb/node/test/benchmark-execution.test.mjs
-```
-
-Both modes fail on an incomplete case and emit each attempted/verified/failed
-case ID. Diagnostic elapsed time includes setup, optional readmission and
-cleanup; it is not a performance sample or a substitute for the four comparators.
-Successful case reports include per-task transport counters and nested phase
-timings. INSERT time is part of each input interval; preparation and receiving
-callbacks are parts of command time. Do not sum overlapping intervals. Counters
-distinguish actual statement executions from SQL preparations, so preparation
-reuse cannot be mistaken for fewer imported rows or shared transfer.
-Each completed Host task also reports `taskElapsedMilliseconds`, measured from
-the selected implementation's run call through its admitted completion. It
-uses the same boundary for Local and DuckDB. The sum is a warm task interval;
-it excludes candidate preparation and process startup and is not a cost-model
-calibration by itself.
-`controlTransport` separately reports the process channel's submitted and received
-wire bytes as decimal strings. These include envelopes, configuration, accounting,
-Store requests and completion metadata, not only result descriptors. Submitted
-bytes count writes handed to the stream, not acknowledged delivery; received
-bytes include invalid frames. Neither counter grants logical transfer budget or
-proves that a payload contains no rows. Keep these separate from connector data
-transport and from memory measurements. Failed requests rejected before encoding
-do not count as submitted bytes.
-`controlMemory` samples the controller's RSS, V8 heap, external and ArrayBuffer
-usage every 20 ms around `host.run`, including its preparation, process startup,
-execution and child exit. It excludes fixture source construction, independent
-expected-value hashing, optional fresh-reader checks and final output release.
-Only baseline, last and per-field observed maxima are retained, so the sampler's
-own storage does not grow with runtime. These categories overlap and must not be
-summed. Peaks between samples may be missed, and allocator retention is not a live
-allocation count. Sampling failure yields `incomplete`, never a zero-memory pass.
-There is no implicit memory acceptance threshold in this diagnostic. For scale
-comparisons, run each exact case in a fresh controller and record its baseline;
-the full-matrix process also includes prior-case module/allocator state. Source
-fixture creation runs in a separate, awaited process before sampling so its
-native allocation does not contaminate the controller baseline.
-The registered run is a readiness gate, not performance sampling; the default
-smoke does not prove the larger cases executable.
-The [2026-09-24 full-matrix readiness diagnostic](diagnostic-2026-09-24.md)
-records one successful 27/27 managed Host run. It remains outside formal paired
-performance acceptance.
-The [independent equivalent-comparator readiness run](equivalent-readiness-2026-09-24.md)
-also completed 27/27 cases at a clean later revision. These separate runs do
-not form paired measurements or prove obligation parity with the retained leg.
-The [candidate-training diagnostic](calibration-diagnostic-2026-09-24.md)
-measures both installed Local and DuckDB paths for two small cases and tests
-one subsequent ordinary choice. Its same-case training and missing Local
-work-breakdown observation keep it outside formal selection qualification.
-The calibration runner accepts an optional fourth argument for a different
-registered row count in the same workload/layout. It constructs a separate
-immutable DuckDB source for that held-out case, verifies its independent output
-identity and cleanup, and records both source hashes. For example:
-
-```sh
-ACTQL_TEST_SCRATCH_ROOT=/path/to/workspace-scratch \
-  node adapters/connectors/duckdb/node/bench/calibrate-retained-case.mjs \
-  native-acquisition-full-validation-low-selectivity narrow 100 1000
-```
-
-This separates training from the chosen evaluation workload. It still does not
-qualify the estimate model, prove Local work-breakdown parity, or supply an
-accepted sample for the registered paired experiment.
-The profile binds both case IDs and both source, source-definition and Program
-hashes. A later paired runner must verify these fields before using its rates;
-the profile file alone is not authority to mark a selection qualified.
-For retained-reuse `text-1024`, the registered cumulative Local output-text
-ceiling is below the exact minimum for the mandatory filter and select outputs.
-The profile records Local as ineligible with the lower bound, has no Local
-duration, and trains DuckDB only. The Host omits that Local offer; it does not
-replace the missing duration with a large estimate or change the ceiling.
-Pass its directory as the optional final argument to
-`matched-equivalent-pair-case.mjs` to run the retained leg through normal Host
-selection with those measured rates. The retained child verifies the profile,
-its training source and the evaluation source before starting, then checks the
-evaluation source again after the Run. This remains diagnostic until release
-build provenance, all equivalent obligations and the registered paired timing
-gate are admitted.
-
-To compare ordinary and reused INSERTs through the actual bounded transport:
-
-```sh
-node adapters/connectors/duckdb/node/bench/session-import-probe.mjs
-```
-
-This separately reports setup-through-cleanup elapsed time, verifies identical
-payloads and cumulative transport counters, and checks preparation counts. It
-does not include MoonBit admission, logical guards, CID generation or independent
-retention, and is not a replacement for the four-comparator experiment.
-
-For diagnosis only, add `ACTQL_RETAINED_CASE` with one exact case ID from the
-selected matrix (for example `fixed-join-count-shrinking-intermediate/numeric-64/100000`).
-Unknown, empty and ambiguous IDs fail rather than running zero cases. The log
-labels this scope `single-case-diagnostic`; its success is not full-matrix
-readiness or performance acceptance. Omit this variable for the complete gate.
 
 ## Work and boundaries
 
@@ -471,36 +320,18 @@ one-comparator series still cannot certify the
 The 27-case equivalent assessor also requires one generated release-artifact
 digest across every completed case; mixed builds make the matrix incomplete.
 
-`run-equivalent-matrix.mjs` executes this one comparator over the registered
-matrix. It rebuilds the pinned JS release modules before calibration so an
-ignored `_build` artifact from a prior source revision cannot be measured.
-Give it an empty output directory outside the checkout. For each case
-it measures a distinct training-only size in the same workload/layout,
-starting with the nearest smaller size and descending only if a forced
-candidate cannot be selected under the fixed physical limits. These training
-cases are never added to the registered 27-case evaluation denominator. Failed
-training attempts and the final selected training case are preserved. The
-runner creates a separate held-out source, then runs seven alternating pairs against
-that immutable source. It writes every attempted pair and every case failure
-before continuing, followed by `assessment.json` and `assessment.md`:
+The equivalent-matrix runner uses the Native direct product leg. Its training
+source and the immutable held-out source stay independent. It records all
+registered cases and retains incomplete pairs and calibration failures.
 
 ```sh
 node benchmarks/retained-results/run-equivalent-matrix.mjs \
   /path/to/workspace-scratch/equivalent-matrix
 ```
 
-An optional second argument selects one exact registered case for a rehearsal;
-the 27-case result remains incomplete. The runner never turns a calibration,
-timeout, failed pair or missing case into a passing sample. It covers only the
-equivalent-obligations comparator; baseline and raw-engine comparisons remain
-separate requirements of the registered experiment.
-
-For Linux artifacts on an unmerged branch, dispatch the existing `CI` workflow
-at that branch with `performance_matrix=true`. It calls the matrix workflow at
-the same revision and skips the ordinary CI jobs. Normal push and pull-request
-CI keep their existing gates. The matrix preserves failed or incomplete case
-records and a whole-matrix assessment as artifacts; its workflow result is not
-a performance pass when any registered gate fails.
+An optional registered case ID runs a rehearsal. The full matrix remains
+incomplete in that mode. The experiment pin, Raw and Native probes and
+assessment contracts remain available.
 
 The statistic is the ratio of paired arithmetic means for ratios, or their
 difference for absolute overhead. A reproducible seeded bootstrap resamples whole

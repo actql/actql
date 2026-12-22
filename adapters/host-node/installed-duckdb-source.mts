@@ -14,7 +14,7 @@ import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-profile.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
-import {loadDuckDBNativeRuntime} from '../connectors/duckdb/node/native-runtime.mjs';
+import {loadDuckDBSession} from '../connectors/duckdb/node/native-runtime.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
 import {openCapturedDuckDBSource, prepareCapturedDuckDBSource, prepareRetainedCapturedDuckDBSource,
   capturedDuckDBConfiguration, capturedDuckDBPhysicalCapacity,
@@ -147,7 +147,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   if (typeof closeAuthorization !== 'function') throw new TypeError('InstalledSourceAuthorizationCleanupMissing');
   let closing = false, closed = false;
   const current = () => {if (closing) throw new TypeError('InstalledSourceReaderNotCurrent');};
-  await loadDuckDBNativeRuntime();
+  await loadDuckDBSession();
   const capacityContracts = Object.freeze(await Promise.all([
     'actql-query-acquisition.json', 'actql-query-process-evidence.json',
   ].map(name => {
@@ -290,7 +290,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
       checked(moon.clientProgramInstalledSourceReadCheckCurrent(original.read));
     };
-    let native, grant, rowSession: RowSession | undefined, charge: unknown;
+    let grant, rowSession: RowSession | undefined, charge: unknown;
     let nativeStarted = false, nativeStopped = false;
     const state: Parameters<RowSession['closeAfterFailure']>[0] = {closeFailed: false};
     try {
@@ -306,13 +306,13 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         wholeLimits!.maxPageRows, wholeLimits!.maxRows));
       const sql = checked(moon.clientProgramDuckDBWholeSourceSql(original.capacity, profile.schema, profile.table,
         profile.transportLimits.maxSqlBytes)) as string;
-      native = await loadDuckDBNativeRuntime();
-      grant = await native.session.authorizeLocalDatabase(profile.database, original.sourceAccess);
+      const {authorizeLocalDatabase, withSourceDatabase} = await loadDuckDBSession();
+      grant = await authorizeLocalDatabase(profile.database, original.sourceAccess);
       current(); options.signal?.throwIfAborted();
       const borrow = checked(moon.clientProgramWholeSourceBorrowResponses(run, original.acquisition));
       checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => !nativeStarted || nativeStopped));
       const transport = profile.wholeSourceTransportLimits;
-      const {value: orderedRead} = await native.session.withSourceDatabase(grant, transport, async session => {
+      const {value: orderedRead} = await withSourceDatabase(grant, transport, async session => {
         type AcceptPage = (charge: unknown, fields: string, columns: string, rows: number) => unknown;
         const readCommand = (statement: string, accept: AcceptPage) => {
           const acceptFrame: Parameters<typeof session.command>[2] = async frame => {

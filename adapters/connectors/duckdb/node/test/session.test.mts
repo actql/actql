@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { fork, type ChildProcess } from 'node:child_process';
+import { fork, spawnSync, type ChildProcess } from 'node:child_process';
 import { DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection } from '@duckdb/node-api';
 import { authorizeLocalDatabase, withSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
 import {bindCooperativeDuckDBCompute} from '../cooperative-compute.mjs';
@@ -38,6 +38,26 @@ async function rows(session: SourceSession, sql: string, parameters: SourceParam
   return result;
 }
 const hasCode = (code: string) => (error: unknown) => (error as SessionFailure).code === code;
+
+test('selected DuckDB Source loads the pinned Session without the Compute Host', () => {
+  const loader = new URL('../native-runtime.mjs', import.meta.url).href;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {registerHooks} from 'node:module';
+    let physicalDependency = false;
+    registerHooks({resolve(specifier, context, next) {
+      const module = next(specifier, context);
+      assert.equal(module.url.endsWith('/duckdb/node/host.mjs'), false);
+      if (specifier === '@duckdb/node-api') physicalDependency = true;
+      return module;
+    }});
+    const {loadDuckDBSession} = await import(${JSON.stringify(loader)});
+    const session = await loadDuckDBSession();
+    assert.equal(typeof session.withSourceDatabase, 'function');
+    assert.equal(physicalDependency, true);
+  `], {encoding: 'utf8', timeout: 30000});
+  assert.equal(child.status, 0, child.stdout + child.stderr);
+});
 
 test('native file grants permit exact files while external access remains disabled', async () => {
   const directory = await mkdtemp(join(tmpdir(), "actql-file-grant-'"));

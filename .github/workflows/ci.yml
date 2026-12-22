@@ -4077,10 +4077,8 @@ jobs:
           node --version
           moon version --all
           npm ls --prefix adapters/connectors/duckdb/node @duckdb/node-api
-      - name: Build fixture-independent acquisition Host entries
+      - name: Build DuckDB physical test runtimes
         run: npm run build:host --prefix adapters/connectors/duckdb/node
       - name: Check real DuckDB transport and owned resources
         run: npm test --prefix adapters/connectors/duckdb/node
-      - name: Check paired performance provenance
-        run: node --test adapters/connectors/duckdb/node/bench/matched-equivalent-pair.test.mjs
 

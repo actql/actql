@@ -334,13 +334,10 @@ The returned handle exposes the opaque observation, `bindInput` and idempotent
 `close`; a failed consumer does not close it. The factory and these callbacks
 must not come from Program data.
 
-This is a low-level trusted assembly API, not the standard product Host
-entry. `runBroadHostQuery` installs the verifier through its own trusted bridge
-and takes no verifier/factory override from Program data or ordinary
-Connector registration. Product examples and CLI code must not import the fixed
-`connectors/duckdb/conformance` exports or test catalogs. The conformance
-package exercises
-the implementation; it is not the application's runtime configuration.
+The conformance suite exercises this trusted assembly API with the fixed
+`connectors/duckdb/conformance` exports and test catalogs. Installed Host
+acquisition uses the common MoonBit driver and its own opaque checked Source
+configuration.
 
 `test/issued-broad-query.test.mjs` connects real DuckDB to the actual MoonBit
 issuer in one process through the fixed `connectors/duckdb/conformance`
@@ -447,75 +444,18 @@ internally. Standard acquisition and fixed-Compute assemblies have no conformanc
 dependency. Fixed-Compute uses the same trusted engine boundary with its own
 requirement.
 
-### Standard acquisition Host entries
+### Installed acquisition and Compute
 
-With the pinned MoonBit toolchain on `PATH`, run
-`npm run build:host --prefix adapters/connectors/duckdb/node`. Trusted MoonBit application
-preparation uses `@connectors/duckdb/host.configure_native_host` with its exact requirement,
-selected native candidate, admitted common process-evidence contract and explicit limits.
-Pass that opaque configuration to the Node entry; do not serialize it or import
-fixed conformance setup into an application:
+The adopted Local and HTTPS Hosts bind the checked DuckDB Source and lend the
+connector's physical Session to the common MoonBit driver. That driver owns the
+selected Native or Broad plan, receipt admission and captured-input lifetime.
+Use the [public Local example](examples/README.md) to submit a declared Source.
 
-```js
-import { authorizeLocalDatabase } from './session.mjs';
-import { runNativeHostQuery } from './host.mjs';
+The connector's fixed, retained and resident Compute ports in `host.mjs` still
+consume exact checked inputs. The separate strategy contribution loads these
+ports when selected. Each fixed task uses a source-isolated Compute database
+and finishes validation before materializing the result.
 
-const grant = await authorizeLocalDatabase(authorizedAbsolutePath);
-const capture = await runNativeHostQuery(grant, ownedConfiguration, transportLimits, signal);
-try {
-  const completed = capture.output();
-  // Pass completed to ordinary MoonBit producer binding / checked consumer.
-  useCompletedInput(completed);
-} finally {
-  capture.close();
-}
-```
-
-This source-checkout entry imports a fixed release build of
-`connectors/duckdb/host_node`. That connector-owned bridge contains acquisition,
-fixed Compute and resident transport operations; it does not import Local
-Compute or standard multi-connector composition. The separate strategy entry
-loads its composition bridge and delegates concrete I/O to this connector.
-It takes no factory, verifier, SQL, or runtime-module override. Configuration and
-consumer application code must use the same pinned MoonBit build; this is not a
-stable serialized ABI or a complete Program/Run Host. `document()` exposes the
-completed observation document, not independent replay authority. Close revokes
-new producer admission, including use of a previously obtained output handle;
-consumer failure alone leaves the capture live. Each `output()` call performs
-bounded materialization under the configured limits, without another source read.
-Typed MoonBit failures are retained as the `cause` of `MoonBitHostFailure`.
-
-For a selected broad candidate, application preparation instead uses
-`@connectors/duckdb/host.configure_broad_host` with `BroadHostLimits`. Call
-`runBroadHostQuery(grant, ownedBroadConfiguration, transportLimits, signal)` from
-the same `host.mjs`. Its returned `bindInput(ownedConsumerPreparation, inputIndex)`
-uses the existing captured-input binding directly. The expected producer is
-derived from the owned requirement, not supplied separately by the caller.
-Pass that bound input to the existing checked consumer; do not re-admit or copy
-the captured rows in Node. Both entries expose `document()` and `close()`.
-Closing either capture invalidates new execution even through an input already
-bound before close, including a previously prepared ProducerRead or Compute
-import. It does not revoke a consumer result completed before close. The broad
-attempt's public `duckdb_broad_attempt_row_count` is diagnostic only: raw residual
-CompletedOutput access before capture is not public.
-
-This independence also applies to successful DuckDB fixed Compute: after
-`runFixedHostCompute` completes, closing its upstream capture does not invalidate
-the still-open Compute result. Closing that result itself blocks new consumers.
-Upstream closure before Compute completion still prevents successful publication.
-
-For the internal checked-DAG increment, a native capture also exposes `source()`.
-This returns an opaque `CapturedInputSource` with the exact acquisition and live
-observation ownership; it is not a portable CID-based replay handle. Bind it to
-the same checked graph using `physical_strategy.open_captured_dag`, supplying one
-Host physical ledger that remains owned by that run across task choices.
-Prepare a selected task's `ComputeHostConfiguration`, wrap it with
-`connectors/duckdb/driver.configure_strategy_compute_host`, and execute through
-`runStrategyHostCompute` in `host.mjs`. The standard Host retains verifier wiring;
-task completion is recorded by the DAG's exact attempt, not a caller-supplied
-output. This fresh-DB entry uses a separate temporary database for every task and
-imports each fixed input. Resident sharing is a separate selected realization,
-not an implicit optimization of this entry.
 The common DAG start (not only the Node wrapper) reserves `maxTransportBytes` and an execution envelope
 against that ledger before DB creation. `computePhysicalCapacity(limits)` from
 `physical-capacity.mjs` supplies the same envelope to planning and dispatch:
@@ -554,14 +494,6 @@ rates cover calculation, output receipt, Host retention and task cleanup; do not
 include the shared preparation/import lines again. Unknown estimates remain
 unknown. Only the exact run-owned profile and its selected input dependency may
 authorize provision or import.
-
-The fixture-independent `examples/physical-strategy.mjs` accepts `--resident`
-(or `runExample({ ..., resident: true })`) to include this realization. Its
-illustrative model uses one millisecond each for environment preparation,
-cleanup, each input import and each resident task; these are supplied estimates,
-not timings. The example ledger permits 500,000 transferred frame bytes, covering
-acquisition as well as an initial import and three result envelopes. Actual
-transport remains charged and bounded independently of the model.
 
 `runCapturedStrategy` then selects Local, fresh DuckDB or resident DuckDB through
 the same finite comparison. It provisions one source-isolated in-memory DB only
@@ -642,24 +574,10 @@ Outstanding environment cleanup is included even when all remaining choices are
 Local. A live environment does not repeat setup; settled cleanup is no longer
 charged, and unknown cleanup remains unknown in every affected candidate.
 
-For native acquisition charged to the same graph ledger, use
-`runStrategyNativeHostQuery(grant, ownedConfiguration, ledger, transportLimits, signal)`.
-It reserves before source opening, charges metadata and the result receipt, and returns
-`usage`, declared `physicalCapacity`, `document()`, `openDAG(checkedGraph)` and
-`close()`. `openDAG` transfers the retained capture into a matching graph once;
-it does not accept serialized graph authority. The accounted entry deliberately
-does not expose standalone `output()` or `source()` exports. Keep the capture open
-until every intended root consumer has started/completed as required by the serial
-runner. Closing it rejects new root reads; completed descendants retain their
-independent results and necessary physical holdings. Unused reservation release
-never refunds spent transfer or the attempt record. Evidence/scan retention
-ceilings can make this envelope substantially larger than a Compute-only budget.
-This native path is distinct from standalone borrowed capture and does not claim
-automatic accounting for the broad Host entry.
-
-For a runnable application using user-supplied files, see the
-[checked serial strategy example](examples/README.md). It includes preparation,
-the standard Host driver and explanation output without conformance dependencies.
+For installed acquisition, the common driver uses the same physical ledger from
+the checked Source task through its consumer. The capture is lent to the exact
+task as an owned input. Closing it ends new reads and preserves independently
+completed descendant results and previously charged transfer.
 
 To drive a selected finite DAG without fixture-specific per-task calls, construct
 an owned `connectors_builtin.ConfiguredComputeHost` using configured modules and

@@ -212,7 +212,7 @@ test('builtin native constructor keeps original Environment contracts and pendin
       contractsRead.push(path.pathname.split('/').at(-1));
       return readInstalledSourceAcquisitionContract(original, path);
     },
-    loadDuckDBNativeRuntime() {nativeLoads++;}, checked: value => value,
+    loadDuckDBSession() {nativeLoads++;}, checked: value => value,
     contentCid, duckDBPhysicalTarget, computePhysicalCapacity() {assert.fail('No Request capacity call');},
     capturedDuckDBRequirement() {assert.fail('No capture');}, capturedDuckDBPendingCapacity() {assert.fail('No capture');},
     capturedDuckDBPhysicalCapacity() {assert.fail('No capture');}, capturedDuckDBConfiguration() {assert.fail('No capture');},
@@ -357,7 +357,7 @@ test('native capture-only entry forwards the same original Ledger and acquisitio
     schema: 'main', table: 'records', sourceRef: 'source:original', sourceAccess: {authorization},
     transportLimits: {}, acquisitionPlanning: {}};
   const moon = {};
-  const construct = await nativeConstructor({loadDuckDBNativeRuntime() {}, readFile,
+  const construct = await nativeConstructor({loadDuckDBSession() {}, readFile,
     contentCid, duckDBPhysicalTarget,
     openCapturedDuckDBSource(options) {calls.push(options); return completion;}});
   const adapter = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture'});
@@ -399,7 +399,7 @@ test('retained native Query metadata preserves its exact Plan and Request throug
   const physical = duckDBPhysicalTarget(profile);
   let prepared;
   const ports = {contentCid, duckDBPhysicalTarget, readFile, checked: value => value,
-    loadDuckDBNativeRuntime() {},
+    loadDuckDBSession() {},
     prepareRetainedCapturedDuckDBSource(facts) {
       assert.equal(facts.preparedProgram, checkedOwner); assert.equal(facts.requestIdentity, requestIdentity);
       prepared = Object.freeze({checkedSource: Object.freeze({sourceRef, sourceViewContractCid: view}),

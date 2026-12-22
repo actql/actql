@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "pretest": "node ../../../../scripts/build-sdk-package.mjs --prepare-core-js && node ../../../../scripts/connector-node-bundles.mjs && node ../../../../scripts/stage-node-runtime.mjs connectors/duckdb/conformance process_host_bridge physical_strategy_example physical_task_manifest_example benchmark_obligations && npm --prefix ../../../.. run prepare:node-sqlite-scope && node ../../../../scripts/build-node-directory-native.mjs",
+    "pretest": "node ../../../../scripts/build-sdk-package.mjs --prepare-core-js && node ../../../../scripts/connector-node-bundles.mjs && node ../../../../scripts/stage-node-runtime.mjs connectors/duckdb/conformance process_host_bridge physical_task_manifest_example benchmark_obligations && npm --prefix ../../../.. run prepare:node-sqlite-scope && node ../../../../scripts/build-node-directory-native.mjs",
     "build:host": "node ../../../../scripts/stage-node-runtime.mjs connectors/duckdb/host_node connectors_builtin_node retained_host_bridge platform_node/sqlite_scope",
     "test": "node --test test/*.test.mjs"
   },

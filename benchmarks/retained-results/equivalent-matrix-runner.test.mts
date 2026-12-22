@@ -8,6 +8,10 @@ import {runEquivalentMatrix} from './equivalent-matrix-runner.mjs';
 import type {NativeFreshEstimateProfile} from './native-estimate-profile.mjs';
 
 const checkout = new URL('../../', import.meta.url).pathname;
+const profile = (target: ReturnType<typeof retainedMatrix>[number]) => ({
+  trainingCaseId: `${target.workload}/${target.layout}/${target.rows === 100 ? 1000 : 100}`,
+  estimateSource: 'sha256:' + 'b'.repeat(64),
+}) as NativeFreshEstimateProfile;
 
 test('one failed calibration does not drop any of the 27 registered cases', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-equivalent-matrix-'));
@@ -17,11 +21,12 @@ test('one failed calibration does not drop any of the 27 registered cases', asyn
   try {
     const result = await runEquivalentMatrix({checkout, outputDirectory,
       inspect: async () => ({revision: 'a'.repeat(40), dirty: false}),
-      calibrate: async ({target}) => {
+      nativeCalibrate: async ({target}) => {
         if (target.id === first.id) throw new Error('CalibratorUnavailable');
-        return {directory, database: join(directory, 'unused.duckdb')};
+        return profile(target);
       },
-      runPair: async ({fixture, index}) => {
+      nativeSource: async () => ({directory, database: join(directory, 'unused.duckdb')}),
+      runNativePair: async ({fixture, index}) => {
         calls++;
         return {index, caseId: fixture.id, status: 'failed',
           acceptanceEligible: false};
@@ -52,8 +57,9 @@ test('a one-case rehearsal remains incomplete for the full matrix', async () => 
     const result = await runEquivalentMatrix({checkout, outputDirectory,
       inspect: async () => ({revision: 'a'.repeat(40), dirty: false}),
       caseId: target.id,
-      calibrate: async () => ({directory, database: join(directory, 'unused.duckdb')}),
-      runPair: async ({fixture, index}) => ({index, caseId: fixture.id,
+      nativeCalibrate: async ({target}) => profile(target),
+      nativeSource: async () => ({directory, database: join(directory, 'unused.duckdb')}),
+      runNativePair: async ({fixture, index}) => ({index, caseId: fixture.id,
         status: 'failed', acceptanceEligible: false})});
     assert.equal(result.assessment.status, 'incomplete');
     assert.equal(result.assessment.receivedRecords, 1);
@@ -63,41 +69,7 @@ test('a one-case rehearsal remains incomplete for the full matrix', async () => 
   }
 });
 
-test('capacity-limited training falls back without dropping its failed attempt', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-equivalent-matrix-'));
-  const outputDirectory = join(directory, 'results');
-  const target = retainedMatrix().find(value =>
-    value.layout === 'text-1024' && value.rows === 10000)!;
-  const trainingSizes: number[] = [];
-  try {
-    const result = await runEquivalentMatrix({checkout, outputDirectory,
-      inspect: async () => ({revision: 'a'.repeat(40), dirty: false}),
-      caseId: target.id,
-      calibrate: async ({training}) => {
-        trainingSizes.push(training.rows);
-        if (training.rows === 1000) {
-          throw Object.assign(new Error('LocalCandidateUnavailable'),
-            {code: 'TrainingCandidateNotSelected'});
-        }
-        return {directory, database: join(directory, 'unused.duckdb')};
-      },
-      runPair: async ({fixture, index}) => ({index, caseId: fixture.id,
-        status: 'failed', acceptanceEligible: false})});
-    assert.equal(result.assessment.status, 'incomplete');
-    assert.deepEqual(trainingSizes, [1000, 100]);
-    const record = JSON.parse(await readFile(join(outputDirectory, 'case-00.json')) as unknown as string);
-    assert.equal(record.trainingCaseId, `${target.workload}/${target.layout}/100`);
-    assert.deepEqual(record.trainingAttempts.map((value: {status: string}) => value.status),
-      ['failed', 'completed']);
-    assert.equal(record.trainingAttempts[0].error.code,
-      'TrainingCandidateNotSelected');
-    assert.equal(record.pairs.length, 7);
-  } finally {
-    await rm(directory, {recursive: true, force: true});
-  }
-});
-
-test('Native cases prepare a source without running Node candidate calibration', async () => {
+test('Native cases prepare the held-out source once before running the pairs', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-equivalent-matrix-'));
   const outputDirectory = join(directory, 'results');
   const target = retainedMatrix().find(value =>
@@ -107,7 +79,6 @@ test('Native cases prepare a source without running Node candidate calibration',
     const result = await runEquivalentMatrix({checkout, outputDirectory,
       inspect: async () => ({revision: 'a'.repeat(40), dirty: false}),
       caseId: target.id, productProfile: 'native-direct',
-      calibrate: async () => { throw new Error('NodeCalibrationMustNotRun'); },
       nativeCalibrate: async () => {
         nativeCalibrations++;
         return {trainingCaseId:
@@ -140,8 +111,10 @@ test('Native cases prepare a source without running Node candidate calibration',
 });
 
 
-test('the implicit row-based Host profile is no longer accepted', async () => {
-  await assert.rejects(runEquivalentMatrix({checkout,
-    outputDirectory: '/private/tmp/unused-native-implicit-profile',
-    productProfile: 'native-eligible'}), /InvalidEquivalentMatrixRun/);
+test('retired and implicit Host profiles are refused before starting a matrix', async () => {
+  for (const productProfile of ['node-managed', 'native-eligible']) {
+    await assert.rejects(runEquivalentMatrix({checkout,
+      outputDirectory: '/private/tmp/unused-native-profile',
+      productProfile}), /InvalidEquivalentMatrixRun/);
+  }
 });

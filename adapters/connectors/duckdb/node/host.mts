@@ -1,11 +1,9 @@
 // Standard source-checkout Host entry. Neither Program inputs nor ordinary
 // Connector registration can supply a replacement runtime/verifier/SQL callback.
 import {runtimeField, runtimeOptionalField} from '../../../host-common/compiler-binding.generated.mjs';
-import {createNativeHostQuery} from './native-host-query.mjs';
-import {createBroadHostQuery} from './broad-host-query.mjs';
 import { runFixedCompute, runResidentFixedCompute, matchesFixedCompute, releaseFixedCompute } from './fixed-compute.mjs';
 import { DuckDBTransportError, validateLimits } from './session.mjs';
-import { computePhysicalCapacity } from './physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from './physical-capacity.mjs';
 import {boundedTransport} from './transport-bounds.mjs';
 import {residentStrategyEnvironment} from './resident-environment.mjs';
 import { checked } from './runtime-result.mjs';
@@ -28,8 +26,6 @@ import {encodeManagedColumnFrame,
   managedColumnTransferEstimate,
   managedColumnRowProvider} from './managed-column-codec.mjs';
 import type {LocalRetainedStore} from '../../../store-local/files.mjs';
-import type {BroadHostRuntime} from './broad-host-query.mjs';
-import type {HeldRetainedComputation, NativeHostRuntime} from './native-host-query.mjs';
 import type {OwnedResidentEnvironment, ResidentRuntime} from './resident-environment.mjs';
 import {ownedSourceCaptures, type SourceEvidenceOptions} from './source-evidence-original.mjs';
 import {sourceFieldsFrame as fieldsFrame, type SourceFields} from './source-acquisition.mjs';
@@ -50,11 +46,15 @@ type ResidentPort = Parameters<typeof runResidentFixedCompute>[1];
 type ComputePort = FixedPort & Pick<ResidentPort, 'verifyResidentInput'>;
 type FixedResult = Awaited<ReturnType<typeof runFixedCompute> | ReturnType<typeof runResidentFixedCompute>>;
 type Consume = Parameters<typeof runFixedCompute>[3];
+type HeldRetainedComputation = Readonly<{
+  readable: Parameters<typeof registerRetainedInput>[1];
+  body: Parameters<typeof registerRetainedInput>[2];
+}>;
 type AcceptBytes = Parameters<HeldRetainedComputation['body']['consume']>[0];
 type CompletionReady = () => boolean;
 type Cleanup = Readonly<{status(): {pending: boolean}; retry(): unknown}>;
 type CleanupFailure = Error & {cleanupPending?: boolean; cleanupHandle?: Cleanup};
-type Runtime = BroadHostRuntime & NativeHostRuntime & ResidentRuntime &
+type Runtime = DuckDBCapacityRuntime & ResidentRuntime &
   Parameters<typeof managedPhysicalRepresentation>[5] & Readonly<{
     computeHostAbort(run: unknown): void;
     computeHostAccept(run: unknown, rows: number, data: string): unknown;
@@ -153,10 +153,6 @@ const {openResidentStrategyEnvironment, importResidentStrategyInput} =
   residentStrategyEnvironment(loadRuntime, residentEnvironments, rows);
 export {openResidentStrategyEnvironment, importResidentStrategyInput};
 const retainedComputations = new WeakMap<object, HeldRetainedComputation>();
-const runBroadHostQuery = createBroadHostQuery(loadRuntime, ownedSourceCaptures, rows, fieldsFrame);
-export {runBroadHostQuery};
-const runHostNativeQuery = createNativeHostQuery(loadRuntime, ownedSourceCaptures,
-  retainedComputations, rows, fieldsFrame, logicalMeasurementAccounting);
 
 // Only a completed acquisition from this adapter has issuer custody. The
 // common owner checks exact source identity and liveness without rehashing.
@@ -208,7 +204,7 @@ function logicalMeasurementAccounting(values: unknown, prefix: 'measuredGuard' |
 
 function registerRetained(output: object, material: object, readable: HeldRetainedComputation['readable'],
   body: HeldRetainedComputation['body'], configuration: Retained) {
-  const held = Object.freeze({ readable, body, configuration });
+  const held = Object.freeze({readable, body});
   registerRetainedInput(material, readable, body, configuration);
   retainedComputations.set(output, held);
 }
@@ -954,38 +950,4 @@ function rows(value: unknown) {
     throw new DuckDBTransportError('InvalidHostRowCount');
   }
   return value as number;
-}
-
-// setup is an opaque NativeHostConfiguration from trusted MoonBit application
-// preparation, not serialized Program JSON and not a source-file authorization.
-export async function runNativeHostQuery(grant: object, setup: unknown, limits: Limits, signal?: AbortSignal) {
-  return runHostNativeQuery(grant, setup, limits, signal);
-}
-
-// Same acquisition issuer, receipts and capture, with independently held output
-// instead of a mandatory row-array materialization. No verifier is configurable.
-export async function runRetainedNativeHostQuery(grant: object, setup: unknown, limits: Limits, retention: unknown, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  limits = validateLimits(limits);
-  const retained = retainedConfiguration(retention);
-  return runHostNativeQuery(grant, setup, limits, signal, undefined, retained);
-}
-
-// The same owned ledger will receive the capture root and every later task.
-// No caller-supplied verifier or accounting callback enters this standard API.
-export async function runStrategyNativeHostQuery(grant: object, setup: unknown, ledger: unknown, limits: Limits, signal?: AbortSignal) {
-  return runHostNativeQuery(grant, setup, limits, signal, ledger);
-}
-
-export async function runRetainedStrategyNativeHostQuery(grant: object, setup: unknown, ledger: unknown, limits: Limits,
-  retention: unknown, signal?: AbortSignal, outputKey = 'capture-0') {
-  signal?.throwIfAborted();
-  limits = validateLimits(limits);
-  const retained = retainedConfiguration(retention);
-  if (ledger == null) throw new DuckDBTransportError('MissingPhysicalLedger');
-  if (retainedProcessStore(retained) &&
-      (typeof outputKey !== 'string' || !outputKey.length || outputKey.length > 256)) {
-    throw new DuckDBTransportError('InvalidRetainedConfiguration');
-  }
-  return runHostNativeQuery(grant, setup, limits, signal, ledger, retained, outputKey);
 }

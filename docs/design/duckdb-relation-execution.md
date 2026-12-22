@@ -283,10 +283,9 @@ SQL, physical values and session-specific operations are not re-exported by the
 composition bridge.
 
 `BroadHostConfiguration` and `BroadHostRun` provide the corresponding broad
-assembly using the existing one-receipt attempt state machine. The standard
-`runBroadHostQuery` installs its private settled verifier and shares the bounded
-physical transport decoding with native. It does not duplicate source validation
-or evaluate the residual in Node. `complete_duckdb_broad_capture` verifies exact
+assembly using the existing one-receipt attempt state machine. The installed
+Host's common MoonBit driver owns the settled verifier, source validation and
+Broad residual. Native and Broad share the connector's bounded decoding. `complete_duckdb_broad_capture` verifies exact
 live authority before state changes and sequences settlement, residual/guards,
 retention, record issuance and capture. A failure aborts the unfinished attempt;
 duplicate completion preserves an existing capture. Binding derives the expected

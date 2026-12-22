@@ -5,30 +5,24 @@ import {promisify} from 'node:util';
 import {retainedCase, retainedMatrix, workloads} from './fixtures.mjs';
 import {assessEquivalentMatrix, formatEquivalentMatrix} from
   './equivalent-matrix-assessment.mjs';
-import {runMatchedEquivalentPair} from
-  '../../adapters/connectors/duckdb/node/bench/matched-equivalent-pair.mjs';
 import {runNativeDirectPair} from './native-direct-pair.mjs';
 import type {EquivalentPair} from './equivalent-series-assessment.mjs';
 
 type Fixture = ReturnType<typeof retainedMatrix>[number];
 type Target = {checkout: string; outputDirectory: string; target: Fixture; position: number};
-type Training = Omit<Target, 'position'> & {training: Fixture};
-type Calibration = {directory: string; database: string; trainingCaseId?: string};
+type Calibration = {directory: string; database: string};
 type NativeProfile = NonNullable<Parameters<typeof runNativeDirectPair>[0]['nativeEstimateProfile']>;
-type CalibrationEvent = {event: string; directory?: string; caseId?: string; heldOutCaseId?: string};
 type ErrorFields = {name?: string; code?: string; message?: string};
 type Pair = EquivalentPair & {error?: ReturnType<typeof failure>};
 type PairInput = {fixture: Fixture; checkout: string; database: string; directory: string; index: number};
 type RunOptions = {
   checkout: string; outputDirectory: string; caseId?: string; productProfile?: string;
-  calibrate?: (input: Training) => Promise<Calibration>;
-  runPair?: (input: PairInput & {estimateProfileDirectory: string}) => Promise<Pair>;
   nativeCalibrate?: (input: Target) => Promise<NativeProfile>;
   nativeSource?: (input: Target) => Promise<Calibration>;
   runNativePair?: (input: PairInput & {nativeEstimateProfile?: NativeProfile}) => Promise<Pair>;
   inspect?: typeof inspectCheckout;
 };
-type MatrixRecord = {caseId: string; host: 'native' | 'node'; experimentCondition: string;
+type MatrixRecord = {caseId: string; host: 'native'; experimentCondition: string;
   trainingCaseId: string | undefined; status: string; pairs: Pair[];
   trainingAttempts: {trainingCaseId: string; status: string; profile?: string; error?: ReturnType<typeof failure>}[];
   calibrationDirectory?: string; productProfile?: string; nativeEstimateSource?: string;
@@ -41,61 +35,6 @@ async function inspectCheckout(checkout: string) {
   const git = async (args: string[]) => (await exec('git', args, {cwd: checkout})).stdout.trim();
   return {revision: await git(['rev-parse', 'HEAD']),
     dirty: Boolean(await git(['status', '--porcelain']))};
-}
-
-function trainingFixtures(target: Fixture) {
-  // Training-only sizes never change the registered evaluation denominator.
-  // Prefer the nearest smaller case, then descend only when that candidate
-  // cannot be forced under the unchanged physical capacity.
-  const sizes = [100, 1000, 10000, 100000, 1000000];
-  const lower = sizes.filter(rows => rows < target.rows).sort((a, b) => b - a);
-  const higher = sizes.filter(rows => rows > target.rows).sort((a, b) => a - b);
-  return (lower.length ? lower : higher.slice(0, 1)).map(rows =>
-    retainedCase(target.workload, target.layout, rows));
-}
-
-async function defaultCalibrate({checkout, outputDirectory, training, target}: Training) {
-  const script = join(checkout,
-    'adapters/connectors/duckdb/node/bench/calibrate-retained-case.mjs');
-  let stdout: string;
-  try {
-    ({stdout} = await exec(process.execPath,
-      [script, target.workload, target.layout, String(training.rows), String(target.rows)],
-      {cwd: checkout, env: {...process.env, ACTQL_TEST_SCRATCH_ROOT: outputDirectory},
-        timeout: 10 * Math.max(training.limits.timeoutMs, target.limits.timeoutMs),
-        maxBuffer: 4 * 1024 * 1024}));
-  } catch (error) {
-    const started = String((error as {stdout?: string}).stdout ?? '').trim().split('\n').map(line => {
-      try { return JSON.parse(line); } catch { return undefined; }
-    }).find((event: CalibrationEvent | undefined) => event?.event === 'started') as CalibrationEvent | undefined;
-    const directory = started?.directory;
-    if (directory && resolve(directory).startsWith(resolve(outputDirectory) + sep) &&
-        started!.caseId === training.id && started.heldOutCaseId === target.id) {
-      try {
-        const failed = JSON.parse(await readFile(join(directory, 'failure.json'), 'utf8'));
-        if (failed.revision === (await inspectCheckout(checkout)).revision &&
-            failed.caseId === training.id && failed.heldOutCaseId === target.id &&
-            ['TrainingCapacityInfeasible', 'TrainingCandidateNotSelected']
-              .includes(failed.error?.code)) {
-          (error as ErrorFields).code = failed.error.code;
-        }
-      } catch { /* Keep the actual child failure when no trusted record exists. */ }
-    }
-    throw error;
-  }
-  const events: CalibrationEvent[] = stdout.trim().split('\n').map(line => JSON.parse(line));
-  const finished = events.findLast(event => event.event === 'finished');
-  const directory = finished?.directory;
-  if (!directory || !resolve(directory).startsWith(resolve(outputDirectory) + sep) ||
-      finished!.caseId !== training.id || finished.heldOutCaseId !== target.id) {
-    throw new Error('InvalidCalibrationResult');
-  }
-  const profile = JSON.parse(await readFile(join(directory, 'profile.json'), 'utf8'));
-  if (profile.trainingCaseId !== training.id || profile.targetCaseId !== target.id) {
-    throw new Error('ForeignCalibrationProfile');
-  }
-  return Object.freeze({directory, database: join(directory, 'held-out-source.duckdb'),
-    trainingCaseId: training.id});
 }
 
 const failure = (error: ErrorFields | undefined) => Object.freeze({
@@ -137,20 +76,19 @@ async function prepareNativeHeldOutSource({checkout, outputDirectory, target,
 // Persist every registered case and each attempted pair before advancing.
 // A missing, failed or unqualified case remains in the matrix denominator.
 export async function runEquivalentMatrix({checkout, outputDirectory,
-  caseId, calibrate = defaultCalibrate, runPair = runMatchedEquivalentPair,
+  caseId,
   nativeCalibrate = calibrateNativeSelected,
   nativeSource = prepareNativeHeldOutSource,
   runNativePair = runNativeDirectPair,
-  inspect = inspectCheckout, productProfile = 'node-managed'}: RunOptions) {
+  inspect = inspectCheckout, productProfile = 'native-direct'}: RunOptions) {
   if (typeof checkout !== 'string' || !checkout.length ||
       typeof outputDirectory !== 'string' || !outputDirectory.length ||
       (caseId !== undefined && (typeof caseId !== 'string' || !caseId.length)) ||
-      typeof calibrate !== 'function' || typeof runPair !== 'function' ||
       typeof nativeCalibrate !== 'function' ||
       typeof nativeSource !== 'function' ||
       typeof runNativePair !== 'function' ||
       typeof inspect !== 'function' ||
-      !['node-managed', 'native-direct'].includes(productProfile)) {
+      productProfile !== 'native-direct') {
     throw new TypeError('InvalidEquivalentMatrixRun');
   }
   const fixtures = retainedMatrix();
@@ -173,55 +111,29 @@ export async function runEquivalentMatrix({checkout, outputDirectory,
   const selected = caseId === undefined ? fixtures : fixtures.filter(value => value.id === caseId);
   for (const [position, fixture] of selected.entries()) {
     // Host is an explicit experiment condition, never inferred from rows.
-    const useNative = productProfile === 'native-direct';
-    const record: MatrixRecord = {caseId: fixture.id, host: useNative ? 'native' : 'node',
+    const record: MatrixRecord = {caseId: fixture.id, host: 'native',
       experimentCondition: 'explicit-host', trainingCaseId: undefined,
       status: 'incomplete', trainingAttempts: [], pairs: []};
     const path = join(destination, `case-${String(position).padStart(2, '0')}.json`);
     records.push(record);
     try {
-      let calibrated: Calibration | undefined, nativeProfile: NativeProfile | undefined;
-      if (useNative) {
-        nativeProfile = await nativeCalibrate({checkout: root,
-          outputDirectory: destination, target: fixture, position});
-        record.trainingCaseId = nativeProfile.trainingCaseId;
-        record.trainingAttempts.push({
-          trainingCaseId: nativeProfile.trainingCaseId,
-          profile: 'native-direct', status: 'completed',
-        });
-        calibrated = await nativeSource({checkout: root,
-          outputDirectory: destination, target: fixture, position});
-      } else {
-        for (const training of trainingFixtures(fixture)) {
-          try {
-            calibrated = await calibrate({checkout: root,
-              outputDirectory: destination, training, target: fixture});
-            record.trainingCaseId = training.id;
-            record.trainingAttempts.push({trainingCaseId: training.id,
-              status: 'completed'});
-            break;
-          } catch (error) {
-            record.trainingAttempts.push({trainingCaseId: training.id,
-              status: 'failed', error: failure(error as ErrorFields)});
-            await writeFile(path, JSON.stringify(record, null, 2));
-            if ((error as ErrorFields).code !== 'TrainingCapacityInfeasible' &&
-                (error as ErrorFields).code !== 'TrainingCandidateNotSelected') throw error;
-          }
-        }
-        if (!calibrated) throw new Error('NoFeasibleIndependentTrainingCase');
-      }
+      const nativeProfile = await nativeCalibrate({checkout: root,
+        outputDirectory: destination, target: fixture, position});
+      record.trainingCaseId = nativeProfile.trainingCaseId;
+      record.trainingAttempts.push({
+        trainingCaseId: nativeProfile.trainingCaseId,
+        profile: 'native-direct', status: 'completed',
+      });
+      const calibrated = await nativeSource({checkout: root,
+        outputDirectory: destination, target: fixture, position});
       record.calibrationDirectory = calibrated.directory;
-      record.productProfile = useNative ? 'native-direct' : 'node-managed';
-      if (nativeProfile) record.nativeEstimateSource = nativeProfile.estimateSource;
+      record.productProfile = productProfile;
+      record.nativeEstimateSource = nativeProfile.estimateSource;
       for (let index = 0; index < 7; index++) {
         try {
-          record.pairs.push(useNative
-            ? await runNativePair({fixture, checkout: root,
-              database: calibrated.database, directory: calibrated.directory,
-              nativeEstimateProfile: nativeProfile, index})
-            : await runPair({fixture, checkout: root,
-              database: calibrated.database, directory: calibrated.directory,
-              estimateProfileDirectory: calibrated.directory, index}));
+          record.pairs.push(await runNativePair({fixture, checkout: root,
+            database: calibrated.database, directory: calibrated.directory,
+            nativeEstimateProfile: nativeProfile, index}));
         } catch (error) {
           record.pairs.push({index, caseId: fixture.id, status: 'failed',
             acceptanceEligible: false, error: failure(error as ErrorFields)});

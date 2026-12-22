@@ -246,8 +246,9 @@ for (const owner of nodeRuntimeOwners) {
 }
 // Use the Local Node package output path. MoonBit owns the isolated root's _build/native.
 buildNodeDirectoryNative({root: isolated});
-tests.node = run('standard-node', ['--test', '--test-name-pattern=standard native and broad Node Hosts',
-  'adapters/connectors/duckdb/node/test/standard-host.test.mjs'], process.execPath).totals;
+tests.node = run('standard-node', ['--test',
+  'adapters/connectors/duckdb/node/test/native-acquisition.test.mjs',
+  'adapters/connectors/duckdb/node/test/broad-query.test.mjs'], process.execPath).totals;
 assertConnectorAdditionHostSource(isolated, commonHostInputs);
 const final = snapshot();
 writeFileSync(join(isolated,'common-after.json'),JSON.stringify(

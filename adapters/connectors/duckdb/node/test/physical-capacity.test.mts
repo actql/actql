@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
-import type {Node} from 'acorn';
 import { type DuckDBCapacityRuntime, computePhysicalCapacity as quoteCapacity, sourceTransportLimits } from '../physical-capacity.mjs';
 import { provisionComputeDatabase, validateLimits } from '../session.mjs';
-import {runtimeField} from '../../../../host-common/compiler-binding.generated.mjs';
 
 type TransportLimits = Parameters<typeof quoteCapacity>[0];
 const build = new URL('../../../../../_build/js/release/build/', import.meta.url);
@@ -16,8 +12,6 @@ function computePhysicalCapacity(limits: TransportLimits) {
   assert.deepEqual(quoteCapacity(limits, common), quote);
   return quote;
 }
-type HostDeclaration = Node & {id?: {name: string}; body?: {body: HostStatement[]}};
-type HostStatement = HostDeclaration & {declaration?: HostDeclaration};
 
 const limits = { memoryBytes: 1000, maxTransportBytes: 10, maxCells: 2,
   maxColumns: 3, maxParameters: 4, maxSqlBytes: 5, maxRows: 2, threads: 1 };
@@ -63,51 +57,6 @@ test('Source receiver window preserves tighter explicit batch bounds and refuses
     assert.throws(() => sourceTransportLimits(limits, 100, invalid), {code: 'InvalidLimits'});
   }
 });
-
-// Actual Host bodies with explicit pre-provider ports. These controls stop at
-// the real Session handoff, without issuing a capture or claiming native work.
-for (const broad of [false, true]) {
-  test(`${broad ? 'Broad' : 'Native'} Source uses the same selected window for quote and Session`, async () => {
-    const file = broad ? '../broad-host-query.mjs' : '../native-host-query.mjs';
-    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-    const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-    const name = broad ? 'runBroadHostQuery' : 'runHostNativeQuery';
-    const topLevel = (ast.body as HostStatement[]).map(value => value.declaration ?? value);
-    const factory = broad ? 'createBroadHostQuery' : 'createNativeHostQuery';
-    const statements = topLevel.find(value => value.id?.name === factory)?.body?.body;
-    const node = statements?.find(value => value.id?.name === name);
-    assert.ok(node);
-    const setup = {}, ledger = {}, grant = {}, primary = new Error('StoppedAtOriginalSession');
-    const supplied = {...limits, maxTransportBytes: 10000000, maxRows: 10000,
-      maxCells: 100000, maxChunkRows: 50};
-    let quotes = 0, reads = 0, quoted: TransportLimits | undefined;
-    const window = (original: unknown) => {assert.equal(original, setup);return {_0: 100, _1: 100000};};
-    const moon: Record<string, (original: unknown) => unknown> = {[broad ? 'broadHostTransportWindow' : 'nativeHostTransportWindow']: window,
-      [broad ? 'broadHostCapacity' : 'nativeHostCapacity']: original => {
-        assert.equal(original, setup);return 3n;
-      }};
-    const read = async (actualGrant: unknown, _prepare: unknown, actual: TransportLimits) => {
-      reads++;
-      assert.equal(actualGrant, grant);assert.equal(actual, quoted);
-      assert.deepEqual(actual, {...supplied, maxChunkBytes: 100000});
-      throw primary;
-    };
-    const ports = {loadRuntime: async () => moon, runtimeField, sourceTransportLimits,
-      checked: (value: unknown) => value,
-      computePhysicalCapacity(actual: TransportLimits) {quotes++;quoted = actual;return computePhysicalCapacity(actual);},
-      [broad ? 'runBroadQuery' : 'runNativeQuery']: read};
-    const run = new Function('ports', `const {${Object.keys(ports).join(',')}}=ports;return (${source.slice(node.start, node.end)});`)(ports);
-    const execute = () => broad
-      ? run(grant, setup, supplied, undefined, {clientBroadResidualPrepare() {assert.fail('No residual work');}}, ledger)
-      : run(grant, setup, supplied, undefined, ledger);
-    await assert.rejects(execute(), error => error === primary);
-    assert.equal(quotes, 1);assert.equal(reads, 1);
-    // A refused selected original is neither permission to quote nor to read.
-    moon[broad ? 'broadHostTransportWindow' : 'nativeHostTransportWindow'] = () => {throw primary;};
-    await assert.rejects(execute(), error => error === primary);
-    assert.equal(quotes, 1);assert.equal(reads, 1);
-  });
-}
 
 test('physical capacity keeps DB, transport scratch and consumed transfer distinct', () => {
   const cap = computePhysicalCapacity(limits);

@@ -84,8 +84,9 @@ test('connector Native child consumes the existing Linux compiler prerequisite o
   const stdout = 'ACTQL_TEST_SUMMARY ' + JSON.stringify({success: true, counts,
     file: 'node-control.mjs'}) + '\nACTQL_TEST_SUMMARY ' + JSON.stringify({success: true, counts}) + '\n';
   const node = originalRun(t, 'linux', () => ({status: 0, stdout, stderr: ''}));
-  const original = ['--test', '--test-name-pattern=standard native and broad Node Hosts',
-    'adapters/connectors/duckdb/node/test/standard-host.test.mjs'];
+  const original = ['--test',
+    'adapters/connectors/duckdb/node/test/native-acquisition.test.mjs',
+    'adapters/connectors/duckdb/node/test/broad-query.test.mjs'];
   node.invoke('standard-node', original, process.execPath);
   assert.equal(node.calls[0].command, process.execPath);
   assert.deepEqual(node.calls[0].args, nodeTestArguments(original));

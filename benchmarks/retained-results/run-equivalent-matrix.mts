@@ -10,9 +10,8 @@ if (!outputDirectory || extra.length) {
 const checkout = new URL('../../', import.meta.url).pathname;
 const pin = JSON.parse(readFileSync(join(checkout, 'toolchain.json'), 'utf8'));
 const moonHome = join(checkout, '.toolchains', `moonbit-${pin.version}`);
-const productProfile = process.env.ACTQL_PERFORMANCE_PRODUCT_PROFILE ??
-  'node-managed';
-if (!['node-managed', 'native-direct'].includes(productProfile)) {
+const productProfile = process.env.ACTQL_PERFORMANCE_PRODUCT_PROFILE ?? 'native-direct';
+if (productProfile !== 'native-direct') {
   throw new TypeError('InvalidPerformanceProductProfile');
 }
 // A clean source revision does not prove ignored _build modules are current.
@@ -20,13 +19,11 @@ if (!['node-managed', 'native-direct'].includes(productProfile)) {
 execFileSync(join(moonHome, 'bin', 'moon'), ['build', '--target', 'js', '--release'],
   {cwd: checkout, stdio: 'inherit', env: {...process.env, MOON_HOME: moonHome,
     PATH: `${join(moonHome, 'bin')}:${process.env.PATH ?? ''}`}});
-if (productProfile === 'native-direct') {
-  execFileSync(join(moonHome, 'bin', 'moon'),
-    ['build', '--target', 'native', '--release',
-      'src/cmd/native_retained_case_probe'],
-    {cwd: checkout, stdio: 'inherit', env: {...process.env, MOON_HOME: moonHome,
-      PATH: `${join(moonHome, 'bin')}:${process.env.PATH ?? ''}`}});
-}
+execFileSync(join(moonHome, 'bin', 'moon'),
+  ['build', '--target', 'native', '--release', 'src/cmd/native_retained_case_probe'],
+  {cwd: checkout, stdio: 'inherit', env: {...process.env, MOON_HOME: moonHome,
+    PATH: `${join(moonHome, 'bin')}:${process.env.PATH ?? ''}`}});
+
 const result = await runEquivalentMatrix({checkout,
   outputDirectory, productProfile,
   ...(caseId === undefined ? {} : {caseId})});

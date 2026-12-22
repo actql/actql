@@ -64,10 +64,8 @@ import {retainCompletedEffectDependencyPayloads} from
 import {suspendCompletedEffectfulComputation, retireCompletedEffectfulCapture} from
   '../host-common/completed-run-publication.mjs';
 
-import {nativeSourceIdentityMatches, runNativeHostQuery, runRetainedNativeHostQuery, issueNativeSourceEvidence} from
+import {nativeSourceIdentityMatches, issueNativeSourceEvidence} from
   '../connectors/duckdb/node/host.mjs';
-import {authorizeLocalDatabase, revokeLocalDatabase} from
-  '../connectors/duckdb/node/session.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {valuesProgramOracle, valuesPublicationOracle} from '../../scripts/client-values-dependency-oracle.mjs';
@@ -379,32 +377,6 @@ test('checked acquired source and downstream task emit their input ports',
       {code: 'Rows'});
       assert.equal(handedOff.outcome, 'stopped');
 
-      // The provider can be stopped while this acquisition's auxiliary Store
-      // still owns a writer and its reservation. Transfer both facts, not a
-      // stopped statement that loses the retained cleanup owner.
-      const retainedDirectory = join(directory, 'retained-acquisition');
-      await mkdir(retainedDirectory);
-      const retainedGrant = await authorizeLocalDatabase(path, sourceAccess);
-      let retainedFailure;
-      try {
-        await assert.rejects(runRetainedNativeHostQuery(retainedGrant,
-          nativeSetup, {...sourceOptions.transportLimits, maxRows: 1}, {
-            parentDirectory: retainedDirectory, maxFrameBytes: 4096,
-            wire: {max_bytes: 10000, max_nodes: 10000, max_depth: 100,
-              max_columns: 10, max_order_work: 10000},
-          }), error => { retainedFailure = error; return error.code === 'Rows'; });
-        assert.equal(retainedFailure.outcome, 'unknown');
-        assert.equal(retainedFailure.cleanupPending, true);
-        assert.equal(retainedFailure.recovery.cleanupPending(), true);
-        assert.equal((await readdir(retainedDirectory)).length, 1);
-        await retainedFailure.cleanupHandle.retry();
-        assert.equal(retainedFailure.cleanupPending, false);
-        assert.equal(retainedFailure.recovery.cleanupPending(), false);
-        assert.deepEqual(await readdir(retainedDirectory), []);
-        await retainedFailure.recovery.cleanup();
-        assert.deepEqual(await readdir(retainedDirectory), []);
-      } finally { await retainedFailure?.cleanupHandle?.retry(); }
-
       const close = DuckDBInstance.prototype.closeSync;
       let allowClose = false;
       const mock = t.mock.method(DuckDBInstance.prototype, 'closeSync', function () {
@@ -494,44 +466,24 @@ test('checked acquired source and downstream task emit their input ports',
         assert.equal(nativeSourceIdentityMatches({...opened.capture}, observed),
           false);
         assert.equal(opened.capture.source(), capturedSource);
-        const otherGrant = await authorizeLocalDatabase(path,
-          {...fixtureSourceAccess, sourceRef: sourceSelector.source_ref});
-        const other = await runNativeHostQuery(
-          otherGrant,
-          nativeSetup, {
-            maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
-            maxSqlBytes: 10000, maxParameters: 10, maxColumns: 10,
-            memoryBytes: 128 * 1024 * 1024, threads: 1,
-          });
+        const authorization = await fixtureAuthorization([accountEntry('other-source', 'allow')]);
+        const otherOptions = {...sourceOptions, sourceAccess: {...sourceAccess, authorization}};
         try {
-          const otherIdentity = checked(
-            moon.clientProgramIdentifyCapturedSourceRelation(other.source()));
-          assert.equal(moon.clientProgramCapturedSourceLogicalCid(otherIdentity),
-            moon.clientProgramCapturedSourceLogicalCid(observed));
-          assert.equal(nativeSourceIdentityMatches(other, otherIdentity), true);
-          assert.equal(nativeSourceIdentityMatches(opened.capture, otherIdentity),
-            false);
-          assert.equal(nativeSourceIdentityMatches(other, observed), false);
-          const retainedIdentity = checked(
-            moon.clientProgramIdentifyCapturedEffectSourceRelation(
-              other.source()));
-          assert.equal(moon.clientProgramCapturedSourceDependencyBodies(
-            retainedIdentity, capturedSource), undefined,
-          'equal content from a foreign capture is not the retained owner');
-          assert.equal(typeof moon.clientProgramCapturedSourceDependencyBodies(
-            retainedIdentity, other.source())._0, 'string');
-          const context = checked(
-            moon.clientProgramPrepareDuckDBSourceEvidenceContext(requirement));
-          const logicalInput = checked(moon.clientProgramIssueCapturedSourceLogical(
-            prepared, other.source(), otherIdentity, requirement));
-          assert.equal(revokeLocalDatabase(otherGrant), true);
-          await assert.rejects(issueNativeSourceEvidence(other, {
-            context, identity: otherIdentity, logicalInput,
-            authorityScopeCid: cid('a'),
-            effectiveDataPolicyCid: opened.checkedSource.sourceDataPolicyCid,
-          }), {code: 'UnauthorizedSourceEvidence'});
-        } finally { other.close(); }
-        assert.equal(nativeSourceIdentityMatches(other, observed), false);
+          const other = await openCapturedDuckDBSource({...otherOptions,
+            preparedSource: await prepareCapturedDuckDBSource(otherOptions)});
+          try {
+            assert.equal(moon.clientProgramCapturedSourceLogicalCid(other.identity),
+              moon.clientProgramCapturedSourceLogicalCid(observed));
+            assert.equal(nativeSourceIdentityMatches(other.capture, other.identity), true);
+            assert.equal(nativeSourceIdentityMatches(opened.capture, other.identity), false);
+            assert.equal(nativeSourceIdentityMatches(other.capture, observed), false);
+            await assert.rejects(issueNativeSourceEvidence(other.capture, {
+              identity: observed, logicalInput: opened.logicalInput,
+              authorityScopeCid: cid('a'),
+              effectiveDataPolicyCid: opened.checkedSource.sourceDataPolicyCid,
+            }));
+          } finally { await other.close(); }
+        } finally { await authorization.close(); }
         assert.equal(moon.clientProgramCapturedSourceRowCount(observed), 3);
         assert.match(moon.clientProgramCapturedSourceLogicalCid(observed),
           /^sha256:[0-9a-f]{64}$/u);

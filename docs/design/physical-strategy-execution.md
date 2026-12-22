@@ -346,18 +346,13 @@ cancellation deadline retains the original live cleanup responsibility until tha
 session actually settles. These hooks belong to trusted Host wiring, not ordinary
 Connector registration or Program-supplied callbacks.
 
-The standard `runStrategyNativeHostQuery` entry reserves the same ledger before
-opening the source. `configured_native_capacity` includes the retained result
-batches, the output, three evidence records and the observation, with 256 bytes per
-permitted structural entry and eight per permitted text/wire byte. Its separate
-scratch allowance includes transport decoding, value measurement and
-receipt encoding. These are declared capacity envelopes, not actual heap sizes.
-Post-DB scratch remains reserved through capture and retained-root construction.
-Only successful completion may transfer the exact holding into `openDAG` once;
-that run uses the original ledger. Closing the acquisition then closes root port
-zero without erasing descendant holdings or consumed transfer. No raw output
-export is exposed by this accounted entry. Borrowed captures and the standalone
-broad Host entry do not automatically gain this whole-run accounting.
+The installed Host reserves on the original task ledger before opening the
+source. Its native capacity includes the retained batches, output, evidence and
+observation. The separate scratch allowance covers transport decoding, value
+measurement and receipt encoding. These are declared capacity envelopes.
+Capture keeps its reservation until the checked task takes the owned input.
+Closing the acquisition closes new root reads and preserves descendant holdings
+and charged transfer.
 
 The standard dispatch supplies integrated explanation. A separate bounded
 application example connects public checking and user-supplied documents to
