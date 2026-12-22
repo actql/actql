@@ -853,9 +853,26 @@ fn open_installed_local_packaged_sdk(
   }
   let mib = 1048576L
   let limits = options.request_limits
+  // The original Host Read admits installation material before any Request
+  // exists. Keep its ordinary backing available when a Client narrows its
+  // separate Request and Result limits.
+  guard @client.client_local_preparation_initial_limits(
+      @client.client_local_resource_policy(),
+    )
+    is Some(ordinary) else {
+    return Err(opening_refused(Adoption(ConfigurationLimit)))
+  }
+  let read_policy = {
+    ..limits,
+    retained_bytes: Int64::max(ordinary.retained_bytes, limits.retained_bytes),
+    execution_bytes: Int64::max(
+      ordinary.execution_bytes,
+      limits.execution_bytes,
+    ),
+  }
   let read_extent = 8L * mib
   let (read_budget, read_limits) = @installed_arena.installed_local_read_budget(
-    limits, read_extent,
+    read_policy, read_extent,
   )
   let backing_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @installed_arena.installed_local_journal_capacity()
