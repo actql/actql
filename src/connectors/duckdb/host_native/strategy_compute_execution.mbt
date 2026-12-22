@@ -479,6 +479,7 @@ pub fn execute_native_strategy_compute_runtime(
     )
   }
   let attempt = @duckdb_driver.captured_duckdb_attempt(runtime.task)
+  let execution = @duckdb_driver.captured_duckdb_execution(runtime.task)
   for step in native_strategy_transaction_steps(runtime.imports) {
     let observed : Result[Unit, NativeComputeExecutionIssue] = match step {
       BeginTransaction => {
@@ -492,6 +493,13 @@ pub fn execute_native_strategy_compute_runtime(
           runtime.transport.max_bytes,
           attempt~,
           retained_source?,
+          on_retained_bytes=bytes => {
+            @strategy.charge_task_execution_transfer(
+              runtime.graph,
+              execution,
+              bytes.to_int64(),
+            ).map_err(issue => RetainedTransfer(issue))
+          },
         )
       ReadResult =>
         execute_native_compute_query(
@@ -515,12 +523,11 @@ pub fn execute_native_strategy_compute_runtime(
       }
       close_native_strategy_database(runtime)
       let settlement = dispose_native_strategy_task(runtime)
-      return Err({
-        primary: Physical(primary),
-        rollback,
-        settlement,
-        cleanup: None,
-      })
+      let failure : NativeStrategyComputeIssue = match primary {
+        RetainedTransfer(issue) => Strategy(Physical(issue))
+        issue => Physical(issue)
+      }
+      return Err({ primary: failure, rollback, settlement, cleanup: None, })
     }
   }
   close_native_strategy_database(runtime)

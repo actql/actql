@@ -180,6 +180,7 @@ pub(all) enum NativeComputeExecutionIssue {
   Columns(@adapter.TransportColumnIssue)
   Compute(@compute.DuckDBComputeIssue)
   RetainedFile(@retained_task_file.NativeRetainedTaskFileIssue)
+  RetainedTransfer(@physical_resources.LedgerIssue)
   RowFrames(@run_publication.DurableResultRowFrameIssue)
   RetainedImport(@execution_relation.CompletedImportIssue)
   ResidentImport(@adapter.FixedImportStreamIssue)

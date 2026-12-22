@@ -518,6 +518,7 @@ fn native_strategy_issue_name(
             @host.Columns(_) => "physical-columns"
             @host.Compute(_) => "physical-compute"
             @host.RetainedFile(_) => "physical-retained-file"
+            @host.RetainedTransfer(_) => "physical-retained-transfer"
             @host.RowFrames(_) => "physical-row-frames"
             @host.RetainedImport(_) => "physical-retained-import"
             @host.ResidentImport(_) => "physical-resident-import"

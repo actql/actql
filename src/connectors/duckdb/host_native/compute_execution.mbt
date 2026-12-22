@@ -27,6 +27,7 @@ pub(all) enum NativeComputeExecutionIssue {
   Columns(@duckdb.TransportColumnIssue)
   Compute(@duckdb_compute.DuckDBComputeIssue)
   RetainedFile(@retained_file.NativeRetainedTaskFileIssue)
+  RetainedTransfer(@resources.LedgerIssue)
   RowFrames(@publication.DurableResultRowFrameIssue)
   RetainedImport(@execution.CompletedImportIssue)
   ResidentImport(@duckdb.FixedImportStreamIssue)
@@ -374,6 +375,7 @@ fn execute_native_compute_import(
   max_bytes : Int32,
   attempt? : @duckdb_compute.DuckDBComputeAttempt,
   retained_source? : (@execution.ProducerRead) -> NativeComputeRetainedInput?,
+  on_retained_bytes? : (Int32) -> Result[Unit, NativeComputeExecutionIssue],
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   match
     run_native_compute_command(
@@ -390,11 +392,12 @@ fn execute_native_compute_import(
   if @execution.producer_read_retained_material(input) is Some(_) {
     guard attempt is Some(owner) &&
       retained_source is Some(resolve) &&
-      resolve(input) is Some(source) else {
+      resolve(input) is Some(source) &&
+      on_retained_bytes is Some(on_bytes) else {
       return Err(RuntimeState)
     }
     return execute_native_compute_retained_import(
-      database, owner, plan, source, max_bytes, stride,
+      database, owner, plan, source, max_bytes, stride, on_bytes,
     )
   }
   if stride > 0 {
@@ -535,6 +538,7 @@ fn execute_native_compute_retained_import(
   source : NativeComputeRetainedInput,
   max_bytes : Int32,
   stride : Int32,
+  on_bytes : (Int32) -> Result[Unit, NativeComputeExecutionIssue],
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   if source.max_batch_bytes <= 0 ||
     source.file.stored_bytes() is None ||
@@ -571,7 +575,7 @@ fn execute_native_compute_retained_import(
       plan.columns,
       stride,
       batch => {
-        read_native_retained_rows(source, plan.rows, Ref(false), _ => Ok(()), row => {
+        read_native_retained_rows(source, plan.rows, Ref(false), on_bytes, row => {
           match decode_row(row) {
             Err(issue) => Err(issue)
             Ok(values) => {
@@ -595,7 +599,7 @@ fn execute_native_compute_retained_import(
     let mut batch_rows = 0
     let mut remaining = plan.rows
     match
-      read_native_retained_rows(source, plan.rows, Ref(false), _ => Ok(()), row => {
+      read_native_retained_rows(source, plan.rows, Ref(false), on_bytes, row => {
         let values = match decode_row(row) {
           Ok(value) => value
           Err(issue) => return Err(issue)

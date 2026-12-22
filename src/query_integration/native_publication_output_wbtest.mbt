@@ -116,6 +116,7 @@ fn prepare_native_publication_duckdb_run(
   library_path : String,
   retained_root? : String,
   max_file_bytes~ : Int64 = 100000L,
+  transfer_bytes~ : Int64 = 100000L,
 ) -> (
   @strategy.CapturedDAG,
   @native_host.NativeStandardStrategyRun,
@@ -162,7 +163,7 @@ fn prepare_native_publication_duckdb_run(
         { work_slots: [1, 4], milliseconds: Some(20L), },
       ],
       {
-        transfer_bytes: 100000L,
+        transfer_bytes,
         retained_bytes: retention,
         execution_bytes: 134217728L,
       },
@@ -174,7 +175,7 @@ fn prepare_native_publication_duckdb_run(
   let runtime_owner = @native_host.open_native_standard_strategy_run(
     host,
     native_compute_import_limits(),
-    100000L,
+    transfer_bytes,
     1000000L,
     library=Some(library),
     retained_profile?=retained_root.map(path => {
@@ -451,6 +452,7 @@ test "native standard Host exposes each checked task completion once" {
 fn drive_native_publication_strategy_fixture(
   captured : @strategy.CapturedDAG,
   owner : @native_host.NativeStandardStrategyRun,
+  observe? : (@native_host.NativeStandardStrategyTaskCompletion) -> Unit,
 ) -> Unit raise {
   let issue : Ref[@native_host.NativeStandardStrategyRunIssue?] = Ref(None)
   let execute : (Int32) -> Result[
@@ -458,7 +460,12 @@ fn drive_native_publication_strategy_fixture(
     @client_local_host.LocalValuesExecutionIssue,
   ] = task => {
     match @native_host.execute_next_native_standard_strategy_task(owner) {
-      Ok(Some(completed)) if completed.task == task => Ok(())
+      Ok(Some(completed)) if completed.task == task => {
+        if observe is Some(record) {
+          record(completed)
+        }
+        Ok(())
+      }
       Ok(_) => Err(UnsupportedGraph)
       Err(failed) => {
         issue.val = Some(failed)

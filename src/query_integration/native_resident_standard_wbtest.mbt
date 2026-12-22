@@ -271,15 +271,25 @@ test "native resident Host shares one database and imports each producer once" {
   let resident_cids = [1, 2, 3].map(task => {
     native_resident_task_cid(owner, task)
   })
+  let resident_transfer = @resources.ledger_usage(ledger).transferred_bytes
   assert_true(@native_host.close_native_standard_strategy_run(owner).unwrap())
   assert_native_resident_ledger_released(captured)
+  assert_eq(
+    @resources.ledger_usage(ledger).transferred_bytes,
+    resident_transfer,
+  )
   @mock.close_mock_query_issuer(issuer)
   // The same Program through the per-task fresh-database path.
   let (fresh_run, fresh, fresh_issuer) = prepare_native_publication_duckdb_run(
     library,
     retained_root~,
   )
-  drive_native_publication_strategy_fixture(fresh_run, fresh)
+  let producer_bytes = Ref(0L)
+  drive_native_publication_strategy_fixture(fresh_run, fresh, observe=completed => {
+    if completed.task == 1 {
+      producer_bytes.val = completed.holding.unwrap().bytes
+    }
+  })
   assert_eq(
     @native_host.native_standard_strategy_run_resident_observation(fresh).environments,
     0,
@@ -287,9 +297,45 @@ test "native resident Host shares one database and imports each producer once" {
   for task in [1, 2, 3] {
     assert_eq(native_resident_task_cid(fresh, task), resident_cids[task - 1])
   }
+  let fresh_ledger = @strategy.captured_dag_ledger(fresh_run)
+  let fresh_transfer = @resources.ledger_usage(fresh_ledger).transferred_bytes
+  // The resident task borrows its table. The fresh task reads the first
+  // task's complete retained row frames once through the same Run ledger.
+  assert_eq(resident_transfer, 0L)
+  assert_true(producer_bytes.val > 0L)
+  assert_eq(fresh_transfer, producer_bytes.val)
   assert_true(@native_host.close_native_standard_strategy_run(fresh).unwrap())
   assert_native_resident_ledger_released(fresh_run)
+  assert_eq(
+    @resources.ledger_usage(fresh_ledger).transferred_bytes,
+    fresh_transfer,
+  )
   @mock.close_mock_query_issuer(fresh_issuer)
+
+  let (short_run, short, short_issuer) = prepare_native_publication_duckdb_run(
+    library,
+    retained_root~,
+    transfer_bytes=fresh_transfer - 1L,
+  )
+  for task in [1, 2] {
+    assert_eq(
+      @native_host.execute_next_native_standard_strategy_task(short)
+      .unwrap()
+      .unwrap().task,
+      task,
+    )
+  }
+  let refused = @native_host.execute_next_native_standard_strategy_task(short)
+  assert_true(
+    refused
+    is Err(
+      DuckDB(Execution({ primary: Strategy(Physical(TransferLimit)), .. })),
+    ),
+  )
+  assert_false(@strategy.captured_task_completed(short_run, 3))
+  assert_true(@native_host.close_native_standard_strategy_run(short).unwrap())
+  assert_native_resident_ledger_released(short_run)
+  @mock.close_mock_query_issuer(short_issuer)
 }
 
 ///|
