@@ -2293,6 +2293,7 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
           assert.equal(new Set([waiting.pid, resumed.pid, cold.pid]).size, 3);
           assert.deepEqual(cold.original, result);
           assert.equal(providerCalls(), 2);
+          console.log(JSON.stringify({mode, sourceSha, approvalMilliseconds}));
           return {waiting, resumed, cold};
         }
         let denied;
