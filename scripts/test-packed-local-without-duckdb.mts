@@ -27,8 +27,8 @@ const environment: NodeJS.ProcessEnv = {...process.env, npm_config_cache: packed
 delete environment.NODE_PATH;
 delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
 delete environment.ACTQL_LOCAL_EFFECT_PROFILE;
-function run(command: string, args: readonly string[], cwd = root) {
-  const result = spawnSync(command, args, {cwd, env: environment,
+function run(command: string, args: readonly string[], cwd = root, env = environment) {
+  const result = spawnSync(command, args, {cwd, env,
     encoding: 'utf8', timeout: command === 'npm' ? 180_000 : 60_000});
   assert.equal(result.status, 0, `${command} ${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
   return result.stdout;
@@ -86,10 +86,27 @@ await copyFile(join(repository, 'adapters/host-node/fixtures/query-amount-enviro
 await copyFile(join(repository, 'spec/local-check-environment.json'), join(root, 'base-environment.json'));
 await copyFile(join(repository, 'scripts/fixtures/packed-local-without-duckdb.mjs'),
   join(root, 'acceptance.mjs'));
-for (const [name, contents] of Object.entries(projectTemplateFiles('churn-risk-mock'))) {
+const mockTemplate = projectTemplateFiles('churn-risk-mock');
+const mockInferProject = join(root, 'source-infer-mock');
+const mockInferHome = join(mockInferProject, 'home');
+await mkdir(mockInferHome, {recursive: true, mode: 0o700});
+for (const [name, contents] of Object.entries(mockTemplate)) {
   const path = join(root, 'source-mock', name);
   await mkdir(dirname(path), {recursive: true});
   await writeFile(path, contents, {flag: 'wx'});
+  const modelPath = join(mockInferProject, name);
+  await mkdir(dirname(modelPath), {recursive: true});
+  await writeFile(modelPath, contents, {flag: 'wx', mode: 0o600});
+}
+const mockInferFixture = join(root, 'packed-mock-project-infer.mjs');
+await copyFile(join(repository, 'scripts/fixtures', 'packed-mock-project-infer.mjs'), mockInferFixture);
+const mockInferEnvironment: NodeJS.ProcessEnv = {...environment, HOME: mockInferHome};
+delete mockInferEnvironment.NODE_OPTIONS;
+delete mockInferEnvironment.ACTQL_LOCAL_STATE_DIR;
+delete mockInferEnvironment.OPENAI_API_KEY;
+delete mockInferEnvironment.OPENAI_BASE_URL;
+for (const phase of ['fresh', 'cold', 'edited', 'cold-edited']) {
+  console.log(run(process.execPath, [mockInferFixture, phase], mockInferProject, mockInferEnvironment).trimEnd());
 }
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());
