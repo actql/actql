@@ -381,6 +381,41 @@ fn keyed_work_rows(count : Int32) -> String {
 }
 
 ///|
+test "keyed request planning keeps canonically equivalent versions in separate slots" {
+  let versions = ["étag", "e\u{0301}tag", "étag"]
+  let listing = versions.map(version => {
+    "{\"path\":\"same.txt\",\"resource\":" +
+    keyed_work_resource() +
+    ",\"version\":\"" +
+    version +
+    "\"}"
+  })
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    "[" + listing.join(",") + "]",
+    versions.length(),
+    1000000,
+  )
+  defer cleanup() |> ignore
+  start_client_keyed_lookup_request_plan(lookup).unwrap()
+  for row, version in versions {
+    let request = keyed_work_request(lookup, row)
+    let wire = client_keyed_request_wire(request, 4096, 256, 16).unwrap()
+    assert_true(
+      @json.parse(wire) is Object(fields) &&
+      fields.get("version") == Some(Json::string(version)),
+    )
+    retain_client_keyed_lookup_planned_request(lookup, request).unwrap()
+  }
+  let identity = finish_client_keyed_lookup_request_plan(
+    lookup, 16384, 1024, 20,
+  ).unwrap()
+  let (keys, _, _, _) = client_keyed_lookup_request_identity_parts(identity)
+  assert_eq(@publication.lookup_request_key_set_tuple_count(keys), Some(2))
+  assert_eq(client_keyed_lookup_usage(lookup.left), (0L, 0L, 0L, 0L, 0L, 0L))
+  assert_true(cleanup())
+}
+
+///|
 test "keyed lookup retains the attempted fourth send and stops before a fifth" {
   let (lookup, cleanup, _) = keyed_work_original_fixture(
     keyed_work_rows(1),
