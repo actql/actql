@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
-import {originalModelHttpEndpoint} from './original-model-http-transport.mjs';
+import {createOriginalUndiciFetch, originalModelHttpEndpoint} from './original-model-http-transport.mjs';
 
 import type {TestContext} from 'node:test';
 
@@ -121,6 +121,66 @@ test('the installed Effect sends the exact conditional GCS PATCH target over HTT
   assert.throws(() => transport.invoke(), {code: 'InstalledEffectTransportUnavailable'});
   assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
     [{method: 'PATCH', path: target, body: patch, authorized: true}]);
+});
+
+test('installed DELETE uses the exact conditional target with an empty body and a current credential', async t => {
+  const pathname = '/storage/v1/b/bucket/o/in%2Fe%CC%81%252F.csv';
+  const path = pathname + '?ifGenerationMatch=9007199254740993&ifMetagenerationMatch=2';
+  const server = await openHttpsExchangeFixture(t, {routes: [{method: 'DELETE', pathname,
+    handle: () => ({status: 204})}]});
+  const endpoint = server.origin + path;
+  const operation = 'gcs:object:delete';
+  const credentialUses: Readonly<Record<string, unknown>>[] = [];
+  const scope = {resourceOrigin: server.origin, principal: 'operator', siteKey: 'gcs-site'};
+  const credential = {ca: server.ca, scope, maxSecretBytes: 128,
+    resolveSecret(selected: Readonly<Record<string, unknown>>) {credentialUses.push(selected); return 'fixture-token';},
+    now: Date.now};
+  const request = {origin: server.origin, path, operation, method: 'DELETE', headers: [], responseHeaders: [],
+    secretPath, maxRequestBytes: 0, maxResponseBytes: 128};
+  let current = false;
+  const {prepare} = bindInstalledEffectHttpExchange(request, credential, grantCid, new AbortController().signal, () => {
+    if (!current) throw Object.assign(new Error('OriginalEffectNotCurrent'), {code: 'OriginalEffectNotCurrent'});
+  });
+  const expiresAt = Date.now() + 60_000;
+  const args = [endpoint, secretPath, expiresAt, 'DELETE', ['accept'], ['application/json'], ''] as const;
+  const invokePrepare = () => prepare(...args);
+  // Even untyped input to the general Model factory cannot select DELETE.
+  assert.throws(() => Reflect.apply(createOriginalUndiciFetch, undefined,
+    [{endpoint, method: 'DELETE', installedEffectTarget: path}]), {code: 'UndiciOriginalMethodUnavailable'});
+  assert.throws(() => bindInstalledEffectHttpExchange({...request, maxRequestBytes: 1}, credential,
+    grantCid, new AbortController().signal, () => {}), {code: 'ForeignInstalledEffectTransport'});
+  await assert.rejects(invokePrepare(), {code: 'OriginalEffectNotCurrent'});
+  current = true;
+  for (const [url, secret, body] of [[server.origin + pathname, secretPath, ''],
+    [endpoint, 'foreign-token', ''], [endpoint, secretPath, '{}']] as const) {
+    await assert.rejects(prepare(url, secret, expiresAt, 'DELETE', ['accept'], ['application/json'], body),
+      {code: 'ForeignInstalledEffectTransport'});
+  }
+  assert.deepEqual(credentialUses, []);
+  assert.deepEqual(server.seen(), []);
+
+  const stopped = await invokePrepare();
+  t.after(() => stopped.cleanup());
+  current = false;
+  assert.throws(() => stopped.invoke(), {code: 'OriginalEffectNotCurrent'});
+  assert.equal(await stopped.cleanup(), true);
+  assert.deepEqual(server.seen(), []);
+
+  current = true;
+  const transport = await invokePrepare();
+  t.after(() => transport.cleanup());
+  const response = await transport.invoke();
+  assert.equal(response.status, 204);
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).done, true);
+  reader.releaseLock();
+  assert.equal(await transport.cleanup(), true);
+  assert.throws(() => transport.invoke(), {code: 'InstalledEffectTransportUnavailable'});
+  assert.deepEqual(credentialUses, Array.from({length: 2}, () => ({...scope, operation, grantCid,
+    secretPath, expiresAtMilliseconds: expiresAt})));
+  assert.deepEqual(server.seen().map(({method, path, body, authorized, headers}) =>
+    ({method, path, body, authorized, contentType: headers['content-type']})),
+    [{method: 'DELETE', path, body: '', authorized: true, contentType: undefined}]);
 });
 
 test('TLS failures and aborts leave the selected original transport joinable', async t => {

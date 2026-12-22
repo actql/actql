@@ -38,6 +38,7 @@ pub(all) enum NativeHttpMethod {
   Post
   Put
   Patch
+  Delete
 }
 
 ///|
@@ -60,7 +61,7 @@ pub fn native_credential_request_headers(
   if !headers.any(header => header.name == "accept") {
     headers.push({ name: "accept", value: "application/json", })
   }
-  if verb != Get {
+  if !(verb is (Get | Delete)) {
     headers.push({ name: "content-type", value: "application/json", })
   }
   headers

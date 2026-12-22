@@ -193,19 +193,12 @@ fn owned_request_matches_scope(
     // A signing purpose has no HTTP request. Even matching dummy fields must
     // never select the HTTP claim/send path.
     SigningScope(_) => false
-    RemoteScope(_) => true
-    LocalScope(direct_scope) => {
-      let request_method = match verb {
-        Get => "GET"
-        Post => "POST"
-        Put => "PUT"
-        Patch => "PATCH"
-      }
-      request_method == direct_scope.request_method &&
+    RemoteScope(_) => verb != @http.Delete
+    LocalScope(direct_scope) =>
+      connector_http_method(verb).name() == direct_scope.request_method &&
       path == direct_scope.request_path &&
       @credential.local_credential_request_body_cid(body) ==
       Ok(direct_scope.request_body_cid)
-    }
     PreparationScope(preparation) =>
       verb == @http.Get &&
       preparation.request_method == "GET" &&

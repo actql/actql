@@ -242,6 +242,55 @@ test "Local credential scopes refuse invalid fields oversized bounds and mixed d
 }
 
 ///|
+test "Local conditional PATCH and bodyless DELETE grants bind the exact target" {
+  let original = local_credential_fixture_scope()
+  let path = "/objects/prefix%2Fitem?ifGenerationMatch=9007199254740993&ifMetagenerationMatch=2"
+  let patch = { ..original, request_path: path, }
+  let delete = {
+    ..patch,
+    request_method: "DELETE",
+    request_body_cid: local_credential_request_body_cid(b"").unwrap(),
+  }
+  for scope in [patch, delete] {
+    let grant = prepare_local_credential_grant(
+      "local-authority-a", scope, 2000000000000L, 1,
+    ).unwrap()
+    let wire = local_credential_grant_json(grant).unwrap()
+    let restored = admit_local_credential_grant_json(
+      wire,
+      local_credential_grant_cid(grant),
+    ).unwrap()
+    assert_eq(local_credential_grant_scope(restored).request_path, path)
+    assert_true(
+      prepare_local_credential_use(
+        restored,
+        "use-local",
+        1999999999999L,
+        0,
+        false,
+        { ..scope, request_path: path + "0", },
+      )
+      is Err(CredentialGrantInactive),
+    )
+  }
+  for
+    invalid in [
+      { ..delete, request_body_cid: patch.request_body_cid, },
+      { ..delete, request_path: path + "#foreign", },
+      { ..delete, request_path: path + "%zz", },
+      { ..delete, request_method: "GET", },
+      { ..patch, request_method: "POST", },
+    ] {
+    assert_true(
+      prepare_local_credential_grant(
+        "local-authority-a", invalid, 2000000000000L, 1,
+      )
+      is Err(InvalidCredentialGrant),
+    )
+  }
+}
+
+///|
 test "Local credential originals preserve Unicode and line endings rather than configuration normalization" {
   let scope = local_credential_fixture_scope()
   let decomposed = prepare_local_credential_grant(

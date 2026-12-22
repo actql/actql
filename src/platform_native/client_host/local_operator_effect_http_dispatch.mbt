@@ -34,6 +34,7 @@ pub fn NativeOperatorEffectHttpRequest::physical_method(
     Some(Post) => Some(Post)
     Some(Put) => Some(Put)
     Some(Patch) => Some(Patch)
+    Some(Delete) if self.body.is_empty() => Some(Delete)
     Some(Delete) | None => None
   }
 }
@@ -46,7 +47,7 @@ fn NativeOperatorEffectHttpRequest::matches_operation_method(
 ) -> Bool {
   let permitted = match verb {
     Get => !mutation
-    Put => mutation
+    Put | Delete => mutation
     Post | Patch => true
   }
   permitted && self.physical_method() == Some(verb)
@@ -175,6 +176,10 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   guard installed_operation.resource_origin == target.origin &&
     installed_operation.operation == request.operation &&
     installed_operation.path == request.path &&
+    (
+      installed_operation.verb != @http.Delete ||
+      installed_operation.max_request_bytes == 0
+    ) &&
     request.matches_operation_method(
       installed_operation.verb,
       purpose is Mutation(_),

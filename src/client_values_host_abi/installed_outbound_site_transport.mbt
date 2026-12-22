@@ -139,6 +139,7 @@ async fn NodePlacedFileSitePortsInput::original_http_exchange(
     @physical_http.Post => "POST"
     @physical_http.Put => "PUT"
     @physical_http.Patch => "PATCH"
+    @physical_http.Delete => return Err(@physical_http.InvalidRequest)
   }
   let reply = self.exchange_input(url, wire_verb, headers, body).wait() catch {
       _ => return Err(@physical_http.Transport("placed-file-direct-exchange"))

@@ -336,9 +336,127 @@ test "registered HTTP Effect methods agree with the installed operation and orig
     assert_true(projected.matches_operation_method(verb, true))
     assert_true(projected.matches_operation_method(verb, false))
   }
-  for wire in ["DELETE", "HEAD", "put"] {
+  for wire in ["HEAD", "put"] {
     assert_eq({ ..request, verb: wire, }.physical_method(), None)
   }
+  assert_eq({ ..request, verb: "DELETE", }.physical_method(), None)
+  let delete = { ..request, verb: "DELETE", body: "", }
+  assert_true(delete.matches_operation_method(@http.Delete, true))
+  assert_false(delete.matches_operation_method(@http.Delete, false))
+  assert_false(delete.matches_operation_method(@http.Get, true))
+}
+
+///|
+async test "registered DELETE uses the exact Local credential, with refusal before physical entry" {
+  let (database, cleanup) = open_test_pinned_journal(
+    "registered-delete-credential",
+  )
+  defer cleanup()
+  let cid = "sha256:" + "a".repeat(64)
+  let path = "/storage/v1/b/bucket/o/in%2Fitem?ifGenerationMatch=9007199254740993&ifMetagenerationMatch=2"
+  let scope : @credential.LocalCredentialScope = {
+    account_configuration_cid: cid,
+    account_id: "operator",
+    attempt_id: "original-delete",
+    authority_scope_cid: cid,
+    connector_registration: "gcs",
+    connector_revision: "gcs/0.1",
+    fence_claimant: "original-host",
+    fence_generation: 1L,
+    fence_intent_cid: cid,
+    host_adoption_cid: cid,
+    operation: "gcs:object:delete",
+    operation_occurrence_cid: cid,
+    principal: "operator",
+    request_body_cid: @credential.local_credential_request_body_cid(b"").unwrap(),
+    request_cid: cid,
+    request_method: "DELETE",
+    request_path: path,
+    resource_origin: "https://storage.googleapis.com",
+    run_invocation_cid: cid,
+    submission_scope_cid: cid,
+    unit_definition_cid: cid,
+  }
+  let grant = @credential.prepare_local_credential_grant(
+    "local-authority", scope, 2000000000000L, 1,
+  ).unwrap()
+  let grant_cid = @credential.local_credential_grant_cid(grant)
+  let permitted = Ref(false)
+  let service = @credential_resource.install_native_local_credential_exchange_service(
+    database,
+    [
+      {
+        resource_origin: scope.resource_origin,
+        operation: scope.operation,
+        path,
+        secret_path: "installed-token",
+        verb: @http.Delete,
+        max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
+      },
+    ],
+    auth => permitted.val && auth.grant_cid == grant_cid && auth.scope == scope,
+  ).unwrap()
+  let sends = Ref(0)
+  let exchange : @credential_resource.NativeLocalCredentialExchange[String] = (
+    request,
+    current,
+  ) => {
+    guard current() &&
+      request.grant_cid == grant_cid &&
+      request.verb is @http.Delete &&
+      request.body == b"" &&
+      request.url == scope.resource_origin + path &&
+      request.secret_path == "installed-token" else {
+      return Err(@effect.DefinitelyNotSent("changed original"))
+    }
+    let bounded = request.bounded_http_request(128)
+    guard bounded.path == path &&
+      bounded.verb.name() == "DELETE" &&
+      bounded.headers == [("accept", "application/json")] else {
+      return Err(@effect.DefinitelyNotSent("changed request projection"))
+    }
+    sends.val += 1
+    Ok({ status: 204, body: b"", headers: [], })
+  }
+  let perform = async fn(
+    next : @credential.LocalCredentialScope,
+    body : Bytes,
+  ) noraise {
+    @credential_resource.observe_native_local_credential_exchange(
+      service,
+      grant,
+      "delete-use",
+      next,
+      body,
+      () => true,
+      exchange,
+    )
+  }
+  assert_true(perform(scope, b"") is Err(@effect.DefinitelyNotSent(_)))
+  permitted.val = true
+  assert_true(perform(scope, b"{}") is Err(@effect.DefinitelyNotSent(_)))
+  assert_true(
+    perform({ ..scope, request_method: "GET", }, b"")
+    is Err(@effect.DefinitelyNotSent(_)),
+  )
+  assert_true(
+    perform({ ..scope, request_path: path + "0", }, b"")
+    is Err(@effect.DefinitelyNotSent(_)),
+  )
+  assert_eq(sends.val, 0)
+  let response = perform(scope, b"").unwrap()
+  assert_eq(response.status, 204)
+  assert_eq(response.body, b"")
+  assert_true(perform(scope, b"") is Err(@effect.PossiblySent(_)))
+  assert_eq(sends.val, 1)
+  let saved = @credential_resource.query_native_local_credential_use(
+    service, grant, "delete-use", scope,
+  ).unwrap()
+  assert_eq(saved.use_cid, response.use_cid)
+  assert_eq(saved.outcome, "succeeded")
+  assert_eq(saved.status, Some(204))
 }
 
 ///|

@@ -3,7 +3,7 @@ import {
   httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
 } from '../site-node/https-credential-response.mjs';
 import {
-  bindOriginalUndiciCredentialPort, createOriginalUndiciFetch, standardOriginalModelAcquisitionLimits,
+  bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits,
 } from './original-model-http-transport.mjs';
 
 type InstalledRequest = Readonly<{
@@ -49,7 +49,8 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
   if (!/^sha256:[0-9a-f]{64}$/u.test(grantCid)) refuse('InvalidInstalledEffectCredentialOriginal');
   const {origin, path, method, operation, body, maxRequestBytes, maxResponseBytes} = request;
   if (!origin.startsWith('https://') || credential.scope.resourceOrigin !== origin ||
-      (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'PUT')) {
+      (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'PUT' && method !== 'DELETE') ||
+      (method === 'DELETE' && ((body !== undefined && body !== '') || maxRequestBytes !== 0))) {
     refuse('ForeignInstalledEffectTransport');
   }
   const trust = credential.ca;
@@ -61,7 +62,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
   // Use the same header order as NativeCredentialExchangeRequest.
   const headers = [...request.headers];
   if (!headers.some(([name]) => name === 'accept')) headers.push(['accept', 'application/json']);
-  if (method !== 'GET') headers.push(['content-type', 'application/json']);
+  if (method !== 'GET' && method !== 'DELETE') headers.push(['content-type', 'application/json']);
   const maxHeaderBytes = httpsCredentialResponseHeaderByteLimit;
   const readQuantum = Math.min(maxResponseBytes, httpsCredentialResponseReadQuantum);
   const maxReads = standardOriginalModelAcquisitionLimits.maxReads;
@@ -93,13 +94,12 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
       if (!Number.isSafeInteger(observed) || observed >= expiresAt) refuse('InstalledEffectCredentialExpired');
     };
     try {
-      const selected = createOriginalUndiciFetch({endpoint, method, responseLimits, installedEffectTarget: path,
+      const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, path, method, responseLimits,
         requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes,
           maxHeaders: exchangeLimits.maxRequestHeaders + 3},
         physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
         certificateAuthority: ca,
-      });
-      const prepareOriginal = bindOriginalUndiciCredentialPort(selected, responseLimits, controller,
+      }, controller,
         async (selection, expiresAtMilliseconds) => {
           const token = await credential.resolveSecret(Object.freeze({
             ...credential.scope, operation, grantCid, secretPath: selection, expiresAtMilliseconds,

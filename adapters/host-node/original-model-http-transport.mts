@@ -17,8 +17,13 @@ type FixedResponseLimits = ReturnType<typeof fixedInferResponseLimits>;
 type CredentialBinding = Readonly<{reference: string; header: string; prefix: string; marker: string;
   maxBytes: number; missing: string; unavailable: string}>;
 type OriginalHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
+type OriginalFetchOptions = Readonly<{
+  endpoint: string; requestLimits: RequestLimits; responseLimits: ResponseLimits;
+  physicalAcquisitionLimits: unknown; transportTimeouts?: unknown; registeredCredential?: unknown;
+  certificateAuthority?: Buffer;
+}>;
 interface OriginalInstallation {
-  endpoint: string; origin: string; path: string; method: OriginalHttpMethod;
+  endpoint: string; origin: string; path: string; method: OriginalHttpMethod | 'DELETE';
   maxBytes: number; maxHeaderBytes: number; maxHeaders: number;
   limits: FixedResponseLimits; acquisition: PhysicalAcquisitionLimits;
   timeouts?: PhysicalTransportTimeouts;
@@ -239,13 +244,15 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
     missing: 'ModelProjectCredentialUnavailable', unavailable: 'ModelProjectCredentialPreparationUnavailable'});
 }
 
-export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
-  transportTimeouts, registeredCredential, certificateAuthority, method = 'POST', installedEffectTarget}: {
-  endpoint: string; requestLimits: RequestLimits; responseLimits: ResponseLimits; physicalAcquisitionLimits: unknown;
-  transportTimeouts?: unknown; registeredCredential?: unknown; certificateAuthority?: Buffer;
-  method?: OriginalHttpMethod; installedEffectTarget?: string;
-}) {
-  if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH') {
+export function createOriginalUndiciFetch(options: OriginalFetchOptions & {method?: OriginalHttpMethod}) {
+  return selectOriginalUndiciFetch(options);
+}
+
+function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
+  transportTimeouts, registeredCredential, certificateAuthority, method = 'POST'}:
+  OriginalFetchOptions & {method?: OriginalHttpMethod | 'DELETE'}, installedEffectTarget?: string) {
+  const installedDelete = method === 'DELETE' && installedEffectTarget !== undefined && registeredCredential === undefined;
+  if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH' && !installedDelete) {
     throw issue('UndiciOriginalMethodUnavailable');
   }
   const acquisition = fixedOriginalAcquisitionLimits(physicalAcquisitionLimits);
@@ -313,7 +320,8 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   }
   const limits = fixedInferResponseLimits(responseLimits);
   const requestBody = init?.body;
-  const exactBody = original.method === 'GET' ? requestBody === undefined :
+  const bodyless = original.method === 'GET' || original.method === 'DELETE';
+  const exactBody = bodyless ? requestBody === undefined :
     typeof requestBody === 'string' && Buffer.byteLength(requestBody) <= original.maxBytes;
   if (input !== original.endpoint || init?.method !== original.method || !exactBody ||
       init.redirect !== 'error' || !(init.signal instanceof AbortSignal) ||
@@ -629,15 +637,21 @@ export function bindOriginalUndiciRequestPort(fetch: unknown, endpoint: string,
 
 // The installed physical connector supplies its own credential resolution.
 // MoonBit checks original use authority after this port returns the transport.
-export function bindOriginalUndiciCredentialPort(fetch: unknown, responseLimits: ResponseLimits,
+export function bindOriginalUndiciCredentialPort(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
+  {method: OriginalHttpMethod | 'DELETE'; path: string},
   controller: AbortController, borrowHeader: (selection: string, expiresAtMs: number) =>
     Promise<readonly [string, string]>) {
+  // Only this credential port holds the transport selected for the Effect.
+  const {responseLimits, path} = options;
+  const fetch = selectOriginalUndiciFetch(options, path);
   return async (url: string, selection: string, expiresAtMs: number, method: string,
     names: string[], values: string[], body: string) => {
+    if (method === 'DELETE' && body !== '') throw issue('UndiciOriginalRequestMismatch');
     const headers = names.map((name, index) => [name, values[index]]);
     headers.push([...(await borrowHeader(selection, expiresAtMs))]);
     const transport = prepareOriginalUndiciFetch(fetch, url,
-      {method, body: method === 'GET' ? undefined : body, redirect: 'error', signal: controller.signal, headers},
+      {method, body: method === 'GET' || method === 'DELETE' ? undefined : body,
+        redirect: 'error', signal: controller.signal, headers},
       responseLimits, controller);
     if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
     return transport;

@@ -46,6 +46,20 @@ struct LocalCredentialUse {
 
 ///|
 fn valid_local_credential_scope(scope : LocalCredentialScope) -> Bool {
+  guard @http.credential_method(scope.request_method) is Some(verb) else {
+    return false
+  }
+  let request_path = scope.request_path
+  let valid_target = match verb {
+    Patch | Delete => @http.credential_request_target(request_path) is Some(_)
+    Get | Post | Put =>
+      bounded_text(request_path, 2048) &&
+      request_path.has_prefix("/") &&
+      !request_path.has_prefix("//") &&
+      !request_path.contains("?") &&
+      !request_path.contains("#") &&
+      !request_path.contains("\u{0}")
+  }
   valid_cid(scope.account_configuration_cid) &&
   valid_cid(scope.authority_scope_cid) &&
   valid_cid(scope.fence_intent_cid) &&
@@ -65,13 +79,7 @@ fn valid_local_credential_scope(scope : LocalCredentialScope) -> Bool {
   bounded_text(scope.connector_revision, 512) &&
   bounded_text(scope.operation, 512) &&
   bounded_text(scope.principal, 512) &&
-  ["GET", "POST", "PUT", "PATCH"].contains(scope.request_method) &&
-  bounded_text(scope.request_path, 2048) &&
-  scope.request_path.has_prefix("/") &&
-  !scope.request_path.has_prefix("//") &&
-  !scope.request_path.contains("?") &&
-  !scope.request_path.contains("#") &&
-  !scope.request_path.contains("\u{0}") &&
+  valid_target &&
   valid_origin(scope.resource_origin) &&
   scope.resource_origin.length() > 8 &&
   !scope.resource_origin[8:].contains("/") &&
@@ -79,7 +87,7 @@ fn valid_local_credential_scope(scope : LocalCredentialScope) -> Bool {
   !scope.resource_origin.contains(" ") &&
   !scope.resource_origin.contains("\u{0}") &&
   (
-    scope.request_method != "GET" ||
+    @http.credential_request_body_shape(verb, true) ||
     scope.request_body_cid ==
     "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   )

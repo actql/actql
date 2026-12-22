@@ -106,6 +106,7 @@ pub(all) enum NativeHttpMethod {
   Post
   Put
   Patch
+  Delete
 }
 
 pub(all) struct NativeHttpResponse {

@@ -115,6 +115,7 @@ fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
     Post => Post
     Put => Put
     Patch => Patch
+    Delete => Delete
   }
 }
 
@@ -125,7 +126,7 @@ fn valid_operation(value : NativeCredentialOperation) -> Bool {
     0,
     value.max_request_bytes,
   ) &&
-  (value.verb != @http.Get || value.max_request_bytes == 0) &&
+  (!(value.verb is (@http.Get | @http.Delete)) || value.max_request_bytes == 0) &&
   @credential.valid_origin(value.resource_origin) &&
   !value.operation.is_empty() &&
   value.operation.length() <= 512 &&
@@ -421,7 +422,13 @@ fn install_native_credential_resource_service_with_clock(
     return Err(InvalidConfiguration)
   }
   if operations.is_empty() ||
-    operations.any(operation => !valid_operation(operation)) {
+    operations.any(operation => {
+      !valid_operation(operation) ||
+      (
+        operation.verb == @http.Delete &&
+        (client is Some(_) || authorize_local is None)
+      )
+    }) {
     return Err(InvalidConfiguration)
   }
   for index, operation in operations {

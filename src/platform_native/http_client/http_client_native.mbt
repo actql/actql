@@ -752,12 +752,14 @@ pub fn Client::post_json(
 }
 
 ///|
-fn method_name(verb : NativeHttpMethod) -> String {
+fn method_name(verb : NativeHttpMethod) -> String? {
   match verb {
-    Get => "GET"
-    Post => "POST"
-    Put => "PUT"
-    Patch => "PATCH"
+    Get => Some("GET")
+    Post => Some("POST")
+    Put => Some("PUT")
+    Patch => Some("PATCH")
+    // DELETE is lent only to the installed Local credential exchange.
+    Delete => None
   }
 }
 
@@ -924,10 +926,11 @@ fn Client::request_bounded(
     (verb == Get && body.length() != 0) {
     return Err(InvalidRequest)
   }
-  guard encode_headers(headers) is Some(encoded_headers) else {
+  guard method_name(verb) is Some(wire_verb) &&
+    encode_headers(headers) is Some(encoded_headers) else {
     return Err(InvalidRequest)
   }
-  let encoded_method = @utf8.encode(method_name(verb))
+  let encoded_method = @utf8.encode(wire_verb)
   let encoded_url = @utf8.encode(url)
   match exchange(encoded_method, encoded_url, encoded_headers) {
     0 =>
@@ -988,10 +991,11 @@ pub fn Client::request_bearer_file(
     (verb == Get && body.length() != 0) {
     return Err(InvalidRequest)
   }
-  guard encode_headers(headers) is Some(encoded_headers) else {
+  guard method_name(verb) is Some(wire_verb) &&
+    encode_headers(headers) is Some(encoded_headers) else {
     return Err(InvalidRequest)
   }
-  let encoded_method = @utf8.encode(method_name(verb))
+  let encoded_method = @utf8.encode(wire_verb)
   let encoded_url = @utf8.encode(url)
   let encoded_target = request_target
     .map(target => @utf8.encode(target.text()))
