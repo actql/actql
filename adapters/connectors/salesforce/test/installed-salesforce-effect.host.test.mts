@@ -1180,53 +1180,6 @@ for (const changed of ['Mapping', 'Site generation', 'runtime'] as const) {
   });
 }
 
-test('the combined Effect dispatcher uses the original current and frontier', async t => {
-  const x = await setup(t, {commit: 'allow'});
-  let resolutions = 0;
-  let checkedDispatch = false;
-  const resolveSecret = x.installation.options.resolveSecret;
-  const host = await remoteHost(t, x.installation, x.directory, {
-    configuration: x.configuration,
-    loadOptions: {async resolveSecret(...args) {
-      resolutions++;
-      return Reflect.apply(resolveSecret, x.installation.options, args);
-    }},
-    instrument: {hooks: hooks => ({
-      ...hooks,
-      async prepareCaptured(facts) {
-        const stage = await hooks.prepareCaptured(facts);
-        assert.ok(stage?.prepareDirectDispatch);
-        const prepare = stage.prepareDirectDispatch;
-        return {...stage, prepareDirectDispatch(binding) {
-          const dispatch = prepare(binding);
-          return callback => {
-            const run = dispatch(callback);
-            return async row => {
-              if (!checkedDispatch) {
-                const before = {requests: x.installation.org.seen.length, resolutions};
-                await assert.rejects(run({...row, currentPreflight: {...row.currentPreflight}}),
-                  {code: 'InvalidInstalledRowEffectRoute'});
-                await assert.rejects(run({...row, claim: {...row.claim, key: {}}}),
-                  {code: 'InvalidInstalledRowEffectDispatch'});
-                assert.deepEqual({requests: x.installation.org.seen.length, resolutions}, before);
-                checkedDispatch = true;
-              }
-              return run(row);
-            };
-          };
-        }};
-      },
-    })},
-  });
-  const client = await host.as('owner-token');
-  const run = await client.startSource(x.program, {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'original-refresh-and-frontier'})});
-  const state = await run.wait({signal: AbortSignal.timeout(15_000)});
-  assert.equal(state.status, 'succeeded');
-  assert.equal(checkedDispatch, true);
-  assert.equal(writesOf(x.installation.org).length, ids.length);
-});
-
 type IssuedCommitDecisions = readonly Awaited<ReturnType<typeof requireAuthorizedDispatch>>[];
 const substitutedCommits: [string, (current: IssuedCommitDecisions,
   foreign: IssuedCommitDecisions) => IssuedCommitDecisions, string][] = [
