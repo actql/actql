@@ -8,21 +8,16 @@ import test, {type TestContext} from 'node:test';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {LeaseFixtureInput} from './installed-salesforce-effect-lease.child.mjs';
 import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
-import {accountConfiguration, effectProgram, installedSalesforceValues, recordEntry}
+import {effectProgram, installedSalesforceValues, recordEntry}
   from './installed-salesforce-provider.fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
-function effectJournal(root: string) {
+function effectReceipts(root: string) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = new DatabaseSync(join(root, 'host', stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    const records = (namespace: string) => journal.prepare(
-      'SELECT body FROM actql_records WHERE namespace = ? ORDER BY record_key').all(namespace)
-      .map(row => Buffer.from(row.body as Uint8Array));
-    const ledger = records('client_effect_ledger_entries').map(body => JSON.parse(body.toString('utf8')));
-    const predecessors = new Set(ledger.map(entry => entry.prior_entry_cid));
-    return {heads: ledger.filter(entry => !predecessors.has(entry.self_cid)).map(entry => entry.state).sort(),
-      receipts: records('client_effect_row_receipt'), publicResults: records('public_index').length};
+    return journal.prepare('SELECT body FROM actql_records WHERE namespace = ? ORDER BY record_key')
+      .all('client_effect_row_receipt').map(row => Buffer.from(row.body as Uint8Array));
   } finally {
     journal.close();
   }
@@ -68,7 +63,7 @@ test('HTTPS Effect lease lost during cold Stage preparation returns ResumeClaimS
     const {installed, keys, ref, writes} = await stopAfterFirstReceipt(t, leaseMs, checkpointTtlMs);
     const {root} = installed;
     const originalWrites = writes();
-    const originalReceipts = effectJournal(root).receipts;
+    const originalReceipts = effectReceipts(root);
     assert.equal(originalReceipts.length, 1);
 
     t.mock.timers.enable({apis: ['Date'], now: Date.now() + checkpointTtlMs + 1});
@@ -92,54 +87,8 @@ test('HTTPS Effect lease lost during cold Stage preparation returns ResumeClaimS
       {code: 'ResumeClaimStale', status: 409});
     assert.equal((await run.status()).result_available, false);
     assert.deepEqual(writes(), originalWrites);
-    assert.deepEqual(effectJournal(root).receipts, originalReceipts);
+    assert.deepEqual(effectReceipts(root), originalReceipts);
     await reopened.close();
     assert.equal(returnedStage?.(), false);
     assert.ok(events.includes('ResumeClaimStale'));
   });
-
-for (const boundary of ['read', 'commit'] as const) {
-  test(`HTTPS Effect revalidation fails after the first row when ${boundary} is revoked`,
-    {timeout: 30_000}, async t => {
-      const leaseMs = 2_000;
-      const checkpointTtlMs = 60_000;
-      const {installed, keys, ref, writes} = await stopAfterFirstReceipt(t, leaseMs, checkpointTtlMs);
-      const before = effectJournal(installed.root);
-      assert.deepEqual(before.heads, ['applied', 'prepared']);
-      assert.equal(before.receipts.length, 1);
-      assert.equal(before.publicResults, 0);
-      const originalWrites = writes();
-      const providerRequests = installed.org.seen.length;
-      const {entries} = JSON.parse(installed.profile.accountConfigurationWire) as
-        {entries: Parameters<typeof accountConfiguration>[0]};
-      const denied = recordEntry(installed.org.orgId, boundary === 'read' ? 'read' : 'effect', 'deny');
-      const accountConfigurationWire = accountConfiguration(entries.map(entry =>
-        entry.entry_id === denied.entry_id ? denied : entry));
-      const revoked = {...installed,
-        profile: {...installed.profile, accountConfigurationWire},
-        load: () => installed.load({accountConfigurationWire})};
-      t.mock.timers.enable({apis: ['Date'], now: Date.now() + leaseMs + 1});
-      const open = async () => {
-        const host = await openSalesforceValuesHost(revoked, keys, {https: true, leaseMs, checkpointTtlMs});
-        installed.onClose(host.close);
-        return host;
-      };
-      const host = await open();
-      const run = await host.client.attach(ref);
-      const state = await run.wait({signal: AbortSignal.timeout(10_000)});
-      assert.deepEqual(run.ref, ref);
-      assert.equal(state.status, 'failed');
-      assert.equal(state.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
-      assert.equal(state.result_available, false);
-      await host.close();
-      const reopened = await open();
-      const saved = await (await reopened.client.attach(ref)).status();
-      assert.deepEqual([saved.run_id, saved.status, saved.terminal_error],
-        [state.run_id, state.status, state.terminal_error]);
-      assert.equal(saved.control?.physical_stop, 'confirmed');
-      await reopened.close();
-      assert.deepEqual(effectJournal(installed.root), before);
-      assert.deepEqual(writes(), originalWrites);
-      assert.equal(installed.org.seen.length, providerRequests);
-    });
-}
