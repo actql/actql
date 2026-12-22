@@ -267,23 +267,36 @@ fn NativeClientRunJournal::retain_model_values_stop(
         if saved.control is Some((_, true)) {
           return Ok(())
         }
-        guard run.work_control(true) is Some(control) else {
-          return Err(CapacityExceeded)
-        }
         self
-        .retain_run_state_locked(
-          submitted,
-          run,
-          saved.original.state_wire(),
-          Some(manifest),
-          current,
-          operations~,
-          control=Some(control),
+        .retain_stopped_published_state_locked(
+          submitted, run, saved.original, current, operations,
         )
         .map(_ => ())
       })
     },
     reads~,
+  )
+}
+
+///|
+// The caller has confirmed its exact published state and physical return.
+fn NativeClientRunJournal::retain_stopped_published_state_locked(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  original : @host.ClientRunStateOriginal,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
+  guard original.original_manifest() is Some(manifest) else {
+    return Err(CustodyLost)
+  }
+  guard run.work_control(true) is Some(control) else {
+    return Err(CapacityExceeded)
+  }
+  self.retain_run_state_locked(
+    submitted, run, original.state_wire(), Some(manifest), current,
+    operations~, control=Some(control),
   )
 }
 

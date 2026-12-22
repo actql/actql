@@ -10,7 +10,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect, type RunReference} from '@actql/node';
-import {getSubmissionOutcome, signCheckpointAnswer, type SignedCheckpointAnswer} from '@actql/sdk';
+import {getSubmissionOutcome, signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
+  type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {assertNoLegacyModelDatabases}
@@ -24,7 +25,8 @@ import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, ex
   from './read-compute-effect.program.fixture.mjs';
 import {typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
-  resource, terminalStates, token, type Transport, type UpdateHost, type UpdateOptions}
+  resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
+  type Transport, type UpdateHost, type UpdateOptions}
   from './adopted-salesforce-update.fixture.mjs';
 
 type UpdateClient = Awaited<ReturnType<typeof connect>>;
@@ -195,6 +197,82 @@ async function verifyColdUpdate(input: ColdUpdate) {
   assert.deepEqual(await closed, [0, null]);
 }
 
+type HeldLocalUpdate = {ref: RunReference; submissionRef: SubmissionReference; held: RunState};
+type LocalUpdateStep = {host: UpdateHost} & (
+  {kind: 'submit'; document: string} |
+  {kind: 'approve'; original: HeldLocalUpdate} |
+  {kind: 'resume'; original: HeldLocalUpdate; answer: SignedCheckpointAnswer}
+);
+type LocalUpdateStepReply = ({kind: 'submit'} & HeldLocalUpdate) |
+  {kind: 'approve'; answer: SignedCheckpointAnswer} |
+  {kind: 'resume'; state: RunState; rows: readonly unknown[]};
+
+async function runLocalUpdateStep(input: LocalUpdateStep): Promise<LocalUpdateStepReply> {
+  const child = fork(fileURLToPath(import.meta.url), ['local-update-restart-step']);
+  const exited = once(child, 'close');
+  try {
+    const received = Promise.race([
+      once(child, 'message', {signal: AbortSignal.timeout(45_000)}).then(([message]) => message as LocalUpdateStepReply),
+      exited.then(exit => {throw new Error(`Local Salesforce ${input.kind} stopped before its reply: ${exit}`);}),
+    ]);
+    child.send(input);
+    const reply = await received;
+    assert.equal(reply.kind, input.kind);
+    assert.deepEqual(await exited, [input.kind === 'approve' ? committedEffectApprovalExit : 0, null]);
+    return reply;
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await exited;
+  }
+}
+
+async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
+  setDefaultCACertificates([...getCACertificates('default'), input.host.ca]);
+  const {client, close} = await openUpdateClient(input.host, 'local');
+  let reply: LocalUpdateStepReply;
+  try {
+    if (input.kind === 'submit') {
+      const submissionRef = client.newSubmission({nonce: 'update-local-once'});
+      const run = await client.startSource(input.document, {format: 'json', submissionRef});
+      const held = await run.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(held.status, 'waiting_checkpoint');
+      assert.ok(held.checkpoint);
+      reply = {kind: 'submit', ref: run.ref, submissionRef, held};
+    } else {
+      const {ref, submissionRef, held} = input.original;
+      const found = await client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.submissionRef, submissionRef);
+      assert.deepEqual(found.admission.ref, ref);
+      const run = await client.attach(ref);
+      assert.deepEqual(run.ref, ref);
+      if (input.kind === 'approve') {
+        const waiting = await run.status();
+        assert.equal(waiting.run_id, held.run_id);
+        assert.deepEqual(waiting.checkpoint, held.checkpoint);
+        assert.ok(waiting.checkpoint);
+        const checkpoint = await updateCheckpoint(client, waiting.checkpoint.checkpoint_id, waiting.checkpoint.checkpoint_cid);
+        const signer = await salesforceUpdateSigner(input.host.directory, ref.authorityScopeCid);
+        const answer = await signCheckpointAnswer(checkpoint, 'approved', signer);
+        // The next process replays this exact answer to verify the durable approval.
+        await new Promise<void>((resolve, reject) => process.send!({kind: 'approve', answer},
+          error => error ? reject(error) : resolve()));
+        stopAfterCommittedEffectApproval(input.host.directory, ref.runDefinitionCid);
+        await client.resolveCheckpoints([answer]);
+        assert.fail('Local Salesforce approval did not stop at its original COMMIT');
+      }
+      const duplicate = await client.resolveCheckpoints([input.answer]);
+      assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);
+      const state = await run.reconcile({signal: AbortSignal.timeout(12_000)});
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.run_id, held.run_id);
+      reply = {kind: 'resume', state, rows: await run.result('answer').all()};
+    }
+  } finally {await close();}
+  process.send!(reply);
+  process.disconnect();
+}
+
 if (process.argv[2] === 'read-committed-source-update') {
   const [input] = await once(process, 'message') as [ColdUpdate];
   const {host, ref, expectedRunId, transport} = input;
@@ -216,6 +294,9 @@ if (process.argv[2] === 'read-committed-source-update') {
         {code: 'ResultUnavailable', rowsYielded: 0});
     }
   } finally {await close();}
+} else if (process.argv[2] === 'local-update-restart-step') {
+  const [input] = await once(process, 'message') as [LocalUpdateStep];
+  await runLocalUpdateRestartChild(input);
 } else if (process.argv[2] === 'approve-local-update-with-lost-reply') {
   const [input] = await once(process, 'message') as [{host: UpdateHost; ref: RunReference; answer: SignedCheckpointAnswer}];
   setDefaultCACertificates([...getCACertificates('default'), input.host.ca]);
@@ -243,6 +324,31 @@ if (process.argv[2] === 'read-committed-source-update') {
   await once(process, 'disconnect');
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
 } else {
+  test('adopted Local Salesforce UPDATE is held, approved and applied once across processes', async t => {
+    const {hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {});
+    const id = 'a00000000000001';
+    const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
+    const original = await runLocalUpdateStep({host, kind: 'submit',
+      document: salesforceValuesUpdateDocument(mapping.mappingRef, [id])});
+    assert.equal(original.kind, 'submit');
+    assert.deepEqual(writes(), []);
+    const approved = await runLocalUpdateStep({host, kind: 'approve', original});
+    assert.equal(approved.kind, 'approve');
+    assert.deepEqual(writes(), []);
+
+    const resume = () => runLocalUpdateStep({host, kind: 'resume', original, answer: approved.answer});
+    const completed = await resume();
+    assert.equal(completed.kind, 'resume');
+    assert.equal(completed.state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(completed.rows, [{id}]);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})],
+    ]);
+    const traffic = org.seen.length;
+    assert.deepEqual(await resume(), completed);
+    assert.equal(org.seen.length, traffic);
+  });
+
   test('a rejected Salesforce Effect Set writes nothing', async t => {
     const {directory, held, open, run, signer, writes} = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-rejected');
     assert.ok(held.checkpoint);
@@ -1426,6 +1532,8 @@ if (process.argv[2] === 'read-committed-source-update') {
     const done = await attached.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(reconciled.run_id, held.run_id);
     assert.equal(reconciled.status, 'succeeded');
+    assert.equal(reconciled.control?.physical_stop, 'confirmed');
+    assert.deepEqual(reconciled.control, done.control);
     assert.equal(done.status, 'succeeded', JSON.stringify(done));
     assert.equal(done.run_id, held.run_id);
     assert.deepEqual(writes().map(({method, path, body}) =>
@@ -1452,10 +1560,13 @@ if (process.argv[2] === 'read-committed-source-update') {
     const coldState = await saved.status();
     assert.equal(coldState.status, 'succeeded');
     assert.equal(coldState.run_id, held.run_id);
+    assert.deepEqual(coldState.control, done.control);
     assert.equal(coldState.revision, done.revision);
     assert.deepEqual(await saved.result('answer').all(), savedRows);
     assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
     await cold.close();
+    await verifyColdUpdate({host: fixture.hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'succeeded', rows: savedRows, result: 'answer', physicalStop: 'confirmed'});
     assert.equal(writes().length, 2);
     assert.equal(org.seen.length, traffic);
   });

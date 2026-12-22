@@ -439,13 +439,12 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     if !operation.receiver.borrowed_read && operation.receiver.primary is None {
       operation.receiver.domain = review_domain
     }
-    match require_saved_effect_answer(driven) {
-      Some(terminal) => {
-        self.registered_terminal = Some(terminal)
-        Ok(terminal)
-      }
-      None => Ok(self.finish(journal, operation, store, original, now()))
+    let terminal = match require_saved_effect_answer(driven) {
+      Some(terminal) => terminal
+      None => self.finish(journal, operation, store, original, now())
     }
+    self.registered_terminal = Some(terminal)
+    Ok(terminal)
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     SavedEffectApplicationAdmission(issue) => Err(SavedEffectAnswerApplication(issue))

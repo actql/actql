@@ -223,10 +223,27 @@ fn NativeClientRunJournal::retain_registered_effect_stop(
       }
       guard run.checkpoint is Some(checkpoint) &&
         checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid &&
-        checkpoint.state.status
-        is (@publication.Failed | @publication.NeedsReconciliation) &&
         checkpoint.resume_intent
         is Some({ state: @checkpoint.ResumeCompleted, .. }) else {
+        return Ok(state)
+      }
+      if checkpoint.state.status == @publication.Succeeded {
+        guard submitted.restored_state_original is Some(saved) else {
+          return Err(CustodyLost)
+        }
+        if saved.control is Some((_, true)) {
+          return Ok(state)
+        }
+        return self.retain_stopped_published_state_locked(
+          submitted,
+          run,
+          saved.original,
+          current,
+          operations,
+        )
+      }
+      guard checkpoint.state.status
+        is (@publication.Failed | @publication.NeedsReconciliation) else {
         return Ok(state)
       }
       let acknowledged = match self.save_observed_run(run, run, operations) {

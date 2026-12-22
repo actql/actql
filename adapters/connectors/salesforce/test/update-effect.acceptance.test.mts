@@ -339,23 +339,6 @@ test('a failed close of the combined Journal after recovery is retried by the HT
 
 // --- Embedded Local: each step is its own process, so each is a restart ----
 
-test('Local: held across restarts, approved, written once and never again',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const steps = await setup.embedded('update-local-once',
-      nameProgram(setup, ['a00000000000001']), {resultName: 'answer'});
-    assert.deepEqual(await steps('submit'), {held: true});
-    assert.equal(setup.writes().length, 0);
-    assert.deepEqual(await steps('answer'), {answered: ['committed']});
-    assert.equal(setup.writes().length, 0);
-    const done = await steps('resume');
-    assert.equal(done.status, 'succeeded', JSON.stringify(done));
-    assert.deepEqual(setup.writes().map(write => [targetOf(write),
-      write.body]), [['a00000000000001', '{"Name":"a00000000000001"}']]);
-    assert.equal((await steps('resume')).status, 'succeeded');
-    assert.equal(setup.writes().length, 1);
-  });
-
 test('Local: a failed close of the combined Journal after recovery is retried by the client',
   async t => {
     const setup = await readComputeEffectInstallation(t);

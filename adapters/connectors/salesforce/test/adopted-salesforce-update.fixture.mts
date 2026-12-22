@@ -266,19 +266,11 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
   const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
   const ids = options.valuesIds ?? ['a00000000000001', 'a00000000000002'];
-  const program = {version: 'actql/0.1', id: 'client-values',
-    stages: [{id: 'source', inputs: {},
-      steps: [{values: {schema: {id: {type: 'string', nullable: false}},
-        rows: ids.map(id => ({id}))}, as: 'selected'}],
-      results: {rows: {from: 'selected', fields: ['id']}},
-      effects: {save_0: {update: {target: `connector://crm-main/${resource}`, mapping: mapping.mappingRef,
-        from: {result: 'rows'}, id: 'id', set: {Name: {field: 'id'}}}}}}],
-    results: {answer: {from: {stage: 'source', result: 'rows'}}}};
   const first = await open(options.initialTransport);
   const submissionRef = first.client.newSubmission({nonce});
   const document = withSource
     ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)
-    : options.valuesProgram?.(mapping.mappingRef) ?? JSON.stringify(program);
+    : options.valuesProgram?.(mapping.mappingRef) ?? salesforceValuesUpdateDocument(mapping.mappingRef, ids);
   const run = await first.client.startSource(document, {format: 'json', submissionRef});
   const deadline = AbortSignal.timeout(12_000);
   let held = await run.status();
@@ -290,15 +282,29 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   assert.ok(held.checkpoint);
   assert.equal(writes().length, 0);
   await first.close();
+  const signer = await salesforceUpdateSigner(directory, run.ref.authorityScopeCid);
 
+  return {...fixture, document, ids, run, held, writes, signer, submissionRef};
+}
+
+function salesforceValuesUpdateDocument(mappingRef: string, ids: readonly string[]) {
+  return JSON.stringify({version: 'actql/0.1', id: 'client-values',
+    stages: [{id: 'source', inputs: {},
+      steps: [{values: {schema: {id: {type: 'string', nullable: false}},
+        rows: ids.map(id => ({id}))}, as: 'selected'}],
+      results: {rows: {from: 'selected', fields: ['id']}},
+      effects: {save_0: {update: {target: `connector://crm-main/${resource}`, mapping: mappingRef,
+        from: {result: 'rows'}, id: 'id', set: {Name: {field: 'id'}}}}}}],
+    results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+}
+
+async function salesforceUpdateSigner(directory: string, authorityScopeCid: string) {
   const signingKey = createPrivateKey(await readFile(join(directory, 'state', 'local-signing-key.pem')));
   const publicKey = createPublicKey(signingKey).export({format: 'der', type: 'spki'}).subarray(-32);
   const keyId = 'sha256:' + createHash('sha256').update(canonicalJson({algorithm: 'ed25519',
     public_key: publicKey.toString('base64'), version: 'actql-local-signing-public-key/0.1'})).digest('hex');
-  const signer = {keyId, reviewerId: principal, authorityScopeCid: run.ref.authorityScopeCid,
+  return {keyId, reviewerId: principal, authorityScopeCid,
     sign: (bytes: Uint8Array) => sign(null, bytes, signingKey)};
-
-  return {...fixture, document, ids, run, held, writes, signer, submissionRef};
 }
 
 // Stop at the existing approval COMMIT before the reviewer can claim dispatch.
@@ -359,5 +365,5 @@ if (process.argv[2] === 'salesforce-update-review') {
 }
 
 export {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
-  resource, terminalStates, token};
+  resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token};
 export type {Transport, UpdateHost, UpdateOptions};
