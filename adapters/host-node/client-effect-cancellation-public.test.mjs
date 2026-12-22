@@ -8,8 +8,8 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {expectedOrgAfterSuccess, readComputeEffectInstallation} from
-  '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
+import {readComputeEffectInstallation} from '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
+import {expectedOrgAfterSuccess} from '../connectors/salesforce/test/read-compute-effect.program.fixture.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 const child = fileURLToPath(new URL('../../scripts/fixtures/client-effect-cancellation.child.mjs', import.meta.url));

@@ -6,9 +6,9 @@ import test from 'node:test';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as sdk from '../../packages/sdk/index.mjs';
-import {approveHeldSet, expectedOrgAfterSuccess,
-  readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
+import {approveHeldSet, readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
   '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
+import {expectedOrgAfterSuccess} from '../connectors/salesforce/test/read-compute-effect.program.fixture.mjs';
 
 const expectedExplanation = (ref, revision) => ({
   observation: 'effect_outcome_unknown',

@@ -22,7 +22,7 @@ import * as commonMoon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {connect, RequestHeld} from '../../../../packages/sdk/index.mjs';
+import {connect} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '../../../../packages/node/index.mjs';
 import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
 import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
@@ -38,8 +38,6 @@ import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
 import {readComputeEffectProgram, storedRecords, type ProgramOptions} from './read-compute-effect.program.fixture.mjs';
-export {expectedBodies, expectedUpdates, fourRecords,
-  readComputeEffectProgram, storedRecords} from './read-compute-effect.program.fixture.mjs';
 
 type SiteFixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type SourcePublish = Parameters<typeof publishInstalledSalesforceSource>[1];
@@ -486,5 +484,3 @@ export async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 40
   }
   throw new Error('WaitForTimeout');
 }
-
-export {RequestHeld};
