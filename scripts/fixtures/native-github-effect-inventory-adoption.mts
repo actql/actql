@@ -9,11 +9,12 @@ import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 export type EffectInventoryOriginal = Readonly<{name: string; sitePath: string; effectProfilePath: string; publicationPath: string}>;
 export type EffectInventoryReviewer = Readonly<{principal: string; keyId: string; reviewerId: string; publicKey: string}>;
 export type EffectInventoryAdoption = Readonly<{directory: string; artifactDirectory: string;
-  sites: readonly EffectInventoryOriginal[]; reviewer?: EffectInventoryReviewer; reorder?: 'original' | 'reverse'}>;
+  sites: readonly EffectInventoryOriginal[]; reviewer?: EffectInventoryReviewer;
+  reviewReaders?: readonly string[]; reorder?: 'original' | 'reverse'}>;
 export type EffectInventoryAdopted = Readonly<{operatorHome: string; directory: string; principal: string;
   connection: string; accountPath: string; selectedFiles: readonly string[]}>;
 
-async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactDirectory, reviewer,
+async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactDirectory, reviewer, reviewReaders,
   reorder}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
@@ -99,6 +100,7 @@ async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactD
   const config = JSON.parse(await readFile(configPath, 'utf8'));
   config.native.local.effect_http_installation = effects.length === 1 ? effects[0] : effects;
   config.native.local.initial_host_signing = {principal, connection, resource: 'key/initial-host-attestation'};
+  if (reviewReaders !== undefined) config.native.local.effect_review_readers = reviewReaders;
   const selectedFiles = [...new Set<string>([...config.native.local.installation_files,
     ...effects.flatMap(effect => Object.values(effect)), 'host.json'])];
   if (reviewer !== undefined) {

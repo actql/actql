@@ -199,7 +199,8 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
       keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer',
     };
     const installed = plural ? opened : opened.filter(site => site.provider === alpha);
-    const input = {directory: root, sites: installed.map(site => site.originals), artifactDirectory, reviewer: reviewerOriginal};
+    const input: EffectInventoryAdoption = {directory: root, sites: installed.map(site => site.originals),
+      artifactDirectory, reviewer: reviewerOriginal, reviewReaders: review ? [foreignReviewer] : undefined};
     const selected = await nativeAdoption(setup, input);
     let reversed = false;
     async function reverseOrder() {
@@ -355,10 +356,13 @@ async function approved(site: Site, body: string, lost: boolean,
       return undefined;
     }
     assert.ok(connectClient && site.reviewer);
+    const ownerCheckpoint = await checkpointFor(client);
+    await assert.rejects(client.reviewCheckpoint(ownerCheckpoint), {code: 'CheckpointReviewDenied'});
     const reviewer = await connectClient({mode: 'remote', durability: 'durable', endpoint: connection.endpoint,
       token: reviewerToken});
     try {
       const checkpoint = await checkpointFor(reviewer);
+      assert.deepEqual(checkpoint, ownerCheckpoint);
       const review = await reviewer.reviewCheckpoint(checkpoint);
       assert.equal(review.checkpointCid, checkpoint.checkpointCid);
       assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
