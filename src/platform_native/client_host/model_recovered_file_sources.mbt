@@ -261,7 +261,7 @@ fn NativeClientRelationFileWork::whole_file_evidence_input(
 /// Publish the completed File continuation through the existing Source
 /// result contexts and Store transaction. The publication port supplies the
 /// observation available for its original Store.
-pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
+fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
@@ -463,7 +463,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   )
   self.retain_work(opened)
   match opened {
-    Ok(_) => Ok(CompletedOriginalWholeModelFiles(self, generations))
+    Ok(work) => Ok(CompletedOriginalWholeModelFiles(work, generations))
     Err(failure) =>
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>

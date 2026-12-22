@@ -293,7 +293,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
 ///|
 /// Publish the scheduled Model's original Values result using the same
 /// prepared save and terminal acknowledgement as ordinary Local execution.
-pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
+fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
@@ -380,7 +380,6 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   work : NativeCompletedOriginalModelWork,
   models : Array[NativeClientMockModelWork],
   graphs : Array[@host.ClientInferPlanGraph],
-  result_policy_cid : String,
   result_payload_bytes : Int64,
   authoring : @publication.RunEvidenceValue,
   intent : @native_publication.NativeRunPublicationIntent,
@@ -388,17 +387,18 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+  refuse_file_binding~ : ((NativeClientSourcePublicationIssue) -> E)? = None,
+  prepared_normalization~ : @host.ClientLocalNormalization? = None,
+  saved_read~ : (() -> String, () -> Double)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   match work {
     WaitingOriginalModel(_) => Err(refuse(TerminalMissing))
-    CompletedOriginalModelValues(values) =>
+    CompletedOriginalModelValues(values, policy) =>
       self.publish_completed_original_model_values(
-        operation, publisher, reference, run, values, models, graphs, result_policy_cid,
-        result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
-        refuse,
+        operation, publisher, reference, run, values, models, graphs, policy, result_payload_bytes,
+        authoring, intent, occurrence, retain, refuse_model, refuse,
       )
-    CompletedOriginalWholeModelFiles(file, generations) => {
-      guard file.work is Some(work) else { return Err(refuse(SourceGeometry)) }
+    CompletedOriginalWholeModelFiles(work, generations) => {
       guard models.get(0) is Some(leader) else {
         return Err(refuse_model(ForeignOriginal))
       }
@@ -418,13 +418,15 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
         occurrence,
         retain,
         refuse_model,
-        issue => {
+        refuse_file_binding.unwrap_or(issue => {
           match issue {
             Work(cause) => refuse(SourceWork(cause))
             _ => refuse(SourceGeometry)
           }
-        },
+        }),
         refuse,
+        prepared_normalization~,
+        saved_read~,
       )
     }
   }

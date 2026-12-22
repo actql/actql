@@ -250,6 +250,7 @@ async fn InstalledLocalSubmission::run_original_model(
   namespace_id : String,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
+  result_policy_cid : String,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
 ) -> Result[InstalledLocalInitialModelOutcome, InstalledLocalSubmissionIssue] noraise {
@@ -389,7 +390,9 @@ async fn InstalledLocalSubmission::run_original_model(
               return Err(ModelWork(issue))
             }
           }
-          @installed_host.complete_original_model_values_work(opened)
+          @installed_host.complete_original_model_values_work(
+            opened, result_policy_cid,
+          )
           .map(value => ModelWorkReady(value))
           .map_err(stopped => {
             Work(
@@ -512,6 +515,7 @@ fn InstalledLocalSubmission::original_model_execution(
           selection.namespace_id,
           contracts,
           assets,
+          result_policy_cid,
           ports.clock,
           yield_turn,
         )
@@ -540,7 +544,6 @@ fn InstalledLocalSubmission::original_model_execution(
                   work,
                   self.model.work,
                   original.plan.graphs,
-                  result_policy_cid,
                   selection.result_payload_bytes,
                   authoring,
                   pair.0,

@@ -504,23 +504,12 @@ fn LocalCommandBusinessPreparation::special_run_execution(
         }
         Ok(execution => {
           let { accepted, operation, publisher, .. } = execution
-          try {
-            if values_publication is Some(result_policy_cid) {
-              Ok(
-                local_execute_original_publish_model_values(
-                  self, settings, run, compiled, definition, prepared, request, reference,
-                  attempt, owner, operation, publisher, model, accepted, result_policy_cid,
-                ),
-              )
-            } else {
-              Ok(
-                local_execute_original_publish_model_file(
-                  self, settings, run, compiled, definition, prepared, request, reference,
-                  attempt, owner, operation, publisher, model, accepted,
-                ),
-              )
-            }
-          } catch {
+          Ok(
+            local_publish_original_model_execution(
+              self, settings, run, compiled, definition, prepared, request, reference,
+              attempt, owner, operation, publisher, model, accepted, values_publication,
+            ),
+          ) catch {
             ClientStop(_) as issue => Err(issue)
           }
         })
@@ -532,10 +521,16 @@ fn LocalCommandBusinessPreparation::special_run_execution(
 }
 
 ///|
+enum LocalOriginalModelInputs {
+  Values(String)
+  Files(@local_host.NativeClientRelationFileWorkEntry, Array[String])
+}
+
+///|
 // The selected caller retains every original child before a fallible call.
 // The outer command closes them after its borrowed callback returns; an
 // application exception must not run Store/Compute cleanup in the wrong scope.
-async fn local_execute_original_publish_model_values(
+async fn local_publish_original_model_execution(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   run : LocalRunInstallation,
@@ -550,12 +545,24 @@ async fn local_execute_original_publish_model_values(
   publisher : @local_host.NativeLocalPublisherBinding,
   model : LocalCommandModelRun,
   accepted : @local_host.NativeClientSubmittedIntentRecord,
-  result_policy_cid : String,
+  result_policy_cid : String?,
 ) -> String raise ClientStop {
   let authoring = selection.publication_authoring(prepared)
   let (intent, occurrence) = publisher
     .original_values_publication_intent(attempt, local_utc_now())
     .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
+  let inputs = match result_policy_cid {
+    Some(policy) => Values(policy)
+    None => {
+      let (entry, generations) = selection.prepare_file_work_entry(
+        prepared, compiled, definition, request, publisher,
+      )
+      Files(entry, generations)
+    }
+  }
+  errdefer (if inputs is Files(_, _) {
+    business.file.cancel_unclaimed_entry()
+  })
   let model_wait_driver = selection.original.configured_model_wait_driver(
     selection,
     business,
@@ -570,16 +577,27 @@ async fn local_execute_original_publish_model_values(
   operation
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
-  let work = match
-    selection.open_values_work(
-      run,
-      compiled,
-      definition,
-      request,
-      reference,
-      publisher,
-      model_wait_driver~,
-    ) {
+  let opened = match inputs {
+    Files(entry, generations) =>
+      selection
+      .open_file_work(entry, attempt, run, reference, model_wait_driver~)
+      .map(work => {
+        @local_host.CompletedOriginalWholeModelFiles(work, generations)
+      })
+    Values(policy) =>
+      selection
+      .open_values_work(
+        run,
+        compiled,
+        definition,
+        request,
+        reference,
+        publisher,
+        model_wait_driver~,
+      )
+      .map(work => @local_host.CompletedOriginalModelValues(work, policy))
+  }
+  let work = match opened {
     Ok(value) => value
     Err(waiting) => {
       command_preparation_result(
@@ -591,9 +609,17 @@ async fn local_execute_original_publish_model_values(
       return waiting
     }
   }
+  let prepared_normalization = if inputs is Files(_, _) {
+    local_values_publication_payload_limit(run) |> ignore
+    Some(selection.normalization.unwrap_or_else(() => {
+      stop("LocalOriginalNormalizationNotInstalled")
+    }))
+  } else {
+    None
+  }
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
-  let published = selection.capture.publish_completed_original_model_values(
+  let published = selection.capture.publish_completed_original_model(
     operation,
     publisher,
     reference,
@@ -601,7 +627,6 @@ async fn local_execute_original_publish_model_values(
     work,
     business.model_work,
     model.owner.graphs(),
-    result_policy_cid,
     run.result_payload_bytes,
     authoring,
     intent,
@@ -617,8 +642,32 @@ async fn local_execute_original_publish_model_values(
       ClientStop("LocalOriginalModelExecutionUnavailable")
     },
     issue => {
-      local_original_publication_issue(selection, settings, business, issue)
+      match (work, issue) {
+        (
+          @local_host.CompletedOriginalWholeModelFiles(_, _),
+          SourceSave(PublicationService(cause)),
+        ) => {
+          business.file_publication_failure = Some(cause)
+          ClientStop("LocalPublicationAuthorityUnavailable")
+        }
+        (@local_host.CompletedOriginalWholeModelFiles(file, _), SourceWork(_)) =>
+          ClientStop(
+            local_file_publication_failure_message(
+              file.publication_invocation_failure(),
+            ),
+          )
+        _ =>
+          local_original_publication_issue(selection, settings, business, issue)
+      }
     },
+    refuse_file_binding=Some(issue => {
+      business.file_publication_failure = Some(issue)
+      ClientStop("LocalSourcePublicationEvidenceUnavailable")
+    }),
+    prepared_normalization~,
+    saved_read=prepared_normalization.map(_ => {
+      (local_utc_now, () => @env.now().to_double())
+    }),
   )
   match published {
     Ok(saved) => saved.wire()

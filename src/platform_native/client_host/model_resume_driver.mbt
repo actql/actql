@@ -428,22 +428,28 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     resumed_model=Some((self.owner, self.namespace_id, self.clock)),
     retain_opened=Some(retain_opened),
   )
-  .map(complete_original_model_values_work)
+  .map(opened => {
+    complete_original_model_values_work(
+      opened,
+      @publication.captured_effect_dependency_body_cid(self.original.result_policy),
+    )
+  })
 }
 
 ///|
-pub enum NativeCompletedOriginalModelWork {
+pub(all) enum NativeCompletedOriginalModelWork {
   WaitingOriginalModel(String)
-  CompletedOriginalModelValues(NativeClientValuesWork)
-  CompletedOriginalWholeModelFiles(NativeLocalFileRun, Array[String])
+  CompletedOriginalModelValues(NativeClientValuesWork, String)
+  CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
 }
 
 ///|
 pub fn complete_original_model_values_work(
   opened : Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
+  result_policy_cid : String,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure] {
   match opened {
-    Ok(work) => Ok(CompletedOriginalModelValues(work))
+    Ok(work) => Ok(CompletedOriginalModelValues(work, result_policy_cid))
     Err(failure) if failure.issue is Execution(ModelApprovalPending(wire)) =>
       Ok(WaitingOriginalModel(wire))
     Err(failure) => Err(failure)
@@ -579,7 +585,6 @@ pub struct NativeResumedModelPublication {
   priv reference : NativeClientSubmissionReference
   priv models : Array[NativeClientMockModelWork]
   priv graphs : Array[@host.ClientInferPlanGraph]
-  priv result_policy_cid : String
   priv result_payload_bytes : Int64
   priv authoring : @publication.RunEvidenceValue
   priv intent : @native_publication.NativeRunPublicationIntent
@@ -657,9 +662,6 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
           operation: self.operation,
           models: self.works,
           graphs: plan.materials.compilation.infers,
-          result_policy_cid: @publication.captured_effect_dependency_body_cid(
-            saved.result_policy,
-          ),
           result_payload_bytes,
           authoring,
           intent,
@@ -688,7 +690,6 @@ pub fn[E] NativeResumedModelPublication::publish(
     work,
     self.models,
     self.graphs,
-    self.result_policy_cid,
     self.result_payload_bytes,
     self.authoring,
     self.intent,
