@@ -29,7 +29,7 @@ type Runtime = Recipe['moon'] & Readonly<{
 }>;
 type Provider = Recipe['providerMoon'] & Driver['moon'] & Parameters<typeof prepareGcsObjectBinding>[0];
 type Mapping = Readonly<{target_ref?: unknown; mapping_ref?: unknown; mapping_contract_cid?: unknown;
-  rules?: readonly Readonly<{effect_kind?: unknown}>[]}>;
+  permission_rules?: readonly Readonly<{effect_kind?: unknown}>[]}>;
 type Construction = Readonly<{
   configurationReader: Readonly<{readJson: Reader;
     readText(path: string, limits: typeof originalLimits): PromiseLike<string>}>;
@@ -118,7 +118,8 @@ export async function loadInstalledGcsEffect(profile: unknown, {construction, ad
       const mappings = environment.body.mapping_contracts?.filter(mapping =>
         mapping.target_ref === 'connector://' + installed.connectorId + '/objects');
       const original = mappings?.[0];
-      if (mappings?.length !== 1 || original?.rules?.length !== 1 || original.rules[0].effect_kind !== 'delete' ||
+      if (mappings?.length !== 1 || original?.permission_rules?.length !== 1 ||
+          original.permission_rules[0].effect_kind !== 'delete' ||
           typeof original.mapping_ref !== 'string' || !isCid(original.mapping_contract_cid)) {
         return fail('GcsDeleteMappingNotInstalled');
       }
