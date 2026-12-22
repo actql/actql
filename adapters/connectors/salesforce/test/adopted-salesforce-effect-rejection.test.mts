@@ -25,6 +25,7 @@ import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
+import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
   from '../host/installed-salesforce-source.mjs';
 import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
@@ -174,9 +175,22 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
       siteProfilePath: join(source, siteFile), publicationPath: join(source, 'salesforce-query-publication.json'),
       resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
     const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
-    await publishInstalledSalesforceSource(sourceProfile, {root: directory, principalId: principal,
+    const sourcePublication = await publishInstalledSalesforceSource(sourceProfile, {root: directory, principalId: principal,
       moon: await import(runtimeUrl.href), providerMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
       runtimeBundleCid: bundle, resolveSecret: secret});
+    if (conflictingCatalog) {
+      const {source: effectPublication} = JSON.parse(await readFile(join(source, publicationFile), 'utf8')) as
+        {source: {connector_id: string; catalog_cid: string; binding: ObservationBinding}};
+      const {binding: sourceBinding} = JSON.parse(sourcePublication.declared.evidence.observationJson) as
+        {binding: ObservationBinding};
+      assert.equal(effectPublication.connector_id, sourceProfile.connectorId);
+      assert.equal(effectPublication.binding.site_key, sourceBinding.site_key);
+      assert.equal(effectPublication.binding.site_generation, sourceBinding.site_generation);
+      assert.equal(effectPublication.binding.connection_revision, sourceBinding.connection_revision);
+      assert.match(effectPublication.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
+      assert.match(sourcePublication.declared.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
+      assert.notEqual(sourcePublication.declared.catalog_cid, effectPublication.catalog_cid);
+    }
     if (denySourceRead) {
       sourceProfile.accountConfigurationWire = canonicalJson({...account,
         entries: account.entries.map((entry: {entry_id: string}) =>
@@ -816,11 +830,11 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, requests);
   });
 
-  test('coinstalled Salesforce catalog conflict is refused before provider I/O', async t => {
+  test('adopted Salesforce Source and Effect on the same Site reject unequal Catalogs before provider I/O', async t => {
     const {open, org} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
     const requests = org.seen.length;
     for (let attempt = 0; attempt < 2; attempt++) {
-      await assert.rejects(open(), error => {
+      await assert.rejects(open('https'), error => {
         const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string}};
         assert.equal(failure.code, 'InstalledHostInitializationFailed');
         assert.equal(failure.cleanupPending, false);
