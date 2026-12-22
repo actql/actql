@@ -231,7 +231,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/infer-operation-approval.test.mjs
 !/adapters/host-node/infer-sdk-raw-store.test.mjs
 !/adapters/host-node/infer-trusted-startup-host.fixture.mjs
-!/adapters/host-node/infer-trusted-startup-scope.fixture.mjs
 !/adapters/host-node/infer-trusted-startup-sdk.fixture.mjs
 !/adapters/host-node/infer-usage-evidence.test.mjs
 !/adapters/host-node/initial-control-shutdown.test.mjs
