@@ -81,26 +81,26 @@ export function selectInstalledEffectCredentialOperation(moon: object, recipe: I
     .clientSelectInstalledEffectCredentialOperation(operations, phase, slot);
 }
 
-// The named Catalog is read per member. Only a targeted write has per-row
-// target reads, and each admitted operation uses its own construction slot.
+// An installed member's Catalog read and its row target reads occupy
+// different construction slots. Every required port has an exact phase.
 export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
-  operations: Readonly<{describe: string; target?: string; write: string}>) {
+  operations: Readonly<{describe?: string; target?: string; write: string}>) {
+  const {describe, target, write} = operations;
   if (recipe?.captureConstruction === undefined ||
       recipe.recoveryConstruction?.inputExtent === undefined ||
       recipe.requestConstruction === undefined || recipe.physicalWrite !== undefined ||
-      operations.describe === operations.target || operations.describe === operations.write ||
-      operations.target === operations.write ||
+      describe === target || describe === write || target === write ||
       recipe.captureConstruction.operationIndex === recipe.recoveryConstruction.operationIndex ||
       recipe.memberOperations[recipe.captureConstruction.operationIndex]?.operation !== operations.write ||
       recipe.memberOperations[recipe.recoveryConstruction.operationIndex]?.operation !== operations.write ||
       recipe.rowOperations[recipe.requestConstruction.operationIndex]?.operation !== operations.write) return false;
 
-  const phases = [
-    {phase: 'capture-describe', perRow: false, operation: operations.describe},
-    {phase: 'resume-describe', perRow: false, operation: operations.describe},
-    {phase: 'write', perRow: true, operation: operations.write},
-  ];
-  const target = operations.target;
+  const phases = [{phase: 'write', perRow: true, operation: write}];
+  if (describe !== undefined) {
+    phases.push({phase: 'capture-describe', perRow: false, operation: describe},
+      {phase: 'resume-describe', perRow: false, operation: describe});
+  } else if (selectInstalledEffectCredentialOperation(moon, recipe, 'capture-describe') !== undefined ||
+      selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe') !== undefined) return false;
   if (target !== undefined) {
     phases.push({phase: 'capture-target', perRow: true, operation: target},
       {phase: 'resume-target', perRow: true, operation: target});

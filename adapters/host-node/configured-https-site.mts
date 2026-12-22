@@ -310,6 +310,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                   prepareMemberCheck() {
                     if (!('prepareMemberCheck' in loan)) return undefined;
                     const check = loan.prepareMemberCheck();
+                    if (check === undefined) return undefined;
                     return Object.freeze({
                       request: check.request,
                       physicalExtent: check.physicalExtent,

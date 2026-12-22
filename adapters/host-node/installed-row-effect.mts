@@ -481,22 +481,31 @@ function adoptedCreateRecovery(owner: Owner) {
 function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kind'],
   recipe = owner.managedPlanRecipes?.[kind]) {
   const {owned, moon, installed} = owner;
-  const {registeredCatalogHttp: http, recoverRegisteredCatalog: recover, describeOperation} = owned;
-  const targetOperation = kind === 'update' ? owned.targetRead?.operation : undefined;
+  const {registeredCatalogHttp: http, recoverRegisteredCatalog: recover} = owned;
+  const describeOperation = kind === 'delete' ? undefined : owned.describeOperation;
+  const targeted = moon.clientEffectRowTargetsExisting(kind);
+  const targetOperation = targeted ? owned.targetRead?.operation : undefined;
   if (installed.length !== 1 || !installed[0].rules.some(rule => rule.effect_kind === kind) ||
-      !createTargetLoans.has(owner) || owned.describe === undefined || owned.recoveryEntry === undefined ||
-      describeOperation === undefined || http === undefined || !http.secretPath || recover === undefined ||
-      (kind === 'update' && (targetOperation === undefined || owned.observeTargets === undefined))) return undefined;
+      !createTargetLoans.has(owner) || owned.recoveryEntry === undefined ||
+      http === undefined || !http.secretPath || recover === undefined ||
+      (kind !== 'delete' && (owned.describe === undefined || describeOperation === undefined ||
+        http.describe === undefined)) ||
+      (targeted && (targetOperation === undefined || owned.observeTargets === undefined))) return undefined;
   const recoveryExtent = recipe?.recoveryConstruction?.inputExtent as
     ((preview: string, entries: readonly object[], member: number, quote?: unknown) => object) | undefined;
-  const describe = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe');
   const write = selectInstalledEffectCredentialOperation(moon, recipe, 'write');
-  const describeExtent = describe === undefined ? undefined : recipe?.memberOperations[describe.operationIndex]?.extent;
   const mutation = write === undefined ? undefined : recipe?.rowOperations[write.operationIndex];
-  if (recoveryExtent === undefined || describe?.responseExtent === undefined || describeExtent === undefined ||
-      write === undefined || mutation === undefined || !installedEffectRegisteredCatalogRecipe(moon, recipe, {
-        describe: describeOperation, target: targetOperation, write: mutation.operation,
-      })) return undefined;
+  if (recoveryExtent === undefined || write === undefined || mutation === undefined ||
+      !installedEffectRegisteredCatalogRecipe(moon, recipe, {describe: describeOperation,
+        target: targetOperation, write: mutation.operation})) return undefined;
+  let describe;
+  if (describeOperation !== undefined) {
+    const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe');
+    const extent = slot === undefined ? undefined : recipe?.memberOperations[slot.operationIndex]?.extent;
+    const project = http.describe;
+    if (slot?.responseExtent === undefined || extent === undefined || project === undefined) return undefined;
+    describe = {slot, extent, operation: describeOperation, project};
+  }
   let target;
   if (targetOperation !== undefined) {
     const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target');
@@ -504,15 +513,15 @@ function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kin
     if (slot?.responseExtent === undefined || extent === undefined) return undefined;
     target = {slot, extent, operation: targetOperation};
   }
-  return {http, recover, recoveryExtent, describe, describeExtent, describeOperation, write, mutation, target};
+  return {http, recover, recoveryExtent, describe, write, mutation, target};
 }
 
 export function installedRowEffectAdoptedMappingAccess(adapter: object, captureCatalog = false) {
   const owner = rowInstallations.get(adapter);
   if (owner === undefined || !('connection' in owner)) return undefined;
   if (adoptedCreateRecovery(owner) === undefined &&
-      (!captureCatalog || (adoptedCatalogRecovery(owner, 'create') === undefined &&
-        adoptedCatalogRecovery(owner, 'update') === undefined))) return undefined;
+      (!captureCatalog || !installedEffectKinds(owner).some(kind =>
+        isRegisteredCatalogMemberKind(kind) && adoptedCatalogRecovery(owner, kind) !== undefined))) return undefined;
   return installedRowEffectMappingAccess(adapter);
 }
 
@@ -524,13 +533,23 @@ export function borrowInstalledRowEffectCreateTargets(adapter: object, input: Cr
   return borrow.borrow(input);
 }
 
-type RegisteredCatalogMember = Readonly<{kind: 'create' | 'update'; memberIndex: 0;
+type RegisteredCatalogMember = Readonly<{kind: 'create' | 'update' | 'delete'; memberIndex: 0;
   effectId: string; resource: string; mapping: InstalledMapping}>;
-type RegisteredCatalogRead = Readonly<{path: string; project(observation: SavedCreateReceipt['observation']): object}>;
+
+function isRegisteredCatalogMemberKind(kind: string): kind is RegisteredCatalogMember['kind'] {
+  return kind === 'create' || kind === 'update' || kind === 'delete';
+}
+type EffectHeaderPairs = readonly (readonly [string, string])[];
+type RegisteredCatalogRead = Readonly<{
+  path: string;
+  headers?: EffectHeaderPairs;
+  responseHeaders?: readonly string[];
+  project(observation: SavedCreateReceipt['observation'], headers: EffectHeaderPairs): object;
+}>;
 export type RegisteredCatalogHttp = Readonly<{
   secretPath: string;
   write(request: unknown): Readonly<{method: string; path: string; body: string}>;
-  describe(resource: string, original: unknown, requests: readonly unknown[]): RegisteredCatalogRead;
+  describe?(resource: string, original: unknown, requests: readonly unknown[]): RegisteredCatalogRead;
   target(request: unknown): RegisteredCatalogRead;
 }>;
 
@@ -548,7 +567,7 @@ type SavedRowsInput = Readonly<{
 type SavedCreateHead = Readonly<{dispatchKeyCid: string; requestCid: string}>;
 type SavedCreateReceipt = Readonly<{
   observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
-  headers?: unknown;
+  headers?: EffectHeaderPairs;
 }>;
 function savedCreateProjection(projected: unknown) {
   const value = projected as {kind?: string; providerEvidence?: unknown; outcome?: unknown} | undefined;
@@ -692,13 +711,13 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
   if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');
   const original = input.member;
   const {kind} = original;
-  if (kind !== 'create' && kind !== 'update') return fail('InstalledEffectRecoveryUnavailable');
+  if (!isRegisteredCatalogMemberKind(kind)) return fail('InstalledEffectRecoveryUnavailable');
   const catalog = adoptedCatalogRecovery(owner, kind);
   if (kind === 'create' && catalog === undefined) return borrowInstalledRowEffectSavedCreate(adapter, input);
   if (catalog === undefined || original.binding_cid !== owner.bindingCid ||
       input.rows.length === 0 || input.rows.length > owner.limits.maxRows) fail('InstalledEffectRecoveryUnavailable');
   const {owned, moon, connection, connectorRegistration, connectorRevision} = owner;
-  const {http, recover, recoveryExtent, describe, describeExtent, describeOperation, write, mutation, target} = catalog;
+  const {http, recover, recoveryExtent, describe, write, mutation, target} = catalog;
   const mapping = owner.installed.find(candidate => candidate.mappingCid === original.mapping_cid &&
     candidate.mappingRef === original.mapping && candidate.target === original.target &&
     candidate.rules.some(rule => rule.effect_kind === kind));
@@ -754,10 +773,12 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
           head.requestCid !== selected.projection.requestCid))) fail('InvalidInstalledRowEffectDispatch');
     return selected;
   };
-  const lendRead = (read: RegisteredCatalogRead, operation: string, slot: typeof describe) => {
+  const lendRead = (read: RegisteredCatalogRead, operation: string, slot: typeof write) => {
     // Native treats this field as a body bound. The recipe retains the
     // header and exchange window separately.
     const request = {...common, method: 'GET', operation, path: read.path,
+      headers: read.headers ?? common.headers,
+      responseHeaders: read.responseHeaders ?? common.responseHeaders,
       maxRequestBytes: 0, maxResponseBytes: slot.maxResponseBytes};
     const extent = slot.responseExtent as (bytes: number, body: Uint8Array) => object;
     return Object.freeze({
@@ -765,12 +786,12 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
       prepareExchange(grantCid: string) {
         return bindInstalledEffectHttpExchange(request, credential, grantCid, input.signal, current);
       },
-      projectResponse({observation: receipt}: SavedCreateReceipt) {
+      projectResponse({observation: receipt, headers = []}: SavedCreateReceipt) {
         current();
         if (!input.reserveRecovery(extent(receipt.body.byteLength, receipt.body), maxPreviewBytes)) {
           fail('InstalledEffectRecoveryUnavailable');
         }
-        return read.project(receipt);
+        return read.project(receipt, headers);
       },
     });
   };
@@ -779,9 +800,10 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
     checkExtent: target?.extent,
     confirmationExtent: undefined,
     prepareMemberCheck() {
+      if (describe === undefined) return undefined;
       current();
-      return {...lendRead(http.describe(mapping.resource, observation, requestRows), describeOperation, describe),
-        physicalExtent: describeExtent};
+      return {...lendRead(describe.project(mapping.resource, observation, requestRows),
+        describe.operation, describe.slot), physicalExtent: describe.extent};
     },
     projectRequest: (ordinal: number, head?: SavedCreateHead) => row(ordinal, head).projection,
     prepareExchange(ordinal: number, head: SavedCreateHead, grantCid: string) {
@@ -1022,8 +1044,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     // The original checked Effect compilation supplies member order.
     const unit = installedRowEffectUnit(moon, compilation);
     const members = membersOf(prepared, unit, bounds.maxMembers);
-    if (members.length !== 1 || (members[0].kind !== 'create' && members[0].kind !== 'update') ||
-        proposalRows.length < 1 || proposalRows.length > bounds.maxRowsPerMember) {
+    if (members.length !== 1 || proposalRows.length < 1 || proposalRows.length > bounds.maxRowsPerMember) {
       fail('InstalledEffectProgramMismatch');
     }
     const [member] = members;
@@ -1033,21 +1054,25 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     if (resources !== undefined || recipe === undefined || capture === undefined ||
         recipe.physicalWrite !== undefined) fail('InstalledEffectCaptureConstructionUnavailable');
     const {kind} = member;
-    if (kind !== 'create' && kind !== 'update') fail('InstalledEffectProgramMismatch');
-    const update = kind === 'update';
+    if (kind !== 'create' && kind !== 'update' && kind !== 'delete') fail('InstalledEffectProgramMismatch');
+    const targetedMember = targeted(kind);
     const catalog = adoptedCatalogRecovery(owner, kind, recipe);
     let lendLocalDescribe: InstalledEffectLocalDescribeLoan | undefined;
     if (catalog !== undefined) {
       const write = installedEffectWriteOperation(owned, member, owner.updateWriteSlot);
       const lend = input.lendLocalDescribe;
       const mapping = owner.installed.find(candidate => candidate === member.mapping);
-      if (typeof lend !== 'function' || mapping === undefined ||
-          write !== catalog.mutation.operation) fail('InstalledEffectCaptureConstructionUnavailable');
-      lendLocalDescribe = (resource, account, configuration, scope) => {
-        if (resource !== mapping.resource) return undefined;
-        return lend(resource, mapping.target, mapping.mappingCid, account, configuration, scope);
-      };
-    } else if (update || owned.check === undefined ||
+      if (mapping === undefined || write !== catalog.mutation.operation) {
+        fail('InstalledEffectCaptureConstructionUnavailable');
+      }
+      if (catalog.describe !== undefined) {
+        if (typeof lend !== 'function') fail('InstalledEffectCaptureConstructionUnavailable');
+        lendLocalDescribe = (resource, account, configuration, scope) => {
+          if (resource !== mapping.resource) return undefined;
+          return lend(resource, mapping.target, mapping.mappingCid, account, configuration, scope);
+        };
+      }
+    } else if (targetedMember || owned.check === undefined ||
         selectInstalledEffectCredentialOperation(moon, recipe, 'capture-check') === undefined) {
       fail('InstalledEffectCaptureConstructionUnavailable');
     }
@@ -1105,12 +1130,13 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
         const proposals = [proposalRows];
         try {
           assertCurrent();
-          const targetRead = update ? await decideTargetRead({member, runInvocationCid, dispatchRequestCid,
+          const targetRead = targetedMember ? await decideTargetRead({member, runInvocationCid, dispatchRequestCid,
             subjectCid: checkSubject(runInvocationCid, member), rowCount: proposals[0].length,
             signal, assertCurrent, controlConstruction}) : undefined;
-          const description = await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
-            approval: targetRead?.approval, maxRows: proposals[0].length,
-            ...(catalog === undefined ? {} : {preparationCurrent: assertCurrent, lendLocalDescribe})});
+          const description = catalog !== undefined && catalog.describe === undefined ? undefined
+            : await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
+              approval: targetRead?.approval, maxRows: proposals[0].length,
+              ...(catalog === undefined ? {} : {preparationCurrent: assertCurrent, lendLocalDescribe})});
           assertCurrent();
           const {constructRows} = createInstalledRowEffectCaptureRows({
             member, index: 0, owned, description, moon, proposals, limits: bounds,
@@ -1146,7 +1172,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
             capabilityCid: capability.identity, footprint,
             footprintWire: controlConstruction(undefined, JSON.stringify, [footprint]),
             rows: Object.freeze(rows.map(row => {
-              if (!update) {
+              if (!targetedMember) {
                 // Named-Catalog CREATE maps Result fields to provider fields.
                 // Approve and retain the checked write values used by recovery.
                 const proposalWire = catalog === undefined ? row.proposalWire! : controlConstruction(undefined,
@@ -1158,7 +1184,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
               return controlConstruction(undefined, () => Object.freeze({identity: row.entry.target,
                 value: row.entry.value, requestCid: row.entry.requestCid,
                 identityWire: JSON.stringify(row.entry.target),
-                proposalWire: JSON.stringify({state: 'present', value: row.entry.value}),
+                proposalWire: kind === 'delete' ? 'null' : JSON.stringify({state: 'present', value: row.entry.value}),
                 beforeWire: JSON.stringify(row.before), versionCid: row.versionCid}), []);
             })),
           });

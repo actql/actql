@@ -169,6 +169,29 @@ pub fn native_local_measured_effect_preview_recipe(
 }
 
 ///|
+fn native_local_effect_preview_change(
+  identity : Json,
+  target_guard : Json,
+  before : Json,
+  proposal : Json?,
+  pending : String,
+) -> Json {
+  let (after, intended_changes) : (Json, Json) = match proposal {
+    Some(value) => (value, value)
+    None => ({ "state": "absent" }, { "state": "not_applicable" })
+  }
+  {
+    "target_row_identity": identity,
+    "target_guard": target_guard,
+    "before": before,
+    "after": after,
+    "intended_changes": intended_changes,
+    "row_preview_cid": Json::string(pending),
+    "row_idempotency_key": Json::string(pending),
+  }
+}
+
+///|
 // Build the Preview from the original captured Result and closed target reads.
 // Original Source or Model evidence is supplied by the selected caller inside
 // this Request frame, after the existing construction workspace is available.
@@ -370,7 +393,7 @@ fn build_native_local_effect_preview(
       }
       let (target, binding, permissions, approval) = match registered_targets {
         Some(originals) => {
-          guard (creating || descriptor.2 == "update") &&
+          guard (creating || deleting || descriptor.2 == "update") &&
             originals.get(index) is Some(selected) &&
             selected.rows.length() == entry.rows.length() else {
             fail_native_local_effect_preview(TargetMapping)
@@ -474,7 +497,11 @@ fn build_native_local_effect_preview(
             let row_identity = native_local_effect_preview_json(
               row.identity_wire,
             )
-            let present = native_local_effect_preview_json(row.proposal_wire)
+            let proposal = if deleting {
+              None
+            } else {
+              Some(native_local_effect_preview_json(row.proposal_wire))
+            }
             let (before, target_guard) : (Json, Json) = match
               (row.before_wire, row.version_cid) {
               (None, None) if creating =>
@@ -493,15 +520,11 @@ fn build_native_local_effect_preview(
               }
               _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
             }
-            changes.push({
-              "target_row_identity": row_identity,
-              "target_guard": target_guard,
-              "before": before,
-              "after": present,
-              "intended_changes": present,
-              "row_preview_cid": Json::string(pending),
-              "row_idempotency_key": Json::string(pending),
-            })
+            changes.push(
+              native_local_effect_preview_change(
+                row_identity, target_guard, before, proposal, pending,
+              ),
+            )
           }
           draft_row_bytes = construction.fund_preview_target_row(
             selected.footprint,
@@ -576,23 +599,16 @@ fn build_native_local_effect_preview(
               }
               target_index += 1
               requests.push(Json::string(request_cid))
-              changes.push({
-                "target_row_identity": target_value,
-                "target_guard": target_guard,
-                "before": before,
-                "after": if deleting {
-                  { "state": "absent" }
-                } else {
-                  { "state": "present", "value": value }
-                },
-                "intended_changes": if deleting {
-                  { "state": "not_applicable" }
-                } else {
-                  { "state": "present", "value": value }
-                },
-                "row_preview_cid": Json::string(pending),
-                "row_idempotency_key": Json::string(pending),
-              })
+              let proposal : Json? = if deleting {
+                None
+              } else {
+                Some({ "state": "present", "value": value })
+              }
+              changes.push(
+                native_local_effect_preview_change(
+                  target_value, target_guard, before, proposal, pending,
+                ),
+              )
             }
             (changes, requests)
           }
