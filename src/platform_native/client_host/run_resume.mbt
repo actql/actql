@@ -9,7 +9,8 @@ struct NativeClientEffectResumeClaim {
   resolution_cid : String
   intent_id : String
   claim : @checkpoint.ResumeClaim
-  original_lease_expires_ms : Int64
+  lease_ms : Int64
+  mut acknowledged_expiry_ms : Int64
   // The SAME permission parsed after cryptographic admission above. Retain
   // it on this claim rather than reparsing its immutable wire per target/IO.
   approval : @checkpoint.ResumedApproval
@@ -167,7 +168,8 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
         resolution_cid: verified.resolution_cid,
         intent_id,
         claim: { claimant, generation, },
-        original_lease_expires_ms: expires,
+        lease_ms,
+        acknowledged_expiry_ms: expires,
         approval,
       }
       Ok(if settlement_only { SettlementOnly(claim) } else { Claimed(claim) })
@@ -292,4 +294,84 @@ fn NativeClientRunJournal::effect_resume_fence_with_operations(
     () => self.effect_resume_fence_locked(claim, at, reads~),
     reads~,
   )
+}
+
+///|
+fn NativeClientEffectResumeClaim::renewal_due(self : Self, now : Int64) -> Bool {
+  let interval = Int64::max(1L, self.lease_ms / 3L)
+  now >= self.acknowledged_expiry_ms - self.lease_ms + interval
+}
+
+///|
+// Advance only the still-current deadline. The exact claim, approval and
+// Effect history remain on the original Run. A lost COMMIT acknowledgement
+// cannot advance the deadline held by the caller.
+fn NativeClientRunJournal::renew_effect_resume_with_operations(
+  self : Self,
+  claim : NativeClientEffectResumeClaim,
+  current : () -> Bool,
+  clock : () -> Int64,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard physical_equal(self.database, operations.reads.database) else {
+    return Err(CustodyLost)
+  }
+  let reads = Some(operations.reads)
+  self
+  .transaction_with_reads(
+    () => {
+      guard current() else { return Err(AuthorizationDenied) }
+      let now = clock()
+      let record = match self.observe_effect_resume_locked(claim, now, reads~) {
+        Ok(ResumeCurrent(record)) => record
+        Ok(ResumeSettlementOnly) => return Ok(None)
+        Ok(ResumeStale) => return Err(Checkpoint(StaleRevision))
+        Err(issue) => return Err(issue)
+      }
+      guard record.checkpoint is Some(checkpoint) &&
+        checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        checkpoint.resume_intent is Some(intent) else {
+        return Err(CustodyLost)
+      }
+      let expires = match
+        @checkpoint.resume_lease_deadline(now, claim.lease_ms) {
+        Ok(value) => value
+        Err(issue) => return Err(Checkpoint(Resume(issue)))
+      }
+      if expires <= intent.lease_expires_ms || !claim.renewal_due(now) {
+        return Ok(None)
+      }
+      guard @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+        @checkpoint.resumed_approval_current(claim.approval, at) else {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      let next = {
+        ..record,
+        checkpoint: Some({
+          ..checkpoint,
+          resume_intent: Some({ ..intent, lease_expires_ms: expires, }),
+        }),
+      }
+      match self.save_observed_run(next, record, operations) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      let before_commit = clock()
+      guard before_commit >= now && before_commit < intent.lease_expires_ms else {
+        return Err(Checkpoint(StaleRevision))
+      }
+      guard current() &&
+        @values.epoch_milliseconds_timestamp(before_commit) is Some(at) &&
+        @checkpoint.resumed_approval_current(claim.approval, at) else {
+        return Err(AuthorizationDenied)
+      }
+      Ok(Some(expires))
+    },
+    reads~,
+  )
+  .map(acknowledged => {
+    if acknowledged is Some(expires) {
+      claim.acknowledged_expiry_ms = expires
+    }
+  })
 }

@@ -424,6 +424,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
+  if continuation.renew_registered_resume_if_due(operation) is Err(issue) {
+    return Err(SavedEffectAnswerResume(issue))
+  }
   let transfer = match
     self.reserve_registered_effect_transfer(ledger, check.extent) {
     Ok(value) => value
@@ -777,6 +780,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
           Ok(None) => checked_targets = true
           result => return result
         }
+      }
+      if continuation.renew_registered_resume_if_due(operation) is Err(issue) {
+        return Err(SavedEffectAnswerResume(issue))
       }
       let transfer = match
         self.reserve_registered_effect_transfer(ledger, physical.extent) {

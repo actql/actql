@@ -106,7 +106,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
           // reference. No second verified-wire parse or signature is issued.
           record_headers: 29L,
           reference_slots: 58L,
-          scalar_words: 34L,
+          scalar_words: 35L,
           owned_utf16_units: 32L +
           3L * 71L +
           binding.installed.reviewer.reviewer_id.length().to_int64() +
@@ -945,6 +945,38 @@ fn NativeLocalEffectResumeOriginal::fence_in_original_journal(
     () => self.authority_current(),
     () => @env.now().reinterpret_as_int64(),
     operations,
+  )
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::renew_registered_resume_if_due(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
+  guard self.action is Some(Claimed(claim)) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let clock = () => @env.now().reinterpret_as_int64()
+  if !claim.renewal_due(clock()) {
+    return Ok(())
+  }
+  self.with_approved_effect_read(
+    () => {
+      operation.receiver.capture
+      .with_original_journal_queries((host, queries) => {
+        guard physical_equal(host, self.host) else { return Err(CustodyLost) }
+        host.journal
+        .renew_effect_resume_with_operations(
+          claim,
+          () => self.authority_current(resume_write=true),
+          clock,
+          queries.operation_access(),
+        )
+        .map_err(issue => Journal(issue))
+      })
+      .map_err(registered_effect_read_issue)
+    },
+    controlled=operation,
   )
 }
 

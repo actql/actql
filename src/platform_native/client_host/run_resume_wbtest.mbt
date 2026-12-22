@@ -288,6 +288,142 @@ test "Native original resume lease survives reopen and fences an expired generat
 
 ///|
 #cfg(target="native")
+test "Native Effect renewal keeps the same claim and fences takeover at its new deadline" {
+  let database = epoch_test_database("client-effect-renewal")
+  let (journal, request, approved) = resume_test_approved(database)
+  let access = standalone_journal_access(database)
+  let start = @values.timestamp_epoch_milliseconds("2026-10-10T00:03:00.000Z").unwrap()
+  guard resume_test_claim(
+      journal,
+      request,
+      "original",
+      start,
+      100L,
+      resume_test_binding(),
+      () => true,
+      operations=access,
+    )
+    is Ok(Claimed(claim)) else {
+    fail("original claim missing")
+  }
+  assert_false(claim.renewal_due(start + 32L))
+  assert_true(claim.renewal_due(start + 33L))
+  journal
+  .renew_effect_resume_with_operations(
+    claim,
+    () => true,
+    () => start + 32L,
+    access,
+  )
+  .unwrap()
+  assert_true(
+    journal.renew_effect_resume_with_operations(
+      claim,
+      () => false,
+      () => start + 35L,
+      access,
+    )
+    is Err(AuthorizationDenied),
+  )
+  assert_eq(claim.acknowledged_expiry_ms, start + 100L)
+  journal
+  .renew_effect_resume_with_operations(
+    claim,
+    () => true,
+    () => start + 40L,
+    access,
+  )
+  .unwrap()
+  assert_eq(claim.acknowledged_expiry_ms, start + 140L)
+  assert_true(
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => start + 100L,
+      access,
+    )
+    is Ok(Current),
+  )
+  let tick = Ref(0)
+  assert_true(
+    journal.renew_effect_resume_with_operations(
+      claim,
+      () => true,
+      () => {
+        tick.val += 1
+        if tick.val == 1 {
+          start + 139L
+        } else {
+          start + 140L
+        }
+      },
+      access,
+    )
+    is Err(Checkpoint(StaleRevision)),
+  )
+  assert_eq(tick.val, 2)
+  assert_true(
+    journal.renew_effect_resume_with_operations(
+      claim,
+      () => true,
+      () => start + 140L,
+      access,
+    )
+    is Err(Checkpoint(StaleRevision)),
+  )
+  assert_eq(claim.acknowledged_expiry_ms, start + 140L)
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database("client-effect-renewal")
+  let journal = open_native_client_run_journal(reopened, 8).unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(observed)) else {
+    fail("renewed Run missing")
+  }
+  let checkpoint = observed.checkpoint.unwrap()
+  let original = approved.checkpoint.unwrap()
+  assert_eq(observed.revision, approved.revision + 2L)
+  assert_eq(checkpoint.resume_intent.unwrap(), {
+    state: @checkpoint.ResumeClaimed,
+    generation: claim.claim.generation,
+    claimant: claim.claim.claimant,
+    lease_expires_ms: start + 140L,
+  })
+  assert_eq(checkpoint.resolution_cid, original.resolution_cid)
+  assert_eq(checkpoint.verified_wire, original.verified_wire)
+  assert_eq(checkpoint.effect_ledger.length(), original.effect_ledger.length())
+  let access = standalone_journal_access(reopened)
+  assert_true(
+    resume_test_claim(
+      journal,
+      request,
+      "peer",
+      start + 139L,
+      100L,
+      resume_test_binding(),
+      () => true,
+      operations=access,
+    )
+    is Ok(Busy),
+  )
+  guard resume_test_claim(
+      journal,
+      request,
+      "peer",
+      start + 140L,
+      100L,
+      resume_test_binding(),
+      () => true,
+      operations=access,
+    )
+    is Ok(Claimed(peer)) else {
+    fail("claim did not expire at its renewed deadline")
+  }
+  assert_eq(peer.claim.generation, claim.claim.generation + 1L)
+  reopened.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
 test "Native File settlement fences the old connection after another claimant takes the same Run" {
   let name = "client-resume-settlement-competition"
   let first_db = epoch_test_database(name)

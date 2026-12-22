@@ -440,9 +440,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
         request,
         attempt,
         index,
-        () => {
-          @env.now().reinterpret_as_int64() < claim.original_lease_expires_ms
-        },
+        () => @env.now().reinterpret_as_int64() < claim.acknowledged_expiry_ms,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(Service(issue))

@@ -1633,6 +1633,53 @@ export function registerSalesforceRecoveryTests() {
   }
 
   for (const transport of ['local', 'https'] as const) {
+    test(`an adopted Salesforce claim renews between target reads (${transport})`, async t => {
+      const ids = ['a00000000000001', 'a00000000000002', 'a00000000000003'];
+      const checkedTargets: string[] = [];
+      let resumed = false;
+      const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-renew-claim-between-reads', {
+        initialTransport: transport, valuesIds: ids,
+        sourceProvider: {onTargetRead(id) {
+          if (resumed) {
+            checkedTargets.push(id);
+            t.mock.timers.tick(11_000);
+          }
+        }},
+      });
+      const {held, hostInput, open, org, run, writes} = fixture;
+      await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+
+      const host = await open(transport);
+      const original = await host.client.attach(run.ref);
+      const started = Date.now();
+      t.mock.timers.enable({apis: ['Date'], now: started});
+      const rows = ids.map(id => ({id}));
+      try {
+        resumed = true;
+        const state = await original.reconcile({signal: AbortSignal.timeout(30_000)});
+        resumed = false;
+        assert.equal(Date.now() - started, 33_000);
+        assert.deepEqual(checkedTargets, ids);
+        assert.equal(state.run_id, held.run_id);
+        assert.equal(state.status, 'succeeded');
+        assert.deepEqual(await original.result('answer').all(), rows);
+        assert.deepEqual(writes().map(({path}) => path!.split('/').at(-1)), ids);
+      } finally {
+        resumed = false;
+        try {
+          await host.close();
+        } finally {
+          t.mock.timers.reset();
+        }
+      }
+      const traffic = org.seen.length;
+      const coldTransport = transport === 'local' ? 'https' : 'local';
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: coldTransport, status: 'succeeded', rows, result: 'answer'});
+      assert.equal(org.seen.length, traffic);
+    });
+
     test(`a recovered Salesforce claim that expires during its target read sends no further PATCH (${transport})`, async t => {
       const firstId = 'a00000000000001';
       const secondId = 'a00000000000002';
