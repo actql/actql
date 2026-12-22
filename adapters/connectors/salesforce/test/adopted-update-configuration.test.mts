@@ -106,8 +106,11 @@ test('registered Update retains the constructed request against the saved dispat
   const catalog = await driver.describe({member, runInvocationCid, dispatchRequestCid, label: 'update'});
   const entries = ['a00000000000002', 'a00000000000001'].map((selector, index) =>
     driver.prepareRequest({member, current: catalog, selector, value: {Name: `updated-${index + 1}`}}));
-  const observed = await driver.observeTargets({entries, current: catalog,
-    authorizationForRow: index => ({...org.observe, useId: `registered-target-${index}`})});
+  const observed = (await driver.observeTargets({member, entries, current: catalog,
+    authorizationForRow: index => ({...org.observe, useId: `registered-target-${index}`})})).map(row => {
+    assert.ok('before' in row, 'the UPDATE target must be present');
+    return row;
+  });
   assert.deepEqual(observed.map(row => row.before), [{Name: 'record-2'}, {Name: 'record-1'}]);
   const contextCid = 'sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a';
   const effect = runtimeCore(moon).effectApplicationControl;
@@ -289,10 +292,12 @@ test('registered Update retains the constructed request against the saved dispat
   const entriesToSend = [{request: requestRows[0]}];
   driver.recheckRequests({entries: entriesToSend, current: fresh});
   const originalTarget = observed[order[0]];
-  const readTarget = async (useId: string) => (await driver.observeTargets({
-    entries: entriesToSend, current: fresh,
-    authorizationForRow: () => ({...org.observe, useId}),
-  }))[0];
+  const readTarget = async (useId: string) => {
+    const [target] = await driver.observeTargets({member, entries: entriesToSend, current: fresh,
+      authorizationForRow: () => ({...org.observe, useId})});
+    assert.ok('before' in target, 'the restored UPDATE target must be present');
+    return target;
+  };
   org.setRecord('a00000000000001', {Name: 'changed-outside'});
   const driftedTarget = await readTarget('recovered-update-drifted-target');
   assert.equal(driftedTarget.identity, originalTarget.identity);
