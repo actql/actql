@@ -578,22 +578,19 @@ test('public HTTPS first Salesforce Source submission retains its original in th
   } finally {store.close();}
 });
 
-test('non-first Salesforce source view retains two public consumer Results',
-  async t => {
-    const observations: Observation[] = [];
-    const sealed: {sealedBytes: string | number | bigint}[] = [];
+testAdoptedSource('non-first Salesforce source view retains two public consumer Results',
+  async (t, transport) => {
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
-      writableObjects: ['Other_Record__c'], retainedRelationOutput: true});
-    await setup.publish();
-    const authorization = checkpointAuthorization({
-      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-      faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
-        if (name === 'local_retained_output_sealed') sealed.push(detail);
-      },
+      writableObjects: ['Other_Record__c'], adoptedResults: ['audit', 'records'],
     });
-    const {client, close} = await setup.open({authorization});
+    await setup.publish();
+    const {directory} = await setup.adopt();
+    const cleanups: Parameters<LocalRunObserver>[1][] = [];
+    const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+    });
     const document = JSON.parse(program);
     document.id = 'salesforce-retained-multi-view';
     document.stages[0].inputs.remote!.resource = 'Other_Record__c';
@@ -606,51 +603,47 @@ test('non-first Salesforce source view retains two public consumer Results',
     const execution = await client.startSource(JSON.stringify(document),
       {format: 'json', submissionRef});
     const state = await execution.wait();
-    assert.equal(state.status, 'succeeded', JSON.stringify({state, failures: observations.filter(({name}) => name === 'dispatch_failed')}));
-    assert.deepEqual(await execution.result('records').all(), [
-      {External_Key__c: 'key-1', Name: 'record-1'},
-      {External_Key__c: 'key-3', Name: 'record-3'},
-    ]);
-    assert.deepEqual(await execution.result('audit').all(), [
-      {Name: 'record-1'}, {Name: 'record-3'},
-    ]);
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    const expected = {
+      audit: [{Name: 'record-1'}, {Name: 'record-3'}],
+      records: [
+        {External_Key__c: 'key-1', Name: 'record-1'},
+        {External_Key__c: 'key-3', Name: 'record-3'},
+      ],
+    };
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(await execution.result(name).all(), rows);
+    }
     assert.equal(setup.queries().length, 1);
     assert.match(decodeURIComponent(setup.queries()[0]!.path!),
       / FROM Other_Record__c(?:&|$)/u);
-    // Explicit retained output owns real row files. A temporary snapshot's
-    // revoke/reload receipt describes a different installed representation.
-    for (const expected of [
-      [{External_Key__c: 'key-1', Name: 'record-1'},
-        {External_Key__c: 'key-3', Name: 'record-3'}],
-      [{Name: 'record-1'}, {Name: 'record-3'}],
-    ]) {
-      const wire = JSON.stringify(expected);
-      assert.ok(sealed.some(value => BigInt(value.sealedBytes) === BigInt(Buffer.byteLength(wire))));
-    }
-    const reads = setup.queries().length;
+    const requests = setup.org.seen.length;
     const resent = await client.startSource(JSON.stringify(document),
       {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
-    assert.equal(setup.queries().length, reads);
+    assert.equal(setup.org.seen.length, requests);
     await close();
-    assertRetainedFileOutputs(observations, execution.ref);
-    await assertNoSnapshotFiles(t, setup.root);
-    const cleaned = observations.filter(({name}) => name === 'dispatch_cleanup_completed').at(-1)?.detail;
-    assert.ok(cleaned);
+    const retained = await readRetainedSalesforceResults(directory, execution.ref,
+      Object.keys(expected));
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(retained.get(name), Buffer.from(JSON.stringify(rows)));
+    }
+    await assertNoSnapshotFiles(t, directory);
+    assert.equal(cleanups.length, 1);
+    const [cleaned] = cleanups;
+    assert.deepEqual(cleaned!.ref, execution.ref);
+    assert.ok(cleaned!.resourceUsage);
     for (const key of ['reservedTransferBytes', 'heldBytes', 'reservedRetentionBytes',
       'reservedExecutionBytes', 'uncertainTransferBytes']) {
-      assert.equal(cleaned.resourceUsage[key], '0', key);
+      assert.equal(cleaned!.resourceUsage[key], '0', key);
     }
-    const reopened = await setup.open({authorization});
+    const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(execution.ref);
-    assert.deepEqual(await attached.result('records').all(), [
-      {External_Key__c: 'key-1', Name: 'record-1'},
-      {External_Key__c: 'key-3', Name: 'record-3'},
-    ]);
-    assert.deepEqual(await attached.result('audit').all(), [
-      {Name: 'record-1'}, {Name: 'record-3'},
-    ]);
-    assert.equal(setup.queries().length, reads);
+    assert.deepEqual(attached.ref, execution.ref);
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(await attached.result(name).all(), rows);
+    }
+    assert.equal(setup.org.seen.length, requests);
   });
 
 const twoViewJoinProgram = () => ({
@@ -696,7 +689,8 @@ const otherViewRecords = [
 
 const twoViewResultNames = ['consumed_a', 'consumed_b', 'joined'];
 
-async function assertRetainedTwoViewResults(directory: string, ref: RunReference) {
+async function readRetainedSalesforceResults(directory: string, ref: RunReference,
+  expectedNames: readonly string[]) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const results = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
   const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
@@ -711,14 +705,18 @@ async function assertRetainedTwoViewResults(directory: string, ref: RunReference
         AND json_extract(CAST(body AS TEXT), '$[1][1]') = ?
         AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?
       ORDER BY name`).all(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
-    assert.deepEqual(records.map(record => record.name), twoViewResultNames);
+    assert.deepEqual(records.map(record => record.name), expectedNames);
+    const payloads = new Map<string, Buffer>();
     for (const record of records) {
       assert.ok(typeof record.generation === 'string');
       assert.match(record.generation, /^sha256:[0-9a-f]{64}$/u);
       const bytes = await readFile(join(results, 'payload-' + record.generation.slice(7)));
       assert.equal(bytes.byteLength, record.extent);
       assert.equal(createHash('sha256').update(bytes).digest('hex'), record.digest);
+      assert.ok(typeof record.name === 'string');
+      payloads.set(record.name, bytes);
     }
+    return payloads;
   } finally {db.close();}
 }
 
@@ -774,7 +772,7 @@ testAdoptedSource('two Salesforce views retain a joined public Result', async (t
   for (const key of ['holdings', 'reservedTransferBytes', 'heldBytes',
     'reservedRetentionBytes', 'reservedExecutionBytes',
     'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
-  await assertRetainedTwoViewResults(directory, execution.ref);
+  await readRetainedSalesforceResults(directory, execution.ref, twoViewResultNames);
   const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(execution.ref);
   assert.deepEqual(attached.ref, execution.ref);
@@ -837,7 +835,7 @@ for (const secondInstallation of [true, false]) {
     assert.equal(cleanups.length, 1);
     assert.deepEqual(cleanups[0]!.ref, execution.ref);
     assert.equal(cleanups[0]!.resourceUsage?.holdings, '0');
-    await assertRetainedTwoViewResults(directory, execution.ref);
+    await readRetainedSalesforceResults(directory, execution.ref, twoViewResultNames);
     const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(execution.ref);
     assert.deepEqual(attached.ref, execution.ref);
