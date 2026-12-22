@@ -427,6 +427,52 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
+  test('adopted HTTPS retries the Salesforce credential Journal close after recovery', async t => {
+    const id = 'a00000000000001';
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-credential-journal-close', {valuesIds: [id]});
+    const {credentialJournal, held, hostInput, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+    const host = await open('https');
+    const original = await host.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    const state = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+    assert.equal(state.run_id, held.run_id);
+    assert.equal(state.status, 'succeeded');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    const rows = [{id}];
+    assert.deepEqual(await original.result('answer').all(), rows);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]),
+      [['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})]]);
+    const traffic = org.seen.length;
+
+    const close = DatabaseSync.prototype.close;
+    const failedClose = new Error('InjectedSalesforceCredentialJournalCloseFailure');
+    const owners: DatabaseSync[] = [];
+    const fault = t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+      if (this.isOpen && this.location('main') === credentialJournal) {
+        owners.push(this);
+        if (owners.length === 1) throw failedClose;
+      }
+      return close.call(this);
+    });
+    await assert.rejects(host.close(), {code: 'ClientCleanupPending'});
+    assert.equal(owners.length, 1);
+    const [owner] = owners;
+    assert.equal(owner?.isOpen, true);
+    assert.equal(org.seen.length, traffic);
+    await host.close();
+    assert.equal(owners.length, 2);
+    assert.strictEqual(owners[1], owner);
+    assert.equal(owner?.isOpen, false);
+    fault.mock.restore();
+
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'https', status: 'succeeded', result: 'answer', rows, physicalStop: 'confirmed'});
+    assert.equal(org.seen.length, traffic);
+    assert.equal(writes().length, 1);
+  });
+
   test('a rejected Salesforce Effect Set writes nothing', async t => {
     const {directory, held, open, run, signer, writes} = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-rejected');
     assert.ok(held.checkpoint);

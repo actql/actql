@@ -12,9 +12,7 @@ import {join} from 'node:path';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import test, {type TestContext} from 'node:test';
-import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
-import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
+import test from 'node:test';
 import {getSubmissionOutcome, signCheckpointAnswer} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
 import {approveHeldSet, readComputeEffectInstallation, signer, waitFor} from
@@ -22,12 +20,7 @@ import {approveHeldSet, readComputeEffectInstallation, signer, waitFor} from
 
 type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
 type Host = Awaited<ReturnType<Setup['openHost']>>;
-type Run = {ref: RunReference};
 type RecordedWrite = ReturnType<Setup['writes']>[number];
-type CloseCounts = {attempts: number; failed: number};
-type CleanupStatus = ReturnType<ReturnType<typeof createInstalledHostShutdown>['status']>;
-type ShutdownError = {code: string; cleanupErrors: readonly {error: unknown}[];
-  cleanupHandle: {status(): CleanupStatus; retry(): Promise<unknown>}};
 
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 const targetOf = (write: RecordedWrite) => decodeURIComponent(write.path!.split('/').at(-1)!);
@@ -132,24 +125,6 @@ async function submit(setup: Setup, host: Host, program: string, requestId: stri
   return {execution, state};
 }
 
-// Approve from a separate Host that is closed before anything else happens.
-async function approveStopped(setup: Setup, first: Host, execution: Run) {
-  await first.close();
-  const reviewer = await setup.openHost();
-  await approveHeldSet(reviewer, execution);
-  await reviewer.close();
-}
-
-async function resumed(setup: Setup, execution: Run) {
-  const host = await setup.openHost();
-  const attached = await (await host.as('owner-token')).attach(execution.ref);
-  const state = await waitFor(async () => {
-    const current = await attached.status();
-    return terminal.includes(current.status) ? current : undefined;
-  });
-  return {host, attached, state};
-}
-
 test('configured Salesforce Host admits only its unused installation shell', async t => {
   const setup = await readComputeEffectInstallation(t);
   const directory = join(setup.root, 'state');
@@ -240,69 +215,6 @@ test('a published Salesforce installation sends immediately without opening lega
   assert.equal(setup.writes().length, 1);
   await reopened.close();
 });
-
-// Wait until the Run's physical work and its cleanup are confirmed stopped.
-const stopped = (attached: {status(): Promise<RunState>}) => waitFor(async () => {
-  const current = await attached.status();
-  return current.control?.physical_stop === 'confirmed' ? current : undefined;
-});
-
-// The first close of a journal of `module` fails; every close is counted.
-function failFirstClose(t: TestContext, module: string) {
-  const original = DatabaseSync.prototype.close;
-  const injected = new Error('InjectedJournalCloseFailure');
-  const counts: CloseCounts = {attempts: 0, failed: 0};
-  DatabaseSync.prototype.close = function () {
-    if (new Error().stack!.includes(module)) {
-      counts.attempts++;
-      if (counts.failed === 0) {
-        counts.failed++;
-        throw injected;
-      }
-    }
-    return original.call(this);
-  };
-  const restore = () => { DatabaseSync.prototype.close = original; };
-  t.after(restore);
-  return {injected, counts, restore};
-}
-
-// The installed Host's cleanup: a journal close that fails while the Host
-// shuts down keeps the release pending, with its original error, and the
-// Host's cleanup handle retries it without any provider I/O. The public Run
-// state is checked separately from the internal release.
-test('a failed journal close at Host shutdown is retried without provider I/O',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const first = await setup.openHost();
-    const {execution} = await submit(setup, first, nameProgram(setup,
-      ['a00000000000001']), 'update-cleanup');
-    await approveStopped(setup, first, execution);
-    const {host, attached} = await resumed(setup, execution);
-    await stopped(attached);
-    const seen = setup.org.seen.length;
-    const fault = failFirstClose(t, 'sqlite-credential-journal.mjs');
-    let pending: ShutdownError | undefined;
-    await assert.rejects(host.close(), error => {
-      const shutdown = error as ShutdownError;
-      pending = shutdown;
-      assert.equal(shutdown.code, 'InstalledHostCleanupPending');
-      assert.ok(shutdown.cleanupErrors.some(item =>
-        item.error === fault.injected));
-      assert.ok(shutdown.cleanupHandle.status().pending.length > 0);
-      return true;
-    });
-    // Internal release: the same handle's retry completes it.
-    await pending!.cleanupHandle.retry();
-    assert.deepEqual(pending!.cleanupHandle.status().pending, []);
-    fault.restore();
-    assert.equal(setup.org.seen.length, seen);
-    // Public state: the Run stays succeeded with its one write.
-    const after = await setup.openHost();
-    const again = await (await after.as('owner-token')).attach(execution.ref);
-    assert.equal((await again.status()).status, 'succeeded');
-    assert.equal(setup.writes().length, 1);
-  });
 
 test('configured Salesforce Effect refuses a signed answer missing a required claim', async t => {
   const setup = await readComputeEffectInstallation(t);

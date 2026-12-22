@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmod, mkdtemp, rm} from 'node:fs/promises';
+import {chmod, mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {generateKeyPairSync} from 'node:crypto';
@@ -74,6 +74,34 @@ async function fixture(t: TestContext, options: JournalOptions = {}) {
   });
   return Object.freeze({root, open, sign});
 }
+
+test('credential Journal close reports the original refusal and retries the same database', async t => {
+  const {root, open} = await fixture(t);
+  const path = join(await realpath(root), 'credential-journal.sqlite3');
+  const journal = open();
+  const close = DatabaseSync.prototype.close;
+  const refusal = new Error('CredentialJournalCloseRefused');
+  const owners: DatabaseSync[] = [];
+  t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+    if (this.isOpen && this.location('main') === path) {
+      owners.push(this);
+      if (owners.length === 1) throw refusal;
+    }
+    return close.call(this);
+  });
+
+  assert.throws(() => journal.close(), error => error === refusal);
+  assert.equal(owners.length, 1);
+  const [owner] = owners;
+  assert.equal(owner?.isOpen, true);
+  assert.throws(() => journal.recover(), {code: 'RemoteCredentialJournalClosed'});
+  assert.equal(journal.close(), true);
+  assert.equal(owners.length, 2);
+  assert.strictEqual(owners[1], owner);
+  assert.equal(owner?.isOpen, false);
+  assert.equal(journal.close(), false);
+  assert.equal(owners.length, 2);
+});
 
 test('a closed database is not closed again after directory sync fails',
   async t => {

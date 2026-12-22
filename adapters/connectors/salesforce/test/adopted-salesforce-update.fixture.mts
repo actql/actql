@@ -256,7 +256,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     closeHosts.push(original.close);
     return original;
   };
-  return {directory, hostInput, mapping, open, org};
+  const credentialJournal = join(siteOriginal.journalRoot, 'credential-journal.sqlite3');
+  return {directory, hostInput, mapping, open, org, credentialJournal};
 }
 
 async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},
