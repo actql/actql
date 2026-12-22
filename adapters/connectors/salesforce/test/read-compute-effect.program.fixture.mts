@@ -1,5 +1,25 @@
 export type ProgramOptions = {onItemFailure?: string; orderUpdates?: boolean};
 
+export const typedSalesforceUpdateFields = ['Amount__c', 'Due_At__c', 'Name'];
+
+export function typedSalesforceUpdateProgram(mapping: string,
+    rows: readonly {id: string; amount: string | null; at: string | null; name: string | null}[], nameNullable = false) {
+  const schema = {
+    id: {type: 'string', nullable: false},
+    amount: {type: 'decimal', precision: 15, scale: 2, nullable: true},
+    at: {type: 'timestamp', nullable: true},
+    name: {type: 'string', nullable: nameNullable},
+  };
+  return JSON.stringify({version: 'actql/0.1', id: 'client-values',
+    stages: [{id: 'source', inputs: {},
+      steps: [{values: {schema, rows}, as: 'selected'}],
+      results: {rows: {from: 'selected', fields: Object.keys(schema)}},
+      effects: {save: {update: {target: 'connector://crm-main/Test_Record__c',
+        mapping, from: {result: 'rows'}, id: 'id',
+        set: {Amount__c: {field: 'amount'}, Due_At__c: {field: 'at'}, Name: {field: 'name'}}}}}}],
+    results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+}
+
 // --- Independent expectations -------------------------------------------
 
 // The org's stored records. The Program keeps every record whose Name is not

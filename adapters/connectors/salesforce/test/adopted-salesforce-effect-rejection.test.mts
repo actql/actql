@@ -31,9 +31,10 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
   from '../host/installed-salesforce-source.mjs';
 import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
-import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess}
+import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess,
+  typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
-import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
+import {openSalesforceEffectSiteFixture, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 
 const resource = 'Test_Record__c';
 const principal = 'operator';
@@ -77,9 +78,12 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 }
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
-  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'>;
+  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
+  | 'numberFields' | 'temporalFields' | 'patchFields'>;
 type UpdateOptions = Readonly<{
   valuesIds?: readonly string[];
+  valuesProgram?: (mappingRef: string) => string;
+  effectFields?: readonly string[];
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
   independentEffect?: boolean;
@@ -90,7 +94,7 @@ type UpdateOptions = Readonly<{
 }>;
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
-  sourceReadOutcome, independentEffect, cancellation, conflictingCatalog, conflictingSite}: UpdateOptions) {
+  sourceReadOutcome, independentEffect, cancellation, conflictingCatalog, conflictingSite, effectFields = ['Name']}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -165,7 +169,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   await writeFile(profile, canonicalJson({
     version: 'actql-installed-salesforce-effect/0.1', connectorId: 'crm-main',
     siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
-    accountConfigurationWire: configuration, writes: [{resource, kind: 'update', fields: ['Name']}],
+    accountConfigurationWire: configuration, writes: [{resource, kind: 'update', fields: effectFields}],
   }));
   const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
   const {publishInstalledEffectProfile}: typeof import('../../../host-node/installed-effect.mjs') =
@@ -273,7 +277,7 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   const submissionRef = first.client.newSubmission({nonce});
   const document = withSource
     ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)
-    : JSON.stringify(program);
+    : options.valuesProgram?.(mapping.mappingRef) ?? JSON.stringify(program);
   const run = await first.client.startSource(document, {format: 'json', submissionRef});
   const deadline = AbortSignal.timeout(12_000);
   let held = await run.status();
@@ -1273,6 +1277,61 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(await saved.result('updates').all(), expectedUpdates);
     assert.equal(org.seen.length, completedTraffic);
     await final.close();
+  });
+
+  test('adopted Salesforce preserves approved decimal, timestamp and null update values across restarts', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-typed', {
+      effectFields: typedSalesforceUpdateFields,
+      sourceProvider: {numberFields: true, temporalFields: true, patchFields: typedSalesforceUpdateFields,
+        storedRecords: typedSalesforceUpdateRecords.map(record => ({...record}))},
+      valuesProgram: mapping => typedSalesforceUpdateProgram(mapping, [
+        {id: 'a00000000000001', amount: '12.50', at: '2024-06-01T09:30:00.000Z', name: 'one'},
+        {id: 'a00000000000002', amount: null, at: null, name: 'two'},
+      ]),
+    });
+    const {held, open, org, run, submissionRef, writes} = fixture;
+    assert.deepEqual(writes(), []);
+    const signed = await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    const resumed = await open('https');
+    const attached = await resumed.client.attach(run.ref);
+    const reconciled = await attached.reconcile();
+    const done = await attached.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(reconciled.run_id, held.run_id);
+    assert.equal(reconciled.status, 'succeeded');
+    assert.equal(done.status, 'succeeded', JSON.stringify(done));
+    assert.equal(done.run_id, held.run_id);
+    assert.deepEqual(writes().map(({method, path, body}) =>
+      [method, decodeURIComponent(path!.split('/').at(-1)!), body]).sort(), [
+      ['PATCH', 'a00000000000001',
+        '{"Amount__c":12.50,"Due_At__c":"2024-06-01T09:30:00.000Z","Name":"one"}'],
+      ['PATCH', 'a00000000000002',
+        '{"Amount__c":null,"Due_At__c":null,"Name":"two"}'],
+    ]);
+    assert.deepEqual(org.records()!.map(record => [record.Id, record.Name, record.Due_At__c]), [
+      ['a00000000000001', 'one', '2024-06-01T09:30:00.000Z'],
+      ['a00000000000002', 'two', null],
+    ]);
+    const savedRows = await attached.result('answer').all();
+    assert.equal(savedRows.length, 2);
+    const traffic = org.seen.length;
+    await resumed.close();
+
+    const cold = await open('local');
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const saved = await cold.client.attach(run.ref);
+    const coldState = await saved.status();
+    assert.equal(coldState.status, 'succeeded');
+    assert.equal(coldState.run_id, held.run_id);
+    assert.equal(coldState.revision, done.revision);
+    assert.deepEqual(await saved.result('answer').all(), savedRows);
+    assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+    await cold.close();
+    assert.equal(writes().length, 2);
+    assert.equal(org.seen.length, traffic);
   });
 
   for (const transport of ['local', 'https'] as const) {

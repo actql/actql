@@ -18,7 +18,8 @@ import type {RunReference, RunState, SubmissionOutcome} from '../../../../packag
 import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
 import {getSubmissionOutcome, signCheckpointAnswer} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
-import {numberText} from './salesforce-effect-site.fixture.mjs';
+import {typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
+import {typedSalesforceUpdateFields, typedSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
 import {approveHeldSet, readComputeEffectInstallation, signer, waitFor} from
   './read-compute-effect.fixture.mjs';
 
@@ -33,29 +34,6 @@ type ShutdownError = {code: string; cleanupErrors: readonly {error: unknown}[];
 
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 const targetOf = (write: RecordedWrite) => decodeURIComponent(write.path!.split('/').at(-1)!);
-
-// Two stored records with a Number(15,2), a datetime and a text value.
-const typedRecords = Object.freeze([
-  {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
-    Amount__c: numberText('1.2345678E7'),
-    Due_At__c: '2012-07-12T17:49:01.123+0000', Due_Date__c: null},
-  {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2',
-    Amount__c: null, Due_At__c: null, Due_Date__c: null}]);
-const typedWrite = {resource: 'Test_Record__c', kind: 'update',
-  fields: ['Amount__c', 'Due_At__c', 'Name']};
-const typedOrg = {numberFields: true, temporalFields: true,
-  patchFields: ['Amount__c', 'Due_At__c', 'Name']};
-const typedSchema = (nameNullable = false) => ({
-  id: {type: 'string', nullable: false},
-  amount: {type: 'decimal', precision: 15, scale: 2, nullable: true},
-  at: {type: 'timestamp', nullable: true},
-  name: {type: 'string', nullable: nameNullable}});
-
-const typedProgram = (setup: Setup, rows: Parameters<typeof effectProgram>[1], nameNullable?: boolean) => JSON.stringify(effectProgram({save:
-  {update: {target: 'connector://crm-main/Test_Record__c',
-    mapping: setup.mappingRef, from: {result: 'rows'}, id: 'id',
-    set: {Amount__c: {field: 'amount'}, Due_At__c: {field: 'at'},
-      Name: {field: 'name'}}}}}, rows, typedSchema(nameNullable)));
 
 // The rows of a Name-only update.
 const nameProgram = (setup: Setup, ids: readonly string[]) => JSON.stringify(effectProgram({save:
@@ -266,51 +244,15 @@ test('a published Salesforce installation sends immediately without opening lega
   await reopened.close();
 });
 
-test('typed values and nulls are held, approved across restarts and written once as approved',
-  async t => {
-    const setup = await readComputeEffectInstallation(t, {
-      records: typedRecords, writes: [typedWrite], org: typedOrg});
-    const first = await setup.openHost();
-    const {execution, state} = await submit(setup, first, typedProgram(setup, [
-      {id: 'a00000000000001', amount: '12.50',
-        at: '2024-06-01T09:30:00.000Z', name: 'one'},
-      {id: 'a00000000000002', amount: null, at: null, name: 'two'}]),
-    'update-typed');
-    assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
-    // Held: nothing is written before approval.
-    assert.equal(setup.writes().length, 0);
-    await approveStopped(setup, first, execution);
-    assert.equal(setup.writes().length, 0);
-    const {host: third, state: done} = await resumed(setup, execution);
-    assert.equal(done.status, 'succeeded', JSON.stringify(done));
-    // Exactly one PATCH per row: the decimal keeps its approved digits, the
-    // datetime is sent as approved, and a null is sent as JSON null.
-    assert.deepEqual(setup.writes().map(write =>
-      [write.method, targetOf(write), write.body]).sort(), [
-      ['PATCH', 'a00000000000001',
-        '{"Amount__c":12.50,"Due_At__c":"2024-06-01T09:30:00.000Z","Name":"one"}'],
-      ['PATCH', 'a00000000000002',
-        '{"Amount__c":null,"Due_At__c":null,"Name":"two"}'],
-    ]);
-    assert.deepEqual(setup.org.records()!.map(record =>
-      [record.Id, record.Name, record.Due_At__c]), [
-      ['a00000000000001', 'one', '2024-06-01T09:30:00.000Z'],
-      ['a00000000000002', 'two', null]]);
-    await third.close();
-    // A further restart writes nothing more.
-    const fourth = await setup.openHost();
-    const again = await (await fourth.as('owner-token')).attach(execution.ref);
-    assert.equal((await again.status()).status, 'succeeded');
-    assert.equal(setup.writes().length, 2);
-  });
-
 test('a nullable source for a non-nullable field is refused at submission',
   async t => {
     const setup = await readComputeEffectInstallation(t, {
-      records: typedRecords, writes: [typedWrite], org: typedOrg});
+      records: typedSalesforceUpdateRecords,
+      writes: [{resource: 'Test_Record__c', kind: 'update', fields: typedSalesforceUpdateFields}],
+      org: {numberFields: true, temporalFields: true, patchFields: typedSalesforceUpdateFields}});
     const host = await setup.openHost();
     const client = await host.as('owner-token');
-    await assert.rejects(client.startSource(typedProgram(setup, [
+    await assert.rejects(client.startSource(typedSalesforceUpdateProgram(setup.mappingRef, [
       {id: 'a00000000000001', amount: '1.00',
         at: '2024-06-01T09:30:00.000Z', name: null}], true),
     {format: 'json', submissionRef: client.newSubmission({nonce: 'update-null-name'})}),

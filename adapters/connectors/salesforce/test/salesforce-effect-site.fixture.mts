@@ -77,6 +77,14 @@ export function salesforceSiteAccountConfiguration(orgIds: readonly string[]) {
 // number.
 const rawNumber = Symbol('rawNumber');
 export const numberText = (text: string) => Object.freeze({[rawNumber]: text});
+
+export const typedSalesforceUpdateRecords = Object.freeze([
+  {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
+    Amount__c: numberText('1.2345678E7'),
+    Due_At__c: '2012-07-12T17:49:01.123+0000', Due_Date__c: null},
+  {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2',
+    Amount__c: null, Due_At__c: null, Due_Date__c: null},
+]);
 const replyJson = (value: unknown) => {
   const texts: string[] = [];
   const json = JSON.stringify(value, (_key, item) =>
