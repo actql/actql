@@ -1378,6 +1378,9 @@ function _M0FP35actql5actql20client__wire__policy27client__error__http__status(c
     case "ClientProgramImplementationLimit": {
       return 422;
     }
+    case "InstalledHostConfigurationMismatch": {
+      return 409;
+    }
     case "ClientRequestIntentConflict": {
       return 409;
     }
