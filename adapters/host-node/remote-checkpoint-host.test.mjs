@@ -41,7 +41,6 @@ import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvide
   from '../../scripts/fixtures/two-source-public-query.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {observeConfiguredSourceJournal} from './fixtures/configured-source-journal.fixture.mjs';
-import {tableCatalogFixture} from './fixtures/table-catalog-public.fixture.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const scratch = join(repository, '_build', 'remote-checkpoint-host');

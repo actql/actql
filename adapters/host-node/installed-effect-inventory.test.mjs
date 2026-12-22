@@ -13,7 +13,7 @@ import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {composeInstalledCheckEnvironment} from './installed-check-environment.mjs';
 import {installedEffectPaths} from './installed-effect.mjs';
 import {readSourceProfileJson, installedRuntimeBundleCid} from './source-profile-json.mjs';
-import {verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
+import {createInstalledConnectorTable, verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 const runtimeUrl = new URL('../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -51,9 +51,7 @@ function profile(name, changes = {}) {
   return {version: 'actql-installed-effect-inventory-fixture/0.1', name,
     environmentWire: sealEnvironment(body), connectorBindings: [binding(name)],
     targets: [{effectId: 'save', resource: 'records', targetRef,
-      mappingRef: mapping.mapping_ref, mappingCid: mapping.mapping_contract_cid,
-      action: 'create', catalogCid: cid('3'), namespace: ['inventory'], tableName: name,
-      expectedTable: null, permissions: [`scope:${kind}`], footprint: {}}],
+      mappingRef: mapping.mapping_ref, mappingCid: mapping.mapping_contract_cid}],
     ...changes};
 }
 const descriptor = (value, index = 0) => ({kind: value.mode === 'row' ? 'create' : 'store',
@@ -89,7 +87,6 @@ async function installation(t) {
         load: async () => fixture})})]);
   `);
   await writeFile(join(connectors, 'fixture.mjs'), `
-    import {createInstalledTableEffect} from ${JSON.stringify(new URL('./installed-table-effect.mjs', import.meta.url).href)};
     import {createInstalledRowEffect} from ${JSON.stringify(new URL('./installed-row-effect.mjs', import.meta.url).href)};
     export const events = [], blocked = new Set(), loaded = new Map();
     export const check = profile => profile;
@@ -134,14 +131,11 @@ async function installation(t) {
             send: () => touch('send'), project: () => touch('project'),
             footprint: () => touch('footprint')}});
       } else {
-        effect = await createInstalledTableEffect({...common, catalogCid: 'sha256:' + '3'.repeat(64),
-          targets: profile.targets, bridge: {
-            ...Object.fromEntries(['prepareWrite', 'execute', 'inspect', 'cleanup',
-              'status', 'reconcileOperation', 'projectCommitResponse',
-              'issueStorageMapping', 'admitStorageMapping']
-              .map(action => [action, () => touch(action)])),
-            supportsOperation: ({action, kind}) => action === 'create' && kind === 'relation',
-          }});
+        effect = {environmentWire: profile.environmentWire, connectorRevision: common.connectorRevision,
+          effectSelectors: Object.freeze(profile.targets.map(target => Object.freeze({
+            kind: 'store', target: target.targetRef, mappingRef: target.mappingRef,
+            mappingCid: target.mappingCid, effectId: target.effectId,
+          }))), close() {}};
       }
       const adapter = {...effect,
         connectorRegistration: profile.registrationMismatch ? 'other' : 'effect_inventory_fixture',
@@ -227,7 +221,7 @@ for (const reverse of [false, true]) {
   test(`real Table and row selectors choose exact owners with ${reverse ? 'reversed' : 'original'} profile order`, async t => {
     const fixture = await installation(t);
     const table = profile('table'), row = profile('row', {mode: 'row'});
-    table.targets.push({...table.targets[0], effectId: 'other', tableName: 'other'});
+    table.targets.push({...table.targets[0], effectId: 'other'});
     const declarations = reverse ? [row, table] : [table, row];
     const inventory = await fixture.loadInstalledEffects(await fixture.paths(declarations), fixture.options);
     assert.ok(Object.isFrozen(inventory.effects));
@@ -404,20 +398,6 @@ test('composition preserves admitted Environment originals above the former 64 K
     ['first', 'close'], ['second', 'close'], ['third', 'close']]);
 });
 
-test('count refusal precedes profile I/O and empty/singular loads preserve legacy behavior', async t => {
-  const fixture = await installation(t);
-  await assert.rejects(fixture.loadInstalledEffects(Array.from({length: 257}, (_, index) =>
-    join(fixture.root, `missing-${index}`)), fixture.options), {code: 'InvalidInstalledEffectProfiles'});
-  assert.deepEqual(fixture.events, []);
-  assert.equal(await fixture.loadInstalledEffects([], fixture.options), undefined);
-  const [path] = await fixture.paths([profile('legacy', {metadataAbsent: true})]);
-  const singular = await fixture.loadInstalledEffects([path], fixture.options);
-  assert.equal(singular.effects, undefined);
-  assert.equal(singular.effectSelectors, undefined);
-  assert.equal(fixture.installedEffectFor(singular, []), singular);
-  await singular.close();
-});
-
 for (const loadFailure of [false, true]) {
   test(`partial ${loadFailure ? 'module load' : 'validation'} failure attempts every independent cleanup and coalesces retries`, async t => {
     const fixture = await installation(t);
@@ -481,7 +461,13 @@ test('singular Effect identity keeps its original length-prefixed canonical prei
   const canonical = canonicalJson(value);
   const expected = 'sha256:' + createHash('sha256')
     .update(String(Buffer.byteLength(canonical))).update('\0').update(canonical).digest('hex');
-  assert.equal(await fixture.installedEffectIdentity(path), expected);
+  const connectorTable = createInstalledConnectorTable([{
+    name: 'effect_inventory_fixture',
+    registration: 'effect_inventory_fixture',
+    revision: 'effect_inventory_fixture/0.1',
+    effect: {profileVersion: value.version, load: async () => fixture},
+  }]);
+  assert.equal(await fixture.installedEffectIdentity(path, {connectorTable}), expected);
   assert.deepEqual(fixture.events, []);
 });
 

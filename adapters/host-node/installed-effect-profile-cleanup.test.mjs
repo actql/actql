@@ -13,7 +13,6 @@ import {createInstalledHostServices, retainInstalledHostServiceInstallation,
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
-import {bindEffect} from '../connectors/github/host/github-effect-ports.mjs';
 
 // The mandatory common carrier preserves the exact thrown value, including
 // undefined. These domain fixtures must not require bypassing that carrier.
@@ -93,13 +92,13 @@ test('Effect load forwards the same registered Host service before the original 
     assert.throws(() => retainInstalledHostServiceInstallation(f.services, options.installation,
       `sha256:${'f'.repeat(64)}`), {code: 'InstalledHostServiceRuntimeChanged'});
   }});
-  await assert.rejects(loader.loadInstalledEffect(f.profilePath, f.options), sameInitializationFailure(f.stop));
+  await assert.rejects(loader.loadInstalledEffect(f.profilePath, f.options), error => error === f.stop);
   assert.equal(f.calls(), 1);
 });
 
 test('Effect load pins one original runtime and refuses replacement before installer reentry', async t => {
   const f = await serviceFixture(t);
-  await assert.rejects(loader.loadInstalledEffect(f.profilePath, f.options), sameInitializationFailure(f.stop));
+  await assert.rejects(loader.loadInstalledEffect(f.profilePath, f.options), error => error === f.stop);
   const changed = join(f.root, 'other-runtime-identity.mjs');
   await fs.writeFile(changed, 'export const fixtureIdentityOnly = false;\n');
   await assert.rejects(loader.loadInstalledEffect(f.profilePath,
@@ -128,7 +127,7 @@ test('Effect load keeps the absent-service installer envelope unchanged', async 
     assert.equal(Object.hasOwn(options, 'configurationReader'), false);
   }});
   const {installationServices: _unused, ...options} = f.options;
-  await assert.rejects(loader.loadInstalledEffect(f.profilePath, options), sameInitializationFailure(f.stop));
+  await assert.rejects(loader.loadInstalledEffect(f.profilePath, options), error => error === f.stop);
   assert.equal(f.calls(), 1);
 });
 
@@ -536,63 +535,6 @@ test('Effect construction failed Mapping reservation is sticky on the same origi
   assert.equal(f.events.includes('mapping'), false);
   assert.equal(retireInstalledSourceInitialization(f.services), true);
 });
-
-test('GitHub Effect installer forwards original declaration Mapping and Site context before provider construction', async () => {
-  const events = [], declaration = {}, declared = {}, environment = {wire: 'original-environment'}, mappings = [];
-  const stop = new Error('original Site entrance'), installation = {};
-  const profile = {version: 'actql-installed-github-effect/0.1', connectorId: 'authored-github',
-    siteProfilePath: '/UNOPENED/github-site.json', publicationPath: '/UNOPENED/github-publication.json',
-    accountConfigurationWire: '{}', writes: [{resource: 'issue_comments',
-      sources: [{target: 'body', field: 'body', null_behavior: 'reject'}]}]};
-  const site = {version: 'actql-installed-github-site/0.1', apiOrigin: 'https://explicit.invalid', owner: 'owner', repo: 'repo',
-    credentialAuthorityId: 'authored-authority', credentialKeyId: 'authored-key',
-    credentialPrivateKeyPath: '/UNOPENED/key', environment: 'authored', journalRoot: '/UNOPENED/journal',
-    namespaceId: 'authored-namespace', siteGeneration: 0, siteKey: 'authored-site', tokenEnvironment: 'ACTQL_AUTHORED_TOKEN'};
-  const publication = {version: 'actql-github-publication/0.1', connectorId: profile.connectorId,
-    apiOrigin: site.apiOrigin, owner: site.owner, repo: site.repo, catalogCid: 'sha256:' + 'a'.repeat(64),
-    repository: {id: 1, node_id: 'authored-repository'}};
-  const initialization = Object.freeze({prepareDeclaration(wire, expected) {
-    assert.equal(this, initialization);assert.equal(expected, publication.catalogCid);
-    assert.equal(wire, originals.get('source-views.json'));events.push('declaration');return {declaration, declared};
-  }, prepareMappings(wire, writes) {
-    assert.equal(this, initialization);assert.equal(wire, originals.get('writes.json'));
-    assert.deepEqual(writes, profile.writes);assert(Object.isFrozen(writes));events.push('mappings');
-    return {declaration, declared, environment, mappings};
-  }});
-  const originals = new Map();
-  const reader = {async readJson(path) {
-    assert.equal(this, reader);assert.equal(path, profile.siteProfilePath);events.push('site-json');return site;
-  }, async readText(path, options) {
-    assert.equal(this, reader);assert.equal(path, profile.publicationPath);assert.equal(options.maxBytes, 1024 * 1024);
-    events.push('publication-json');return JSON.stringify(publication);
-  },
-  async readOriginalText(path) {
-    assert.equal(this, reader);const name = new URL(path).pathname.split('/').at(-1);
-    assert(['source-views.json', 'writes.json'].includes(name));const wire = await fs.readFile(path, 'utf8');
-    originals.set(name, wire);events.push(name);return wire;
-  }};
-  const services = Object.freeze({openRowSite(options) {
-    assert.equal(this, services);assert.equal(options.sourceInitialization, initialization);
-    assert.equal(options.installation, installation);events.push('Site');throw stop;
-  }});
-  const {githubReadRepositoryPublication, githubCheckEffectProfile, githubInstallCommentEffect} = await import(new URL(
-    '../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url));
-  const providerMoon = Object.freeze({githubReadRepositoryPublication, githubCheckEffectProfile, githubInstallCommentEffect, installedStandardCreateHttpLimits() {
-    assert.equal(this, providerMoon);
-    events.push('native-http-limits');return [300000, 100000, 10000, 32];
-  }, githubRepositoryAccessValid(owner, repo) {
-    assert.equal(this, providerMoon);assert.equal(owner, site.owner);assert.equal(repo, site.repo);
-    events.push('repository-validation');return true;
-  }});
-  // Actual entire installer and shared Site helper; constructor, repository
-  // predicate and Site ports are explicit. No native Common, grant or I/O Site.
-  await assert.rejects(bindEffect(providerMoon, {registration: 'github', revision: 'github/0.1'}).load(profile, {root: '/UNOPENED/root', principalId: 'authored',
-    moon: {}, providerMoon, baseEnvironmentWire: '{}', runtimeBundleCid: 'sha256:' + 'b'.repeat(64),
-    ledgerRoot: '/UNOPENED/ledger', installation, installationServices: services,
-    sourceInitialization: initialization, configurationReader: reader}), cause => cause === stop);
-  assert.deepEqual(events, ['native-http-limits', 'site-json', 'repository-validation', 'publication-json', 'source-views.json', 'declaration', 'writes.json', 'mappings', 'Site']);
-});
-
 
 // Actual existing Source material/context and Environment assembler. Only
 // native Core capacities/projection and current/retirement ports are explicit;

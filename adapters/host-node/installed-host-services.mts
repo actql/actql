@@ -11,7 +11,6 @@ import {openInstalledRowSite, installedRowCredentialOperationSite, rowSourceChec
 import {checked} from '../host-common/runtime-result.mjs';
 import {createInstalledRowEffect, resolveInstalledRowEffectConstruction} from './installed-row-effect.mjs';
 import {createInstalledTableSource, installedTableReadSite} from './installed-table-source.mjs';
-import {createInstalledTableEffect} from './installed-table-effect.mjs';
 import {installDuckDBSourceProfile, createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {captureConfigurationReaders} from './source-profile-json.mjs';
@@ -95,7 +94,6 @@ type HostServicesInput = Readonly<{
 }>;
 type RowFactory = (input: Readonly<Record<string, unknown>>) => Promise<NonNullable<Bound['adapter']>>;
 type TableSourceInputs = Parameters<typeof createInstalledTableSource>[0];
-type TableEffectInputs = Parameters<typeof createInstalledTableEffect>[0];
 type TableSiteInputs = Parameters<typeof installedTableReadSite>[0];
 type TableInput = Pick<TableSourceInputs, 'limits'> & Readonly<{
   targets: readonly Readonly<{resource: string; schemaWire: string; selector: Readonly<{schema_cid: string}>}>[];
@@ -113,7 +111,6 @@ type BoundConstruction = Pick<Context,
     openSpecializedSite(options: unknown): Promise<SiteSelection>;
     createDuckDBSource(): ReturnType<typeof createInstalledDuckDBSource>;
     createTableSource(options: unknown): ReturnType<typeof createInstalledTableSource>;
-    createTableEffect(options: unknown): ReturnType<typeof createInstalledTableEffect>;
     createRowSource(options: unknown): ReturnType<RowFactory>;
     createRowEffect(options: unknown): ReturnType<RowFactory>;
   }>;
@@ -433,44 +430,6 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
           baseEnvironmentWire: scope.baseEnvironmentWire!,
           connectorId: scope.connectorId!, connectorRegistration: scope.installation.registration!,
           connectorRevision: scope.installation.revision!});
-        owned.adapter = adapter;
-        current();
-        if (scope.prepared !== prepared || scope.source !== adapter) fail('ForeignInstalledSourceConstruction');
-        return adapter;
-      } finally {owned.constructing = false;}
-    },
-    async createTableEffect(options: unknown) {
-      current();
-      if (scope.role !== 'effect' || scope.publishedEnvironment !== true || owned.attempted ||
-          scope.prepared?.environment === undefined) fail('InstalledSourceConstructionUnavailable');
-      const selected = domain(options, ['moon', 'sourceInitialization', 'environment', 'environmentWire',
-        'authorization', 'connectorId', 'connectorRegistration', 'connectorRevision', 'runtimeBundleCid']);
-      const {accountConfiguration, createBridge, ...input} = selected;
-      if (typeof createBridge !== 'function' || nodeTypes.isProxy(createBridge) ||
-          nodeTypes.isAsyncFunction(createBridge)) fail('InvalidInstalledTableBridgeConstructor');
-      const prepared = scope.prepared;
-      owned.attempted = true; owned.constructing = true;
-      try {
-        reserveInstalledTableConstruction(original, material, checkedProfile, profileConstruction);
-        const bridge = requireSynchronousSourceConstruction(material, Reflect.apply(createBridge, undefined, []));
-        owned.bridge = bridge; material.inputs.push(bridge);
-        if (!bridge || typeof bridge !== 'object' || nodeTypes.isProxy(bridge) ||
-            'then' in bridge) fail('InvalidInstalledTableBridge');
-        current();
-        const authorization = await (installRowSourceAuthorization as typeof installAuthorization)({accountConfiguration,
-          root: original.root, principalId: original.principalId,
-          connectorRegistration: scope.installation.registration,
-          gateOptions: {...original.decider, runtime: original.moon, accountConstruction: installedAccountConstruction(services)}});
-        owned.authorization = authorization;
-        current();
-        const adapter = await createInstalledTableEffect({
-          ...input as Pick<TableEffectInputs, 'connection' | 'bindingCid' | 'catalogCid' | 'targets' | 'limits'>,
-          bridge: bridge as TableEffectInputs['bridge'], moon: original.moon as Runtime & TableEffectInputs['moon'],
-          sourceInitialization: context, environment: prepared.environment as TableEffectInputs['environment'],
-          environmentWire: prepared.environment!.wire, authorization,
-          connectorId: scope.connectorId!, connectorRegistration: scope.installation.registration!,
-          connectorRevision: scope.installation.revision!,
-          runtimeBundleCid: original.selected.get(scope.installation)!});
         owned.adapter = adapter;
         current();
         if (scope.prepared !== prepared || scope.source !== adapter) fail('ForeignInstalledSourceConstruction');

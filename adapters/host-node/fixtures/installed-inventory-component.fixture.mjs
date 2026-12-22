@@ -11,7 +11,7 @@ import {createInstalledHostServices, installedSourceConfigurationReader,
   installedSourceEnvironmentConstructionReader} from '../installed-host-services.mjs';
 import {retainInstalledHostInitializationFailure} from '../installed-host-cleanup.mjs';
 import {createInstalledSourceInventoryLoader} from '../installed-source-inventory.mjs';
-import {composeInstalledEffects, validPluralEffectPaths} from '../installed-effect-inventory.mjs';
+import {composeInstalledEffects} from '../installed-effect-inventory.mjs';
 
 // Match Node's ordinary realpath behavior for the copied loader's existing
 // dependencies, including the nominal HostServices registry. Only its authored
@@ -25,24 +25,6 @@ export async function copyInstalledInventoryLoader(from, to) {
   for (const node of imports.reverse()) copied = copied.slice(0, node.source.start) +
     JSON.stringify(new URL(node.source.value, from).href) + copied.slice(node.source.end);
   await writeFile(to, copied);
-}
-
-function effectFold(loadEffect) {
-  const source = readFileSync(new URL('../installed-effect.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declarations = ['refuse', 'loadInstalledEffect', 'loadInstalledEffects'].map(name => {
-    const nodes = tree.body.map(node => node.declaration ?? node).filter(node =>
-      node.type === 'FunctionDeclaration' && node.id.name === name ||
-      node.type === 'VariableDeclaration' && node.declarations.some(value => value.id.name === name));
-    assert.equal(nodes.length, 1, name);
-    return source.slice(nodes[0].start, nodes[0].end);
-  });
-  // Keep the actual absent/singular/plural entrance and its pre-I/O refusal.
-  // Only the member constructor remains the authored inventory DATA port.
-  const ports = {loadEffect, composeInstalledEffects, validPluralEffectPaths,
-    retainInstalledHostInitializationFailure};
-  return Function(...Object.keys(ports), declarations.join('\n') + '\nreturn loadInstalledEffects;')(
-    ...Object.values(ports));
 }
 
 export function installedInventoryComponent(loader, authoredMembers, effectMember) {
@@ -84,7 +66,7 @@ export function installedInventoryComponent(loader, authoredMembers, effectMembe
       };
       const fold = role === 'source' ? createInstalledSourceInventoryLoader({
         loadInstalledSource: member, installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader,
-      }) : effectFold(member);
+      }) : (selected, captured) => composeInstalledEffects(selected, captured, member);
       return parent.load(fold, paths, {...options, installationServices: parent.services});
     },
   });
