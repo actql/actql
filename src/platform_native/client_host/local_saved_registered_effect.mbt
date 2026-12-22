@@ -322,7 +322,11 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     .map(value => Some(value))
     .map_err(issue => SavedEffectAnswerResume(issue))
   }
-  if continuation.configured_effect_account is Some(_) {
+  // The unsent terminal writer closes only an unstarted Set. Once a row was
+  // attempted, keep the existing receipt path and check mutation grants per row.
+  if continuation.configured_effect_account is Some(_) &&
+    continuation.record.checkpoint is Some(checkpoint) &&
+    checkpoint.effect_ledger.is_empty() {
     match
       continuation.with_approved_effect_read(
         () => {
