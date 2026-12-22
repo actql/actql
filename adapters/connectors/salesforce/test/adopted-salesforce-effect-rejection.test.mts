@@ -3,7 +3,7 @@ import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
-import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -424,7 +424,7 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
 }
 
 // Fault injection selects the single sealed upstream Result owned by this Run.
-async function corruptRetainedEffectResult(directory: string, runDefinitionCid: string) {
+async function damageRetainedEffectResult(directory: string, runDefinitionCid: string, damage: 'missing' | 'altered') {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   let owner: string;
@@ -436,6 +436,10 @@ async function corruptRetainedEffectResult(directory: string, runDefinitionCid: 
     assert.match(owner, /^sha256:[a-f0-9]{64}$/u);
   } finally {database.close();}
   const file = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory, 'payload-' + owner.slice(7));
+  if (damage === 'missing') {
+    await unlink(file);
+    return;
+  }
   const body = await readFile(file);
   assert.ok(body.length > 0);
   body[body.length - 1]! ^= 1;
@@ -443,7 +447,11 @@ async function corruptRetainedEffectResult(directory: string, runDefinitionCid: 
 }
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
-  transport: Transport} & ({status: 'succeeded'; rows: typeof expectedUpdates} | {status: 'needs_reconciliation'})>;
+  transport: Transport} & (
+  {status: 'succeeded'; rows: typeof expectedUpdates} |
+  {status: 'needs_reconciliation'} |
+  {status: 'failed'; result: 'answer' | 'updates'; code: string}
+)>;
 
 async function verifyColdUpdate(input: ColdUpdate) {
   const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update']);
@@ -466,8 +474,10 @@ if (process.argv[2] === 'read-committed-source-update') {
     if (input.status === 'succeeded') {
       assert.deepEqual(await run.result('updates').all(), input.rows);
     } else {
+      if (input.status === 'failed') assert.equal(state.terminal_error?.code, input.code);
       assert.deepEqual(await run.reconcile(), state);
-      await assert.rejects(run.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      await assert.rejects(run.result(input.status === 'failed' ? input.result : 'updates').all(),
+        {code: 'ResultUnavailable', rowsYielded: 0});
     }
   } finally {await close();}
 } else if (process.argv[2] === 'stop-at-update-commit') {
@@ -842,6 +852,42 @@ if (process.argv[2] === 'read-committed-source-update') {
       await cold.close();
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
+    });
+  }
+
+  for (const {damage, withSource, transport, result} of [
+    {damage: 'missing', withSource: false, transport: 'local', result: 'answer'},
+    {damage: 'altered', withSource: true, transport: 'https', result: 'updates'},
+  ] as const) {
+    test(`an unsent Salesforce UPDATE fails when its retained input is ${damage} (${transport})`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-${damage}-approved-input`,
+        {withSource, initialTransport: transport});
+      const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      const sourceReads = () => org.seen.filter(({path}) =>
+        path?.startsWith('/services/data/v62.0/query?')).length;
+      assert.equal(sourceReads(), withSource ? 1 : 0);
+      const signed = await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+      const traffic = org.seen.length;
+      await damageRetainedEffectResult(hostInput.directory, run.ref.runDefinitionCid, damage);
+
+      const resumed = await open(transport);
+      const found = await resumed.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const original = await resumed.client.attach(run.ref);
+      const failed = await original.reconcile();
+      const code = 'ACTQL_E_RESUME_REVALIDATION_FAILED';
+      assert.equal(failed.status, 'failed');
+      assert.equal(failed.run_id, held.run_id);
+      assert.equal(failed.terminal_error?.code, code);
+      assert.equal(failed.result_available, false);
+      assert.deepEqual((await resumed.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
+      await resumed.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: transport === 'local' ? 'https' : 'local', status: 'failed', result, code});
+      assert.deepEqual(writes(), []);
+      assert.equal(org.seen.length, traffic);
     });
   }
 
@@ -1418,7 +1464,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         await verifyColdUpdate(coldInput);
         assert.equal(org.seen.length, traffic);
         if (policy === 'halt' && transport === 'https') {
-          await corruptRetainedEffectResult(hostInput.directory, run.ref.runDefinitionCid);
+          await damageRetainedEffectResult(hostInput.directory, run.ref.runDefinitionCid, 'altered');
           await verifyColdUpdate(coldInput);
           assert.equal(org.seen.length, traffic);
         }
