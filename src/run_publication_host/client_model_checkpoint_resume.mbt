@@ -814,6 +814,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
   has_unresolved : () -> Bool,
   providers : FixedArray[ClientModelProviderSelection],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+  current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue] {
   let checkpoint = self.checkpoint
   guard self.current is Some((row, (run, policy, observation))) else {
@@ -854,6 +855,15 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     client_model_provider_selection(scope),
     providers,
   )
+  let authority_current = match current_account {
+    None => true
+    Some(account) => {
+      guard checkpoint.effect_authorization is Some(stored) else {
+        return Err(InvalidOriginal)
+      }
+      authorize_model_activation(scope, stored, approval, account) is Ok(_)
+    }
+  }
   let action = @checkpoint.decide_resume_claim(
     intent,
     claimant,
@@ -863,8 +873,9 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     current,
   )
   let action = match action {
-    Ok(@checkpoint.ClaimIntent(generation, _)) if !(provider
-      is ProviderUnchanged) &&
+    Ok(@checkpoint.ClaimIntent(generation, _)) if (
+        !authority_current || !(provider is ProviderUnchanged)
+      ) &&
       !cancelled => Ok(@checkpoint.ClaimInvalidated(generation))
     _ => action
   }

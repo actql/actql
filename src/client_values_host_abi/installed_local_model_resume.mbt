@@ -344,6 +344,11 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             operation: original.operation,
             store: original.store,
             subjects: original.policy.subjects(),
+            account_source: match configured_reviewer {
+              Some((principal, account)) =>
+                @installed_host.ResumedHttpsModelAccount(principal, account)
+              None => @installed_host.LocalModelAccount
+            },
             namespace_id: original.installation.namespace_id,
             store_record_bytes: original.installation.store_record_bytes,
             contracts,
@@ -722,6 +727,10 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
         store: original.store,
         namespace_id: installation.namespace_id,
         subjects: policy.subjects(),
+        account_source: match policy.configured_https_write() {
+          Some((_, write)) => @installed_host.SubmittedHttpsModelAccount(write)
+          None => @installed_host.LocalModelAccount
+        },
         store_record_bytes: installation.store_record_bytes,
         contracts,
         result_policy: "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),

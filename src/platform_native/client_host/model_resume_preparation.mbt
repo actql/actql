@@ -615,6 +615,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
   namespace_id : String,
   clock : () -> String,
   retain : (NativeClientMockModelWork) -> Unit,
+  account_source : NativeOriginalModelAccount,
 ) -> Result[
   (Int32, Array[NativeClientMockModelWork]),
   NativeClientMockModelIssue,
@@ -700,6 +701,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
       clock,
       Some(installations),
       Some({ owner, connection, mode, }),
+      account_source,
     )
     match attached {
       Ok(work) => {
@@ -1089,6 +1091,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
   ],
   issue : (NativeLocalAdoptionIssue) -> Issue,
   lease_ms~ : Int64 = 60000L,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[(Work, NativeOriginalModelContinuation), Issue] {
   let (fund, fund_body) = self.original_model_resume_read_funding()
   self
@@ -1113,6 +1116,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
       clock,
       fund,
       fund_body,
+      configured_reviewer~,
     )
     .bind(transition => {
       transition.commit_in_original_read(self, principal, connection, clock)
@@ -1322,6 +1326,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
   clock : () -> String,
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
   fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue] {
   self.with_model_checkpoint_original_in_original_read(
     selected,
@@ -1369,6 +1374,21 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
         is OriginalConstruction(encode) else {
         return Err(CapacityExceeded)
       }
+      let current_account = match configured_reviewer {
+        None => None
+        Some(reviewer) => {
+          let scope = @host.client_request_authority_scope_cid(
+            selected.request(),
+          )
+          guard self.configured_model_resume_account_in_original_read(
+              reviewer, scope,
+            )
+            is Some(account) else {
+            return Err(AuthorizationDenied)
+          }
+          Some(account)
+        }
+      }
       original
       .prepare_resume(
         material.grant,
@@ -1380,6 +1400,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
         () => material.inventory.inventory.unresolved,
         providers,
         encode,
+        current_account~,
       )
       .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
       .map(transition => {

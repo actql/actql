@@ -68,18 +68,48 @@ fn NativeLocalJournalCapture::configured_checkpoint_resolution_current(
   expected_scope : String,
   wire : Bytes,
 ) -> Bool {
+  self.configured_checkpoint_resolution_account(
+    authenticated_principal, expected_scope, wire,
+  )
+  is Some(_)
+}
+
+///|
+fn NativeLocalJournalCapture::configured_model_resume_account_in_original_read(
+  self : Self,
+  reviewer : (String, () -> Bytes?),
+  expected_scope : String,
+) -> @authorization.AdmittedAccountConfiguration? {
+  let (principal, current_account) = reviewer
+  current_account().bind(wire => {
+    self.configured_checkpoint_resolution_account(
+      principal, expected_scope, wire,
+    )
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::configured_checkpoint_resolution_account(
+  self : Self,
+  authenticated_principal : String,
+  expected_scope : String,
+  wire : Bytes,
+) -> @authorization.AdmittedAccountConfiguration? {
   guard self.observe_configured_https_subject(authenticated_principal, wire)
     is Ok((_, (principal, connection, scope), account)) &&
     scope == expected_scope else {
-    return false
+    return None
   }
-  self.evaluate_read_account(account, {
-    principal,
-    connection,
-    resource: "run",
-    operation: "resolve",
-  })
-  is @authorization.Allow(_)
+  guard self.evaluate_read_account(account, {
+      principal,
+      connection,
+      resource: "run",
+      operation: "resolve",
+    })
+    is @authorization.Allow(_) else {
+    return None
+  }
+  Some(account)
 }
 
 ///|

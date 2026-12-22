@@ -379,23 +379,9 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           return Err(Journal(CustodyLost))
         }
         let current = if observe_account {
-          match self.provider_role {
-            PortableHttp({ https_write: Some(write), .. }) => {
-              guard write.authority.configured_https_write_account()
-                is Some(account) else {
-                return Err(Journal(AuthorizationDenied))
-              }
-              Some(account)
-            }
-            _ =>
-              match
-                @host.client_local_adopted_current_account(
-                  material,
-                  host.database,
-                ) {
-                Ok(value) => Some(value)
-                Err(issue) => return Err(local_current_material_issue(issue))
-              }
+          match self.current_model_execution_account(host, material) {
+            Ok(account) => Some(account)
+            Err(issue) => return Err(issue)
           }
         } else {
           None
@@ -445,6 +431,47 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     Ok(())
   } catch {
     NativeMockModelStop(issue) => Err(issue)
+  }
+}
+
+///|
+// The scheduler and Entry Write recheck the same authority through which
+// the caller opened this Model Work.
+fn NativeClientMockModelWork::current_model_execution_account(
+  self : Self,
+  host : NativeLocalHostConnection,
+  material : @host.ClientLocalAdoptedHostMaterial[
+    @sqlite.Database,
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalAdoptionIssue,
+] {
+  match self.provider_role {
+    PortableHttp({ account_source: SubmittedHttpsModelAccount(write), .. }) => {
+      guard write.authority.configured_https_write_account() is Some(account) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      Ok(account)
+    }
+    PortableHttp(
+      { account_source: ResumedHttpsModelAccount(principal, current), .. },
+    ) => {
+      let scope = @host.client_request_authority_scope_cid(self.request)
+      guard self.capture.configured_model_resume_account_in_original_read(
+          (principal, current),
+          scope,
+        )
+        is Some(account) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      Ok(account)
+    }
+    _ =>
+      @host.client_local_adopted_current_account(material, host.database).map_err(
+        local_current_material_issue,
+      )
   }
 }
 

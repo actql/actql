@@ -5,6 +5,15 @@ priv enum NativeClientModelWorkProvider {
 }
 
 ///|
+/// Select the original Account for the Model's active request. A resumed
+/// HTTPS invocation carries the reviewer scope used for the original approval.
+pub(all) enum NativeOriginalModelAccount {
+  LocalModelAccount
+  SubmittedHttpsModelAccount(NativeLocalConfiguredHttpsWrite)
+  ResumedHttpsModelAccount(String, () -> Bytes?)
+}
+
+///|
 /// Already admitted originals for the same Run's raw response custody.
 pub(all) struct NativeClientModelHttpRawOriginals {
   retention : @publication.CapturedEffectDependencyBody
@@ -21,7 +30,7 @@ pub(all) struct NativeClientModelHttpRawOriginals {
 priv struct NativeClientModelHttpWork {
   installation : NativeModelHttpInstallation
   store : @publication_store.Store
-  https_write : NativeLocalConfiguredHttpsWrite?
+  account_source : NativeOriginalModelAccount
   plans : Array[NativeClientModelHttpPlan?]
   cooperative_calls : Array[NativeModelCooperativeCall?]
   output_used : Bool
@@ -49,6 +58,10 @@ pub fn prepare_native_client_model_http_work(
   resumed~ : NativeClaimedModelResume? = None,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
+  let account_source = match https_write {
+    Some(write) => SubmittedHttpsModelAccount(write)
+    None => LocalModelAccount
+  }
   if resumed is Some(claim) {
     guard @host.client_request_identity_relation(
         request,
@@ -71,6 +84,7 @@ pub fn prepare_native_client_model_http_work(
       namespace_id,
       current_time,
       output_receivers~,
+      account_source~,
     )
   }
   prepare_owned_native_client_model_http_work(
@@ -88,7 +102,7 @@ pub fn prepare_native_client_model_http_work(
     current_time,
     output_receivers,
     None,
-    https_write~,
+    account_source,
   )
 }
 
@@ -174,6 +188,7 @@ pub fn prepare_native_client_resumed_model_http_work(
   namespace_id : String,
   current_time : () -> String,
   output_receivers~ : Array[NativeModelHttpInstallation]? = None,
+  account_source~ : NativeOriginalModelAccount = LocalModelAccount,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let scope = @publication.model_invocation_scope_boundary(
     claim.original.input.scope,
@@ -203,6 +218,7 @@ pub fn prepare_native_client_resumed_model_http_work(
     current_time,
     output_receivers,
     Some({ owner: CheckpointOwner(claim), connection, mode: ClaimedModel, }),
+    account_source,
   )
 }
 
@@ -222,7 +238,7 @@ fn prepare_owned_native_client_model_http_work(
   current_time : () -> String,
   output_receivers : Array[NativeModelHttpInstallation]?,
   resumption : NativeModelWorkResumption?,
-  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  account_source : NativeOriginalModelAccount,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let capture = operation.receiver.capture
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
@@ -307,7 +323,10 @@ fn prepare_owned_native_client_model_http_work(
           )
           .map_err(issue => Journal(issue))
         },
-        https_write~,
+        https_write=match account_source {
+          SubmittedHttpsModelAccount(write) => Some(write)
+          _ => None
+        },
       )
   }
   if authorized is Err(issue) {
@@ -359,7 +378,7 @@ fn prepare_owned_native_client_model_http_work(
   let role = PortableHttp({
     installation,
     store,
-    https_write,
+    account_source,
     plans: Array::make(limits.model.max_items, None),
     cooperative_calls: if installation.cooperative is Some(_) {
       Array::make(limits.model.max_items, None)

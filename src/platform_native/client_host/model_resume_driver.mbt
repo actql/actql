@@ -19,6 +19,7 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
   store : @publication_store.Store
   namespace_id : String
   subjects : (String, String)
+  account_source : NativeOriginalModelAccount
   store_record_bytes : Int64
   contracts : @local.ClientInstalledSequenceContracts
   result_policy : String
@@ -152,6 +153,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       )
     },
     cause => issue(ResumeJournal(cause)),
+    configured_reviewer=match request.account_source {
+      ResumedHttpsModelAccount(principal, account) => Some((principal, account))
+      _ => None
+    },
   )
   .bind(pair => {
     let (recovery, continuation) = pair
@@ -301,6 +306,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
       request.namespace_id,
       request.clock,
       retain_work,
+      request.account_source,
     )
     .map_err(cause => issue(ResumeWork(cause)))
     .bind(pair => {

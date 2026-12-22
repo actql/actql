@@ -145,6 +145,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
         contracts,
         namespace_id: installation.namespace_id,
         subjects: (principal, connection),
+        account_source: @local_host.LocalModelAccount,
         store_record_bytes: installation.store_record_bytes,
         result_policy,
         installations: configured[:],

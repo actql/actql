@@ -442,10 +442,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
               )
               is Ok(scope_cid) &&
               scope_cid == @host.client_request_authority_scope_cid(request) &&
-              @host.client_local_adopted_current_account(
-                material,
-                host.database,
-              )
+              self.current_model_execution_account(host, material)
               is Ok(account) else {
               return Err(AuthorizationDenied)
             }

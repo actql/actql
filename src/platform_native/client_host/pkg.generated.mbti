@@ -519,7 +519,7 @@ pub fn prepare_native_client_model_http_work(NativeLocalStoreOperation, @run_pub
 
 pub fn prepare_native_client_program(String, @source_frontend.Format, @program_check.CheckEnvironment, @decode_core.Cursor?, @query_program.Context?, Array[@pipeline_check_context.StageCapacityInput], @run_publication_host.ClientEffectComputationLimits, source_path? : String, table_writes? : Array[@query_program.TableWriteBinding]) -> Result[NativeClientPreparation, NativeClientPreparationIssue]
 
-pub fn prepare_native_client_resumed_model_http_work(NativeClaimedModelResume, NativeLocalStoreOperation, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, NativeModelHttpInstallation, @publication_store.Store, @client_infer_host.Limits, String, String, String, () -> String, output_receivers? : Array[NativeModelHttpInstallation]?) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue]
+pub fn prepare_native_client_resumed_model_http_work(NativeClaimedModelResume, NativeLocalStoreOperation, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, NativeModelHttpInstallation, @publication_store.Store, @client_infer_host.Limits, String, String, String, () -> String, output_receivers? : Array[NativeModelHttpInstallation]?, account_source? : NativeOriginalModelAccount) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue]
 
 pub fn prepare_native_client_submission_reference(NativeClientSubmissionEpoch, String) -> Result[NativeClientSubmissionReference, NativeClientRunJournalIssue]
 
@@ -2961,7 +2961,7 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(Self
 pub fn NativeLocalJournalCapture::check_current(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::check_current_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(Self, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, (NativeClientWorkFirstStart) -> Unit, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
-pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, () -> String, (@run_publication_host.ClientModelResumePreparationOriginal) -> Result[NativeOriginalModelResumeSelection[Work], Issue], (NativeLocalAdoptionIssue) -> Issue, lease_ms? : Int64) -> Result[(Work, NativeOriginalModelContinuation), Issue]
+pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, () -> String, (@run_publication_host.ClientModelResumePreparationOriginal) -> Result[NativeOriginalModelResumeSelection[Work], Issue], (NativeLocalAdoptionIssue) -> Issue, lease_ms? : Int64, configured_reviewer? : (String, () -> Bytes?)?) -> Result[(Work, NativeOriginalModelContinuation), Issue]
 pub fn NativeLocalJournalCapture::close(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::combined_cancellation_publication(Self, NativeClientSubmissionReference, String, String, Int64) -> Result[NativeClientCancellationPublication, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configuration_in_original_read(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]
@@ -3031,7 +3031,7 @@ pub fn NativeLocalJournalCapture::original_host(Self) -> NativeLocalHostConnecti
 pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
 pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Result[T, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue]) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue], configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_installation_ports(Self, LocalProjectMockSourceDeclaration, String, include_listings~ : Bool, effect_runtime_cid? : String?, current? : () -> Bool) -> Result[(LocalProjectMockFileSource?, Array[LocalProjectMockWriteInstallation]), NativeLocalFileWriteInstallationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_site_installation(Self, (String) -> String?) -> Result[NativeLocalFileSiteInstallation?, NativeLocalAdoptionIssue]
@@ -4489,6 +4489,12 @@ pub(all) struct NativeOperatorEffectHttpRequest {
 }
 pub fn NativeOperatorEffectHttpRequest::physical_method(Self) -> @http_client.NativeHttpMethod?
 
+pub(all) enum NativeOriginalModelAccount {
+  LocalModelAccount
+  SubmittedHttpsModelAccount(NativeLocalConfiguredHttpsWrite)
+  ResumedHttpsModelAccount(String, () -> Bytes?)
+}
+
 pub struct NativeOriginalModelCancellation {
   work : NativeClientMockModelWork
   publisher : NativeLocalPublisherBinding
@@ -4569,6 +4575,7 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
   store : @publication_store.Store
   namespace_id : String
   subjects : (String, String)
+  account_source : NativeOriginalModelAccount
   store_record_bytes : Int64
   contracts : @client_local_host.ClientInstalledSequenceContracts
   result_policy : String
