@@ -212,6 +212,14 @@ async function installation(t: TestContext) {
   return {directory, mappingRef, openLocal, openHttps, secretUses: () => secretUses};
 }
 
+function deleteProgram(mapping: string) {
+  return {version: 'actql/0.1', id: 'gcs-public-delete', stages: [{id: 'objects', inputs: {},
+    steps: [{values: {schema: {name: {type: 'string', nullable: false}}, rows: [{name}]}, as: 'selected'}],
+    results: {rows: {from: 'selected', fields: ['name']}},
+    effects: {remove: {delete: {target, mapping, from: {result: 'rows'}, id: 'name'}}}}],
+  results: {answer: {from: {stage: 'objects', result: 'rows'}}}};
+}
+
 test('GCS DELETE fixture publishes the exact Source Catalog and single DELETE Mapping', async t => {
   const {publication, catalogCid, publicationEvidenceCid, mappingRef} = await publicationOriginal(
     '/gcs-test/site.json', canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'gcs-delete-public',
@@ -226,6 +234,40 @@ test('GCS DELETE fixture publishes the exact Source Catalog and single DELETE Ma
   t.diagnostic(`GCS publication ${publicationEvidenceCid} has ${Buffer.byteLength(publication)} bytes`);
 });
 
+test('signed adopted GCS DELETE plans the same original Mapping from Local and HTTPS without provider I/O', async t => {
+  const installed = await installation(t);
+  const physical = await provider(t, false);
+  const publication = JSON.parse(await readFile(join(installed.directory, 'source', 'gcs-publication.json'), 'utf8'));
+  const [mapping] = publication.mapping_contracts;
+  const program = deleteProgram(installed.mappingRef);
+
+  async function verify(client: Awaited<ReturnType<typeof installed.openLocal>>) {
+    const {items} = await client.checkpoints();
+    assert.deepEqual(items, []);
+    const plan = await client.plan(program, {kind: 'program'});
+    assert.equal(plan.version, 'actql-effectful-static-plan-view/0.1');
+    assert.equal(plan.computation.plan_view.provider_io, 0);
+    assert.deepEqual(plan.effect_set.members.map(member => [member.effect_id, member.effect_kind, member.contract]), [
+      ['remove', 'delete', {kind: 'mapping', reference: installed.mappingRef,
+        contract_cid: mapping.mapping_contract_cid, declared_target: target}],
+    ]);
+    assert.deepEqual(physical.seen(), []);
+    assert.equal(installed.secretUses(), 0);
+  }
+
+  const local = await installed.openLocal();
+  await verify(local);
+  await local.close();
+  const host = await installed.openHttps();
+  const remote = await host.client();
+  await verify(remote);
+  await remote.close();
+  await host.close();
+  const cold = await installed.openLocal();
+  await verify(cold);
+  await cold.close();
+});
+
 for (const lost of [false, true]) {
   test(`signed adopted GCS DELETE ${lost ? 'loses the physical reply without resending' : 'publishes the same Run and cold Result'}`, async t => {
     const installed = await installation(t);
@@ -233,11 +275,7 @@ for (const lost of [false, true]) {
     const local = await installed.openLocal();
     assert.deepEqual(physical.seen(), []);
     assert.equal(installed.secretUses(), 0);
-    const document = JSON.stringify({version: 'actql/0.1', id: 'gcs-public-delete', stages: [{id: 'objects', inputs: {},
-      steps: [{values: {schema: {name: {type: 'string', nullable: false}}, rows: [{name}]}, as: 'selected'}],
-      results: {rows: {from: 'selected', fields: ['name']}},
-      effects: {remove: {delete: {target, mapping: installed.mappingRef, from: {result: 'rows'}, id: 'name'}}}}],
-    results: {answer: {from: {stage: 'objects', result: 'rows'}}}});
+    const document = JSON.stringify(deleteProgram(installed.mappingRef));
     const execution = await local.startSource(document, {format: 'json', submissionRef: local.newSubmission({nonce: 'gcs-delete'})});
     const deadline = AbortSignal.timeout(15_000);
     let held = await execution.status();
