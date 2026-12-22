@@ -1446,8 +1446,9 @@ try {
       const control = queryCompositionSuccesses.find(item => item.name === 'set-reuses-cte');
       assert.ok(control, 'The ordinary corpus retains the same query as the four-revision control');
       const directory = `${root}-revision-limit`;
-      adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 4});
-      await exercisePackedQueryRevisionLimit({mode, directory, realization, text: control.text});
+      const installedDatabase = adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 4});
+      await exercisePackedQueryRevisionLimit({mode, directory, database: installedDatabase,
+        realization, text: control.text});
     }
     let totalAccepted = 0;
     const submissionCause = await observePackedSubmissionCause({

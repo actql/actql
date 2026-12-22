@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {connect, type RunReference} from '@actql/node';
 import type {RunState, SubmissionReference} from '@actql/sdk';
 import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
+import {observeTwoSourceProvider} from './public-query-input.mjs';
 
 type RevisionLimitCase = {
   mode: 'local' | 'remote';
   directory: string;
+  database: string;
   realization: string;
   text: string;
 };
@@ -59,8 +62,23 @@ async function checkRevisionLimit({mode, directory, realization, text}: Revision
   return observed;
 }
 
+async function checkAcquiredRevisionLimit(input: RevisionLimitCase, saved?: RetainedFailure) {
+  const duckdb = createRequire(new URL('./node_modules/@actql/local-node/package.json', import.meta.url))(
+    '@duckdb/node-api') as Parameters<typeof observeTwoSourceProvider>[0];
+  const provider = observeTwoSourceProvider(duckdb, {source: input.database});
+  try {
+    const observed = await checkRevisionLimit(input, saved);
+    const {sourceProviderOpens, sourceReadSessions} = provider.snapshot();
+    assert.deepEqual(sourceProviderOpens, saved === undefined ? [input.database] : []);
+    assert.equal(sourceReadSessions, saved === undefined ? 1 : 0);
+    return observed;
+  } finally {
+    provider.restore();
+  }
+}
+
 export async function exercisePackedQueryRevisionLimit(input: RevisionLimitCase) {
-  const saved = await checkRevisionLimit(input);
+  const saved = await checkAcquiredRevisionLimit(input);
   execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--replay-revision-limit'], {
     input: JSON.stringify({input, saved}), stdio: ['pipe', 'inherit', 'inherit'], timeout: 30_000,
   });
@@ -69,5 +87,5 @@ export async function exercisePackedQueryRevisionLimit(input: RevisionLimitCase)
 
 if (process.argv[2] === '--replay-revision-limit') {
   const {input, saved} = JSON.parse(readFileSync(0, 'utf8')) as {input: RevisionLimitCase; saved: RetainedFailure};
-  await checkRevisionLimit(input, saved);
+  await checkAcquiredRevisionLimit(input, saved);
 }
