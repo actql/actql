@@ -21,7 +21,7 @@ test('a thrown physical commit cannot become a known unsent failure', t => {
     for (const name of ['moon.pkg', 'transaction.mbt', 'transaction_js.mbt', 'local_scope.mbt']) {
       cpSync(new URL(name, packageRoot), join(source, name));
     }
-    for (const name of ['capacity_arithmetic', 'sqlite_journal_batch', 'platform_node/unkeyed_crypto']) {
+    for (const name of ['capacity_arithmetic', 'host_observation', 'sha256', 'sqlite_journal_batch', 'platform_node/unkeyed_crypto']) {
       cpSync(new URL(`../src/${name}/`, import.meta.url), join(scratch, 'src', name), {recursive: true});
     }
     cpSync(new URL('../moon.mod', import.meta.url), join(scratch, 'moon.mod'));
