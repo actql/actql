@@ -223,7 +223,6 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
         self.retain_primary(CommandAdoption(issue))
         @local_values.Fenced
       },
-      waiting=selection.resident_source is None,
     ) {
     Ok(driver) => Some(driver)
     Err(issue) => {

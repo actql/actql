@@ -373,7 +373,11 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
           at,
         )
         .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
-        .map(_ => { journal: self.host.journal, owner, binding, clock, })
+        .map(_ => {
+          // Work uses the checked Request that built its plan. The separately
+          // read claim still owns Journal authorization and continuation.
+          { journal: self.host.journal, request: self.request, owner, binding, clock, }
+        })
       })
     },
     source~,

@@ -605,6 +605,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   plan : NativeOriginalModelHttpRecoveryPlan,
+  request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   owner : NativeModelCompletionOwner,
   operation : NativeLocalStoreOperation,
@@ -686,7 +687,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     }
     let attached = prepare_owned_native_client_model_http_work(
       operation,
-      owner.request(),
+      request,
       plan.compiled,
       definition,
       graph,
@@ -925,8 +926,22 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     .map_err(issue => ModelAuthorizationAdoption(issue))
     .bind(source => {
       guard source is Some(context) &&
-        context.source is Some(DeclaredFile(source)) &&
-        settings.source_file == Some(source.name) else {
+        context.source is Some(selected_source) else {
+        return Err(ModelAuthorizationSourceBindingRequired)
+      }
+      let (name, body) = selected_source.original_configuration()
+      guard settings.source_file == Some(name) else {
+        return Err(ModelAuthorizationSourceBindingRequired)
+      }
+      if selected_source is Resident(_) {
+        return self.model_approval_on_selected_configuration(
+          settings,
+          authorization,
+          context.environment,
+          Some(body),
+        )
+      }
+      guard selected_source is DeclaredFile(source) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       self

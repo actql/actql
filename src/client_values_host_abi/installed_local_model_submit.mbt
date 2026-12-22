@@ -298,7 +298,6 @@ async fn InstalledLocalSubmission::run_original_model(
       issue => retain_issue(ModelWork(issue)),
       issue => retain_issue(StoreOperation(issue)),
       issue => retain_issue(Journal(issue)),
-      waiting=original.catalog is None,
       policy=Some(policy),
       retain_cancellation=Some(stage => cancellation = Some(stage)),
     ) {

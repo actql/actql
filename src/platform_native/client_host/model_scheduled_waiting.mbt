@@ -107,20 +107,15 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
-  waiting~ : Bool = true,
   policy~ : NativeLocalRunPolicyBinding? = None,
   retain_cancellation~ : ((NativeOriginalModelCancellation) -> Unit)? = None,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
   guard works.length() == self.graphs().length() else {
     return Err(ForeignOriginal)
   }
-  // Catalog restoration has no current checkpoint reader. The live Model
-  // still checks the original infer authorization before any dispatch.
-  if waiting {
-    for work in works {
-      if !work.enable_model_waiting() {
-        return Err(ForeignOriginal)
-      }
+  for work in works {
+    if !work.enable_model_waiting() {
+      return Err(ForeignOriginal)
     }
   }
   let bind = (work : NativeClientMockModelWork, direct_publisher, direct_file) => {

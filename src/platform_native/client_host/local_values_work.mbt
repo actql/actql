@@ -30,6 +30,7 @@ priv enum NativeValuesWorkStart {
 ///|
 priv struct NativeResumedValuesStart {
   journal : NativeClientRunJournal
+  request : @host.ClientRequestIdentity
   owner : NativeModelCompletionOwner
   binding : String
   clock : () -> String
@@ -47,7 +48,7 @@ fn NativeValuesWorkStart::journal(self : Self) -> NativeClientRunJournal {
 fn NativeValuesWorkStart::request(self : Self) -> @host.ClientRequestIdentity {
   match self {
     FirstValuesStart(start) => start.request
-    ResumedModelValuesStart(start) => start.owner.request()
+    ResumedModelValuesStart(start) => start.request
   }
 }
 

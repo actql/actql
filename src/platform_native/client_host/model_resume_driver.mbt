@@ -291,6 +291,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
     .attach_original_model_http_resume_in_original_read(
       runtime,
       plan,
+      restored_request,
       definition,
       owner,
       operation,
