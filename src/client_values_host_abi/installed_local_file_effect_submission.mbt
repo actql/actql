@@ -123,6 +123,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         models~,
         request=Some(request),
         source_inputs~,
+        registered_mapping=self.effect_mapping is Some(_),
       ).map_err(_ => UnsupportedProfile),
     )
     let site_sources = match (sources, site.physical_ports()) {

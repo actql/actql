@@ -151,8 +151,8 @@ export function createGcsDeleteDriver({moon, binding, secretPath, mapping, catal
           const before = borrowOwnedGcsObjectDeleteTarget(request, maxProjectionBytes, binding);
           try {return before.readFor(request);}
           finally {before.retire();}
-        }, () => new Map([[gcsDeleteTargetRead.operation, {method: 'GET', path: target.path,
-          headers: target.headers, responseHeaders: target.responseHeaders}]])));
+        }, () => new Map([[gcsDeleteTargetRead.operation, Object.freeze({method: 'GET', path: target.path,
+          headers: target.headers, responseHeaders: target.responseHeaders})]])));
         current();
       }
       return result;

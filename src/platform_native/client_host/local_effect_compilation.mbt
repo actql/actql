@@ -81,7 +81,8 @@ fn NativeLocalEffectCompilation::is_source_free_file_values(
     self._retained_sources.is_empty() &&
     (
       native_local_effect_source_free_operation(self.allowed, "update") ||
-      native_local_effect_source_free_operation(self.allowed, "upsert")
+      native_local_effect_source_free_operation(self.allowed, "upsert") ||
+      native_local_effect_source_free_operation(self.allowed, "delete")
     )
   )
 }
@@ -142,20 +143,23 @@ pub fn compile_native_local_effect(
   infers~ : Array[@host.ClientInferPlanGraph] = [],
   models~ : Array[NativeLocalEffectModelInput] = [],
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
+  registered_mapping~ : Bool = false,
 ) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
   guard native_client_submitted_preparation(preparation)
     is EffectComputation(prepared) else {
     return Err(PreparationRequired)
   }
-  let allow_file_mutation = !source_inputs.is_empty() &&
-    (match (models, infers) {
-      ([], []) => true
-      ([selected], [graph]) =>
-        physical_equal(selected.graph, graph) &&
-        @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
-        @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
-      _ => false
-    })
+  // Registered row Effects use the same checked mutation inventory as File
+  // Effects. Their installed Mapping is verified when the managed plan is lent.
+  let allow_file_mutation = match (models, infers) {
+    ([], []) => registered_mapping || !source_inputs.is_empty()
+    ([selected], [graph]) =>
+      !source_inputs.is_empty() &&
+      physical_equal(selected.graph, graph) &&
+      @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
+      @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
+    _ => false
+  }
   let normalization = match
     @host.issue_prepared_client_effect_selected_normalization(
       prepared,
