@@ -155,3 +155,47 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
     Err(issue) => Err(HostAttestationOriginal(issue))
   }
 }
+
+///|
+/// The configured transport's already supplied Account can narrow the adopted
+/// approval. A current Delegate must still match the original delegated tuple.
+fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
+  self : Self,
+  tuple : @authorization.AccessTuple,
+) -> Result[Bool, NativeLocalInitialHostAttestationIssue] {
+  guard self.configured_effect_account is Some((principal, observe)) else {
+    return Ok(true)
+  }
+  guard principal == self.principal &&
+    tuple.principal == principal &&
+    tuple.operation == "effect" &&
+    self.saved_effect_application_subject() is Some(read) &&
+    observe() is Some(wire) else {
+    return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  let capture = read.owner.capture
+  let (host, (_, _, scope), account) = match
+    capture.observe_configured_https_subject(principal, wire) {
+    Ok(value) => value
+    Err(RunReadScope(issue)) => return Err(HostAttestationOriginal(issue))
+    Err(_) => return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  guard physical_equal(host, self.host) &&
+    scope == @host.client_request_authority_scope_cid(self.request) else {
+    return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  match @authorization.evaluate_account(account, tuple) {
+    @authorization.Allow(_) => Ok(true)
+    @authorization.Deny(_) => Ok(false)
+    @authorization.Delegate(current) =>
+      match capture.configuration_in_original_read() {
+        Ok(adopted) =>
+          Ok(
+            @authorization.evaluate_account(adopted, tuple)
+            is @authorization.Delegate(original) &&
+            original == current,
+          )
+        Err(issue) => Err(HostAttestationOriginal(issue))
+      }
+  }
+}

@@ -570,6 +570,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard self.continuation is Some(continuation) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
+        continuation.configured_effect_account = configured_reviewer
         Ok(emit(continuation))
       }
       Settlement(emit) => {

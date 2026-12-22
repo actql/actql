@@ -316,6 +316,30 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   if !@local.installed_effect_operation_extent_physical(check.extent) {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
+  let refuse = () => {
+    continuation
+    .retain_registered_target_refusal(operation)
+    .map(value => Some(value))
+    .map_err(issue => SavedEffectAnswerResume(issue))
+  }
+  if continuation.configured_effect_account is Some(_) {
+    match
+      continuation.with_approved_effect_read(
+        () => {
+          continuation.configured_effect_target_current({
+            principal: continuation.principal,
+            connection: row.connection,
+            resource: row.resource,
+            operation: "effect",
+          })
+        },
+        controlled=operation,
+      ) {
+      Ok(true) => ()
+      Ok(false) => return refuse()
+      Err(issue) => return Err(SavedEffectAnswerResume(issue))
+    }
+  }
   let transfer = match
     self.reserve_registered_effect_transfer(ledger, check.extent) {
     Ok(value) => value
@@ -337,11 +361,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   )
   match checked.bind(value => returned.map(_ => value)) {
     Ok(true) => Ok(None)
-    Ok(false) =>
-      continuation
-      .retain_registered_target_refusal(operation)
-      .map(value => Some(value))
-      .map_err(issue => SavedEffectAnswerResume(issue))
+    Ok(false) => refuse()
     Err(issue) => Err(SavedEffectAnswerResume(issue))
   }
 }

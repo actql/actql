@@ -79,7 +79,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   operations : NativeClientJournalOperationAccess,
   purpose : NativeOperatorEffectHttpPurpose,
 ) -> Result[
-  (@credential.LocalCredentialGrant, Bytes),
+  (@credential.LocalCredentialGrant, Bytes, @authorization.AccessTuple),
   NativeClientRunJournalIssue,
 ] {
   guard self.saved_effect_application_subject() is Some(read) &&
@@ -168,7 +168,13 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     CheckTarget | ConfirmResponse(_, _) =>
       @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
   }
-  if !authorized { return Err(AuthorizationDenied) }
+  if !authorized ||
+    (
+      tuple.operation == "effect" &&
+      !(self.configured_effect_target_current(tuple) is Ok(true))
+    ) {
+    return Err(AuthorizationDenied)
+  }
   let request = match (target.project)() {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -309,7 +315,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     operations,
     capture=Some(capture),
   )
-  .map(_ => (grant, body))
+  .map(_ => (grant, body, tuple))
 }
 
 ///|
@@ -317,15 +323,20 @@ priv struct NativeOperatorEffectHttpUse {
   grant : @credential.LocalCredentialGrant
   service : @credential_resource.NativeCredentialResourceService
   body : Bytes
+  tuple : @authorization.AccessTuple
 }
 
 ///|
 fn NativeLocalEffectResumeOriginal::prepare_operator_effect_http_use(
   self : Self,
-  original : (@credential.LocalCredentialGrant, Bytes),
+  original : (
+    @credential.LocalCredentialGrant,
+    Bytes,
+    @authorization.AccessTuple,
+  ),
   operation : @credential_resource.NativeCredentialOperation,
 ) -> Result[NativeOperatorEffectHttpUse, NativeClientRunJournalIssue] {
-  let (grant, body) = original
+  let (grant, body, tuple) = original
   let scope = @credential.local_credential_grant_scope(grant)
   let cid = @credential.local_credential_grant_cid(grant)
   @credential_resource.install_native_local_credential_exchange_service(
@@ -334,7 +345,7 @@ fn NativeLocalEffectResumeOriginal::prepare_operator_effect_http_use(
     authorization => authorization.grant_cid == cid && authorization.scope == scope,
   )
   .map_err(_ => NativeClientRunJournalIssue::AuthorizationDenied)
-  .map(service => { grant, service, body })
+  .map(service => { grant, service, body, tuple, })
 }
 
 ///|
@@ -359,8 +370,22 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
   if !current() {
     return Err(@effect.DefinitelyNotSent(@credential_resource.CredentialExchangePhysical(unsent)))
   }
+  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if prepared.tuple.operation == "effect" &&
+    self.configured_effect_account is Some(_) {
+    async fn(request, live) noraise {
+      exchange(request, () => {
+        live() &&
+        self.with_approved_effect_read(
+          () => self.configured_effect_target_current(prepared.tuple),
+          controlled?,
+        ) is Ok(true)
+      })
+    }
+  } else {
+    exchange
+  }
   @credential_resource.observe_native_local_credential_exchange(
-    prepared.service, prepared.grant, scope.attempt_id, scope, prepared.body, current, exchange,
+    prepared.service, prepared.grant, scope.attempt_id, scope, prepared.body, current, send,
   )
 }
 

@@ -33,6 +33,7 @@ struct NativeLocalEffectResumeOriginal {
   unit_definition_cid : String
   settlement_only : Bool
   mut subject : NativeLocalOriginalEffectSigningSubjectRead?
+  mut configured_effect_account : (String, () -> Bytes?)?
   mut host_key : NativeLocalInitialHostSigningOriginal?
   mut attempted : Bool
   mut prepared : Bool
@@ -103,7 +104,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
           // claims Array/backing, up to six scalar Strings and the new claim
           // reference. No second verified-wire parse or signature is issued.
           record_headers: 29L,
-          reference_slots: 57L,
+          reference_slots: 58L,
           scalar_words: 34L,
           owned_utf16_units: 32L +
           3L * 71L +
@@ -130,6 +131,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     invocation_cid: run_invocation_cid,
     unit_definition_cid,
     settlement_only: false,
+    configured_effect_account: None,
     subject: Some(preparation.reviewer_current.subject),
     host_key: Some(preparation.account.original),
     attempted: false,
@@ -301,7 +303,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
         // Recovered packet/clock callback and same original public key,
         // authorization, claim and continuation carrier. No signing buffers.
         record_headers: 43L,
-        reference_slots: 136L,
+        reference_slots: 137L,
         scalar_words: 60L,
         owned_utf16_units: 940L + bytes.to_int64(),
         owned_wire_bytes: 0L,
@@ -353,6 +355,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     ),
     unit_definition_cid: approval.unit_definition_cid,
     settlement_only: settling,
+    configured_effect_account: None,
     subject: Some(SavedSigningSubject({ owner: self, original: approval, })),
     host_key: Some(host_key),
     attempted: false,
@@ -846,6 +849,7 @@ pub fn NativeLocalEffectResumeOriginal::retire_read_aliases(
 ) -> Unit {
   self.retired = true
   self.subject = None
+  self.configured_effect_account = None
   self.host_key = None
   self.action = None
 }

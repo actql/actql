@@ -516,6 +516,9 @@ fn InstalledRegisteredEffectWork::borrow(
     input.selected_effect,
   )
   let selected_check = rows.prepare_member_check()
+  guard input.selected_effect.kind != "update" || selected_check.supplied() else {
+    return Err(HostAttestationUnavailable)
+  }
   let member_check = if selected_check.supplied() {
     match self.bind_read(selected_check, selected_check.extent(), reply => {
       if reply.has_target_decision() { Some(reply.target_current()) } else { None }
