@@ -68,6 +68,8 @@ export function captureInstalledEffectPlanRecipe(moon: object, recipe: unknown, 
 type WriteBranchPreview = Readonly<{before?: Readonly<{state: string}>; target_guard?: Readonly<{state: string}>}>;
 
 type RecipeSelectionRuntime = Readonly<{
+  clientCheckRegisteredCatalogEffectRecipe(recipe: InstalledEffectPlanRecipe, write: string,
+    describe: string | undefined, target: string | undefined, targetSlot: string | undefined): boolean;
   clientSelectInstalledEffectCredentialOperation(operations: readonly CredentialOperation[],
     phase: string, slot?: string): CredentialOperation | undefined;
   clientSelectInstalledEffectWriteBranch(operations: readonly CredentialOperation[],
@@ -81,44 +83,10 @@ export function selectInstalledEffectCredentialOperation(moon: object, recipe: I
     .clientSelectInstalledEffectCredentialOperation(operations, phase, slot);
 }
 
-// An installed member's Catalog read and its row target reads occupy
-// different construction slots. Every required port has an exact phase.
 export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
-  operations: Readonly<{describe?: string; target?: string; targetSlot?: string; write: string}>) {
-  const {describe, target, targetSlot, write} = operations;
-  if (recipe?.captureConstruction === undefined ||
-      recipe.recoveryConstruction?.inputExtent === undefined ||
-      recipe.requestConstruction === undefined || recipe.physicalWrite !== undefined ||
-      describe === target || describe === write || target === write ||
-      recipe.captureConstruction.operationIndex === recipe.recoveryConstruction.operationIndex ||
-      recipe.memberOperations[recipe.captureConstruction.operationIndex]?.operation !== operations.write ||
-      recipe.memberOperations[recipe.recoveryConstruction.operationIndex]?.operation !== operations.write ||
-      recipe.rowOperations[recipe.requestConstruction.operationIndex]?.operation !== operations.write) return false;
-
-  const phases: {phase: string; perRow: boolean; operation: string; slot?: string}[] =
-    [{phase: 'write', perRow: true, operation: write}];
-  if (describe !== undefined) {
-    phases.push({phase: 'capture-describe', perRow: false, operation: describe},
-      {phase: 'resume-describe', perRow: false, operation: describe});
-  } else if (selectInstalledEffectCredentialOperation(moon, recipe, 'capture-describe') !== undefined ||
-      selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe') !== undefined) return false;
-  if (target !== undefined) {
-    phases.push({phase: 'capture-target', perRow: true, operation: target, slot: targetSlot},
-      {phase: 'resume-target', perRow: true, operation: target, slot: targetSlot});
-  } else if (selectInstalledEffectCredentialOperation(moon, recipe, 'capture-target') !== undefined ||
-      selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target') !== undefined) return false;
-  const seen = new Set<string>();
-  return phases.every(({phase, perRow, operation, slot: slotName}) => {
-    const slot = selectInstalledEffectCredentialOperation(moon, recipe, phase, slotName);
-    const selected = perRow ? recipe.rowOperations : recipe.memberOperations;
-    if (slot === undefined || (slot.perRow ?? true) !== perRow ||
-        selected[slot.operationIndex]?.operation !== operation ||
-        (phase !== 'write' && slot.responseExtent === undefined)) return false;
-    const occurrence = `${perRow}:${slot.operationIndex}`;
-    if (seen.has(occurrence)) return false;
-    seen.add(occurrence);
-    return true;
-  });
+  {write, describe, target, targetSlot}: Readonly<{describe?: string; target?: string; targetSlot?: string; write: string}>) {
+  return recipe !== undefined && (moon as RecipeSelectionRuntime)
+    .clientCheckRegisteredCatalogEffectRecipe(recipe, write, describe, target, targetSlot);
 }
 
 export function selectInstalledEffectWriteBranch(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
