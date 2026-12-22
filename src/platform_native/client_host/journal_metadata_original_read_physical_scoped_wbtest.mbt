@@ -748,6 +748,7 @@ fn native_business_journal_loan_case(
   name : String,
   bind : Bool,
   check_scope_reuse~ : Bool = false,
+  record_waiting_stop~ : Bool = false,
 ) -> Unit raise {
   let fixture = journal_metadata_original_read_fixture()
   let arena = fixture.host
@@ -1062,6 +1063,52 @@ fn native_business_journal_loan_case(
       fail("the second Journal Read failed its current SQLite transaction")
     Err(_) => fail("the second Journal Read did not return")
   }
+  if record_waiting_stop {
+    arena.enter_domain_retained_execution_cleanup(execution).unwrap()
+    arena.leave_domain_retained_execution(execution).unwrap()
+    assert_true(
+      operation.receiver.originals(Some(library), false)
+      is Err(StoreOperationExecution(_)),
+    )
+    let calls = Ref(0)
+    operation.receiver.waiting_effect_stop = Some(() => {
+      calls.val += 1
+      capture
+      .with_original_read(current => {
+        guard physical_equal(current, host) &&
+          arena.borrow_domain_retained_execution_ledger(execution) is Err(_) else {
+          return Err(NativeLocalAdoptionIssue::CustodyLost)
+        }
+        capture.with_original_journal_queries((_, queries) => {
+          let reads = queries.access()
+          queries
+          .with_original_journal_snapshot(reads, () => {
+            local_adoption_row(
+              host.database,
+              host.adoption_row_body(),
+              reads=Some(reads),
+            )
+          })
+          .map(_ => ())
+        })
+      })
+      .bind(value => value)
+    })
+    operation.finish_waiting_effect_stop_after_return().unwrap()
+    operation.finish_waiting_effect_stop_after_return().unwrap()
+    assert_eq(calls.val, 1)
+    assert_false(operation.pending_scope().unwrap())
+    assert_false(operation.receiver.waiting_effect_stop_read)
+    assert_true(operation.receiver.waiting_effect_stop is None)
+    assert_true(
+      operation.receiver.originals(Some(library), false)
+      is Err(StoreOperationExecution(_)),
+    )
+    assert_true(
+      arena.observe_domain_retained_execution_cleanup_scope(execution)
+      is Ok(@resources.RetainedReadUnentered),
+    )
+  }
   operation.close_captured_journal_database().unwrap()
   assert_true(
     capture.original_resources.unwrap().combined_store_operation is None,
@@ -1086,6 +1133,15 @@ test "Native scope CID reuse requires the same adoption row in the live Read" {
     "journal-authority-scope-reuse",
     true,
     check_scope_reuse=true,
+  )
+}
+
+///|
+test "Native waiting Effect stop borrows the bound Journal after Business returns" {
+  native_business_journal_loan_case(
+    "journal-waiting-effect-stop",
+    true,
+    record_waiting_stop=true,
   )
 }
 

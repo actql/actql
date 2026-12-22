@@ -80,15 +80,11 @@ pub fn[E] close_original_local_values_children(
   .bind(_ => work())
   .bind(_ => request())
   .bind(_ => {
-    if operation is Some(original) &&
-      original.receiver.waiting_effect_stop is Some(retain) {
-      match retain() {
-        Ok(_) | Err(Journal(AuthorizationDenied)) =>
-          original.receiver.waiting_effect_stop = None
-        Err(issue) => return Err(refuse_stop(issue))
-      }
+    match operation {
+      None => Ok(())
+      Some(original) =>
+        original.finish_waiting_effect_stop_after_return().map_err(refuse_stop)
     }
-    Ok(())
   })
   .bind(_ => {
     let observation = match operation {
@@ -98,6 +94,43 @@ pub fn[E] close_original_local_values_children(
     }
     store().bind(_ => observation)
   })
+}
+
+///|
+fn NativeLocalStoreOperation::finish_waiting_effect_stop_after_return(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let receiver = self.receiver
+  guard receiver.waiting_effect_stop is Some(retain) else { return Ok(()) }
+  guard !receiver.waiting_effect_stop_read else {
+    return Err(OriginalResourceScopePending)
+  }
+  if receiver.domain is StoreBusinessDomain(execution) &&
+    receiver.original is Some(original) &&
+    original.host.observe_domain_retained_execution_cleanup_scope(execution)
+    is Ok(@resources.RetainedReadUnentered) {
+    guard !receiver.capture.read_operation.is_entered() else {
+      return Err(OriginalResourceScopePending)
+    }
+    match self.pending_scope() {
+      Ok(false) => ()
+      Ok(true) => return Err(OriginalResourceScopePending)
+      Err(issue) => return Err(journal_store_operation_issue(issue))
+    }
+    // The stopped execution cannot lend Business again. Only this stop record
+    // may borrow the original Journal Read through its still-bound Store route.
+    receiver.waiting_effect_stop_read = true
+  }
+  defer {
+    receiver.waiting_effect_stop_read = false
+  }
+  match retain() {
+    Ok(_) | Err(Journal(AuthorizationDenied)) => {
+      receiver.waiting_effect_stop = None
+      Ok(())
+    }
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
