@@ -89,13 +89,19 @@ if (delayedClose) {
 }
 const {connect} = await import('@actql/node');
 const physicalStarts = [];
+let sourceSecretCalls = 0;
 const open = () => connect({mode: 'local', durability: 'durable', installation: {directory: root,
+  resolveSourceSecret() {
+    sourceSecretCalls += 1;
+    throw new Error('Local Source work requested an external credential');
+  },
   authorization: {observe(name, detail) {
     if (name === 'physical_start_reserved') physicalStarts.push(detail.ref);
     throw new Error('A diagnostic observer cannot change a Run outcome');
   }}}});
 if (action === 'refuse-populated-local') {
   await assert.rejects(open(), {code: 'LocalHostOpeningUnavailable'});
+  assert.equal(sourceSecretCalls, 0);
   process.exit(0);
 }
 const client = await open();
@@ -193,6 +199,7 @@ try {
   }
 } finally {
   await client.close();
+  assert.equal(sourceSecretCalls, 0);
   if (!(action === 'fail-acquisition' && delayedClose)) assert.deepEqual(physicalStarts, expectedPhysicalStarts);
 }`;
 
