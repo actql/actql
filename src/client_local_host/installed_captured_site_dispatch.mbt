@@ -19,14 +19,11 @@ struct InstalledCapturedSitePlacement {
 }
 
 ///|
-priv enum InstalledCapturedSiteRegistration {
-  ConnectorRegistration(@connector.CapabilityRegistration)
-  CoordinatorRegistration(
-    @publication_host.ClientCapturedSiteRegistration,
-    @remote_site.RemoteDispatchBudget,
-    @connector.ManagedFixedComputeRequest[Int32],
-    () -> Bool,
-  )
+priv struct InstalledCapturedSiteRegistration {
+  site : @publication_host.ClientCapturedSiteRegistration
+  budget : @remote_site.RemoteDispatchBudget
+  original : @connector.ManagedFixedComputeRequest[Int32]
+  current : () -> Bool
 }
 
 ///|
@@ -81,48 +78,6 @@ fn installed_captured_site_source(run : @strategy.CapturedDAG) -> Int32? {
 }
 
 ///|
-pub fn plan_installed_captured_site_placement(
-  owner : ClientInstalledManagedRun,
-  materials : @publication_host.ClientCapturedTaskRunMaterials,
-  definition : @publication.PublicationContract,
-  selected_slot : Int32,
-  offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
-  site_current : (String, Int32, String) -> Bool,
-  registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
-  admit_registration~ : ((@publication_host.ClientCapturedSiteRegistration) -> Bool)? = None,
-) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue] {
-  let borrow = (site : @publication_host.ClientCapturedSiteRegistration) => {
-    guard registration_at(site.destination) is Some(registration) &&
-      @connector.capability_registration_selection_key(registration) ==
-      site.connector_registration &&
-      @connector.capability_description(registration).fixed_compute &&
-      @connector.capability_registration_available(registration) else {
-      return None
-    }
-    Some(registration)
-  }
-  plan_checked_installed_captured_site(
-    owner,
-    materials,
-    definition,
-    selected_slot,
-    offers,
-    site_current,
-    borrow,
-    admit_registration~,
-  ).map(choice => {
-    let (run, producer, placement, registration) = choice
-    {
-      run,
-      slot: selected_slot,
-      producer,
-      placement,
-      registration: ConnectorRegistration(registration),
-    }
-  })
-}
-
-///|
 /// Select the existing adopted Resident implementation using the common Site
 /// decision. The checked request and live admission are retained for start.
 pub fn plan_installed_coordinator_file_placement(
@@ -142,16 +97,19 @@ pub fn plan_installed_coordinator_file_placement(
       return None
     }
     let destination = site.destination
-    Some(
-      CoordinatorRegistration(site, budget, original, () => {
+    Some({
+      site,
+      budget,
+      original,
+      current: () => {
         site_current(
           destination.site_key,
           destination.site_generation,
           destination.runtime_bundle_cid,
         ) &&
         admit_registration(site)
-      }),
-    )
+      },
+    })
   }
   plan_checked_installed_captured_site(
     owner,
@@ -385,72 +343,6 @@ pub fn InstalledCapturedSiteExecution::execution(
 }
 
 ///|
-fn[I] InstalledCapturedSitePlacement::start(
-  self : Self,
-  registration : @connector.CapabilityRegistration,
-  prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
-) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue] {
-  let run = self.run
-  if @strategy.next_captured_task(run) != Some(self.slot) {
-    return Err(TaskNotCurrent)
-  }
-  @strategy.select_captured_managed_registration(run, self.slot, registration)
-  .bind(_ => {
-    @strategy.start_captured_managed_execution(run, self.slot, prepared)
-  })
-  .map(pair => { placement: self, execution: pair.1, })
-  .map_err(issue => Start(issue))
-}
-
-///|
-/// An adopted Site that cannot reconstruct the checked output obligations
-/// declines the slot before the ordinary driver chooses its execution.
-pub fn[I] InstalledCapturedSitePlacement::values_task(
-  self : Self,
-  original : @connector.ManagedFixedComputeRequest[I],
-  prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
-  advance : async (InstalledCapturedSiteExecution) -> Result[
-    InstalledPlacedValuesProgress,
-    LocalValuesExecutionIssue,
-  ] noraise,
-  stopped : () -> Bool,
-  refuse : (InstalledCapturedSiteDispatchIssue) -> LocalValuesExecutionIssue,
-) -> Result[InstalledPlacedValuesTask?, InstalledCapturedSiteDispatchIssue] {
-  if @strategy.next_captured_task(self.run) != Some(self.slot) {
-    return Err(TaskNotCurrent)
-  }
-  guard self.registration is ConnectorRegistration(registration) else {
-    return Err(ForeignRegistration)
-  }
-  let candidate = @connector.prepared_managed_execution_candidate(prepared)
-  if !physical_equal(
-      @connector.managed_fixed_compute_candidate_registration(candidate),
-      registration,
-    ) ||
-    !physical_equal(
-      @connector.managed_fixed_compute_candidate_request(candidate),
-      original,
-    ) {
-    return Err(ForeignRegistration)
-  }
-  if !self.placement.accepts_obligations(
-      @connector.managed_fixed_compute_request_obligations(original),
-    ) {
-    return Ok(None)
-  }
-  Ok(
-    Some(
-      self.started_values_task(
-        () => self.start(registration, prepared),
-        advance,
-        stopped,
-        refuse,
-      ),
-    ),
-  )
-}
-
-///|
 /// Drive the existing retained File Work under its Coordinator-owned attempt.
 /// The adopted budget caps this reservation. Dispatch still requires the
 /// Work's exact input receipt and the existing durable Coordinator write.
@@ -470,9 +362,8 @@ pub fn InstalledCapturedSitePlacement::coordinator_values_task(
   if @strategy.next_captured_task(self.run) != Some(self.slot) {
     return Err(TaskNotCurrent)
   }
-  guard self.registration
-    is CoordinatorRegistration(site, budget, checked, current) &&
-    physical_equal(original, checked) else {
+  let { site, budget, original: checked, current, } = self.registration
+  guard physical_equal(original, checked) else {
     return Err(ForeignRegistration)
   }
   let (retained, execution) = @remote_site.remote_dispatch_budget_capacity(

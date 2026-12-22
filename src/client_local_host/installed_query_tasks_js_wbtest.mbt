@@ -705,53 +705,43 @@ async test "placed Query compute reserves its selected task's original Transfer 
   assert_eq(@resources.ledger_usage(value.ledger), before_quote)
   assert_eq(@strategy.next_captured_task(run), Some(slot))
 
-  let registry = () => {
-    @connector.prepare_capability_registry(
-      [
-        {
-          name: "local",
-          acquisition: false,
-          fixed_compute: true,
-          effect: false,
-        },
-      ],
-      1,
-      16,
-    ).unwrap()
-  }
-  let chosen = registry()
-  let registration = @connector.capability_registration_at(chosen, 0).unwrap()
-  assert_true(
-    plan_installed_captured_site_placement(
+  let budget = @remote_site.prepare_remote_dispatch_budget(40L, 20L).unwrap()
+  let offers = offers.map(offer => {
+    ..offer,
+    site: {
+      ..offer.site,
+      budget_cid: @remote_site.remote_dispatch_budget_cid(budget),
+    },
+  })
+  let plan_placement = (request, register) => {
+    plan_installed_coordinator_file_placement(
       value.owner,
       materials,
       definition,
       slot,
+      request,
       offers[:],
       (_, _, _) => true,
-      _ => None,
+      register,
+      _ => true,
     )
-    is Err(Placement(NoEligibleRemoteSite)),
+  }
+  assert_true(
+    plan_placement(compute, _ => None) is Err(Placement(NoEligibleRemoteSite)),
   )
   let visited : Array[String] = []
-  let selected = plan_installed_captured_site_placement(
-    value.owner,
-    materials,
-    definition,
-    slot,
-    offers[:],
-    (_, _, _) => true,
-    destination => {
-      visited.push(destination.site_key)
-      if destination.site_key == "placed-site" &&
-        destination.site_generation == 4 &&
-        destination.runtime_bundle_cid == cid {
-        Some(registration)
-      } else {
-        None
-      }
-    },
-  ).unwrap()
+  let adopted_budget = (site : @publication_host.ClientCapturedSiteRegistration) => {
+    let destination = site.destination
+    visited.push(destination.site_key)
+    if destination.site_key == "placed-site" &&
+      destination.site_generation == 4 &&
+      destination.runtime_bundle_cid == cid {
+      Some(budget)
+    } else {
+      None
+    }
+  }
+  let selected = plan_placement(compute, adopted_budget).unwrap()
   assert_eq(visited, ["unbound-site", "placed-site"])
   assert_eq(selected.destination().site_key, "placed-site")
   assert_eq(@resources.ledger_usage(value.ledger), before_quote)
@@ -808,77 +798,42 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let transfer_bytes = @utf8.encode(original_rows).length().to_int64()
   let starts = Ref(0)
   let retention_returned = Ref(false)
-  let candidate = fn(
-    registry : @connector.CapabilityRegistry,
-    request : @connector.ManagedFixedComputeRequest[Int32],
-  ) -> @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue] raise {
-    let physical = @connector.bind_managed_compute_candidate(
-      @connector.capability_registration_at(registry, 0).unwrap(),
+  let execution_capacity : @connector.ExecutionCapacity = {
+    transfer_bytes,
+    retained_bytes: 0L,
+    scratch_bytes: 0L,
+    execution_bytes: 0L,
+  }
+  let stop_checks = Ref(0)
+  let stop_confirmed = Ref(false)
+  let hooks : @connector.ExecutionLifecycleOperations[@strategy.RunIssue] = {
+    cancel: () => (),
+    dispose: () => (),
+    settled: () => (),
+    retention_released: () => retention_returned.val,
+    scratch_released: () => stop_confirmed.val,
+    released: () => (),
+    ready: () => Err(@strategy.MissingOutput),
+  }
+  let make_task = (placement : InstalledCapturedSitePlacement, request, advance) => {
+    placement.coordinator_values_task(
       request,
-      (),
-      1,
-      [{ work_slots: [0], milliseconds: Some(1L), }],
-      {
-        transfer_bytes: Some(transfer_bytes),
-        retained_bytes: Some(0L),
-        money_units: None,
+      execution_capacity,
+      hooks,
+      () => Err(@strategy.MissingOutput),
+      advance,
+      () => {
+        stop_checks.val += 1
+        stop_confirmed.val
       },
-      10,
-    ).unwrap()
-    guard @connector.choose_managed_fixed_compute_candidate(
-        registry,
-        request,
-        [@connector.prepared_managed_compute_candidate(physical)],
-        None,
-        10,
-      ).unwrap()
-      is Proposed(choice) else {
-      fail("expected selected registration")
-    }
-    @connector.bind_prepared_managed_execution(
-      choice,
-      physical,
-      {
-        transfer_bytes,
-        retained_bytes: 0L,
-        scratch_bytes: 0L,
-        execution_bytes: 0L,
-      },
-      [],
-      _ => {
-        starts.val += 1
-        Ok(
-          (
-            (),
-            {
-              cancel: () => (),
-              dispose: () => (),
-              settled: () => (),
-              retention_released: () => retention_returned.val,
-              scratch_released: () => true,
-              released: () => (),
-              ready: () => Ok(()),
-            },
-          ),
-        )
-      },
-    ).unwrap()
+      _ => Fenced,
+    )
   }
   let before = @resources.ledger_usage(value.ledger)
   let no_advance : async (InstalledCapturedSiteExecution) -> Result[
     InstalledPlacedValuesProgress,
     LocalValuesExecutionIssue,
   ] noraise = fn(_) { abort("a declined placement cannot advance") }
-  assert_true(
-    selected.values_task(
-      compute,
-      candidate(registry(), compute),
-      no_advance,
-      () => true,
-      _ => Fenced,
-    )
-    is Err(ForeignRegistration),
-  )
   let owner = @connector.managed_fixed_compute_request_owner(compute)
   let stronger = @execution.prepare_managed_obligations(
     owner,
@@ -901,38 +856,26 @@ async test "placed Query compute reserves its selected task's original Transfer 
     stronger,
   ).unwrap()
   assert_true(
-    selected.values_task(
-      foreign_obligations,
-      candidate(chosen, foreign_obligations),
-      no_advance,
-      () => true,
-      _ => Fenced,
-    )
-    is Ok(None),
+    make_task(selected, foreign_obligations, no_advance)
+    is Err(ForeignRegistration),
+  )
+  let unsupported = plan_placement(foreign_obligations, adopted_budget).unwrap()
+  assert_true(
+    make_task(unsupported, foreign_obligations, no_advance) is Ok(None),
   )
   assert_eq(starts.val, 0)
   assert_eq(@strategy.next_captured_task(run), Some(slot))
   assert_eq(@resources.ledger_usage(value.ledger), before)
   let observed : Ref[InstalledCapturedSiteExecution?] = Ref(None)
-  let stop_checks = Ref(0)
-  let stop_confirmed = Ref(false)
-  let task = selected
-    .values_task(
-      compute,
-      candidate(chosen, compute),
-      original => {
-        if observed.val is Some(previous) {
-          guard physical_equal(previous, original) else { return Err(Fenced) }
-        }
-        observed.val = Some(original)
-        Ok(AwaitingPlacedEvidence)
-      },
-      () => {
-        stop_checks.val += 1
-        stop_confirmed.val
-      },
-      _ => Fenced,
-    )
+  let task = make_task(selected, compute, original => {
+      if observed.val is Some(previous) {
+        guard physical_equal(previous, original) else { return Err(Fenced) }
+      } else {
+        starts.val += 1
+      }
+      observed.val = Some(original)
+      Ok(AwaitingPlacedEvidence)
+    })
     .unwrap()
     .unwrap()
   assert_eq(starts.val, 0)
@@ -981,16 +924,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
     prepare_installed_site_compute_request(run, slot, capacity, 100, 10000)
     is Err(TaskNotCurrent),
   )
-  assert_true(
-    selected.values_task(
-      compute,
-      candidate(chosen, compute),
-      no_advance,
-      () => true,
-      _ => Fenced,
-    )
-    is Err(TaskNotCurrent),
-  )
+  assert_true(make_task(selected, compute, no_advance) is Err(TaskNotCurrent))
   assert_eq(starts.val, 1)
   assert_true(started.charge_transfer(offered_bytes + 1L) is Err(TransferLimit))
   assert_eq(@resources.ledger_usage(value.ledger), reserved)
@@ -2653,7 +2587,7 @@ async fn check_pending_query_sources(
       guard local_estimate is Some(_) && placement_observed == [index] else {
         return Err(UnsupportedGraph)
       }
-      let remote = plan_installed_captured_site_placement(
+      let remote = plan_checked_installed_captured_site(
         value.owner,
         materials,
         definition,
@@ -2663,7 +2597,7 @@ async fn check_pending_query_sources(
           site_lookups.val += 1
           true
         },
-        _ => None,
+        (_ : @publication_host.ClientCapturedSiteRegistration) => (None : Unit?),
       )
       match remote {
         Err(Placement(NoEligibleRemoteSite)) => Ok(None)

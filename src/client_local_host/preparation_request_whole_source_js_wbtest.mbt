@@ -1602,14 +1602,14 @@ fn check_file_named_result_outputs(
   let scope = @publication.publication_contract_identity(definition)
   let authority = @publication_host.client_request_authority_scope_cid(request)
   let placement = task => {
-    plan_installed_captured_site_placement(
+    plan_checked_installed_captured_site(
       owner,
       materials,
       definition,
       task,
       [][:],
       (_, _, _) => true,
-      _ => None,
+      (_ : @publication_host.ClientCapturedSiteRegistration) => (None : Unit?),
     )
   }
   let current_task = first.unwrap()
