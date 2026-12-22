@@ -28,6 +28,7 @@ fn keyed_completion_content() -> String {
 priv enum KeyedObservedBudget {
   RequestBudget(Int32)
   WireResponseBudget(Int32)
+  DurationBudget
 }
 
 ///|
@@ -35,7 +36,8 @@ fn exercise_generic_keyed_dependency_collection(
   count : Int32,
   lookup_decoded_bytes? : Int32,
   observed_budget? : KeyedObservedBudget,
-) -> Unit raise {
+  quantum~ : Int32 = 31,
+) -> (String, Int64)? raise {
   let resources = Array::makei(count, index => {
     let cid = "sha256:" +
       @sha.text_hex("component-file:" + index.to_string()).unwrap()
@@ -57,9 +59,10 @@ fn exercise_generic_keyed_dependency_collection(
     count,
     1000000,
     completion=true,
-    lookup_total_bytes?=observed_budget.map(budget => {
+    lookup_total_bytes?=observed_budget.bind(budget => {
       match budget {
-        RequestBudget(limit) | WireResponseBudget(limit) => limit
+        RequestBudget(limit) | WireResponseBudget(limit) => Some(limit)
+        DurationBudget => None
       }
     }),
     lookup_decoded_bytes?,
@@ -148,12 +151,30 @@ fn exercise_generic_keyed_dependency_collection(
     if lookup_decoded_bytes is Some(_) {
       assert_eq(response.length(), 4096)
     }
-    let sent_bytes = if observed_budget is Some(RequestBudget(_)) {
-      4096L
-    } else {
-      0L
+    let sent_bytes = match observed_budget {
+      Some(RequestBudget(_)) => 4096L
+      Some(DurationBudget) => 7L
+      _ => 0L
     }
-    match observe_client_keyed_request_attempt(request, sent_bytes, 0L) {
+    let now = match observed_budget {
+      Some(DurationBudget) if row == 0 => {
+        // Spend the first Request's three-send allowance. The second Request
+        // has a fresh attempt count while still sharing the elapsed budget.
+        observe_client_keyed_request_attempt(request, sent_bytes, 100L).unwrap()
+        observe_client_keyed_request_attempt(request, sent_bytes, 100L).unwrap()
+        100L
+      }
+      Some(DurationBudget) => {
+        assert_eq(request.attempts, 0L)
+        assert_eq(
+          client_keyed_request_remaining_ms(request, 30100L).unwrap(),
+          0L,
+        )
+        30100L
+      }
+      _ => 0L
+    }
+    match observe_client_keyed_request_attempt(request, sent_bytes, now) {
       Ok(_) => ()
       Err(LookupLimit("total_request_bytes")) if observed_budget
         is Some(RequestBudget(32767)) => {
@@ -165,9 +186,30 @@ fn exercise_generic_keyed_dependency_collection(
         )
         assert_eq(lookup.left.request_bytes, 32768L)
         assert_true(parent.generic.unwrap().bodies is None)
-        return
+        return None
       }
       Err(_) => fail("keyed request accounting rejected the admitted boundary")
+    }
+    if observed_budget is Some(DurationBudget) && row == 1 {
+      // The send at the inclusive boundary is recorded. The original clock
+      // then makes the late return fail and fences any further sends.
+      let (_, _, _, wire, decoded, _) = client_keyed_lookup_usage(lookup.left)
+      assert_true(wire > 0L && decoded > 0L)
+      assert_true(
+        finish_client_keyed_request_io(request, 30101L)
+        is Err(LookupLimit("duration_ms")),
+      )
+      assert_false(request.io_complete)
+      assert_true(
+        observe_client_keyed_request_attempt(request, 1L, 30102L)
+        is Err(LookupLimit("duration_ms")),
+      )
+      assert_eq(
+        client_keyed_lookup_usage(lookup.left),
+        (2L, 4L, 28L, wire, decoded, 30001L),
+      )
+      assert_true(parent.generic.unwrap().bodies is None)
+      return None
     }
     @row_host.begin_keyed_row_run(child, reference_issuer=Some(issuer)).unwrap()
     let wire_bytes = if observed_budget is Some(WireResponseBudget(_)) {
@@ -180,7 +222,7 @@ fn exercise_generic_keyed_dependency_collection(
         request,
         wire_bytes,
         response.length().to_int64(),
-        0L,
+        now,
       ) {
       Ok(_) => ()
       Err(LookupLimit("total_response_wire_bytes")) if observed_budget
@@ -193,7 +235,7 @@ fn exercise_generic_keyed_dependency_collection(
         )
         assert_eq(lookup.left.response_bytes, 32768L)
         assert_true(parent.generic.unwrap().bodies is None)
-        return
+        return None
       }
       Err(LookupLimit("total_response_decoded_bytes")) if lookup_decoded_bytes ==
         Some(49151) => {
@@ -211,7 +253,7 @@ fn exercise_generic_keyed_dependency_collection(
         }
         children.clear()
         assert_true(cleanup())
-        return
+        return None
       }
       Err(LookupLimit(reason)) =>
         fail(
@@ -226,14 +268,14 @@ fn exercise_generic_keyed_dependency_collection(
     }
     @row_host.finish_row_run(child).unwrap()
     let capture = @row_host.retain_keyed_row_run(child).unwrap()
-    finish_client_keyed_request_io(request, 0L).unwrap()
+    finish_client_keyed_request_io(request, now).unwrap()
     begin_client_keyed_lookup_response(
       lookup,
       request,
       @row_host.keyed_row_capture_read(capture).unwrap(),
       capture=Some(capture),
     ).unwrap()
-    while !advance_client_keyed_lookup_input(lookup, 31).unwrap() {
+    while !advance_client_keyed_lookup_input(lookup, quantum).unwrap() {
 
     }
   }
@@ -269,7 +311,11 @@ fn exercise_generic_keyed_dependency_collection(
   println(
     "KEYED_COMPLETION work_before=\{before} work_after=\{client_keyed_lookup_input_work(lookup)} input_work=\{input_work} identity_work=\{lookup.identity_work} input_bound=1000000 stage=\{stage}",
   )
-  result.unwrap() |> ignore
+  assert_eq(@execution.supplied_relation_read_row_count(result.unwrap()), count)
+  let completion = (
+    client_keyed_lookup_input_identity(lookup).unwrap(),
+    client_keyed_lookup_input_work(lookup),
+  )
   let state = parent.generic.unwrap()
   assert_true(physical_equal(state.lookup, lookup))
   assert_true(state.bodies is Some(bodies) && !bodies.is_empty())
@@ -285,26 +331,29 @@ fn exercise_generic_keyed_dependency_collection(
   assert_eq(usage.reserved_retention_bytes, 0L)
   assert_eq(usage.reserved_execution_bytes, 0L)
   assert_eq(usage.held_bytes, 0L)
+  Some(completion)
 }
 
 ///|
 test "generic captured 101 Ref lookup completes dependency closure within the original work bound" {
-  exercise_generic_keyed_dependency_collection(101)
+  exercise_generic_keyed_dependency_collection(101) |> ignore
 }
 
 ///|
 test "generic captured single Ref lookup settles its genuine unmeasured collection" {
-  exercise_generic_keyed_dependency_collection(1)
+  exercise_generic_keyed_dependency_collection(1) |> ignore
 }
 
 ///|
 test "generic captured keyed response stops before publication one decoded byte over the original budget" {
   exercise_generic_keyed_dependency_collection(12, lookup_decoded_bytes=49151)
+  |> ignore
 }
 
 ///|
 test "generic captured keyed response prepares publication at exactly the original decoded budget" {
   exercise_generic_keyed_dependency_collection(12, lookup_decoded_bytes=49152)
+  |> ignore
 }
 
 ///|
@@ -313,10 +362,12 @@ test "generic keyed requests share the original cumulative request byte budget" 
     8,
     observed_budget=RequestBudget(32768),
   )
+  |> ignore
   exercise_generic_keyed_dependency_collection(
     8,
     observed_budget=RequestBudget(32767),
   )
+  |> ignore
 }
 
 ///|
@@ -325,8 +376,33 @@ test "generic keyed replies share the original cumulative response wire budget" 
     8,
     observed_budget=WireResponseBudget(32768),
   )
+  |> ignore
   exercise_generic_keyed_dependency_collection(
     8,
     observed_budget=WireResponseBudget(32767),
   )
+  |> ignore
+}
+
+///|
+test "keyed requests share an inclusive elapsed budget across original captures" {
+  assert_true(
+    exercise_generic_keyed_dependency_collection(
+      2,
+      observed_budget=DurationBudget,
+    )
+    is None,
+  )
+}
+
+///|
+test "keyed assembly retains the same rows identity and logical work across quanta" {
+  let fine = exercise_generic_keyed_dependency_collection(2, quantum=1).unwrap()
+  assert_true(fine.1 > 0L)
+  for quantum in [7, 64] {
+    assert_eq(
+      exercise_generic_keyed_dependency_collection(2, quantum~).unwrap(),
+      fine,
+    )
+  }
 }

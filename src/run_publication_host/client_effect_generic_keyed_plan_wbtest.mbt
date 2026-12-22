@@ -5,6 +5,7 @@ fn generic_file_effect_fixture(
   whole~ : Bool = false,
   lookup_bytes~ : Int32 = 32768,
   lookup_decoded_bytes? : Int32,
+  nullable_path~ : Bool = false,
   installed_rows~ : Bool = false,
   whole_request~ : Bool = false,
 ) -> (
@@ -13,6 +14,14 @@ fn generic_file_effect_fixture(
   @row_host.RowDeclaration,
 ) raise {
   let files = "{\"path\":{\"nullable\":false,\"type\":\"string\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
+  let files = if nullable_path {
+    files.replace(
+      old="\"path\":{\"nullable\":false",
+      new="\"path\":{\"nullable\":true",
+    )
+  } else {
+    files
+  }
   let contents = "{\"content\":{\"nullable\":false,\"type\":\"content_ref\"},\"media_type\":{\"nullable\":false,\"type\":\"string\"},\"path\":{\"nullable\":false,\"type\":\"string\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
   let specs : Array[@row_host.RowRelationViewSpec] = [
     {

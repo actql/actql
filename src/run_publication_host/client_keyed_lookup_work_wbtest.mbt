@@ -14,6 +14,8 @@ fn keyed_work_original_fixture(
   completion~ : Bool = false,
   lookup_total_bytes? : Int32,
   lookup_decoded_bytes? : Int32,
+  nullable_path~ : Bool = false,
+  source_run? : Ref[@row_host.RowRun?],
   resources~ : Array[String]? = None,
 ) -> (ClientKeyedLookupInput, () -> Bool, @row_host.RowDeclaration) raise {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
@@ -26,6 +28,7 @@ fn keyed_work_original_fixture(
       },
     ),
     lookup_decoded_bytes?,
+    nullable_path~,
   )
   let measured = measure_client_effect_generic_keyed_plan_construction(
     prepared,
@@ -196,6 +199,9 @@ fn keyed_work_original_fixture(
   @row_host.finish_row_run(run).unwrap()
   settled.val = true
   assert_true(whole_row_validate(run))
+  if source_run is Some(original) {
+    original.val = Some(run)
+  }
   let capture = @row_host.capture_row_run(run).unwrap()
   let source = @row_host.row_capture_source(capture).unwrap()
   let rows = @row_host.row_capture_input(capture).unwrap()
@@ -530,4 +536,219 @@ test "cooperative keyed selection seals the original request set before exposing
   }
   assert_true(yielded)
   assert_true(dispatched)
+}
+
+///|
+test "keyed I/O completion without an observed send preserves zero usage" {
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    keyed_work_rows(1),
+    1,
+    1000000,
+  )
+  defer cleanup() |> ignore
+  let request = keyed_work_request(lookup, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  assert_true(
+    finish_client_keyed_request_io(request, 100L) is Err(InvalidObservation),
+  )
+  assert_false(request.io_complete)
+  assert_true(finish_client_keyed_lookup_input(lookup) is Err(_))
+  assert_true(
+    observe_client_keyed_request_attempt(request, 7L, 101L)
+    is Err(InvalidObservation),
+  )
+  assert_eq(client_keyed_lookup_usage(lookup.left), (0L, 0L, 0L, 0L, 0L, 0L))
+  assert_true(cleanup())
+}
+
+///|
+test "keyed request byte observations outside the safe integer domain preserve zero usage" {
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    keyed_work_rows(1),
+    1,
+    1000000,
+  )
+  defer cleanup() |> ignore
+  let request = keyed_work_request(lookup, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  assert_true(
+    observe_client_keyed_request_attempt(request, 9007199254740992L, 100L)
+    is Err(InvalidObservation),
+  )
+  assert_true(
+    observe_client_keyed_request_attempt(request, 1L, 100L)
+    is Err(InvalidObservation),
+  )
+  assert_eq(client_keyed_lookup_usage(lookup.left), (0L, 0L, 0L, 0L, 0L, 0L))
+  assert_true(cleanup())
+}
+
+///|
+fn keyed_work_original_listing(
+  lookup : ClientKeyedLookupInput,
+) -> (@query.CapturedInputSource, @execution.SuppliedRelationRead) {
+  let original = lookup.left.composed.unwrap()
+  let captured = @row_host.row_captured_input_at(original.captures, 0).unwrap()
+  (original.sources[0], @row_host.row_capture_original_read(captured).unwrap())
+}
+
+///|
+test "keyed file locator borrows exact original metadata under bounded lookup work" {
+  // Decomposed e + accent and a literal %2F must survive the metadata borrow.
+  let path = "cafe\u0301%2Finvoice.pdf"
+  let listing = "[{\"path\":\"" +
+    path +
+    "\",\"resource\":" +
+    keyed_work_resource() +
+    ",\"version\":\"v0\"}]"
+  let source_run = Ref(None)
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    listing,
+    1,
+    1000000,
+    source_run~,
+  )
+  defer cleanup() |> ignore
+  let (foreign, cleanup_foreign, _) = keyed_work_original_fixture(
+    listing, 1, 1000000,
+  )
+  defer cleanup_foreign() |> ignore
+  let (source, read) = keyed_work_original_listing(lookup)
+  let (foreign_source, foreign_read) = keyed_work_original_listing(foreign)
+  let request = keyed_work_request(lookup, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  let before = client_keyed_lookup_input_work(lookup)
+  assert_true(
+    start_client_keyed_file_locator(
+      lookup, request, foreign_source, foreign_read,
+    )
+    is Err(Assembly("invalid_file_locator_request")),
+  )
+  assert_eq(client_keyed_lookup_input_work(lookup), before)
+  let locator = start_client_keyed_file_locator(lookup, request, source, read).unwrap()
+  // Start, three columns, one resource row, two version units, version
+  // completion, path borrow, and final completion each cost one unit.
+  for _ in 0..<8 {
+    assert_eq(advance_client_keyed_file_locator(locator).unwrap(), None)
+  }
+  assert_eq(advance_client_keyed_file_locator(locator).unwrap(), Some(path))
+  assert_eq(client_keyed_lookup_input_work(lookup), before + 10L)
+  assert_eq(client_keyed_lookup_usage(lookup.left), (0L, 0L, 0L, 0L, 0L, 0L))
+  let pending = start_client_keyed_file_locator(lookup, request, source, read).unwrap()
+  assert_eq(advance_client_keyed_file_locator(pending).unwrap(), None)
+  let before_close = client_keyed_lookup_input_work(lookup)
+  @row_host.close_row_run(source_run.val.unwrap())
+  assert_false(@query.captured_source_available(source))
+  assert_false(lookup.closed)
+  assert_true(
+    advance_client_keyed_file_locator(pending)
+    is Err(Assembly("invalid_file_locator_request")),
+  )
+  assert_eq(client_keyed_lookup_input_work(lookup), before_close)
+  assert_true(cleanup())
+  assert_true(cleanup_foreign())
+}
+
+///|
+test "keyed file locator refuses missing path before send and releases its capacity" {
+  let listing = "[{\"path\":null,\"resource\":" +
+    keyed_work_resource() +
+    ",\"version\":\"v0\"}]"
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    listing,
+    1,
+    1000000,
+    nullable_path=true,
+  )
+  defer cleanup() |> ignore
+  let (source, read) = keyed_work_original_listing(lookup)
+  let request = keyed_work_request(lookup, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  let locator = start_client_keyed_file_locator(lookup, request, source, read).unwrap()
+  for _ in 0..<6 {
+    assert_eq(advance_client_keyed_file_locator(locator).unwrap(), None)
+  }
+  assert_true(
+    advance_client_keyed_file_locator(locator)
+    is Err(Assembly("file_locator_unavailable")),
+  )
+  assert_true(
+    observe_client_keyed_request_attempt(request, 1L, 100L)
+    is Err(Assembly("file_locator_unavailable")),
+  )
+  assert_eq(client_keyed_lookup_usage(lookup.left), (0L, 0L, 0L, 0L, 0L, 0L))
+  assert_true(cleanup())
+  let usage = @resources.ledger_usage(lookup.ledger)
+  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.reserved_transfer_bytes, 0L)
+}
+
+///|
+test "keyed verification charges only the active sent original request" {
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    keyed_work_rows(1),
+    1,
+    1000000,
+  )
+  defer cleanup() |> ignore
+  let (foreign, cleanup_foreign, _) = keyed_work_original_fixture(
+    keyed_work_rows(1),
+    1,
+    1000000,
+  )
+  defer cleanup_foreign() |> ignore
+  let request = keyed_work_request(lookup, 0)
+  let other = keyed_work_request(foreign, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  assert_eq(find_client_keyed_lookup_response(foreign, other).unwrap(), -1)
+  let before = client_keyed_lookup_input_work(lookup)
+  assert_true(
+    charge_client_keyed_lookup_verification(lookup, request, 9)
+    is Err(Assembly("invalid_verification_observation")),
+  )
+  assert_eq(client_keyed_lookup_input_work(lookup), before)
+  observe_client_keyed_request_attempt(request, 1L, 100L).unwrap()
+  observe_client_keyed_request_attempt(other, 1L, 100L).unwrap()
+  charge_client_keyed_lookup_verification(lookup, request, 9).unwrap()
+  for (observed, bytes) in [(other, 1), (request, 0), (request, -1)] {
+    assert_true(
+      charge_client_keyed_lookup_verification(lookup, observed, bytes)
+      is Err(Assembly("invalid_verification_observation")),
+    )
+  }
+  finish_client_keyed_request_io(request, 101L).unwrap()
+  assert_true(
+    charge_client_keyed_lookup_verification(lookup, request, 1)
+    is Err(Assembly("invalid_verification_observation")),
+  )
+  assert_eq(client_keyed_lookup_input_work(lookup), before + 9L)
+  assert_true(cleanup())
+  assert_true(cleanup_foreign())
+}
+
+///|
+test "keyed verification work refusal survives attempted completion and cleanup" {
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    keyed_work_rows(1),
+    1,
+    1000000,
+  )
+  defer cleanup() |> ignore
+  let request = keyed_work_request(lookup, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  let before = client_keyed_lookup_input_work(lookup)
+  observe_client_keyed_request_attempt(request, 1L, 100L).unwrap()
+  charge_client_keyed_lookup_verification(lookup, request, 9).unwrap()
+  assert_true(
+    charge_client_keyed_lookup_verification(lookup, request, 1000000)
+    is Err(LookupLimit("work")),
+  )
+  assert_eq(client_keyed_lookup_input_work(lookup), before + 9L)
+  assert_true(
+    finish_client_keyed_request_io(request, 101L) is Err(LookupLimit("work")),
+  )
+  assert_false(request.io_complete)
+  assert_true(finish_client_keyed_lookup_input(lookup) is Err(_))
+  assert_true(cleanup())
+  assert_eq(client_keyed_lookup_input_work(lookup), before + 9L)
 }
