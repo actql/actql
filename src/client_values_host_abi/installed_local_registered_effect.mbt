@@ -393,7 +393,14 @@ extern "js" fn InstalledSavedEffectProjection::target_absent(
 fn InstalledSavedEffectProjection::matches_saved_target(
   self : Self,
   expected_version : String?,
+  expects_absent : Bool,
 ) -> Bool? {
+  if expects_absent {
+    if self.target_absent() {
+      return Some(true)
+    }
+    return self.target_version().map(_ => false)
+  }
   match expected_version {
     Some(expected) =>
       match self.target_version() {
@@ -531,7 +538,8 @@ fn InstalledRegisteredEffectWork::borrow(
     input.selected_effect,
   )
   let selected_check = rows.prepare_member_check()
-  guard input.selected_effect.kind != "update" || selected_check.supplied() else {
+  guard !(input.selected_effect.kind is ("update" | "upsert")) ||
+    selected_check.supplied() else {
     return Err(HostAttestationUnavailable)
   }
   let member_check = if selected_check.supplied() {
@@ -570,8 +578,11 @@ fn InstalledRegisteredEffectWork::borrow(
           guard input.rows.get(ordinal) is Some(selected) else {
             return Err(HostAttestationUnavailable)
           }
+          let expected_version = selected.guard_version_cid
+          let expects_absent = input.selected_effect.kind == "upsert" &&
+            expected_version is None
           self.bind_read(target, extent, reply => {
-            reply.matches_saved_target(selected.guard_version_cid)
+            reply.matches_saved_target(expected_version, expects_absent)
           })
         },
       )

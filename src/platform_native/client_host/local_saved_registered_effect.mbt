@@ -162,15 +162,20 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       Some(dispatch_key_cid) else {
       return Err(SavedEffectAnswerAdoption(CustodyLost))
     }
-    rows.push({
-      source_index,
-      dispatch_key_cid,
-      guard_version_cid: @publication.effect_preview_row_guard_version_cid(
+    let guard_version_cid = @publication.effect_preview_row_guard_version_cid(
+      preview, 0, source_index,
+    )
+    if kind == "upsert" &&
+      guard_version_cid is None &&
+      !@publication.effect_preview_row_states_absent_to_present(
         preview, 0, source_index,
-      ),
-    })
+      ) {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    rows.push({ source_index, dispatch_key_cid, guard_version_cid, })
   }
-  let guarded = rows.iter().any(row => row.guard_version_cid is Some(_))
+  let guarded = kind == "upsert" ||
+    rows.iter().any(row => row.guard_version_cid is Some(_))
   let mut reserved = false
   let reserve = (extent, max_preview_bytes) => {
     reserved = journal.with_original_journal_queries((_, queries) => {

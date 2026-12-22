@@ -535,11 +535,11 @@ export function borrowInstalledRowEffectCreateTargets(adapter: object, input: Cr
   return borrow.borrow(input);
 }
 
-type RegisteredCatalogMember = Readonly<{kind: 'create' | 'update' | 'delete'; memberIndex: 0;
+type RegisteredCatalogMember = Readonly<{kind: 'create' | 'update' | 'upsert' | 'delete'; memberIndex: 0;
   effectId: string; resource: string; mapping: InstalledMapping}>;
 
 function isRegisteredCatalogMemberKind(kind: string): kind is RegisteredCatalogMember['kind'] {
-  return kind === 'create' || kind === 'update' || kind === 'delete';
+  return kind === 'create' || kind === 'update' || kind === 'upsert' || kind === 'delete';
 }
 type EffectHeaderPairs = readonly (readonly [string, string])[];
 type RegisteredCatalogRead = Readonly<{
@@ -1056,7 +1056,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     if (resources !== undefined || recipe === undefined || capture === undefined ||
         recipe.physicalWrite !== undefined) fail('InstalledEffectCaptureConstructionUnavailable');
     const {kind} = member;
-    if (kind !== 'create' && kind !== 'update' && kind !== 'delete') fail('InstalledEffectProgramMismatch');
+    if (kind !== 'create' && kind !== 'update' && kind !== 'upsert' && kind !== 'delete') fail('InstalledEffectProgramMismatch');
     const targetedMember = targeted(kind);
     const catalog = adoptedCatalogRecovery(owner, kind, recipe);
     let lendLocalDescribe: InstalledEffectLocalDescribeLoan | undefined;
@@ -1182,12 +1182,16 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
                 return Object.freeze({identity: row.identity, value: row.entry.value,
                   requestCid: row.entry.requestCid, identityWire: row.identityWire!, proposalWire});
               }
-              if (row.state !== 'present' || row.versionCid === undefined) fail('ForeignInstalledRowEffectObservation');
+              if (!(kind === 'upsert' && row.state === 'absent') &&
+                  (row.state !== 'present' || row.versionCid === undefined)) {
+                fail('ForeignInstalledRowEffectObservation');
+              }
               return controlConstruction(undefined, () => Object.freeze({identity: row.entry.target,
                 value: row.entry.value, requestCid: row.entry.requestCid,
                 identityWire: JSON.stringify(row.entry.target),
                 proposalWire: kind === 'delete' ? 'null' : JSON.stringify({state: 'present', value: row.entry.value}),
-                beforeWire: JSON.stringify(row.before), versionCid: row.versionCid}), []);
+                ...(row.state === 'absent' ? {} :
+                  {beforeWire: JSON.stringify(row.before), versionCid: row.versionCid})}), []);
             })),
           });
         } finally {running = false;}

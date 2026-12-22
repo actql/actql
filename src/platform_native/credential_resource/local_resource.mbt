@@ -172,6 +172,7 @@ pub async fn[Cause] observe_native_local_credential_exchange(
   body : Bytes,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
+  allow_missing_target~ : Bool = false,
 ) -> Result[
   NativeCredentialResponse,
   @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
@@ -242,10 +243,12 @@ pub async fn[Cause] observe_native_local_credential_exchange(
   }
   match exchange(request, still_current) {
     Ok(response) =>
-      finish_native_credential_resource_response(service, prepared, response).map_err(issue => {
-          @effect.PossiblySent(CredentialExchangeOwner(issue))
-        },
-      )
+      finish_native_credential_resource_response(
+        service,
+        prepared,
+        response,
+        allow_missing_target~,
+      ).map_err(issue => @effect.PossiblySent(CredentialExchangeOwner(issue)))
     Err(@effect.DefinitelyNotSent(cause)) =>
       match
         finish_native_credential_resource_failure(

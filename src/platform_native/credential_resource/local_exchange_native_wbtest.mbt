@@ -115,3 +115,100 @@ async test "Local credential exchange returns the acknowledged use and never inv
   )
   database.close_checked().unwrap()
 }
+
+///|
+async test "an admitted missing target keeps the original credential return checks" {
+  let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let sqlite = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let database = sqlite
+    .open_database(root + "/local-credential-missing-target.sqlite", 65536L)
+    .unwrap()
+  let scope : @credential.LocalCredentialScope = {
+    ..local_resource_test_scope(),
+    request_method: "GET",
+    request_body_cid: @credential.local_credential_request_body_cid(b"").unwrap(),
+  }
+  let grant = @credential.prepare_local_credential_grant(
+    "local-authority-a", scope, 2000000000000L, 3,
+  ).unwrap()
+  let service = install_native_local_credential_exchange_service(
+    database,
+    [
+      {
+        resource_origin: scope.resource_origin,
+        operation: scope.operation,
+        path: scope.request_path,
+        secret_path: root + "/credential-file",
+        verb: @http.Get,
+        max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
+      },
+    ],
+    authorization => {
+      authorization.scope == scope &&
+      authorization.grant_cid == @credential.local_credential_grant_cid(grant)
+    },
+  ).unwrap()
+  let sends = Ref(0)
+  let missing : NativeLocalCredentialExchange[String] = (request, current) => {
+    guard current() && request.path == scope.request_path else {
+      return Err(@effect.DefinitelyNotSent("target is no longer current"))
+    }
+    sends.val += 1
+    Ok({ status: 404, body: b"missing", headers: [], })
+  }
+  assert_true(
+    observe_native_local_credential_exchange(
+      service,
+      grant,
+      "normal",
+      scope,
+      b"",
+      () => true,
+      missing,
+    )
+    is Err(@effect.PossiblySent(CredentialExchangeOwner(ResourceRejected(404)))),
+  )
+  let admitted = observe_native_local_credential_exchange(
+    service,
+    grant,
+    "missing",
+    scope,
+    b"",
+    () => true,
+    missing,
+    allow_missing_target=true,
+  ).unwrap()
+  let saved = query_native_local_credential_use(
+    service, grant, "missing", scope,
+  ).unwrap()
+  assert_eq(admitted.status, 404)
+  assert_eq(admitted.body, b"missing")
+  assert_eq(admitted.use_cid, saved.use_cid)
+  assert_eq(saved.outcome, "failed")
+  assert_eq(saved.status, Some(404))
+  let revoke_after_send : NativeLocalCredentialExchange[String] = (
+    request,
+    current,
+  ) => {
+    let response = missing(request, current)
+    revoke_native_local_credential_grant(service, grant).unwrap()
+    response
+  }
+  let revoked = observe_native_local_credential_exchange(
+    service,
+    grant,
+    "revoked",
+    scope,
+    b"",
+    () => true,
+    revoke_after_send,
+    allow_missing_target=true,
+  )
+  assert_true(revoked is Err(@effect.PossiblySent(CredentialExchangeOwner(_))))
+  assert_eq(sends.val, 3)
+  database.close_checked().unwrap()
+}

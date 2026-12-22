@@ -393,7 +393,7 @@ fn build_native_local_effect_preview(
       }
       let (target, binding, permissions, approval) = match registered_targets {
         Some(originals) => {
-          guard (creating || deleting || descriptor.2 == "update") &&
+          guard (creating || deleting || upserting || descriptor.2 == "update") &&
             originals.get(index) is Some(selected) &&
             selected.rows.length() == entry.rows.length() else {
             fail_native_local_effect_preview(TargetMapping)
@@ -504,7 +504,7 @@ fn build_native_local_effect_preview(
             }
             let (before, target_guard) : (Json, Json) = match
               (row.before_wire, row.version_cid) {
-              (None, None) if creating =>
+              (None, None) if creating || upserting =>
                 ({ "state": "absent" }, { "state": "not_applicable" })
               (Some(wire), Some(version)) if !creating => {
                 draft_row_bytes = construction.fund_preview_target_row(

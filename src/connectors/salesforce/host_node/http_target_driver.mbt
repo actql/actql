@@ -19,6 +19,21 @@ extern "js" fn target_http_resolved(value : JsQueryHttpValue) -> Bool =
   #|value => value.versionCid !== undefined
 
 ///|
+extern "js" fn target_http_original_request(
+  target : JsTargetHttpMember,
+  ordinal : Int32,
+) -> @catalog.SingleWriteRequest? =
+  #| (target, ordinal) => target.requests[ordinal]
+
+///|
+extern "js" fn target_http_missing_original(
+  observed : JsQueryHttpValue,
+  request : @catalog.SingleWriteRequest,
+) -> Bool =
+  #| (observed, request) => observed.request === request && observed.statusCode === 404 &&
+  #|   observed.record === undefined && observed.versionCid === undefined
+
+///|
 extern "js" fn read_target_http(
   call : (JsTargetHttpMember, Int32, Int32) -> @js_async.Promise[
     JsQueryHttpValue,
@@ -121,9 +136,13 @@ pub fn salesforce_drive_target_http(
         }
         observed_bytes += target_http_observed_size(row)
         if !target_http_resolved(row) {
-          return query_drive_failed(
-            query_drive_error("UnresolvedSalesforceTarget"),
-          )
+          guard target_http_original_request(target, row_index) is Some(request) &&
+            @catalog.single_write_request_kind(request) is @catalog.SingleUpsert &&
+            target_http_missing_original(row, request) else {
+            return query_drive_failed(
+              query_drive_error("UnresolvedSalesforceTarget"),
+            )
+          }
         }
         append_target_http_row(rows, row)
       }

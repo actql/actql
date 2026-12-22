@@ -979,6 +979,7 @@ fn finish_native_credential_resource_response(
   service : NativeCredentialResourceService,
   prepared : NativePreparedCredentialHttp,
   response : @http.NativeHttpResponse,
+  allow_missing_target~ : Bool = false,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   let {
     grant,
@@ -1038,8 +1039,11 @@ fn finish_native_credential_resource_response(
   if authorized is Err(issue) {
     return Err(issue)
   }
+  let missing_target = allow_missing_target &&
+    verb == @http.Get &&
+    response.status == 404
   if @io.credential_http_is_redirect(response.status) ||
-    (verb == @http.Get && !(outcome is Succeeded(_))) {
+    (verb == @http.Get && !(outcome is Succeeded(_)) && !missing_target) {
     return Err(ResourceRejected(response.status))
   }
   // Authorized Effect callers still receive provider rejections for their own

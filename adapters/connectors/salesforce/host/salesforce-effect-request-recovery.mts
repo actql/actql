@@ -309,7 +309,7 @@ function restoreCapturedMember({moon, entry, invocationCid, kind, resource,
 // decision, and lends the keys in execution order.
 export function recoverCheckedSalesforceSingleCatalogWrite({moon, preview, invocationCid, kind,
   resource, rows, recovery, maxRows, maxRetainedBytes, reserveRecoveryInput,
-  bodyLimits, requestLimits, maxIdentityBytes}: CheckedCatalog & Readonly<{kind: 'create' | 'update'}>) {
+  bodyLimits, requestLimits, maxIdentityBytes}: CheckedCatalog & Readonly<{kind: 'create' | 'update' | 'upsert'}>) {
   if (recovery.memberIndex !== 0 || recovery.kind !== 'salesforce-named-catalog' ||
       typeof reserveRecoveryInput !== 'function' ||
       !Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 100_000 ||

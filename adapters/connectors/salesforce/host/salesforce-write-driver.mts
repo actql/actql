@@ -201,7 +201,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
   const recoverRegisteredCatalog = checkedCatalogMoon === undefined ? undefined :
     ({member, ...input}: RegisteredCatalogInput) => {
       const installed = installedOf(member);
-      if ((member.kind !== 'create' && member.kind !== 'update') || member.memberIndex !== 0 ||
+      if (member.memberIndex !== 0 ||
           installed.write.resource !== member.resource || installed.mappingRef !== member.mapping.mappingRef) {
         fail('SalesforceEffectMappingNotInstalled');
       }
@@ -321,7 +321,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
 
     // Each row's target, read now, as its observed Preview row: the target
     // identity, the whole-response guard version and the typed before value.
-    async observeTargets({entries, current, authorizationForRow, signal, readChild}: RowsInput & CurrentInput &
+    async observeTargets({member, entries, current, authorizationForRow, signal, readChild}: MemberInput & RowsInput & CurrentInput &
       Pick<TargetMember, 'authorizationForRow' | 'readChild'> & Readonly<{signal?: AbortSignal}>) {
       const requests = entries.map(entry => entry.request);
       const [observed] = await observeSalesforceTargetSet({
@@ -331,6 +331,11 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
         maxMembers: 1, maxRows: limits.maxRows,
         maxTotalResponseBytes: limits.maxTotalResponseBytes, signal});
       return observed.map((row, index) => {
+        if (row.request !== requests[index]) fail('ForeignSalesforceEffectPreviewObservation');
+        if (row.statusCode === 404 && row.record === undefined && member.kind === 'upsert') {
+          return Object.freeze({state: 'absent',
+            identity: parseExact(salesforceMoon.salesforceSingleWriteRequestTargetJson(requests[index]))});
+        }
         const fields = salesforceMoon.salesforceObservedPreviewRowFields(
           checked(salesforceMoon.salesforcePrepareObservedPreviewRow(
             requests[index], row.record, limits.maxIdentityBytes)));
@@ -382,7 +387,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
     }>) {
       const requestBindings = registeredRequestTags?.map((dispatchKeyCid, index) => {
         const canonicalRequestCid = entries?.[index]?.requestCid;
-        if ((member.kind !== 'create' && member.kind !== 'update') || typeof canonicalRequestCid !== 'string') {
+        if (typeof canonicalRequestCid !== 'string') {
           fail('InvalidSalesforceCapturedRequestRecovery');
         }
         return {dispatchKeyCid, canonicalRequestCid};

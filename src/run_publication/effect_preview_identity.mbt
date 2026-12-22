@@ -1934,6 +1934,17 @@ pub fn effect_preview_row_guard_version_cid(
 }
 
 ///|
+/// Whether the admitted private item creates a missing target.
+pub fn effect_preview_row_states_absent_to_present(
+  value : EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+) -> Bool {
+  value.row_transitions.get(member_index).bind(rows => rows.get(row_index)) ==
+  Some(preview_row_absent_to_present)
+}
+
+///|
 /// Whether both row states are explicitly not applicable in the private item.
 pub fn effect_preview_row_states_not_applicable(
   value : EffectPreviewIdentity,

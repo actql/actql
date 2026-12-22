@@ -59,7 +59,7 @@ pub fn native_local_signing_key_selection_allows_kind(NativeLocalSigningKeySelec
 
 pub fn native_local_signing_key_selection_projection(NativeLocalSigningKeySelection) -> (Bool, @remote_credential.LocalSigningPurpose, String, String, String, String, String, String)
 
-pub async fn[Cause] observe_native_local_credential_exchange(NativeCredentialResourceService, @remote_credential.LocalCredentialGrant, String, @remote_credential.LocalCredentialScope, Bytes, () -> Bool, async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise) -> Result[NativeCredentialResponse, @effect_application.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]]] noraise
+pub async fn[Cause] observe_native_local_credential_exchange(NativeCredentialResourceService, @remote_credential.LocalCredentialGrant, String, @remote_credential.LocalCredentialScope, Bytes, () -> Bool, async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise, allow_missing_target? : Bool) -> Result[NativeCredentialResponse, @effect_application.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]]] noraise
 
 pub fn prepare_native_local_initial_host_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant, access? : NativeLocalSigningHistoryReadAccess?) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
 

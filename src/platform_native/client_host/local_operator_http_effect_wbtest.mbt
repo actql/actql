@@ -530,7 +530,7 @@ async test "registered DELETE uses the exact Local credential, with refusal befo
 }
 
 ///|
-test "adopted SDK lends one named Salesforce CREATE or UPDATE profile" {
+test "adopted SDK lends one named Salesforce record write profile" {
   let profile =
     #|{"accountConfigurationWire":"{}","connectorId":"crm-main","publicationPath":"/fixture/effect-publication.json","siteProfilePath":"/fixture/site.json","version":"actql-installed-salesforce-effect/0.1","writes":[{"resource":"Test_Record__c","kind":"update","fields":["Name"]}]}
   let registration = wire => {
@@ -544,14 +544,16 @@ test "adopted SDK lends one named Salesforce CREATE or UPDATE profile" {
     new="\"kind\":\"createFromResult\",\"sources\":[{\"target\":\"Name\",\"field\":\"id\",\"nullBehavior\":\"reject\"}]",
   )
   assert_eq(registration(create), Some("salesforce"))
+  let upsert = profile.replace(
+    old="\"kind\":\"update\",\"fields\":[\"Name\"]",
+    new="\"kind\":\"upsert\",\"fields\":[\"Name\"],\"key\":\"External_Key__c\"",
+  )
+  assert_eq(registration(upsert), Some("salesforce"))
   for
     wire in [
       profile.replace(old="\"fields\":[\"Name\"]", new="\"fields\":[]"),
       profile.replace(old="\"update\"", new="\"upsert\""),
-      profile.replace(
-        old="\"kind\":\"update\",\"fields\":[\"Name\"]",
-        new="\"kind\":\"upsert\",\"fields\":[\"Name\"],\"key\":\"External_Key__c\"",
-      ),
+      upsert.replace(old="\"External_Key__c\"", new="\"\""),
       profile.replace(
         old="\"fields\":[\"Name\"]}]",
         new="\"fields\":[\"Name\"]},{\"resource\":\"Other_Record__c\",\"kind\":\"update\",\"fields\":[\"Name\"]}]",

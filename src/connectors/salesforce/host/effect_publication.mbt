@@ -158,7 +158,7 @@ fn effect_publication_binding(
 }
 
 ///|
-/// The adopted SDK can lend one named-Catalog CREATE or UPDATE mapping.
+/// The adopted SDK can lend one named-Catalog record write mapping.
 pub fn salesforce_single_catalog_effect_profile(
   profile : @decode.Cursor,
 ) -> Bool {
@@ -174,7 +174,9 @@ pub fn salesforce_single_catalog_effect_profile(
   match selected {
     (_, @catalog.CreateFromResult(sources)) => !sources.is_empty()
     (_, @catalog.UpdateById(fields)) => !fields.is_empty()
-    _ => false
+    (_, @catalog.UpsertByExternalId(key, fields)) =>
+      @catalog.valid_api_name(key) && !fields.is_empty()
+    (_, @catalog.CreatePayload(_)) => false
   }
 }
 

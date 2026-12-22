@@ -366,6 +366,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
   unsent : Cause,
   controlled? : NativeLocalStoreOperation,
   note_stale_claim~ : () -> Unit = () => (),
+  allow_missing_target~ : Bool = false,
 ) -> Result[
   @credential_resource.NativeCredentialResponse,
   @effect.EffectSendFailure[
@@ -419,6 +420,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
     prepared.body,
     current,
     send,
+    allow_missing_target~,
   )
 }
 
@@ -857,10 +859,21 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   // Preserve its observation of this same claim without another Journal read.
   let stale = Ref(false)
   let stale_issue = HostAttestationJournal(Checkpoint(StaleRevision))
+  // Only the external-key GET of this checked UPSERT may return an
+  // authenticated missing target to the installed Catalog projector.
+  let allow_missing_target = row.registration == "salesforce" &&
+    row.operation.operation == "salesforce:record:upsert" &&
+    check.operation.operation == "salesforce:record:observe" &&
+    check.operation.path == row.operation.path
   self
-  .observe_operator_effect_http_use(prepared, exchange, unsent, controlled~, note_stale_claim=() => {
-    stale.val = true
-  })
+  .observe_operator_effect_http_use(
+    prepared,
+    exchange,
+    unsent,
+    controlled~,
+    note_stale_claim=() => stale.val = true,
+    allow_missing_target~,
+  )
   .map_err(_ => if stale.val { stale_issue } else { HostAttestationUnavailable })
   .bind(response => {
     // The received bytes are already on the registered transfer. A staged
@@ -883,8 +896,8 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
 }
 
 ///|
-/// Finish the original Run after definitive preflight refusal. A partial UPDATE
-/// lends its checked requests and re-admitted terminal receipts.
+/// Finish the original Run after definitive preflight refusal. A partial
+/// targeted mutation lends its checked requests and re-admitted receipts.
 fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self : Self,
   controlled : NativeLocalStoreOperation,
@@ -909,8 +922,8 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
         receipts.all(terminal => terminal.head.has_definite_receipt()) &&
         self.saved_effect_application_subject() is Some(read) &&
         self.same_saved_effect_application_record(read) &&
-        @publication.effect_preview_member_kind(read.original.preview, 0) ==
-        Some("update") else {
+        @publication.effect_preview_member_kind(read.original.preview, 0)
+        is Some("update" | "upsert") else {
         return Err(CustodyLost)
       }
       return self.registered_effect_failure_successor_in_original_read(

@@ -660,6 +660,8 @@ pub fn effect_preview_row_intended_value_wire(EffectPreviewIdentity, Int32, Int3
 
 pub fn effect_preview_row_key(EffectPreviewIdentity, Int32, Int32) -> String?
 
+pub fn effect_preview_row_states_absent_to_present(EffectPreviewIdentity, Int32, Int32) -> Bool
+
 pub fn effect_preview_row_states_not_applicable(EffectPreviewIdentity, Int32, Int32) -> Bool
 
 pub fn effect_preview_run_identity(EffectPreviewIdentity) -> String

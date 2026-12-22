@@ -250,14 +250,24 @@ export function createOriginalUndiciFetch(options: OriginalFetchOptions & {metho
 
 function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
   transportTimeouts, registeredCredential, certificateAuthority, method = 'POST'}:
-  OriginalFetchOptions & {method?: OriginalHttpMethod | 'DELETE'}, installedEffectTarget?: string) {
+  OriginalFetchOptions & {method?: OriginalHttpMethod | 'DELETE'},
+  installedEffectTarget?: Readonly<{origin: string; path: string}>) {
   const installedDelete = method === 'DELETE' && installedEffectTarget !== undefined && registeredCredential === undefined;
   if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH' && !installedDelete) {
     throw issue('UndiciOriginalMethodUnavailable');
   }
   const acquisition = fixedOriginalAcquisitionLimits(physicalAcquisitionLimits);
   const timeouts = fixedOriginalTransportTimeouts(transportTimeouts);
-  const url = checkedOriginalHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', true, installedEffectTarget);
+  const endpointIssue = 'UndiciOriginalEndpointUnavailable';
+  // Native admits the exact origin-form target as part of the one-use HTTP
+  // grant. Parse the origin alone so literal key segments reach the peer.
+  const url = installedEffectTarget === undefined
+    ? checkedOriginalHttpEndpoint(endpoint, endpointIssue, true)
+    : checkedOriginalHttpEndpoint(installedEffectTarget.origin + '/', endpointIssue, false);
+  if (installedEffectTarget !== undefined &&
+      (url.origin !== installedEffectTarget.origin || endpoint !== url.origin + installedEffectTarget.path)) {
+    throw issue(endpointIssue);
+  }
   if (certificateAuthority !== undefined &&
       (url.protocol !== 'https:' || !Buffer.isBuffer(certificateAuthority) || certificateAuthority.length === 0)) {
     throw issue('UndiciOriginalTlsAuthorityUnavailable');
@@ -276,7 +286,7 @@ function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, phy
     throw issue('UndiciOriginalRequestNotPrepared');
   });
   const original: OriginalInstallation = {endpoint, origin: url.origin,
-    path: installedEffectTarget ?? url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
+    path: installedEffectTarget?.path ?? url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
   if (timeouts !== undefined) original.timeouts = timeouts;
   if (credential !== undefined) original.credential = credential;
   if (certificateAuthority !== undefined) original.certificateAuthority = certificateAuthority;
@@ -290,21 +300,12 @@ export function originalModelHttpEndpoint(endpoint: string, code: string, {allow
   return checkedOriginalHttpEndpoint(endpoint, code, allowHttp);
 }
 
-function checkedOriginalHttpEndpoint(endpoint: string, code: string, allowHttp: boolean,
-  installedEffectTarget?: string): URL {
+function checkedOriginalHttpEndpoint(endpoint: string, code: string, allowHttp: boolean): URL {
   let url: URL;
   try { url = new URL(endpoint); } catch { throw issue(code); }
   if (typeof endpoint !== 'string' || url.href !== endpoint ||
       (url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:')) ||
-      url.username || url.password || url.hash) throw issue(code);
-  if (installedEffectTarget === undefined) {
-    if (url.search) throw issue(code);
-  } else if (url.protocol !== 'https:' || url.pathname.startsWith('//') ||
-      installedEffectTarget !== url.pathname + url.search) {
-    // The credential use binds the provider's complete origin-form target.
-    // Reuse those exact bytes for Undici so its write conditions reach the peer.
-    throw issue(code);
-  }
+      url.username || url.password || url.hash || url.search) throw issue(code);
   return url;
 }
 
@@ -638,12 +639,12 @@ export function bindOriginalUndiciRequestPort(fetch: unknown, endpoint: string,
 // The installed physical connector supplies its own credential resolution.
 // MoonBit checks original use authority after this port returns the transport.
 export function bindOriginalUndiciCredentialPort(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
-  {method: OriginalHttpMethod | 'DELETE'; path: string},
+  {method: OriginalHttpMethod | 'DELETE'; origin: string; path: string},
   controller: AbortController, borrowHeader: (selection: string, expiresAtMs: number) =>
     Promise<readonly [string, string]>) {
   // Only this credential port holds the transport selected for the Effect.
-  const {responseLimits, path} = options;
-  const fetch = selectOriginalUndiciFetch(options, path);
+  const {responseLimits, origin, path} = options;
+  const fetch = selectOriginalUndiciFetch(options, {origin, path});
   return async (url: string, selection: string, expiresAtMs: number, method: string,
     names: string[], values: string[], body: string) => {
     if (method === 'DELETE' && body !== '') throw issue('UndiciOriginalRequestMismatch');

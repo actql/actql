@@ -98,7 +98,11 @@ fn NativeLocalFileEffectWork::lend_registered_salesforce_describe(
       @host.client_standard_effect_computation_limits().effects.max_work,
     )
     is Ok(descriptor) &&
-    (descriptor.2 == "create" || descriptor.2 == "update") &&
+    (
+      descriptor.2 == "create" ||
+      descriptor.2 == "update" ||
+      descriptor.2 == "upsert"
+    ) &&
     descriptor.3 == target &&
     descriptor.5 == mapping_cid &&
     site.connector_registration == "salesforce" &&
@@ -174,10 +178,11 @@ fn project_registered_salesforce_local_describe(
 ) -> @catalog.CatalogObservation? {
   guard @catalog.catalog_sync_is_named(sync) &&
     @catalog.catalog_sync_resource(sync, resource) is Ok(metadata) &&
-    (if kind == "create" {
-      metadata.createable
-    } else {
-      kind == "update" && metadata.updateable
+    (match kind {
+      "create" => metadata.createable
+      "update" => metadata.updateable
+      "upsert" => metadata.createable && metadata.updateable
+      _ => false
     }) else {
     return None
   }

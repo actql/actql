@@ -79,7 +79,10 @@ fn NativeLocalEffectCompilation::is_source_free_file_values(
     @local.installed_effect_managed_plan_has_host_input(plan) &&
     self._retained_models.is_empty() &&
     self._retained_sources.is_empty() &&
-    native_local_effect_source_free_operation(self.allowed, "update")
+    (
+      native_local_effect_source_free_operation(self.allowed, "update") ||
+      native_local_effect_source_free_operation(self.allowed, "upsert")
+    )
   )
 }
 
