@@ -209,6 +209,24 @@ fn NativeClientRunJournal::effect_resume_fence_locked(
 }
 
 ///|
+fn NativeClientRunJournal::require_current_effect_resume_fence_locked(
+  self : Self,
+  claim : NativeClientEffectResumeClaim,
+  now_ms : Int64,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  self
+  .effect_resume_fence_locked(claim, now_ms, reads~)
+  .bind(fence => {
+    match fence {
+      Current => Ok(())
+      Stale => Err(Checkpoint(StaleRevision))
+      SettlementOnly => Err(AuthorizationDenied)
+    }
+  })
+}
+
+///|
 /// A diagnostic observation, not a send permit: the caller must not cache a
 /// successful result across an await or use it instead of a transactional row
 /// claim. Cancellation keeps observation/cleanup responsibility but fences send.

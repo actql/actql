@@ -659,16 +659,11 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
       is Err(_) {
       return Err(AuthorizationDenied)
     }
-    match
-      self.host.journal.effect_resume_fence_locked(
-        claim,
-        @env.now().reinterpret_as_int64(),
-        reads~,
-      ) {
-      Ok(Current) => Ok(())
-      Ok(_) => Err(AuthorizationDenied)
-      Err(issue) => Err(issue)
-    }
+    self.host.journal.require_current_effect_resume_fence_locked(
+      claim,
+      @env.now().reinterpret_as_int64(),
+      reads~,
+    )
   }
   if self.require_current(self.host, original.operation_cid, capture~) is Err(_) {
     return Err(AuthorizationDenied)
@@ -702,9 +697,7 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     exact.intent == original.intent else {
     return Err(ChangedIntent)
   }
-  guard self.host.journal.effect_resume_fence_locked(claim, now, reads~)
-    is Ok(Current) &&
-    @host.client_request_identity_relation(original.request, claim.request)
+  guard @host.client_request_identity_relation(original.request, claim.request)
     is @host.SameRequest &&
     scope.fence_intent_cid == claim.intent_id &&
     scope.fence_claimant == claim.claim.claimant &&
@@ -724,6 +717,15 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
       @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
     ) else {
     return Err(AuthorizationDenied)
+  }
+  match
+    self.host.journal.require_current_effect_resume_fence_locked(
+      claim,
+      now,
+      reads~,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let record = match self.host.journal.retained(original.request, reads~) {
     Ok(Some(value)) => value

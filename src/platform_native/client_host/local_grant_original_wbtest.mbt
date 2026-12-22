@@ -381,7 +381,7 @@ test "Native grant original append requires the actual retained resume fence ins
   }
   assert_true(
     binding.retain_grant_original(original, fabricated)
-    is Err(AuthorizationDenied),
+    is Err(Checkpoint(StaleRevision)),
   )
   assert_true(
     host.database.scan_after("client_local_grant_originals", "")

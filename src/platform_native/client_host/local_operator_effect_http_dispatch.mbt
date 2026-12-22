@@ -881,15 +881,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
       CheckTarget(occurrence),
       (journal, reads) => {
         let now = @env.now().reinterpret_as_int64()
-        journal
-        .effect_resume_fence_locked(claim, now, reads~)
-        .bind(fence => {
-          match fence {
-            Current => Ok(())
-            Stale => Err(Checkpoint(StaleRevision))
-            SettlementOnly => Err(AuthorizationDenied)
-          }
-        })
+        journal.require_current_effect_resume_fence_locked(claim, now, reads~)
       },
     ) {
     Ok(value) => value

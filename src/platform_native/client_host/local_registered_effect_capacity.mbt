@@ -88,10 +88,8 @@ fn NativeClientRunJournal::check_registered_effect_ledger_extent(
   fund : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
-  match self.effect_resume_fence_locked(claim, now, reads~) {
-    Ok(Current) => ()
-    Ok(SettlementOnly) => return Err(AuthorizationDenied)
-    Ok(Stale) => return Err(Checkpoint(StaleRevision))
+  match self.require_current_effect_resume_fence_locked(claim, now, reads~) {
+    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let run = match self.retained(claim.request, reads~) {
