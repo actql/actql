@@ -293,6 +293,12 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     close_original_model_works(works) is Ok(true) && failure.close()
   }
   let stopped = stop()
+  let failure_message = if stopped &&
+    failure.issue is Execution(ModelActivationRefused) {
+    Some("The Host refused Model activation")
+  } else {
+    None
+  }
   operation.observe_original_model_status(
     capture => {
       capture
@@ -303,6 +309,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         @host.client_compiled_run_result_names(self.compiled),
         observed_at(),
         execution_unknown=!stopped,
+        failure_message~,
       )
       .map(state => Some(state))
       .map_err(issue => StoreOperationCapture(issue))

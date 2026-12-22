@@ -361,6 +361,10 @@ async function exercise(client: Client) {
   if (decisionRefused) {
     const state = await run.status({signal});
     assert.equal(state.status, 'failed');
+    assert.deepEqual(state.terminal_error, {
+      code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'The Host refused Model activation',
+    });
+    assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
     await assert.rejects(run.result('answer').all({signal}));
     assert.equal((await client.checkpoints({signal})).items.length, 0);
