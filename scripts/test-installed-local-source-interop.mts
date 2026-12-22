@@ -1463,6 +1463,23 @@ try {
       } else {
         assert.equal((await run.status()).status, 'waiting_checkpoint');
         const cancel = phase === 'cancel-request' ? cancelRequest : cancelRun;
+        if (mode === 'remote' && phase === 'cancel-request') {
+          const authorized = currentAccount;
+          const withoutCancel = JSON.parse(authorized);
+          const runGrant = withoutCancel.entries.find(entry => entry.entry_id === 'local-run');
+          runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'cancel');
+          currentAccount = Buffer.from(JSON.stringify(withoutCancel));
+          try {
+            const waiting = await client.checkpoints({checkpointId: checkpoint});
+            assert.equal(waiting.items.length, 1);
+            assert.equal(waiting.items[0].checkpointId, checkpoint);
+            await assert.rejects(cancel(), {code: 'ClientRequestCancellationDenied', status: 403});
+            assert.deepEqual(await client.checkpoints({checkpointId: checkpoint}), waiting);
+            assert.equal((await run.status()).status, 'waiting_checkpoint');
+          } finally {
+            currentAccount = authorized;
+          }
+        }
         const result = await cancel();
         assert.equal(result.kind, 'accepted');
         assert.deepEqual(result.ref, ref);
