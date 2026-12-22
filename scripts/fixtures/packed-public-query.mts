@@ -1343,8 +1343,10 @@ async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Coho
     ...cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))),
     ...cohort.executionFailures.flatMap(item => item.resultNames),
   ])];
+  // The single-Source CLI fixture installs four revisions for its small graph.
+  // This corpus uses the ordinary Local and Resident revision budget.
   execFileSync(process.execPath, [setup, JSON.stringify({
-    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment,
+    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment, searchRevisions: 10,
     sources: [{database, schema: 'main', table: 'records', alias: 'records',
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     resultNames, standardResultStore: true, configuredHttps: mode === 'remote',
