@@ -24,6 +24,116 @@ fn registered_journal_cold_claim(
 
 ///|
 #cfg(target="native")
+test "partial target refusal preserves the applied receipt and only prepares the unsent row" {
+  let name = "registered-journal-partial-target-refusal"
+  let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
+    name,
+  )
+  journal
+  .record_effect_row_response(
+    dispatch,
+    { ..response_test_value(), status_code: 201, },
+    4096,
+  )
+  .unwrap()
+  let (receipt, applied) = receipt_test_settle(
+    journal, dispatch, preview, locator, key, basis,
+  ).unwrap()
+  assert_true(applied.state is @effect.Applied)
+  let receipt_cid = @publication.publication_contract_identity(receipt)
+  let original_receipt = database
+    .read("client_effect_row_receipt", receipt_cid)
+    .unwrap()
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database(name)
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  let claim = registered_journal_cold_claim(cold, dispatch.request)
+  let operations = standalone_journal_access(reopened)
+  let (unsent_locator, _, unsent_basis) = effect_row_test_binding(
+    dispatch.request,
+    row="row-2",
+    preview=@publication.effect_preview_semantic_identity(preview),
+  )
+  let limits = native_client_effect_ledger_limits()
+  let unsent = @effect.issue_prepared_effect_ledger_entry(
+    unsent_basis,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let before = cold.retained(dispatch.request).unwrap().unwrap()
+  let checkpoint = before.checkpoint.unwrap()
+  let at = "2026-10-10T00:03:00.000Z"
+  let limits = native_checkpoint_limits()
+  let refusal = @checkpoint.issue_revalidation_failed_run_state(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      [],
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  cold
+  .transaction(() => {
+    guard cold.effect_resume_fence_locked(claim, 1102L) is Ok(Current) else {
+      return Err(AuthorizationDenied)
+    }
+    cold.save_effect_ledger(
+      before,
+      {
+        ..checkpoint,
+        state: refusal,
+        updated_at: at,
+        resume_intent: Some({
+          ..checkpoint.resume_intent.unwrap(),
+          state: @checkpoint.ResumeCompleted,
+        }),
+        effect_ledger: checkpoint.effect_ledger + [unsent],
+      },
+      operations~,
+    )
+  })
+  .unwrap()
+  |> ignore
+  reopened.close_checked().unwrap()
+
+  let reopened = epoch_test_database(name)
+  defer reopened.close_checked().unwrap()
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  let saved = cold.retained(dispatch.request).unwrap().unwrap()
+  let closed = saved.checkpoint.unwrap()
+  assert_eq(saved.revision, before.revision + 1L)
+  assert_eq(closed.state.run_id, checkpoint.state.run_id)
+  assert_true(closed.state.status is @publication.Failed)
+  assert_eq(
+    closed.effect_ledger.map(entry => entry.cid),
+    checkpoint.effect_ledger.map(entry => entry.cid) + [unsent.cid],
+  )
+  assert_eq(
+    effect_ledger_head(closed.effect_ledger, locator.cid).unwrap().cid,
+    applied.cid,
+  )
+  assert_true(
+    effect_ledger_head(closed.effect_ledger, unsent_locator.cid).unwrap().state
+    is @effect.Prepared,
+  )
+  let only_receipt = reopened
+    .scan_after("client_effect_row_receipt", "")
+    .unwrap()
+  assert_eq(only_receipt.key, receipt_cid)
+  assert_eq(only_receipt.revision, original_receipt.revision)
+  assert_eq(only_receipt.body, original_receipt.body)
+  assert_true(
+    reopened.scan_after("client_effect_row_receipt", receipt_cid)
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(reopened.scan_after("public_index", "") is Err(@sqlite.NotFound))
+}
+
+///|
+#cfg(target="native")
 test "registered journal distinguishes a saved HTTP response from unresolved sending after reopen" {
   for
     (name, has_response) in [
