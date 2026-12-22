@@ -509,6 +509,7 @@ pub fn[I] prepare_request_program_compilation(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
+  fund_query_time~ : Bool = false,
 ) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(_) {
     raise Preparation(WrongPhase)
@@ -552,10 +553,22 @@ pub fn[I] prepare_request_program_compilation(
       }
     },
   )
-  match selected {
+  let artifact = match selected {
     Ok(artifact) => artifact
     Err(issue) => raise issue
   }
+  if fund_query_time &&
+    !@publication_host.prepared_client_has_checked_sources(prepared) {
+    match
+      @publication_host.prepared_client_requires_query_time(
+        prepared, 100000, 100000,
+      ) {
+      Ok(false) => ()
+      Ok(true) => reserve_request_query_time_invocation(owner, input, artifact)
+      Err(issue) => raise QueryTime(issue)
+    }
+  }
+  artifact
 }
 
 ///|
@@ -572,6 +585,39 @@ pub fn[I] request_program_compilation_original(
     return None
   }
   owner.program_compilation
+}
+
+///|
+/// Use the invocation funded by ordinary Values preparation. The definition
+/// supplies the original sample on first execution and on an unstarted replay.
+pub fn[I] restore_request_program_query_time_invocation(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> (
+  @publication_host.ClientQueryTimePreparation,
+  @publication_host.ClientRequestIdentity,
+  @publication_host.ClientCompiledRun,
+  @publication.PublicationContract,
+)? raise ClientRequestProgramPlanIssue {
+  if owner.program_invocation_quote is None {
+    return None
+  }
+  guard owner.phase == ProgramPlanReserved &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.compiled_program is Some(prepared) else {
+    raise Preparation(ForeignOriginal)
+  }
+  match
+    @publication_host.restore_client_query_time_preparation(
+      prepared, compiled, definition, request,
+    ) {
+    Ok(time) => Some((time, request, compiled, definition))
+    Err(issue) => raise QueryTime(issue)
+  }
 }
 
 ///|

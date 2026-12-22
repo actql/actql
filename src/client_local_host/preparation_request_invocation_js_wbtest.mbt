@@ -48,6 +48,7 @@ fn request_invocation_issue_run(
 ///|
 fn request_invocation_fixture(
   captured~ : Bool = false,
+  fund_query_time~ : Bool = false,
 ) -> RequestInvocationFixture raise {
   let current_calls = Ref(0)
   let current = () => {
@@ -102,6 +103,7 @@ fn request_invocation_fixture(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=factory,
+    fund_query_time~,
   )
   let compiled = request_invocation_issue_run(prepared, artifact)
   let definition = @publication_host.issue_client_compiled_run_definition(
@@ -282,6 +284,50 @@ test "ordinary invocation binds the same compiler Request time and module throug
     assert_eq(f.parent.program_artifact_work_spent, spent)
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
+}
+
+///|
+test "funded Values module restores the saved Run time in every generated sequence" {
+  let f = request_invocation_fixture(fund_query_time=true)
+  let invocation = restore_request_program_query_time_invocation(
+    f.parent,
+    f.input,
+    f.request,
+    f.compiled,
+    f.definition,
+  )
+  guard invocation is Some((time, request, compiled, definition)) else {
+    fail("Missing original Values invocation")
+  }
+  assert_true(physical_equal(request, f.request))
+  assert_true(physical_equal(compiled, f.compiled))
+  assert_true(physical_equal(definition, f.definition))
+  assert_eq(
+    @publication_host.client_query_time_preparation_created_at(time),
+    "2026-10-31T00:00:00.000Z",
+  )
+  prepare_request_program_module_body(
+    f.parent,
+    f.input,
+    f.contracts,
+    manifests=request_program_module_manifests(),
+    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+    retained_output=true,
+    provider_factory=f.factory,
+    invocation~,
+  )
+  let context = @publication_host.client_query_time_preparation_context(time).unwrap()
+  let sequences = f.parent.program_source_free.unwrap().sequences
+  assert_false(sequences.is_empty())
+  for sequence in sequences {
+    assert_true(
+      @execution.generated_sequence_query_time(sequence) is Some(bound) &&
+      physical_equal(bound, context),
+    )
+  }
+  @resources.return_preparation_body_borrow(f.held).unwrap() |> ignore
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|

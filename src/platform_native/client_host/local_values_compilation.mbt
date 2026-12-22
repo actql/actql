@@ -40,6 +40,7 @@ pub fn[I] compile_native_local_request(
     compilation_limits=limits,
     retained_output=false,
     provider_factory=local_request_provider_factory,
+    fund_query_time=true,
   )
 }
 
@@ -89,9 +90,19 @@ fn[I] adopt_original_local_values_request(
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
   request : @host.ClientRequestIdentity,
+  run : NativeLocalValuesRunDefinition,
 ) -> Result[@local.ClientInstalledManagedRun, NativeLocalValuesRequestIssue] {
   let limits = @local.request_program_compilation_limits(owner, input) catch {
     issue => return Err(Limits(issue))
+  }
+  let invocation = @local.restore_request_program_query_time_invocation(
+    owner,
+    input,
+    request,
+    run.compiled,
+    run.definition,
+  ) catch {
+    issue => return Err(Plan(issue))
   }
   @local.prepare_request_program_module_body(
     owner,
@@ -101,6 +112,7 @@ fn[I] adopt_original_local_values_request(
     compilation_limits=limits,
     retained_output=false,
     provider_factory=local_request_provider_factory,
+    invocation~,
     runtime_compilation_limits=Some(limits),
   ) catch {
     issue => return Err(Plan(issue))
@@ -193,7 +205,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
       whole_plan~,
     ).map_err(issue => ComputationTerminalRequest(issue))
   }
-  adopt_original_local_values_request(owner, input, contracts, request).map_err(issue => {
+  adopt_original_local_values_request(owner, input, contracts, request, self).map_err(issue => {
       ComputationValuesRequest(issue)
     },
   )
