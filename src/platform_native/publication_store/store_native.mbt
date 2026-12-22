@@ -1236,7 +1236,7 @@ struct PayloadDelivery {
 
 ///|
 priv struct PayloadDeliveryReadWorkspace {
-  nodes : Int32
+  nodes : Int32?
   mut row_bytes : Int32
 }
 
@@ -5002,6 +5002,13 @@ fn Store::open_payload_delivery_in_scope(
   // single row only for the eager paths, including Arrow's IPC window.
   let arrow = format == "arrow" && selected is Some(_)
   let incremental = !arrow && self.operation_original is Some(_)
+  // Metadata retains its own codec limit. The sealed JSONL row decoder is
+  // bounded by the existing row byte ceiling, and its backing grows with
+  // the already admitted frames. Each JSON node needs at least one byte.
+  let row_nodes_from_wire = incremental &&
+    selected is Some(_) &&
+    format == "jsonl" &&
+    max_nodes < max_row_bytes
   let row_bound = Int64::max(
     1L,
     Int64::min(
@@ -5031,7 +5038,11 @@ fn Store::open_payload_delivery_in_scope(
       row_bound.to_int(),
       workspace_frame,
       schema_units.to_int(),
-      max_nodes,
+      if row_nodes_from_wire {
+        Int32::max(max_nodes, row_bound.to_int())
+      } else {
+        max_nodes
+      },
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -5047,7 +5058,13 @@ fn Store::open_payload_delivery_in_scope(
   } else {
     let serializer = match
       @publication.prepare_result_delivery_serializer(
-        format, schema_wire, fields, max_row_bytes, max_nodes, max_depth,
+        format,
+        schema_wire,
+        fields,
+        max_row_bytes,
+        max_nodes,
+        max_depth,
+        row_nodes=if row_nodes_from_wire { Some(max_row_bytes) } else { None },
       ) {
       Ok(value) => value
       Err(issue) => return Err(Delivery(issue))
@@ -5085,7 +5102,14 @@ fn Store::open_payload_delivery_in_scope(
     frames,
     serializer,
     read_workspace: if incremental {
-      Some({ nodes: max_nodes, row_bytes: row_bound.to_int(), })
+      Some({
+        nodes: if row_nodes_from_wire {
+          None
+        } else {
+          Some(max_nodes)
+        },
+        row_bytes: row_bound.to_int(),
+      })
     } else {
       None
     },
@@ -5385,7 +5409,7 @@ fn PayloadDelivery::grow_delivery_row_in_scope(
         desired,
         self.input_chunk_bytes,
         0,
-        workspace.nodes,
+        workspace.nodes.unwrap_or(desired),
       )
       is Err(issue) {
       return Err(issue)

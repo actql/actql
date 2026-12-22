@@ -1254,9 +1254,9 @@ pub fn prepare_result_arrow_delivery(String, Array[String], Int32, Int32, Int32,
 
 pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, ResultDefinitionIssue]
 
-pub fn prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
+pub fn prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32, row_nodes? : Int32?) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
 
-pub fn prepare_result_delivery_serializer_from_view(String, String, ArrayView[String], Int32, Int32, Int32) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
+pub fn prepare_result_delivery_serializer_from_view(String, String, ArrayView[String], Int32, Int32, Int32, row_nodes? : Int32?) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
 
 pub fn prepare_result_delivery_success(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int64, String, String, Int32, Int32, Int32) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 

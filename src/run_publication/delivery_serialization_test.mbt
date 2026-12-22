@@ -209,3 +209,50 @@ test "CSV delivery preserves admitted safe integers" {
     is Err(DeliverySerializationTypeMismatch("integer")),
   )
 }
+
+///|
+test "saved JSONL can admit a canonical row with more nodes than its schema budget" {
+  let schema =
+    #|{"cells":{"items":{"nullable":false,"type":"integer"},"nullable":false,"type":"array"}}
+  let row = "{\"cells\":[" + Array::make(20000, "0").join(",") + "]}"
+  let original = @run_publication.prepare_result_delivery_serializer(
+    "jsonl",
+    schema,
+    ["cells"],
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  @run_publication.begin_result_delivery(original).unwrap() |> ignore
+  assert_eq(
+    @run_publication.next_result_delivery_row(original, row),
+    Err(DeliverySerializationInvalidRow),
+  )
+  let row_nodes = row.length()
+  assert_true(
+    @run_publication.prepare_result_delivery_serializer(
+      "jsonl",
+      schema,
+      ["cells"],
+      65536,
+      1,
+      64,
+      row_nodes=Some(row_nodes),
+    )
+    is Err(DeliverySerializationInvalidSchema),
+  )
+  let admitted = @run_publication.prepare_result_delivery_serializer(
+    "jsonl",
+    schema,
+    ["cells"],
+    65536,
+    8192,
+    64,
+    row_nodes=Some(row_nodes),
+  ).unwrap()
+  @run_publication.begin_result_delivery(admitted).unwrap() |> ignore
+  assert_eq(
+    @run_publication.next_result_delivery_row(admitted, row),
+    Ok(row + "\n"),
+  )
+}

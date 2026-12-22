@@ -227,6 +227,7 @@ pub fn prepare_result_delivery_serializer(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  row_nodes~ : Int32? = None,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   prepare_result_delivery_serializer_from_view(
     format,
@@ -235,6 +236,7 @@ pub fn prepare_result_delivery_serializer(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    row_nodes~,
   )
 }
 
@@ -246,6 +248,7 @@ pub fn prepare_result_delivery_serializer_from_view(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  row_nodes~ : Int32? = None,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   let format = match format {
     "json" => JsonDocument
@@ -253,7 +256,8 @@ pub fn prepare_result_delivery_serializer_from_view(
     "csv" => Csv
     _ => return Err(DeliverySerializationUnsupportedFormat(format))
   }
-  if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
+  let row_nodes = row_nodes.unwrap_or(max_nodes)
+  if max_wire_bytes < 1 || max_nodes < 1 || row_nodes < 1 || max_depth < 1 {
     return Err(DeliverySerializationInvalidLimits)
   }
   let schema = match
@@ -269,7 +273,7 @@ pub fn prepare_result_delivery_serializer_from_view(
     schema,
     fields: fields.to_owned(),
     max_wire_bytes,
-    max_nodes,
+    max_nodes: row_nodes,
     max_depth,
     state: BeforeDelivery,
   })
