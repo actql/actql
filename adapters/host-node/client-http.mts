@@ -9,7 +9,7 @@ import {observeClientAuthorizationFailure} from
 import {publicClientErrorReply} from './client-error-reply.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
-  admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
+  admitAttachedRun, prepareClientHostRequest, validResourceInspection, validResourceListing,
   validResourcePeek, validSubmissionAttempt} from
   '../../packages/client-wire/index.mjs';
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
@@ -349,11 +349,7 @@ export function createClientHttpHandler({
           : (handler as DispatchedHandler)(original, consume);
       };
       if (operation === 'connect') {
-        const profile = await invoke(negotiate);
-        if (!validClientProfile(profile, connection)) {
-          invalid('InvalidClientHostProfile');
-        }
-        sendJson(profile);
+        sendJson(await invoke(negotiate));
       } else if (operation === 'submit-named-intent') {
         sendJson(await invoke(submitNamedIntent));
       } else if (operation === 'lookup-submission') {
