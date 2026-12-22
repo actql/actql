@@ -213,3 +213,35 @@ pub fn NativeLocalSavedEffectReview::bind_initial_effect_reviewer(
   )
   .map(binding => (binding, installed))
 }
+
+///|
+/// Only the original captured Effect is lent to the configured public key.
+fn NativeLocalSavedEffectReview::bind_configured_effect_answer_reviewer(
+  self : Self,
+  reviewer : NativeLocalInstalledEffectReviewer,
+  now : () -> Double,
+) -> Result[
+  NativeLocalEffectReviewerBinding,
+  NativeLocalEffectReviewerBindingIssue,
+] {
+  guard self._retained_original is Some(metadata) &&
+    self.saved_approval_current_for(
+      self.selected.request,
+      metadata.run_definition_cid,
+      metadata.checkpoint_cid,
+      now(),
+    )
+    is Some(_) else {
+    return Err(ReviewerUnavailable)
+  }
+  reviewer.host.bind_selected_effect_reviewer(
+    self.capture.crypto,
+    self.principal,
+    self.connection,
+    self.selected.reference,
+    self.selected.request,
+    SavedApproval(self),
+    now,
+    reviewer,
+  )
+}

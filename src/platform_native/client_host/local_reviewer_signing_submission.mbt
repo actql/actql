@@ -21,6 +21,11 @@ fn NativeLocalReviewerProofMaterials::original_signing_submission_scope_after_cu
       Err(issue) => return Err(ProofKey(SigningCustody(issue)))
     }
     Some(capture)
+  } else if self.key is ExternalEffectReviewerKey(installed) &&
+    installed.https_account is Some((capture, _, _)) &&
+    reviewer.approval_scope is SavedApproval(saved) &&
+    physical_equal(capture, saved.capture) {
+    Some(capture)
   } else {
     None
   }

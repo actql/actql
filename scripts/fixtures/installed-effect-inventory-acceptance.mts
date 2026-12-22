@@ -115,6 +115,7 @@ type Site = Omit<Awaited<ReturnType<typeof openInventoryProvider>>, 'api' | 'ori
   reviewer?: Omit<Signer, 'authorityScopeCid'>;
   reverseOrder(): Promise<void>;
   starts(): readonly RunReference[];
+  setReviewerResolveCurrent(allowed: boolean): void;
 };
 
 async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffect'],
@@ -196,13 +197,13 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
     assert.equal(new Set(opened.map(site => site.mapping.mappingRef)).size, providers.length);
     assert.equal(new Set(opened.map(site => site.mappingCid)).size, providers.length);
     const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+    const metadataMode = program === 'reviewer-metadata';
     const reviewerKeys = review ? generateKeyPairSync('ed25519') : undefined;
     const reviewerOriginal: EffectInventoryReviewer | undefined = reviewerKeys && {
       principal: foreignReviewer, publicKey: reviewerKeys.publicKey.export({type: 'spki', format: 'pem'}).toString(),
-      keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer',
+      keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer', mayResolve: !metadataMode,
     };
     const installed = plural ? opened : opened.filter(site => site.provider === alpha);
-    const metadataMode = program === 'reviewer-metadata';
     const reviewReaders = metadataMode ? [metadataReader, deniedReader] : review ? [foreignReviewer] : undefined;
     const metadataReadPrincipals = metadataMode ? [metadataReader, outsider] : undefined;
     const input: EffectInventoryAdoption = {directory: root, sites: installed.map(site => site.originals),
@@ -218,6 +219,11 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
     const starts: RunReference[] = [];
     process.env.HOME = selected.operatorHome;
     const account = await readFile(selected.accountPath);
+    const readOnlyAccount = JSON.parse(account.toString('utf8'));
+    const reviewerAccess = readOnlyAccount.entries.find((entry: {entry_id: string}) => entry.entry_id === 'inventory-reviewer-run');
+    if (reviewerAccess) reviewerAccess.operation.any_of = ['read'];
+    const revokedReviewerAccount = Buffer.from(canonical(readOnlyAccount));
+    let reviewerResolveCurrent = true;
     const key = createPrivateKey(await readFile(join(selected.directory, 'state', 'local-signing-key.pem')));
     const rawKey = createPublicKey(key).export({type: 'spki', format: 'der'}).subarray(-32);
     const keyId = 'sha256:' + createHash('sha256').update(canonical({algorithm: 'ed25519', public_key: rawKey.toString('base64'),
@@ -244,7 +250,9 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
           }
         }, authorization: {principal: selected.principal, connection: selected.connection,
           realization: 'source-free-values',
-          currentAccount: subject => accountSubjects.includes(subject) ? account : undefined,
+          currentAccount: subject => accountSubjects.includes(subject)
+            ? subject === foreignReviewer && !reviewerResolveCurrent ? revokedReviewerAccount : account
+            : undefined,
           observe(operation, {ref}) { if (operation === 'physical_start_reserved') starts.push(ref); }}});
       const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
       try {
@@ -269,7 +277,8 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
     }
     const sites = opened.map(({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults}) =>
       ({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults, signer, reviewer,
-        withClient, reverseOrder, starts: () => starts.slice()}));
+        withClient, reverseOrder, starts: () => starts.slice(),
+        setReviewerResolveCurrent(allowed: boolean) {reviewerResolveCurrent = allowed;}}));
     return await runSites(sites, selected.selectedFiles);
   } finally {
     if (priorHome === undefined) delete process.env.HOME;
@@ -372,10 +381,10 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
     await assert.rejects(reader.attach(saved.runRef), {code: 'ClientConnectionDenied'});
     assert.ok(site.reviewer);
     const signer = {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid};
-    for (const peer of [reviewer, reader]) {
-      await assert.rejects(peer.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}),
-        {code: 'ClientConnectionDenied', status: 403});
-    }
+    await assert.rejects(reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}),
+      {code: 'CheckpointAnswerDenied', status: 403});
+    await assert.rejects(reader.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}),
+      {code: 'ClientConnectionDenied', status: 403});
     const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
     assert.ok(waiting.control);
     for (const [operation, fields] of [
@@ -447,7 +456,21 @@ async function approved(site: Site, body: string, lost: boolean,
       assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
       assert.ok(Buffer.from(review.bytes).includes(Buffer.from(body)));
       assert.deepEqual(await cli.observe({...connection, runRef: saved.runRef, operation: 'status'}), waiting);
-      const answer = await cli.sign(checkpoint, {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid});
+      const signer = {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid};
+      const answer = await cli.sign(checkpoint, signer);
+      const wrongKey = generateKeyPairSync('ed25519').privateKey;
+      const foreignAnswer = await cli.sign(checkpoint, {...signer, sign: bytes => sign(null, bytes, wrongKey)});
+      const refused = await reviewer.resolveCheckpoints([foreignAnswer]);
+      assert.deepEqual(refused.results.map(item => item.status), ['invalid']);
+      assert.deepEqual(site.observation(), beforeApproval);
+      assert.deepEqual(await run.status(), waiting);
+
+      site.setReviewerResolveCurrent(false);
+      try {
+        await assert.rejects(reviewer.resolveCheckpoints([answer]), {code: 'CheckpointAnswerDenied', status: 403});
+        assert.deepEqual(site.observation(), beforeApproval);
+        assert.deepEqual(await run.status(), waiting);
+      } finally {site.setReviewerResolveCurrent(true);}
       const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
       const acknowledged = (status: 'committed' | 'duplicate') => ({results: [{checkpointCid: answer.checkpointCid,
         resolutionCid, decision: 'approved', status}]});

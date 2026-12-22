@@ -4,6 +4,7 @@
 priv enum NativeLocalReviewerProofKey {
   ConfiguredReviewerKey(NativeLocalSigningKeyOriginal)
   InitialReviewerKey(NativeLocalInitialReviewerSigningKey)
+  ExternalEffectReviewerKey(NativeLocalInstalledEffectReviewer)
 }
 
 ///|
@@ -218,21 +219,32 @@ fn NativeLocalReviewerProofKey::read_current_reviewer(
   match self {
     ConfiguredReviewerKey(key) => key.read_current_reviewer(binding)
     InitialReviewerKey(key) => key.read_current_reviewer(binding)
+    ExternalEffectReviewerKey(installed) =>
+      if physical_equal(binding.installed, installed) {
+        match
+          binding.read_current(binding.selected(), installed.reviewer.key_id) {
+          Some(registration) => Ok(registration)
+          None => Err(SigningOriginalUnavailable)
+        }
+      } else {
+        Err(SigningOriginalUnavailable)
+      }
   }
 }
 
 ///|
 fn NativeLocalReviewerProofKey::scope_fields(
   self : NativeLocalReviewerProofKey,
-) -> NativeLocalReviewerKeyScopeFields {
+) -> NativeLocalReviewerKeyScopeFields? {
   match self {
-    InitialReviewerKey(key) => key.fields
+    ExternalEffectReviewerKey(_) => None
+    InitialReviewerKey(key) => Some(key.fields)
     ConfiguredReviewerKey(key) => {
       let account = key.account
       let (_, _, principal, _, _, key_id, _, _) = @credential_resource.native_local_signing_key_selection_projection(
         account.selection,
       )
-      {
+      Some({
         account_configuration_cid: account.account_configuration_cid,
         account_id: account.account_id,
         authority_scope_cid: account.scope,
@@ -242,7 +254,7 @@ fn NativeLocalReviewerProofKey::scope_fields(
         key_id,
         key_public_key_cid: key.public_key.cid(),
         principal,
-      }
+      })
     }
   }
 }
@@ -254,6 +266,12 @@ fn NativeLocalReviewerProofKey::finish_original_projection(
   match self {
     InitialReviewerKey(key) =>
       key.finish_original_projection().map_err(issue => ProofKey(issue))
+    ExternalEffectReviewerKey(installed) =>
+      if installed.configuration_current() {
+        Ok(())
+      } else {
+        Err(ProofUnavailable)
+      }
     ConfiguredReviewerKey(key) => {
       // The shared proof's final clock callback may also replace the original
       // configured selection or retire its Account/Reviewer authority.
@@ -275,6 +293,7 @@ fn NativeLocalReviewerProofKey::require_signing_key_scope(
   scope : @credential.LocalSigningCredentialScope,
 ) -> Result[Unit, NativeLocalReviewerProofMaterialsIssue] {
   match self {
+    ExternalEffectReviewerKey(_) => Err(ProofUnavailable)
     ConfiguredReviewerKey(key) => key.require_reviewer_signing_key_scope(scope)
     InitialReviewerKey(key) => {
       match key.require_current() {

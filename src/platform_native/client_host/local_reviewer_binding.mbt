@@ -33,6 +33,7 @@ struct NativeLocalInstalledEffectReviewer {
   reviewer : NativeLocalEffectReviewerSelection
   checkpoint_kind : @checkpoint.CheckpointKind
   initial_original : NativeLocalInitialSigningOriginal?
+  https_account : (NativeLocalJournalCapture, String, () -> Bytes?)?
 }
 
 ///|
@@ -137,6 +138,7 @@ fn NativeLocalHostConnection::selected_checkpoint_reviewer(
       @checkpoint.EffectSet
     },
     initial_original: None,
+    https_account: None,
   })
 }
 
@@ -152,7 +154,15 @@ fn NativeLocalInstalledEffectReviewer::configuration_current(
   }
   let selected = match self.initial_original {
     Some(original) => original.selected_configuration(self.file)
-    None => self.host.selected_configuration(self.file)
+    None =>
+      if self.https_account is Some((capture, _, _)) {
+        capture.with_current_adoption_material_in_original_read((host, _, _) => {
+          guard physical_equal(host, self.host) else { return Err(CustodyLost) }
+          host.session.selected_configuration(self.file)
+        })
+      } else {
+        self.host.selected_configuration(self.file)
+      }
   }
   if !(selected is Ok(bytes) && bytes == self.original_bytes) {
     return false
@@ -176,6 +186,35 @@ fn NativeLocalInstalledEffectReviewer::current(
     connection: self.reviewer.connection,
     resource: "run",
     operation: "resolve",
+  }
+  if self.https_account is Some((capture, scope, observe)) {
+    guard observe() is Some(wire) else { return false }
+    return capture.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        _,
+      ) => {
+        guard physical_equal(host, self.host) &&
+          host.session.retained_product is Some(opening) &&
+          opening.configured_https_operator
+          is Some((_, connection, original_scope)) &&
+          connection == self.reviewer.connection &&
+          original_scope == scope &&
+          self.reviewer.enabled &&
+          host.session.selected_configuration(self.file) is Ok(bytes) &&
+          bytes == self.original_bytes &&
+          capture.configured_https_account_in_original_read(host, wire)
+          is Ok(account) else {
+          return Err(Journal(AuthorizationDenied))
+        }
+        Ok(
+          capture.operation_account(host, material, tuple)
+          is Ok(@authorization.Allow(_)) &&
+          capture.evaluate_read_account(account, tuple)
+          is @authorization.Allow(_),
+        )
+      })
+      is Ok(true)
   }
   match self.initial_original {
     Some(original) =>
@@ -219,6 +258,12 @@ fn NativeLocalInstalledEffectReviewer::terminal_saved_host_current(
       Ok(_) => ()
     }
     return original.check_host_current()
+  }
+  if self.https_account is Some((actual, _, _)) {
+    if !physical_equal(capture, actual) || !self.configuration_current() {
+      return Err(CustodyLost)
+    }
+    return Ok(())
   }
   // Configured and cold/legacy registrations retain their complete fence.
   host.check_binding()
@@ -298,8 +343,14 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
     !installed.current() {
     return Err(ReviewerUnavailable)
   }
-  let observed = if approval_scope is ModelApproval(model) {
-    model.capture.lookup_submitted_checkpoint_metadata_in_original_read(
+  let capture = match approval_scope {
+    ModelApproval(model) => Some(model.capture)
+    SavedApproval(saved) if installed.https_account is Some(_) =>
+      Some(saved.capture)
+    _ => None
+  }
+  let observed = if capture is Some(capture) {
+    capture.lookup_submitted_checkpoint_metadata_in_original_read(
       principal,
       connection,
       reference,
@@ -519,7 +570,13 @@ pub fn NativeLocalEffectReviewerBinding::authenticate_resolution(
     @effect_resolution.authenticate_native_effect_reviewer(
       {
         crypto: self.crypto,
-        current_site: () => self.host.check_binding() is Ok(_),
+        current_site: () => {
+          if self.installed.https_account is Some(_) {
+            self.installed.configuration_current()
+          } else {
+            self.host.check_binding() is Ok(_)
+          }
+        },
         read_current: (selection, key) => self.read_current(selection, key),
       },
       selected,

@@ -332,7 +332,7 @@ fn installed_reconcile_public_issue(
 pub fn client_installed_configured_https_reconcile(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
-  current_account : () -> Bytes?,
+  current_account : (String) -> Bytes?,
   wire : String,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -347,11 +347,14 @@ pub fn client_installed_configured_https_reconcile(
     let lease = { original, connection, owns_runtime: false, }
     lease
     .reconcile_original_run(
-      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+      ConfiguredHttpsStatus(original, authenticated_principal, () => {
+        current_account(authenticated_principal)
+      }),
       wire,
       now,
       yield_turn,
       site,
+      effect_current_account=Some(current_account),
     )
     .map_err(installed_reconcile_public_issue)
   })

@@ -311,6 +311,9 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
     (ConfiguredReviewerKey(key), ModelApproval(model)) =>
       key.account.capture is Some(capture) &&
       physical_equal(capture, model.capture)
+    (ExternalEffectReviewerKey(installed), SavedApproval(saved)) =>
+      installed.https_account is Some((capture, _, _)) &&
+      physical_equal(capture, saved.capture)
     _ => false
   }
   if has_original_read {
@@ -370,6 +373,17 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
       Ok(value) => value
       Err(issue) => return Err(ProofKey(SigningCustody(issue)))
     }
+  } else if self.key is ExternalEffectReviewerKey(installed) &&
+    installed.https_account is Some((capture, _, _)) &&
+    reviewer.approval_scope is SavedApproval(saved) &&
+    physical_equal(capture, saved.capture) {
+    capture.lookup_submitted_checkpoint_metadata_in_original_read(
+      reviewer.principal,
+      reviewer.connection,
+      reviewer.reference,
+      reviewer.request,
+      now,
+    )
   } else if reviewer.approval_scope is ModelApproval(model) {
     // Refresh the Host after the clock callback. The following metadata
     // lookup uses the same adopted Read that selected the Model Checkpoint.

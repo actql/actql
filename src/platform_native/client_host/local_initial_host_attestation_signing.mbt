@@ -119,7 +119,9 @@ fn NativeLocalInitialHostAttestationPreparation::require_current_with_reads(
     Err(issue) => return Err(HostAttestationProof(OriginalSigningProof(issue)))
     Ok(_) => ()
   }
-  if self.reviewer_current.key.original.original_read is Some(_) &&
+  if self.account.original.reviewer.original_read is Some(_) &&
+    self.reviewer_current.materials.key
+    is (InitialReviewerKey(_) | ExternalEffectReviewerKey(_)) &&
     self.reviewer_current.materials.reviewer.approval_scope is SavedApproval(_) {
     // require_current just completed this SAME material's registration read
     // and terminal key/current checks. Only these identity/data comparisons

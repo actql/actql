@@ -104,16 +104,19 @@ fn NativeLocalInitialSigningCurrent::prepare_original_physical(
   @crypto.OriginalKeySigningAttempt,
   NativeLocalInitialResolutionSigningIssue,
 ] {
-  guard self.materials.reviewer.approval_scope is SavedApproval(saved) &&
-    self.key.original.original_read is Some((capture, _)) &&
-    physical_equal(saved.capture, capture) else {
-    return prepare_local_initial_resolution_physical(self.key, self.scope)
+  guard self.materials.key is InitialReviewerKey(key) else {
+    return Err(OriginalSigningUnavailable)
   }
-  match self.key.require_signing_scope_after_current(self.scope) {
+  guard self.materials.reviewer.approval_scope is SavedApproval(saved) &&
+    key.original.original_read is Some((capture, _)) &&
+    physical_equal(saved.capture, capture) else {
+    return prepare_local_initial_resolution_physical(key, self.scope)
+  }
+  match key.require_signing_scope_after_current(self.scope) {
     Err(issue) => return Err(OriginalSigningProof(issue))
     Ok(_) => ()
   }
-  prepare_local_initial_resolution_library(self.key, self.scope)
+  prepare_local_initial_resolution_library(key, self.scope)
 }
 
 ///|
@@ -195,7 +198,10 @@ fn NativeLocalReviewerProofMaterials::prepare_initial_original_signing(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let origin = InitializedReviewerSigning(current.key, earlier_valid_until)
+  guard self.key is InitialReviewerKey(key) else {
+    return Err(OriginalSigningUnavailable)
+  }
+  let origin = InitializedReviewerSigning(key, earlier_valid_until)
   let original = self.retain_original_signer(origin, scope, physical)
   original
   .refresh_current(InitializedSigningCurrent(current))

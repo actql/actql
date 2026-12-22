@@ -1104,6 +1104,10 @@ pub fn client_admit_installed_configured_https_peer(
       journal.accepts_configured_https_peer(mode, principal) ||
       journal.accepts_configured_https_checkpoint_peer(
         mode, principal, operation,
+      ) ||
+      (
+        operation == "resolve" &&
+        journal.accepts_configured_https_effect_resolver(mode, principal)
       )
     ) {
     return Ok(None)

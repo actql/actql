@@ -427,6 +427,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
   resolution_wire : String,
   approval_evidence_wire : String?,
   host_configuration_file : String,
+  configured_reviewer : (String, () -> Bytes?)?,
 ) -> Result[
   (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
   NativeLocalSavedEffectResolutionIssue,
@@ -460,33 +461,46 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
     is Ok(proof) else {
     return Err(SavedResolutionEncoding)
   }
-  let initial = match
-    host.restore_initial_signing_original(capture=Some(self.capture)) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionOriginal(issue))
-  }
-  let (binding, installed) = match
-    self.bind_initial_effect_reviewer(initial, host_configuration_file, () => {
-      @env.now().to_double()
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionReviewer(issue))
+  let scope = @host.client_request_authority_scope_cid(self.selected.request)
+  let now = () => @env.now().to_double()
+  let (binding, key) = if configured_reviewer is Some((principal, account)) &&
+    principal != self.principal {
+    let installed = match
+      self.capture.configured_effect_answer_reviewer(principal, account, scope) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionOriginal(issue))
+    }
+    let binding = match
+      self.bind_configured_effect_answer_reviewer(installed, now) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
+    (binding, ExternalEffectReviewerKey(installed))
+  } else {
+    let initial = match
+      host.restore_initial_signing_original(capture=Some(self.capture)) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionOriginal(issue))
+    }
+    let (binding, installed) = match
+      self.bind_initial_effect_reviewer(initial, host_configuration_file, now) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
+    let key = match
+      host.acquire_initial_reviewer_signing_key(initial, installed) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionKey(issue))
+    }
+    (binding, InitialReviewerKey(key))
   }
   let authenticated = match
     binding.authenticate_resolution(resolution_wire, limits) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionReviewer(issue))
   }
-  let key = match
-    host.acquire_initial_reviewer_signing_key(initial, installed) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionKey(issue))
-  }
   let materials = match
-    prepare_local_reviewer_materials(InitialReviewerKey(key), binding, (
-      checkpoint,
-      _,
-    ) => {
+    prepare_local_reviewer_materials(key, binding, (checkpoint, _) => {
       proof
       .prepare_original(checkpoint)
       .map(value => ResolutionOriginal(value))
@@ -522,7 +536,14 @@ fn commit_saved_effect_reviewer_resolution(
   // Read/Resolve authority cannot become Host Sign authority. This existing
   // owner restores its independent actual initialized subject and Account.
   let account = match
-    host.restore_initial_host_signing_account(binding.installed) {
+    (if materials.key is ExternalEffectReviewerKey(_) &&
+      binding.approval_scope.capture() is Some(capture) {
+      host.restore_initial_host_account_for_configured_answer(
+        capture, "host.json",
+      )
+    } else {
+      host.restore_initial_host_signing_account(binding.installed)
+    }) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionAccount(issue))
   }
@@ -636,6 +657,8 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   retain_record? : (NativeClientRunRecord) -> Unit,
   resume_pending~ : Bool = false,
   registered_application~ : Bool = false,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   self.with_restored_effect_approval(journal, now, remember_return, () => {
     let record = match action {
@@ -645,6 +668,8 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
             host_configuration_file,
             settlement_only=if resume_pending { None } else { Some(true) },
             registered_application~,
+            configured_reviewer~,
+            effect_current_account~,
           ) {
           Ok(continuation) => {
             retain_resume(continuation)
@@ -664,7 +689,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
       SignedResolution(resolution, approval) =>
         match
           self.resolve_signed_original_in_original_read(
-            resolution, approval, host_configuration_file,
+            resolution, approval, host_configuration_file, configured_reviewer,
           ) {
           Ok((record, continuation)) => {
             if continuation is Some(original) {
@@ -732,6 +757,7 @@ pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_origina
   resolution_wire : String,
   approval_wire : String?,
   now : Double,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
   if !selected.recorded_effect_answer {
     return Ok(None)
@@ -762,17 +788,29 @@ pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_origina
       @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
       return Err(Journal(AuthorizationDenied))
     }
-    let initial = match
-      host.restore_initial_signing_original(capture=Some(self)) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let reviewer = match
-      host.install_initial_effect_reviewer(
-        initial, principal, connection, "host.json",
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(Journal(AuthorizationDenied))
+    let reviewer = if configured_reviewer
+      is Some((authenticated, current_account)) &&
+      authenticated != principal {
+      match
+        self.configured_effect_answer_reviewer(
+          authenticated, current_account, scope,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      let initial = match
+        host.restore_initial_signing_original(capture=Some(self)) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match
+        host.install_initial_effect_reviewer(
+          initial, principal, connection, "host.json",
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(Journal(AuthorizationDenied))
+      }
     }
     let current = () => reviewer.current()
     let challenge : Result[

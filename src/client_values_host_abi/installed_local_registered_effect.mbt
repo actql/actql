@@ -644,6 +644,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   now : () -> Double,
   site : NodeConfiguredHttpsSite,
   configured_reviewer : (String, () -> Bytes?)?,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[
   @installed_host.NativeClientSavedRunState,
   InstalledLocalRuntimeIssue,
@@ -654,6 +655,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let effect_owner = Ref(configured_reviewer)
   let result = journal
     .with_original_read_async(async fn(_) noraise {
       let policy = match
@@ -663,6 +665,10 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
       }
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Adoption(CustodyLost))
+      }
+      if effect_current_account is Some(current_account) {
+        let (principal, _) = policy.subjects()
+        effect_owner.val = Some((principal, () => current_account(principal)))
       }
       // Earlier answers in the batch may have occupied the original worker
       // while this approved Run was cancelled. Settle that exact pending
@@ -704,6 +710,8 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           selected,
           now(),
           configured_reviewer~,
+          configured_effect_owner=effect_owner.val,
+          effect_current_account~,
         ) {
         Ok(continuation) => continuation
         Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
@@ -747,7 +755,9 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   if returned is Ok(_) && work.effect is Some(answer) {
     match
       answer.observe_returned_registered_effect_stop(
-        journal, selected, configured_reviewer,
+        journal,
+        selected,
+        effect_owner.val,
       ) {
       Ok(Some(stopped)) => {
         if !answer.has_returned_registered_unsent_refusal(stopped) {

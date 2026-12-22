@@ -73,6 +73,7 @@ pub fn NativeLocalHostConnection::install_initial_effect_reviewer(
     },
     checkpoint_kind: @checkpoint.EffectSet,
     initial_original: Some(original),
+    https_account: None,
   }
   if !installed.current() || original.require_current() is Err(_) {
     return Err(ReviewerUnavailable)

@@ -4,7 +4,6 @@
 // predicate below rereads actual Account/key/row originals inside that TX.
 priv struct NativeLocalInitialSigningCurrent {
   materials : NativeLocalReviewerProofMaterials
-  key : NativeLocalInitialReviewerSigningKey
   scope : @credential.LocalSigningCredentialScope
   authority : NativeLocalPolicyAuthority
   subject : NativeLocalOriginalEffectSigningSubjectRead
@@ -44,12 +43,13 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current(
 fn NativeLocalReviewerProofMaterials::prepare_initial_signing_current(
   self : NativeLocalReviewerProofMaterials,
   attempt_id : String,
+  host_key~ : NativeLocalReviewerKeyScopeFields? = None,
 ) -> Result[
   NativeLocalInitialSigningCurrent,
   NativeLocalInitialResolutionSigningIssue,
 ] {
   let (scope, subject) = match
-    self.prepare_signing_scope_with_original_subject(attempt_id) {
+    self.prepare_signing_scope_with_original_subject(attempt_id, host_key~) {
     Err(issue) => return Err(OriginalSigningProof(issue))
     Ok(value) => value
   }
@@ -73,7 +73,7 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
     self.proof.decision() == @checkpoint.Approved {
     return Err(OriginalSigningJournal(Checkpoint(NeedsOriginalContinuation)))
   }
-  guard self.key is InitialReviewerKey(key) else {
+  guard self.key is (InitialReviewerKey(_) | ExternalEffectReviewerKey(_)) else {
     return Err(OriginalSigningUnavailable)
   }
   let reviewer = self.reviewer
@@ -102,7 +102,7 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
     signing_subject == scope.subject else {
     return Err(OriginalSigningUnavailable)
   }
-  Ok({ materials: self, key, scope, authority, subject, original_use, })
+  Ok({ materials: self, scope, authority, subject, original_use, })
 }
 
 ///|
@@ -118,10 +118,8 @@ fn NativeLocalInitialSigningCurrent::require_locked(
   let host = reviewer.host
   if !host.journal.transaction_active ||
     host.journal.fenced ||
-    !physical_equal(host, self.key.original.host) ||
     !self.authority.current_signing_for(host.journal, reviewer.request) ||
-    !self.key.installed.current() ||
-    self.key.require_current() is Err(_) {
+    !self.attestation_reviewer_key_current() {
     return Err(AuthorizationDenied)
   }
   let actual = match
@@ -145,16 +143,9 @@ fn NativeLocalInitialSigningCurrent::require_locked(
   // Each role is fresh: original Client RunRead and independent Reviewer
   // resolve are not interchangeable. The configured registration is immutable
   // only while its actual original selection/key/account remains current.
-  let installed = self.key.installed
-  let registration = materials.registration
-  if installed.reviewer.reviewer_id != registration.reviewer_id ||
-    installed.reviewer.key_id != registration.key_id ||
-    installed.reviewer.public_key_pem != registration.public_key_pem ||
-    self.key.fields.authority_scope_cid != registration.authority_context_cid ||
-    self.key.fields.account_configuration_cid != registration.policy_cid ||
-    !self.authority.current_signing_for(host.journal, reviewer.request) ||
-    !installed.current() ||
-    self.key.finish_original_projection() is Err(_) {
+  if !self.authority.current_signing_for(host.journal, reviewer.request) ||
+    !reviewer.installed.current() ||
+    materials.key.finish_original_projection() is Err(_) {
     return Err(AuthorizationDenied)
   }
   if self.original_use is Some((original, credential_use)) {
@@ -179,6 +170,28 @@ fn NativeLocalInitialSigningCurrent::require_locked(
     return Err(AuthorizationDenied)
   }
   Ok(())
+}
+
+///|
+fn NativeLocalInitialSigningCurrent::attestation_reviewer_key_current(
+  self : Self,
+) -> Bool {
+  let { reviewer, registration, key, .. } = self.materials
+  let current = match key {
+    InitialReviewerKey(initial) =>
+      physical_equal(reviewer.host, initial.original.host) &&
+      initial.installed.current() &&
+      initial.require_current() is Ok(_) &&
+      initial.fields.authority_scope_cid == registration.authority_context_cid &&
+      initial.fields.account_configuration_cid == registration.policy_cid
+    ExternalEffectReviewerKey(installed) =>
+      physical_equal(reviewer.installed, installed) && installed.current()
+    ConfiguredReviewerKey(_) => false
+  }
+  current &&
+  reviewer.installed.reviewer.reviewer_id == registration.reviewer_id &&
+  reviewer.installed.reviewer.key_id == registration.key_id &&
+  reviewer.installed.reviewer.public_key_pem == registration.public_key_pem
 }
 
 ///|

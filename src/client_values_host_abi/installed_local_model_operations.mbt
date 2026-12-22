@@ -29,6 +29,7 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
   start_acknowledged_checkpoint_targets(
     targets,
@@ -52,7 +53,11 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
           |> ignore
         RegisteredEffectAnswerWork(target) =>
           self.drive_original_effect_target(
-            target, now, site, configured_reviewer,
+            target,
+            now,
+            site,
+            configured_reviewer,
+            effect_current_account~,
           )
           |> ignore
       }
@@ -113,6 +118,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
@@ -144,7 +150,13 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         return installed_local_project_saved_status(saved)
       Ok(ResumeEffect(target)) =>
         return self
-          .drive_original_effect_target(target, now, site, configured_reviewer)
+          .drive_original_effect_target(
+            target,
+            now,
+            site,
+            configured_reviewer,
+            effect_current_account~,
+          )
           .bind(installed_local_project_saved_status)
       Ok(ResumeModel(target)) => {
         let observed = Ref(None)

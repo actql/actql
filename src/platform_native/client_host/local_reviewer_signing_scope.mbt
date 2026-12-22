@@ -98,6 +98,7 @@ pub fn NativeLocalReviewerProofMaterials::prepare_signing_scope(
 fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subject(
   self : NativeLocalReviewerProofMaterials,
   attempt_id : String,
+  host_key~ : NativeLocalReviewerKeyScopeFields? = None,
 ) -> Result[
   (
     @credential.LocalSigningCredentialScope,
@@ -131,7 +132,10 @@ fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subjec
   }
   let request = @host.client_request_intent_cid(self.reviewer.request)
   let logical_scope = @host.client_request_scope_cid(self.reviewer.request)
-  let key = self.key.scope_fields()
+  guard (if host_key is Some(_) { host_key } else { self.key.scope_fields() })
+    is Some(key) else {
+    return Err(ProofUnavailable)
+  }
   let checkpoint = self.original.artifact
   let scope : @credential.LocalSigningCredentialScope = {
     account_configuration_cid: key.account_configuration_cid,
@@ -153,7 +157,11 @@ fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subjec
     run_definition_cid: self.reviewer.original.run_definition_cid,
     submission_scope_cid: submission,
     subject: signing_subject,
-    purpose: @credential.ReviewerProof,
+    purpose: if host_key is Some(_) {
+      @credential.HostAttestation
+    } else {
+      @credential.ReviewerProof
+    },
   }
   // Every field was derived from these SAME current originals; there is no
   // candidate scope to re-admit. Submission already ran the complete material

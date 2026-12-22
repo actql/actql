@@ -64,6 +64,20 @@ pub fn NativeLocalJournalCapture::bind_configured_checkpoint_resolution_in_origi
   guard account() is Some(wire) else {
     return Err(Journal(AuthorizationDenied))
   }
+  if self.opening is JournalAcquired(host) &&
+    host.configured_https_effect_reviewer(principal) is Some((_, scope)) {
+    guard self.configured_checkpoint_resolution_current(principal, scope, wire) else {
+      return Err(Journal(AuthorizationDenied))
+    }
+    return self
+      .bind_adopted_sdk_run_policy_in_original_read()
+      .bind(policy => {
+        guard policy.scope == scope else { return Err(CustodyLost) }
+        self
+        .bind_adopted_sdk_runtime_in_original_read(runtime, policy)
+        .map(_ => policy)
+      })
+  }
   let (authority, policy) = match
     self.select_installed_run_read_policy(Some((principal, wire))) {
     Ok(value) => value
@@ -119,10 +133,23 @@ fn NativeLocalJournalCapture::configured_checkpoint_resolution_account(
   expected_scope : String,
   wire : Bytes,
 ) -> @authorization.AdmittedAccountConfiguration? {
-  guard self.observe_configured_https_subject(authenticated_principal, wire)
-    is Ok((_, (principal, connection, scope), account)) &&
-    scope == expected_scope else {
-    return None
+  let (principal, connection, account) = if self.opening
+    is JournalAcquired(host) &&
+    host.configured_https_effect_reviewer(authenticated_principal)
+    is Some((reviewer, scope)) {
+    guard scope == expected_scope &&
+      self.check_current_in_original_read() is Ok(_) &&
+      self.configured_https_account_in_original_read(host, wire) is Ok(account) else {
+      return None
+    }
+    (authenticated_principal, reviewer.reviewer.connection, account)
+  } else {
+    guard self.observe_configured_https_subject(authenticated_principal, wire)
+      is Ok((_, (principal, connection, scope), account)) &&
+      scope == expected_scope else {
+      return None
+    }
+    (principal, connection, account)
   }
   guard self.evaluate_read_account(account, {
       principal,

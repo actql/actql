@@ -577,6 +577,8 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   answer : NativeLocalSavedEffectAction[Reply],
   now : Double,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  configured_effect_owner~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[Reply, NativeLocalSavedEffectAnswerIssue] {
   let action : NativeLocalEffectCheckpointAction = match answer {
     ConfiguredAnswer(true, _) => Approve
@@ -627,6 +629,8 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         },
         resume_pending=true,
         registered_application=answer is ResumeApplication(_),
+        configured_reviewer~,
+        effect_current_account~,
       ) {
       Ok(value) => value
       Err(Resolution(SavedResolutionEncoding | SavedResolutionReviewer(_))) if answer
@@ -649,7 +653,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard self.continuation is Some(continuation) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
-        continuation.configured_effect_account = configured_reviewer
+        continuation.configured_effect_account = configured_effect_owner
         Ok(emit(continuation))
       }
       Settlement(emit) => {
@@ -715,6 +719,8 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
   selected : NativeLocalCheckpointSelection,
   now : Double,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  configured_effect_owner~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[NativeLocalEffectResumeOriginal, NativeLocalSavedEffectAnswerIssue] {
   self.perform_action(
     limits,
@@ -727,6 +733,8 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
     ResumeApplication(continuation => continuation),
     now,
     configured_reviewer~,
+    configured_effect_owner~,
+    effect_current_account~,
   )
 }
 

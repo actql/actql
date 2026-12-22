@@ -7,7 +7,8 @@ import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from 
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
 export type EffectInventoryOriginal = Readonly<{name: string; sitePath: string; effectProfilePath: string; publicationPath: string}>;
-export type EffectInventoryReviewer = Readonly<{principal: string; keyId: string; reviewerId: string; publicKey: string}>;
+export type EffectInventoryReviewer = Readonly<{principal: string; keyId: string; reviewerId: string;
+  publicKey: string; mayResolve: boolean}>;
 export type EffectInventoryAdoption = Readonly<{directory: string; artifactDirectory: string;
   sites: readonly EffectInventoryOriginal[]; reviewer?: EffectInventoryReviewer;
   reviewReaders?: readonly string[]; metadataReadPrincipals?: readonly string[]; reorder?: 'original' | 'reverse'}>;
@@ -66,7 +67,7 @@ async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactD
       {...permission(`target-read-${input.name}`, 'issues', 'read'), connection: providerConnectionScope, resource: {any_of: ['issue_comments', 'issues']}}];
   });
   const reviewerAccess = reviewer === undefined ? [] : [{
-    ...permission('inventory-reviewer-run', 'run', ['read', 'resolve']),
+    ...permission('inventory-reviewer-run', 'run', reviewer.mayResolve ? ['read', 'resolve'] : ['read']),
     principal: {any_of: [reviewer.principal]},
   }];
   const metadataAccess = metadataReadPrincipals === undefined ? [] : [{

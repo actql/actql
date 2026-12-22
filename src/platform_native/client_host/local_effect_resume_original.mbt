@@ -222,6 +222,8 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   host_configuration_file : String,
   settlement_only~ : Bool?,
   registered_application~ : Bool = false,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[
   NativeLocalEffectResumeOriginal,
   NativeLocalSavedEffectResolutionIssue,
@@ -338,12 +340,60 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionOriginal(issue))
   }
-  let (binding, installed) = match
-    self.bind_initial_effect_reviewer(initial, host_configuration_file, () => {
-      @env.now().to_double()
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionReviewer(issue))
+  let now = () => @env.now().to_double()
+  guard @checkpoint.read_checkpoint_resolution_proof_input(signed, limits)
+    is Ok(proof) else {
+    return Err(SavedResolutionUnavailable)
+  }
+  let (binding, installed) = if proof.key_id != initial.public_key.cid() {
+    let scope = @host.client_request_authority_scope_cid(selected.request)
+    let original = match
+      host.install_effect_reviewer(
+        configuration_file=host.session.retained_product.bind(opening => {
+          opening.operator_settings.bind(value => value.0.reviewer_file)
+        }),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
+    let principal = original.reviewer.principal
+    guard proof.key_id == original.reviewer.key_id &&
+      proof.actor == original.reviewer.reviewer_id else {
+      return Err(SavedResolutionUnavailable)
+    }
+    let installed = match (effect_current_account, configured_reviewer) {
+      (Some(current), _) =>
+        match
+          self.capture.configured_effect_answer_reviewer(
+            principal,
+            () => current(principal),
+            scope,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(SavedResolutionOriginal(issue))
+        }
+      (None, Some((authenticated, current))) if principal == authenticated =>
+        match
+          self.capture.configured_effect_answer_reviewer(
+            principal, current, scope,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(SavedResolutionOriginal(issue))
+        }
+      (None, Some(_)) =>
+        return Err(SavedResolutionOriginal(Journal(AuthorizationDenied)))
+      (None, None) => original
+    }
+    match self.bind_configured_effect_answer_reviewer(installed, now) {
+      Ok(binding) => (binding, installed)
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
+  } else {
+    match
+      self.bind_initial_effect_reviewer(initial, host_configuration_file, now) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
   }
   let authenticated = match binding.authenticate_resolution(signed, limits) {
     Ok(value) => value

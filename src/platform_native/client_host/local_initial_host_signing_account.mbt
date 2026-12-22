@@ -4,7 +4,8 @@
 /// by trusted installation assembly, never inferred from Client Read or Resolve.
 struct NativeLocalInitialHostSigningAccount {
   original : NativeLocalInitialHostSigningOriginal
-  installed : NativeLocalInstalledEffectReviewer
+  installed : NativeLocalInstalledEffectReviewer?
+  configuration : (String, Bytes)
   principal : String
   connection : String
   resource : String
@@ -23,6 +24,32 @@ pub fn NativeLocalHostConnection::acquire_initial_host_signing_account(
   NativeLocalInitialHostSigningAccount,
   NativeLocalSigningAccountIssue,
 ] {
+  guard physical_equal(self, installed.host) else {
+    return Err(SigningUnavailable)
+  }
+  self.select_initial_host_signing_account(
+    original,
+    Some(installed),
+    (installed.file, installed.original_bytes),
+    principal,
+    connection,
+    resource,
+  )
+}
+
+///|
+fn NativeLocalHostConnection::select_initial_host_signing_account(
+  self : Self,
+  original : NativeLocalInitialHostSigningOriginal,
+  installed : NativeLocalInstalledEffectReviewer?,
+  configuration : (String, Bytes),
+  principal : String,
+  connection : String,
+  resource : String,
+) -> Result[
+  NativeLocalInitialHostSigningAccount,
+  NativeLocalSigningAccountIssue,
+] {
   if principal.is_empty() ||
     principal.length() > 256 ||
     principal.contains("\u{0}") ||
@@ -32,8 +59,7 @@ pub fn NativeLocalHostConnection::acquire_initial_host_signing_account(
     resource.is_empty() ||
     resource.length() > 256 ||
     resource.contains("\u{0}") ||
-    !physical_equal(self, original.reviewer.host) ||
-    !physical_equal(self, installed.host) {
+    !physical_equal(self, original.reviewer.host) {
     return Err(SigningUnavailable)
   }
   if original.signing_subject is Some(subject) &&
@@ -48,6 +74,7 @@ pub fn NativeLocalHostConnection::acquire_initial_host_signing_account(
   let account : NativeLocalInitialHostSigningAccount = {
     original,
     installed,
+    configuration,
     principal,
     connection,
     resource,
@@ -62,10 +89,7 @@ pub fn NativeLocalHostConnection::acquire_initial_host_signing_account(
 pub fn NativeLocalInitialHostSigningAccount::require_current_account(
   self : NativeLocalInitialHostSigningAccount,
 ) -> Result[Unit, NativeLocalSigningAccountIssue] {
-  guard self.installed.initial_original is Some(reviewer) &&
-    reviewer.control_body == self.original.reviewer.control_body &&
-    reviewer.exported == self.original.reviewer.exported &&
-    self.installed.current() &&
+  guard self.configuration_current() &&
     self.original.require_current() is Ok(_) &&
     self.original.reviewer.authority_scope_cid(self.principal, self.connection)
     is Ok(scope) &&
@@ -81,7 +105,7 @@ pub fn NativeLocalInitialHostSigningAccount::require_current_account(
     is Ok(@authorization.Allow(_))) {
     return Err(SigningUnavailable)
   }
-  guard self.installed.current() &&
+  guard self.configuration_current() &&
     self.original.require_current() is Ok(_) &&
     self.original.reviewer.authority_scope_cid(self.principal, self.connection)
     is Ok(scope) &&
@@ -89,6 +113,51 @@ pub fn NativeLocalInitialHostSigningAccount::require_current_account(
     return Err(SigningUnavailable)
   }
   Ok(())
+}
+
+///|
+fn NativeLocalInitialHostSigningAccount::configuration_current(
+  self : Self,
+) -> Bool {
+  match self.installed {
+    Some(installed) =>
+      installed.initial_original is Some(reviewer) &&
+      reviewer.control_body == self.original.reviewer.control_body &&
+      reviewer.exported == self.original.reviewer.exported &&
+      installed.current()
+    None =>
+      self.original.reviewer.selected_configuration(self.configuration.0)
+      is Ok(bytes) &&
+      bytes == self.configuration.1
+  }
+}
+
+///|
+fn NativeLocalHostConnection::restore_initial_host_account_for_configured_answer(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  configuration_file : String,
+) -> Result[
+  NativeLocalInitialHostSigningAccount,
+  NativeLocalSigningAccountIssue,
+] {
+  guard self.restore_initial_signing_original(capture=Some(capture))
+    is Ok(reviewer) &&
+    self.restore_initial_host_signing_original(reviewer_original=Some(reviewer))
+    is Ok(original) &&
+    original.signing_subject is Some((principal, connection, resource)) &&
+    reviewer.selected_configuration(configuration_file) is Ok(bytes) &&
+    initial_reviewer_host_configuration(bytes) else {
+    return Err(SigningUnavailable)
+  }
+  self.select_initial_host_signing_account(
+    original,
+    None,
+    (configuration_file, bytes),
+    principal,
+    connection,
+    resource,
+  )
 }
 
 ///|
@@ -181,8 +250,8 @@ fn local_initial_host_signing_grant_original_locked(
   }
   let configuration = match
     key.reviewer.selected_configuration_cid_after_current(
-      account.installed.file,
-      account.installed.original_bytes,
+      account.configuration.0,
+      account.configuration.1,
     ) {
     Ok(value) => value
     Err(_) => return Err(Encoding)
@@ -195,7 +264,7 @@ fn local_initial_host_signing_grant_original_locked(
       {
         sampled_at,
         earlier_valid_until,
-        host_configuration_file: account.installed.file,
+        host_configuration_file: account.configuration.0,
         host_configuration_cid: configuration,
         connection: account.connection,
         signing_resource: Some(account.resource),

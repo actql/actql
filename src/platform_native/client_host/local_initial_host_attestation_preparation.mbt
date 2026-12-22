@@ -70,14 +70,9 @@ pub fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation(
   guard materials.proof is ResolutionOriginal(_) &&
     physical_equal(binding, materials.reviewer) &&
     physical_equal(host, account.original.reviewer.host) &&
-    physical_equal(account.installed.host, host) &&
-    account.installed.file == binding.installed.file &&
-    account.installed.original_bytes == binding.installed.original_bytes &&
     self.registration == materials.registration &&
     self.authentication.proof_preimage == materials.proof.preimage() &&
-    materials.key is InitialReviewerKey(reviewer_key) &&
-    reviewer_key.original.exported == account.original.reviewer.exported &&
-    reviewer_key.original.control_body == account.original.reviewer.control_body else {
+    account.matches_attestation_reviewer(materials) else {
     return Err(HostAttestationUnavailable)
   }
   match account.original.reviewer.original_read {
@@ -114,6 +109,30 @@ pub fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation(
 }
 
 ///|
+fn NativeLocalInitialHostSigningAccount::matches_attestation_reviewer(
+  self : Self,
+  materials : NativeLocalReviewerProofMaterials,
+) -> Bool {
+  let binding = materials.reviewer
+  match (self.installed, materials.key) {
+    (Some(installed), InitialReviewerKey(key)) =>
+      physical_equal(installed.host, binding.host) &&
+      installed.file == binding.installed.file &&
+      installed.original_bytes == binding.installed.original_bytes &&
+      key.original.exported == self.original.reviewer.exported &&
+      key.original.control_body == self.original.reviewer.control_body
+    (None, ExternalEffectReviewerKey(installed)) =>
+      physical_equal(installed, binding.installed) &&
+      installed.https_account is Some(_) &&
+      binding.crypto.ed25519_public_key_raw32(installed.reviewer.public_key_pem)
+      is Ok(reviewer_key) &&
+      self.original.public_key.raw32() is Ok(host_key) &&
+      reviewer_key != host_key
+    _ => false
+  }
+}
+
+///|
 fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with_operations(
   self : NativeLocalAuthenticatedEffectReviewer,
   account : NativeLocalInitialHostSigningAccount,
@@ -137,12 +156,6 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
     Some(self.registration) {
     return Err(HostAttestationUnavailable)
   }
-  let reviewer_current = match
-    materials.prepare_initial_signing_current(operation_id) {
-    Ok(value) => value
-    Err(issue) => return Err(HostAttestationProof(issue))
-  }
-  let reviewer_scope = reviewer_current.scope
   let key_configuration_cid = match
     local_adoption_digest(
       host.epoch.crypto,
@@ -156,6 +169,28 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
     Ok(value) => value
     Err(_) => return Err(HostAttestationUnavailable)
   }
+  let host_key = if materials.key is ExternalEffectReviewerKey(_) {
+    let public_key = account.original.public_key.cid()
+    Some(NativeLocalReviewerKeyScopeFields::{
+      account_configuration_cid: host.session.configuration.configuration_cid(),
+      account_id: host.session.configuration.account_id(),
+      authority_scope_cid: account.authority_scope_cid,
+      host_adoption_cid: host.adoption_cid,
+      key_configuration_cid,
+      key_generation_cid,
+      key_id: public_key,
+      key_public_key_cid: public_key,
+      principal: account.principal,
+    })
+  } else {
+    None
+  }
+  let reviewer_current = match
+    materials.prepare_initial_signing_current(operation_id, host_key~) {
+    Ok(value) => value
+    Err(issue) => return Err(HostAttestationProof(issue))
+  }
+  let reviewer_scope = reviewer_current.scope
   let body_failure : Ref[@checkpoint.ResolutionIssue?] = Ref(None)
   let prepared = host.journal.transaction_with_reads(
     () => {
@@ -238,7 +273,7 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
           }
           if metadata.connection != account.connection ||
             metadata.signing_resource != Some(account.resource) ||
-            metadata.host_configuration_file != account.installed.file ||
+            metadata.host_configuration_file != account.configuration.0 ||
             metadata.earlier_valid_until != earlier_valid_until {
             return Err(ChangedIntent)
           }

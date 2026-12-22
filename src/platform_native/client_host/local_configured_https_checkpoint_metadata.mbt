@@ -1,4 +1,37 @@
 ///|
+/// Resolve has its own registration. Preview reader membership never selects it.
+fn NativeLocalHostConnection::configured_https_effect_reviewer(
+  self : Self,
+  principal : String,
+) -> (NativeLocalInstalledEffectReviewer, String)? {
+  guard self.session.retained_product is Some(opening) &&
+    opening.configured_https_operator is Some((owner, connection, scope)) &&
+    opening.operator_settings is Some((settings, _, _)) &&
+    principal != owner &&
+    settings.reviewer_file is Some(file) &&
+    self.session.selected_configuration(file) is Ok(bytes) &&
+    bytes.length() <= 8192 &&
+    self.selected_checkpoint_reviewer(@checkpoint.EffectSet, file, bytes)
+    is Ok(reviewer) &&
+    reviewer.reviewer.principal == principal &&
+    reviewer.reviewer.connection == connection else {
+    return None
+  }
+  Some((reviewer, scope))
+}
+
+///|
+pub fn NativeLocalJournalCapture::accepts_configured_https_effect_resolver(
+  self : Self,
+  mode : String,
+  principal : String,
+) -> Bool {
+  mode == "remote" &&
+  self.opening is JournalAcquired(host) &&
+  host.configured_https_effect_reviewer(principal) is Some(_)
+}
+
+///|
 // Only the mounted adoption chooses a checkpoint audience. The configured
 // Reviewer and the Preview reader list are independent selections.
 fn NativeLocalHostConnection::configured_effect_checkpoint_audience(
@@ -135,4 +168,22 @@ fn NativeLocalPolicyAuthority::current_for_checkpoint_review(
   @host.client_request_authority_scope_cid(request) == self.scope &&
   self.belongs_to_original_checkpoint_read(capture) &&
   capture.check_current_in_original_read() is Ok(_)
+}
+
+///|
+fn NativeLocalJournalCapture::configured_effect_answer_reviewer(
+  self : Self,
+  principal : String,
+  account : () -> Bytes?,
+  scope : String,
+) -> Result[NativeLocalInstalledEffectReviewer, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    host.configured_https_effect_reviewer(principal)
+    is Some((reviewer, selected_scope)) &&
+    selected_scope == scope else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  let reviewer = { ..reviewer, https_account: Some((self, scope, account)), }
+  guard reviewer.current() else { return Err(Journal(AuthorizationDenied)) }
+  Ok(reviewer)
 }

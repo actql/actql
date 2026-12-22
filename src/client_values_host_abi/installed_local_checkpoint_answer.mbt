@@ -247,7 +247,7 @@ fn client_resolve_installed_checkpoint(
 pub fn client_installed_configured_https_resolve(
   original : InstalledLocalRuntime,
   principal : String,
-  current_account : () -> Bytes?,
+  current_account : (String) -> Bytes?,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -256,7 +256,7 @@ pub fn client_installed_configured_https_resolve(
   guard original.configured_https_scope is Some(_) else {
     return Err("CheckpointAnswerDenied")
   }
-  let reviewer = Some((principal, current_account))
+  let reviewer = Some((principal, () => current_account(principal)))
   resolve_installed_checkpoint_batch(original, None, reviewer, items, now, targets => {
     guard original.connections.connect() is Some(connection) else {
       return Err(Adoption(Closed))
@@ -269,6 +269,7 @@ pub fn client_installed_configured_https_resolve(
       yield_turn,
       site,
       configured_reviewer=reviewer,
+      effect_current_account=Some(current_account),
     )
     if started is Ok(Some(work)) {
       @js_async.Promise::from_async(() => {
@@ -606,7 +607,13 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
     effect.checkpoint_kind() == @checkpoint.EffectSet {
     match
       journal.observe_recorded_file_effect_answer_in_original_read(
-        effect, principal, connection, resolution_wire, approval_wire, now,
+        effect,
+        principal,
+        connection,
+        resolution_wire,
+        approval_wire,
+        now,
+        configured_reviewer~,
       ) {
       Ok(Some(wire)) => return Ok({ wire, target: None, })
       Ok(None) => ()
@@ -625,6 +632,10 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
       may_have_answered,
       configured_reviewer~,
     )
+  }
+  if configured_reviewer is Some((authenticated, _)) &&
+    authenticated != principal {
+    return Err(Adoption(Journal(AuthorizationDenied)))
   }
   answer_selected_model_checkpoint(checkpoint_cid, selected, selected => {
     guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
