@@ -1,4 +1,8 @@
 ///|
+// A serialized Content completion produces one reference row.
+const CLIENT_CONTENT_COMPLETION_ROWS : Int32 = 1
+
+///|
 /// Authenticated metadata borrowed from the existing Model input Store. This
 /// is not a completion or another retention owner: the original Content family
 /// readmits its rows only after the common task reservation succeeds.
@@ -57,9 +61,9 @@ pub fn[R : ClientInferRetainedRows] prepare_client_retained_content_output_rows(
     Err(issue) => return Err(issue)
   }
   if descriptor.output_step != component.step ||
-    descriptor.rows != 1 ||
+    descriptor.rows != CLIENT_CONTENT_COMPLETION_ROWS ||
     descriptor.columns != 5 ||
-    rows.infer_retained_row_count() != 1 ||
+    rows.infer_retained_row_count() != CLIENT_CONTENT_COMPLETION_ROWS ||
     rows.infer_retained_row_at(0).length() > 1000000 {
     return Err(BindingMismatch)
   }
@@ -83,7 +87,7 @@ fn client_retained_content_capacity() -> @execution.ExecutionCapacity? {
   // Admission and representation conversion can overlap. Neither conversion
   // may discard the exact stored original until the imported output is live.
   guard @local.local_import_retention_capacity({
-      max_rows: 100,
+      max_rows: CLIENT_CONTENT_COMPLETION_ROWS,
       values: source_capture_values(),
       wire: source_capture_wire(),
       row: source_capture_decode(),

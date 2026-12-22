@@ -2,35 +2,35 @@
 test "restored Content reserves overlapping admissions and authenticated metadata" {
   // Row slots; value, wire and two decoded representations; five byte
   // envelopes. Both admissions may overlap while the original remains held.
-  let importing = 64L * (100L + 20000L + 100000L + 100L + 100000L + 100000L) +
+  let importing = 64L * (1L + 20000L + 100000L + 100L + 100000L + 100000L) +
     8L * (1000000L + 1000000L + 1000000L + 1000000L + 1000000L)
-  assert_eq(importing, 60492800L)
+  assert_eq(importing, 60486464L)
   let capacity = client_retained_content_capacity().unwrap()
-  assert_eq(@execution.execution_capacity_retained_bytes(capacity), 68638464L)
+  assert_eq(@execution.execution_capacity_retained_bytes(capacity), 68625792L)
   // The receiving accounting frame adds eight fixed 64-byte control slots,
   // only during execution, not to durable value retention. The overlapping
   // export also includes its additional 64 bytes of fixed batch controls.
   assert_eq(
     @execution.execution_capacity_execution_bytes(capacity),
-    140711488L + 8L * 64L + 64L,
+    140692480L + 8L * 64L + 64L,
   )
 }
 
 ///|
 test "Content completion transport reserves export and retained record overlap" {
   // Fixed row wire, reference roots, batch and column/depth cursors. Saved
-  // row text, two 8192-byte metadata bodies and 228 roots remain afterwards.
+  // row text, two 8192-byte metadata bodies and 129 roots remain afterwards.
   let exporting = 1088L +
     1000000L +
     128L * 20000L +
     8L * 1000000L +
     64L * (100L + 100L + 100L)
-  let retained = 8L * (1000000L + 2L * 8192L) + 64L * (100L + 128L)
+  let retained = 8L * (1000000L + 2L * 8192L) + 64L * (1L + 128L)
   assert_eq(exporting, 11580288L)
-  assert_eq(retained, 8145664L)
+  assert_eq(retained, 8139328L)
   let capacity = client_content_completion_export_capacity().unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(capacity), retained)
-  assert_eq(@execution.execution_capacity_execution_bytes(capacity), 19725952L)
+  assert_eq(@execution.execution_capacity_execution_bytes(capacity), 19719616L)
 }
 
 ///|

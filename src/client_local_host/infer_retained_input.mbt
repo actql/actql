@@ -219,7 +219,7 @@ fn export_client_infer_retained_input_owned(
   let stream = match
     @execution.prepare_completed_output_export(
       input,
-      max_rows,
+      Int32::min(max_rows, @execution.retained_readmission_rows(facts)),
       source_capture_values(),
       source_capture_wire(),
       1000000,
@@ -335,7 +335,7 @@ pub fn client_infer_retained_input_export_rows_fixed(
 /// binding/descriptor until the existing Model input custody finishes cleanup.
 fn client_content_completion_export_capacity() -> @execution.ExecutionCapacity? {
   guard @local.local_export_retention_capacity({
-      max_rows: 100,
+      max_rows: CLIENT_CONTENT_COMPLETION_ROWS,
       values: source_capture_values(),
       wire: source_capture_wire(),
       max_batch_bytes: 1000000,
@@ -343,7 +343,8 @@ fn client_content_completion_export_capacity() -> @execution.ExecutionCapacity? 
     is Some(exporting) else {
     return None
   }
-  let retained = 8L * (1000000L + 2L * 8192L) + 64L * (100L + 128L)
+  let retained = 8L * (1000000L + 2L * 8192L) +
+    64L * (CLIENT_CONTENT_COMPLETION_ROWS.to_int64() + 128L)
   @execution.execution_capacity(retained, retained + exporting)
 }
 
@@ -367,7 +368,12 @@ pub fn export_client_content_generation_output(
     is Some(binding) else {
     return Err(BindingMismatch)
   }
-  let exported = match export_client_infer_retained_input(output, binding) {
+  let exported = match
+    export_client_infer_retained_input_owned(
+      output,
+      binding,
+      CLIENT_CONTENT_COMPLETION_ROWS,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -530,7 +536,7 @@ fn[R : ClientInferRetainedRows] restore_client_retained_completion(
     }
   }
   let max_rows = match original_read {
-    None => 100
+    None => @execution.retained_readmission_rows(facts)
     Some(original) => {
       let mut text = 0L
       for index in 0..<supplied_rows.infer_retained_row_count() {
