@@ -1,6 +1,6 @@
 ///|
 priv struct InstalledSiteEffectDeclaration {
-  environment : @checked.CheckEnvironment
+  environments : FixedArray[@checked.CheckEnvironment]
   publication_environment : @checked.CheckEnvironment
   publication : @source_publication.PreparedPublishedQueryEnvironment
 }
@@ -28,7 +28,38 @@ extern "js" fn InstalledEffectMappingBorrow::original(
   #| value => {try {return value.original();} catch {return undefined;}}
 
 ///|
-extern "js" fn InstalledEffectMappingBorrow::prepare_original_plan(
+/// Project the single selected Mapping directly from the checked Run.
+priv struct InstalledEffectMappingSelection {
+  kind : String
+  target : String
+  mappingRef : String
+  mappingCid : String
+  effectId : String
+}
+
+///|
+fn installed_effect_mapping_selection(
+  prepared : @host.PreparedClientEffectComputation,
+) -> InstalledEffectMappingSelection? {
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  guard @syntax.effect_header_count(headers) == 1 &&
+    @syntax.effect_header_at(headers, 0) is Some(header) &&
+    @host.client_effect_member_descriptor(
+      prepared,
+      @syntax.effect_header_stage(header),
+      @syntax.effect_header_id(header),
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok((_, effect_id, kind, target, mapping, cid, _, _, _)) else {
+    return None
+  }
+  Some({kind, target, mappingRef: mapping, mappingCid: cid, effectId: effect_id})
+}
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::prepare_registered_plan(
   value : InstalledEffectMappingBorrow,
   prepared : @host.PreparedClientEffectComputation,
   identity : @host.ClientRequestIdentity,
@@ -37,6 +68,7 @@ extern "js" fn InstalledEffectMappingBorrow::prepare_original_plan(
   values : String,
   fragment : String,
   ordered : String?,
+  select : () -> InstalledEffectMappingSelection?,
   prepare : (FixedArray[@client.ClientInstalledEffectOperationDemand]) -> Result[
     @client.ClientInstalledEffectManagedPlan,
     @client.ClientInstalledManagedRunIssue,
@@ -45,10 +77,10 @@ extern "js" fn InstalledEffectMappingBorrow::prepare_original_plan(
   @client.ClientInstalledEffectManagedPlan,
   @client.ClientInstalledManagedRunIssue,
 ]? =
-  #| (loan, prepared, identity, compilation, installedContracts, values, fragment, ordered, prepareOnOriginal) => {
+  #| (loan, prepared, identity, compilation, installedContracts, values, fragment, ordered, select, prepareOnOriginal) => {
   #|   try {
   #|     return loan.prepareOnOriginal(Object.freeze({prepared, identity, compilation}),
-  #|       Object.freeze({installedContracts, values, fragment, ordered, prepareOnOriginal}));
+  #|       Object.freeze({installedContracts, values, fragment, ordered, prepareOnOriginal}), select);
   #|   } catch {return undefined;}
   #| }
 
@@ -135,12 +167,17 @@ fn borrow_effect_check_context(
     ) else {
     return Err("ClientHostFailure")
   }
-  journal
-  .admit_effect_check_environment_in_original_read(
-    context,
-    original.environment,
-  )
-  .map_err(_ => "ClientHostFailure")
+  let mut selected = context
+  for environment in original.environments {
+    match
+      journal.admit_effect_check_environment_in_original_read(
+        selected, environment,
+      ) {
+      Ok(next) => selected = next
+      Err(_) => return Err("ClientHostFailure")
+    }
+  }
+  Ok(selected)
 }
 
 ///|
@@ -183,15 +220,15 @@ extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_sources(
   #|  ({profile, site_file, site, principal}, index) => ({profile, site_file, site, principal, registration: registrations[index]}))})
 
 ///|
-extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_effect(
-  input : @installed_host.NativeLocalAdoptedHttpsEffectDocuments,
-) -> NodeConfiguredHttpsSiteMaterialInput = "input => input"
+extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_principal(
+  principal : String,
+) -> NodeConfiguredHttpsSiteMaterialInput = "principal => ({principal})"
 
 ///|
 /// Original input and empty material token for the installed Site constructor.
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
-  effect : @installed_host.NativeLocalAdoptedHttpsEffectDocuments?
+  effects : FixedArray[@installed_host.NativeLocalAdoptedHttpsEffectDocuments]
   capacity : @resources.PreparationCapacity[
     NodeConfiguredHttpsSiteMaterialInput,
     Unit,
@@ -311,10 +348,11 @@ async fn InstalledLocalRuntime::initialize_site_material(
       is Ok(context) else {
       return Err("InstalledSourceInitializationUnavailable")
     }
-    guard journal.adopted_sdk_https_effect_in_original_read() is Ok(effect) else {
+    guard journal.adopted_sdk_https_effects_in_original_read() is Ok(effects) else {
       return Err("InstalledEffectInitializationUnavailable")
     }
     let sources = context.bind(adopted => adopted.https_sites).unwrap_or([])
+    let effect = effects.get(0)
     if sources.is_empty() && effect is None {
       return Ok(false)
     }
@@ -379,7 +417,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
           .map_err(_ => "InvalidPublicSourcePublication")
         }
         (
-          NodeConfiguredHttpsSiteMaterialInput::from_effect(input),
+          NodeConfiguredHttpsSiteMaterialInput::from_principal(input.principal),
           seed,
           prepare,
         )
@@ -410,7 +448,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
     let retained = construct(
       {
         input: physical_input,
-        effect,
+        effects: FixedArray::from_array(effects),
         capacity,
         root,
         base_environment_wire: base_environment,

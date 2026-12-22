@@ -165,7 +165,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 return Err(UnsupportedProfile)
               }
               let plan = match
-                mapping.prepare_original_plan(
+                mapping.prepare_registered_plan(
                   prepared,
                   request,
                   first.allowed.compilation,
@@ -173,6 +173,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                   assets.values,
                   assets.fragment,
                   assets.ordered,
+                  () => installed_effect_mapping_selection(prepared),
                   demands => {
                     @installed_host.prepare_native_local_registered_effect_plan(
                       site_sources, prepared, request, query_contracts, contracts,

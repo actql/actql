@@ -17,12 +17,14 @@ export const loseCommentReply = {
 } as const;
 
 export function githubCommentProgram(mapping: Readonly<{target: string; mappingRef: string}>,
-  rows: readonly GithubCommentRow[], {publishResult = true} = {}) {
+  rows: readonly GithubCommentRow[], {publishResult = true, commentField = 'comment'} = {}) {
+  const values = commentField === 'comment' ? rows :
+    rows.map(({node_id, comment}) => ({node_id, [commentField]: comment}));
   return JSON.stringify({version: 'actql/0.1', id: 'github-comment', stages: [{id: 'source', inputs: {},
     steps: [{values: {schema: {
       node_id: {type: 'string', nullable: false},
-      comment: {type: 'string', nullable: false}}, rows}, as: 'selected'}],
-    results: {rows: {from: 'selected', fields: ['node_id', 'comment']}},
+      [commentField]: {type: 'string', nullable: false}}, rows: values}, as: 'selected'}],
+    results: {rows: {from: 'selected', fields: ['node_id', commentField]}},
     effects: {comment: {create: {target: mapping.target,
       mapping: mapping.mappingRef, from: {result: 'rows'}}}}}],
   results: publishResult ? {answer: {from: {stage: 'source', result: 'rows'}}} : {}});

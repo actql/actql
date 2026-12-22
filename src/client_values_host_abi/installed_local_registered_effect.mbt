@@ -74,6 +74,12 @@ extern "js" fn InstalledSavedEffectRows::supplied(self : Self) -> Bool =
   "rows => typeof rows?.projectRequest === 'function'"
 
 ///|
+extern "js" fn InstalledSavedEffectRows::profile_original(
+  self : Self,
+) -> @installed_host.NativeLocalAdoptedHttpsEffectDocuments? =
+  "rows => rows.profileOriginal"
+
+///|
 extern "js" fn InstalledSavedEffectRows::refused(self : Self) -> Bool =
   #| rows => ['InstalledEffectRecoveryUnavailable', 'InstalledRowEffectContinuationMismatch',
   #|   'InstalledRowEffectMappingNotInstalled', 'InstalledRowEffectInstallationChanged',
@@ -195,6 +201,7 @@ fn InstalledEffectHttpFields::native_operation(
 fn InstalledSavedEffectRows::request(
   self : Self,
   ordinal : Int32,
+  profile : @installed_host.NativeRegisteredEffectProfileSelection,
 ) -> Result[
   @installed_host.NativeRegisteredEffectHttpRow,
   @installed_host.NativeLocalInitialHostAttestationIssue,
@@ -215,6 +222,7 @@ fn InstalledSavedEffectRows::request(
     resource: http.resource,
     request_cid: row.requestCid,
     dispatch_key_cid: row.dispatchKeyCid,
+    profile_selection: Some(profile),
     request,
     operation,
     response_bytes: http.maxResponseBytes,
@@ -501,6 +509,12 @@ fn InstalledRegisteredEffectWork::borrow(
       Err(HostAttestationOriginal(TransactionUnknown))
     }
   }
+  guard rows.profile_original() is Some(adopted_profile) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let profile = adopted_profile.select_registered_effect_profile(
+    input.selected_effect,
+  )
   let selected_check = rows.prepare_member_check()
   let member_check = if selected_check.supplied() {
     match self.bind_read(selected_check, selected_check.extent(), reply => {
@@ -539,7 +553,7 @@ fn InstalledRegisteredEffectWork::borrow(
         },
       )
     }),
-    request: ordinal => rows.request(ordinal),
+    request: ordinal => rows.request(ordinal, profile),
     exchange: (ordinal, key_cid, request_cid) => {
       self.exchange(cid => rows.select_http(ordinal, key_cid, request_cid, cid))
     },

@@ -2876,7 +2876,7 @@ pub(all) struct ConfiguredHttpsRuntimeObservation {
 
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
-  effect : @client_host.NativeLocalAdoptedHttpsEffectDocuments?
+  effects : FixedArray[@client_host.NativeLocalAdoptedHttpsEffectDocuments]
   capacity : @physical_resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit]
   root : String
   base_environment_wire : String

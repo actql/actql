@@ -374,6 +374,30 @@ export function loadAdoptedInstalledEffect(adopted: AdoptedEffectSelection, opti
   return loadOwnedEffect(undefined, options, adopted);
 }
 
+type AdoptedEffectInventory = Readonly<{
+  effects: readonly LoadedEffect[];
+  environmentWire: string;
+  environmentOriginal: EffectOwner['environmentOriginal'];
+  connectorBindings: EffectOwner['connectorBindings'];
+  close(): unknown;
+}>;
+
+/** Load the original Effect inventory held by the adopted Host Read. */
+export async function loadAdoptedInstalledEffects(selected: readonly AdoptedEffectSelection[],
+  options: LoadOptions & ComposeOptions): Promise<AdoptedEffectInventory | undefined> {
+  if (selected.length === 0) return undefined;
+  if (selected.length === 1) {
+    const effect = await loadAdoptedInstalledEffect(selected[0], options);
+    return {effects: [effect], environmentWire: effect.environmentWire,
+      environmentOriginal: effect.environmentOriginal, connectorBindings: effect.connectorBindings,
+      close: () => effect.close()};
+  }
+  const inventory = await composeInstalledEffects(selected, options,
+    (profile, original, retain) => loadEffect(undefined, original, retain, profile));
+  // The batch has at least two entries and composition retains their combined original.
+  return {...inventory, environmentWire: inventory.environmentWire!};
+}
+
 export function installedEffectPaths({effectProfilePath, effectProfilePaths}: EffectPaths = {},
   fallback = process.env.ACTQL_LOCAL_EFFECT_PROFILE) {
   if (effectProfilePaths !== undefined) {

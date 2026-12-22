@@ -193,7 +193,8 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https'}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+    twoMappings?: boolean;
     adoptedTransport?: 'local' | 'https'} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
@@ -303,22 +304,38 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
   const bindings: Pick<typeof import('../../../host-node/installed-effect.mjs'), 'publishInstalledEffectProfile'> =
     await import(new URL('./adapters/host-node/installed-effect.mjs', packageEntry).href);
-  const published = await bindings.publishInstalledEffectProfile(effectProfilePath, {
+  const publishOptions = {
     root: hostRoot, principalId: adoptedPrincipal, moon: await import(runtimeUrl.href),
     runtimeUrl, resolveSecret: secret,
     baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', packageEntry), 'utf8'),
-  }) as Published;
+  };
+  const published = await bindings.publishInstalledEffectProfile(effectProfilePath, publishOptions) as Published;
   const configFile = join(source, 'config.json');
   const config = JSON.parse(await readFile(configFile, 'utf8'));
   const originals = {profile_file: basename(effectProfilePath), site_file: basename(sitePath),
     publication_file: basename(publicationPath), issuer_file: issuerFile};
+  let otherMapping;
+  const selectedFiles = new Set(Object.values(originals));
+  if (twoMappings) {
+    // Two Mapping profiles share the same signed Site, publication, and issuer.
+    const documents = {...originals, profile_file: 'other-effect.json'};
+    const otherProfilePath = join(source, documents.profile_file);
+    const writes = profile.writes.map(write => ({...write, sources: write.sources.map(field =>
+      field.target === 'body' ? {...field, field: 'feedback'} : field)}));
+    await writeFile(otherProfilePath, canonicalJson({...profile, writes}));
+    const otherPublication = await bindings.publishInstalledEffectProfile(otherProfilePath, publishOptions) as Published;
+    [otherMapping] = otherPublication.mappings;
+    for (const file of Object.values(documents)) selectedFiles.add(file);
+    config.native.local.effect_http_installation = [originals, documents];
+  } else {
+    config.native.local.effect_http_installation = originals;
+  }
   config.native.local.account_id = 'github-comment-host';
-  config.native.local.effect_http_installation = originals;
   config.native.local.initial_host_signing = {
     principal: adoptedPrincipal, connection: adoptedConnection, resource: attestationResource,
   };
   config.native.local.installation_files = [
-    ...config.native.local.installation_files, ...Object.values(originals), 'host.json',
+    ...config.native.local.installation_files, ...selectedFiles, 'host.json',
     ...(model?.configured.files ?? []), ...(model?.authorization.files ?? []),
   ].sort();
   if (model !== undefined) {
@@ -366,7 +383,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     adopted: {...adoptedAuthorization, accountPath, transport: adoptedTransport}});
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
-  return {api, state, mapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
+  return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
     alterEffectInput, original, observeJournal,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
@@ -405,7 +422,8 @@ async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 400} = {}
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 
 // Submit and wait until the Run is held for approval or has ended.
-async function submitted(setup: Installation, host: Host, requestId: string, rows: readonly GithubCommentRow[],
+async function submitted(setup: Pick<Installation, 'program'>, host: Host, requestId: string,
+  rows: readonly GithubCommentRow[],
   options?: Parameters<Installation['program']>[1]) {
   const client = await host.as('owner-token');
   const execution = await client.startSource(setup.program(rows, options), {format: 'json',
@@ -514,6 +532,45 @@ async function resolveAdoptedComment(setup: Installation, reopened: Pick<Host, '
 }
 
 for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`each adopted GitHub Mapping prepares and resumes its own Run over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adoptedTransport, twoMappings: true});
+    assert.ok(setup.otherMapping);
+    assert.notEqual(setup.mapping.mappingRef, setup.otherMapping.mappingRef);
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    for (const [index, mapping] of [setup.mapping, setup.otherMapping].entries()) {
+      const rows = [{node_id: 'I_7', comment: `mapped comment ${index}`}];
+      const host = await open();
+      const commentField = index === 0 ? 'comment' : 'feedback';
+      const {execution, state} = await submitted({program: rows => githubCommentProgram(mapping, rows, {commentField})},
+        host, `mapping-${index}`, rows);
+      const preview = requireGithubCommentPreview(state);
+      assert.equal(commentSends(setup.api).length, index);
+      await host.close();
+      const requests = setup.api.seen().length;
+      const saved = await setup.coldSaved(execution.ref, false);
+      assert.equal(saved.runId, preview.runId);
+      assert.equal(saved.status, 'waiting_checkpoint');
+      assert.equal(setup.api.seen().length, requests);
+      const resumed = await open();
+      const sameRun = await (await resumed.as('owner-token')).attach(execution.ref);
+      assert.deepEqual(requireGithubCommentPreview(await sameRun.status()), preview);
+      await resolveAdoptedComment(setup, resumed, sameRun, preview, adoptedTransport, 'approved');
+      const done = await sameRun.wait({until: 'terminal', signal: AbortSignal.timeout(10_000)});
+      assert.equal(done.status, 'succeeded', JSON.stringify(done));
+      assert.equal(done.run_id, preview.runId);
+      assert.deepEqual(commentSends(setup.api).slice(index).map(({variables}) =>
+        [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
+      await resumed.close();
+
+      const completedRequests = setup.api.seen().length;
+      const completed = await setup.coldSaved(execution.ref, true);
+      assert.equal(completed.runId, preview.runId);
+      assert.equal(completed.status, 'succeeded');
+      assert.deepEqual(completed.rows, [{node_id: 'I_7', [commentField]: rows[0].comment}]);
+      assert.equal(setup.api.seen().length, completedRequests);
+    }
+  });
+
   test(`a registered GitHub CREATE retains one approval checkpoint over ${adoptedTransport}`, async t => {
     const setup = await installation(t, {adoptedTransport});
     const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;

@@ -388,6 +388,22 @@ export async function composeInstalledEffects<Path, Options extends InventoryOpt
   }
 }
 
+/** Resolve the physical adapter for a member already selected by the checked Run. */
+export function installedEffectMemberOwner<Member extends Readonly<{effectSelectors?: readonly OfferedSelector[]}>>(
+  effects: readonly Member[], descriptor: CandidateSelector | undefined): Member {
+  if (!validSelector(descriptor)) fail('InstalledEffectProgramMismatch');
+  const matches = effects.filter(effect => effect.effectSelectors?.some(selector =>
+      selector.kind === descriptor.kind && selector.target === descriptor.target &&
+      (descriptor.kind === 'command'
+        ? selector.commandRef === descriptor.commandRef && selector.commandCid === descriptor.commandCid
+        : selector.mappingRef === descriptor.mappingRef && selector.mappingCid === descriptor.mappingCid) &&
+      (descriptor.capabilityCid === undefined
+        ? selector.effectId === undefined || selector.effectId === descriptor.effectId
+        : selector.capabilityCid === descriptor.capabilityCid)));
+  if (matches.length !== 1) fail('InstalledEffectProgramMismatch');
+  return matches[0];
+}
+
 export function installedEffectFor<Member extends object>(inventory: (Member & {effects?: undefined}) |
   CompoundInventory<Member & RoutingMember> | undefined, descriptors: unknown): Member | Stage {
   // Legacy singular installations keep their original adapter admission and
@@ -400,18 +416,9 @@ export function installedEffectFor<Member extends object>(inventory: (Member & {
   let owner: Member | undefined;
   const owners: Member[] = [];
   for (const descriptor of descriptors as readonly CandidateSelector[]) {
-    if (!validSelector(descriptor)) fail('InstalledEffectProgramMismatch');
-    const matches = inventory.effects.filter(effect => effect.effectSelectors.some(selector =>
-      selector.kind === descriptor.kind && selector.target === descriptor.target &&
-      (descriptor.kind === 'command'
-        ? selector.commandRef === descriptor.commandRef && selector.commandCid === descriptor.commandCid
-        : selector.mappingRef === descriptor.mappingRef && selector.mappingCid === descriptor.mappingCid) &&
-      (descriptor.capabilityCid === undefined
-        ? selector.effectId === undefined || selector.effectId === descriptor.effectId
-        : selector.capabilityCid === descriptor.capabilityCid)));
-    if (matches.length !== 1) fail('InstalledEffectProgramMismatch');
-    owners.push(matches[0]);
-    owner = matches[0];
+    const matched = installedEffectMemberOwner(inventory.effects, descriptor);
+    owners.push(matched);
+    owner = matched;
   }
   if (owners.some(value => value !== owner)) {
     return composeInstalledRowEffectOwners(owners, descriptors, inventory.environmentWire!) as Stage;
