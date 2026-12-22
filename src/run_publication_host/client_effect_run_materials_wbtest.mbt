@@ -294,3 +294,90 @@ test "acquired Effect run materials retain the original two-task graph" {
     prepared_client_effect_identity(prepared),
   )
 }
+
+///|
+test "Local Effect compiles and cold restores the checked 200-row Values original" {
+  let (base, environment, effect_limits) = client_composed_effect_base_fixture()
+  let rows = Array::makei(200, index => "{\"value\":" + index.to_string() + "}")
+  let document = base.replace(
+    old="\"rows\":[{\"value\":1}]",
+    new="\"rows\":[" + rows.join(",") + "]",
+  )
+  let prepared = prepare_client_effect_computation(
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    effect_limits,
+  ).unwrap()
+  assert_eq(prepared_client_effect_sequence_limits(prepared).max_rows, 200)
+  let manifests = run_materials_manifests()
+  let (compiled, normalization) = issue_first_local_effect_compilation(
+    prepared,
+    manifests,
+    [],
+  ).unwrap()
+  let scope = "sha256:" + "a".repeat(64)
+  let at = "2026-10-09T00:00:00.000Z"
+  let until = "2026-10-10T00:00:00.000Z"
+  let request = prepare_client_original_effect_request_identity(
+    prepared, scope, "wide-effect",
+  ).unwrap()
+  let allowed = issue_client_effect_allowed_run(
+    compiled,
+    scope,
+    "sha256:" + "b".repeat(64),
+    until,
+  ).unwrap()
+  let (definition, _, issued) = issue_bound_client_effect_run_originals(
+    allowed, "original-scope", "wide-effect", at, until, normalization, request,
+  ).unwrap()
+  let original = client_effect_issued_normalization_materials_wire(issued)
+  let expected = @publication.publication_contract_identity(definition)
+  let limits = run_materials_limits()
+  let expressions : @context.ExpressionProfiles = {
+    text_time: false,
+    veca: false,
+  }
+  let operations : @context.PureOperationProfiles = {
+    rela: true,
+    sga: false,
+    tea: false,
+    calendar: false,
+    text_rank: false,
+  }
+  assert_true(
+    admit_client_effect_run_materials(
+      original,
+      expected,
+      expressions,
+      operations,
+      manifests,
+      limits,
+      effect_limits,
+      expected_request=Some(request),
+    )
+    is Err(
+      Compilation(
+        Graph(Fragment(Pipeline(Sequence(ValuesFailure(_, ValuesLimit))))),
+      ),
+    ),
+  )
+  let cold = admit_client_effect_run_materials(
+    original,
+    expected,
+    expressions,
+    operations,
+    manifests,
+    limits,
+    effect_limits,
+    expected_request=Some(request),
+    select_sequence=Some(prepared_client_effect_sequence_limits),
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(cold.run_definition),
+    expected,
+  )
+  assert_eq(cold.request, Some(request))
+}

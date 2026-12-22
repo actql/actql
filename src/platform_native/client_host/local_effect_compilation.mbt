@@ -174,7 +174,7 @@ pub fn compile_native_local_effect(
   guard @host.issue_prepared_client_effect_compilation(
       prepared,
       native_local_request_compilation_manifests(),
-      @host.client_standard_values_sequence_limits(),
+      @host.prepared_client_effect_sequence_limits(prepared),
       1000,
       1000,
       65536,

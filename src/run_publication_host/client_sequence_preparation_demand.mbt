@@ -69,23 +69,6 @@ fn client_sequence_preparation_demand(
 }
 
 ///|
-// The checked owner retained these exact projection occurrences before it
-// escaped. Keep the original authored-name allowance and all other explicit
-// limits; only this already-checked projection spelling is additional demand.
-fn client_sequence_limits_with_projection_demand(
-  demand : @lower.SequencePreparationDemand,
-) -> @lower.SequenceLimits {
-  let original = client_standard_values_sequence_limits()
-  client_sequence_limits_with_selected_demand(
-    demand,
-    original,
-    original.max_steps,
-    original.max_rows,
-    original.max_cells,
-  )
-}
-
-///|
 // All quantities come from the same checked preparation and selected task.
 // Reuse this constructor so task selection adds no policy-sized storage or
 // extra limit-record copy. It is immutable DATA, not a resource grant.

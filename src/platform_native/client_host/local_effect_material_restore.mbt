@@ -85,6 +85,7 @@ fn restore_original_effect_material_packet(
       retained_submission_input~,
       before_compilation~,
       request_value_policies~,
+      select_sequence=Some(@host.prepared_client_effect_sequence_limits),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

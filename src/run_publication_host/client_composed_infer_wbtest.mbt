@@ -1444,6 +1444,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     components: [component],
     normalization: None,
     first_file: false,
+    sequence: run_materials_limits().sequence,
   }
   let codec = {
     max_facts: 1000,
@@ -1457,10 +1458,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
   ).unwrap()
   assert_true(storage.record_headers > 0L && storage.reference_slots > 0L)
   let measured = measure_prepared_client_effect_compilation_construction(
-    construction_input,
-    manifests,
-    run_materials_limits().sequence,
-    codec,
+    construction_input, manifests, codec,
   ).unwrap()
   assert_true(client_effect_compilation_construction_matches(measured, owner))
   assert_true(
@@ -1687,9 +1685,9 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
         components: [component],
         normalization: None,
         first_file: false,
+        sequence: run_materials_limits().sequence,
       },
       manifests,
-      run_materials_limits().sequence,
       codec,
     )
     is Err(TaskGraph(UnsupportedGraph)),

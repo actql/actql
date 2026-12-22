@@ -140,7 +140,6 @@ fn prepare_saved_effect_compiler_placement(
     @host.measure_prepared_client_effect_compilation_construction(
       input,
       native_local_request_compilation_manifests(),
-      limits.sequence,
       selected,
     ) {
     Err(_) => return Ok(())

@@ -167,10 +167,7 @@ fn[I] fund_measured_first_effect_compilation(
   }
   guard current() else { return Err(ForeignOriginal) }
   guard @publication_host.measure_prepared_client_effect_compilation_construction(
-      original,
-      manifests,
-      @publication_host.client_standard_values_sequence_limits(),
-      limits,
+      original, manifests, limits,
     )
     is Ok(geometry) &&
     program_artifact_construction_extents(

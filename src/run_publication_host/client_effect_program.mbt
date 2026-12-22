@@ -66,7 +66,10 @@ fn client_effect_program_view(
     graph: @strategy.checked_effect_computation_graph(value.graph),
     source: value.source,
     sequence_preparation_demand: value.sequence_preparation_demand,
-    local_values_max_rows: client_standard_values_sequence_limits().max_rows,
+    local_values_max_rows: Int32::max(
+      client_standard_values_sequence_limits().max_rows,
+      value.sequence_preparation_demand.authored_literal_rows,
+    ),
     local_meters_inner_join: false,
     local_metered_result_names: None,
     check_environment_cid: value.check_environment_cid,
@@ -83,9 +86,7 @@ fn client_effect_program_view(
 pub fn prepared_client_effect_sequence_limits(
   value : PreparedClientEffectComputation,
 ) -> @lower.SequenceLimits {
-  client_sequence_limits_with_projection_demand(
-    value.sequence_preparation_demand,
-  )
+  prepared_client_values_sequence_limits(client_effect_program_view(value))
 }
 
 ///|
@@ -95,19 +96,9 @@ pub fn prepared_client_effect_task_sequence_limits(
   value : PreparedClientEffectComputation,
   task : Int32,
 ) -> @lower.SequenceLimits? {
-  let graph = @strategy.checked_effect_computation_graph(value.graph)
-  guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
-    return None
-  }
-  let original = client_standard_values_sequence_limits()
-  Some(
-    client_sequence_limits_with_selected_demand(
-      value.sequence_preparation_demand,
-      original,
-      @lower.node_count(@lower.bound_preparation(owner)),
-      original.max_rows,
-      original.max_cells,
-    ),
+  prepared_client_values_task_sequence_limits(
+    client_effect_program_view(value),
+    task,
   )
 }
 

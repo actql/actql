@@ -6,6 +6,7 @@ pub struct ClientEffectCompilationConstructionInput {
   priv components : Array[ClientInferPlanGraph]
   priv normalization : ClientEffectNormalizationInventory?
   priv first_file : Bool
+  priv sequence : @lower.SequenceLimits
 }
 
 ///|
@@ -49,6 +50,7 @@ pub fn client_first_file_effect_compilation_measurement(
     components: [],
     normalization: Some(normalization.inventory),
     first_file: true,
+    sequence: prepared_client_effect_sequence_limits(owner),
   })
 }
 
@@ -174,7 +176,6 @@ pub fn prepared_client_effect_measurement_storage(
 pub fn measure_prepared_client_effect_compilation_construction(
   input : ClientEffectCompilationConstructionInput,
   manifests : ClientCompilationManifests,
-  sequence : @lower.SequenceLimits,
   limits : ClientPureCompilationLimits,
 ) -> Result[
   ClientEffectCompilationConstruction,
@@ -196,7 +197,7 @@ pub fn measure_prepared_client_effect_compilation_construction(
   measure_prepared_client_compilation_construction_owned(
     value,
     manifests,
-    sequence,
+    input.sequence,
     limits.max_facts,
     limits.max_witnesses,
     limits.max_wire_bytes,

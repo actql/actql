@@ -536,7 +536,6 @@ test "serialized Model original reconstruction retains the Content component" {
         measure_prepared_client_effect_compilation_construction(
           input,
           run_materials_manifests(),
-          bounds.sequence,
           codec,
         ) {
         Err(_) => Err(Compilation(Encoding))

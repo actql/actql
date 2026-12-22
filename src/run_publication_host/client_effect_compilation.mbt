@@ -190,7 +190,7 @@ pub fn issue_first_local_effect_compilation(
   issue_prepared_client_effect_compilation(
     owner,
     manifests,
-    client_standard_values_sequence_limits(),
+    prepared_client_effect_sequence_limits(owner),
     1000,
     1000,
     65536,
