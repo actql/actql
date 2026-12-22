@@ -19,8 +19,11 @@ import {readFileSync} from 'node:fs';
 import type {TestContext} from 'node:test';
 import type {RunReference} from '../../../../../packages/sdk/index.mjs';
 import {STATE_VERSION, approve, digests, install, kindProgram, kindWrites,
-  localStep, newKeys, openHost, openOrg, runtimeBundleCid, startHostProcess,
+  localStep, newKeys, openOrg, runtimeBundleCid,
   waitFor, type StateManifest, type WriteKind} from './update-state.mjs';
+import {openPreviousHttpsHost as openHost, startHostProcess} from './update-state.previous-host.mjs';
+
+const previousLocalChild = new URL('./update-state.local-child.mjs', import.meta.url);
 
 const repository = fileURLToPath(new URL('../../../../../', import.meta.url));
 const output = resolve(process.argv[2] ?? '');
@@ -203,16 +206,16 @@ const localContext = (context: Context, ids: readonly string[]) => ({...context,
 results.push(await phase('local-approval-saved', ['a00000000000001'],
   async (context, ids) => {
     const local = localContext(context, ids);
-    await localStep('submit', local);
-    await localStep('answer', local);
+    await localStep('submit', local, previousLocalChild);
+    await localStep('answer', local, previousLocalChild);
     return JSON.parse(readFileSync(local.refPath, 'utf8')) as RunReference;
   }));
 results.push(await phase('local-unknown-after-send', ['a00000000000001'],
   async (context, ids) => {
     const local = localContext(context, ids);
-    await localStep('submit', local);
-    await localStep('answer', local);
-    const child = localStep('resume', local);
+    await localStep('submit', local, previousLocalChild);
+    await localStep('answer', local, previousLocalChild);
+    const child = localStep('resume', local, previousLocalChild);
     const exited = new Promise(resolveExit => child.once('exit', resolveExit));
     await context.heldWrite;
     child.kill('SIGKILL');

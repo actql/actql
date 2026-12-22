@@ -31,6 +31,7 @@ const repository = fileURLToPath(new URL('../../../../../', import.meta.url));
 const tooling = [
   'adapters/connectors/salesforce/test/cross-version/update-state.mjs',
   'adapters/connectors/salesforce/test/cross-version/update-state.host-child.mjs',
+  'adapters/connectors/salesforce/test/cross-version/update-state.previous-host.mjs',
   'adapters/connectors/salesforce/test/cross-version/update-state.local-child.mjs',
   'adapters/connectors/salesforce/test/cross-version/generate-update-state.mjs',
   'adapters/connectors/salesforce/test/salesforce-effect-site.fixture.mjs',

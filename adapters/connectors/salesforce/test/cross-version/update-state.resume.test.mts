@@ -13,8 +13,11 @@ import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../../packages/sdk/index.mjs';
-import {approve, digests, localStep, openHost, openOrg, runtimeBundleCid,
+import {approve, digests, localStep, openOrg, runtimeBundleCid,
   terminal, waitFor, type StateManifest, type HostInput} from './update-state.mjs';
+import {openAdoptedHost as openHost} from './update-state.adopted-host.mjs';
+
+const adoptedLocalChild = new URL('./update-state.adopted-local-child.mjs', import.meta.url);
 
 // Run by run-cross-version.mjs, which generates the state. Without it the
 // acceptance fails: an unproduced state is incomplete, never skipped.
@@ -230,17 +233,14 @@ for (const [kind, write] of Object.entries(kindWrites)) {
     });
 }
 
-// --- Embedded Local resumes the same saved state ---------------------------
-// Each resume is its own process: the Embedded Local Host lives as long as
-// its process, so the step settles the Run and exits before the root is
-// removed.
+// Each adopted Local resume opens the saved root in a separate process.
 async function settledLocal(context: Context, ref: RunReference) {
   const refPath = join(context.installation.directory, '..',
     'local-ref.json');
   await writeFile(refPath, JSON.stringify(ref));
   const printed = await localStep('settle', {installation:
     context.installation, orgId: context.orgId, keys: context.keys,
-  refPath});
+  refPath}, adoptedLocalChild);
   return JSON.parse(printed.trim().split('\n').at(-1)!) as RunState;
 }
 

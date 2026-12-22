@@ -20,7 +20,6 @@ import * as commonMoon from
 import * as generatedSalesforce from
   '../../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, type RunReference} from '../../../../../packages/sdk/index.mjs';
-import {openInstalledRemoteHttpHost} from '../../../../host-node/embedded-local.mjs';
 import {publishInstalledEffect} from '../../../../host-node/installed-effect.mjs';
 import {canonicalJson} from '../../../../host-node/local-account-config.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
@@ -91,19 +90,6 @@ export function newKeys() {
     reviewerPublic: pem(reviewer.publicKey), hostPrivate: pem(host.privateKey),
     authorityPrivate: pem(authority.privateKey)};
 }
-
-// The Host's Checkpoint authorization over `keys`. Approvals do not expire
-// within any test's lifetime. On Embedded Local (`local`), the reviewer is
-// the local owner.
-export const hostAuthorization = (orgId: string, keys: HostInput['keys'], {local = false} = {}) => ({
-  accountConfiguration: accountConfiguration(orgId),
-  reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-    principalId: local ? owner : 'reviewer-principal',
-    publicKey: keys.reviewerPublic}],
-  reviewReaders: [local ? owner : 'reviewer-principal'],
-  hostKey: {keyId: 'host-key', privateKey: keys.hostPrivate},
-  leaseMs: 10_000, resumeAfterAnswer: false,
-  checkpointTtlMs: 100 * 365 * 24 * 60 * 60 * 1000});
 
 // The local org at `port` with the certificates in `certificateDirectory`
 // (issued for ten years when absent) and the stored records.
@@ -212,16 +198,11 @@ const tlsMaterial = (() => {
   };
 })();
 
-// Open a Remote HTTPS Host in this process over an installation.
-export async function openHost({installation, orgId, keys, tlsRoot}: HostInput & {tlsRoot: string}) {
-  const host = await openInstalledRemoteHttpHost({
-    directory: installation.directory,
-    authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
-    sourceProfilePath: installation.sourceProfilePath,
-    resolveSourceSecret: secret,
-    effectProfilePath: installation.effectProfilePath,
-    resolveEffectSecret: secret,
-    authorization: hostAuthorization(orgId, keys)});
+// Serve either checkout's Host through the same HTTPS and public Client fixture.
+export async function serveHost(
+  host: {handler: Parameters<typeof createServer>[1]; close: () => Promise<unknown>},
+  tlsRoot: string,
+) {
   const {key, cert} = tlsMaterial(tlsRoot);
   const server = createServer({key, cert}, host.handler);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -245,29 +226,14 @@ export async function openHost({installation, orgId, keys, tlsRoot}: HostInput &
     }};
 }
 
-// Start a Host in a child process over an installation. The child resumes
-// approved Runs at start; the caller kills it.
-export function startHostProcess({installation, orgId, keys}: HostInput) {
-  const config = JSON.stringify({installation, orgId, keys});
-  const child = execFile(process.execPath, [fileURLToPath(new URL(
-    './update-state.host-child.mjs', import.meta.url))],
-  {env: {...process.env, ACTQL_CROSS_VERSION_HOST: config}});
-  child.stdout?.resume();
-  child.stderr?.resume();
-  return child;
-}
-
-// Run one Embedded Local step in a child process; `resume` is returned
-// running, for the caller to kill.
-export function localStep(step: 'resume', input: LocalInput): ChildProcess;
-export function localStep(step: Exclude<LocalStep, 'resume'>, input: LocalInput): Promise<string>;
+// Run one Local step in a child of the explicitly selected checkout.
+export function localStep(step: 'resume', input: LocalInput, entry: URL): ChildProcess;
+export function localStep(step: Exclude<LocalStep, 'resume'>, input: LocalInput, entry: URL): Promise<string>;
 export function localStep(step: LocalStep, {installation, orgId, keys, program,
-  refPath}: LocalInput) {
-  const config = JSON.stringify({installation, orgId, keys, step, program,
-    refPath});
-  const child = execFile(process.execPath, [fileURLToPath(new URL(
-    './update-state.local-child.mjs', import.meta.url))],
-  {env: {...process.env, ACTQL_CROSS_VERSION_LOCAL: config}});
+  refPath}: LocalInput, entry: URL) {
+  const config = JSON.stringify({installation, orgId, keys, step, program, refPath});
+  const child = execFile(process.execPath, [fileURLToPath(entry)],
+    {env: {...process.env, ACTQL_CROSS_VERSION_LOCAL: config}});
   let stdout = '';
   child.stdout?.on('data', chunk => { stdout += chunk; });
   child.stderr?.resume();
@@ -289,7 +255,7 @@ export const terminal = ['succeeded', 'failed', 'needs_reconciliation',
   'cancelled'];
 
 // Approve the one held Set with the reviewer key of `keys`.
-export async function approve(host: Awaited<ReturnType<typeof openHost>>,
+export async function approve(host: Awaited<ReturnType<typeof serveHost>>,
   execution: {ref: RunReference}, keys: HostInput['keys']) {
   const reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
