@@ -207,9 +207,9 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
 
     // The Resource's current describe, bound to the member's dispatch.
     describe: ({member, runInvocationCid, dispatchRequestCid, label,
-      approval, signal, readChild, controlConstruction, preparationCurrent}: MemberInput & Omit<DescribeSite, 'resources' | 'occurrence'> & Readonly<{label: string}>) => site.describeEffectCatalog({
+      approval, signal, readChild, controlConstruction, preparationCurrent, lendLocalDescribe}: MemberInput & Omit<DescribeSite, 'resources' | 'occurrence'> & Readonly<{label: string}>) => site.describeEffectCatalog({
       resources: [member.resource], runInvocationCid, dispatchRequestCid,
-      occurrence: nextOccurrence(label), approval, signal, readChild, controlConstruction, preparationCurrent}),
+      occurrence: nextOccurrence(label), approval, signal, readChild, controlConstruction, preparationCurrent, lendLocalDescribe}),
 
     // A target read approved through the Host's resumed Checkpoint covers
     // only the physical binding of exactly this member of this installation.

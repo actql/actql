@@ -114,6 +114,7 @@ import {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
 import {approvalOf, createInstalledMappedRequestMatch, createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild,
   createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
+import type {InstalledEffectLocalDescribeLoan} from './installed-row-effect-physical-read.mjs';
 import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
   createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import {createInstalledRowEffectMembers, createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
@@ -233,6 +234,8 @@ const memberInstallations = new WeakMap<object, Owner>();
 type CreateTargetInput = Readonly<{
   prepared: unknown; identity: unknown; compilation: unknown; managed: unknown; plan: unknown; invocation: unknown;
   proposals: readonly Readonly<{changesWire: string; selectorWire?: string}>[]; current: () => boolean; signal: AbortSignal;
+  lendLocalDescribe?(resource: string, target: string, mappingCid: string, account: string,
+    configuration: string, scope: unknown): ReturnType<InstalledEffectLocalDescribeLoan>;
 }>;
 type CreateTargetLoan = Readonly<{
   observe(): Promise<Readonly<{
@@ -856,13 +859,21 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     if (resources !== undefined || recipe === undefined || capture === undefined ||
         recipe.physicalWrite !== undefined) fail('InstalledEffectCaptureConstructionUnavailable');
     const update = member.kind === 'update';
+    let lendLocalDescribe: InstalledEffectLocalDescribeLoan | undefined;
     if (update) {
       const write = installedEffectWriteOperation(owned, member, owner.updateWriteSlot);
-      if (owned.describe === undefined || owned.observeTargets === undefined ||
+      const lend = input.lendLocalDescribe;
+      const mapping = owner.installed.find(candidate => candidate === member.mapping);
+      if (typeof lend !== 'function' || mapping === undefined ||
+          owned.describe === undefined || owned.observeTargets === undefined ||
           owned.recoveryEntry === undefined || typeof owned.recoverRegisteredUpdate !== 'function' ||
           owned.describeOperation === undefined || owned.targetRead === undefined || typeof write !== 'string' ||
           !installedEffectRegisteredUpdateRecipe(moon, recipe, {describe: owned.describeOperation,
             target: owned.targetRead.operation, write})) fail('InstalledEffectCaptureConstructionUnavailable');
+      lendLocalDescribe = (resource, account, configuration, scope) => {
+        if (resource !== mapping.resource) return undefined;
+        return lend(resource, mapping.target, mapping.mappingCid, account, configuration, scope);
+      };
     } else if (owned.check === undefined ||
         selectInstalledEffectCredentialOperation(moon, recipe, 'capture-check') === undefined) {
       fail('InstalledEffectCaptureConstructionUnavailable');
@@ -926,7 +937,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
             signal, assertCurrent, controlConstruction}) : undefined;
           const description = await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
             approval: targetRead?.approval, maxRows: proposals[0].length,
-            ...(update ? {preparationCurrent: assertCurrent} : {})});
+            ...(update ? {preparationCurrent: assertCurrent, lendLocalDescribe} : {})});
           assertCurrent();
           const {constructRows} = createInstalledRowEffectCaptureRows({
             member, index: 0, owned, description, moon, proposals, limits: bounds,

@@ -34,6 +34,7 @@ import {attestSalesforceEffectCapabilityAuthority} from
   '../site/salesforce-effect-capability.mjs';
 
 import type {withHttpsCredentialRunResponseOriginal} from '../../../site-node/https-credential-resource.mjs';
+import type {InstalledEffectLocalDescribeLoan} from '../../../host-node/installed-row-effect-physical-read.mjs';
 
 type Issuer = Awaited<ReturnType<typeof installRowSourceAuthorization>>;
 type Authorization = Omit<Issuer, 'issued'>;
@@ -88,6 +89,7 @@ type DescribeScope = Readonly<Partial<Dispatch> & {occurrence: string; approval?
     ReturnType<NonNullable<Describe['callResource']>>;
   controlConstruction?: Describe['controlConstruction']}>;
 type DescribeOptions = DescribeScope & Readonly<{resources: readonly string[]; preparationCurrent?: () => undefined;
+  lendLocalDescribe?: InstalledEffectLocalDescribeLoan;
   retainEvidence?: boolean;
   maxRetainedBytes?: number; limits?: CatalogLimits; retainPublicationOriginals?: boolean}>;
 type CatalogOptions = ObserveOptions & Readonly<Partial<Dispatch> & {retainResponses?: boolean;
@@ -691,7 +693,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     runCid, dispatchRequestCid: dispatchCid, retainEvidence = false,
     maxRetainedBytes = 0, limits = DEFAULT_SALESFORCE_CATALOG_LIMITS,
     approval, signal, retainPublicationOriginals = false, readChild, controlConstruction,
-    preparationCurrent}: DescribeOptions) {
+    preparationCurrent, lendLocalDescribe}: DescribeOptions) {
     ensureOpen();
     if (!Array.isArray(resources) || resources.length === 0 ||
         !resources.every(text) || !text(occurrence) ||
@@ -712,6 +714,31 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       ensureOpen();
     };
     checkPreparation?.();
+    let observeLocalDescription: Describe['observeLocalDescription'];
+    if (lendLocalDescribe !== undefined) {
+      const {accountId, configurationCid} = authorization;
+      if (checkPreparation === undefined || typeof lendLocalDescribe !== 'function' ||
+          runCid === undefined || dispatchCid === undefined || accountId === undefined ||
+          configurationCid === undefined) fail('InvalidSalesforcePreparationDescribe');
+      const scope = {namespaceId: profile.namespaceId, principal: principalId, environment: profile.environment,
+        siteKey: profile.siteKey, siteGeneration: profile.siteGeneration, connectorRegistration: 'salesforce',
+        connectorRevision: 'salesforce/0.1', resourceOrigin: profile.instanceOrigin,
+        issuerAuthority: profile.credentialAuthorityId, runtimeBundleCid, taskAttempt: 1,
+        runInvocationCid: runCid, dispatchRequestCid: dispatchCid};
+      const observe = lendLocalDescribe(resources[0], accountId, configurationCid, {
+        namespace_id: scope.namespaceId, principal: scope.principal, environment: scope.environment,
+        connection_revision: profile.connectionRevision, org_id: profile.orgId, site_key: scope.siteKey,
+        site_generation: scope.siteGeneration, connector_registration: scope.connectorRegistration,
+        connector_revision: scope.connectorRevision, resource_origin: scope.resourceOrigin,
+        run_invocation_cid: runCid, dispatch_request_cid: dispatchCid, sync_occurrence: occurrence,
+      });
+      if (typeof observe !== 'function') fail('SalesforceLocalCatalogDescribeNotAuthorized');
+      observeLocalDescription = (sync, actual, useCid, digest, maxBytes) => {
+        checkPreparation();
+        return invocationBindingsMatch(actual, scope) &&
+          observe(sync, useCid, digest, maxBytes) === true;
+      };
+    }
     const decided = new Map<string, Decision | undefined>();
     // An admitted read approval covers the describe of its own Resource in
     // its dispatch; every other describe needs its metadata decision.
@@ -739,6 +766,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       maxObservationBytes: limits.maxObservationBytes,
       resources: [...resources], credential,
       describeLimits: limits.describe, retainEvidence, retainPublicationOriginals, maxRetainedBytes, controlConstruction,
+      observeLocalDescription,
       ...(readChild === undefined ? {} : {callResource(input: Parameters<NonNullable<Describe['callResource']>>[0]) {
         const original = originals!.get(input.grant);
         if (original === undefined) fail('ForeignSalesforceSourceReadChild');
@@ -1012,7 +1040,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // evidence that restores it after a restart.
   async function describeEffectCatalog({resources, runInvocationCid,
     dispatchRequestCid, occurrence, approval, signal, readChild, controlConstruction,
-    preparationCurrent}: DescribeOptions = {} as DescribeOptions) {
+    preparationCurrent, lendLocalDescribe}: DescribeOptions = {} as DescribeOptions) {
     ensureOpen();
     if (!Array.isArray(resources) || resources.length === 0 ||
         !cidPattern.test(runInvocationCid ?? '') ||
@@ -1022,7 +1050,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     const catalog = await describeNamed({resources, occurrence,
       runInvocationCid, dispatchRequestCid, retainEvidence: true,
       maxRetainedBytes: DEFAULT_SALESFORCE_CATALOG_LIMITS.maxObservationBytes,
-      approval, signal, readChild, controlConstruction, preparationCurrent});
+      approval, signal, readChild, controlConstruction, preparationCurrent, lendLocalDescribe});
     if (catalog.status === 'interrupted') {
       fail(catalog.interruptionCode === 'SalesforceCatalogCancelled'
         ? 'SalesforceCatalogCancelled' : 'SalesforceCatalogRefreshInterrupted');

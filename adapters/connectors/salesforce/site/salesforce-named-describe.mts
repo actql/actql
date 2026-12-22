@@ -7,7 +7,7 @@ import {invocationBindingsMatch, invokeScopedCredentialOperation,
   ownInvocationAuthorization, ownInvocationLimits} from
   '../../../host-common/owned-invocation-context.mjs';
 
-import type {SalesforceCatalogRequest, SalesforceCatalogRuntime,
+import type {SalesforceCatalogRequest, SalesforceCatalogRuntime, SalesforceCatalogScope,
   SalesforceReadAuthorization} from './salesforce-catalog-sync.mjs';
 
 type CredentialOriginal = Parameters<typeof withHttpsCredentialRunResponseOriginal>;
@@ -32,10 +32,12 @@ type Evidence<Nullable> = Readonly<{
   describeLimits: DescribeLimits; maxObservationBytes: number; observationJson: string;
 }>;
 type Construct = <Value>(scope: undefined, callback: () => Value, inputs: readonly []) => Value;
+type ObserveLocalDescription = (sync: unknown, scope: SalesforceCatalogScope, useCid: string,
+  digest: string, maxObservationBytes: number) => boolean;
 type Describe = Omit<SalesforceCatalogRequest,
   'moon' | 'listLimits' | 'listAuthorization' | 'retainResponses' | 'resources'> & Readonly<{
     moon: DescribeRuntime; resources: readonly string[]; retainEvidence?: boolean;
-    retainPublicationOriginals?: boolean; controlConstruction?: Construct;
+    retainPublicationOriginals?: boolean; controlConstruction?: Construct; observeLocalDescription?: ObserveLocalDescription;
   }>;
 type OriginalResponse = Readonly<{name: string; response: Response; path: string}>;
 type DescribeResult = Awaited<ReturnType<typeof describeSalesforceResources>>;
@@ -81,7 +83,7 @@ export async function describeSalesforceResources({
   maxObservationBytes, resources, authorizationForDescribe, credential,
   describeLimits: requestedLimits, retainEvidence = false,
   retainPublicationOriginals = false,
-  maxRetainedBytes = 0, callResource = callHttpsCredentialResource, signal, controlConstruction,
+  maxRetainedBytes = 0, callResource = callHttpsCredentialResource, signal, controlConstruction, observeLocalDescription,
 }: Describe) {
   const endpoint = typeof apiVersion === 'string' ? moon?.salesforcePrepareCatalogHttpEndpoint(apiVersion) : undefined;
   if (!endpoint ||
@@ -124,6 +126,9 @@ export async function describeSalesforceResources({
       callResource, operation: describeOperation, method: 'GET', path, maxResponseBytes, signal,
     }) as Response | PromiseLike<Response>,
     acceptDescribe(name, response) {
+      if (observeLocalDescription !== undefined && (!response.accepted || response.statusCode !== 200)) {
+        fail('SalesforceLocalCatalogDescribeNotAdmitted');
+      }
       checked(moon.salesforceCatalogAcceptHttpDescribe(sync, name, response.accepted, response.statusCode ?? 0,
         response.body, limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxFields, limits.maxNameUnits));
     },
@@ -132,6 +137,16 @@ export async function describeSalesforceResources({
   retainPublicationOriginals);
   if (!described.ok) throw described.cause;
   const {scope, bodies, useCids, digests, status, interruptionCode, originals} = described.value;
+  if (observeLocalDescription !== undefined && status !== 'interrupted') {
+    // Both projections use the exact same completed named sync and physical
+    // receipt. The transient Local check returns before the Site evidence
+    // constructor enters the existing synchronous frame.
+    const admitted = construct(() => names.length === 1 &&
+      scope.operation === describeOperation && typeof useCids[0] === 'string' &&
+      typeof digests[0] === 'string' &&
+      observeLocalDescription(sync, scope, useCids[0], digests[0], maxObservationBytes));
+    if (!admitted) fail('SalesforceLocalCatalogDescribeNotAdmitted');
+  }
   return construct(() => {
     const observation = checked(moon.salesforcePrepareCatalogObservation(
       sync, scope!.namespaceId, scope!.principal, scope!.environment,

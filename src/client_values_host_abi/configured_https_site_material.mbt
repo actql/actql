@@ -77,6 +77,7 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|     prepared: input.prepared, identity: input.request, compilation: input.compilation,
   #|     managed: input.managed, plan: input.plan, invocation: input.invocation,
   #|     proposals: input.proposal_wires.map(({_0: selectorWire, _1: changesWire}) => ({selectorWire, changesWire})), current: input.current,
+  #|     lendLocalDescribe: input.lend_local_describe,
   #|   });
   #|   const observed = await target.observe();
   #|   if (observed === undefined) return undefined;

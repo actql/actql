@@ -25,6 +25,162 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
 }
 
 ///|
+/// The selected Site lends its own Describe scope. The File Work supplies
+/// the Account, adoption, request and capture originals.
+pub type NativeLocalRegisteredDescribeLoan = (
+  String,
+  String,
+  String,
+  String,
+  String,
+  @catalog.CatalogObservationBinding,
+) -> ((@catalog.CatalogSync, String, String, Int32) -> Bool)?
+
+///|
+// Borrow the Account from the joined Read before File Work enters Business.
+// The independently authorized Site still has to match this exact Account.
+fn NativeLocalRunPolicyBinding::registered_describe_account_in_original_read(
+  self : NativeLocalRunPolicyBinding,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+) -> @authorization.AdmittedAccountConfiguration? {
+  match self.https_write {
+    None =>
+      self.current_local_account_in_original_read(capture, Some(request), false)
+    Some(write) => {
+      guard write.matches_original_read(
+          capture,
+          self.principal,
+          self.connection,
+          self.scope,
+        ) &&
+        write.authority.purpose
+        is WriteConfiguredHttps(authenticated, _, read_account) &&
+        read_account() is Some(wire) &&
+        capture.observe_configured_https_subject(authenticated, wire)
+        is Ok((host, (principal, connection, scope), account)) &&
+        physical_equal(host, self.host) &&
+        principal == self.principal &&
+        connection == self.connection &&
+        scope == self.scope else {
+        return None
+      }
+      Some(account)
+    }
+  }
+}
+
+///|
+fn NativeLocalFileEffectWork::lend_registered_salesforce_describe(
+  self : NativeLocalFileEffectWork,
+  policy : NativeLocalRunPolicyBinding,
+  original_account : @authorization.AdmittedAccountConfiguration?,
+  invocation : @publication.PublicationContract,
+  capture_current : () -> Bool,
+  resource : String,
+  target : String,
+  mapping_cid : String,
+  account_id : String,
+  account_cid : String,
+  site : @catalog.CatalogObservationBinding,
+) -> ((@catalog.CatalogSync, String, String, Int32) -> Bool)? {
+  let request = self.first.request
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(self._retained_prepared),
+  )
+  guard capture_current() &&
+    @syntax.effect_header_count(headers) == 1 &&
+    @syntax.effect_header_at(headers, 0) is Some(header) &&
+    @host.client_effect_member_descriptor(
+      self._retained_prepared,
+      @syntax.effect_header_stage(header),
+      @syntax.effect_header_id(header),
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(descriptor) &&
+    descriptor.2 == "update" &&
+    descriptor.3 == target &&
+    descriptor.5 == mapping_cid &&
+    site.connector_registration == "salesforce" &&
+    site.connector_revision == "salesforce/0.1" &&
+    site.principal == policy.principal &&
+    site.run_invocation_cid ==
+    @publication.publication_contract_identity(invocation) else {
+    return None
+  }
+  guard original_account is Some(account) &&
+    account.account_id() == account_id &&
+    account.configuration_cid() == account_cid &&
+    @authorization.evaluate_account(account, {
+      principal: policy.principal,
+      connection: "salesforce:" + site.org_id,
+      resource,
+      operation: "read",
+    })
+    is @authorization.Allow(_) &&
+    capture_current() else {
+    return None
+  }
+  let used = Ref(false)
+  Some((sync, use_cid, digest, max_bytes) => {
+    if used.val || !capture_current() {
+      return false
+    }
+    used.val = true
+    let binding : @catalog.LocalCatalogObservationBinding = {
+      account_configuration_cid: account_cid,
+      account_id,
+      authority_scope_cid: policy.scope,
+      client_request_intent_cid: @host.client_request_intent_cid(request),
+      client_request_scope_cid: @host.client_request_scope_cid(request),
+      connection_revision: site.connection_revision,
+      connector_registration: site.connector_registration,
+      connector_revision: site.connector_revision,
+      environment: site.environment,
+      host_adoption_cid: policy.host.adoption_cid,
+      namespace_id: site.namespace_id,
+      org_id: site.org_id,
+      principal: site.principal,
+      resource_origin: site.resource_origin,
+      run_invocation_cid: site.run_invocation_cid,
+      sync_occurrence: site.sync_occurrence,
+    }
+
+    project_registered_salesforce_local_describe(
+      sync, binding, resource, use_cid, digest, max_bytes,
+    )
+    is Some(_) &&
+    capture_current()
+  })
+}
+
+///|
+// Project the exact named sync and receipt inside the existing Describe
+// construction frame. The Local observation stays within this stage.
+fn project_registered_salesforce_local_describe(
+  sync : @catalog.CatalogSync,
+  binding : @catalog.LocalCatalogObservationBinding,
+  resource : String,
+  use_cid : String,
+  digest : String,
+  max_bytes : Int32,
+) -> @catalog.CatalogObservation? {
+  guard @catalog.catalog_sync_is_named(sync) &&
+    @catalog.catalog_sync_resource(sync, resource) is Ok(metadata) &&
+    metadata.updateable else {
+    return None
+  }
+  @catalog.prepare_local_catalog_observation(
+    sync,
+    binding,
+    "",
+    [Some(use_cid)],
+    [Some(digest)],
+    max_bytes,
+  ).to_option()
+}
+
+///|
 // Reuse the bounded value-preserving Local setting decoder. The public
 // identity of this file never authorizes its installation or protected I/O.
 fn admit_local_salesforce_preparation_selection(

@@ -71,6 +71,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
   invocation : @publication.PublicationContract
   proposal_wires : FixedArray[(String, String)]
   current : () -> Bool
+  lend_local_describe : NativeLocalRegisteredDescribeLoan
 }
 
 ///|
@@ -710,6 +711,23 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
       }
       progress()
+      let capture_current = () => {
+        self.read_lifetime.is_live() &&
+        (ports.execution_current)() &&
+        @host.client_effect_run_start_current(
+          self.first.allowed,
+          self.first.definition,
+          (ports.clock)(),
+        ) &&
+        self.preparation_capture_current(
+          captured, proposals, proposal, artifact, invocation,
+        )
+      }
+      let describe_account = if self.first.is_source_free_create() {
+        None
+      } else {
+        policy.registered_describe_account_in_original_read(journal, request)
+      }
       let input : NativeLocalRegisteredEffectTargetInput = {
         prepared: self._retained_prepared,
         request,
@@ -718,16 +736,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         plan: self._retained_plan,
         invocation,
         proposal_wires: FixedArray::from_array(proposal.rows),
-        current: () => {
-          self.read_lifetime.is_live() &&
-          (ports.execution_current)() &&
-          @host.client_effect_run_start_current(
-            self.first.allowed,
-            self.first.definition,
-            (ports.clock)(),
-          ) &&
-          self.preparation_capture_current(
-            captured, proposals, proposal, artifact, invocation,
+        current: capture_current,
+        lend_local_describe: (
+          resource,
+          target,
+          mapping,
+          account,
+          configuration,
+          scope,
+        ) => {
+          self.lend_registered_salesforce_describe(
+            policy, describe_account, invocation, capture_current, resource, target,
+            mapping, account, configuration, scope,
           )
         },
       }

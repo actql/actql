@@ -3534,6 +3534,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
   invocation : @actql/actql/run_publication.PublicationContract
   proposal_wires : FixedArray[(String, String)]
   current : () -> Bool
+  lend_local_describe : (String, String, String, String, String, @catalog.CatalogObservationBinding) -> ((@catalog.CatalogSync, String, String, Int32) -> Bool)?
 }
 
 pub(all) enum NativeLocalRegisteredModelAnswerIssue {
@@ -4939,6 +4940,8 @@ pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Databa
 pub type NativeLocalProjectDirectoryOpen = (String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory
 
 pub type NativeLocalProjectFiles = (String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory
+
+pub type NativeLocalRegisteredDescribeLoan = (String, String, String, String, String, @catalog.CatalogObservationBinding) -> ((@catalog.CatalogSync, String, String, Int32) -> Bool)?
 
 pub type NativeLocalSiteRead = async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool, (NativeLocalJournalCapture, () -> Bool) -> Bool) -> NativeLocalSiteReadOutcome noraise
 

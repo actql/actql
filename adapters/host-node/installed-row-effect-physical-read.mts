@@ -27,6 +27,8 @@ type MemberRef = Readonly<{resource: string}>;
 type PhysicalMember = MemberRef & Readonly<{memberIndex: number}>;
 type StageMember = MemberRef & Readonly<{kind: string}>;
 type Current = () => undefined;
+export type InstalledEffectLocalDescribeLoan = (resource: string, account: string, configuration: string,
+  scope: unknown) => ((sync: unknown, useCid: string, digest: string, maxBytes: number) => boolean) | undefined;
 type GrantView = Readonly<{grant?: unknown; useId?: string}>;
 type Grant = Readonly<Record<string, unknown> & {then?: never}>;
 type Site = Readonly<{credential?: unknown; callResource?: unknown}>;
@@ -94,6 +96,7 @@ type ReadOperationsFacts<Member> = ReadFacts & Readonly<{
 }>;
 type DescribeInput<Member> = ReadOperationsFacts<Member> & Readonly<{
   maxRows?: number; label: string; approval?: unknown; controlConstruction?: GrantControl; preparationCurrent?: Current;
+  lendLocalDescribe?: InstalledEffectLocalDescribeLoan;
 }>;
 type CheckInput<Member> = ReadFacts & Readonly<{
   members: readonly Member[];
@@ -300,13 +303,14 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
   const reject: ReadOperationsControls<Member>['fail'] = fail;
   const describeMember = async ({member, maxRows, physicalOperations, operationPhase, runInvocationCid,
     dispatchRequestCid, label, approval, signal, assertCurrent, controlConstruction,
-    preparationCurrent}: DescribeInput<Member>) => {
+    preparationCurrent, lendLocalDescribe}: DescribeInput<Member>) => {
     const {owned} = ownerOf(member);
     if (owned.describe === undefined) return undefined;
     const readChild = managedReadChild({member, phase: `${operationPhase}-describe`,
       physicalOperations, runInvocationCid, dispatchRequestCid, assertCurrent, signal});
     return owned.describe({member, maxRows, runInvocationCid, dispatchRequestCid, label, approval, signal, controlConstruction,
       ...(preparationCurrent === undefined ? {} : {preparationCurrent}),
+      ...(lendLocalDescribe === undefined ? {} : {lendLocalDescribe}),
       ...(readChild === undefined ? {} : {readChild}), ...resourceFields(member)});
   };
 
