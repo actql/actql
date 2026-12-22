@@ -214,9 +214,11 @@ await assert.rejects(connect({mode: 'local', owner: 'local', installation: {
 const missingDependencyCleanup = missingDependencyFailure!.cleanupHandle;
 if (missingDependencyCleanup.status().pending) await missingDependencyCleanup.retry();
 assert.equal(missingDependencyCleanup.status().pending, false);
-const contribution = new URL('./adapters/connectors/duckdb/node/strategy-bundle.mjs',
+const duckdbRuntime = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs',
   import.meta.resolve('@actql/local-node'));
-await assert.rejects(import(contribution.href), {code: 'DuckDBDependencyUnavailable'});
+const {loadDuckDBCooperativeRuntime}: typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs') =
+  await import(duckdbRuntime.href);
+await assert.rejects(loadDuckDBCooperativeRuntime(), {code: 'DuckDBDependencyUnavailable'});
 await assert.rejects(stat(resolve('not-opened.duckdb')), {code: 'ENOENT'});
 assert.equal(networkCalls, 0, 'missing DuckDB must not use the network');
 console.log('Packed Local without DuckDB: Values, Result, close, attach, inert Source inventory and explicit refusal passed');
