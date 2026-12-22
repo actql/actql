@@ -44,11 +44,11 @@ async function openUpdateHost({directory, key, cert, accountPath}: UpdateHost) {
 }
 
 
-async function installAdoptedSalesforceUpdate(t: TestContext) {
+async function installAdoptedSalesforceUpdate(t: TestContext, loseWriteReplyOnce: boolean) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
-    runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true});
+    runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce});
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-adopted-salesforce-update-')));
   const closeHosts: (() => Promise<void>)[] = [];
   const priorHome = process.env.HOME;
@@ -145,8 +145,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext) {
   return {directory, hostInput, mapping, open, org};
 }
 
-async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string) {
-  const fixture = await installAdoptedSalesforceUpdate(t);
+async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, loseWriteReplyOnce = false) {
+  const fixture = await installAdoptedSalesforceUpdate(t, loseWriteReplyOnce);
   const {directory, mapping, open, org} = fixture;
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
   const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
@@ -306,6 +306,51 @@ if (process.argv[2] === 'stop-at-committed-approval') {
     assert.equal(writes().length, 2);
     await cold.close();
     assert.equal(org.seen.length, providerRequests);
+    await assertNoLegacyModelDatabases(directory);
+  });
+
+  test('a lost Salesforce UPDATE reply preserves the same Run without resending', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-lost', true);
+    const {directory, document, held, ids, open, org, run, submissionRef, writes} = fixture;
+    assert.ok(held.checkpoint);
+    const signed = await stopAfterApproval(fixture);
+    let providerRequests: number | undefined;
+    for (let restart = 0; restart < 2; restart++) {
+      const host = await open();
+      const beforeReopen = org.seen.length;
+      const original = await host.client.attach(run.ref);
+      assert.deepEqual(original.ref, run.ref);
+      if (restart === 0) {
+        // A lost transport reply can leave reconciliation unconfirmed at the
+        // call boundary. Read the original Run to establish its durable state.
+        await original.reconcile().catch((issue: {code?: string}) => {
+          if (issue?.code !== 'RunStateObservationUnavailable') throw issue;
+        });
+      }
+      const afterReconcile = org.seen.length;
+      const state = await original.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+      assert.equal(state.run_id, held.run_id);
+      assert.equal(state.result_available, false);
+      await assert.rejects(original.result('answer').all());
+      const found = await host.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const duplicates = await host.client.resolveCheckpoints(signed);
+      assert.deepEqual(duplicates.results.map(result => result.status), ['duplicate']);
+      const repeated = await host.client.startSource(document, {format: 'json', submissionRef});
+      assert.deepEqual(repeated.ref, run.ref);
+      assert.deepEqual(writes().map(({method, path}) => [method, path]), [
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`],
+      ]);
+      await host.close();
+      assert.equal(org.seen.length, afterReconcile);
+      if (providerRequests !== undefined) {
+        assert.equal(beforeReopen, providerRequests);
+        assert.equal(org.seen.length, providerRequests);
+      }
+      providerRequests = org.seen.length;
+    }
     await assertNoLegacyModelDatabases(directory);
   });
 }
