@@ -16,8 +16,9 @@ fn resume_scope_storage_append(
       original.operation_cid,
     )
     .unwrap()
-  let operations = standalone_journal_access(host.database)
-  host.journal.transaction_with_reads(
+  let calls : Array[String] = []
+  let operations = journal_test_operation_access(host.database, calls)
+  let result = host.journal.transaction_with_reads(
     () => {
       append_local_owned_grant_original_locked(
         host,
@@ -29,11 +30,20 @@ fn resume_scope_storage_append(
           .map_err(_ => AuthorizationDenied)
         },
         selected_issuer=Some(binding),
+        scoped_resume=true,
         operations~,
       )
     },
     reads=Some(operations.reads),
   )
+  if calls.any(call => {
+      call.has_prefix("scan:client_local_grant_originals:") ||
+      call.has_prefix("scan:client_local_signing_result_originals:") ||
+      call.has_prefix("scan:client_local_grant_accounting:")
+    }) {
+    abort("Scoped Resume accounting scanned prior records")
+  }
+  result
 }
 
 ///|
@@ -62,6 +72,12 @@ test "Native Resume grant accounting keeps two interleaved Run scopes after lost
     other.issuer_selection_cid,
     other.grant,
   ).unwrap()
+  let operations = standalone_journal_access(host.database)
+  host.journal
+  .transaction(() => {
+    host.local_grant_custody(host.epoch.crypto, operations~).map(_ => ())
+  })
+  .unwrap()
   resume_scope_storage_append(host, first, issuer_file).unwrap()
   resume_scope_storage_append(host, other, issuer_file).unwrap()
   assert_eq(
@@ -164,9 +180,65 @@ test "Native Resume grant accounting keeps two interleaved Run scopes after lost
   assert_eq(after.issued_count, 4)
   assert_eq(after.issued_revision, 4L)
   assert_eq(after.selected_usage, Some((2, used_other)))
+  let total = reopened
+    .read_local_grant_balance(
+      LOCAL_GRANT_ACCOUNTING_TOTAL,
+      Some(operations.reads),
+    )
+    .unwrap()
+    .unwrap().1
+  assert_eq(total.originals, 4L)
+  assert_eq(total.companions, 0L)
+  assert_eq(total.bytes, used_first + used_other)
+  assert_eq(total.scopes, 2L)
+  let first_balance = reopened
+    .read_local_grant_balance(
+      local_original_grant_reservation_scope(first),
+      Some(operations.reads),
+    )
+    .unwrap()
+    .unwrap().1
+  assert_eq(first_balance.originals, 2L)
+  assert_eq(first_balance.bytes, used_first)
   let reserved = reopened.database
     .capacity_usage("client_local_grant_originals")
     .unwrap()
   assert_eq(reserved.reserved_objects, 2L)
   assert_eq(reserved.reserved_bytes, 131072L)
+  let first_scope = local_original_grant_reservation_scope(first)
+  let other_scope = local_original_grant_reservation_scope(other)
+  let first_row = reopened.database
+    .read(LOCAL_GRANT_ACCOUNTING, first_scope)
+    .unwrap()
+  let other_row = reopened.database
+    .read(LOCAL_GRANT_ACCOUNTING, other_scope)
+    .unwrap()
+  assert_eq(first_row.revision, other_row.revision)
+  assert_true(
+    local_grant_accounting_balance(
+      reopened,
+      first_scope,
+      other_row,
+      Some(operations.reads),
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(
+    reopened.journal.transaction(() => {
+      let _ = reopened.database
+        .compare_exchange(
+          LOCAL_GRANT_ACCOUNTING,
+          first_scope,
+          first_row.revision,
+          other_row.body,
+        )
+        .unwrap()
+      reopened.read_local_grant_debit_locked(first, 4, operations).map(_ => ())
+    })
+    is Err(CustodyLost),
+  )
+  assert_eq(
+    reopened.database.read(LOCAL_GRANT_ACCOUNTING, first_scope).unwrap().body,
+    first_row.body,
+  )
 }

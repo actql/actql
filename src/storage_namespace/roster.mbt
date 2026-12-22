@@ -266,6 +266,12 @@ fn native_bootstrap() -> Array[Namespace] {
       "Native local grant Journal",
     ),
     namespace_row(
+      "client_local_grant_accounting",
+      Control,
+      "Literal total or logical request scope CID",
+      "Native local grant Journal",
+    ),
+    namespace_row(
       "client_local_grant_originals",
       BothByRow(
         "Preparation grant issued before Run admission at the grant operation key",

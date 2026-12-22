@@ -242,11 +242,21 @@ fn claim_saved_effect_application(
   operation : NativeLocalStoreOperation,
   continuation : NativeLocalEffectResumeOriginal,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
+  registered_grants~ : Bool = false,
 ) -> Unit raise {
   in_saved_effect_application_journal(
     operation,
     () => {
-      match continuation.claim(30000L) {
+      let claimed = if registered_grants && !continuation.settlement_only {
+        continuation.claim_original_resume(
+          30000L,
+          expected_revision=Some(continuation.record.revision),
+          registered_grants=true,
+        )
+      } else {
+        continuation.claim(30000L)
+      }
+      match claimed {
         Ok(Claimed(_)) => ()
         Ok(_) =>
           stop_saved_effect_application_value(

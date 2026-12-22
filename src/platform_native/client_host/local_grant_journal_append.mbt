@@ -13,21 +13,35 @@ fn append_local_owned_grant_original_locked(
   retained_run~ : NativeClientRunRecord? = None,
   selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
   capture~ : NativeLocalJournalCapture? = None,
+  scoped_resume~ : Bool = false,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if (original.grant is PreparationGrant(_)) != (target is Some(_)) {
     return Err(ChangedIntent)
   }
-  let custody = match
-    grant_host.local_grant_custody(
-      grant_crypto,
-      retained_run~,
-      selected_issuer~,
-      capture~,
-      appending=Some(original),
-      operations~,
-    ) {
+  let (issued_count, issued_revision) = if scoped_resume &&
+    original.grant is ResumeGrant(_) {
+    match grant_host.local_grant_issuance(reads) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    match
+      grant_host.local_grant_custody(
+        grant_crypto,
+        retained_run~,
+        selected_issuer~,
+        capture~,
+        appending=Some(original),
+        operations~,
+      ) {
+      Ok(value) => (value.issued_count, value.issued_revision)
+      Err(issue) => return Err(issue)
+    }
+  }
+  let debit = match
+    grant_host.read_local_grant_debit_locked(original, issued_count, operations) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -51,8 +65,12 @@ fn append_local_owned_grant_original_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reservation_scope = local_original_grant_reservation_scope(original)
-  let (entries, bytes) = custody.selected_usage.unwrap_or((0, 0L))
+  let reservation_scope = debit.scope
+  let scoped = debit.scoped
+    .map(value => value.1)
+    .unwrap_or(native_empty_grant_balance())
+  let entries = scoped.originals
+  let bytes = scoped.bytes
   let max_objects = grant_host.journal.max_records.to_int64()
   let max_bytes = max_objects * NATIVE_GRANT_RESERVATION_MIN_BYTES
   // Existing custody was checked above. Reserve the first bucket before
@@ -108,6 +126,9 @@ fn append_local_owned_grant_original_locked(
       reads,
     ) {
     Ok(row) if row.revision == 0L && row.body == packet => {
+      if entries == 0L {
+        return Err(CustodyLost)
+      }
       if target_packet is Some(body) {
         match
           read_client_journal_value(
@@ -140,12 +161,12 @@ fn append_local_owned_grant_original_locked(
     prepared_packet.map(body => body.length()).unwrap_or(0)
   let next_bytes = bytes + appended_bytes.to_int64()
   if !local_journal_related_append_available(
-      custody.issued_count,
+      issued_count,
       grant_host.journal.max_records,
     ) ||
     (
       !(original.grant is ResumeGrant(_)) &&
-      (entries >= 64 || next_bytes > NATIVE_GRANT_RESERVATION_MIN_BYTES)
+      (entries >= 64L || next_bytes > NATIVE_GRANT_RESERVATION_MIN_BYTES)
     ) {
     return Err(CapacityExceeded)
   }
@@ -217,10 +238,20 @@ fn append_local_owned_grant_original_locked(
     grant_host.database,
     "client_local_grant_custody",
     "issued",
-    custody.issued_revision,
-    @utf8.encode((custody.issued_count + 1).to_string()),
+    issued_revision,
+    @utf8.encode((issued_count + 1).to_string()),
     operations,
   )
-  .map(_ => ())
-  .map_err(issue => Physical(issue))
+  .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+  .bind(_ => {
+    let companions = (if target_packet is Some(_) { 1L } else { 0L }) +
+      (if prepared_packet is Some(_) { 1L } else { 0L })
+    grant_host.commit_local_grant_debit_locked(
+      debit,
+      1L,
+      companions,
+      appended_bytes.to_int64(),
+      operations,
+    )
+  })
 }

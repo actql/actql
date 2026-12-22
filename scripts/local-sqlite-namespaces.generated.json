@@ -27,6 +27,7 @@
   {"name":"client_local_read_custody","role":"Control","key":"Literals host and issued","owner":"Local read evidence Journal"},
   {"name":"client_local_read_evidence","role":"BothByRow","key":"Read egress CID or Delivery attempt key; actql_capacity separately reserves by request scope CID","owner":"Local read evidence and Delivery writers","formatBinding":"LocalReadEvidence","controlRows":"Local acquisition evidence indexed by egress CID","runRows":"Delivery evidence written at the attempt key with the original Run's Delivery"},
   {"name":"client_local_grant_custody","role":"Control","key":"Literals host and issued","owner":"Native local grant Journal"},
+  {"name":"client_local_grant_accounting","role":"Control","key":"Literal total or logical request scope CID","owner":"Native local grant Journal"},
   {"name":"client_local_grant_originals","role":"BothByRow","key":"Domain digest of logical request scope CID and caller operation ID","owner":"Native local grant Journal","controlRows":"Preparation grant issued before Run admission at the grant operation key","runRows":"Run-bound grant issued for the original Run at the same key shape"},
   {"name":"client_local_preparation_target_originals","role":"Control","key":"Same grant operation key as client_local_grant_originals","owner":"Native local grant Journal"},
   {"name":"client_local_signing_result_originals","role":"Run","key":"Signing operation CID","owner":"Native local resolution signature writer"},

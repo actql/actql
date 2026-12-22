@@ -149,7 +149,14 @@ fn local_grant_test_store(
 ) -> Unit {
   host.journal
   .transaction(() => {
-    let scope = @host.client_request_scope_cid(original.request)
+    let operations = standalone_journal_access(host.database)
+    let (count, revision) = host
+      .local_grant_issuance(Some(operations.reads))
+      .unwrap()
+    let debit = host
+      .read_local_grant_debit_locked(original, count, operations)
+      .unwrap()
+    let scope = debit.scope
     host.database
     .reserve_capacity_in_transaction(
       "client_local_grant_originals", scope, 65536L, 1L, 524288L, 8L,
@@ -164,19 +171,22 @@ fn local_grant_test_store(
     let packet = local_grant_original_packet(original).unwrap()
     host.database.insert("client_local_grant_originals", key, packet).unwrap()
     |> ignore
-    let issued = host.database
-      .read("client_local_grant_custody", "issued")
-      .unwrap()
     host.database
     .compare_exchange(
       "client_local_grant_custody",
       "issued",
-      issued.revision,
-      @utf8.encode((issued.revision + 1L).to_string()),
+      revision,
+      @utf8.encode((count + 1).to_string()),
     )
     .unwrap()
     |> ignore
-    Ok(())
+    host.commit_local_grant_debit_locked(
+      debit,
+      1L,
+      0L,
+      packet.length().to_int64(),
+      operations,
+    )
   })
   .unwrap()
 }

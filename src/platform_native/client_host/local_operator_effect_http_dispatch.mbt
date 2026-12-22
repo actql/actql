@@ -356,6 +356,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     claim,
     operations,
     capture=Some(capture),
+    scoped_resume=self.registered_grant_accounting_open,
   )
   .map(_ => (grant, body, tuple))
 }

@@ -39,6 +39,7 @@ struct NativeLocalEffectResumeOriginal {
   mut prepared : Bool
   mut retired : Bool
   mut action : NativeClientEffectResumeAction?
+  mut registered_grant_accounting_open : Bool
 }
 
 ///|
@@ -131,6 +132,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     invocation_cid: run_invocation_cid,
     unit_definition_cid,
     settlement_only: false,
+    registered_grant_accounting_open: false,
     configured_effect_account: None,
     subject: Some(preparation.reviewer_current.subject),
     host_key: Some(preparation.account.original),
@@ -363,6 +365,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     ),
     unit_definition_cid: approval.unit_definition_cid,
     settlement_only: settling,
+    registered_grant_accounting_open: false,
     configured_effect_account: None,
     subject: Some(SavedSigningSubject({ owner: self, original: approval, })),
     host_key: Some(host_key),
@@ -630,6 +633,7 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
   self : Self,
   lease_ms : Int64,
   expected_revision~ : Int64? = None,
+  registered_grants~ : Bool = false,
 ) -> Result[
   NativeClientEffectResumeAction,
   NativeLocalInitialHostAttestationIssue,
@@ -658,6 +662,24 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
           if !physical_equal(host, self.host) {
             return Err(CustodyLost)
           }
+          if registered_grants {
+            match
+              host.journal.transaction_with_reads(
+                () => {
+                  host
+                  .local_grant_custody(
+                    self.crypto,
+                    capture=Some(capture),
+                    operations~,
+                  )
+                  .map(_ => ())
+                },
+                reads=Some(operations.reads),
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(Journal(issue))
+            }
+          }
           self
           .claim_in_original_journal(
             key,
@@ -666,6 +688,11 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
             operations,
             expected_revision~,
           )
+          .map(action => {
+            self.registered_grant_accounting_open = registered_grants &&
+              action is Claimed(_)
+            action
+          })
           .map_err(issue => Journal(issue))
         }) {
         Ok(value) => Ok(value)
@@ -673,15 +700,19 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
         Err(issue) => Err(HostAttestationOriginal(issue))
       }
     None =>
-      self
-      .claim_in_original_journal(
-        key,
-        checkpoint.binding,
-        lease_ms,
-        standalone_journal_access(self.host.database),
-        expected_revision~,
-      )
-      .map_err(issue => HostAttestationJournal(issue))
+      if registered_grants {
+        Err(HostAttestationUnavailable)
+      } else {
+        self
+        .claim_in_original_journal(
+          key,
+          checkpoint.binding,
+          lease_ms,
+          standalone_journal_access(self.host.database),
+          expected_revision~,
+        )
+        .map_err(issue => HostAttestationJournal(issue))
+      }
   }
 }
 

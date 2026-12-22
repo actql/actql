@@ -184,7 +184,8 @@ fn initialize_native_journal_operation_custody(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match initialize_local_grant_originals(database, adoption, bootstrap~) {
+  match
+    initialize_local_grant_originals(database, crypto, adoption, bootstrap~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

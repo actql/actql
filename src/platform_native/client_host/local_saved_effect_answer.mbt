@@ -431,9 +431,12 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       action => self.in_business(journal, action),
       _ => self.failed = true,
     )
-    claim_saved_effect_application(operation, continuation, _ => {
-      self.failed = true
-    })
+    claim_saved_effect_application(
+      operation,
+      continuation,
+      _ => self.failed = true,
+      registered_grants=true,
+    )
     // The saved review opened its Store in the observation domain, before
     // the original Request had an execution to lend during a physical wait.
     let review_domain = operation.receiver.domain

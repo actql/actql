@@ -222,6 +222,7 @@ test "complete original Resolution shares signature outcome TX and existing gran
   let opening_capacity = peer
     .read_capacity("client_local_grant_originals", scope)
     .unwrap()
+  let opening_balance = peer.read(LOCAL_GRANT_ACCOUNTING, scope).unwrap()
   assert_true(
     peer.read(result_table, original.operation_cid) is Err(@sqlite.NotFound),
   )
@@ -246,6 +247,10 @@ test "complete original Resolution shares signature outcome TX and existing gran
   assert_true(
     peer.read(candidate_table, original.operation_cid) is Err(@sqlite.NotFound),
   )
+  assert_eq(
+    peer.read(LOCAL_GRANT_ACCOUNTING, scope).unwrap().body,
+    opening_balance.body,
+  )
   peer.rollback().unwrap()
   peer.begin_deferred().unwrap()
   let after_issued = peer.read("client_local_grant_custody", "issued").unwrap()
@@ -262,6 +267,8 @@ test "complete original Resolution shares signature outcome TX and existing gran
   )
   let raw = peer.read(candidate_table, original.operation_cid).unwrap()
   let packet = peer.read(result_table, original.operation_cid).unwrap()
+  let after_balance = peer.read(LOCAL_GRANT_ACCOUNTING, scope).unwrap()
+  assert_eq(after_balance.revision, opening_balance.revision + 1L)
   peer.rollback().unwrap()
   peer.close_checked().unwrap()
   assert_eq(
@@ -293,6 +300,14 @@ test "complete original Resolution shares signature outcome TX and existing gran
     used,
     grant_bytes + packet.body.length().to_int64() + raw.body.length().to_int64(),
   )
+  let debit = host.journal
+    .transaction(() => {
+      host.read_local_grant_debit_locked(original, 1, operations)
+    })
+    .unwrap()
+  assert_eq(debit.scoped.unwrap().1.bytes, used)
+  assert_eq(debit.total.1.companions, 2L)
+  assert_eq(debit.total.1.bytes, used)
   let point = "read:" + result_table + ":" + original.operation_cid
   assert_eq(calls.iter().filter(call => call == point).count(), 1)
   assert_true(physical.sign_once() is Err(@crypto.Signing(_)))

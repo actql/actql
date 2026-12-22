@@ -360,9 +360,43 @@ fn store_local_initial_resolution_signature_locked(
   guard custody.selected_usage is Some((_, used)) else {
     return Err(CustodyLost)
   }
-  if packet.length().to_int64() +
-    candidate.map(bytes => bytes.length().to_int64()).unwrap_or(0L) >
-    NATIVE_GRANT_RESERVATION_MIN_BYTES - used {
+  let key = match
+    local_grant_original_key(
+      host.epoch.crypto,
+      original.request,
+      original.operation_id,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let row = match
+    read_client_journal_value(
+      host.database,
+      "client_local_grant_originals",
+      key,
+      reads,
+    ) {
+    Ok(value) => value
+    Err(@sqlite.NotFound) => return Err(CustodyLost)
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard row.revision == 0L &&
+    local_grant_original_packet(original) is Ok(expected) &&
+    expected == row.body else {
+    return Err(CustodyLost)
+  }
+  let debit = match
+    host.read_local_grant_debit_locked(
+      original,
+      custody.issued_count,
+      operations,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let charged = packet.length().to_int64() +
+    candidate.map(bytes => bytes.length().to_int64()).unwrap_or(0L)
+  if charged > NATIVE_GRANT_RESERVATION_MIN_BYTES - used {
     return Err(CapacityExceeded)
   }
   if candidate is Some(bytes) {
@@ -409,6 +443,14 @@ fn store_local_initial_resolution_signature_locked(
   match outcome {
     Err(_) => return Err(CustodyLost)
     Ok(_) => ()
+  }
+  let companions = if candidate is Some(_) { 2L } else { 1L }
+  match
+    host.commit_local_grant_debit_locked(
+      debit, 0L, companions, charged, operations,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   match
     local_initial_resolution_signature_locked(

@@ -15,13 +15,18 @@ priv struct NativeLocalGrantOriginal {
 ///|
 fn initialize_local_grant_originals(
   database : @sqlite.Database,
+  crypto : @crypto.Library,
   adoption : Bytes,
   bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for
     table in [
-      "client_local_grant_custody", "client_local_grant_originals", "client_local_preparation_target_originals",
-      "client_local_signing_result_originals", "client_local_signing_candidate_originals",
+      "client_local_grant_custody",
+      "client_local_grant_originals",
+      "client_local_preparation_target_originals",
+      "client_local_signing_result_originals",
+      "client_local_signing_candidate_originals",
+      LOCAL_GRANT_ACCOUNTING,
     ] {
     match
       scan_client_journal_value(
@@ -51,11 +56,31 @@ fn initialize_local_grant_originals(
     Ok(_) => ()
     Err(issue) => return Err(Physical(issue))
   }
-  insert_bootstrap_journal_value(
-    database, "client_local_grant_custody", "issued", b"0", bootstrap,
-  )
-  .map(_ => ())
-  .map_err(issue => Physical(issue))
+  match
+    insert_bootstrap_journal_value(
+      database, "client_local_grant_custody", "issued", b"0", bootstrap,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  local_grant_balance_packet(
+    database,
+    crypto,
+    LOCAL_GRANT_ACCOUNTING_TOTAL,
+    0L,
+    native_empty_grant_balance(),
+    bootstrap_journal_reads(bootstrap),
+  ).bind(packet => {
+    insert_bootstrap_journal_value(
+      database,
+      LOCAL_GRANT_ACCOUNTING,
+      LOCAL_GRANT_ACCOUNTING_TOTAL,
+      packet,
+      bootstrap,
+    )
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
 }
 
 ///|
@@ -303,20 +328,10 @@ priv struct NativeLocalGrantCustody {
 }
 
 ///|
-fn NativeLocalHostConnection::local_grant_custody(
+fn NativeLocalHostConnection::local_grant_issuance(
   self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  retained_run~ : NativeClientRunRecord? = None,
-  selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
-  capture~ : NativeLocalJournalCapture? = None,
-  appending~ : NativeLocalGrantOriginal? = None,
-  operations~ : NativeClientJournalOperationAccess,
-) -> Result[NativeLocalGrantCustody, NativeClientRunJournalIssue] {
-  if appending is Some(_) &&
-    (!self.journal.transaction_active || self.journal.fenced) {
-    return Err(Fenced)
-  }
-  let reads = Some(operations.reads)
+  reads : NativeClientJournalReadAccess?,
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   guard scan_client_journal_value(
       self.database,
       "client_local_grant_custody",
@@ -344,16 +359,33 @@ fn NativeLocalHostConnection::local_grant_custody(
     is Err(@sqlite.NotFound) else {
     return Err(CustodyLost)
   }
-  let count = match
-    local_journal_related_issuance_count(
-      issued.body,
-      issued.revision,
-      self.journal.max_records,
-    ) {
+  local_journal_related_issuance_count(
+    issued.body,
+    issued.revision,
+    self.journal.max_records,
+  ).map(count => (count, issued.revision))
+}
+
+///|
+fn NativeLocalHostConnection::local_grant_custody(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  retained_run~ : NativeClientRunRecord? = None,
+  selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  appending~ : NativeLocalGrantOriginal? = None,
+  operations~ : NativeClientJournalOperationAccess,
+) -> Result[NativeLocalGrantCustody, NativeClientRunJournalIssue] {
+  if appending is Some(_) &&
+    (!self.journal.transaction_active || self.journal.fenced) {
+    return Err(Fenced)
+  }
+  let reads = Some(operations.reads)
+  let (count, issued_revision) = match self.local_grant_issuance(reads) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let runs : Map[String, (Int32, Int64)] = Map([])
+  let runs : Map[String, (Int32, Int32, Int64)] = Map([])
   let max_reservation = self.journal.max_records.to_int64() *
     NATIVE_GRANT_RESERVATION_MIN_BYTES
   let mut cursor = ""
@@ -488,8 +520,11 @@ fn NativeLocalHostConnection::local_grant_custody(
         saved.request_cid == scope.request_cid
     }
     let reservation = local_original_grant_reservation_scope(original)
-    let (entries, bytes) = runs.get(reservation).unwrap_or((0, 0))
+    let (entries, companions, bytes) = runs
+      .get(reservation)
+      .unwrap_or((0, 0, 0L))
     let mut result_bytes = 0L
+    let mut related = 0
     if local_host_preparation_kind(original) is Some(_) {
       let prepared = match
         local_initial_host_prepared_locked(self, original, reads~) {
@@ -498,6 +533,7 @@ fn NativeLocalHostConnection::local_grant_custody(
       }
       result_bytes += prepared.length().to_int64()
       signing_candidates += 1
+      related += 1
     }
     // Only a Signing original can own a result. The closed census below
     // rejects any extra row, including a result keyed to a non-Signing grant.
@@ -538,8 +574,10 @@ fn NativeLocalHostConnection::local_grant_custody(
           }
           result_bytes += signing_result.retained_bytes
           signing_results += 1
+          related += 1
           if signing_result.candidate is Some(_) {
             signing_candidates += 1
+            related += 1
           }
         }
       }
@@ -548,7 +586,7 @@ fn NativeLocalHostConnection::local_grant_custody(
     if next_bytes > max_reservation {
       return Err(CustodyLost)
     }
-    runs[reservation] = (entries + 1, next_bytes)
+    runs[reservation] = (entries + 1, companions + related, next_bytes)
     if runs.length() > self.journal.max_records {
       return Err(CustodyLost)
     }
@@ -630,15 +668,15 @@ fn NativeLocalHostConnection::local_grant_custody(
       return Err(CustodyLost)
     }
     let scope = @host.client_request_scope_cid(original.request)
-    guard runs.get(scope) is Some((entries, bytes)) &&
+    guard runs.get(scope) is Some((entries, related, bytes)) &&
       row.body.length().to_int64() <= max_reservation - bytes else {
       return Err(CustodyLost)
     }
-    runs[scope] = (entries, bytes + row.body.length().to_int64())
+    runs[scope] = (entries, related + 1, bytes + row.body.length().to_int64())
     target_cursor = row.key
   }
   let mut reserved_bytes = 0L
-  for (_, used) in runs.values() {
+  for (_, _, used) in runs.values() {
     let each = native_grant_reservation_bytes(used)
     if each > max_reservation - reserved_bytes {
       return Err(CustodyLost)
@@ -659,7 +697,7 @@ fn NativeLocalHostConnection::local_grant_custody(
   // The existing exact reservation operation is non-mutating for retained
   // matches. A fresh result here means custody loss; the caller's journal
   // transaction rolls back, so lookup cannot persist a replacement reservation.
-  for scope, (_, used) in runs {
+  for scope, (_, _, used) in runs {
     match
       reserve_client_journal_capacity(
         self.database,
@@ -676,14 +714,20 @@ fn NativeLocalHostConnection::local_grant_custody(
       Err(issue) => return Err(Physical(issue))
     }
   }
+  match self.verify_local_grant_balances(runs, reserved_bytes, reads) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
   if competing_preparation {
     return Err(Checkpoint(NeedsOriginalContinuation))
   }
   Ok({
     issued_count: count,
-    issued_revision: issued.revision,
+    issued_revision,
     selected_usage: appending.bind(original => {
-      runs.get(local_original_grant_reservation_scope(original))
+      runs
+      .get(local_original_grant_reservation_scope(original))
+      .map(value => (value.0, value.2))
     }),
   })
 }
@@ -712,6 +756,7 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
   claim : NativeClientEffectResumeClaim,
   operations : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
+  scoped_resume~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !physical_equal(self.host.database, operations.reads.database) ||
@@ -807,6 +852,7 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     retained_run=Some(record),
     selected_issuer=Some(self),
     capture~,
+    scoped_resume~,
     operations~,
   )
 }
