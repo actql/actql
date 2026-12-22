@@ -427,9 +427,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
             expected_store is Some(binding) &&
             record.publication_binding != Some(binding)
           ) ||
-          (
-            checked_store && record.cancellation_requested()
-          ) {
+          (checked_store && record.cancellation_requested()) {
           return Err(ForeignRun)
         }
         match (self.resumption, resume_at) {

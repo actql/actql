@@ -117,19 +117,17 @@ pub fn prepare_client_whole_local_unit_invocation(
       return Err(ForeignSourceObservation)
     }
     let declaration = @acquisition.declaration(
-        @acquisition.mode_input(
-          @acquisition.source_acquisition_mode(acquisition),
-        ),
-      )
+      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
+    )
     // The Model's original Read includes the whole joined Source set. This
     // producer attests only the checked inputs assigned to its own Unit.
     if declaration.stage_index != unit {
       continue
     }
     guard @publication.model_source_observation_matches_authority(
-        input.observation,
-        client_request_authority_scope_cid(request),
-      ) else {
+      input.observation,
+      client_request_authority_scope_cid(request),
+    ) else {
       return Err(ForeignSourceObservation)
     }
     observations.push(

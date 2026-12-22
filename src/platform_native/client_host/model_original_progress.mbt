@@ -312,7 +312,8 @@ fn NativeClientMockModelWork::owns_original_model_store(
   self : Self,
   operation : NativeLocalStoreOperation,
 ) -> Bool {
-  guard !self.closing && !self.closed &&
+  guard !self.closing &&
+    !self.closed &&
     physical_equal(operation.receiver.capture, self.capture) &&
     operation.sqlite_original() is Ok(original) else {
     return false

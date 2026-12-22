@@ -454,7 +454,8 @@ test "fresh Mock signing selection validates its Host original without staging a
         account_id: "other-operator",
         principal: "other-operator",
       }),
-    ) is Err(UnsupportedAsset),
+    )
+    is Err(UnsupportedAsset),
   )
   assert_eq(
     product_test_text(

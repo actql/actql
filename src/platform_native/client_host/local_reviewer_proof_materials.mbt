@@ -306,9 +306,11 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
     return Err(ProofOriginal(Checkpoint(StaleRevision)))
   }
   let has_original_read = match (self.key, reviewer.approval_scope) {
-    (InitialReviewerKey(key), SavedApproval(_)) => key.original.original_read is Some(_)
+    (InitialReviewerKey(key), SavedApproval(_)) =>
+      key.original.original_read is Some(_)
     (ConfiguredReviewerKey(key), ModelApproval(model)) =>
-      key.account.capture is Some(capture) && physical_equal(capture, model.capture)
+      key.account.capture is Some(capture) &&
+      physical_equal(capture, model.capture)
     _ => false
   }
   if has_original_read {
