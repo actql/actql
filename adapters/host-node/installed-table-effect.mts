@@ -35,7 +35,6 @@ import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, cl
 
 import type {createNodeAuthorizationGate} from './authorization.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {applyCapturedEffectSet} from './effect-run-apply.mjs';
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import type {EffectResultRetention} from './installed-row-effect-capture-entry.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
@@ -52,7 +51,7 @@ type DispatchOwner = Parameters<typeof bindJournalTableCommitDispatch>[0];
 type DispatchFacts = Parameters<typeof bindJournalTableCommitDispatch>[1];
 type PhysicalOptions = Parameters<typeof prepareCapturedTableCommit>[0];
 type ObservationBridge = Parameters<typeof observeOriginalTableOperation>[1];
-type Apply = Parameters<typeof applyCapturedEffectSet>[0];
+type Apply = JournalEffectCapture['apply'];
 type Publication = Parameters<typeof import('../host-common/completed-run-publication.mjs').publishCompletedEffectfulRun>[0];
 type EffectControl = Pick<ReturnType<typeof effectApplicationControl>, 'logicalItemLocator' | 'ledgerBasis' |
   'admitPreviewIdentity' | 'recoveredPreviewKeys' | 'setFrontierReadyCount' | 'setFrontierReadyMember'>;

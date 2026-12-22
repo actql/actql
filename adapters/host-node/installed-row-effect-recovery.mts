@@ -4,7 +4,6 @@ import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from '../
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {localContractLimits as defaultContractLimits} from './local-publication-limits.mjs';
 import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
-import type {applyRecoveredEffectSet} from './effect-run-apply.mjs';
 import type {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffectRecoveryBacking, createInstalledRowEffectRecoveredMembers} from './installed-row-effect-recovery-backing.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
@@ -16,7 +15,10 @@ import type {createInstalledRowEffectCapability, createInstalledRowEffectReadDec
 import type {createInstalledRowEffectPhysicalOperation} from './installed-row-effect-physical-read.mjs';
 
 type Effect = ReturnType<typeof effectApplicationControl>;
-type RecoverClaims = Parameters<typeof applyRecoveredEffectSet>[0]['ledger']['recoverClaimFacts'];
+type RecoveryClaimFacts = Readonly<{
+  preview: unknown; scope: unknown; programId: string; nodeId: string;
+  maxRows: number; maxWork: number;
+}>;
 type Construction = ReturnType<typeof prepareInstalledEffectControlConstruction>;
 type CloseOwner = Readonly<{close(): Promise<boolean>; cleanup(): Promise<boolean>; cleanupPending(): boolean}>;
 type RouteOptions<Member extends MemberRef> = Parameters<ReturnType<typeof createInstalledRowEffectPhysicalRoute<Member>>>[0];
@@ -88,7 +90,7 @@ type Runtime = (NativeRun & CredentialRun)['runtime'] &
   clientProgramEffectPreviewInputLimits(...limits: number[]): unknown;
 }>;
 type JournalProgress = Readonly<{
-  members: ReturnType<RecoverClaims>['members'];
+  members: ReconcileFacts['members'];
   has_saved_dispatches: boolean;
   frontier(work: number): unknown;
   targetGuards(work: number): unknown;
@@ -96,7 +98,7 @@ type JournalProgress = Readonly<{
 }>;
 type JournalEffectObservation = Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
 export type RunJournalEffectRecovery = Readonly<{
-  prepare(facts: Parameters<RecoverClaims>[0], keys: Keys): JournalProgress;
+  prepare(facts: RecoveryClaimFacts, keys: Keys): JournalProgress;
   dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
   recover(facts: ReconcileFacts,
     authorizeEvidenceRead: (binding: Readonly<{memberIndex: number; canonicalRequestCid: string}>) =>
@@ -416,7 +418,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           } finally {reconciling--;}
         };
         const applyLedger = {
-          recoverClaimFacts: ({maxWork}: Parameters<RecoverClaims>[0]) =>
+          recoverClaimFacts: ({maxWork}: RecoveryClaimFacts) =>
             ({members: progress.members, frontier: progress.frontier(maxWork)}),
           frontierFromDurableHeads: (_preview: unknown, _members: ReconcileFacts['members'], maxWork: number) =>
             progress.frontier(maxWork),

@@ -8,7 +8,6 @@ import {createInstalledRowEffectCaptureRows} from './installed-row-effect-captur
 import {canonicalJson} from './local-account-config.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {authorizeCapturedEffectSet} from './effect-run-apply.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
@@ -49,9 +48,31 @@ type Entries = readonly (readonly Entry[])[];
 type Limits = ReturnType<BaseCapture['runLimits']> & PreviewInput['limits'] & Readonly<{maxFrontierWork: number}>;
 type Control = BaseCapture['control'] & EffectCapture['control'] & PreviewInput['control'] &
   Parameters<Values['commandContentBorrower']>[0]['control'] & SourceHolding['control'] & DependencyRetention['control'];
-type CapturedEffectAuthorization = Parameters<typeof authorizeCapturedEffectSet>[0];
+type PreflightSlot = 'proofs' | 'sources' | 'contracts' | 'capabilities' |
+  'authorities' | 'guardVersions' | 'routes';
+type PreflightBindings = Readonly<{
+  risk?: unknown; requirePartialApplication?: boolean;
+  reviewProjectionCid: string; authorityScopeCid: string; policyCid: string;
+  validityCid: string; issuerCid: string; authenticationCid: string;
+  issuerKind: string; decision: string; requestScope: unknown;
+  maxMembers: number; maxRows: number; maxFootprintWork: number; maxWork: number;
+}>;
+type Keys = readonly (readonly unknown[])[];
+type PreflightInput = PreflightBindings &
+  Readonly<Partial<Record<PreflightSlot, readonly unknown[]>>> & Readonly<{keys?: Keys; observedRows?: readonly string[]}>;
+type OwnedPreflight = PreflightBindings & Readonly<Record<PreflightSlot, readonly unknown[]>> &
+  Readonly<{keys: Keys; observedRows: readonly string[]}>;
+type CapturedEffectRuntime = Readonly<{
+  clientProgramEffectApplySubjectCid(capturedInputs: unknown): string | undefined;
+}>;
+type CapturedEffectApplication = Readonly<{
+  moon: CapturedEffectRuntime; capturedInputs: unknown; preflight: PreflightInput;
+  members: readonly Readonly<{claims: readonly EffectDispatchClaim[]}>[]; maxFrontierWork: number;
+  refreshPreflight?(facts: Readonly<{signal: AbortSignal | undefined; preflight: OwnedPreflight}>):
+    PreflightInput | PromiseLike<PreflightInput | undefined> | undefined;
+}>;
 type Runtime = BaseCapture['moon'] & RowOptions['moon'] & VerifyPlan['moon'] & EffectTargetMemberRuntime &
-  CapturedEffectAuthorization['moon'] & Readonly<{
+  CapturedEffectRuntime & Readonly<{
   strategyPublicationContractIdentity(value: unknown): string;
   clientProgramEffectInputAt(inputs: unknown, index: number): unknown;
   clientProgramEffectInputStage(input: unknown): number;
@@ -131,7 +152,7 @@ export type JournalEffectCapture = Readonly<{
   captureWire: string;
   ledgerPreview: ApplyPreview;
   prepareDirectDispatch?: ReturnType<Route>['prepareDirectDispatch'];
-  apply: Omit<CapturedEffectAuthorization, 'authorization' | 'signal'>;
+  apply: CapturedEffectApplication;
   publication: Pick<EffectIntent, 'contractLimits'>;
   scopes: Scopes; continuationWire: ReturnType<Context['continuationOf']>;
   releaseInputs(): Promise<void>;
