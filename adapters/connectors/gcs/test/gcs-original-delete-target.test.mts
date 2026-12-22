@@ -110,9 +110,13 @@ test('registered GCS recipe admits only its declared funded target slot', () => 
   assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, {...operations, targetSlot: 'other'}), false);
   const capture = selectInstalledEffectCredentialOperation(common, recipe, 'capture-target', gcsDeleteTargetRead.slot);
   const resume = selectInstalledEffectCredentialOperation(common, recipe, 'resume-target', gcsDeleteTargetRead.slot);
+  const write = selectInstalledEffectCredentialOperation(common, recipe, 'write');
   assert.ok(capture?.responseExtent);
   assert.ok(resume?.responseExtent);
   assert.notEqual(capture.operationIndex, resume.operationIndex);
+  assert.ok(write);
+  assert.equal(write.maxRequestBytes, 4096);
+  assert.equal(write.maxTargetBytes, 4096);
 });
 
 test('registered GCS driver consumes one managed before GET and restores the original saved dispatch tag', async () => {

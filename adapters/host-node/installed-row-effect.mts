@@ -758,12 +758,15 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
   const origin = credential.scope.resourceOrigin;
   const common = {connectorRegistration, resource: mapping.resource, origin, secretPath: http.secretPath,
     headers: [], responseHeaders: []};
+  // The recipe funds request construction. The admitted DELETE Mapping has
+  // no body, so its Native operation and transport share a zero body bound.
+  const maxRequestBytes = kind === 'delete' ? 0 : write.maxRequestBytes;
   const requests = rows.map(({dispatchKeyCid, sourceIndex}, ordinal) => {
     const request = requestRows[ordinal];
     const requestCid = owned.requestCid(request);
     if (typeof requestCid !== 'string') fail('InstalledRowEffectContinuationMismatch');
     const projection = {...common, ...http.write(request), operation: mutation.operation, requestCid,
-      dispatchKeyCid, authority, connection, connectorRevision, maxRequestBytes: write.maxRequestBytes,
+      dispatchKeyCid, authority, connection, connectorRevision, maxRequestBytes,
       maxResponseBytes: write.maxResponseBytes};
     return {sourceIndex, request, projection};
   });
