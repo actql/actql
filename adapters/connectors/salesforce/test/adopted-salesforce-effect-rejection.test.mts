@@ -753,6 +753,58 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
+  test('a cold Salesforce UPDATE retains its first receipt when the next target changes', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-resume-stale-unsent-target');
+    const {directory, held, hostInput, ids, open, org, run, submissionRef, writes} = fixture;
+    const signed = await stopAfterApproval(fixture);
+    const mark = join(dirname(directory), 'stale-target-receipt.lease-expiry');
+    await withStoppedUpdateHost({host: hostInput, ref: run.ref, at: 'typed-receipt', mark}, async client => {
+      const original = await client.attach(run.ref);
+      assert.deepEqual(original.ref, run.ref);
+      await assert.rejects(original.reconcile());
+    });
+    const paths = ids.map(id => `/services/data/v62.0/sobjects/${resource}/${id}`);
+    const firstPatch = ['PATCH', paths[0], JSON.stringify({Name: ids[0]})];
+    const patches = () => writes().map(({method, path, body}) => [method, path, body]);
+    assert.deepEqual(patches(), [firstPatch]);
+    org.setRecord(ids[1]!, {Name: 'changed-while-stopped'});
+    const expectedRecords = [ids[0], 'changed-while-stopped', 'record-3'];
+    assert.deepEqual(org.records()!.map(({Name}) => Name), expectedRecords);
+
+    const expiry = Number(await readFile(mark, 'utf8'));
+    t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+    const traffic = org.seen.length;
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    const failed = await original.reconcile();
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.run_id, held.run_id);
+    assert.equal(failed.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+    assert.equal(failed.result_available, false);
+    assert.deepEqual(patches(), [firstPatch]);
+    const observed = org.seen.slice(traffic);
+    assert.equal(observed.filter(({method, path}) => method === 'GET' && path === paths[1]).length, 1);
+    assert.ok(observed.every(({path}) => path !== paths[0]));
+    await resumed.close();
+
+    const afterRefusal = org.seen.length;
+    const cold = await open();
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const restored = await cold.client.attach(run.ref);
+    assert.deepEqual(await restored.status(), failed);
+    assert.deepEqual(await restored.reconcile(), failed);
+    await assert.rejects(restored.result('answer').all());
+    assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+    assert.equal(org.seen.length, afterRefusal);
+    assert.deepEqual(patches(), [firstPatch]);
+    assert.deepEqual(org.records()!.map(({Name}) => Name), expectedRecords);
+    await cold.close();
+    await assertNoLegacyModelDatabases(directory);
+  });
+
   for (const boundary of ['capture', 'preview'] as const) {
     test(`a Salesforce Source-backed UPDATE ${boundary} failure leaves no answerable checkpoint`, async t => {
       const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true,
