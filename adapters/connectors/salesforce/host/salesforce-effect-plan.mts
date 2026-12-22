@@ -38,6 +38,7 @@ type Operation = Readonly<{operation: string; extent: unknown}>;
 type ResponseExtent = (bytes: number, originalBody?: unknown) => unknown;
 type CredentialOperation = Readonly<{phase: string; perRow: boolean; operationIndex: number;
   maxRequestBytes: number; maxResponseBytes: number; responseExtent?: ResponseExtent}>;
+type ProposalWire = Readonly<{changesWire: string; selectorWire?: string}>;
 
 const fail: () => never = () => {throw Object.assign(new Error('InstalledSalesforceEffectRecipeUnavailable'),
   {code: 'InstalledSalesforceEffectRecipeUnavailable'});};
@@ -132,10 +133,6 @@ export function captureSalesforceEffectPlanRecipeBuilder({moon, salesforceMoon}:
     for (const [kind, operation] of Object.entries(salesforceWriteOperations)) {
       const targeted = kind !== 'create';
       const composeArguments = Object.freeze([
-        limits.preview.maxWireBytes, limits.preview.maxNodes, limits.preview.maxDepth,
-        // The SAME source exporter already uses body limits per proposal row.
-        // Whole-Preview bounds still own the fixed member input above.
-        limits.body.maxBytes, limits.body.maxNodes, limits.body.maxDepth,
         limits.write.maxRequestBytes, limits.write.maxResponseBytes, targeted,
         httpsCredentialDefaultRequestBytes, limits.target.maxResponseBytes,
         httpsCredentialDefaultRequestBytes, describe.maxBytes,
@@ -145,8 +142,11 @@ export function captureSalesforceEffectPlanRecipeBuilder({moon, salesforceMoon}:
         Math.max(effectLedgerImplementationBounds.maxNodes, effectLedgerImplementationBounds.maxOutcomeNodes),
         Math.max(effectLedgerImplementationBounds.maxDepth, effectLedgerImplementationBounds.maxOutcomeDepth),
         metadataUnits, httpsCredentialResponseReadQuantum]);
-      const quantities = (inputProfile: unknown, capture: unknown, controlBytes = controlEntryBytes, hostInputBytes = 0) =>
-        checked(compose(inputProfile, capture, ...composeArguments, controlBytes, hostInputBytes)) as readonly unknown[];
+      const quantities = (inputProfile: unknown, capture: unknown, controlBytes = controlEntryBytes,
+        hostInputBytes = 0, proposalBytes = limits.body.maxBytes) =>
+        checked(compose(inputProfile, capture, limits.preview.maxWireBytes, limits.preview.maxNodes,
+          limits.preview.maxDepth, proposalBytes, limits.body.maxNodes, limits.body.maxDepth,
+          ...composeArguments, controlBytes, hostInputBytes)) as readonly unknown[];
       const capacities = quantities(initialProfile, warmCapture);
       const maximum = quantities(profile, maximumCapture, controlEntryBytes, -1);
       const fallback = quantities(initialProfile,warmCapture,0);
@@ -208,18 +208,24 @@ export function captureSalesforceEffectPlanRecipeBuilder({moon, salesforceMoon}:
           limits.preview.maxWireBytes, limits.preview.maxNodes, limits.preview.maxDepth));
       };
       if (!Array.isArray(capacities) || capacities.length !== 8) fail();
-      const warmCaptureExtent = checked(captureExtentFor(operation, capacities.slice(0, 6),
-        limits.preview.maxWireBytes, limits.preview.maxNodes, limits.preview.maxDepth));
+      const captureExtent = (selected: readonly unknown[]) => checked(captureExtentFor(operation,
+        selected.slice(0, 6), limits.preview.maxWireBytes, limits.preview.maxNodes, limits.preview.maxDepth));
+      const warmCaptureExtent = captureExtent(capacities);
+      const capturePrelude = captureExtent(quantities(initialProfile, warmCapture, controlEntryBytes, 0, 1));
       const warmRequestExtent = checked(extentFor(operation, capacities[2], 0n, false));
-      // Warm construction borrows already-admitted proposal rows from the
-      // same completed Read. Keep its complete native bounds: these callbacks
-      // select the original warm extents, not the cold Preview/Catalog parser.
-      const warmCaptureInputExtent = () => warmCaptureExtent;
+      // Grow the same capture before parsing its already-admitted proposal wires.
+      // The full body allowance still bounds the constructor and its fallback.
+      const warmCaptureInputExtent = (proposals: readonly ProposalWire[]) => {
+        let bytes = 1;
+        for (const {changesWire, selectorWire} of proposals) {
+          bytes = Math.max(bytes, Buffer.byteLength(changesWire) + Buffer.byteLength(selectorWire ?? ''));
+          if (bytes >= limits.body.maxBytes) return warmCaptureExtent;
+        }
+        return captureExtent(quantities(initialProfile, warmCapture, controlEntryBytes, 0, bytes));
+      };
       const warmRequestInputExtent = () => warmRequestExtent;
       const memberOperations: Operation[] = [Object.freeze({operation,
-        extent: checked(stageFor(warmCaptureExtent,
-          checked(captureExtentFor(operation, maximum.slice(0, 6),
-            limits.preview.maxWireBytes, limits.preview.maxNodes, limits.preview.maxDepth))))})];
+        extent: checked(stageFor(capturePrelude, captureExtent(maximum)))})];
       const rowOperations: Operation[] = [Object.freeze({operation,
         extent: checked(stageFor(warmRequestExtent, warmRequestExtent))})];
       const credentialOperations: CredentialOperation[] = [];

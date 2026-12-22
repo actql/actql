@@ -500,8 +500,12 @@ fn installed_standard_recipe_capacities(
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
   let confirmed = entries.length() == 7
   let write_output = if entries.length() >= 4 { 2 } else { 1 }
+  // Each node of the Host proposal forest occupies at least one wire byte.
+  // The Host receives the wires and does not allocate to the configured count.
   guard installed_standard_host_capture_row_capacity(
-      row_input_bytes, row_input_nodes, row_input_depth,
+      row_input_bytes,
+      Int32::min(row_input_nodes, row_input_bytes),
+      row_input_depth,
     )
     is Some(capture_rows) &&
     installed_standard_host_preview_input_parts(

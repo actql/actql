@@ -122,8 +122,7 @@ function managedRecipeFixture() {
     clientProgramInstalledEffectControlWireBound(outcome: number,maximum: number) {assert.equal(maximum,1000000);return ok(outcome+1510);},
     clientProgramInstalledDescribedEffectInputRecipeCapacities(...args: unknown[]) {
       assert.strictEqual(this, moon);assert.strictEqual(args[0], profile);assert.strictEqual(args[1], capture);
-      assert.deepEqual(args.slice(5,8),[128,32,8],
-        'same actual proposal body limit, not the whole Preview limit');
+      assert.deepEqual(args.slice(6,8),[32,8], 'the original body node and depth limits are unchanged');
       calls.push(args);return ok(capacities);
     },
     clientProgramInstalledEffectOperationStagedExtentPrepare(initial: unknown,maximum: unknown) {return ok(Object.freeze({initial,maximum}));},
@@ -199,8 +198,9 @@ test('Salesforce managed recipes retain original native profiles and distinct me
   options.moon.clientProgramInstalledEffectOperationExtentFromCapacityPrepare = () => assert.fail('changed during Source reserve');
   const recipes = build(options) as unknown as TestRecipes;
   assert(Object.isFrozen(recipes));assert.deepEqual(Object.keys(recipes), ['create', 'update', 'upsert']);
-  assert.deepEqual(calls.map(args => args[10]), [false, false, false, true, true, true, true, true, true]);
-  assert.deepEqual(calls.map(args => args.at(-1)), [0, -1, 0, 0, -1, 0, 0, -1, 0],
+  assert.deepEqual(calls.map(args => args[10]), [false, false, false, false, true, true, true, true, true, true, true, true]);
+  assert.deepEqual(calls.map(args => args[5]), [128, 128, 128, 1, 128, 128, 128, 1, 128, 128, 128, 1]);
+  assert.deepEqual(calls.map(args => args.at(-1)), [0, -1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0],
     'only the original maximum prequotes the full Host parser; warm input has not been built');
   for (const [kind, recipe] of Object.entries(recipes)) {
     assert.strictEqual(recipe.controlsPerRow, capacities[4]);
@@ -233,21 +233,30 @@ test('Salesforce managed recipes retain original native profiles and distinct me
   }
 });
 
-test('Salesforce warm capture and requests use their own full original extents without parsing cold input', () => {
+test('Salesforce warm capture grows from its prelude using the largest original proposal row', () => {
   const f = managedRecipeFixture(), recipes = captureSalesforceEffectPlanRecipeBuilder(f.options)(f.options) as unknown as TestRecipes;
-  const proposals = Object.freeze([Object.freeze({changesWire: '{"Name":"same original row"}'})]);
+  const proposals = Object.freeze([
+    Object.freeze({changesWire: '{"Name":"same original row"}', selectorWire: ''}),
+    Object.freeze({changesWire: '{"Name":"日本語😀"}', selectorWire: '{"Id":"original"}'}),
+  ]);
+  const largest = Math.max(...proposals.map(proposal =>
+    Buffer.byteLength(proposal.changesWire) + Buffer.byteLength(proposal.selectorWire ?? '')));
   for (const recipe of Object.values(recipes)) {
     const before = f.calls.length, captureInputs = f.captureInputs.length;
     const capture = recipe.captureConstruction.inputExtent(proposals);
     const request = recipe.requestConstruction.inputExtent(proposals[0]);
-    assert.strictEqual(capture, recipe.memberOperations[0]!.extent.initial);
+    assert.notStrictEqual(capture, recipe.memberOperations[0]!.extent.initial);
     assert.strictEqual(request, recipe.rowOperations[0]!.extent.initial);
     assert.strictEqual(request, recipe.rowOperations[0]!.extent.maximum,
       'InputBegin has an explicit original maximum without changing the full request quantity');
     assert.strictEqual(request.capacity, f.capacities[2]);
     assert.equal(request.physical, false);
     assert.equal(request.transferBytes, 0n);
-    assert.equal(f.calls.length, before, 'the already-priced original quantities are borrowed');
+    assert.equal(f.calls.length, before + 1);
+    assert.equal(f.calls.at(-1)![5], largest);
+    assert.equal(f.calls.at(-1)!.at(-1), 0);
+    recipe.captureConstruction.inputExtent([{changesWire: 'x'.repeat(f.options.limits.body.maxBytes)}]);
+    assert.equal(f.calls.length, before + 1, 'the full original quote is reused at its byte ceiling');
     assert.equal(f.captureInputs.length, captureInputs, 'warm rows are not a recovered Preview or Catalog');
   }
 });
