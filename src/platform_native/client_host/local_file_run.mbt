@@ -336,6 +336,7 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   query_contracts : (String, String)?,
   declarations~ : NativeLocalDeclaredFileSources? = None,
   site~ : NativeLocalSiteSources? = None,
+  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation] = [],
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   if self.sources is Some(_) {
     return Err(InputOriginalUnavailable)
@@ -366,6 +367,7 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     query_contracts,
     site~,
     dispatch_materials~,
+    resident~,
   ).map(sources => self.sources = Some(sources))
 }
 

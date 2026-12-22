@@ -581,6 +581,17 @@ pub(all) struct ClientInstalledPendingKeyedInput {
 }
 
 ///|
+/// The catalog port retains the admitted Query capture and its holding until
+/// the common execution scope has returned its borrow.
+pub type ClientInstalledCatalogQueryRead = async (
+  ClientInstalledPendingSourceSlot,
+  @resources.Ledger,
+) -> Result[
+  (@planning.QueryRequirement, @query.CapturedInputSource, @resources.Holding),
+  LocalValuesExecutionIssue,
+] noraise
+
+///|
 /// The common task scope selects both the acquisition and the Compute that
 /// can consume it. The physical port borrows the same managed Run and Ledger
 /// to acquire the selected slot. Completion uses that slot's original Read.
@@ -605,6 +616,7 @@ pub fn prepare_installed_pending_source_scope(
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
+  catalog_query~ : ((Int32) -> ClientInstalledCatalogQueryRead?)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -628,21 +640,33 @@ pub fn prepare_installed_pending_source_scope(
       is Some(subject) else {
       return Err(UnsupportedGraph)
     }
-    acquire(
-      { occurrence, task, subject, },
-      owner,
-      @strategy.captured_dag_ledger(run),
-    ).bind(capture => {
-      complete_installed_pending_source_capture(
-        owner, run, task, occurrence, capture,
-      )
-      .map_err(refuse_capture)
-      .bind(_ => {
-        match capture_received {
-          Some(record) => record()
-          None => Ok(())
-        }
-      })
+    let slot = { occurrence, task, subject, }
+    let ledger = @strategy.captured_dag_ledger(run)
+    let completed = match catalog_query.bind(select => select(occurrence)) {
+      Some(read) =>
+        read(slot, ledger).bind(capture => {
+          complete_installed_pending_catalog_query(
+            owner,
+            run,
+            task,
+            occurrence,
+            capture.0,
+            capture.1,
+            capture.2,
+          ).map_err(refuse_capture)
+        })
+      None =>
+        acquire(slot, owner, ledger).bind(capture => {
+          complete_installed_pending_source_capture(
+            owner, run, task, occurrence, capture,
+          ).map_err(refuse_capture)
+        })
+    }
+    completed.bind(_ => {
+      match capture_received {
+        Some(record) => record()
+        None => Ok(())
+      }
     })
   }
   let whole = !plan.whole_sources.is_empty()

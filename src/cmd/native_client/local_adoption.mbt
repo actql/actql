@@ -254,21 +254,42 @@ async fn execute_native_local_adoption(
         text,
         operator_configuration=file == name,
       )
-      if !installation.site_file_is_selected(settings.installation_files) {
+      if settings.inline_https_with_resident {
+        let inline = local_prepare_source_installation(
+          name,
+          configuration,
+          operator_configuration=true,
+        )
+        guard installation is Resident(resident) &&
+          inline is HttpsSite(site) &&
+          inline.site_file_is_selected(settings.installation_files) else {
+          stop("LocalSourceOriginalNotSelected")
+        }
+        let site = site.with_resident(resident) catch {
+          @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
+        }
+        (
+          Some((resident.binding.name, resident.binding.body)),
+          None,
+          Some(resident),
+          Some(site),
+        )
+      } else if !installation.site_file_is_selected(settings.installation_files) {
         stop("LocalSourceOriginalNotSelected")
-      }
-      match installation {
-        DeclaredFile(original) =>
-          (Some((original.name, original.body)), Some(original), None, None)
-        Resident(original) =>
-          (
-            Some((original.binding.name, original.binding.body)),
-            None,
-            Some(original),
-            None,
-          )
-        HttpsSite(original) =>
-          (Some((original.name, original.body)), None, None, Some(original))
+      } else {
+        match installation {
+          DeclaredFile(original) =>
+            (Some((original.name, original.body)), Some(original), None, None)
+          Resident(original) =>
+            (
+              Some((original.binding.name, original.binding.body)),
+              None,
+              Some(original),
+              None,
+            )
+          HttpsSite(original) =>
+            (Some((original.name, original.body)), None, None, Some(original))
+        }
       }
     }
   }

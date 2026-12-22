@@ -845,23 +845,36 @@ fn native_local_work_source_allowed(
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
+        if source.physical is CatalogQuery(original) {
+          if !allows({
+              principal,
+              connection,
+              resource: @planning.query_requirement_source(
+                original.requirement(),
+              ).0,
+              operation: "read",
+            }) {
+            return false
+          }
+          continue
+        }
+        guard source.row is Some((declaration, acquisition)) else {
+          return false
+        }
         let read_connection = match source.physical {
           SiteRow(_, original, _, _) => original
-          FileRow(_, _, _) => source.declaration.connector_id
+          FileRow(_, _, _) => declaration.connector_id
+          CatalogQuery(_) => return false
         }
-        let requirement = @rows.row_acquisition_requirement(source.acquisition)
+        let requirement = @rows.row_acquisition_requirement(acquisition)
         guard @rows.check_row_acquisition_original(
-            source.acquisition,
-            source.declaration,
-            requirement,
+            acquisition, declaration, requirement,
           )
           is Ok(_) &&
           allows({
             principal,
             connection: read_connection,
-            resource: @rows.row_query_acquisition_target_resource(
-              source.acquisition,
-            ),
+            resource: @rows.row_query_acquisition_target_resource(acquisition),
             operation: "read",
           }) else {
           return false

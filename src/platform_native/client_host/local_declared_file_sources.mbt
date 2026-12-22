@@ -49,6 +49,7 @@ pub enum NativeLocalFilePreparationIssue {
   SelectionRow(@rows.RowHostIssue)
   AcquisitionRow(@rows.RowHostIssue)
   WholeCapacity(@local.ClientInstalledManagedRunIssue)
+  ResidentInstallationCapacity(@resources.LedgerIssue)
   Capture(Bool, @local.ClientRequestCapturePlanIssue)
 }
 

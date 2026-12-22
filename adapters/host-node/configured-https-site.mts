@@ -32,7 +32,7 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
   root: string;
   base_environment_wire: string;
   accept_cleanup(): void;
-  prepare_publication(environment: unknown): unknown;
+  prepare_publication(environment: unknown, wire: string): unknown;
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
   'managedEffectPlanSelection' | 'openPhysicalCapture' | 'prepareKeyed' | 'openKeyed'>;
@@ -120,7 +120,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       const loaded = source === undefined ? effect?.environmentWire : source.environmentOriginal;
       if (loaded === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
       const environment = readInstalledSourceEnvironment(services, runtime, loaded);
-      const publication = checked(original.prepare_publication(environment.admitted));
+      const publication = checked(original.prepare_publication(environment.admitted, environment.wire));
       completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
       if (source === undefined && effect !== undefined) {
         const access = installedRowEffectMappingAccess(effect);

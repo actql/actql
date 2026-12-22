@@ -22,9 +22,13 @@ import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
+import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
 import {publishInstalledSourceProfile} from
   '../../../host-node/installed-source.mjs';
 import {canonicalJson, contentCid} from '../../../host-node/local-account-config.mjs';
+import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
 import {selectInstalledHostEnvironment} from
   '../../../host-node/installed-host-policy.mjs';
 import {openHttpsExchangeFixture} from
@@ -313,7 +317,10 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
         siteFile: basename(secondProfile.siteProfilePath), sourceConnection: secondConnection,
         resources: ['issues']}]} : {}),
     });
-    return async (mode: AdoptedMode = 'https') => {
+    return openSigned(account, observe);
+  };
+  const openSigned = (account: Uint8Array, observe?: InstalledRemoteHostOptions['authorization']['observe']) =>
+    async (mode: AdoptedMode = 'https') => {
       if (mode === 'local') {
         const client = await connectNode({mode: 'local', owner: 'local', durability: 'durable',
           installation: {directory: hostRoot,
@@ -332,6 +339,50 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
           observe,
         }}));
     };
+  const adoptMixed = async (results: string[], deny?: 'github' | 'duckdb') => {
+    const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
+    const original = JSON.parse(await readFile(mixedProfilePath, 'utf8'));
+    const {runtime, configurationDirectory} = await writeNativeDuckDbSources({
+      directory: hostRoot,
+      sources: [{database: original.database, schema: original.schema, table: original.table,
+        sourceRef: original.sourceRef, acquisitionPlanning: original.acquisitionPlanning}],
+      checkedEnvironment: JSON.parse(original.checkEnvironmentWire),
+      configuredHttps: true, resultNames: results,
+      sourceRead: deny === 'duckdb' ? 'deny' : 'allow',
+    }, packageDirectory, join(repository, 'adapters/connectors/duckdb/node/package.json'));
+    const read = async (name: string) => JSON.parse(await readFile(join(configurationDirectory, name), 'utf8'));
+    const write = (name: string, value: object) => writeFile(join(configurationDirectory, name), canonicalJson(value));
+    const residentEnvironment = await readFile(join(configurationDirectory, 'environment.json'), 'utf8');
+    const baseEnvironment = (await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8')).trimEnd();
+    const siteEnvironment = await withHttpsSiteSourceFixture({
+      profilePath, packageDirectory, principalId: owner, resolveSecret: secret,
+    }, installed => installed.environmentWire);
+    const environment = composeInstalledCheckEnvironment(commonMoon, baseEnvironment, residentEnvironment, siteEnvironment);
+    const config = await read('config.json');
+    config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
+    config.native.local.principal = owner;
+    const siteFile = basename(sitePath);
+    config.native.local.installation_files.push(siteFile);
+    config.native.local.installation_files.sort();
+    assert.equal(config.native.local.installation_files.length, 8);
+    config.native.source = {kind: 'https_site', profile_wire: JSON.stringify(profile), site_file: siteFile};
+    const retained = await read('read-installation.json');
+    retained.native.result_read.principal = owner;
+    const account = await read('account.json');
+    const gitHubRead = {...residentSourceFixturePermission('github-issues-read', 'issues', 'read'),
+      outcome: deny === 'github' ? 'deny' : 'allow',
+      connection: {any_of: [connection]}};
+    account.entries = [...account.entries.map((entry: typeof gitHubRead) => entry.entry_id !== 'write-source'
+      ? entry : {...entry, resource: {any_of: ['row-source-acquired']}}), gitHubRead]
+      .map(entry => ({...entry, principal: {any_of: [owner]}}))
+      .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
+    await Promise.all([
+      write('config.json', config), write(siteFile, site), write('account.json', account),
+      write('read-installation.json', retained),
+      writeFile(join(configurationDirectory, 'environment.json'), environment),
+    ]);
+    await adoptNativeLocalForTest({directory: hostRoot, configurationDirectory, runtime});
+    return openSigned(await readFile(join(configurationDirectory, 'account.json')));
   };
   const openAdopted = async (mode?: AdoptedMode) => {
     const open = await adopt();
@@ -349,7 +400,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     closers.push(() => client.close());
     return {client, close, host};
   };
-  return {api, state, root, site, profile, publish, open, adopt, openAdopted, duckdb,
+  return {api, state, root, site, profile, publish, open, adopt, adoptMixed, openAdopted, duckdb,
     connection};
 }
 
@@ -1267,6 +1318,98 @@ test('GitHub and DuckDB captures share one retained two-source owner',
     assert.equal(listings(setup.api).length, reads + 2);
     assert.equal(provider.snapshot().sourceReads, reverseReads);
   });
+
+function mixedAdoptedQueryPrograms() {
+  const document = twoRowSourceProgram();
+  document.id = 'github-duckdb-adopted-join';
+  useDuckDBAsSecondSource(document);
+  document.stages[4].steps[0].select = ['number', 'amount'];
+  document.stages[4].results.r.fields = ['number', 'amount'];
+  const reversed = structuredClone(document);
+  reversed.id = 'duckdb-github-adopted-join';
+  [reversed.stages[0], reversed.stages[1]] = [reversed.stages[1], reversed.stages[0]];
+  return [document, reversed];
+}
+
+testAdopted('adopted GitHub and DuckDB join their original inputs and reopen cold', async (t, mode) => {
+  const setup = await installation(t, {mixedSource: true});
+  await setup.publish();
+  const results = ['joined', 'consumed_a', 'consumed_b'];
+  const open = await setup.adoptMixed(results);
+  assert.ok(setup.duckdb);
+  const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
+    join(setup.root, 'state', 'mixed-source.duckdb')});
+  t.after(() => provider.restore());
+  const duckDbReads = () => {
+    const {sourceReads, sourceProviderOpens} = provider.snapshot();
+    return {sourceReads, sourceOpens: sourceProviderOpens.length};
+  };
+  const {client, close} = await open(mode);
+  const expected = {
+    joined: [{number: '1', left_title: 'Issue 1', amount: 100},
+      {number: '5', left_title: 'Issue 5', amount: 500}],
+    consumed_a: [{number: '1', left_title: 'Issue 1'}, {number: '5', left_title: 'Issue 5'}],
+    consumed_b: [{number: '1', amount: 100}, {number: '5', amount: 500}],
+  };
+  const refs: RunReference[] = [];
+  for (const program of mixedAdoptedQueryPrograms()) {
+    const beforeGitHub = listings(setup.api).length;
+    const beforeDuckDB = duckDbReads();
+    const wire = JSON.stringify(program);
+    const submissionRef = client.newSubmission({nonce: program.id});
+    const run = await client.startSource(wire, {format: 'json', submissionRef});
+    const state = await run.wait();
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(await run.result(name).all(), rows);
+    }
+    assert.equal(listings(setup.api).length - beforeGitHub, 2);
+    const completedDuckDB = duckDbReads();
+    assert.ok(completedDuckDB.sourceReads > beforeDuckDB.sourceReads);
+    assert.ok(completedDuckDB.sourceOpens > beforeDuckDB.sourceOpens);
+    const replay = await client.startSource(wire, {format: 'json', submissionRef});
+    assert.deepEqual(replay.ref, run.ref);
+    assert.equal(listings(setup.api).length - beforeGitHub, 2);
+    assert.deepEqual(duckDbReads(), completedDuckDB);
+    refs.push(run.ref);
+  }
+  const requests = setup.api.seen().length;
+  const reads = duckDbReads();
+  await client.close();
+  await close();
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
+  for (const ref of refs) {
+    const attached = await reopened.client.attach(ref);
+    assert.deepEqual(attached.ref, ref);
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(await attached.result(name).all(), rows);
+    }
+  }
+  assert.equal(setup.api.seen().length, requests);
+  assert.deepEqual(duckDbReads(), reads);
+});
+
+for (const source of ['github', 'duckdb'] as const) {
+  testAdopted(`adopted mixed Query refuses ${source} before either Source opens`, async (t, mode) => {
+    const setup = await installation(t, {mixedSource: true});
+    await setup.publish();
+    const open = await setup.adoptMixed(['joined', 'consumed_a', 'consumed_b'], source);
+    assert.ok(setup.duckdb);
+    const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
+      join(setup.root, 'state', 'mixed-source.duckdb')});
+    t.after(() => provider.restore());
+    const requests = setup.api.seen().length;
+    const {client} = await open(mode);
+    for (const document of mixedAdoptedQueryPrograms()) {
+      const submissionRef = client.newSubmission({nonce: document.id});
+      await assert.rejects(client.startSource(JSON.stringify(document), {format: 'json', submissionRef}),
+        {code: 'ACTQL_E_ACCOUNT_DENIED'});
+      assert.equal(setup.api.seen().length, requests);
+      assert.equal(provider.snapshot().sourceReads, 0);
+      assert.deepEqual(provider.snapshot().sourceProviderOpens, []);
+    }
+  });
+}
 
 testAdopted('a failed second row source preserves first-input cleanup without publication',
   async (t, mode) => {

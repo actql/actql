@@ -339,7 +339,10 @@ fn NativeClientRelationFileWork::whole_file_evidence_input(
 ] {
   match self.source {
     Managed(_, capture_at, _) =>
-      capture_at(index).bind(capture => {
+      capture_at(index).bind(original => {
+        guard original is RowCapture(capture) else {
+          return Err(FileWorkSourceBinding)
+        }
         @rows.row_capture_source(capture)
         .map_err(issue => CaptureIdentity(issue))
         .map(source => (source, Some(capture)))

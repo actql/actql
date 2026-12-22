@@ -137,6 +137,8 @@ fn local_runtime_capacity_environment_original(
   wire : String,
   model~ : NativeLocalRuntimeModelProjection = PreserveModels,
   selected_calendar~ : Bool = false,
+  expected_cid~ : String? = None,
+  preserve_capacity~ : Bool = false,
 ) -> @canonical.CanonicalValue? {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
@@ -151,6 +153,7 @@ fn local_runtime_capacity_environment_original(
     let value = @canonical.from_source(source, 8192, 64, 65536)
     guard @canonical.object_field(value, "evidence_bundle_cid")
       is Some(@canonical.String(identity)) &&
+      (expected_cid is None || expected_cid == Some(identity)) &&
       @canonical.object_without_field(value, "evidence_bundle_cid")
       is Some(body) &&
       @canonical.cid_value(body, 65536, 8192, 64) == identity &&
@@ -179,7 +182,14 @@ fn local_runtime_capacity_environment_original(
       is Ok(_) &&
       local_runtime_model_environment_context(body, model) is Some(body) &&
       @canonical.object_with_replaced_fields(body, [
-        ("host_policy_profile", other_policy),
+        (
+          "host_policy_profile",
+          if preserve_capacity {
+            profile
+          } else {
+            other_policy
+          },
+        ),
       ])
       is Some(context) else {
       return None
@@ -619,34 +629,33 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         }
       }
       if !compatible {
-        let (source_name, source_body, sources, site_connectors) = match
-          (self.session.resident_source, self.session.https_source) {
-          (Some(source), None) =>
-            (
-              source.name,
-              source.body,
-              [
-                (source.source_ref, source.source_contract_cid),
-                ..self.session.additional_resident_sources,
-              ],
-              [],
-            )
-          (None, Some(site)) => {
-            let connectors = []
-            for selection in site.sites {
-              guard selection.connector_id is Some(connector) else {
-                return Err(RuntimeBinding(EnvironmentMismatch))
-              }
-              connectors.push(connector)
-            }
-            (site.name, site.body, [], connectors)
-          }
-          _ => return Err(RuntimeBinding(EnvironmentMismatch))
+        let source_originals = []
+        let sources = []
+        let site_connectors = []
+        if self.session.resident_source is Some(source) {
+          source_originals.push((source.name, source.body))
+          sources.push((source.source_ref, source.source_contract_cid))
+          sources.append(self.session.additional_resident_sources)
         }
-        guard !files.any(file => file.name == source_name) &&
-          (access.selected)(source_name) is Ok(selected) &&
-          selected.body == source_body else {
-          return Err(RuntimeBinding(SourceOriginalChanged))
+        if self.session.https_source is Some(site) {
+          source_originals.push((site.name, site.body))
+          for selection in site.sites {
+            guard selection.connector_id is Some(connector) else {
+              return Err(RuntimeBinding(EnvironmentMismatch))
+            }
+            site_connectors.push(connector)
+          }
+        }
+        guard !source_originals.is_empty() else {
+          return Err(RuntimeBinding(EnvironmentMismatch))
+        }
+        for (name, body) in source_originals {
+          guard !files.any(file => file.name == name) &&
+            (access.selected)(name) is Ok(selected) &&
+            selected.body == body else {
+            return Err(RuntimeBinding(SourceOriginalChanged))
+          }
+          files.push(selected)
         }
         guard fund_local_runtime_configured_environment(
           authored,
@@ -688,7 +697,6 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         if !source_compatible {
           return Err(RuntimeBinding(EnvironmentMismatch))
         }
-        files.push(selected)
       }
     }
     None

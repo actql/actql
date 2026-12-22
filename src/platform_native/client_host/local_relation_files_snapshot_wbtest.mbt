@@ -155,7 +155,10 @@ fn relation_snapshot_fixture_source() -> NativeRelationFileQuerySource raise {
   let provider = @row_file.prepare_native_relation_file_provider(
     declaration, selection, limits,
   ).unwrap()
-  { declaration, acquisition, physical: FileRow(provider, selection, limits), }
+  {
+    row: Some((declaration, acquisition)),
+    physical: FileRow(provider, selection, limits),
+  }
 }
 
 ///|
@@ -175,7 +178,9 @@ test "managed File snapshot never copies Sources appended by later current" {
   assert_eq(current_calls.val, 1)
   assert_eq(inputs.length(), 2)
   assert_eq(snapshot.length(), quoted_count)
-  assert_true(physical_equal(snapshot[0].acquisition, original.acquisition))
+  assert_true(
+    physical_equal(snapshot[0].row.unwrap().1, original.row.unwrap().1),
+  )
   guard (snapshot[0].physical, original.physical)
     is (FileRow(provider, _, _), FileRow(original_provider, _, _)) else {
     fail("snapshot retained File provider")
@@ -202,7 +207,9 @@ test "managed File snapshot keeps quoted paths when current mutates same acquisi
   }
   assert_true(current())
   assert_eq(current_calls.val, 1)
-  assert_true(physical_equal(snapshot[0].acquisition, inputs[0].acquisition))
+  assert_true(
+    physical_equal(snapshot[0].row.unwrap().1, inputs[0].row.unwrap().1),
+  )
   assert_eq(quoted.items_path, ["items"])
   assert_eq(quoted.key_path, Some(["id"]))
   assert_eq(selection.items_path, ["items", "unquoted-child"])

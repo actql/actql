@@ -2641,3 +2641,33 @@ test "original Source cleanup observes the settled Run usage only once" {
   assert_true(usage.attempts > 0)
   assert_true(usage.peak_retention_bytes > 0L)
 }
+
+///|
+test "the common Query collector returns workspace for the selected catalog slot only" {
+  let value = installed_query_tasks_fixture(pending=true)
+  let plan = value.plan
+  let direct = plan.direct_occurrences.unwrap()
+  let requirement = plan.captures[1].requirement
+  let profile : ClientInstalledDuckDBProfile = {
+    database_schema: "main",
+    table: "records",
+    query_contract_body: original_row_query_contract_fixture,
+    evidence_contract_body: original_row_evidence_contract_fixture,
+  }
+  let choice = prepare_client_resident_duckdb_acquisition(requirement, profile).unwrap()
+  let resident = installed_duckdb_capture_capacity(choice, profile~).unwrap()
+  let mixed = [plan.captures[0], resident]
+  assert_true(
+    request_query_finished_capture_capacity(plan.prepared, direct, mixed)
+    is Some(_),
+  )
+  assert_true(
+    request_query_finished_capture_capacity(plan.prepared, direct, [
+      resident,
+      plan.captures[1],
+    ])
+    is None,
+  )
+  assert_true(prepared_installed_catalog_query_capacity(plan, 1) is None)
+  close_installed_query_tasks_fixture(value)
+}

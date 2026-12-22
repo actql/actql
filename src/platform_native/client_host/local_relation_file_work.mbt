@@ -1,4 +1,10 @@
 ///|
+priv enum NativeRelationSourceCapture {
+  RowCapture(@rows.RowSourceCapture)
+  CatalogCapture(@resident.ResidentOpenedSourceInput)
+}
+
+///|
 priv enum NativeRelationFileSources {
   Single(@row_file.NativeRelationFileCapture)
   RestoredWhole(
@@ -7,7 +13,7 @@ priv enum NativeRelationFileSources {
   )
   Managed(
     () -> Int32,
-    (Int32) -> Result[@rows.RowSourceCapture, NativeClientSourceWorkIssue],
+    (Int32) -> Result[NativeRelationSourceCapture, NativeClientSourceWorkIssue],
     () -> Bool,
   )
 }

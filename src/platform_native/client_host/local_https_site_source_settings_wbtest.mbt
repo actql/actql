@@ -207,6 +207,45 @@ test "adopted HTTPS inventory retains both exact Site selections" {
       0,
     ),
   )
+  let mixed = operator_text
+    .replace(
+      old="\"source_file\":\"config.json\"",
+      new="\"source_file\":\"source-installation.json\"",
+    )
+    .replace(
+      old="\"github-site-copy.json\",\"github-site.json\"",
+      new="\"github-site.json\",\"source-installation.json\"",
+    )
+    .replace(
+      old=Json::array([first, second]).stringify(),
+      new=Json::array([first]).stringify(),
+    )
+  let mixed_settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, mixed),
+  )
+  assert_true(mixed_settings.inline_https_with_resident)
+  let mixed_files = mixed_settings.selected_configuration_names(
+    "config.json", "environment.json",
+  )
+  assert_eq(mixed_files.length(), files.length())
+  assert_true(mixed_files.contains("source-installation.json"))
+  assert_true(mixed_files.contains("github-site.json"))
+  let missing = mixed.replace(
+    old="\"source_file\":\"source-installation.json\"",
+    new="\"source_file\":\"missing.json\"",
+  )
+  assert_eq(
+    try {
+      admit_native_local_operator_settings(
+        native_local_operator_settings_cursor(None, missing),
+      )
+      |> ignore
+      ""
+    } catch {
+      NativeLocalOperatorSettingsIssue(issue) => issue
+    },
+    "LocalSourceOriginalNotSelected",
+  )
   let operator_wire = @utf8.encode(operator_text)
   let inline = admit_native_local_source_original(
     "config.json",

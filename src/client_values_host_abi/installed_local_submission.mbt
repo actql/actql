@@ -956,6 +956,7 @@ async fn InstalledLocalSubmission::run_computation(
   scope : String,
   now : Double,
   input_problem~ : (String, String)? = None,
+  mixed_resident~ : @installed_host.NativeLocalResidentSourceSettingsOriginal? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard @values.epoch_milliseconds_timestamp(now.to_int64())
     is Some(observed_at) else {
@@ -1335,6 +1336,22 @@ async fn InstalledLocalSubmission::run_computation(
           physical.site_stop,
         )
         let (assets, contracts) = runtime_assets
+        let resident = if mixed_resident is Some(source) {
+          guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
+            return Err(Environment)
+          }
+          let read = @duckdb_node.node_installed_cooperative_source_read(
+            physical.read,
+          )
+          let (_, bindings) = require_installed_local_submission(
+            source
+            .cooperative_bindings(root, read)
+            .map_err(issue => SourceWork(issue)),
+          )
+          bindings
+        } else {
+          []
+        }
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),
         )
@@ -1360,9 +1377,16 @@ async fn InstalledLocalSubmission::run_computation(
               assets,
               query_contracts,
               site~,
+              resident~,
             )
             .map(_ => None)
-            .map_err(issue => FilePreparation(issue))
+            .map_err(issue => {
+              match issue {
+                ResidentInstallationCapacity(original) =>
+                  SourceInstallationCapacity(original)
+                _ => FilePreparation(issue)
+              }
+            })
           }),
           {
             values: None,
@@ -2112,6 +2136,11 @@ async fn submit_installed_local(
           scope,
           now,
           input_problem~,
+          mixed_resident=match context.source {
+            Some(HttpsSite(_)) =>
+              context.source.bind(original => original.resident_original())
+            _ => None
+          },
         ) {
         Err(Journal(Journal(RequestCancelled))) =>
           installed_local_preparation_problem_reply(

@@ -313,11 +313,20 @@ fn request_query_finished_capture_capacity(
   }
   let mut unused_documents = 0L
   for index, capture in captures {
-    guard capture.acquisition is Some(acquisition) &&
-      physical_equal(
-        @row_source_host.row_acquisition_requirement(acquisition),
-        capture.requirement,
-      ) &&
+    let selected = match (capture.acquisition, capture.duckdb) {
+      (Some(acquisition), None) =>
+        physical_equal(
+          @row_source_host.row_acquisition_requirement(acquisition),
+          capture.requirement,
+        )
+      (None, Some((_, choice))) =>
+        physical_equal(
+          @duckdb_host.configured_capture_requirement(choice),
+          capture.requirement,
+        )
+      _ => false
+    }
+    guard selected &&
       @publication_host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((stage, source, task)) &&
       task == index &&

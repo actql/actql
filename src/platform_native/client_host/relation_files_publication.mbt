@@ -13,7 +13,36 @@ fn issue_original_query_file_evidence(
   (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
   NativeClientSourceWorkIssue,
 ] {
-  let requirement = @rows.row_acquisition_requirement(acquisition)
+  issue_original_query_capture_evidence(
+    graph,
+    task,
+    @rows.row_acquisition_requirement(acquisition),
+    input,
+    identity,
+    (identity, logical, policy) => {
+      @rows.issue_row_source_evidence(
+        acquisition, captured, identity, logical, scope, policy, completed,
+      ).map_err(issue => SourceEvidence(issue))
+    },
+  )
+}
+
+///|
+fn issue_original_query_capture_evidence(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  requirement : @planning.QueryRequirement,
+  input : @execution_query.CapturedInputSource,
+  identity : @execution_query.CapturedSourceRelationIdentity,
+  issue_evidence : (
+    @execution_query.CapturedSourceRelationIdentity,
+    @publication.RunEvidenceValue,
+    String,
+  ) -> Result[@publication.RunEvidenceValue, NativeClientSourceWorkIssue],
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+  NativeClientSourceWorkIssue,
+] {
   let logical = match
     @host.issue_captured_source_input_logical(
       graph,
@@ -29,20 +58,9 @@ fn issue_original_query_file_evidence(
     is Some(facts) else {
     return Err(Configuration)
   }
-  let evidence = match
-    @rows.issue_row_source_evidence(
-      acquisition,
-      captured,
-      identity,
-      logical,
-      scope,
-      facts.source_data_policy_cid,
-      completed,
-    ) {
-    Err(issue) => return Err(SourceEvidence(issue))
-    Ok(value) => value
-  }
-  Ok((logical, evidence))
+  issue_evidence(identity, logical, facts.source_data_policy_cid).map(evidence => {
+    (logical, evidence)
+  })
 }
 
 ///|
@@ -54,7 +72,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   owner : @local.ClientInstalledManagedRun,
   count : Int32,
   capture_at : (Int32) -> Result[
-    @rows.RowSourceCapture,
+    NativeRelationSourceCapture,
     NativeClientSourceWorkIssue,
   ],
   max_wire_bytes : Int32,
@@ -83,7 +101,13 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       self.prepared,
       self.start.request(),
     )
-    is Ok(plan) else {
+    is Ok(plan) &&
+    @local.installed_managed_publication_limits(
+      owner,
+      self.prepared,
+      max_wire_bytes,
+    )
+    is Some(result_limits) else {
     return Err(Configuration)
   }
   let source_count = count + (if self.keyed_lookup is Some(_) { 1 } else { 0 })
@@ -114,8 +138,9 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let first_input = match @rows.row_capture_source(first_capture) {
-    Err(issue) => return Err(CaptureIdentity(issue))
+  let ledger = @strategy.captured_dag_ledger(run)
+  let first_input = match first_capture.original_input(ledger) {
+    Err(issue) => return Err(issue)
     Ok(value) => value
   }
   guard @execution_query.captured_source_cell_identity_start_capacity(
@@ -162,22 +187,67 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
         Ok(value) => value
       }
     }
-    let input = match @rows.row_capture_source(captured) {
-      Err(issue) => return Err(CaptureIdentity(issue))
+    let input = match captured.original_input(ledger) {
+      Err(issue) => return Err(issue)
       Ok(value) => value
     }
-    guard @local.prepared_installed_managed_capture_acquisition(plan, index)
-      is Some(acquisition) else {
-      return Err(Configuration)
+    let (requirement, bounds, evidence_for) = match captured {
+      RowCapture(row) => {
+        guard @local.prepared_installed_managed_capture_acquisition(plan, index)
+          is Some(acquisition) else {
+          return Err(Configuration)
+        }
+        let bounds = @rows.row_query_acquisition_completion_limits(acquisition)
+        let wire = bounds.retention.measurement
+        (
+          @rows.row_acquisition_requirement(acquisition),
+          {
+            ..result_limits,
+            max_rows: @rows.row_acquisition_max_rows(acquisition),
+            values: bounds.execution.rows.output_values,
+            payload_wire: wire,
+            logical_wire: wire,
+            schema: {
+              max_fields: wire.max_columns,
+              max_bytes: wire.max_bytes,
+              max_nodes: wire.max_nodes,
+              max_depth: wire.max_depth,
+            },
+            max_batch_bytes: wire.max_bytes,
+          },
+          (identity, logical, policy) => {
+            @rows.issue_row_source_evidence(
+              acquisition, row, identity, logical, scope, policy, completed,
+            ).map_err(issue => SourceEvidence(issue))
+          },
+        )
+      }
+      CatalogCapture(original) => {
+        guard self.access.source is ManagedRelationFiles(_, sources) &&
+          sources[index].physical is CatalogQuery(source) else {
+          return Err(Configuration)
+        }
+        (
+          source.requirement(),
+          original.query_publication_limits(result_limits),
+          (identity, logical, policy) => {
+            original
+            .query_publication_evidence(
+              identity, logical, scope, policy, completed,
+            )
+            .map_err(issue => Observation(issue))
+          },
+        )
+      }
     }
-    let requirement = @rows.row_acquisition_requirement(acquisition)
-    let bounds = @rows.row_query_acquisition_completion_limits(acquisition)
-    let values = bounds.execution.rows.output_values
-    let wire = bounds.retention.measurement
+    let values = bounds.values
     guard @execution_query.captured_source_cell_identity_start_capacity(input)
       is Some(start_capacity) &&
       @execution_query.captured_source_cell_identity_workspace_slots(
-        input, values, wire, wire,
+        input,
+        values,
+        bounds.payload_wire,
+        bounds.logical_wire,
       )
       is Some(slots) else {
       return Err(Configuration)
@@ -189,19 +259,14 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     let scan = match
       @execution_query.start_captured_source_cell_identity(
         input,
-        @rows.row_acquisition_max_rows(acquisition),
+        bounds.max_rows,
         values,
-        wire,
-        wire,
-        {
-          max_fields: wire.max_columns,
-          max_bytes: wire.max_bytes,
-          max_nodes: wire.max_nodes,
-          max_depth: wire.max_depth,
-        },
+        bounds.payload_wire,
+        bounds.logical_wire,
+        bounds.schema,
         values.max_work,
         slots,
-        wire.max_bytes,
+        bounds.max_batch_bytes,
       ) {
       Err(issue) => return Err(CaptureIdentity(issue))
       Ok(value) => value
@@ -230,15 +295,13 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     }
     self.identity_scan = None
     let (logical, evidence) = match
-      issue_original_query_file_evidence(
+      issue_original_query_capture_evidence(
         @strategy.captured_dag_graph(run),
         index,
-        acquisition,
-        captured,
+        requirement,
         input,
         identity,
-        scope,
-        completed,
+        evidence_for,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -296,4 +359,20 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   let original = (evidences, logicals, observation, invocation, cids, policy)
   self.publication_original = Some(original)
   self.require_current().map(_ => original)
+}
+
+///|
+fn NativeRelationSourceCapture::original_input(
+  self : Self,
+  ledger : @resources.Ledger,
+) -> Result[@execution_query.CapturedInputSource, NativeClientSourceWorkIssue] {
+  match self {
+    RowCapture(row) =>
+      @rows.row_capture_source(row).map_err(issue => CaptureIdentity(issue))
+    CatalogCapture(opened) =>
+      opened
+      .original_capture(ledger)
+      .map(value => value.1)
+      .map_err(issue => Work(issue))
+  }
 }

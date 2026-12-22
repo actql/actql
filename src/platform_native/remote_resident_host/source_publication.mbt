@@ -247,11 +247,6 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
     is Some(facts) else {
     return Err(Unavailable)
   }
-  let context = match
-    @duckdb_host.prepare_native_source_evidence_context(original.requirement) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
   let captured = original.source
   let identity = match
     @query.identify_captured_source_relation(
@@ -278,16 +273,9 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
     Err(issue) => return Err(Logical(issue))
   }
   let policy_cid = @planning.query_source_evidence_fact_values(facts)[3]
-  let issue_evidence = match original.capture {
-    NativeReceipt(receipt) =>
-      @duckdb_host.issue_native_host_source_evidence(
-        receipt, context, identity, logical, authority_scope_cid, policy_cid, captured_at,
-      )
-    BroadReceipt(receipt) =>
-      @duckdb_host.issue_broad_host_source_evidence(
-        receipt, context, identity, logical, authority_scope_cid, policy_cid, captured_at,
-      )
-  }
+  let issue_evidence = issue_resident_acquired_query_evidence(
+    original, identity, logical, authority_scope_cid, policy_cid, captured_at,
+  )
   let evidence = match issue_evidence {
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
@@ -308,4 +296,61 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
     identity,
     requirement: original.requirement,
   })
+}
+
+///|
+fn issue_resident_acquired_query_evidence(
+  original : ResidentAcquiredSourceCapture,
+  identity : @query.CapturedSourceRelationIdentity,
+  logical : @publication.RunEvidenceValue,
+  scope : String,
+  policy : String,
+  captured_at : String,
+) -> Result[
+  @publication.RunEvidenceValue,
+  @duckdb_host.NativeSourceEvidenceIssue,
+] {
+  @duckdb_host.prepare_native_source_evidence_context(original.requirement).bind(context => {
+      match original.capture {
+        NativeReceipt(receipt) =>
+          @duckdb_host.issue_native_host_source_evidence(
+            receipt, context, identity, logical, scope, policy, captured_at,
+          )
+        BroadReceipt(receipt) =>
+          @duckdb_host.issue_broad_host_source_evidence(
+            receipt, context, identity, logical, scope, policy, captured_at,
+          )
+      }
+    },
+  )
+}
+
+///|
+pub fn ResidentOpenedSourceInput::query_publication_limits(
+  self : Self,
+  result : @host.PublicationOutputExportLimits,
+) -> @host.PublicationOutputExportLimits {
+  resident_source_publication_limits(self.evidence, result)
+}
+
+///|
+pub fn ResidentOpenedSourceInput::query_publication_evidence(
+  self : Self,
+  identity : @query.CapturedSourceRelationIdentity,
+  logical : @publication.RunEvidenceValue,
+  scope : String,
+  policy : String,
+  captured_at : String,
+) -> Result[
+  @publication.RunEvidenceValue,
+  ResidentSourcePublicationObservationIssue,
+] {
+  issue_resident_acquired_query_evidence(
+    self.evidence,
+    identity,
+    logical,
+    scope,
+    policy,
+    captured_at,
+  ).map_err(issue => Evidence(issue))
 }

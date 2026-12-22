@@ -2,8 +2,7 @@
 /// Immutable Host locator/provider DATA for one actual checked Query slot.
 /// The original Plan/acquisition and current Account remain the authorities.
 pub(all) struct NativeRelationFileQuerySource {
-  declaration : @rows.RowDeclaration
-  acquisition : @rows.RowAcquisition
+  row : (@rows.RowDeclaration, @rows.RowAcquisition)?
   physical : NativeRelationQueryPhysical
 }
 
@@ -15,6 +14,7 @@ pub(all) enum NativeRelationQueryPhysical {
     @row_file.NativeRelationFileLimits,
   )
   SiteRow(String, String, NativeLocalSiteSources, NativeLocalSiteKeyedPlan?)
+  CatalogQuery(@resident.ResidentPhysicalSourceInput)
 }
 
 ///|
@@ -81,12 +81,22 @@ fn managed_relation_file_sources_match(
   }
   for index in 0..<sources.length() {
     let input = sources[index]
-    guard @local.prepared_installed_managed_capture_acquisition(plan, index)
+    if input.physical is CatalogQuery(original) {
+      guard input.row is None &&
+        @local.prepared_installed_catalog_query_capacity(plan, index)
+        is Some(capacity) &&
+        original.matches_query_capacity(capacity) else {
+        return false
+      }
+      continue
+    }
+    guard input.row is Some((declaration, original)) &&
+      @local.prepared_installed_managed_capture_acquisition(plan, index)
       is Some(acquisition) &&
-      physical_equal(acquisition, input.acquisition) &&
+      physical_equal(acquisition, original) &&
       @rows.check_row_acquisition_original(
         acquisition,
-        input.declaration,
+        declaration,
         @rows.row_acquisition_requirement(acquisition),
       )
       is Ok(_) else {
@@ -103,8 +113,7 @@ fn snapshot_managed_relation_file_sources(
   inputs : Array[NativeRelationFileQuerySource],
 ) -> Array[NativeRelationFileQuerySource] {
   inputs.map(input => NativeRelationFileQuerySource::{
-    declaration: input.declaration,
-    acquisition: input.acquisition,
+    row: input.row,
     physical: match input.physical {
       FileRow(provider, selection, limits) =>
         FileRow(
@@ -116,7 +125,7 @@ fn snapshot_managed_relation_file_sources(
           },
           limits,
         )
-      SiteRow(_, _, _, _) => input.physical
+      SiteRow(_, _, _, _) | CatalogQuery(_) => input.physical
     },
   })
 }

@@ -354,6 +354,14 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     if body != source_body {
       return Err(SourceChanged)
     }
+    if source is HttpsSite(site) && site.resident is Some(resident) {
+      let binding = resident.binding
+      match self.selected_configuration_in_original_read(binding.name) {
+        Ok(body) if body == binding.body => ()
+        Ok(_) => return Err(SourceChanged)
+        Err(issue) => return Err(issue)
+      }
+    }
     let https_sites = if site_material && source is HttpsSite(selection) {
       let count = selection.sites.length().to_int64()
       if count > 1L {

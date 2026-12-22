@@ -73,6 +73,7 @@ pub fn[I] prepare_native_local_file_request_module(
   bodies : (String, String)?,
   site~ : NativeLocalSiteSources? = None,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
+  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation] = [],
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
     let selected = match
@@ -116,7 +117,15 @@ pub fn[I] prepare_native_local_file_request_module(
         evidence,
         protocols => {
           let collected = collect_native_query_capture_inputs(
-            prepared, sources, direct, protocols, contracts, assets, site,
+            prepared,
+            sources,
+            direct,
+            protocols,
+            (query, evidence),
+            contracts,
+            assets,
+            site,
+            resident,
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
@@ -164,9 +173,11 @@ fn collect_native_query_capture_inputs(
   declarations : NativeLocalDeclaredFileSources?,
   direct : @host.ClientDirectAcquisitionOccurrences,
   protocols : @planning.QueryEvidenceContracts,
+  protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   site : NativeLocalSiteSources?,
+  resident : Array[NativeLocalCooperativeResidentSourceInstallation],
 ) -> (
   Array[NativeRelationFileQuerySource],
   Array[@local.ClientInstalledCaptureCapacity],
@@ -186,7 +197,23 @@ fn collect_native_query_capture_inputs(
   } else {
     None
   }
+  let resident_demands : Array[@resident.ResidentSourceInstallationDemand] = []
   for index in 0..<count {
+    let installed = if resident.is_empty() {
+      None
+    } else {
+      guard @host.client_direct_acquisition_occurrence_subject(direct, index)
+        is Some(subject) &&
+        @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+        raise FilePreparationStop(Selection)
+      }
+      resident
+      .iter()
+      .find_first(binding => {
+        binding.original.source_ref == facts.source_ref &&
+        binding.original.source_contract_cid == facts.source_contract_cid
+      })
+    }
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
         prepared,
@@ -196,8 +223,53 @@ fn collect_native_query_capture_inputs(
         assets.values,
         Some(assets.fragment),
         assets.ordered,
+        duckdb_source_ref=installed.map(binding => binding.original.source_ref),
       ).map_err(issue => Requirement(issue)),
     )
+    if installed is Some(binding) {
+      let source = binding.source
+      let profile : @local.ClientInstalledDuckDBProfile = {
+        database_schema: source.database_schema,
+        table: source.table,
+        query_contract_body: source.query_contract_body,
+        evidence_contract_body: source.evidence_contract_body,
+      }
+      guard (source.query_contract_body, source.evidence_contract_body) ==
+        protocol_bodies else {
+        raise FilePreparationStop(MissingQueryContracts)
+      }
+      guard @local.prepare_client_resident_duckdb_acquisition(
+          requirement,
+          profile,
+          installed_planning?=binding.planning.map(plan => {
+            (source.database_path, plan)
+          }),
+          admitted=protocols,
+        )
+        is Ok(chosen) &&
+        @local.installed_duckdb_capture_capacity(chosen, profile~)
+        is Some(capacity) &&
+        @resident.prepare_resident_catalog_query(
+          index, source, requirement, capacity,
+        )
+        is Ok(physical) else {
+        raise FilePreparationStop(Selection)
+      }
+      let amounts = @local.installed_capture_capacity_values(capacity)
+      resident_demands.push({
+        source_ref: source.source_ref,
+        source_contract_cid: source.source_contract_cid,
+        limits: source.ledger,
+        retained_bytes: amounts[0],
+        execution_bytes: amounts[1],
+        scratch_bytes: source.memory_bytes,
+      })
+      sources.push({ row: None, physical: CatalogQuery(physical), })
+      capacities.push(capacity)
+      transport.push(0L)
+      executing.push(source.memory_bytes)
+      continue
+    }
     let (
       declaration,
       physical,
@@ -261,10 +333,18 @@ fn collect_native_query_capture_inputs(
         )
       None => @local.installed_row_capture_capacity(acquisition)
     }).unwrap_or_else(() => raise FilePreparationStop(Capacity))
-    sources.push({ declaration, acquisition, physical, })
+    sources.push({ row: Some((declaration, acquisition)), physical, })
     capacities.push(capacity)
     transport.push(transfer_bytes)
     executing.push(execution_bytes)
+  }
+  if !resident_demands.is_empty() {
+    native_local_file_preparation_result(
+      @resident.check_resident_source_installation_limits(resident_demands).map_err(issue => {
+          ResidentInstallationCapacity(issue)
+        },
+      ),
+    )
   }
   (sources, capacities, transport, executing)
 }

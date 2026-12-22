@@ -1259,7 +1259,7 @@ pub fn prepare_client_composed_infer_suffix(@run_publication_host.PreparedClient
 
 pub fn prepare_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, limits? : @host.NativeHostLimits) -> Result[@host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
 
 pub fn prepare_client_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@host.BroadHostConfiguration, ClientDuckDBAcquisitionIssue]
 
@@ -1289,7 +1289,7 @@ pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgra
 
 pub fn prepare_client_query_residual(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, Int32, max_name_bytes~ : Int32) -> Result[ClientQueryResidual, ClientQueryResidualIssue]
 
-pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning)) -> Result[@host.CaptureConfiguration, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts) -> Result[@host.CaptureConfiguration, ClientDuckDBAcquisitionIssue]
 
 pub fn prepare_client_retained_content_output(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String, String, String, Array[String], () -> Bool) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue]
 
@@ -1415,7 +1415,7 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, catalog_query? : ((Int32) -> (async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise)?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
@@ -1652,6 +1652,8 @@ pub fn prepare_source_free_runtime_requirements(@run_publication_host.PreparedCl
 pub fn prepare_source_free_runtime_requirements_result(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, runtime_budget? : (Int64, Int64)?, source_free_max_work? : Int32?, graph_storage? : Bool) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue]
 
 pub fn prepared_installed_capture_query_requirements(ClientInstalledManagedCapturePlan) -> Array[@query_planning.QueryRequirement]
+
+pub fn prepared_installed_catalog_query_capacity(ClientInstalledManagedCapturePlan, Int32) -> ClientInstalledCaptureCapacity?
 
 pub fn prepared_installed_duckdb_capture_inputs(ClientInstalledManagedCapturePlan, @run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String) -> (Array[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)], Array[@execution_relation.GeneratedSequence])?
 
@@ -2083,7 +2085,7 @@ pub fn select_checked_installed_source_input(@run_publication_host.PreparedClien
 
 pub fn[Adapter, Capacity] select_client_capture_inputs(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, ClientInstalledSequenceContracts, (String) -> Adapter, (Adapter) -> Bool, (Adapter, @query_planning.QueryRequirement) -> Capacity?, (Adapter, @sourceview_resolution.SourceAcquisitionRoute) -> Capacity?) -> Result[Array[Capacity], ClientCaptureSelectionIssue]
 
-pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
+pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?, admitted? : @query_planning.QueryEvidenceContracts) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
@@ -3524,6 +3526,8 @@ pub type ClientInferOriginalInputRead = (@run_publication_host.ClientModelReadPr
 pub type ClientInstalledCaptureInventory = (ClientInstalledCapturePlanSources, Array[Int64], Array[Int64])
 
 pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
+
+pub type ClientInstalledCatalogQueryRead = async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise
 
 pub type InstalledPlacedValuesObservation = async (Int32) -> Unit noraise
 

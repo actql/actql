@@ -19,12 +19,14 @@ struct NativeLocalResidentSourceEntry {
 struct NativeLocalCooperativeResidentSourceInstallation {
   original : NativeLocalRuntimeSourceOriginal
   source : @resident.ResidentSourceConfiguration
+  planning : @local.InstalledDuckDBPlanning?
 }
 
 ///|
 pub fn bind_cooperative_resident_source_installation(
   original : NativeLocalRuntimeSourceOriginal,
   source : @resident.ResidentSourceConfiguration,
+  planning? : @local.InstalledDuckDBPlanning,
 ) -> Result[
   NativeLocalCooperativeResidentSourceInstallation,
   NativeClientSourceWorkIssue,
@@ -34,7 +36,7 @@ pub fn bind_cooperative_resident_source_installation(
     original.source_contract_cid == source.source_contract_cid else {
     return Err(Configuration)
   }
-  Ok({ original, source, })
+  Ok({ original, source, planning, })
 }
 
 ///|

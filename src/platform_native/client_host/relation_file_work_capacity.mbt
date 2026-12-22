@@ -294,14 +294,23 @@ pub fn native_relation_files_work_control_capacity(
     .filter(source => source.physical is SiteRow(_, _, _, _))
     .count()
     .to_int64()
-  let site_vectors = if site_count == 0L { 0L } else { 1L }
+  let catalog_count = sources
+    .iter()
+    .filter(source => source.physical is CatalogQuery(_))
+    .count()
+    .to_int64()
+  let asynchronous_count = site_count + catalog_count
+  let site_vectors = if asynchronous_count == 0L { 0L } else { 1L }
+  let catalog_vectors = if catalog_count == 0L { 0L } else { 1L }
   guard relation_file_work_control_bytes() is Some(fixed) &&
     native_relation_whole_file_clock_capacity() is Some(clock) &&
     @local.installed_captured_local_tasks_control_capacity(graph)
     is Some(common) &&
     @execution.preparation_array_representation(
-      12L + site_vectors,
-      12L * count.to_int64() + site_count,
+      12L + site_vectors + catalog_vectors,
+      12L * count.to_int64() +
+      asynchronous_count +
+      catalog_vectors * count.to_int64(),
       true,
     )
     is Some(vector_units) &&
@@ -315,9 +324,21 @@ pub fn native_relation_files_work_control_capacity(
       // extent pair/Ok, map_err closure and conservative mapped Ok.
       // H7/R3/W9 = 208 logical bytes, summed without cleanup/GC reuse.
       // The body Some is borrowed; owner-retired and scope checks are pure.
-      record_headers: 33L + 7L + 12L * count.to_int64() + 3L * site_count,
-      reference_slots: 65L + 3L + 20L * count.to_int64() + 4L * site_count,
-      scalar_words: 49L + 9L + 12L * count.to_int64() + 2L * site_count,
+      record_headers: 33L +
+      7L +
+      12L * count.to_int64() +
+      3L * asynchronous_count +
+      8L * catalog_count,
+      reference_slots: 65L +
+      3L +
+      20L * count.to_int64() +
+      4L * asynchronous_count +
+      18L * catalog_count,
+      scalar_words: 49L +
+      9L +
+      12L * count.to_int64() +
+      2L * asynchronous_count +
+      8L * catalog_count,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })

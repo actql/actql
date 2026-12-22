@@ -789,6 +789,42 @@ pub(all) enum ClientInstalledPendingCaptureIssue {
 }
 
 ///|
+/// Borrow the exact installed DuckDB choice at one checked acquisition slot.
+pub fn prepared_installed_catalog_query_capacity(
+  plan : ClientInstalledManagedCapturePlan,
+  occurrence : Int32,
+) -> ClientInstalledCaptureCapacity? {
+  guard plan.captures.get(occurrence) is Some(capacity) &&
+    capacity.duckdb is Some(_) &&
+    capacity.acquisition is None else {
+    return None
+  }
+  Some(capacity)
+}
+
+///|
+fn complete_installed_pending_catalog_query(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  occurrence : Int32,
+  requirement : @planning.QueryRequirement,
+  capture : @query.CapturedInputSource,
+  holding : @resources.Holding,
+) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
+  guard owner.captured_preparation is Some(plan) &&
+    prepared_installed_catalog_query_capacity(plan, occurrence)
+    is Some(capacity) &&
+    physical_equal(capacity.requirement, requirement) &&
+    @resources.holding_available(@strategy.captured_dag_ledger(run), holding) else {
+    return Err(PendingCaptureRead)
+  }
+  @strategy.complete_borrowed_captured_acquisition(run, task, capture).map_err(issue => {
+    PendingWholeInput(Run(issue))
+  })
+}
+
+///|
 /// Accept the received RowRun at the installed plan's selected slot. Query
 /// transfers its holding to the task. Whole retains the same RowRun owner.
 fn complete_installed_pending_source_capture(

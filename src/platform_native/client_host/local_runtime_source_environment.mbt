@@ -109,7 +109,7 @@ fn local_runtime_source_ref_matches_view(
 fn local_runtime_source_catalog_contracts(
   catalogs : Array[@canonical.CanonicalValue],
   views : Map[String, @canonical.CanonicalValue],
-  site : Bool,
+  site_connectors : Set[String],
 ) -> Set[String]? raise @encode.EncodeFailure {
   let remaining = views.copy()
   let seen : Set[String] = Set([])
@@ -123,7 +123,10 @@ fn local_runtime_source_catalog_contracts(
       @canonical.array_count(catalog_views) > 0 &&
       @canonical.object_field(catalog, "commands")
       is Some(@canonical.Array(commands)) &&
-      (site || @canonical.array_count(commands) == 0) &&
+      (
+        site_connectors.contains(connector) ||
+        @canonical.array_count(commands) == 0
+      ) &&
       @canonical.object_field(catalog, "contracts")
       is Some(@canonical.Array(contracts)) else {
       return None
@@ -319,17 +322,28 @@ fn local_runtime_source_installations_environment_compatible(
     connectors.insert(connector)
   }
   let site = !connectors.is_empty()
-  let sources = if site {
+  let resident_sources : Set[(String, String)] = Set(selected)
+  let sources = selected.copy()
+  if site {
     guard local_runtime_site_manifest_additions(original, installed, connectors)
       is Some(manifests) &&
       local_runtime_site_catalog_declarations_match(
-        original, installed, catalogs, manifests,
+        original,
+        installed,
+        catalogs.filter(catalog => {
+          local_runtime_source_member_text(catalog, "connector_id")
+          .map(connector => connectors.contains(connector))
+          .unwrap_or(false)
+        }),
+        manifests,
       ) else {
       return false
     }
-    snapshot_by_source.keys().to_array()
-  } else {
-    selected
+    for source in snapshot_by_source.keys() {
+      if !resident_sources.contains(source) {
+        sources.push(source)
+      }
+    }
   }
   guard !sources.is_empty() &&
     snapshots.length() == sources.length() &&
@@ -351,19 +365,17 @@ fn local_runtime_source_installations_environment_compatible(
       capability_by_source.get(source) == Some(cid) &&
       by_view.get(cid) is Some(view) &&
       local_runtime_source_ref_matches_view(reference, view) &&
-      (
-        !site ||
-        local_runtime_source_member_text(view, "connector_id")
-        .map(connector => connectors.contains(connector))
-        .unwrap_or(false)
-      ) else {
+      local_runtime_source_member_text(view, "connector_id")
+      .map(connector => connectors.contains(connector))
+      .unwrap_or(false) ==
+      !resident_sources.contains(source) else {
       return false
     }
     snapshot_by_source.remove(source)
     used_views.insert(cid)
   }
   guard used_views.length() == by_view.length() &&
-    local_runtime_source_catalog_contracts(catalogs, by_view, site)
+    local_runtime_source_catalog_contracts(catalogs, by_view, connectors)
     is Some(registered) else {
     return false
   }
@@ -519,4 +531,65 @@ pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(
     }
     Err(ConfigurationLimit)
   })
+}
+
+///|
+/// The physical Site returns its own Environment. For a mixed installation
+/// the signed Environment may add only the independently selected resident
+/// sources to that original.
+pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
+  self : Self,
+  adopted : NativeLocalAdoptedRequestEnvironment,
+  loaded : @checked.CheckEnvironment,
+  loaded_wire : String,
+) -> Bool {
+  let actual = @checked.checking_environment_cid(loaded)
+  if actual == @checked.checking_environment_cid(adopted.environment) {
+    return true
+  }
+  guard adopted.source is Some(HttpsSite(site)) &&
+    site.resident is Some(resident) &&
+    self.retained_operator_settings() is Some((_, name, _)) &&
+    self.selected_configuration_in_original_read(name) is Ok(bytes) else {
+    return false
+  }
+  let bytes_extent = bytes.length().to_int64()
+  if !self.fund_saved_result_read_metadata(2L * bytes_extent, 4L * bytes_extent) {
+    return false
+  }
+  let original = @utf8.decode(bytes) catch { _ => return false }
+  self.with_original_journal_queries((_, queries) => {
+    guard fund_local_runtime_configured_environment(
+        original,
+        loaded_wire,
+        queries.operation_access(),
+        source=true,
+      ) &&
+      local_runtime_capacity_environment_original(
+        original,
+        expected_cid=Some(
+          @checked.checking_environment_cid(adopted.environment),
+        ),
+        preserve_capacity=true,
+      )
+      is Some(authored) &&
+      local_runtime_capacity_environment_original(
+        loaded_wire,
+        expected_cid=Some(actual),
+        preserve_capacity=true,
+      )
+      is Some(site_environment) else {
+      return Err(Journal(RuntimeBinding(EnvironmentMismatch)))
+    }
+    let binding = resident.binding
+    let compatible = local_runtime_source_installations_environment_compatible(
+      authored,
+      site_environment,
+      [(binding.source_ref, binding.source_contract_cid), ..resident.additional],
+    ) catch {
+      _ => false
+    }
+    Ok(compatible)
+  })
+  is Ok(true)
 }

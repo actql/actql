@@ -696,6 +696,21 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
           operator_configuration=file == name,
           funding?,
         )
+        let installation = if settings.inline_https_with_resident {
+          guard installation is Resident(resident) &&
+            admit_native_local_source_original(
+              name,
+              body,
+              operator_configuration=true,
+              funding?,
+            )
+            is HttpsSite(site) else {
+            return Err(CustodyLost)
+          }
+          HttpsSite(site.with_resident(resident))
+        } else {
+          installation
+        }
         guard installation.site_file_is_selected(settings.installation_files) else {
           return Err(CustodyLost)
         }
@@ -1018,10 +1033,9 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
       Err(issue) => return Err(issue)
     }
     retain(adoption)
-    let resident = match operator.bind(value => value.source) {
-      Some(Resident(resident)) => Some(resident)
-      _ => None
-    }
+    let resident = operator
+      .bind(value => value.source)
+      .bind(source => source.resident_original())
     if adoption
       .open(
         construction~,
@@ -1069,6 +1083,14 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
             Ok(original) if original == bytes => ()
             Ok(_) => return Err(SourceChanged)
             Err(issue) => return Err(issue)
+          }
+          if source is HttpsSite(site) && site.resident is Some(resident) {
+            let binding = resident.binding
+            match session.selected_configuration(binding.name) {
+              Ok(original) if original == binding.body => ()
+              Ok(_) => return Err(SourceChanged)
+              Err(issue) => return Err(issue)
+            }
           }
         }
         if selection.model_authorization is Some(authorization) {

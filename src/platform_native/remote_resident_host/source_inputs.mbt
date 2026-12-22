@@ -19,7 +19,7 @@ priv struct ResidentBoundSourceInput {
 }
 
 ///|
-priv struct ResidentPhysicalSourceInput {
+struct ResidentPhysicalSourceInput {
   original : ResidentBoundSourceInput
   setup : @duckdb_host.CaptureConfiguration
   binding : @duckdb_native.NativeReadOnlySourceBinding
@@ -677,4 +677,88 @@ async fn open_resident_cooperative_source_input(
       Err(issue) => break Err(issue)
     }
   }
+}
+
+///|
+/// Preserve the checked query and the exact physical choice from the installed
+/// capacity. Assembly performs no provider open or permission decision.
+pub fn prepare_resident_catalog_query(
+  task : Int32,
+  source : ResidentSourceConfiguration,
+  requirement : @planning.QueryRequirement,
+  capacity : @local.ClientInstalledCaptureCapacity,
+) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
+  guard require_resident_source_identity(
+      requirement,
+      source.source_ref,
+      source.source_contract_cid,
+    )
+    is Ok(_) else {
+    return Err(Source(ForeignInput))
+  }
+  let profile : @local.ClientInstalledDuckDBProfile = {
+    database_schema: source.database_schema,
+    table: source.table,
+    query_contract_body: source.query_contract_body,
+    evidence_contract_body: source.evidence_contract_body,
+  }
+  guard @local.installed_duckdb_capture_selection(capacity, profile)
+    is Ok(Some(selected)) &&
+    physical_equal(
+      @duckdb_host.configured_capture_requirement(selected),
+      requirement,
+    ) else {
+    return Err(Source(ForeignInput))
+  }
+  prepare_resident_physical_source_input(
+    { task, source, requirement, },
+    None,
+    selected~,
+  )
+}
+
+///|
+pub fn ResidentPhysicalSourceInput::requirement(
+  self : Self,
+) -> @planning.QueryRequirement {
+  self.original.requirement
+}
+
+///|
+pub fn ResidentPhysicalSourceInput::matches_query_capacity(
+  self : Self,
+  capacity : @local.ClientInstalledCaptureCapacity,
+) -> Bool {
+  let source = self.original.source
+  @local.installed_duckdb_capture_selection(capacity, {
+    database_schema: source.database_schema,
+    table: source.table,
+    query_contract_body: source.query_contract_body,
+    evidence_contract_body: source.evidence_contract_body,
+  })
+  is Ok(Some(selected)) &&
+  physical_equal(self.setup, selected)
+}
+
+///|
+/// Use the existing resident opener on the original Run's Ledger.
+pub fn ResidentPhysicalSourceInput::acquisition(
+  self : Self,
+  ledger : @resources.Ledger,
+  nonce : String,
+  current : () -> Bool,
+) -> ResidentSourceAcquisitionTask {
+  { input: self, ledger, nonce, may_open: current, current, }
+}
+
+///|
+pub fn ResidentOpenedSourceInput::release_borrowed_capture(
+  self : Self,
+  ledger : @resources.Ledger,
+) -> Bool {
+  self.close_acquisition() &&
+  (
+    !@resources.holding_available(ledger, self.holding) ||
+    @resources.release_allocation(ledger, self.holding) is Ok(_)
+  )
 }

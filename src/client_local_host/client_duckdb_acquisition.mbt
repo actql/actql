@@ -146,6 +146,7 @@ fn prepare_client_duckdb_acquisition_parts(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
+  admitted? : @planning.QueryEvidenceContracts,
 ) -> Result[
   (
     @planning.QueryEvidenceContracts,
@@ -158,30 +159,35 @@ fn prepare_client_duckdb_acquisition_parts(
   if database_schema.is_empty() || table.is_empty() {
     return Err(InvalidSource)
   }
-  let query_contract = @identity.from_json(
-    @json.parse(query_contract_body),
-    10000,
-    100,
-    100000,
-  ) catch {
-    _ => return Err(InvalidContracts)
-  }
-  let evidence_contract = @identity.from_json(
-    @json.parse(evidence_contract_body),
-    10000,
-    100,
-    100000,
-  ) catch {
-    _ => return Err(InvalidContracts)
-  }
-  let contracts = match
-    @planning.admit_query_evidence_contracts(
-      query_contract,
-      evidence_contract,
-      { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidContracts)
+  let contracts = match admitted {
+    Some(contracts) => contracts
+    None => {
+      let query_contract = @identity.from_json(
+        @json.parse(query_contract_body),
+        10000,
+        100,
+        100000,
+      ) catch {
+        _ => return Err(InvalidContracts)
+      }
+      let evidence_contract = @identity.from_json(
+        @json.parse(evidence_contract_body),
+        10000,
+        100,
+        100000,
+      ) catch {
+        _ => return Err(InvalidContracts)
+      }
+      match
+        @planning.admit_query_evidence_contracts(
+          query_contract,
+          evidence_contract,
+          { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(InvalidContracts)
+      }
+    }
   }
   let preparation = match
     @duckdb_query.prepare_duckdb_query(

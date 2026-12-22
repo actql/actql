@@ -56,10 +56,16 @@ pub fn prepare_client_duckdb_acquisition_offers(
   evidence_contract_body : String,
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
+  admitted? : @planning.QueryEvidenceContracts,
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
-      requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      requirement,
+      database_schema,
+      table,
+      query_contract_body,
+      evidence_contract_body,
+      admitted?,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

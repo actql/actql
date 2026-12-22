@@ -2879,7 +2879,7 @@ pub struct ConfiguredHttpsSiteMaterial {
   root : String
   base_environment_wire : String
   accept_cleanup : () -> Unit
-  prepare_publication : (@program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
+  prepare_publication : (@program_check.CheckEnvironment, String) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
 }
 
 #external

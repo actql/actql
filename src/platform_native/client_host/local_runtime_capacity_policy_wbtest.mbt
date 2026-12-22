@@ -566,3 +566,108 @@ test "Runtime admits exactly the catalog and manifest inventory of adopted HTTPS
   assert_false(accepts([catalogs[0]], ["gh-hello", "gh-copy"]))
   assert_false(accepts([catalogs[0], catalogs[0]], ["gh-hello", "gh-copy"]))
 }
+
+///|
+test "Runtime binds each mixed Source to its resident or Site original" {
+  let resident_ref = "connector://crm/main/records#v"
+  let configured = (with_site : Bool, with_resident : Bool) => {
+    let views : Array[Json] = []
+    let snapshots : Array[Json] = []
+    let catalogs : Array[Json] = []
+    let selections = []
+    if with_site {
+      selections.push(
+        (
+          "gh-hello", "issues", "connector://gh-hello/issues#issues", "github-original",
+        ),
+      )
+    }
+    if with_resident {
+      selections.push(("crm/main", "v", resident_ref, "duckdb-original"))
+    }
+    for (connector, view_id, reference, contract) in selections {
+      let view_cid = "view-" + connector
+      let view : Json = {
+        "connector_id": Json::string(connector),
+        "contract_cid": Json::string(view_cid),
+        "view_id": Json::string(view_id),
+      }
+      views.push(view)
+      snapshots.push({
+        "source_ref": Json::string(reference),
+        "source_contract_cid": Json::string(contract),
+        "source_view_contract_cid": Json::string(view_cid),
+        "read_mode": "snapshot",
+      })
+      catalogs.push({
+        "connector_id": Json::string(connector),
+        "source_views": Json::array([view]),
+        "commands": [],
+        "contracts": [],
+      })
+    }
+    let fields : Map[String, Json] = {
+      "schema_snapshots": Json::array(snapshots),
+      "connector_capabilities": Json::array(snapshots),
+      "source_views": Json::array(views),
+      "connector_catalogs": Json::array(catalogs),
+      "contract_registry": [],
+      "command_contracts": [],
+      "mapping_contracts": [],
+    }
+    if with_site {
+      fields["connector_manifest"] = {
+        "version": "actql-connectors/0.1",
+        "connectors": [
+          {
+            "connector_id": "gh-hello",
+            "connector": "github",
+            "connector_version": "github/0.1",
+          },
+        ],
+      }
+    }
+    configured_source_environment_fixture(Json::object(fields).stringify())
+  }
+  let base = configured(false, false)
+  let site = configured(true, false)
+  let mixed = configured(true, true)
+  let resident = [(resident_ref, "duckdb-original")]
+  assert_true(
+    local_runtime_source_installations_environment_compatible(
+      mixed,
+      base,
+      resident,
+      site_connectors=["gh-hello"],
+    ),
+  )
+  assert_true(
+    local_runtime_source_installations_environment_compatible(
+      mixed, site, resident,
+    ),
+  )
+  assert_false(
+    local_runtime_source_installations_environment_compatible(
+      mixed,
+      base,
+      [(resident_ref, "foreign")],
+      site_connectors=["gh-hello"],
+    ),
+  )
+  assert_false(
+    local_runtime_source_installations_environment_compatible(
+      mixed,
+      base,
+      resident,
+      site_connectors=["crm/main"],
+    ),
+  )
+  assert_false(
+    local_runtime_source_installations_environment_compatible(mixed, base, [], site_connectors=[
+      "gh-hello",
+    ]),
+  )
+  assert_false(
+    local_runtime_source_installations_environment_compatible(mixed, site, []),
+  )
+}

@@ -514,6 +514,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   name : String
   body : Bytes
   sites : Array[NativeLocalHttpsSiteSelection]
+  resident : NativeLocalResidentSourceSettingsOriginal?
 }
 
 ///|
@@ -530,6 +531,30 @@ pub(all) enum NativeLocalSourceInstallation {
   DeclaredFile(NativeLocalDeclaredFileSourceOriginal)
   Resident(NativeLocalResidentSourceSettingsOriginal)
   HttpsSite(NativeLocalHttpsSiteSourceOriginal)
+}
+
+///|
+/// Join only the two independently selected operator originals.
+pub fn NativeLocalHttpsSiteSourceOriginal::with_resident(
+  self : Self,
+  resident : NativeLocalResidentSourceSettingsOriginal,
+) -> Self raise NativeLocalOperatorSettingsIssue {
+  let file = resident.binding.name
+  if file == self.name || self.sites.any(site => site.site_file == file) {
+    operator_settings_stop("LocalSourceOriginalNotSelected")
+  }
+  { ..self, resident: Some(resident), }
+}
+
+///|
+pub fn NativeLocalSourceInstallation::resident_original(
+  self : Self,
+) -> NativeLocalResidentSourceSettingsOriginal? {
+  match self {
+    Resident(source) => Some(source)
+    HttpsSite(site) => site.resident
+    DeclaredFile(_) => None
+  }
 }
 
 ///|
@@ -633,6 +658,7 @@ fn prepare_native_local_source_installation(
         name,
         body,
         sites: native_https_site_selections(source, name, funding),
+        resident: None,
       })
     Some(_) =>
       operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")
@@ -1172,6 +1198,7 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
           source_contract_cid: source_settings.source_contract_cid,
         },
         source,
+        planning?=source_settings.acquisition_planning,
       ) {
       Ok(binding) => bindings.push(binding)
       Err(issue) => return Err(issue)

@@ -290,6 +290,7 @@ pub fn prepare_client_resident_duckdb_acquisition(
   requirement : @planning.QueryRequirement,
   profile : ClientInstalledDuckDBProfile,
   installed_planning? : (String, InstalledDuckDBPlanning),
+  admitted? : @planning.QueryEvidenceContracts,
 ) -> Result[@duckdb_host.CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
   if installed_planning is Some((database, planning)) {
     let (source_ref, _) = @planning.query_requirement_source(requirement)
@@ -302,6 +303,7 @@ pub fn prepare_client_resident_duckdb_acquisition(
       profile.query_contract_body,
       profile.evidence_contract_body,
       Some(planning),
+      admitted?,
     ).bind(acquisition => {
       configured_resident_duckdb_capture(acquisition.selection)
     })
@@ -315,6 +317,7 @@ pub fn prepare_client_resident_duckdb_acquisition(
     profile.evidence_contract_body,
     unknown,
     unknown,
+    admitted?,
   )
   .bind(offers => {
     select_installed_duckdb_offers(offers, Some(["nativeQuery", "broadQuery"]))
@@ -348,6 +351,7 @@ pub fn select_installed_duckdb_acquisition(
   query_contract : String,
   evidence_contract : String,
   planning : InstalledDuckDBPlanning?,
+  admitted? : @planning.QueryEvidenceContracts,
 ) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue] {
   let priority = planning.bind(value => value.priority)
   let missing : Array[(String, String)] = []
@@ -378,7 +382,14 @@ pub fn select_installed_duckdb_acquisition(
   }
   let offers = match
     prepare_client_duckdb_acquisition_offers(
-      requirement, schema, table, query_contract, evidence_contract, native, broad,
+      requirement,
+      schema,
+      table,
+      query_contract,
+      evidence_contract,
+      native,
+      broad,
+      admitted?,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
