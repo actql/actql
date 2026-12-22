@@ -6,6 +6,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {runInstalledStrategy} from '../host-common/strategy.mjs';
 import {createExecutionSiteControlFixture} from '../host-common/execution-site-control.fixture.mjs';
 import {claimInferIoNotification, createInferIoNotification} from '../host-node/infer-io-notification.mjs';
+import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
 import type {SynchronousResultCheck} from '../host-common/runtime-result.mjs';
 import type {ManagedFailure} from '../host-common/managed-failure.mjs';
 
@@ -14,7 +15,9 @@ type PauseHandler = Parameters<typeof withLocalExecutionPauseHandler>[1];
 type PreparedResult = Awaited<ReturnType<ReturnType<typeof localStrategyContribution>['runPrepared']>>;
 type Paused = Extract<PreparedResult, {checkpoint: object}> & Pick<ManagedFailure, 'cleanupHandle'>;
 const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-const runtime = await import(runtimePath) as LocalBindings;
+const runtime = await import(runtimePath) as LocalBindings & {
+  strategyHostOpenCleanup(): ExecutionSiteHostCleanup;
+};
 
 const ok = (value?: unknown) => ({$tag: 1, _0: value});
 const pause = (waiting: boolean, settlement?: number) => ({complete: false, waiting, settlement, progress: 0n, work: 0n});
@@ -155,7 +158,7 @@ test('strategy returns durable Waiting and prevents every later task and publica
   f.reclaim(false);
   let stops = 0, dispatches = 0;
   const core = {
-    siteControl: createExecutionSiteControlFixture(),
+    siteControl: {...createExecutionSiteControlFixture(), openHostCleanup: runtime.strategyHostOpenCleanup},
     count: () => 3,
     next: () => { dispatches++; return f.task; },
     task: () => 1, taskCapacity: () => [0n, 0n],
