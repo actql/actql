@@ -70,20 +70,7 @@ async fn NativeLocalResidentWholeSource::read(
     return refused
   }
 
-  let mut charge : @rows.RowPageCharge? = None
-  let meter = (bytes : Int64) => {
-    if charge is Some(previous) &&
-      @rows.consume_row_run_observation_charge(run, previous) is Err(_) {
-      return false
-    }
-    match @rows.charge_native_row_input_response(run, bytes) {
-      Err(_) => false
-      Ok(value) => {
-        charge = Some(value)
-        true
-      }
-    }
-  }
+  let responses = @local.InstalledWholeSourceResponses::new(run)
   let physical = match self.source.physical {
     Native(operations) => operations.cooperative_read()
     Cooperative(read) => read
@@ -97,13 +84,12 @@ async fn NativeLocalResidentWholeSource::read(
     async fn(command) noraise {
       let mut fields : String? = None
       let accept = (columns : String, rows : Int32) => {
-        guard fields is Some(header) && charge is Some(ticket) else {
-          return false
-        }
-        charge = None
-        @local.accept_installed_duckdb_whole_source_page(
-          run, acquisition, ticket, header, columns, rows,
-        )
+        guard fields is Some(header) else { return false }
+        responses.accept(ticket => {
+          @local.accept_installed_duckdb_whole_source_page(
+            run, acquisition, ticket, header, columns, rows,
+          )
+        })
         is Ok(_)
       }
       let statement : @duckdb_host.NativeSourceStatement = {
@@ -121,7 +107,7 @@ async fn NativeLocalResidentWholeSource::read(
         ) {
         return false
       }
-      if charge is Some(_) {
+      if responses.has_charge() {
         // Empty streams still owe one schema validation on the charged header.
         let empty_columns = Json::array(
           Array::make(self.width, Json::array([])),
@@ -133,7 +119,7 @@ async fn NativeLocalResidentWholeSource::read(
     current,
     {
       start: () => @rows.begin_row_run_response_attempt(borrow) is Ok(_),
-      charge: meter,
+      charge: bytes => responses.meter(bytes) is Ok(_),
     },
   )
   stopped.val = transport.closed

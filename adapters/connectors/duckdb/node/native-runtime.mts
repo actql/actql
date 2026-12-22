@@ -30,6 +30,11 @@ export async function loadDuckDBNativeRuntime(): Promise<{host: typeof import('.
   return {host, session};
 }
 
+export async function loadDuckDBCooperativeSource() {
+  await requireDuckDBDependency();
+  return import('./cooperative-source.mjs');
+}
+
 export async function loadDuckDBCooperativeRuntime() {
   await requireDuckDBDependency();
   const [{bindCooperativeDuckDBRead}, {bindCooperativeDuckDBCompute}] = await Promise.all([

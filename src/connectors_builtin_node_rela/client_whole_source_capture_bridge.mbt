@@ -1067,58 +1067,6 @@ pub fn client_program_installed_managed_duckdb_whole_source_read(
 }
 
 ///|
-/// Fixed native rendering from the exact checked complete input. Physical
-/// identifiers are Host installation DATA; no authored SQL enters this port.
-#export_name("clientProgramDuckDBWholeSourceSql")
-pub fn client_program_duckdb_whole_source_sql(
-  capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
-  database_schema : String,
-  table : String,
-  max_bytes : Int32,
-) -> Result[String, @client_row_source_host.RowHostIssue] {
-  @client_local_host.render_installed_catalog_source_sql(
-    capacity, database_schema, table, max_bytes,
-  )
-}
-
-///|
-/// Admit the existing native scalar transport with its exact checked input
-/// field contracts, then hand opaque values to the common charged RowRun.
-#export_name("clientProgramDuckDBWholeSourceAcceptPage")
-pub fn client_program_duckdb_whole_source_accept_page(
-  run : @client_row_source_host.RowRun,
-  acquisition : @client_row_source_host.RowInputAcquisition,
-  charge : @client_row_source_host.RowPageCharge,
-  fields_wire : String,
-  columns_wire : String,
-  rows : Int32,
-) -> Result[Int32, @client_row_source_host.RowHostIssue] {
-  @client_local_host.accept_installed_duckdb_whole_source_page(
-    run, acquisition, charge, fields_wire, columns_wire, rows,
-  )
-}
-
-///|
-#export_name("clientProgramDuckDBWholeSourceBeginTransport")
-pub fn client_program_duckdb_whole_source_begin_transport(
-  borrow : @client_row_source_host.RowRunResponseBorrow,
-) -> Result[Unit, @client_row_source_host.RowHostIssue] {
-  @client_row_source_host.begin_row_run_response_attempt(borrow)
-}
-
-///|
-#export_name("clientProgramDuckDBWholeSourceChargeResponse")
-pub fn client_program_duckdb_whole_source_charge_response(
-  run : @client_row_source_host.RowRun,
-  bytes : Int64,
-) -> Result[
-  @client_row_source_host.RowPageCharge,
-  @client_row_source_host.RowHostIssue,
-] {
-  @client_row_source_host.charge_native_row_input_response(run, bytes)
-}
-
-///|
 /// Actual selected native scalar-column codec depth, not a reader column ratio.
 #export_name("clientProgramDuckDBWholeSourcePageDepth")
 pub fn client_program_duckdb_whole_source_page_depth() -> Int32 {

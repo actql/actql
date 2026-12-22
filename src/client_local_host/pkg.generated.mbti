@@ -3394,6 +3394,15 @@ pub(all) struct InstalledUpdateTextWireExtents {
   recovery : InstalledUpdateTextWireExtent
 }
 
+pub struct InstalledWholeSourceResponses {
+  // private fields
+}
+pub fn[T] InstalledWholeSourceResponses::accept(Self, (@client_row_source_host.RowPageCharge) -> Result[T, @client_row_source_host.RowHostIssue]) -> Result[T, @client_row_source_host.RowHostIssue]
+pub fn InstalledWholeSourceResponses::consume_observation(Self) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn InstalledWholeSourceResponses::has_charge(Self) -> Bool
+pub fn InstalledWholeSourceResponses::meter(Self, Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn InstalledWholeSourceResponses::new(@client_row_source_host.RowRun) -> Self
+
 pub(all) enum LocalBoundCheckIssue {
   Capacity(ClientRequestPreparationIssue)
   Observation(ClientRequestPreparationIssue)

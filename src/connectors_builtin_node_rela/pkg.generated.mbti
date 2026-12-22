@@ -439,8 +439,6 @@ pub fn client_prepare_installed_sequence_contracts(String, String, String?, Stri
 
 pub fn client_program_abort_request_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
-pub fn client_program_accept_duckdb_ordered_page(@client_local_host.ClientDuckDBOrderedRead, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Unit, @client_row_source_host.RowHostIssue]
-
 pub fn client_program_accumulate_model_task_construction_capacity(@execution_relation.ExecutionCapacity?, @execution_relation.ExecutionCapacity?) -> Result[@execution_relation.ExecutionCapacity?, @physical_resources.PreparationCapacityIssue]
 
 pub fn client_program_acknowledge_original_explanation_capture(@client_local_host.ClientOriginalExplanationCapture) -> Result[Unit, @client_local_host.ClientOriginalExplanationCaptureIssue]
@@ -893,21 +891,11 @@ pub fn client_program_duckdb_capture_capacity_values__js(@client_local_host.Clie
 
 pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]) -> Bool
 
-pub fn client_program_duckdb_ordered_statement(@client_local_host.ClientDuckDBOrderedRead) -> String
-
 pub fn client_program_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
-
-pub fn client_program_duckdb_whole_source_accept_page(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
-
-pub fn client_program_duckdb_whole_source_begin_transport(@client_row_source_host.RowRunResponseBorrow) -> Result[Unit, @client_row_source_host.RowHostIssue]
-
-pub fn client_program_duckdb_whole_source_charge_response(@client_row_source_host.RowRun, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_duckdb_whole_source_connector(@client_local_host.ClientInstalledWholeSourceCapacity) -> String
 
 pub fn client_program_duckdb_whole_source_page_depth() -> Int32
-
-pub fn client_program_duckdb_whole_source_sql(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32) -> Result[String, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_effect_acquisition_count(@run_publication_host.PreparedClientEffectComputation) -> Int32
 
@@ -2473,8 +2461,6 @@ pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequ
 
 pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[@client_local_host.ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
-
 pub fn client_program_prepare_duckdb_source_evidence_context(@query_planning.QueryRequirement) -> Result[@actql/actql/connectors/duckdb/host.NativeSourceEvidenceContext, @actql/actql/connectors/duckdb/host.NativeSourceEvidenceIssue]
 
 pub fn client_program_prepare_duckdb_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledSequenceContracts, String, Int32, Int32, Int32, Int32, Int32) -> Result[@client_local_host.ClientInstalledWholeSourceCapacity, @client_local_host.ClientInstalledManagedRunIssue]
@@ -2816,6 +2802,8 @@ pub fn client_program_query_time_invocation_original(@run_publication_host.Clien
 pub fn client_program_read_capture_input_inventory(@client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, () -> @client_local_host.ClientInstalledSequenceContracts, ClientNodeCaptureGeneration, ClientNodeCaptureGeneration, ClientNodeCaptureGeneration, () -> ClientNodeCaptureObservation, (String) -> ClientNodeCaptureAdapter, (ClientNodeCaptureAdapter) -> Bool, (ClientNodeCaptureAdapter, @query_planning.QueryRequirement) -> ClientNodeCaptureInput, (ClientNodeCaptureAdapter, @sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledSequenceContracts) -> ClientNodeCaptureInput) -> FixedArray[ClientNodeCaptureInput]
 
 pub fn client_program_read_check_environment_wire(String, String) -> @check_environment.WireEnvironment?
+
+pub fn client_program_read_duckdb_whole_source(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, () -> @js_async.Promise[NodeDuckDBWholeGrant], (NodeDuckDBWholeGrant, ((String, (String, String, Int32) -> @js_async.Promise[NodeDuckDBWholeReadReply]) -> @js_async.Promise[NodeDuckDBWholeMeasurement]) -> @js_async.Promise[NodeDuckDBWholeReadReply], () -> Result[Unit, @client_row_source_host.RowHostIssue], (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]) -> @js_async.Promise[@client_local_host.ClientDuckDBOrderedRead?], () -> @js_async.Promise[Unit], () -> Bool) -> @js_async.Promise[NodeDuckDBWholeReadReply]
 
 pub fn client_program_read_installed_model_defaults(String, String, String, String, Int32, Int32, Int32, Int32, Int32) -> Result[@run_publication_host.ClientModelProviderDefaults, @run_publication_host.ClientModelProviderDefaultsIssue]
 
@@ -5975,6 +5963,13 @@ pub(all) struct NodeCanonicalHostOpen {
 
 #external
 pub type NodeCredentialHttpOutcome
+
+type NodeDuckDBWholeGrant
+
+#external
+pub type NodeDuckDBWholeMeasurement
+
+type NodeDuckDBWholeReadReply
 
 #external
 pub type NodeExplorerSubmitClock

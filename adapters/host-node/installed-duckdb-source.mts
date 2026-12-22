@@ -14,7 +14,7 @@ import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-profile.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
-import {loadDuckDBSession} from '../connectors/duckdb/node/native-runtime.mjs';
+import {loadDuckDBCooperativeSource, loadDuckDBSession} from '../connectors/duckdb/node/native-runtime.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
 import {openCapturedDuckDBSource, prepareCapturedDuckDBSource, prepareRetainedCapturedDuckDBSource,
   capturedDuckDBConfiguration, capturedDuckDBPhysicalCapacity,
@@ -23,6 +23,7 @@ import {openCapturedDuckDBSource, prepareCapturedDuckDBSource, prepareRetainedCa
 export {INSTALLED_DUCKDB_SOURCE_VERSION, checkInstalledDuckDBSourceProfile,
   installDuckDBSourceProfile, loadInstalledDuckDBSource} from './installed-duckdb-profile.mjs';
 
+import type {WholeSourcePhysicalCommand} from '../connectors/duckdb/node/cooperative-source.mjs';
 import type {installDuckDBSourceProfile} from './installed-duckdb-profile.mjs';
 
 type Profile = Awaited<ReturnType<typeof installDuckDBSourceProfile>>;
@@ -33,6 +34,18 @@ type CapturePreparation = Awaited<ReturnType<typeof prepareCapturedDuckDBSource>
 type Occurrence = NonNullable<CaptureInput['occurrence']> & Readonly<{computeTask?: number}>;
 type SourceAccess = CaptureInput['sourceAccess'];
 type WholeAccess = SourceAccess & Required<Pick<SourceAccess, 'authorization'>>;
+type WholeReadReply = Readonly<{ok: true; result: unknown}> | Readonly<{ok: false; cause: unknown}>;
+type WholeSourceCommand = (sql: string,
+  page: (fields: string, columns: string, rows: number) => Promise<WholeReadReply>) =>
+  ReturnType<WholeSourcePhysicalCommand>;
+type WholeSourceReadPort = (grant: object, read: (command: WholeSourceCommand) => Promise<WholeReadReply>,
+  start: () => unknown, charge: (bytes: bigint) => unknown) => Promise<unknown>;
+
+function checkedWholeRead(reply: WholeReadReply) {
+  if (!reply.ok) throw reply.cause;
+  return checked(reply.result);
+}
+
 type Runtime = CaptureInput['moon'] & Readonly<{
   clientProgramDuckDBWholeSourcePageDepth(): number;
   clientProgramInstalledSourceReadRetire(read: unknown): unknown;
@@ -47,23 +60,11 @@ type Runtime = CaptureInput['moon'] & Readonly<{
     referenceIssuer?: unknown): unknown;
   clientProgramDuckDBStaticSourceOrder?(capacity: unknown, schema: string, table: string,
     sqlBytes: number, work: number): unknown;
-  clientProgramDuckDBWholeSourceSql(capacity: unknown, schema: string, table: string, maxBytes: number): unknown;
-  clientProgramWholeSourceBorrowResponses(run: unknown, acquisition: unknown): unknown;
-  clientProgramRowSourceBindResponseCleanup(borrow: unknown, cleanup: () => boolean): unknown;
-  clientProgramDuckDBWholeSourceAcceptPage(run: unknown, acquisition: unknown, charge: unknown,
-    fields: string, columns: string, rows: number): unknown;
-  clientProgramPrepareDuckDBOrderedRead(prepared: unknown, run: unknown, capacity: unknown,
-    schema: string, table: string, maxSqlBytes: number, wholeRows: number, wholeCells: bigint,
-    usedBytes: bigint, maxRows: number, maxCells: bigint, maxBytes: bigint,
-    headerBytes: bigint, widestRowBytes: bigint): unknown;
-  clientProgramDuckDBOrderedStatement(read: unknown): string;
-  clientProgramAcceptDuckDBOrderedPage(read: unknown, charge: unknown,
-    fields: string, columns: string, rows: number): unknown;
+  clientProgramReadDuckDBWholeSource(prepared: unknown, run: unknown, acquisition: unknown, capacity: unknown,
+    schema: string, table: string, maxSqlBytes: number, maxRows: number, maxCells: bigint, maxBytes: bigint,
+    grant: () => Promise<object>, physical: WholeSourceReadPort, verifyRead: () => Promise<void>, stopped: () => boolean): Promise<WholeReadReply>;
   clientProgramFinishDuckDBOrderedRead(read: unknown, original: unknown): unknown;
   clientProgramDrainDuckDBOrderedRead(read: unknown, yieldTurn: () => Promise<void>): Promise<unknown>;
-  clientProgramDuckDBWholeSourceBeginTransport(borrow: unknown): unknown;
-  clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
-  clientProgramDuckDBWholeSourceChargeResponse(run: unknown, bytes: bigint): unknown;
   clientProgramSelectedSourceInputRef(selection: unknown): string | undefined;
   clientProgramPrepareDuckDBWholeSourceCapacity(owner: unknown, selection: unknown, contracts: unknown, registration: string,
     maxRows: number, maxBytes: number, maxNodes: number, maxDepth: number, maxPageRows: number): unknown;
@@ -290,7 +291,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
       checked(moon.clientProgramInstalledSourceReadCheckCurrent(original.read));
     };
-    let grant, rowSession: RowSession | undefined, charge: unknown;
+    let rowSession: RowSession | undefined;
     let nativeStarted = false, nativeStopped = false;
     const state: Parameters<RowSession['closeAfterFailure']>[0] = {closeFailed: false};
     try {
@@ -304,57 +305,30 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       const run = rowSession.run;
       checked(moon.clientProgramRowSourceBeginWithPageLimits(run, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth,
         wholeLimits!.maxPageRows, wholeLimits!.maxRows));
-      const sql = checked(moon.clientProgramDuckDBWholeSourceSql(original.capacity, profile.schema, profile.table,
-        profile.transportLimits.maxSqlBytes)) as string;
-      const {authorizeLocalDatabase, withSourceDatabase} = await loadDuckDBSession();
-      grant = await authorizeLocalDatabase(profile.database, original.sourceAccess);
-      current(); options.signal?.throwIfAborted();
-      const borrow = checked(moon.clientProgramWholeSourceBorrowResponses(run, original.acquisition));
-      checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => !nativeStarted || nativeStopped));
+      const {authorizeLocalDatabase, readCooperativeDuckDBWholeSource} = await loadDuckDBCooperativeSource();
       const transport = profile.wholeSourceTransportLimits;
-      const {value: orderedRead} = await withSourceDatabase(grant, transport, async session => {
-        type AcceptPage = (charge: unknown, fields: string, columns: string, rows: number) => unknown;
-        const readCommand = (statement: string, accept: AcceptPage) => {
-          const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
-            await verifyRead();
-            if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');
-            checked(accept(charge, JSON.stringify(frame.fields.map(({name, type}) => [name, type.id,
-              type.precision === undefined ? null : String(type.precision),
-              type.scale === undefined ? null : String(type.scale)])),
-            JSON.stringify(frame.columns), frame.rowCount));
-            charge = undefined;
-            await verifyRead();
-          };
-          return session.command(statement, [], acceptFrame, false, 'ordinary',
-            fields => acceptFrame({fields, columns: fields.map(() => []), rowCount: 0}));
-        };
-        await readCommand(sql, (ticket, fields, columns, rows) =>
-          moon.clientProgramDuckDBWholeSourceAcceptPage(run, original.acquisition, ticket, fields, columns, rows));
-        // Keep this transport open for an admitted sibling statement. MoonBit
-        // selects the checked shape and owns the allowance and retained output.
-        const usage = session.usage();
-        const framing = session.lastReadFraming();
-        const orderedRead = checked(moon.clientProgramPrepareDuckDBOrderedRead(
-          options.preparedProgram, run, original.capacity, profile.schema, profile.table, transport.maxSqlBytes,
-          usage.rows, BigInt(usage.cells), BigInt(usage.transportBytes),
-          transport.maxRows, BigInt(transport.maxCells!), BigInt(transport.maxTransportBytes!),
-          BigInt(framing.headerBytes), BigInt(framing.widestRowBytes)));
-        if (orderedRead !== undefined) {
-          await verifyRead();
-          await readCommand(moon.clientProgramDuckDBOrderedStatement(orderedRead),
-            (ticket, fields, columns, rows) =>
-              moon.clientProgramAcceptDuckDBOrderedPage(orderedRead, ticket, fields, columns, rows));
-        }
-        return orderedRead;
-      }, options.signal, {
-        started() { checked(moon.clientProgramDuckDBWholeSourceBeginTransport(borrow)); nativeStarted = true; },
-        chargeTransfer(bytes) {
-          if (charge !== undefined) checked(moon.clientProgramRowSourceConsumeObservationCharge(run, charge));
-          charge = checked(moon.clientProgramDuckDBWholeSourceChargeResponse(run, BigInt(bytes)));
+      const orderedRead = checkedWholeRead(await moon.clientProgramReadDuckDBWholeSource(
+        options.preparedProgram, run, original.acquisition, original.capacity, profile.schema, profile.table,
+        transport.maxSqlBytes, transport.maxRows, BigInt(transport.maxCells!), BigInt(transport.maxTransportBytes!),
+        async () => {
+          const grant = await authorizeLocalDatabase(profile.database, original.sourceAccess);
+          current(); options.signal?.throwIfAborted();
+          return grant;
         },
-        settled(confirmed) {nativeStopped = confirmed === true; if (nativeStopped) rowSession!.confirmTransportStopped();},
-      });
-      if (charge !== undefined) {checked(moon.clientProgramRowSourceConsumeObservationCharge(run, charge));charge=undefined;}
+        async (grant, read, start, charge) => {
+          const {value} = await readCooperativeDuckDBWholeSource(grant, transport,
+            async command => checkedWholeRead(await read((sql, page) =>
+              command(sql, async (fields, columns, rows) => checkedWholeRead(await page(fields, columns, rows))))),
+            options.signal, {
+              started() {checked(start()); nativeStarted = true;},
+              chargeTransfer(bytes) {checked(charge(BigInt(bytes)));},
+              settled(confirmed) {
+                nativeStopped = confirmed;
+                if (nativeStopped) rowSession!.confirmTransportStopped();
+              },
+            });
+          return value;
+        }, verifyRead, () => !nativeStarted || nativeStopped));
       await verifyRead();
       const completed = await rowSession.complete({owner: {checkedOwner: original.checkedOwner,
         occurrence: original.occurrence, effectful: false, wholeInput: true,
