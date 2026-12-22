@@ -722,6 +722,50 @@ test "Explicit restart keeps its acknowledged history across Journal reopen with
     .unwrap()
   assert_eq(native_client_submitted_restart_history(replayed), history)
   assert_false(calls.any(call => call.has_prefix("insert:")))
+
+  let namespace_name = "client_submission_restarts"
+  let key = fresh.request_id
+  let link = database.read(namespace_name, key).unwrap()
+  let submission = database.read("client_submitted_intents", key).unwrap()
+  let changed = @utf8.encode(
+    @utf8.decode(link.body).replace(
+      old="\"actor\":\"operator\"",
+      new="\"actor\":\"opErator\"",
+    ),
+  )
+  assert_eq(changed.length(), link.body.length())
+  assert_not_eq(changed, link.body)
+  database.begin_immediate().unwrap()
+  database.remove_exact(namespace_name, key, link.revision, link.body).unwrap()
+  database.commit().unwrap()
+  let missing_link = open_native_client_run_journal(database, 8).unwrap()
+  assert_true(
+    missing_link.lookup_submitted_intent(authority, fresh, scope, true, 1200.0)
+    is Err(CustodyLost),
+  )
+  assert_true(database.read(namespace_name, key) is Err(@sqlite.NotFound))
+
+  database.begin_immediate().unwrap()
+  assert_eq(
+    database.insert(namespace_name, key, changed).unwrap(),
+    link.revision,
+  )
+  database.commit().unwrap()
+  let changed_link = open_native_client_run_journal(database, 8).unwrap()
+  assert_true(
+    changed_link.lookup_submitted_intent(authority, fresh, scope, true, 1200.0)
+    is Err(CustodyLost),
+  )
+  let retained_submission = database
+    .read("client_submitted_intents", key)
+    .unwrap()
+  assert_eq(retained_submission.body, submission.body)
+  assert_eq(retained_submission.revision, submission.revision)
+  assert_eq(database.read(namespace_name, key).unwrap().body, changed)
+  assert_eq(
+    database.read("client_submitted_intent_custody", "issued").unwrap().body,
+    b"2",
+  )
   database.close_checked().unwrap()
   authority.crypto.close_checked().unwrap()
 }
