@@ -141,11 +141,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
-  const selected = host.clientAdmitInstalledLocalOptions(options);
-  if (selected.$tag === 0) {
-    const {_0: code, _1: field} = selected._0;
-    throw new ClientError(code, {cause: field});
-  }
+  const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
+  const selected = requireInstalledHostOperation(host.clientAdmitInstalledLocalOptions(options), openFailure);
   const authorization = options.installation === undefined ? undefined :
     Object.getOwnPropertyDescriptor(options.installation, 'authorization')?.value;
   const observation = options.installation === undefined ? undefined :
@@ -164,11 +161,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     loadInstalledNodeRuntimeOriginals(), import(frames.href) as Promise<ResultFrames>,
   ]);
   const opened = host.clientOpenInstalledLocalSdk(runtime,
-    artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal,
+    artifact, directory, homedir(), selected, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal,
     Date.now());
   const {original, close: closeHost} = await retainInstalledRuntimeOpening(opened,
-    owner => host.clientCloseInstalledLocalRuntime(owner),
-    (code, cause) => new ClientError(code, {cause}));
+    owner => host.clientCloseInstalledLocalRuntime(owner), openFailure);
   let site: Site;
   let discoverInstalledSite: InstalledSite['discoverInstalledSite'];
   try {

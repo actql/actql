@@ -1,5 +1,6 @@
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
+import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
 import {loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals, prepareInstalledNodeModelHttp} from './shared-local-host.mjs';
 
 import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
@@ -45,12 +46,13 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
 
   const state = resolve(directory), operatorHome = homedir();
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostAbi>();
-  const selected = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local', installation: {
+  const admitted = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local', installation: {
     ...(requestMemory === undefined ? {} : {requestMemory}),
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}),
     ...(resolveEffectSecret === undefined ? {} : {resolveEffectSecret}),
   }});
-  if (selected.$tag === 0) throw Object.assign(new Error(selected._0._0), {code:selected._0._0});
+  const selected = requireInstalledHostOperation(admitted, (code, cause) =>
+    Object.assign(new Error(code, {cause}), {code}));
   const binderUrl = new URL('./adapters/host-node/configured-https-host.mjs', import.meta.url);
   const runtimeUrl = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
   const [{bindConfiguredHttpsHost: bind}, runtime, {runtime: root, artifact, io}]: [
@@ -66,7 +68,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     return (await loaded.loadDuckDBNativeRuntime()).host;
   }
   return bind({abi: host, runtime,
-    startup:{root, artifact, state, operatorHome, options:selected._0,
+    startup:{root, artifact, state, operatorHome, options:selected,
       filesystem:io.nodeLocalFilesystem(), crypto:io.nodeLocalCrypto(),
       openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,
       adopted:{principal,connection,account},
