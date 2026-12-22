@@ -125,7 +125,7 @@ test "confirmed Model stop refreshes Run state while retaining the file delivery
   assert_true(original_human.contains("State revision: 0\n"))
   assert_eq(
     local_run_reply_after_cleanup(
-      Some(RunWaitingHumanPreview),
+      Some(RunRenderedHuman),
       "original Preview",
       None,
     ),
@@ -168,4 +168,18 @@ test "confirmed Model stop refreshes Run state while retaining the file delivery
       @json.parse(unconfirmed),
     )
   }
+}
+
+///|
+test "retained human Run after file delivery keeps its rendered state through cleanup" {
+  let original =
+    #|{"version":"actql-run-state/0.1","run_id":"retained-run","status":"succeeded","revision":2,"updated_at":"2026-12-22T00:00:00.000Z","next_action":{"kind":"read_result","results":["before_change","after_change"]},"result_available":true,"result_availability":{}}
+  let rendered = local_run_state_display(original).unwrap()
+  assert_true(
+    rendered.has_prefix("Run: \"retained-run\"\nState: \"succeeded\"\n"),
+  )
+  assert_eq(
+    local_run_reply_after_cleanup(Some(RunRenderedHuman), rendered, None),
+    rendered,
+  )
 }

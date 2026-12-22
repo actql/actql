@@ -278,6 +278,6 @@ fn LocalCommandPreparationOriginal::prepare_human_run_reply(
   let response = local_waiting_preview_display(wire, preview).unwrap_or_else(() => {
     stop("LocalEffectReviewDisplayUnavailable")
   })
-  self.run_reply = Some(RunWaitingHumanPreview)
+  self.run_reply = Some(RunRenderedHuman)
   response
 }

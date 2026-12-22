@@ -8,7 +8,7 @@ fn local_run_presentation_requested(child : @argparse.Matches) -> Bool {
 ///|
 priv enum LocalRunReply {
   RunHuman
-  RunWaitingHumanPreview
+  RunRenderedHuman
   RunJson
   RunDeliveryJson(LocalResultDeliveryReply, String)
 }
@@ -32,7 +32,7 @@ fn local_run_reply_after_cleanup(
       report.render(stopped~) catch {
         ClientStop(issue) => stop(issue + correlation)
       }
-    (Some(RunHuman | RunWaitingHumanPreview), Some(run)) =>
+    (Some(RunHuman | RunRenderedHuman), Some(run)) =>
       local_human_run_reply(run.wire)
     (Some(RunHuman), None) => local_human_run_reply(before)
     (Some(RunJson), Some(run)) => run.wire
@@ -392,7 +392,11 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
       result
     } else {
       result.map_response(wire => {
-        self.display_saved_waiting_run(capture, configuration, wire)
+        let rendered = self.display_saved_waiting_run(
+          capture, configuration, wire,
+        )
+        self.run_reply = Some(RunRenderedHuman)
+        rendered
       })
     }
   }
