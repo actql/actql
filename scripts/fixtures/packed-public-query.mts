@@ -147,7 +147,8 @@ import {observeGraphSnapshotFiles} from './graph-snapshot-observation.mjs';
 import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
 import {exercisePackedQueryRevisionLimit} from './packed-query-revision-limit.mjs';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
-import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks} from './packed-public-check.mjs';
+import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks,
+  packedGraphConstructionCapacity} from './packed-public-check.mjs';
 const journal = observePackedQueryJournal();
 const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
   import('@actql/node'), import('@actql/local-node/http-host'),
@@ -1008,7 +1009,8 @@ const canonical = (value: unknown): string => Array.isArray(value)
     : JSON.stringify(value);
 const environment = JSON.parse(await readFile('source-environment.json', 'utf8'));
 const base = JSON.parse(await readFile('base-environment.json', 'utf8'));
-const hostCapacityPolicy = {...base.host_policy_profile.capacity, ...analyticCapacity};
+const hostCapacityPolicy = {...packedGraphConstructionCapacity,
+  ...base.host_policy_profile.capacity, ...analyticCapacity};
 environment.host_policy_profile = {...base.host_policy_profile, capacity: hostCapacityPolicy};
 configurePublicQueryEvidenceContracts(environment);
 delete environment.evidence_bundle_cid;

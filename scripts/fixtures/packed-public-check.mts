@@ -13,6 +13,13 @@ import {exerciseUnaliasedColumnOrigins} from './unaliased-column-origin.mjs';
 import {exerciseGraphArgumentChecks, graphArgumentCheckInventory, graphArgumentNoExecution,
   requireGraphArgumentCheckReport} from './graph-argument-check.mjs';
 
+// Use the same finite Graph construction policy for CHECK and execution fixtures.
+export const packedGraphConstructionCapacity = Object.freeze({
+  max_graph_construction_edges: 1000,
+  max_graph_construction_input_rows: 1000,
+  max_graph_construction_nodes: 1000,
+});
+
 type DuckDbAdoption = Parameters<typeof adoptNativeDuckDbQueryFixture>[0];
 type AdoptionInputs = Pick<DuckDbAdoption, 'database' | 'checkedEnvironment'> &
   Required<Pick<DuckDbAdoption, 'capacity'>>;
@@ -148,9 +155,7 @@ export async function exercisePackedGraphArgumentChecks(mode: Transport, adoptio
     complete: false, primaryError: null};
   const save = () => writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   const observer = await observePackedChecks(adoption, directories, journal);
-  // The previous Host supplied these finite ceilings when the profile omitted them.
-  const capacity = {max_graph_construction_edges: 1000, max_graph_construction_input_rows: 1000,
-    max_graph_construction_nodes: 1000, ...adoption.capacity};
+  const capacity = {...packedGraphConstructionCapacity, ...adoption.capacity};
   const clients = new Map<typeof names[number], Client>();
   const cleanup: Cleanup = [];
   let primary: unknown;
