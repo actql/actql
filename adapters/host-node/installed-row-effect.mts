@@ -107,7 +107,6 @@ import type {createInstalledRowEffectRecoveryBacking} from './installed-row-effe
 import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
-import type {createInstalledRowEffectCaptureEntry} from './installed-row-effect-capture-entry.mjs';
 import type {createInstalledRowEffectCaptureStage} from './installed-row-effect-capture-stage.mjs';
 import type {createInstalledRowEffectPreview, createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import {createInstalledRowEffectFootprint} from './installed-row-effect-preview.mjs';
@@ -172,7 +171,6 @@ type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityCo
   Parameters<typeof createInstalledRowEffectClaims<RowMember>>[0]['moon'] &
   Readonly<{clientEffectRowTargetsExisting(kind: unknown): boolean;
     clientEffectRequestFactsAdmit: RequestControls['admitRequestFacts']}> &
-  Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPhysicalOperation<RowMember>>[0]['moon'] &
   RecoveryBackingControls['moon'] & Parameters<ReturnType<typeof createInstalledRowEffectConstruction>['installedRowEffectUnit']>[0] &
   Readonly<{clientProgramInstalledEffectManagedPlanShape?: import('./installed-effect-plan.mjs').InstalledEffectManagedShape}>;
@@ -215,7 +213,7 @@ type AdapterProjection = Readonly<Partial<Record<'prepareManagedPlan'|
 type TargetRecipes = ReturnType<typeof createInstalledRowEffectPlanCapture>['prepareInstalledTargetPlanRecipes'];
 type RoutedStage = Readonly<{
   environmentWire: string;
-  assertPrepared: Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['assertPrepared'];
+  assertPrepared(facts: Readonly<{moon?: unknown; compilation?: unknown}>): void;
   prepareManagedPlan: ReturnType<typeof createInstalledRowEffectMembers>['prepareManagedPlan'];
 }>;
 type SingleStage = Omit<RoutedStage,'assertPrepared'> & Readonly<{
