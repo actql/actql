@@ -113,14 +113,20 @@ pub fn prepare_client_whole_local_unit_invocation(
   }
   let observations : Array[String] = Array(capacity=count)
   for input in sources.inputs {
-    guard input.original is Whole(acquisition) &&
-      @acquisition.declaration(
+    guard input.original is Whole(acquisition) else {
+      return Err(ForeignSourceObservation)
+    }
+    let declaration = @acquisition.declaration(
         @acquisition.mode_input(
           @acquisition.source_acquisition_mode(acquisition),
         ),
-      ).stage_index ==
-      unit &&
-      @publication.model_source_observation_matches_authority(
+      )
+    // The Model's original Read includes the whole joined Source set. This
+    // producer attests only the checked inputs assigned to its own Unit.
+    if declaration.stage_index != unit {
+      continue
+    }
+    guard @publication.model_source_observation_matches_authority(
         input.observation,
         client_request_authority_scope_cid(request),
       ) else {
@@ -129,6 +135,9 @@ pub fn prepare_client_whole_local_unit_invocation(
     observations.push(
       @publication.model_source_observation_fields(input.observation).0,
     )
+  }
+  if observations.is_empty() {
+    return Err(MissingCapturedInput)
   }
   // The wire funding callback may run Host code. Recheck both the exact
   // nominal owner and the physical reads before the writer takes the body.

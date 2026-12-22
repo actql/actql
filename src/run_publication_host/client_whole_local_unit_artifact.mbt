@@ -161,29 +161,19 @@ pub fn prepare_client_whole_local_unit_publication(
   let observations = Array(capacity=sources.length())
   let inputs = Array(capacity=sources.length())
   let rows = Array(capacity=sources.length())
-  let direct = if owner.model is Some(_) {
-    Some(Array(capacity=sources.length()))
-  } else {
-    None
-  }
   let backed = (name, geometry) => {
     fund_body(name, geometry) &&
     (owner.model is None || client_whole_local_unit_publication_current(owner))
   }
-  for index, input in sources {
+  for input in sources {
     guard input.original is Whole(acquisition) else {
       return Err(Invocation(ForeignSourceObservation))
     }
-    if direct is Some(slots) {
-      let declaration = @acquisition.declaration(
-        @acquisition.mode_input(
-          @acquisition.source_acquisition_mode(acquisition),
-        ),
-      )
-      if declaration.stage_index != owner.unit {
-        continue
-      }
-      slots.push(index)
+    let declaration = @acquisition.declaration(
+      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
+    )
+    if declaration.stage_index != owner.unit {
+      continue
     }
     let request = @acquisition.source_acquisition_request(acquisition)
     let geometry = match
@@ -203,6 +193,9 @@ pub fn prepare_client_whole_local_unit_publication(
     inputs.push(logical)
     rows.push(@query.captured_source_relation_row_count(input.identity))
   }
+  if observations.is_empty() && owner.model is None {
+    return Err(Invocation(MissingCapturedInput))
+  }
   if !observations.is_empty() {
     let metadata = match
       @publication.source_unit_metadata_construction_geometry(
@@ -213,7 +206,7 @@ pub fn prepare_client_whole_local_unit_publication(
         max_bytes,
         max_nodes,
         max_depth,
-        include_union=owner.model is None && count > 1,
+        include_union=owner.model is None && observations.length() > 1,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Relation(issue))
@@ -230,12 +223,17 @@ pub fn prepare_client_whole_local_unit_publication(
   let contributions = Array(capacity=observations.length())
   let scopes = Array(capacity=count)
   let relations = Array(capacity=count)
-  for index in 0..<observations.length() {
-    let slot = direct.map(slots => slots[index]).unwrap_or(index)
-    let input = sources[slot]
+  for slot, input in sources {
     guard input.original is Whole(acquisition) else {
       return Err(Invocation(ForeignSourceObservation))
     }
+    let declaration = @acquisition.declaration(
+      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
+    )
+    if declaration.stage_index != owner.unit {
+      continue
+    }
+    let index = contributions.length()
     let part = match
       prepare_client_local_source_unit_contribution(
         slot,
