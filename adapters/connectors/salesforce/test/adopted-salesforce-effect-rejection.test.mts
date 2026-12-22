@@ -932,19 +932,31 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(writeLog(), [expectedWrites[0]]);
       assert.deepEqual(org.records()!.map(({Name}) => Name), [ids[0], 'record-2', 'record-3']);
       const expiry = Number(await readFile(mark, 'utf8'));
-
+      const keepOriginalHost = transport === 'local';
+      if (keepOriginalHost) t.mock.timers.enable({apis: ['Date'], now: expiry - 1});
+      const beforeExpiry = org.seen.length;
       const waiting = await open(transport);
       const originalBeforeExpiry = await waiting.client.attach(run.ref);
       assert.deepEqual(originalBeforeExpiry.ref, run.ref);
       assert.equal((await originalBeforeExpiry.status()).status, 'resuming');
       assert.deepEqual(writeLog(), [expectedWrites[0]]);
-      await waiting.close();
 
-      t.mock.timers.enable({apis: ['Date'], now: Math.max(expiry, approvalDeadline ?? expiry) + 1});
+      const afterExpiry = Math.max(expiry, approvalDeadline ?? expiry) + 1;
+      if (keepOriginalHost) {
+        await assert.rejects(originalBeforeExpiry.reconcile({signal: AbortSignal.timeout(10_000)}),
+          {code: 'RunStateObservationUnavailable'});
+        assert.equal((await originalBeforeExpiry.status()).status, 'resuming');
+        assert.deepEqual(writeLog(), [expectedWrites[0]]);
+        assert.equal(org.seen.length, beforeExpiry);
+        t.mock.timers.setTime(afterExpiry);
+      } else {
+        await waiting.close();
+        t.mock.timers.enable({apis: ['Date'], now: afterExpiry});
+      }
       if (approvalDeadline !== undefined) assert.ok(Date.now() > approvalDeadline);
       const alreadySent = org.seen.length;
-      const resumed = await open(transport);
-      const original = await resumed.client.attach(run.ref);
+      const resumed = keepOriginalHost ? waiting : await open(transport);
+      const original = keepOriginalHost ? originalBeforeExpiry : await resumed.client.attach(run.ref);
       assert.deepEqual(original.ref, run.ref);
       const reconciled = await original.reconcile();
       assert.equal(reconciled.run_id, held.run_id);
