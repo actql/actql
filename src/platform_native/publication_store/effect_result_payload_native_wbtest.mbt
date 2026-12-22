@@ -16,7 +16,7 @@ fn store_private_result_test_crypto() -> @signature.Library? {
 ///|
 test "awaiting Effect Result files contain only the existing authenticated ciphertext" {
   guard native_payload_fixture("effect-private-file", 65536L)
-    is Some((store, authority, _, _)) else {
+    is Some((store, authority, _, root)) else {
     return
   }
   let crypto = store_private_result_test_crypto().unwrap()
@@ -85,6 +85,55 @@ test "awaiting Effect Result files contain only the existing authenticated ciphe
   assert_true(
     store.database.scan_after("publication_payload", generation)
     is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    store.with_read(read => {
+      read_effect_result_payload_bytes(
+        store,
+        read,
+        request,
+        crypto,
+        Bytes::make(32, 0),
+      )
+    })
+    is Err(PrivateEvidence(CipherRejected)),
+  )
+  let path = @utf8.encode(root + "/" + seal.object_name + "\u{0000}")
+  let fd = open_published_test_payload(path, 1)
+  assert_true(fd >= 0)
+  assert_eq(
+    overwrite_published_test_payload(
+      fd,
+      Bytes::make(1, chunk.bytes[0] ^ 1),
+      1L,
+      0L,
+    ),
+    1L,
+  )
+  assert_eq(close_published_test_payload(fd), 0)
+  assert_true(
+    store.with_read(read => {
+      read_effect_result_payload_bytes(store, read, request, crypto, key)
+    })
+    is Err(DigestMismatch),
+  )
+  store.root.reclaim_generation(seal.object_name, seal.generation).unwrap()
+  assert_true(
+    store.with_read(read => {
+      read_effect_result_payload_bytes(store, read, request, crypto, key)
+    })
+    is Err(DigestMismatch),
+  )
+  let absent = native_payload_request(
+    authority,
+    "effect-private-absent",
+    raw_cipher_envelope_bytes(rows.length().to_int64()),
+  )
+  assert_true(
+    store.with_read(read => {
+      read_effect_result_payload_bytes(store, read, absent, crypto, key)
+    })
+    is Err(SelectedResultMissing),
   )
   assert_true(store.close().unwrap())
   crypto.close_checked().unwrap()

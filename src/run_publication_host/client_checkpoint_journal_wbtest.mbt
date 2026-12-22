@@ -269,6 +269,98 @@ fn checkpoint_journal_dispatch_claim(
 }
 
 ///|
+test "unsent revalidation closes only the current claim without entered or unknown Effects" {
+  let (waiting, _) = checkpoint_journal_test_original()
+  let now = 1791514800000L
+  let limits = client_checkpoint_journal_limits()
+  let state = @checkpoint.issue_lifecycle_run_state(
+      waiting.state.run_id,
+      Resuming,
+      "2026-10-09T03:00:00.000Z",
+      waiting.declared_results,
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  let intent : @checkpoint.ResumeIntentView = {
+    state: ResumeClaimed,
+    claimant: "original-owner",
+    generation: 2L,
+    lease_expires_ms: now + 1L,
+  }
+  let original = {
+    ..waiting,
+    state,
+    resume_intent_id: Some("original-intent"),
+    resume_intent: Some(intent),
+  }
+  let claim : @checkpoint.ResumeClaim = {
+    claimant: intent.claimant,
+    generation: intent.generation,
+  }
+  let request = journal_encoding_original().request
+  let basis = checkpoint_journal_dispatch_claim(request, original, 0, "f").basis
+  let ledger = client_effect_ledger_wire_limits()
+  let prepared = @effect.issue_prepared_effect_ledger_entry(
+    basis,
+    ledger.max_wire_bytes,
+    ledger.max_nodes,
+    ledger.max_depth,
+  ).unwrap()
+  let dispatching = @effect.issue_next_effect_ledger_entry(
+    prepared,
+    "dispatching",
+    None,
+    ledger.max_wire_bytes,
+    ledger.max_nodes,
+    ledger.max_depth,
+  ).unwrap()
+  let unknown = @effect.issue_next_effect_ledger_entry(
+    dispatching,
+    "unknown",
+    None,
+    ledger.max_wire_bytes,
+    ledger.max_nodes,
+    ledger.max_depth,
+  ).unwrap()
+  let unsent = { ..original, effect_ledger: [prepared], }
+  guard client_effect_unsent_checkpoint_successor(
+      unsent, "original-intent", claim, now, false, true,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(saved))) else {
+    fail("the exact unsent claim must record its revalidation failure")
+  }
+  assert_true(saved.state.status is Failed)
+  assert_true(saved.state.wire.contains("ACTQL_E_RESUME_REVALIDATION_FAILED"))
+  assert_true(saved.resume_intent is Some({ state: ResumeCompleted, .. }))
+  assert_eq(saved.effect_ledger.map(entry => entry.cid), [prepared.cid])
+  for
+    retained in [
+      { ..original, effect_ledger: [prepared, dispatching], },
+      { ..original, effect_ledger: [prepared, dispatching, unknown], },
+      { ..unsent, unknown_effects: ["original-effect"], },
+    ] {
+    assert_true(
+      client_effect_unsent_checkpoint_successor(
+        retained, "original-intent", claim, now, false, true,
+      )
+      is Ok((EffectAlreadyEntered, None)),
+    )
+  }
+  assert_true(
+    client_effect_unsent_checkpoint_successor(
+      unsent,
+      "original-intent",
+      claim,
+      now + 1L,
+      false,
+      true,
+    )
+    is Err(ResumeFenceStale),
+  )
+}
+
+///|
 async test "Effect send requires the exact prepared request and an acknowledged dispatch claim" {
   let (checkpoint, _) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request
