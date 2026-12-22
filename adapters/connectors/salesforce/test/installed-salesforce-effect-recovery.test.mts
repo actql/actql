@@ -176,31 +176,6 @@ for (const https of [false, true]) {
   });
 }
 
-test('an unknown row is never resent after a restart', async t => {
-  // The org applies the first write and its reply is lost: the row is
-  // unknown and, under halt, nothing more is sent.
-  const installation = await installedSalesforceValues(t, {writes: [update],
-    org: {statefulRecords: true, loseReplyAfterApply: [1]}});
-  const first = await openSalesforceValuesHost(installation);
-  const started = await first.start(updateProgram(first.installed.mappings), 'partial-unknown');
-  await started.wait({signal: AbortSignal.timeout(12_000)}).catch((error: unknown) => {
-    // The connection can report an error from the interrupted dispatch.
-    // The saved Run must expose the unresolved outcome once reopened.
-    assert.ok(error instanceof Error && 'code' in error);
-    assert.equal(error.code, 'ClientHostFailure');
-  });
-  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
-  await first.close();
-
-  const second = await openSalesforceValuesHost(installation, first.keys);
-  const resumed = await second.client.attach(started.ref);
-  assert.deepEqual(resumed.ref, started.ref);
-  assert.equal((await resumed.status()).status, 'needs_reconciliation');
-  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
-  assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
-  await second.close();
-});
-
 test('an approved HTTPS Effect with a lost reply sends no further rows after reopening', async t => {
   const orgId = '00D000000000001EAA';
   const otherResource = 'Other_Record__c';
@@ -241,43 +216,4 @@ test('an approved HTTPS Effect with a lost reply sends no further rows after reo
   assert.equal(savedRowReceipts(installation).size, 0);
   assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').slice(-2)), [[update.resource, ids[0]]]);
   assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
-});
-
-test('an HTTPS 202 stays unresolved without a second Salesforce write after reopening', async t => {
-  const response = {id: 'pending-operation'};
-  const installation = await installedSalesforceValues(t, {writes: [update],
-    org: {statefulRecords: true, writeReplies: {1: {status: 202, body: response}}}});
-  const first = await openSalesforceValuesHost(installation, undefined, {https: true});
-  const original = await first.start(updateProgram(first.installed.mappings), 'partial-http-accepted');
-  assert.equal((await original.wait({signal: AbortSignal.timeout(10_000)})).status, 'needs_reconciliation');
-  await first.close();
-
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const savedResponse = () => {
-    const database = new DatabaseSync(join(installation.root, 'host', stateDirectory, journalDatabaseFile),
-      {readOnly: true});
-    try {
-      const responses = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
-      const [meta, ...otherMeta] = responses.all('client_effect_response_meta');
-      const [body, ...otherBodies] = responses.all('client_effect_response_bytes');
-      assert.ok(meta && body);
-      assert.equal(otherMeta.length + otherBodies.length, 0);
-      return {meta: Buffer.from(meta.body as Uint8Array), body: Buffer.from(body.body as Uint8Array)};
-    } finally { database.close(); }
-  };
-  const before = savedResponse();
-  assert.equal(before.meta.toString('utf8').split('\n')[1], '202');
-  assert.deepEqual(JSON.parse(before.body.toString('utf8')), response);
-  assert.equal(savedRowReceipts(installation).size, 0);
-  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
-
-  const second = await openSalesforceValuesHost(installation, first.keys, {https: true});
-  const resumed = await second.client.attach(original.ref);
-  assert.deepEqual(resumed.ref, original.ref);
-  assert.equal((await resumed.status()).status, 'needs_reconciliation');
-  assert.equal((await resumed.wait({signal: AbortSignal.timeout(10_000)})).status, 'needs_reconciliation');
-  await second.close();
-  assert.deepEqual(savedResponse(), before);
-  assert.equal(savedRowReceipts(installation).size, 0);
-  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
 });

@@ -1005,6 +1005,45 @@ test "one saved Effect batch response binds each original dispatch without a sec
       (_, _, _) => if fund { Ok(()) } else { Err(CapacityExceeded) },
     )
   }
+  let accepted_body = b"{\"id\":\"pending-operation\"}"
+  let accepted = original
+    .prepare_dispatch_batch_response(
+      [dispatches[0]],
+      "sha256:" + "b".repeat(64),
+      202,
+      accepted_body,
+      read,
+      (_, _, _) => Ok(()),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(accepted.mutations.map(write => write.target.namespace_name), [
+    "client_runs", "client_effect_response_bytes", "client_effect_response_meta",
+  ])
+  let accepted_rows : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow] = Map([],
+  )
+  for mutation in accepted.mutations {
+    accepted_rows[mutation.target] = inventory_row(
+      mutation.target.key,
+      mutation.body,
+      revision=mutation.successor_revision(),
+    )
+  }
+  let receipt_limits = client_effect_receipt_wire_limits()
+  let accepted_response = read_client_effect_saved_response(
+      run.request,
+      dispatches[0].cid,
+      CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+      receipt_limits,
+      (namespace_name, key, _) => {
+        Ok(accepted_rows.get({ namespace_name, key, }))
+      },
+      "invalid saved response",
+    )
+    .unwrap()
+    .unwrap()
+  assert_true(accepted_response.protocol is HttpOriginal(_, 202))
+  assert_eq(accepted_response.body, accepted_body)
   let first_batch : FixedArray[@effect.EffectLedgerEntry] = [
     dispatches[0],
     dispatches[1],
