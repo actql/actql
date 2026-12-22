@@ -8,7 +8,7 @@ import test, {type TestContext} from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
 import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
-import {multiSelectSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
+import {multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
 import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues, recordEntry,
   temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
@@ -321,14 +321,6 @@ test('an upsert 300 stays unknown without another send after reopening', async t
   await second.close();
 });
 
-// An update of the `date` Due_Date__c and the `datetime` Due_At__c from a
-// Result of ActQL dates and timestamps.
-const temporalRows = (mappings: Mappings, rows: Parameters<typeof effectProgram>[1]) => effectProgram({save: {update: {
-  target: mappings[0]!.target, mapping: mappings[0]!.mappingRef,
-  from: {result: 'rows'}, id: 'id',
-  set: {Due_Date__c: {field: 'due'}, Due_At__c: {field: 'at'}}}}}, rows,
-{id: {type: 'string', nullable: false}, due: {type: 'date', nullable: false},
-  at: {type: 'timestamp', nullable: false}});
 test('an approved date and whole-second timestamp are previewed and sent as they are',
   async t => {
     const installation = await temporalEffect(t);
@@ -336,8 +328,9 @@ test('an approved date and whole-second timestamp are previewed and sent as they
     const rows = [
       {id: ids[0], due: '2024-06-01', at: '2024-06-01T09:30:00.000Z'},
       {id: ids[1], due: '4000-12-31', at: '1700-01-01T00:00:00.000Z'}];
-    const result = await host.run(temporalRows(host.installed.mappings,
-      rows), 'temporal-update');
+    const mapping = host.installed.mappings[0]!;
+    const result = await host.run(temporalSalesforceUpdateProgram(mapping.target, mapping.mappingRef, rows),
+      'temporal-update');
     assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
     // Independently expected: each value is sent exactly as approved, in
     // canonical key order.
@@ -361,36 +354,6 @@ test('an approved date and whole-second timestamp are previewed and sent as they
         Due_Date__c: '2024-06-01'}},
       {state: 'present', value: {Due_At__c: '1700-01-01T00:00:00.000Z',
         Due_Date__c: '4000-12-31'}}]);
-  });
-
-test('a written value outside its declared type is refused before any write',
-  async t => {
-    const cases = [
-      // Milliseconds are refused, never rounded.
-      [{due: '2024-06-01', at: '2024-06-01T09:30:00.500Z'},
-        {expected_type: 'timestamp', field: 'Due_At__c', kind: 'precision'}],
-      // Outside Salesforce's documented range.
-      [{due: '4001-01-01', at: '2024-06-01T09:30:00.000Z'},
-        {expected_type: 'date', field: 'Due_Date__c', kind: 'range'}],
-      [{due: '2024-06-01', at: '4000-12-31T00:00:01.000Z'},
-        {expected_type: 'timestamp', field: 'Due_At__c', kind: 'range'}],
-    ];
-    for (const [row, refusal] of cases) {
-      await t.test(`${refusal.field} ${refusal.kind}`, async t => {
-        const installation = await temporalEffect(t);
-        const host = await openSalesforceValuesHost(installation);
-        await assert.rejects(host.run(temporalRows(host.installed.mappings,
-          [{id: ids[0], due: '2024-06-02', at: '2024-06-02T00:00:00.000Z'},
-            {id: ids[1], ...row}]), 'temporal-refused'), {code: 'ClientHostFailure'});
-        assert.equal(host.captureFailures.length, 1);
-        const [failure] = host.captureFailures as {code: string; refusal: object}[];
-        assert.equal(failure.code, 'SalesforceWriteValueRefused');
-        assert.deepEqual(failure.refusal, {...refusal, resource: 'Test_Record__c'});
-        assert.equal(JSON.stringify(failure.refusal).includes(row.at!), false);
-        assert.equal(host.captured.length, 0);
-        assert.equal(writesOf(installation.org).length, 0);
-      });
-    }
   });
 
 // An update of the Number(15,2) `Amount__c` from a Result of ActQL decimals.

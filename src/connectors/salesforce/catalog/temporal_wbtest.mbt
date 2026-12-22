@@ -321,6 +321,12 @@ test "a written value outside the contract is refused before sending, never roun
     ),
   )
   assert_eq(
+    refusal(body(date, "\"4000-12-31T00:00:01.000Z\"").unwrap_err()),
+    Some(
+      "{\"expected_type\":\"timestamp\",\"field\":\"Starts_At__c\",\"kind\":\"range\",\"resource\":\"Event__c\"}",
+    ),
+  )
+  assert_eq(
     refusal(body(date, "\"2024-05-22T09:30:00\"").unwrap_err()),
     Some(
       "{\"expected_type\":\"timestamp\",\"field\":\"Starts_At__c\",\"kind\":\"format\",\"resource\":\"Event__c\"}",

@@ -34,7 +34,8 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
 import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
 import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess,
-  multiSelectSalesforceUpdateProgram, typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
+  multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateFields, temporalSalesforceUpdateProgram,
+  typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
 import {openSalesforceEffectSiteFixture, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 
@@ -1454,6 +1455,32 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual((await client.checkpoints()).items, []);
       await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     }
+    await close();
+    assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
+  });
+
+  for (const {label, due, at} of [
+    {label: 'subsecond timestamp', due: '2024-06-01', at: '2024-06-01T09:30:00.500Z'},
+    {label: 'date outside the provider range', due: '4001-01-01', at: '2024-06-01T09:30:00.000Z'},
+    {label: 'timestamp outside the provider range', due: '2024-06-01', at: '4000-12-31T00:00:01.000Z'},
+  ]) test(`adopted Salesforce refuses a ${label} before any UPDATE`, async t => {
+    const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
+      effectFields: temporalSalesforceUpdateFields,
+      sourceProvider: {temporalFields: true, patchFields: temporalSalesforceUpdateFields},
+    });
+    const {client, close} = await open();
+    const program = temporalSalesforceUpdateProgram(`connector://crm-main/${resource}`, mapping.mappingRef, [
+      {id: 'a00000000000001', due: '2024-06-02', at: '2024-06-02T00:00:00.000Z'},
+      {id: 'a00000000000002', due, at},
+    ]);
+    const submissionRef = client.newSubmission({nonce: 'salesforce-temporal-refusal'});
+    const run = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+    const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.terminal_error?.code, 'ACTQL_E_EFFECT_TARGET_UNAVAILABLE');
+    assert.equal(failed.result_available, false);
+    assert.deepEqual((await client.checkpoints()).items, []);
+    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     await close();
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
   });

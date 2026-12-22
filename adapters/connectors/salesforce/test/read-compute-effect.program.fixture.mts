@@ -2,6 +2,20 @@ export type ProgramOptions = {onItemFailure?: string; orderUpdates?: boolean};
 
 export const typedSalesforceUpdateFields = ['Amount__c', 'Due_At__c', 'Name'];
 
+export const temporalSalesforceUpdateFields = ['Due_At__c', 'Due_Date__c'];
+
+export function temporalSalesforceUpdateProgram(target: string, mapping: string,
+    rows: readonly {id: string; due: string; at: string}[]) {
+  const schema = {id: {type: 'string', nullable: false}, due: {type: 'date', nullable: false},
+    at: {type: 'timestamp', nullable: false}};
+  return {version: 'actql/0.1', id: 'client-values', stages: [{id: 'source', inputs: {},
+    steps: [{values: {schema, rows}, as: 'selected'}],
+    results: {rows: {from: 'selected', fields: Object.keys(schema)}},
+    effects: {save: {update: {target, mapping, from: {result: 'rows'}, id: 'id',
+      set: {Due_Date__c: {field: 'due'}, Due_At__c: {field: 'at'}}}}},
+  }], results: {answer: {from: {stage: 'source', result: 'rows'}}}};
+}
+
 export function multiSelectSalesforceUpdateProgram(target: string, mapping: string,
     rows: readonly {id: string; choices: readonly string[] | null}[]) {
   const schema = {id: {type: 'string', nullable: false}, choices: {type: 'array', nullable: true,
