@@ -3,6 +3,7 @@
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
   DelegationUnavailable
+  AccountDenied
 }
 
 ///|
@@ -14,6 +15,8 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         @authorization.DELEGATION_UNAVAILABLE_CODE,
         "Source read delegation is unavailable",
       )
+    AccountDenied =>
+      (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Source read")
   }
 }
 

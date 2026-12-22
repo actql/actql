@@ -4130,6 +4130,7 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(Self, Array[String])
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
   DelegationUnavailable
+  AccountDenied
 }
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {

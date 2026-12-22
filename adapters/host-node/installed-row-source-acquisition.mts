@@ -15,7 +15,11 @@ import type {createInstalledRowSourceReadAuthority} from './installed-row-source
 type RowRun = ReturnType<typeof startRowRun>;
 type RowRunOptions = Parameters<typeof startRowRun>[0];
 type MutableCapacity = {-readonly [Key in keyof NonNullable<RowRunOptions['capacity']>]: NonNullable<RowRunOptions['capacity']>[Key]};
-type AcquisitionState = Parameters<RowRun['closeAfterFailure']>[0] & {started: boolean; closeFailed: boolean};
+type AcquisitionState = Parameters<RowRun['closeAfterFailure']>[0] & {
+  started: boolean;
+  closeFailed: boolean;
+  preparedSource?: Prepared;
+};
 type TransportRecovery = NonNullable<Parameters<RowRun['closeAfterFailure']>[1]>;
 type PreparePorts = Parameters<typeof createInstalledRowSourcePreparation>[0];
 type Prepare = ReturnType<typeof createInstalledRowSourcePreparation>['prepare'];
@@ -115,12 +119,13 @@ type RowRuntime = RowRunOptions['moon'] & Parameters<typeof bindClientSourceOper
   clientProgramRowSourceAcceptChargedPage(run: unknown, charge: unknown, bytes: Uint8Array): unknown;
 }>;
 
-export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, preparations, originalReader, captureCapacity, currentRead,
+export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, retirePreparedSource, preparations, originalReader, captureCapacity, currentRead,
   site, moon, directReadIdentity, cidPattern, cid, prepareRead, resourceTransport, limits, readerDemand,
   listingReportCapacity, startInstalledRowRun, preparingSourceReads, closeSourceRead, operationBindings,
   grantBeforeBegin, pageLimits, managedPageLimits, referenceIssuer, text, readPages, sourceAccess}: {
   prepare: Prepare;
   prepareOriginal?: PrepareOriginal;
+  retirePreparedSource(prepared: Prepared): void;
   preparations: Pick<PreparePorts['preparations'], 'get'>;
   originalReader?: Readonly<{capacity: unknown; prepare: unknown; receiver: unknown}>;
   captureCapacity(owner: Owner): unknown;
@@ -155,6 +160,28 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, p
     try {
       return await acquire(state, options, finish);
     } catch (error) {
+      if (!state.started && state.preparedSource !== undefined) {
+        // Authority can change between preparation and the first RowRun.
+        // The unentered original still belongs to this acquisition.
+        const prepared = state.preparedSource;
+        let pending = true;
+        const cleanup = () => {
+          if (pending) {
+            try {
+              retirePreparedSource(prepared);
+              pending = false;
+            } catch {return false;}
+          }
+          return true;
+        };
+        if (!cleanup()) {
+          throw new AcquisitionOpenError(error, 'unknown', Object.freeze({
+            close() {},
+            cleanup: async () => cleanup(),
+            cleanupPending: () => pending,
+          }));
+        }
+      }
       if (state.closeFailed && error instanceof AcquisitionOpenError &&
           error.recovery === undefined) {
         throw new AcquisitionOpenError(error, 'unknown', state.recovery);
@@ -190,6 +217,7 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, p
     if ('originalOnly' in mode && mode.originalOnly) {
       if (prepareOriginal === undefined) fail('InstalledSourcePlanUnavailable');
       prepared = await prepareOriginal!({...selected, sourceFacts});
+      state.preparedSource = prepared;
     } else {
       prepared = preparedSource ?? await prepare({...selected,
         registry: registry!, values: values!, fragment, ordered});
@@ -261,6 +289,7 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, p
     const session = startInstalledRowRun({moon, acquisition, nonce, ledger, capacity,
       originalRead: owner.originalRead, wholeInput: owner.wholeInput});
     preparingSourceReads.delete(owner.originalRead);
+    state.preparedSource = undefined;
     const {run} = session;
     let externalClosed = closeSourceRead === undefined || owner.managedRun === undefined;
     let externalCloseAttempted = false;

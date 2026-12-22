@@ -280,13 +280,16 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   };
   const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
   const openAdoptedHttps = async ({currentAccount, observe, resolveSourceSecret = secret}: {
-    currentAccount?: Buffer; observe?: LocalRunObserver; resolveSourceSecret?: () => Promise<string>;
+    currentAccount?: Buffer | (() => Buffer);
+    observe?: LocalRunObserver; resolveSourceSecret?: () => Promise<string>;
   } = {}) => {
     const {directory, account} = await adopt();
     const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret,
       authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
       authorization: {principal: owner, connection: 'cli', realization: salesforceSourceRealization,
-        currentAccount: principal => principal === owner ? currentAccount ?? account : undefined,
+        currentAccount: principal => principal === owner
+          ? (typeof currentAccount === 'function' ? currentAccount() : currentAccount ?? account)
+          : undefined,
         ...(observe === undefined ? {} : {observe})}},
     {key: tlsKey, cert: tlsCertificate});
     closers.push(installed.close);
@@ -1364,6 +1367,77 @@ test('a read denied when the acquisition opens is stated as not started',
       adapter.close();
     }
   });
+
+for (const revoke of [true, false]) {
+  const authority = revoke ? 'revoked' : 'unchanged';
+  test(`adopted HTTPS settles a Salesforce Source with ${authority} authority at acquisition`, async t => {
+    const setup = await installation(t);
+    await setup.publish();
+    const {account} = await setup.adopt();
+    const original = JSON.parse(account.toString('utf8')) as {
+      entries: Array<{entry_id: string; outcome: string}>;
+    };
+    const source = original.entries.find(entry => entry.entry_id === 'vendor-0-read');
+    assert.equal(source?.outcome, 'allow');
+    const denied = Buffer.from(canonicalJson({...original, entries: original.entries.map(entry =>
+      entry === source ? {...entry, outcome: 'deny'} : entry)}));
+    const starts: Array<{ref: RunReference; requests: number}> = [];
+    const cleanups: RunReference[] = [];
+    let current = account;
+    const {client, close} = await setup.openAdoptedHttps({
+      currentAccount: () => current,
+      observe(operation, {ref}) {
+        if (operation === 'physical_start_reserved') {
+          starts.push({ref, requests: setup.org.seen.length});
+          if (revoke) current = denied;
+        } else if (operation === 'dispatch_cleanup_completed') {
+          cleanups.push(ref);
+        }
+      },
+    });
+    const submissionRef = client.newSubmission({nonce: `salesforce-read-at-dispatch-${authority}`});
+    const run = await client.startSource(program, {format: 'json', submissionRef});
+    const state = await run.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(starts.length, 1);
+    assert.deepEqual(starts[0].ref, run.ref);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(cleanups, [run.ref]);
+    assert.equal(setup.queries().length, revoke ? 0 : 1);
+    assert.equal(state.status, revoke ? 'failed' : 'succeeded');
+    if (revoke) {
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
+      assert.equal(state.result_available, false);
+      assert.equal(setup.org.seen.length, starts[0].requests);
+    }
+    const rows = revoke ? undefined : await run.result('records').all();
+    if (rows !== undefined) {
+      assert.deepEqual(rows.map(row => [row.External_Key__c, row.Name]).sort(),
+        [['key-1', 'record-1'], ['key-3', 'record-3']]);
+    }
+    const traffic = setup.org.seen.length;
+    const found = await client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    await close();
+    const cold = await setup.openAdoptedHttps({currentAccount: current});
+    assert.deepEqual(await cold.client.lookupSubmission(submissionRef), found);
+    const retained = await cold.client.attach(run.ref);
+    const observed = await retained.status();
+    assert.deepEqual(retained.ref, run.ref);
+    assert.equal(observed.run_id, state.run_id);
+    assert.equal(observed.revision, state.revision);
+    assert.deepEqual(observed.control, state.control);
+    assert.equal(observed.status, state.status);
+    if (rows === undefined) {
+      assert.deepEqual(observed, state);
+      await assert.rejects(retained.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    } else {
+      assert.deepEqual(await retained.result('records').all(), rows);
+    }
+    await cold.close();
+    assert.equal(setup.org.seen.length, traffic);
+  });
+}
 
 testAdoptedSource('a provider failure after the read started ends its Run once',
   async (t, transport) => {

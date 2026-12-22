@@ -564,8 +564,18 @@ export async function createInstalledRowSource<Publication extends object = obje
     ordinaryRecoveryBinding, directReadIdentity, currentRead, originalReader, prepareSourceRead, managedRowRead, decideRead,
     prepareOriginalAcquisition});
 
+  function retirePreparedSource(prepared: Prepared) {
+    const owner = preparations.get(prepared);
+    if (owner === undefined) fail('InstalledSourcePreparationMismatch');
+    // A started read has moved to the original RowRun's close.
+    if (preparingSourceReads.has(owner.originalRead)) {
+      checked(moon.clientProgramInstalledSourceReadRetire(owner.originalRead));
+      preparingSourceReads.delete(owner.originalRead);
+    }
+  }
+
   const {open, openCapture, openPhysicalCapture} = createInstalledRowSourceAcquisition({
-    prepare, prepareOriginal, preparations, originalReader, captureCapacity, currentRead, site, moon, directReadIdentity, cidPattern, cid,
+    prepare, prepareOriginal, retirePreparedSource, preparations, originalReader, captureCapacity, currentRead, site, moon, directReadIdentity, cidPattern, cid,
     prepareRead, resourceTransport, limits, readerDemand, listingReportCapacity, startInstalledRowRun, preparingSourceReads,
     closeSourceRead, operationBindings, grantBeforeBegin, pageLimits, managedPageLimits, referenceIssuer, text,
     readPages, sourceAccess});
@@ -634,17 +644,7 @@ export async function createInstalledRowSource<Publication extends object = obje
     admitsSource: (sourceRef: string) => sourceRefs.has(sourceRef),
     ordinaryRecoveryBinding,
     prepareRetained,
-    retirePreparedSource(prepared: Prepared) {
-      const owner = preparations.get(prepared);
-      if (owner === undefined) fail('InstalledSourcePreparationMismatch');
-      // Started reads have already transferred to their original RowRun's
-      // close. This cut only returns the SAME still-unentered preparation;
-      // a later sibling's refusal must not strand it until installation close.
-      if (preparingSourceReads.has(owner.originalRead)) {
-        checked(moon.clientProgramInstalledSourceReadRetire(owner.originalRead));
-        preparingSourceReads.delete(owner.originalRead);
-      }
-    },
+    retirePreparedSource,
     retainedCapture(prepared: Prepared) {
       const owner = preparations.get(prepared);
       if (owner === undefined || owner.retainedOnly === true) fail('InstalledSourcePreparationMismatch');
