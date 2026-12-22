@@ -49,6 +49,12 @@ test "Source terminal retention separates row rejection from unavailable executi
         original_source_compute_failed(issue, Some((1, Compute(compute)))),
         terminal,
       )
+      assert_eq(
+        resident_source_compute_data_rejected(
+          Work(Compute(Dispatch(Run(Compute(compute))))),
+        ),
+        terminal,
+      )
       assert_false(
         original_source_compute_failed(
           issue,

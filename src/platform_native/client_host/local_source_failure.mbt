@@ -44,6 +44,25 @@ fn resident_source_search_limit(
 }
 
 ///|
+fn source_compute_data_rejected(issue : @execution.SequenceRunIssue) -> Bool {
+  match issue {
+    InputSet => true
+    Rows(_, row) => @execution.row_failure_is_data_rejection(row)
+    _ => false
+  }
+}
+
+///|
+fn resident_source_compute_data_rejected(
+  issue : NativeClientSourceWorkIssue,
+) -> Bool {
+  guard issue is Work(Compute(Dispatch(Run(Compute(Execution(sequence)))))) else {
+    return false
+  }
+  source_compute_data_rejected(sequence)
+}
+
+///|
 pub fn admit_native_local_source_read_failure(
   kind : String,
   message : String,

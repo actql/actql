@@ -903,7 +903,12 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   )
                 Progress(issue) => {
                   let diagnostic = resident_source_search_limit(issue)
-                  (issue, diagnostic is Some(_), diagnostic)
+                  (
+                    issue,
+                    diagnostic is Some(_) ||
+                    resident_source_compute_data_rejected(issue),
+                    diagnostic,
+                  )
                 }
               }
               if finish_stopped && work.original_start is Some(start) {

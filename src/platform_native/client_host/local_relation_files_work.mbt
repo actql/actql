@@ -1226,9 +1226,8 @@ fn original_source_compute_failed(
     return false
   }
   match primary {
-    Some((_, Compute(Execution(InputSet)))) => true
-    Some((_, Compute(Execution(Rows(_, row))))) =>
-      @execution.row_failure_is_data_rejection(row)
+    Some((_, Compute(Execution(sequence)))) =>
+      source_compute_data_rejected(sequence)
     _ => false
   }
 }
