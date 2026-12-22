@@ -1,5 +1,7 @@
 # Salesforce update: resuming state saved before the move to the installed row Effect
 
+This is a historical record. The cross-version harness has been retired. The current [adopted Salesforce Effect tests](../../adapters/connectors/salesforce/test/adopted-salesforce-effect-rejection.test.mts) exercise recovery across Local and HTTPS using the same release.
+
 This record covers the move of Salesforce record updates onto the Host's provider-neutral installed row Effect. It shows that Runs captured by the previous factory keep their identities, approval, Ledger claims and recovery responsibility when the new code resumes them.
 
 ## How it runs
