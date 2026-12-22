@@ -42,6 +42,8 @@ const hostAdapters = [
   'adapters/host-node/installed-row-source.mjs',
   'adapters/host-node/installed-rest-source.mjs',
   'adapters/host-node/ordinary-source-binding.mjs',
+  // Linked MoonBit physical resources require this path at runtime.
+  'adapters/host-node/ordinary-node-resource-runtime.cjs',
   'adapters/host-node/installed-row-effect.mjs',
   'adapters/host-node/installed-host-cleanup.mjs',
   'adapters/host-common/runtime-result.mjs',

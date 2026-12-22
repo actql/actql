@@ -198,6 +198,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     'adapters/host-node/client-http.mjs',
     'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
     'adapters/host-node/installed-host-component.mjs', 'adapters/host-node/installed-project-directory.mjs',
+    'adapters/host-node/ordinary-node-resource-runtime.cjs',
     'adapters/site-node/https-direct-transfer.mjs', 'adapters/site-node/https-listener.mjs',
     'adapters/connectors/duckdb/host/installed-source.mjs',
     'adapters/connectors/duckdb/node/native-runtime.mjs', 'adapters/connectors/duckdb/node/host.mjs',
