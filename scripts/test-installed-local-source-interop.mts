@@ -82,7 +82,10 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {registerHooks} from 'node:module';
 const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
-const [root, action, input, reference, submission, names, delayedClose] = process.argv.slice(1);
+const [root, action, input, reference, submission, names, delayedClose, refusalProblem] = process.argv.slice(1);
+const expectedRefusal = refusalProblem === undefined
+  ? {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}
+  : JSON.parse(refusalProblem);
 if (delayedClose) {
   ${delayedSourceClose}
   delayFailedSourceClose(registerHooks, delayedClose);
@@ -134,7 +137,13 @@ try {
     await writeFile(submission, JSON.stringify(submissionRef));
     const source = await readFile(input, 'utf8');
     if (action === 'refuse') {
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionPreparationFailed'});
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+        assert.equal(error.code, 'SubmissionPreparationFailed');
+        assert.equal(error.outcome.kind, 'preparation_failed');
+        assert.deepEqual(error.outcome.submissionRef, submissionRef);
+        assert.deepEqual(error.outcome.problem, expectedRefusal);
+        return true;
+      });
     } else if (action === 'fail-acquisition' && delayedClose) {
       await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
     } else if (action === 'fail-acquisition') {
@@ -150,16 +159,17 @@ try {
       console.log(JSON.stringify({ref: execution.ref, pid: process.pid}));
     }
   } else if (action === 'lookup-failed' || action === 'lookup-ready') {
-    const observed = await client.lookupSubmission(JSON.parse(await readFile(submission, 'utf8')));
+    const submissionRef = JSON.parse(await readFile(submission, 'utf8'));
+    const observed = await client.lookupSubmission(submissionRef);
     if (action === 'lookup-failed') {
       assert.equal(observed.kind, 'preparation_failed');
-      const problem = {code: 'ClientProgramUnsupported', classification: 'implementation_limit'};
-      assert.deepEqual(observed.problem, problem);
+      assert.deepEqual(observed.submissionRef, submissionRef);
+      assert.deepEqual(observed.problem, expectedRefusal);
       assert.equal(observed.admission, undefined);
       const source = await readFile(input, 'utf8');
       await assert.rejects(client.startSource(source, {format: 'json', submissionRef: observed.submissionRef}), error => {
         assert.equal(error.code, 'SubmissionPreparationFailed');
-        assert.deepEqual(error.outcome.problem, problem);
+        assert.deepEqual(error.outcome, observed);
         return true;
       });
     } else {
@@ -509,6 +519,35 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
     assert.equal(intent.phase, 'preparation_failed');
     assert.equal(intent.run_state_original, undefined);
   } finally { database.close(); }
+}
+
+async function checkSourceAcquisitionRefusals() {
+  for (const [fault, code] of [['denied', 'ACTQL_E_ACCOUNT_DENIED'], ['deferred', 'ClientProgramRejected']] as const) {
+    const {root, sourceDirectory, names, program, runtime} = await fixture(`source-acquisition-${fault}`);
+    if (fault === 'denied') {
+      const accountPath = join(sourceDirectory, 'account.json');
+      const account = JSON.parse(await readFile(accountPath, 'utf8'));
+      const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-source-0');
+      assert.equal(entries.length, account.entries.length - 1);
+      await writeFile(accountPath, canonicalText({...account, entries}));
+    } else {
+      const sourcePath = join(sourceDirectory, 'source-installation.json');
+      const source = JSON.parse(await readFile(sourcePath, 'utf8'));
+      source.native.source.acquisition_planning = {policy: 'estimatedLatency', candidates: {}};
+      await writeFile(sourcePath, canonicalText(source));
+    }
+    const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+    child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
+      'adopt', '--json'], root, env, `source-acquisition-${fault}-adopt`);
+    const reference = join(sourceDirectory, 'run.json');
+    const submission = join(sourceDirectory, 'submission.json');
+    const expected = JSON.stringify({code, classification: 'operation_failed'});
+    const call = (action: 'refuse' | 'lookup-failed') => child(['--input-type=module', '-e', sdkOperation,
+      root, action, program, reference, submission, JSON.stringify(names), '', expected], consumer, env,
+    `source-acquisition-${fault}-${action}`);
+    const first = call('refuse');
+    assert.notEqual(call('lookup-failed').pid, first.pid);
+  }
 }
 
 function inspectFailedOriginal(journal: string) {
@@ -2058,7 +2097,8 @@ async function checkDirectFileModelEffect(mode: 'local' | 'remote') {
 
 try {
   const checks = await Promise.allSettled([
-    checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
+    checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
+    checkCancelledSaveReplay(), checkHttpsSourceReplay(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption(), checkHttpsFailedAcquisition(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
