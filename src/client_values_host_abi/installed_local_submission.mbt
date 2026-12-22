@@ -1562,6 +1562,7 @@ async fn InstalledLocalSubmission::run_computation(
       ports,
       inputs,
       special~,
+      resident_model_source=selected is Some(Model(Some(ResidentModelSource(_)))),
       values_yield_turn=Some(yield_turn),
     )
     match result {

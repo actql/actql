@@ -1184,17 +1184,21 @@ for (const transport of ['local', 'https']) {
       assert.equal(refusal.source.sourceReadSessions, 0);
     }
 
-    const denied = await fixture(t, {transport, acquired: true, sourceDeny: true, observeSourceModelBoundary: true});
+    t.diagnostic(JSON.stringify({transport, sourceAcquisitions: [1, 0, 0],
+      modelSends: [waiting.calls, approved.calls, cold.calls], retainedRuns: cold.journal.runs,
+      databases: [waiting.databases, approved.databases, cold.databases]}));
+  });
+
+  test(`public Source and Model ${transport}: denied Source refuses preparation before any Run or I/O`, async t => {
+    const denied = await fixture(t, {transport, adopted: true, acquired: true,
+      sourceDeny: true, observeSourceModelBoundary: true});
     const refusal = denied.phase('wait', {}, 1, 'SubmissionPreparationFailed');
     assert.equal(refusal.error.problem, 'ACTQL_E_ACCOUNT_DENIED');
     assert.equal(refusal.source.sourceReadSessions, 0);
     assert.equal(refusal.source.sourceReads, 0);
     assertSends(denied, []);
     assert.deepEqual(refusal.journal, {runs: 0, dispatchReservations: 0, physicalReservations: 0});
-    assert.deepEqual(refusal.databases, combined);
-    t.diagnostic(JSON.stringify({transport, sourceAcquisitions: [1, 0, 0],
-      modelSends: [waiting.calls, approved.calls, cold.calls], retainedRuns: cold.journal.runs,
-      refused: refusal.error.problem, databases: [waiting.databases, approved.databases, cold.databases, refusal.databases]}));
+    assert.deepEqual(refusal.databases, {combined: 1, legacy: []});
   });
 
   test(`public Source and Model ${transport}: revoked and expired approval cannot send after restart`, async t => {

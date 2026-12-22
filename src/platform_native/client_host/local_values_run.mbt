@@ -443,6 +443,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   ) -> Result[Work, Failure],
   special : NativeLocalSpecialRun[Output, Failure]?,
   resident~ : Array[NativeLocalCooperativeResidentSourceInstallation]?,
+  resident_model_source~ : Bool,
   file~ : NativeLocalFileRun?,
 ) -> Result[NativeLocalPreparedRun[Output, Work], Failure] noraise {
   let compiled_selection : NativeLocalCompiledRunSelection = {
@@ -491,7 +492,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       prepared,
       compiled_selection,
       compiled_ports,
-      resident is Some(_),
+      resident is Some(_) || resident_model_source,
       file~,
       allow_source_delegation=delegation is Some(_),
     ) {
@@ -966,6 +967,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   ports : NativeLocalValuesRunPorts[Output, Failure],
   inputs : NativeLocalPureRunInputs[Failure],
   special~ : NativeLocalSpecialRun[Output, Failure]? = None,
+  resident_model_source~ : Bool = false,
   values_yield_turn~ : (async () -> Bool noraise)? = None,
 ) -> Result[Output, Failure] noraise {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)
@@ -1026,6 +1028,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       } else {
         None
       },
+      resident_model_source~,
       file=if has_sources && special is None {
         inputs.file.map(value => value.original)
       } else {
