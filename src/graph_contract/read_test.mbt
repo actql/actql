@@ -89,6 +89,22 @@ test "read graph body rejects wrong laws noncanonical labels and untyped propert
 }
 
 ///|
+test "read graph body requires both installed law identities" {
+  let wire = property_body()
+  let current = @graph_contract.law_cid()
+  assert_true(@graph_contract.read_cursor(read_source(wire), caps()) is Ok(_))
+  for key in ["identity_law_cid", "value_law_cid"] {
+    let field = "\"" + key + "\":\"" + current + "\""
+    let missing = wire.replace(old=field + ",", new="")
+    assert_true(missing != wire)
+    assert_true(
+      @graph_contract.read_cursor(read_source(missing), caps())
+      is Err(InvalidBody),
+    )
+  }
+}
+
+///|
 test "deep typed graph properties round trip without a recursive reader" {
   let mut child = @value.primitive(NumberType, nullable=false)
   for _ in 0..<1000 {
