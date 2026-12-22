@@ -361,10 +361,23 @@ pub fn[E] restore_client_saved_run_state(
       _ => false
     }
     let control = checkpoint_control.map(facts => {
-      ..facts,
-      physical_close_confirmed: stopped_revision == control_revision &&
-      stopped &&
-      !facts.cancellation_requested,
+      // A cancellation accepted immediately after a completed, unknown
+      // Effect advances control once. Its provider outcome still needs
+      // reconciliation, and the already returned application stays stopped.
+      let cancelled_after_stop = facts.cancellation_requested &&
+        current.state.status is @publication.NeedsReconciliation &&
+        stopped_revision + 1L == control_revision
+      {
+        ..facts,
+        physical_close_confirmed: stopped &&
+        (
+          (
+            stopped_revision == control_revision &&
+            !facts.cancellation_requested
+          ) ||
+          cancelled_after_stop
+        ),
+      }
     })
     return checkpoint_journal_status_wire(
         current.state,

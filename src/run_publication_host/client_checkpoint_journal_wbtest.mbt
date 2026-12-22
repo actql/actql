@@ -169,6 +169,108 @@ fn checkpoint_journal_test_original() -> (
 }
 
 ///|
+test "cancelling a stopped Effect keeps physical stop without resolving unknown outcomes" {
+  let (waiting, definition) = checkpoint_journal_test_original()
+  let limits = client_checkpoint_journal_limits()
+  let run_id = waiting.state.run_id
+  let running = @checkpoint.issue_lifecycle_run_state(
+    run_id,
+    Running,
+    waiting.updated_at,
+    waiting.declared_results,
+    limits,
+  ).unwrap()
+  let stop : @publication.RunControlFacts = {
+    revision: 9,
+    cancellation_requested: false,
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
+  }
+  let observation = @publication.prepare_run_state_observation(
+    running,
+    run_id,
+    9L,
+    65536,
+    8192,
+    64,
+    control=Some(stop),
+  ).unwrap()
+  let original = prepare_client_unpublished_run_state_original(
+    definition,
+    observation.wire(9L).unwrap(),
+  ).unwrap()
+  let retained = admit_client_retained_run_state_original(
+    definition,
+    original.wire(),
+    9L,
+    observation.key(),
+  ).unwrap()
+  let unknown = ["original-effect"]
+  let state = @checkpoint.issue_revalidation_failed_run_state(
+      run_id,
+      waiting.updated_at,
+      waiting.declared_results,
+      unknown,
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  let claim : @checkpoint.ResumeIntentView = {
+    state: ResumeCompleted,
+    generation: 1L,
+    claimant: "original-host",
+    lease_expires_ms: 0L,
+  }
+  let completed = {
+    ..waiting,
+    state,
+    unknown_effects: unknown,
+    resume_intent: Some(claim),
+  }
+  fn verify(current, revision, cancelled, expected_stopped) raise {
+    let control = {
+      ..stop,
+      revision,
+      cancellation_requested: cancelled,
+      physical_close_confirmed: false,
+    }
+    let restored : Result[
+      ClientSavedRunState?,
+      ClientSavedRunStateRestoreIssue[Unit],
+    ] = restore_client_saved_run_state(
+      definition,
+      revision.to_int64(),
+      Some(current),
+      Some(original.wire()),
+      Some((9L, Some(observation.key()))),
+      Some(retained),
+      checkpoint_control=Some(control),
+    )
+    let saved = restored.unwrap().unwrap()
+    assert_eq(
+      saved.state_wire,
+      checkpoint_journal_status_wire(
+        current.state,
+        revision.to_int64(),
+        control=Some({ ..control, physical_close_confirmed: expected_stopped, }),
+      ).unwrap(),
+    )
+  }
+  verify(completed, 9, false, true)
+  verify(completed, 10, true, true)
+  verify(completed, 10, false, false)
+  verify(completed, 11, true, false)
+  verify(
+    { ..completed, resume_intent: Some({ ..claim, state: ResumeClaimed, }), },
+    10,
+    true,
+    false,
+  )
+  verify(waiting, 10, true, false)
+}
+
+///|
 test "Effect input retirement requires a terminal Run checkpoint with no unknown Effects or active settlement or resume" {
   let (waiting, _) = checkpoint_journal_test_original()
   assert_true(eligible_effect_retirement_checkpoint(waiting) is None)
