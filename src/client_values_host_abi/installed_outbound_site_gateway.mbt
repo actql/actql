@@ -174,13 +174,12 @@ pub fn client_initialize_installed_file_site(
     let (site, bundles, maximum) = match
       startup.open_adopted_producer_site(physical_store) {
       Ok(value) => value
-      Err(RefusedBeforeAcquisition(_)) =>
-        return Err(Adoption(OriginalResourceScopePending))
+      Err(RefusedBeforeAcquisition(issue)) => return Err(FileSiteBundle(issue))
       Err(CleanupRequired(failure)) => {
         pending_producer_cleanup.val = Some(() => {
           failure.retry_cleanup() is Ok(_)
         })
-        return Err(Adoption(OriginalResourceScopePending))
+        return Err(FileSiteBundle(failure.issue()))
       }
     }
     bundle_store.val = Some(bundles)
@@ -195,12 +194,12 @@ pub fn client_initialize_installed_file_site(
       Ok(value) => value
       Err(failure) => {
         pending_producer_cleanup.val = failure.cleanup
-        return Err(Adoption(OriginalResourceScopePending))
+        return Err(FileSiteProducer(failure.issue))
       }
     }
     producer.val = Some(runtime)
     let ports = construct(material).wait() catch {
-      _ => return Err(Adoption(OriginalResourceScopePending))
+      _ => return Err(FileSiteListener)
     }
     journal
     .install_file_site_placement(

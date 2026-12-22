@@ -32,6 +32,8 @@ import {
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/installed_arena_control",
   "actql/actql/platform_native/publication_store",
+  "actql/actql/platform_native/remote_runtime",
+  "actql/actql/platform_native/runtime_bundle",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
   "actql/actql/program_check",
@@ -2926,6 +2928,9 @@ pub(all) enum InstalledLocalRuntimeIssue {
   Submission(InstalledLocalSubmissionIssue)
   SavedRead(InstalledLocalSavedReadIssue)
   SavedState(@client_host.NativeClientSavedRunStateIssue)
+  FileSiteBundle(@runtime_bundle.NativeRuntimeBundleStoreIssue)
+  FileSiteProducer(@remote_runtime.NativeRemoteRuntimeIssue)
+  FileSiteListener
   CheckpointAnswer(@client_host.NativeLocalRegisteredModelAnswerIssue)
   CheckpointAnswerUnconfirmed(InstalledLocalRuntimeIssue)
 }

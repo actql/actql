@@ -543,7 +543,8 @@ test('an occupied adopted Direct return refuses startup and retains the original
               site_key: 'site-a', site_generation: 1}], output});
           assert.fail('the physical port must refuse startup');
         } catch (issue) {
-          return {$tag: 0, _0: issue};
+          assert.equal(issue.code, 'EADDRINUSE');
+          return {$tag: 0, _0: new Error('Host Listener open refused')};
         }
       },
     };

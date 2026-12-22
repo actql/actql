@@ -136,6 +136,9 @@ pub(all) enum InstalledLocalRuntimeIssue {
   Submission(InstalledLocalSubmissionIssue)
   SavedRead(InstalledLocalSavedReadIssue)
   SavedState(@installed_host.NativeClientSavedRunStateIssue)
+  FileSiteBundle(@runtime_bundle.NativeRuntimeBundleStoreIssue)
+  FileSiteProducer(@remote_runtime.NativeRemoteRuntimeIssue)
+  FileSiteListener
   CheckpointAnswer(@installed_host.NativeLocalRegisteredModelAnswerIssue)
   CheckpointAnswerUnconfirmed(InstalledLocalRuntimeIssue)
 }

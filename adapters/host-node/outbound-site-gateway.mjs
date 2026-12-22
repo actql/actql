@@ -200,36 +200,41 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
   let owner;
   let directReturn;
   let transportOpen = false;
+  let constructionFailure;
+  const construct = async material => {
+    const transportOperations = typeof operations === 'function' ? await operations() : operations;
+    gateway = await startAdoptedHttpsOutboundSiteGateway(material, transportOperations);
+    owner = physical;
+    const input = material.input;
+    const exchangeInput = input === undefined ? undefined : bindDirectTransferHttps({
+      origin: input.origin, key: input.key, cert: input.cert, ca: input.ca,
+      peerFingerprint: input.peer_fingerprint,
+    });
+    const ports = await owner.prepare(gateway, material.output);
+    if (material.output.route === 'direct') {
+      directReturn = await listenAdoptedDirectReturn(material, (peer, ...request) =>
+        gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,
+          (...facts) => abi.clientBorrowPlacedDirectBody(...facts)));
+    }
+    const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
+      abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
+    const admissionGateway = gateway;
+    transportOpen = true;
+    return {
+      transport: {...transport, sealStoredOutput: ports.sealStoredOutput,
+        isOpen: () => transportOpen,
+        observeSiteAdmission(siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit) {
+          return admissionGateway.observeSiteAdmission({
+            siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit,
+          });
+        }}, exchangeInput};
+  };
   const result = await abi.clientInitializeInstalledFileSite(original,
     outboundSiteCertificateFingerprint,
-    async material => {
-      const transportOperations = typeof operations === 'function' ? await operations() : operations;
-      gateway = await startAdoptedHttpsOutboundSiteGateway(material, transportOperations);
-      owner = physical;
-      const input = material.input;
-      const exchangeInput = input === undefined ? undefined : bindDirectTransferHttps({
-        origin: input.origin, key: input.key, cert: input.cert, ca: input.ca,
-        peerFingerprint: input.peer_fingerprint,
-      });
-      const ports = await owner.prepare(gateway, material.output);
-      if (material.output.route === 'direct') {
-        directReturn = await listenAdoptedDirectReturn(material, (peer, ...request) =>
-          gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,
-            (...facts) => abi.clientBorrowPlacedDirectBody(...facts)));
-      }
-      const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
-        abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
-      const admissionGateway = gateway;
-      transportOpen = true;
-      return {
-        transport: {...transport, sealStoredOutput: ports.sealStoredOutput,
-          isOpen: () => transportOpen,
-          observeSiteAdmission(siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit) {
-            return admissionGateway.observeSiteAdmission({
-              siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit,
-            });
-          }}, exchangeInput};
-    },
+    material => construct(material).catch(cause => {
+      constructionFailure = {cause};
+      throw cause;
+    }),
     async () => {
       transportOpen = false;
       if (owner !== undefined) {
@@ -246,6 +251,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
       }
       return true;
     }, openBundleJournal);
+  if (constructionFailure !== undefined) throw constructionFailure.cause;
   return placedFileReply(result);
 }
 
