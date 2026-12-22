@@ -2,6 +2,7 @@
 fn catalog_fixture(
   connector : String,
   contracts : Array[String],
+  version~ : String = "external-7",
   views~ : Array[String] = [],
   commands~ : Array[String] = [],
 ) -> String {
@@ -9,7 +10,9 @@ fn catalog_fixture(
     commands.join(",") +
     "],\"connector_id\":\"" +
     connector +
-    "\",\"connector_version\":\"external-7\",\"contracts\":[" +
+    "\",\"connector_version\":\"" +
+    version +
+    "\",\"contracts\":[" +
     contracts.join(",") +
     "],\"schema\":\"actql.connector_catalog/0.1\",\"source_views\":[" +
     views.join(",") +
@@ -502,5 +505,25 @@ test "view and command copies preserve selectors ownership and their own self id
       caps(),
     )
     is Err(DuplicateSelector("command")),
+  )
+}
+
+///|
+test "coinstalled Source and Effect require each shared connector catalog to match" {
+  let shared = catalog_fixture("shared", [])
+  let source = @check_environment.contract_registry_environment(
+    catalog_environment([shared, catalog_fixture("source-only", [])], []),
+  )
+  let effect = @check_environment.contract_registry_environment(
+    catalog_environment([shared, catalog_fixture("effect-only", [])], []),
+  )
+  let stale = @check_environment.contract_registry_environment(
+    catalog_environment([catalog_fixture("shared", [], version="external-8")], []),
+  )
+  assert_true(
+    @check_environment.shared_connector_catalogs_match(source, effect),
+  )
+  assert_false(
+    @check_environment.shared_connector_catalogs_match(source, stale),
   )
 }

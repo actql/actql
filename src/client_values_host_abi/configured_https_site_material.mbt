@@ -200,10 +200,11 @@ pub struct ConfiguredHttpsSiteMaterial {
   base_environment_wire : String
   effect_base_environment_wire : String?
   accept_cleanup : () -> Unit
-  prepare_publication : (@checked.CheckEnvironment, String) -> Result[
-    @source_publication.PreparedPublishedQueryEnvironment,
+  prepare_publication : (
+    @checked.CheckEnvironment,
     String,
-  ]
+    @checked.CheckEnvironment?,
+  ) -> Result[@source_publication.PreparedPublishedQueryEnvironment, String]
 }
 
 ///|
@@ -341,7 +342,14 @@ async fn InstalledLocalRuntime::initialize_site_material(
           is Ok(base_environment) else {
           return Err("InstalledSourceInitializationUnavailable")
         }
-        let prepare = (loaded, wire) => {
+        let prepare = (loaded, wire, effect_original) => {
+          if effect_original is Some(effect_original) &&
+            !@environment.shared_connector_catalogs_match(
+              @checked.checking_environment_wire(loaded),
+              @checked.checking_environment_wire(effect_original),
+            ) {
+            return Err("InstalledCheckEnvironmentConflict")
+          }
           guard journal.configured_https_source_environment_current(
             adopted, loaded, wire,
           ) else {
@@ -365,7 +373,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
         guard journal.configured_effect_site_seed_in_original_read() is Ok(seed) else {
           return Err("InstalledEffectInitializationUnavailable")
         }
-        let prepare = (loaded, _) => {
+        let prepare = (loaded, _, _) => {
           @installed_host.native_local_file_source_publication(loaded, [], [])
           .map(pair => pair.0)
           .map_err(_ => "InvalidPublicSourcePublication")

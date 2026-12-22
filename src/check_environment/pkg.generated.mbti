@@ -902,6 +902,8 @@ pub fn selected_text_rank_profile(SelectedTextRankProfile) -> @text_rank_profile
 
 pub fn selected_text_rank_selection(SelectedTextRankProfile) -> TextRankSelection
 
+pub fn shared_connector_catalogs_match(WireEnvironment, WireEnvironment) -> Bool
+
 pub fn single_attempt_model_decision(SingleAttemptModelDependencies) -> DecisionContract?
 
 pub fn single_attempt_model_dependencies_for_execution(SingleAttemptModelDependencies, ModelExecutionContract) -> SingleAttemptModelDependencies?

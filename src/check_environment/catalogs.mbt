@@ -314,3 +314,36 @@ pub fn resolve_catalog_contract(
   }
   Ok(entry)
 }
+
+///|
+/// The same installed connector may supply Source and Effect publications.
+/// Their catalogs must agree for every shared connector. Use the member
+/// identity admitted with the original wire instead of reconstructing it.
+pub fn shared_connector_catalogs_match(
+  source : WireEnvironment,
+  effect : WireEnvironment,
+) -> Bool {
+  let section = position(ConnectorCatalogs)
+  for expected in effect.sections[section] {
+    guard connector_catalog_member_id(expected.cursor) is Some(id) else {
+      return false
+    }
+    for original in source.sections[section] {
+      guard connector_catalog_member_id(original.cursor) is Some(original_id) else {
+        return false
+      }
+      if original_id == id && original.cid != expected.cid {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+fn connector_catalog_member_id(value : @decode.Cursor) -> String? {
+  @decode.open_object(value)
+  .bind(object => @decode.required(object, "connector_id"))
+  .bind(@decode.text)
+  .to_option()
+}

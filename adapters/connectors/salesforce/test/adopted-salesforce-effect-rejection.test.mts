@@ -78,15 +78,17 @@ type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixt
   'onQuery' | 'queryFailureStatus'>;
 type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
+  conflictingCatalog?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider}: UpdateOptions) {
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider, conflictingCatalog}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
     runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce,
-    ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider});
+    ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
+    ...(conflictingCatalog ? {extraObjects: ['Other_Record__c']} : {})});
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-adopted-salesforce-update-')));
   const closeHosts: (() => Promise<void>)[] = [];
   const priorHome = process.env.HOME;
@@ -130,6 +132,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     {...permission('salesforce-target-read', resource, 'read'),
       connection: {any_of: [`salesforce:${org.orgId}`]}},
     ...(withSource ? [permission('source-write', salesforceSourceRealization, 'write')] : []),
+    ...(conflictingCatalog ? [{...permission('source-extra-read', 'Other_Record__c', 'read'),
+      connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
     permission('reviewer-run', 'run', 'resolve'),
     permission('host-attestation', attestation, 'sign'),
     permission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue'),
@@ -162,7 +166,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     const profilePath = join(source, 'salesforce-query.json');
     const sourceProfile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, connectorId: 'crm-main',
       siteProfilePath: join(source, siteFile), publicationPath: join(source, 'salesforce-query-publication.json'),
-      resources: [resource], accountConfigurationWire: configuration};
+      resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
     const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
     await publishInstalledSalesforceSource(sourceProfile, {root: directory, principalId: principal,
       moon: await import(runtimeUrl.href), providerMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -652,4 +656,18 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assertNoLegacyModelDatabases(directory);
     });
   }
+  test('coinstalled Salesforce catalog conflict is refused before provider I/O', async t => {
+    const {open, org} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
+    const requests = org.seen.length;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await assert.rejects(open(), error => {
+        const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string}};
+        assert.equal(failure.code, 'InstalledHostInitializationFailed');
+        assert.equal(failure.cleanupPending, false);
+        assert.equal(failure.cause?.code, 'InstalledCheckEnvironmentConflict');
+        return true;
+      });
+      assert.equal(org.seen.length, requests);
+    }
+  });
 }

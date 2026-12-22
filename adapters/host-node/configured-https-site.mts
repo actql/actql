@@ -1,5 +1,5 @@
 import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
@@ -35,7 +35,8 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
   base_environment_wire: string;
   effect_base_environment_wire: string | undefined;
   accept_cleanup(): void;
-  prepare_publication(environment: unknown, wire: string): unknown;
+  prepare_publication(environment: unknown, wire: string, effect: unknown):
+    Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: string}>;
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
   'managedEffectPlanSelection' | 'openPhysicalCapture' | 'prepareKeyed' | 'openKeyed'>;
@@ -139,7 +140,10 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       }
       const environment = sourceEnvironment ?? effectEnvironment;
       if (environment === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
-      const publication = checked(original.prepare_publication(environment.admitted, environment.wire));
+      const publication = requireInstalledHostOperation(
+        original.prepare_publication(environment.admitted, environment.wire,
+          sourceEnvironment === undefined ? undefined : effectEnvironment?.admitted),
+        code => Object.assign(new Error(code), {code}));
       completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
       if (effect !== undefined && effectEnvironment !== undefined) {
         const access = installedRowEffectMappingAccess(effect);

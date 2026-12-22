@@ -111,7 +111,7 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     const publication=runtime.clientProgramPreparePublicSourceEnvironment(admitted,
       JSON.stringify({environmentCid,aliases:[]}));
     assert.ok(publication);
-    return {$tag:1,_0:publication};
+    return {$tag:1,_0:publication} as const;
   };
   for(const failBeforeConstruction of [false,true]){
     const state={};
