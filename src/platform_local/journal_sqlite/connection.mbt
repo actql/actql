@@ -175,12 +175,13 @@ fn local_journal_statement_inputs(
   sql : String,
   parameters : Array[@sqlite.SqlValue],
 ) -> (String, Array[@sqlite.SqlValue]) {
-  let parameters = if parameters.iter().any(parameter =>
-      parameter is @sqlite.Blob(body) && body.is_empty(),
-    ) {
+  let parameters = if parameters
+    .iter()
+    .any(parameter => parameter is @sqlite.Blob(body) && body.is_empty()) {
     parameters.map(parameter => {
       match parameter {
-        @sqlite.Blob(body) if body.is_empty() => @sqlite.Blob(node_journal_empty_blob())
+        @sqlite.Blob(body) if body.is_empty() =>
+          @sqlite.Blob(node_journal_empty_blob())
         _ => parameter
       }
     })

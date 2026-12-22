@@ -64,7 +64,6 @@ test "an existing database larger than the Pager ceiling is refused and released
   assert_eq(reopened.pragma_integer("SELECT count(*) FROM rows").unwrap(), 1L)
 }
 
-
 ///|
 #cfg(target="js")
 extern "js" fn empty_journal_response_bytes() -> Bytes =
@@ -77,20 +76,32 @@ test "the Local Journal binds an empty response as a BLOB" {
   defer close_pager_fixture(root)
   let journal = LocalJournalSqlite::open(root + "/journal.sqlite3", true, 100).unwrap()
   defer journal.close()
-  assert_true(journal.database.exec("CREATE TABLE responses (body BLOB NOT NULL) STRICT"))
+  assert_true(
+    journal.database.exec("CREATE TABLE responses (body BLOB NOT NULL) STRICT"),
+  )
   let body = empty_journal_response_bytes()
   assert_true(
-    journal.with_statement("INSERT INTO responses VALUES (?1)", [@sqlite.Blob(body)], statement =>
-      Ok(statement.execute()),
-    ).unwrap(),
+    journal
+    .with_statement("INSERT INTO responses VALUES (?1)", [@sqlite.Blob(body)], statement => {
+      Ok(statement.execute())
+    })
+    .unwrap(),
   )
   assert_eq(
-    journal.pragma_integer("SELECT count(*) FROM responses WHERE typeof(body) = 'blob' AND length(body) = 0").unwrap(),
+    journal
+    .pragma_integer(
+      "SELECT count(*) FROM responses WHERE typeof(body) = 'blob' AND length(body) = 0",
+    )
+    .unwrap(),
     1L,
   )
   assert_true(
-    journal.with_statement("SELECT 1 FROM responses WHERE body = ?1", [@sqlite.Blob(body)], statement =>
-      journal.step_row(statement),
-    ).unwrap(),
+    journal
+    .with_statement(
+      "SELECT 1 FROM responses WHERE body = ?1",
+      [@sqlite.Blob(body)],
+      statement => journal.step_row(statement),
+    )
+    .unwrap(),
   )
 }
