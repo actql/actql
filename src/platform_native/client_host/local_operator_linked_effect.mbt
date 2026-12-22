@@ -1,0 +1,268 @@
+///|
+fn registered_linked_effect_wire_cursor(
+  wire : String,
+  limits : @checkpoint.WireLimits,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  Ok(
+    native_local_operator_settings_cursor(
+      Some(fund),
+      wire,
+      max_input_bytes=limits.max_wire_bytes,
+      max_nodes=limits.max_nodes,
+    ),
+  ) catch {
+    NativeLocalOperatorSettingsIssue("LocalInputNotAdmitted") =>
+      Err(CustodyLost)
+    _ => Err(ConfigurationLimit)
+  }
+}
+
+///|
+priv struct NativeRegisteredLinkedEffectRequests {
+  source : NativeLocalLinkedEffectSource
+  preview : @publication.EffectPreviewIdentity
+  resource : String
+  path : String
+  rows : FixedArray[NativeRegisteredEffectSavedRequest]
+}
+
+///|
+fn NativeLocalJournalCapture::bind_registered_effect_profile(
+  self : Self,
+  documents : NativeLocalAdoptedHttpsEffectDocuments,
+  selected_effect : NativeRegisteredEffectRecoveryMember,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+  rows : FixedArray[NativeRegisteredEffectRecoveryRow],
+) -> Result[NativeRegisteredEffectProfileSelection, NativeLocalAdoptionIssue] {
+  let linked = match documents.linked_source {
+    None => None
+    Some(source) => {
+      let checked = self.with_current_adoption_material_in_original_read((
+        host,
+        _,
+        operations,
+      ) => {
+        guard physical_equal(
+            documents.settings_original,
+            host.session.settings.original,
+          ) &&
+          host.session.linked_effect_sources.any(original => {
+            physical_equal(original, source)
+          }) &&
+          documents.selected.select_originals(host.session.settings)
+          is Some((profile, _, _)) else {
+          return Err(CustodyLost)
+        }
+        guard operations.reads.http_effect_original_funding() is Some(fund) else {
+          return Err(ConfigurationLimit)
+        }
+        bind_registered_linked_requests(
+          source, selected_effect, approval, rows, profile, fund,
+        )
+      })
+      match checked {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  Ok({
+    documents,
+    saved_member: selected_effect,
+    requests: match linked {
+      Some(value) => BoundLinkedRequests(value)
+      None => InstalledProfileRequests
+    },
+  })
+}
+
+///|
+fn bind_registered_linked_requests(
+  linked : NativeLocalLinkedEffectSource,
+  saved : NativeRegisteredEffectRecoveryMember,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+  rows : FixedArray[NativeRegisteredEffectRecoveryRow],
+  profile : NativeLocalSelectedFile,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeRegisteredLinkedEffectRequests, NativeLocalAdoptionIssue] {
+  let prefix = "connector://" + linked.connector_id + "/"
+  guard saved.kind == "update" &&
+    saved.matches_preview(approval, 0) &&
+    saved.target.has_prefix(prefix) &&
+    approval.connector_recovery is [recovery] &&
+    recovery.kind == "hubspot-update-requests" else {
+    return Err(CustodyLost)
+  }
+  let resource = saved.target.unsafe_substring(
+    start=prefix.length(),
+    end=saved.target.length(),
+  )
+  let profile = match local_operator_http_effect_cursor(profile.body, fund) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let source = match local_operator_http_effect_cursor(linked.profile, fund) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let mapping = match
+    registered_linked_mapping(
+      linked, saved, approval, profile, source, resource,
+    ) {
+    Some(value) => value
+    None => return Err(CustodyLost)
+  }
+  let recovery = match
+    registered_linked_effect_wire_cursor(
+      recovery.wire,
+      approval.wire_limits,
+      fund,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @hubspot.registered_update_recovery_rows(
+      recovery,
+      saved.binding_cid,
+      saved.effect_id,
+      rows.length(),
+    )
+    is Some(requests) else {
+    return Err(CustodyLost)
+  }
+  let count = rows.length().to_int64()
+  let retained = operator_metadata_price(
+    operator_metadata_units(2L + 2L * count, 8L + 6L * count, 0L, 0L),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard fund(retained, retained) else { return Err(ConfigurationLimit) }
+  let site = linked.original_site
+  let bound = Array(capacity=rows.length())
+  for ordinal, row in rows {
+    guard row.guard_version_cid is Some(_) &&
+      @publication.effect_preview_ordered_row_intended_value_wire(
+        approval.preview,
+        0,
+        ordinal,
+      )
+      is Some(value_wire) &&
+      @publication.effect_preview_ordered_row_correlation_wire(
+        approval.preview,
+        0,
+        ordinal,
+      )
+      is Some(selector_wire) &&
+      @decode.element_at(requests, row.source_index).bind(value => {
+        @decode.text(value).to_option()
+      })
+      is Some(wire) else {
+      return Err(CustodyLost)
+    }
+    let cursor = match
+      registered_linked_effect_wire_cursor(wire, approval.wire_limits, fund) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard mapping.bind_saved_request(cursor, {
+        connector_id: linked.connector_id,
+        portal: linked.portal,
+        origin: site.origin,
+        resource,
+        mapping_ref: saved.mapping,
+        mapping_cid: saved.mapping_cid,
+        value_wire,
+        selector_wire,
+        dispatch_key_cid: row.dispatch_key_cid,
+      })
+      is Some(request) else {
+      return Err(CustodyLost)
+    }
+    bound.push({
+      value_wire,
+      selector_wire,
+      dispatch_key_cid: row.dispatch_key_cid,
+      logical_cid: request.logical_cid,
+      request_cid: request.request_cid,
+      body: request.body,
+    })
+  }
+  Ok({
+    source: linked,
+    preview: approval.preview,
+    resource,
+    path: mapping.path(),
+    rows: FixedArray::from_array(bound),
+  })
+}
+
+///|
+fn registered_linked_mapping(
+  linked : NativeLocalLinkedEffectSource,
+  saved : NativeRegisteredEffectRecoveryMember,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+  profile : @decode.Cursor,
+  source : @decode.Cursor,
+  resource : String,
+) -> @hubspot.RegisteredUpdateMappingOriginal? {
+  let candidate = @host.prepared_client_effect_computation_candidate(
+    approval.materials.prepared,
+  )
+  let environment = @checked.effect_program_static_environment(candidate)
+  let count = @environment.member_count(environment, MappingContracts)
+  for index in 0..<count {
+    guard @environment.member_at(environment, MappingContracts, index)
+      is Some(mapping) else {
+      continue
+    }
+    let mapping = @environment.member_body(mapping)
+    guard @decode.open_object(mapping) is Ok(fields) &&
+      epoch_text(fields, "mapping_contract_cid") == Some(saved.mapping_cid) &&
+      epoch_text(fields, "mapping_ref") == Some(saved.mapping) &&
+      epoch_text(fields, "target_ref") == Some(saved.target) else {
+      continue
+    }
+    return @hubspot.registered_update_mapping_original(
+      profile,
+      source,
+      mapping,
+      linked.connector_id,
+      resource,
+    )
+  }
+  None
+}
+
+///|
+/// At physical entry compare the loaned operation facts. The authenticated
+/// recovery and Preview were already compared under the original Read.
+fn NativeRegisteredLinkedEffectRequests::matches(
+  self : Self,
+  linked : NativeLocalLinkedEffectSource,
+  row : NativeRegisteredEffectHttpRow,
+  ordinal : Int32,
+) -> Bool {
+  let site = linked.original_site
+  physical_equal(self.source, linked) &&
+  row.registration == linked.registration &&
+  @hubspot.registered_update_transport(row.revision, row.operation.operation) &&
+  row.connection == linked.registration + ":" + linked.connector_id &&
+  row.resource == self.resource &&
+  row.authority == site.authority &&
+  row.operation.resource_origin == site.origin &&
+  row.operation.secret_path == site.secret_path &&
+  row.request.operation == row.operation.operation &&
+  row.operation.verb is Post &&
+  row.request.verb == "POST" &&
+  row.operation.request_headers is Some(headers) &&
+  headers.entries() == [("accept", "application/json")] &&
+  row.operation.response_headers is Some(response_headers) &&
+  response_headers.names().is_empty() &&
+  row.request.path == row.operation.path &&
+  row.request.path == self.path &&
+  self.rows.get(ordinal) is Some(original) &&
+  original.dispatch_key_cid == row.dispatch_key_cid &&
+  original.request_cid == row.request_cid &&
+  original.body == row.request.body
+}

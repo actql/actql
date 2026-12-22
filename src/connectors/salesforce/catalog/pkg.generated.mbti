@@ -263,6 +263,8 @@ pub fn recover_single_write_request(WriteProjection, String, String, String, Wri
 
 pub fn refresh_named_catalog_http_observation(CatalogObservation, String, Int32, Bytes, String, DescribeLimits, Int32) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue]
 
+pub fn registered_missing_target_read(String, String) -> RegisteredMissingTargetRead?
+
 pub fn require_create_fields(ResourceMetadata, Array[String]) -> Result[Array[FieldMetadata], ResourceRequirementIssue]
 
 pub fn require_read_fields(ResourceMetadata, Array[String]) -> Result[Array[FieldMetadata], ResourceRequirementIssue]
@@ -857,6 +859,12 @@ pub(all) enum ReadProjectionIssue {
 pub(all) enum RecoveredWriteRequestIssue {
   Body(WriteBodyIssue)
   Request(WriteRequestIssue)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct RegisteredMissingTargetRead {
+  operation : String
+  path : String
 }
 
 pub(all) enum ResourceDescribeOutcome {

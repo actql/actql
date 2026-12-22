@@ -46,6 +46,7 @@ export type AdoptedSourceDocuments = Readonly<{
 export type AdoptedEffectDocuments = AdoptedSourceDocuments & Readonly<{
   publicationFile: string;
   publication: Uint8Array;
+  linkedSource?: Readonly<{path: string; profile: Uint8Array; site_path: string; publication_path: string}>;
 }>;
 type AdoptedSourceLoan = {
   documents: AdoptedSourceDocuments | AdoptedEffectDocuments;
@@ -670,10 +671,12 @@ export function createInstalledSourceMaterialAccounting(
       let decoded: bigint | undefined;
       try {
         const adopted = material.adoptedSource;
-        const document = adopted?.sitePath !== undefined && adopted.sitePath === path
-          ? adopted.documents.site
-          : adopted?.publicationPath !== undefined && adopted.publicationPath === path &&
-              'publication' in adopted.documents ? adopted.documents.publication : undefined;
+        const effect = adopted !== undefined && 'publication' in adopted.documents ? adopted.documents : undefined;
+        const linked = effect?.linkedSource;
+        const document = adopted?.sitePath === path ? adopted?.documents.site
+          : adopted?.publicationPath === path ? effect?.publication
+          : linked?.path === path ? linked?.profile : undefined;
+        if (linked !== undefined && document === undefined) fail('ForeignAdoptedSourceSite');
         if (document !== undefined) {
           if (profile) fail('ForeignAdoptedSourceSite');
           if (material.busy) fail('InstalledSourceInitializationReentry');
@@ -743,7 +746,10 @@ export function createInstalledSourceMaterialAccounting(
     async function readOriginal(path: unknown, binary: boolean) {
       const adopted = material.adoptedSource;
       if (adopted !== undefined && path !== undefined &&
-          (adopted.sitePath === path || adopted.publicationPath === path)) fail('ForeignAdoptedSourceSite');
+          (adopted.sitePath === path || adopted.publicationPath === path ||
+            ('publication' in adopted.documents && adopted.documents.linkedSource?.path === path))) {
+        fail('ForeignAdoptedSourceSite');
+      }
       material.ioPending++;
       const workspace: Workspace = {nodes: 0n, text: 0n, wire: 0n};
       material.workspaces.add(workspace);
@@ -822,6 +828,12 @@ export function createInstalledSourceMaterialAccounting(
         documents.current();
         const {parse, ...construction} = profileConstruction(sourceJsonWireGeometry(documents.profile, true));
         const value = parse(() => project(documents.profile));
+        if ('publication' in documents && documents.linkedSource !== undefined) {
+          // MoonBit matched both absolute locators against its signed files.
+          adopted.sitePath = documents.linkedSource.site_path;
+          adopted.publicationPath = documents.linkedSource.publication_path;
+          return Object.freeze({value, ...construction});
+        }
         const path = readSitePath(value);
         if (typeof path !== 'string' || !isAbsolute(path) || basename(path) !== documents.siteFile) {
           fail('ForeignAdoptedSourceSite');

@@ -288,6 +288,7 @@ export async function loadInstalledHubSpotEffect(profile: unknown, {moon, provid
       const write = hubspotUpdateDriver({moon: providerMoon, site, authorization, connection, requestRecheckCapacity,
         requestValidation: ownRuntimeRequestValidation(moon),
         origin: siteProfile.apiOrigin, portalId: source.portalId, connectorId: source.connectorId,
+        secretPath: siteProfile.tokenEnvironment,
         siteBindingCid, generationCid, installedFor, metadataResources: source.metadataResources,
         requestLimits: Object.freeze({maxProperties: mappingLimits.maxProperties, body: bodyLimits,
           request: limits.request, maxRecoveryBytes}), readLimits: limits.read, writeLimits: limits.write,

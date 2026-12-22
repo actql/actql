@@ -257,6 +257,32 @@ test "Native retained application keys follow execution order without reissuing 
 }
 
 ///|
+test "registered recovery admits only the retained Preview invocation and member" {
+  let (_, preview, _) = native_application_projection_fixture()
+  let selected : NativeRegisteredEffectRecoveryMember = {
+    invocation_cid: preview.invocation_cid,
+    effect_id: "WriteOne",
+    kind: "update",
+    binding_cid: "sha256:" + "a".repeat(64),
+    capability_cid: "sha256:" + "a".repeat(64),
+    target: "Object",
+    mapping: "mapping:fixture",
+    mapping_cid: "sha256:" + "a".repeat(64),
+  }
+  assert_true(selected.matches_preview_member(preview, 0))
+  assert_false(
+    { ..selected, invocation_cid: "sha256:" + "b".repeat(64), }.matches_preview_member(
+      preview, 0,
+    ),
+  )
+  assert_false(
+    { ..selected, mapping_cid: "sha256:" + "c".repeat(64), }.matches_preview_member(
+      preview, 0,
+    ),
+  )
+}
+
+///|
 test "Native application row basis retains original key and ordered membership" {
   let (scope, preview, keys) = native_application_projection_fixture()
   let request = "sha256:" + "c".repeat(64)

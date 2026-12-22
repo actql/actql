@@ -267,14 +267,16 @@ fn begin_native_local_host_adoption_original(
         Err(issue) => return Err(issue)
       }
   }
+  let linked_effect_sources = []
   if effect_http is Some(effects) {
     guard construction is Some(prepare) else { return Err(ConfigurationLimit) }
     for effect in effects {
       match
-        local_operator_http_effect_origins_match(
+        select_local_operator_linked_effect_source(
           effect, settings, source_path, source_body, prepare,
         ) {
-        Ok(_) => ()
+        Ok(Some(linked)) => linked_effect_sources.push(linked)
+        Ok(None) => ()
         Err(issue) => return Err(issue)
       }
     }
@@ -433,6 +435,7 @@ fn begin_native_local_host_adoption_original(
     saved_account,
     configuration,
     settings,
+    linked_effect_sources,
     resident_source,
     https_source,
     additional_resident_sources,

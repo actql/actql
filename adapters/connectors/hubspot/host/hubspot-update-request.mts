@@ -7,6 +7,7 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import type {RowEffectMember} from '../../../../packages/local-node/connector-installation.js';
+import type {SavedEffectRequest} from '../../../host-node/installed-row-effect.mjs';
 
 type BodyBounds = readonly [maxInputBytes: number, maxNodes: number, maxDepth: number, maxFields: number,
   maxNameBytes: number, maxValueNodes: number, maxValueTextBytes: number, maxComparisonWork: number,
@@ -43,7 +44,8 @@ type Options = Readonly<{moon: unknown; origin: string; portalId: string; connec
   installedFor(member: HubSpotUpdateMember): InstalledHubSpotUpdateMapping | undefined; limits: unknown}>;
 type Prepare = Readonly<{member: HubSpotUpdateMember; value: unknown; selector: unknown}>;
 type Finalize = Readonly<{request: unknown; requestTag?: string}>;
-type Restore = Readonly<{member: HubSpotUpdateMember; wire: unknown; requestTag?: string}>;
+type Restore = Readonly<{member: HubSpotUpdateMember; wire: unknown; requestTag?: string;
+  approved?: Readonly<{valueWire: string; selectorWire: string}>}>;
 type Logical = Readonly<{version: string; connectorId: string; origin: string; portalId: string; resource: string;
   mappingRef: string; mappingCid: string; markerProperty: string; valueWire: string; selectorWire: string}>;
 type Original = {selected: InstalledHubSpotUpdateMapping; logical: Logical; logicalCid: string;
@@ -168,6 +170,12 @@ export function createHubSpotUpdateRequestAdapter({moon, origin, portalId, conne
     if (Buffer.byteLength(wire) > (policy.maxRecoveryBytes as number)) fail('HubSpotUpdateRecoveryLimit');
     return wire;
   };
+  const requestFacts = (request: unknown) => {
+    const original = get(request);
+    if (native.hubspotRecordBatchCount(original.batch) !== 1) fail('InvalidHubSpotUpdateRequest');
+    return Object.freeze({value: exact(runtimeUnboxedReferenceOption(native.hubspotRecordBatchInputValueJson(original.batch, 0))),
+      target: exact(runtimeUnboxedReferenceOption(native.hubspotRecordBatchInputTargetJson(original.batch, 0)))});
+  };
   return Object.freeze({prepare, finalize, assertFinalized,
     prepareTargetRead(request: unknown, limits: unknown) {
       const original = get(request);
@@ -196,16 +204,22 @@ export function createHubSpotUpdateRequestAdapter({moon, origin, portalId, conne
     },
     requestCid: (request: unknown) => {const value = get(request); return value.requestCid ?? value.logicalCid;},
     capabilityRequestCid: (request: unknown) => get(request).logicalCid,
-    requestFacts(request: unknown) {
-      const original = get(request);
-      if (native.hubspotRecordBatchCount(original.batch) !== 1) fail('InvalidHubSpotUpdateRequest');
-      return Object.freeze({value: exact(runtimeUnboxedReferenceOption(native.hubspotRecordBatchInputValueJson(original.batch, 0))),
-        target: exact(runtimeUnboxedReferenceOption(native.hubspotRecordBatchInputTargetJson(original.batch, 0)))});
-    },
+    requestFacts,
     nativeRequest: (request: unknown) => get(request).batch,
     objectType: (request: unknown) => native.hubspotRecordBatchObjectType(get(request).batch),
     savedWire,
-    restore({member, wire, requestTag}: Restore) {
+    restoreApproved(member: HubSpotUpdateMember, approved: SavedEffectRequest, dispatchKeyCid: string) {
+      if (approved.dispatch_key_cid !== dispatchKeyCid) fail('HubSpotUpdateRecoveryMismatch');
+      const original = prepare({member, value: exact(approved.value_wire), selector: exact(approved.selector_wire)});
+      if (original.requestCid !== approved.logical_cid) fail('HubSpotUpdateRecoveryMismatch');
+      const final = finalize({request: original.request, requestTag: dispatchKeyCid});
+      assertFinalized(final.request, dispatchKeyCid);
+      if (final.requestCid !== approved.request_cid || get(final.request).body !== approved.body) {
+        fail('HubSpotUpdateRecoveryMismatch');
+      }
+      return final;
+    },
+    restore({member, wire, requestTag, approved}: Restore) {
       if (typeof wire !== 'string' || Buffer.byteLength(wire) > (policy.maxRecoveryBytes as number)) fail('HubSpotUpdateRecoveryLimit');
       const saved = own(exact(wire), ['logical', 'logicalCid', 'requestTag', 'requestCid', 'body']);
       const logical = own(saved.logical, ['version', 'connectorId', 'origin', 'portalId', 'resource',
@@ -218,6 +232,12 @@ export function createHubSpotUpdateRequestAdapter({moon, origin, portalId, conne
       const final = finalize({request: original.request, requestTag});
       assertFinalized(final.request, requestTag);
       if (final.requestCid !== saved.requestCid || savedWire(final.request) !== wire) fail('HubSpotUpdateRecoveryMismatch');
+      if (approved !== undefined) {
+        const facts = requestFacts(final.request);
+        if (encode(facts.value) !== approved.valueWire || encode(facts.target) !== approved.selectorWire) {
+          fail('ForeignHubSpotUpdateRecovery');
+        }
+      }
       return final;
     },
   });

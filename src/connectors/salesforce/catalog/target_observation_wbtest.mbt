@@ -476,3 +476,19 @@ test "Salesforce HTTP admission and target evidence agree across Host targets" {
     is Err(ProjectionFailure(InvalidRecord)),
   )
 }
+
+///|
+test "registered missing Salesforce target observation selects only the external ID upsert read" {
+  let path = "/services/data/v66.0/sobjects/Account/External_Id__c/record-1"
+  assert_eq(
+    registered_missing_target_read("salesforce:record:upsert", path),
+    Some({ operation: "salesforce:record:observe", path, }),
+  )
+  for
+    operation in [
+      "salesforce:record:update", "salesforce:record:create", "salesforce:record:observe",
+      "other:record:upsert",
+    ] {
+    assert_eq(registered_missing_target_read(operation, path), None)
+  }
+}

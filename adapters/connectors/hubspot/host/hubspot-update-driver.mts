@@ -7,18 +7,21 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {admitCheckpointPhysicalRead} from '../../../host-common/checkpoint-approval.mjs';
 import {assertInstalledRowUpdateClaim, installedRowUpdateRequestWires, packInstalledRowUpdateRecovery,
-  restoreInstalledRowUpdateMembers, unpackInstalledRowUpdateRecovery} from '../../../host-common/installed-row-update-recovery.mjs';
+  restoreInstalledRowUpdateMembers,
+  unpackInstalledRowUpdateRecovery} from '../../../host-common/installed-row-update-recovery.mjs';
 import {createHubSpotUpdateRequestAdapter} from './hubspot-update-request.mjs';
 import {createHubSpotUpdateObservationAdapter} from './hubspot-update-observations.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
 import type {RowEffectMember, RowEffectKind} from '../../../../packages/local-node/connector-installation.js';
-import type {InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';
+import type {HubSpotUpdateMember, InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';
 import type {HubSpotReadAuthorization, HubSpotReadSlot, HubSpotUpdateCurrent} from './hubspot-update-observations.mjs';
 import type {createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
+import type {RegisteredCatalogHttp, SavedEffectRequest} from '../../../host-node/installed-row-effect.mjs';
 
 type Member = RowEffectMember<'update'>;
+type RecoveryMember = HubSpotUpdateMember & Pick<Member, 'effectId' | 'memberIndex'>;
 type Installed = InstalledHubSpotUpdateMapping & Readonly<{fields: readonly string[]}>;
 type Requests = ReturnType<typeof createHubSpotUpdateRequestAdapter>;
 type ObservationAdapter = ReturnType<typeof createHubSpotUpdateObservationAdapter>;
@@ -28,7 +31,7 @@ type Native = Readonly<{
   hubspotRecordBatchBody(request: unknown): string;
   hubspotPropertyCatalogObjectType(catalog: unknown): string;
   hubspotRequireHttpUpdateOrigin(current: unknown, expected: string): void;
-  hubspotHttpUpdateRequest(objectType: string, pathPrefix: string, pathSuffix: string, body: string,
+  hubspotHttpUpdateRequest(objectType: string, body: string,
     maxBytes: number, checkCurrent: () => void): UpdateRequest;
   hubspotProjectHttpUpdate(request: unknown, status: number, body: Uint8Array,
     maxBytes: number, maxNodes: number, maxDepth: number, maxRows: number, target: () => unknown): UpdateProjection;
@@ -43,14 +46,14 @@ type Control = <Args extends readonly unknown[], Result>(receiver: unknown, proj
   args: Args, capacity?: unknown) => Result;
 type ControlConstruction = Control & Readonly<{grant?: Control}>;
 type DriverOptions = Readonly<{moon: unknown; site: unknown; authorization: unknown; connection: string; origin: string;
-  portalId: string; connectorId: string; siteBindingCid: string; generationCid: string;
+  portalId: string; connectorId: string; siteBindingCid: string; generationCid: string; secretPath: string;
   installedFor(member: Member): Installed | undefined; metadataResources: object; requestLimits: object; readLimits: object;
   writeLimits: object; maxRows: number; maxMembers: number; maxRecoveryBytes: number; requestRecheckCapacity: unknown;
   requestValidation?: Parameters<typeof createHubSpotUpdateObservationAdapter>[0]['requestValidation']}>;
 type WritePolicy = Readonly<{maxResponseBytes: number; maxNodes: number; maxDepth: number;
   maxRows: number; maxRequestBytes: number}>;
-type UpdateRequest = Readonly<{method: string; path: string; query: readonly (readonly string[])[];
-  headers: readonly (readonly string[])[]; body: string; responseHeaders: readonly string[]}>;
+type UpdateRequest = Readonly<{method: string; path: string; query: readonly (readonly [string, string])[];
+  headers: readonly (readonly [string, string])[]; body: string; responseHeaders: readonly string[]}>;
 type UpdateProjection = Readonly<{kind: 'unclassified-response'} |
   {kind: 'typed-success-response'; outcome: Readonly<{state: 'applied'; action: 'updated'; result: Readonly<{id: string}>}>}>;
 type UpdateObservation = Readonly<{body: Uint8Array; statusCode: number}>;
@@ -74,12 +77,13 @@ type RecoveryContext = Readonly<{members: readonly RowEffectMember<RowEffectKind
   body?: Readonly<{effects?: readonly Readonly<{changes?: Changes}>[]}>;
   requestTags?: readonly (readonly string[])[]}>;
 type Recovery = Readonly<{version: unknown; binding: unknown; member: unknown; requests: readonly unknown[]}>;
+type RegisteredRecovery = Readonly<{member: RecoveryMember;
+  rows: readonly Readonly<{sourceIndex: number; dispatchKeyCid: string}>[];
+  savedRequest(ordinal: number): SavedEffectRequest | undefined}>;
 
 export const HUBSPOT_INSTALLED_UPDATE_OPERATION = 'hubspot:objects:batch-update';
 export const HUBSPOT_UPDATE_TARGET_VERSION = 'actql-installed-hubspot-effect-target-read/0.1';
-const updatePathPrefix = '/crm/v3/objects/';
-const updatePathSuffix = '/batch/update';
-export const hubspotUpdatePathFixedBytes = updatePathPrefix.length + updatePathSuffix.length;
+export const hubspotUpdatePathFixedBytes = '/crm/v3/objects//batch/update'.length;
 const recoveryKind = 'hubspot-update-requests';
 const recoveryVersion = 'actql-installed-hubspot-update-recovery/0.1';
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
@@ -88,7 +92,7 @@ const wireCid = (wire: string) => 'sha256:' + createHash('sha256').update(wire).
 const cid = (value: unknown) => wireCid(encode(value));
 const isCid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value);
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0 && (value as number) <= 2147483647;
-const memberFacts = (member: Member) => Object.freeze({effectId: member.effectId, memberIndex: member.memberIndex,
+const memberFacts = (member: RecoveryMember) => Object.freeze({effectId: member.effectId, memberIndex: member.memberIndex,
   kind: member.kind, resource: member.resource, mappingRef: member.mapping?.mappingRef,
   mappingCid: member.mapping?.mappingCid});
 const capture = <Name extends string,>(receiver: unknown, names: readonly Name[]) => {
@@ -102,9 +106,10 @@ const capture = <Name extends string,>(receiver: unknown, names: readonly Name[]
 };
 
 export function hubspotUpdateDriver({moon, site, authorization, connection, origin, portalId, connectorId,
-  siteBindingCid, generationCid, installedFor, metadataResources, requestLimits, readLimits, writeLimits,
+  siteBindingCid, generationCid, secretPath, installedFor, metadataResources, requestLimits, readLimits, writeLimits,
   maxRows, maxMembers, maxRecoveryBytes, requestRecheckCapacity, requestValidation}: DriverOptions) {
   if (typeof connection !== 'string' || !connection || !isCid(siteBindingCid) || !isCid(generationCid) ||
+      typeof secretPath !== 'string' || !secretPath ||
       !positive(maxRows) || maxRows > 100 || !positive(maxMembers) || !positive(maxRecoveryBytes) ||
       typeof installedFor !== 'function' || !metadataResources || nodeTypes.isProxy(metadataResources)) {
     fail('InvalidHubSpotUpdateDriver');
@@ -127,7 +132,8 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
       nodeTypes.isProxy(gate.value)) fail('InvalidHubSpotUpdateDriver');
   const authorize = (...args: Parameters<Authorize>): ReturnType<Authorize> => Reflect.apply(gate.value, authorization, args);
   const native = capture(moon, ['hubspotRecheckRecordBatch', 'hubspotRecordBatchBody',
-    'hubspotPropertyCatalogObjectType', 'hubspotRequireHttpUpdateOrigin', 'hubspotHttpUpdateRequest', 'hubspotProjectHttpUpdate']) as Native;
+    'hubspotPropertyCatalogObjectType', 'hubspotRequireHttpUpdateOrigin', 'hubspotHttpUpdateRequest',
+    'hubspotProjectHttpUpdate']) as Native;
   const responsePolicy = Object.freeze(Object.fromEntries(['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxRows', 'maxRequestBytes']
     .map(name => [name, Object.getOwnPropertyDescriptor(writeLimits ?? {}, name)?.value]))) as WritePolicy;
   if (!Object.values(responsePolicy).every(positive) || responsePolicy.maxRows !== 1) fail('InvalidHubSpotUpdateDriver');
@@ -136,6 +142,7 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
   const requests = createHubSpotUpdateRequestAdapter({moon, origin, portalId, connectorId, installedFor, limits: requestLimits});
   const observations = createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests,
     limits: readLimits, maxRows, requestValidation});
+  const savedReads = new WeakMap<object, ReturnType<typeof observations.savedReads>>();
   const targetReadLimits = Object.freeze(Object.fromEntries(
     ['maxColumns', 'maxRequestBytes', 'maxRequestNodes', 'maxRequestDepth'].map(name =>
       [name, Object.getOwnPropertyDescriptor(readLimits, name)?.value])));
@@ -204,18 +211,22 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
       },
     });
   };
+  const checkedSavedRows = (member: RecoveryMember, decoded: unknown, wire: unknown, count: number) => {
+    const value = decoded as Recovery | null;
+    if (value === null || typeof value !== 'object' || encode(value) !== wire ||
+        value.version !== recoveryVersion || Object.keys(value).sort().join(',') !== 'binding,member,requests,version' ||
+        encode(value.binding) !== encode(binding) || encode(value.member) !== encode(memberFacts(member)) ||
+        !Array.isArray(value.requests) || value.requests.length !== count) fail('InvalidHubSpotUpdateRecovery');
+    return value.requests;
+  };
   const restore = (context: RecoveryContext) => restoreInstalledRowUpdateMembers(context, maxMembers,
     'InvalidHubSpotUpdateRecovery', ({recorded, members, body, requestTags}, index, saved) => {
       const member = members[index] as Member; selected(member);
       const changes = body?.effects?.[index]?.changes,
         claims = recorded.members[index]?.claims;
-      const value = unpackInstalledRowUpdateRecovery(saved, recoveryKind, maxRecoveryBytes,
-        changes, claims, maxRows, 'InvalidHubSpotUpdateRecovery') as Recovery;
-      if (encode(value) !== saved!.wire || value.version !== recoveryVersion ||
-          Object.keys(value).sort().join(',') !== 'binding,member,requests,version' ||
-          encode(value.binding) !== encode(binding) || encode(value.member) !== encode(memberFacts(member)) ||
-          !Array.isArray(value.requests) || value.requests.length !== changes!.length) fail('InvalidHubSpotUpdateRecovery');
-      return Object.freeze(value.requests.map((wire, row) => {
+      const decoded = unpackInstalledRowUpdateRecovery(saved, recoveryKind, maxRecoveryBytes,
+        changes, claims, maxRows, 'InvalidHubSpotUpdateRecovery');
+      return Object.freeze(checkedSavedRows(member, decoded, saved?.wire, changes!.length).map((wire, row) => {
         const rebuilt = requests.restore({member, wire, requestTag: requestTags?.[index]?.[row]});
         const facts = requests.requestFacts(rebuilt.request);
         assertInstalledRowUpdateClaim(rebuilt, facts, claims!, changes!, row, 'ForeignHubSpotUpdateRecovery');
@@ -224,8 +235,49 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
       }));
     });
 
+  const recoverRegisteredCatalog = ({member, rows, savedRequest}: RegisteredRecovery) => {
+    if (member.kind !== 'update' || member.memberIndex !== 0 || rows.length < 1 || rows.length > maxRows) {
+      fail('InvalidHubSpotUpdateRecovery');
+    }
+    const requestRows = rows.map(({dispatchKeyCid}, ordinal) => {
+      const approved = savedRequest(ordinal);
+      if (approved === undefined) fail('ForeignHubSpotUpdateRecovery');
+      const {request} = requests.restoreApproved(member, approved, dispatchKeyCid);
+      requests.prepareTargetRead(request, targetReadLimits);
+      return request;
+    });
+    const observation = Object.freeze({});
+    savedReads.set(observation, observations.savedReads(member, resources));
+    return Object.freeze({requestRows: Object.freeze(requestRows), observation});
+  };
+
+  const projectWrite = (request: unknown, current: () => void) => {
+    const original = requests.nativeRequest(request);
+    return native.hubspotHttpUpdateRequest(requests.objectType(request),
+      native.hubspotRecordBatchBody(original), responsePolicy.maxRequestBytes, current);
+  };
+  const saved = (observation: unknown) => {
+    const reads = typeof observation === 'object' && observation !== null ? savedReads.get(observation) : undefined;
+    if (reads === undefined) fail('ForeignHubSpotUpdateRecovery');
+    return reads;
+  };
+  const registeredCatalogHttp: RegisteredCatalogHttp = Object.freeze({
+    secretPath,
+    describe(_resource, observation, _requests, scope) {
+      return saved(observation).describe(scope);
+    },
+    target(request, scope, observation) {
+      return saved(observation).target(request, scope);
+    },
+    write(request, current) {
+      const {method, path, body, headers, responseHeaders} = projectWrite(request, current);
+      return {method, path, body, headers, responseHeaders};
+    },
+  });
+
   return Object.freeze({
-    kind: 'update', targetRead: Object.freeze({operation: HUBSPOT_OBJECT_BATCH_READ_OPERATION}),
+    kind: 'update', targetRead: Object.freeze({operation: HUBSPOT_OBJECT_BATCH_READ_OPERATION, slot: 'target'}),
+    registeredCatalogHttp,
     operation: HUBSPOT_INSTALLED_UPDATE_OPERATION,
     requestFacts: requests.requestFacts, requestCid: requests.requestCid, capabilityRequestCid: requests.capabilityRequestCid,
     finalizeRequest: requests.finalize, assertRequestFinalized: requests.assertFinalized,
@@ -269,24 +321,26 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
       return Object.freeze({providerNamespace: 'hubspot', resourceKind: 'object',
         boundaryCid: cid({origin, portalId, objectType: native.hubspotPropertyCatalogObjectType(original.catalog)})});
     },
-    recoveryEntry({member, entries}: Readonly<{member: Member; entries: readonly Entry[]}>) {
+    recoveryEntry({member, entries, registeredRequestTags}: Readonly<{member: Member; entries: readonly Entry[];
+      registeredRequestTags?: readonly string[]}>) {
       selected(member);
+      if (registeredRequestTags !== undefined) {
+        if (registeredRequestTags.length !== entries.length) fail('InvalidHubSpotUpdateRecovery');
+        entries.forEach((entry, sourceIndex) => requests.assertFinalized(entry.request, registeredRequestTags[sourceIndex]));
+      }
       const wires = installedRowUpdateRequestWires(entries, maxRows, requests,
         'InvalidHubSpotUpdateRecovery', 'ForeignHubSpotUpdateRequest');
       return packInstalledRowUpdateRecovery(recoveryKind, {version: recoveryVersion, binding,
         member: memberFacts(member), requests: wires}, maxRecoveryBytes, 'HubSpotUpdateRecoveryLimit');
     },
-    recoverRequests: restore, recoverMemberRequests: restore,
+    recoverRequests: restore, recoverMemberRequests: restore, recoverRegisteredCatalog,
     prepareUpdateWrite(member: Member, request: unknown, current: HubSpotUpdateCurrent, resourceOrigin: unknown,
       _registration: unknown, signal?: AbortSignal) {
       frame(member, current);
       native.hubspotRequireHttpUpdateOrigin(resourceOrigin, origin);
       const original = requests.nativeRequest(request);
       checked(native.hubspotRecheckRecordBatch(original, current.catalog, maxProperties));
-      const body = native.hubspotRecordBatchBody(original);
-      return native.hubspotHttpUpdateRequest(requests.objectType(request), updatePathPrefix, updatePathSuffix,
-        body, responsePolicy.maxRequestBytes,
-        () => signal?.throwIfAborted());
+      return projectWrite(request, () => signal?.throwIfAborted());
     },
     project({request, observation}: Readonly<{request: unknown; observation: UpdateObservation}>) {
       const original = requests.nativeRequest(request);

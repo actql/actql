@@ -3,12 +3,61 @@
 // these ports do not establish numerical funding or physical acceptance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {borrowInstalledRegisteredCatalogReads, captureInstalledEffectPlanRecipe,
+  selectInstalledEffectCredentialOperation} from '../../../host-node/installed-effect-recipe.mjs';
 import {hubSpotEffectPlanFixture as fixture} from './hubspot-effect-plan.fixture.mjs';
 
 type Fixture = ReturnType<typeof fixture>;
 type Recipe = ReturnType<Fixture['build']>;
 type CredentialRead = NonNullable<Recipe['credentialOperations'][number]['responseExtent']>;
 type ReadExtent = ReturnType<CredentialRead>;
+
+test('Common lends HubSpot registered reads in the declared order with their original OAuth resource and extent', () => {
+  const f = fixture(), recipe = f.buildOriginal(f.options);
+  const write = selectInstalledEffectCredentialOperation(common, recipe, 'write');
+  const target = selectInstalledEffectCredentialOperation(common, recipe, 'resume-target', 'target');
+  assert(write && target);
+  const selected = {write: recipe.rowOperations[write.operationIndex].operation,
+    target: recipe.rowOperations[target.operationIndex].operation, targetSlot: 'target'};
+  const reads = borrowInstalledRegisteredCatalogReads(common, recipe, selected);
+  assert(reads);
+  const scopes = (entries: typeof reads.members) =>
+    entries.map(({slot, resource, checksTarget}) => [slot, resource, checksTarget]);
+  assert.deepEqual(scopes(reads.members), [['account', 'account', false], ['schema', 'properties', false]]);
+  assert.deepEqual(scopes(reads.rows), [
+    ['account', 'account', false], ['schema-before', 'properties', false],
+    ['target', undefined, true], ['schema-after', 'properties', false],
+  ]);
+  for (const read of [...reads.members, ...reads.rows]) {
+    const phase = read.credential.perRow === false ? 'resume-describe' : 'resume-target';
+    const original = selectInstalledEffectCredentialOperation(common, recipe, phase, read.slot);
+    assert.equal(read.credential, original);
+    const operations = read.credential.perRow === false ? recipe.memberOperations : recipe.rowOperations;
+    assert.equal(read.operation, operations[read.credential.operationIndex].operation);
+  }
+  assert.equal(borrowInstalledRegisteredCatalogReads(common, recipe, {...selected, targetSlot: 'schema-before'}), undefined);
+  const withoutFinalization = {...recipe};
+  delete withoutFinalization.requestFinalization;
+  const unfinalized = captureInstalledEffectPlanRecipe(common, Object.freeze(withoutFinalization), 64);
+  assert.equal(borrowInstalledRegisteredCatalogReads(common, unfinalized, selected), undefined);
+
+  const credentials = recipe.credentialOperations;
+  assert(credentials);
+  const substituted = credentials.map(entry => entry.phase === 'apply-describe' && entry.slot === 'schema'
+    ? Object.freeze({...entry, resource: 'different-properties'}) : entry);
+  const reordered = credentials.slice();
+  const before = reordered.findIndex(entry => entry.phase === 'resume-target' && entry.slot === 'schema-before');
+  const after = reordered.findIndex(entry => entry.phase === 'resume-target' && entry.slot === 'schema-after');
+  assert(before >= 0 && after > before);
+  [reordered[before], reordered[after]] = [reordered[after], reordered[before]];
+  for (const entries of [substituted, reordered]) {
+    const admitted = captureInstalledEffectPlanRecipe(common, Object.freeze({
+      ...recipe, credentialOperations: Object.freeze(entries),
+    }), 64);
+    assert.equal(borrowInstalledRegisteredCatalogReads(common, admitted, selected), undefined);
+  }
+});
 
 test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor', () => {
   const f = fixture(), recipe = f.build(f.options);

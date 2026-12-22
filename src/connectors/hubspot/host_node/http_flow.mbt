@@ -149,8 +149,6 @@ pub fn hubspot_http_target_request(
 #export_name("hubspotHttpUpdateRequest")
 pub fn hubspot_http_update_request(
   object_type : String,
-  path_prefix : String,
-  path_suffix : String,
   body : String,
   max_bytes : Int32,
   check_current : () -> Unit,
@@ -161,7 +159,7 @@ pub fn hubspot_http_update_request(
   check_current()
   hubspot_http_request(
     "POST",
-    path_prefix + hubspot_path_segment(object_type) + path_suffix,
+    @catalog.registered_update_path(object_type),
     [],
     body,
     true,

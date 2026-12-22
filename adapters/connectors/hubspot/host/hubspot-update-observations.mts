@@ -11,6 +11,7 @@ import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
 import type {HubSpotAccountProjector, HubSpotResourceInput, HubSpotResponse, HubSpotObservationCause} from '../site/hubspot-account-read.mjs';
 import type {createHubSpotUpdateRequestAdapter, HubSpotUpdateMember, InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';
+import type {RegisteredCatalogHttp, RegisteredCatalogReadScope} from '../../../host-node/installed-row-effect.mjs';
 
 export type HubSpotEffectHttpRead = HubSpotAccountProjector & Readonly<{
   hubspotPropertyCatalogObjectType(catalog: unknown): string;
@@ -174,29 +175,109 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
       return result;
     };
   };
-  const account = (read: Read, rowIndex: number) => read('account', HUBSPOT_ACCOUNT_DETAILS_OPERATION,
-    native.hubspotHttpAccountRequest(), rowIndex,
-    body => native.hubspotProjectBoundAccountIdentity(body, portalId,
-      policy.maxResponseBytes, policy.maxNodes, policy.maxDepth));
-  const catalog = (read: Read, slot: CatalogSlot, original: Selection, rowIndex: number) => {
-    const originalRead = native.hubspotOpenPropertyHttpRead(original.catalog, slot, policy.maxResponseBytes,
-      policy.maxNodes, policy.maxDepth, policy.maxProperties, policy.maxNameUnits);
-    const project = (body: Uint8Array) => checked(native.hubspotConsumePropertyHttpRead(originalRead, body));
+  const accountRead = () => ({operation: HUBSPOT_ACCOUNT_DETAILS_OPERATION,
+    request: native.hubspotHttpAccountRequest(),
+    project: (body: Uint8Array) => native.hubspotProjectBoundAccountIdentity(body, portalId,
+      policy.maxResponseBytes, policy.maxNodes, policy.maxDepth)});
+  const catalogRead = (slot: CatalogSlot, original: Selection) => {
+    let originalRead: unknown;
+    const read = () => originalRead ??= native.hubspotOpenPropertyHttpRead(original.catalog, slot,
+      policy.maxResponseBytes, policy.maxNodes, policy.maxDepth, policy.maxProperties, policy.maxNameUnits);
+    const project = (body: Uint8Array) => checked(native.hubspotConsumePropertyHttpRead(read(), body));
     Object.defineProperty(project, 'responsePreparation', {value: Object.freeze({
-      prepare(body: Uint8Array) {return native.hubspotPreparePropertyHttpRead(originalRead, body);},
-      retire() {native.hubspotRetirePropertyHttpRead(originalRead);},
+      prepare(body: Uint8Array) {return native.hubspotPreparePropertyHttpRead(read(), body);},
+      retire() {if (originalRead !== undefined) native.hubspotRetirePropertyHttpRead(originalRead);},
     })});
-    return read(slot, HUBSPOT_PROPERTIES_READ_OPERATION, native.hubspotHttpPropertiesRequest(original.objectType),
-      rowIndex, project);
+    return {operation: HUBSPOT_PROPERTIES_READ_OPERATION,
+      request: native.hubspotHttpPropertiesRequest(original.objectType), project};
   };
+  const targetRead = (original: Selection, originalRequest: unknown, prior: unknown, fresh: unknown) => {
+    const facts = request.requestFacts(originalRequest);
+    if (request.objectType(originalRequest) !== original.objectType) fail('ForeignHubSpotUpdateTarget');
+    const target = request.nativeTargetRead(originalRequest);
+    checked(native.hubspotRecheckRecordReadRequest(target, fresh, policy.maxProperties));
+    checked(native.hubspotRecheckRecordReadRequest(target, prior, policy.maxProperties));
+    const body = native.hubspotRecordReadBody(target);
+    return {operation: HUBSPOT_OBJECT_BATCH_READ_OPERATION,
+      request: native.hubspotHttpTargetRequest(original.objectType, body, policy.maxRequestBytes),
+      project(bytes: Uint8Array) {
+        const decoded = checked(native.hubspotProjectRecordRead(target, bytes,
+          policy.maxResponseBytes, policy.maxNodes, policy.maxDepth, 1, policy.maxColumns,
+          policy.maxCursorUnits, policy.maxValueNodes, policy.maxValueTextBytes,
+          policy.maxOutputBytes, policy.maxOutputNodes, policy.maxOutputDepth));
+        const wire = native.hubspotRecordReadWire(decoded), value = JSON.parse(wire);
+        if (JSON.stringify(value) !== wire || !Array.isArray(value) || value.length !== 1 ||
+            value[0].id !== facts.target) fail('ForeignHubSpotUpdateTarget');
+        return Object.freeze({identity: facts.target, before: Object.freeze(value[0].properties),
+          versionCid: cid({portalId, objectType: original.objectType, mappingCid: original.mappingCid,
+            mappingRef: original.mappingRef, wire})});
+      }};
+  };
+  const observe = <Value,>(read: Read, slot: HubSpotReadSlot, rowIndex: number,
+    {operation, request, project}: Readonly<{operation: string; request: Request; project: Project<Value>}>) =>
+    read(slot, operation, request, rowIndex, project);
+  const savedRead = <Value,>({operation, request, project}: Readonly<{operation: string;
+    request: Request; project: Project<Value>}>, scope: RegisteredCatalogReadScope, resource: string,
+    consume: (value: Value) => {targetCurrent: true} | {versionCid: string}): ReturnType<RegisteredCatalogHttp['target']> => {
+    if (scope.operation !== operation || scope.resource !== resource) fail('ForeignHubSpotUpdateRecovery');
+    const http = ownHttpRequest(request, undefined, requestValidation);
+    const response = {
+      path: http.target, headers: http.headers,
+      responsePreparation: project.responsePreparation,
+      project({statusCode, body}: {statusCode: number; body: Uint8Array}) {
+        native.hubspotRequireHttpReadStatus(statusCode >= 200 && statusCode < 300,
+          () => statusCode, 'HubSpotUpdateReadRejected');
+        return consume(project(body));
+      },
+    };
+    if (http.method === 'GET' && http.body === undefined) return {...response, method: 'GET'};
+    if (http.method === 'POST' && typeof http.body === 'string') return {...response, method: 'POST', body: http.body};
+    return fail('ForeignHubSpotUpdateRecovery');
+  };
+  const verified = () => ({targetCurrent: true as const});
   return Object.freeze({
+    savedReads(member: HubSpotUpdateMember, resources: Readonly<{account: string; properties: string}>) {
+      const original = selected(member);
+      const fresh = new Map<unknown, unknown>();
+      let prior: unknown;
+      return Object.freeze({
+        describe(scope: RegisteredCatalogReadScope) {
+          switch (scope.slot) {
+            case 'account': return savedRead(accountRead(), scope, resources.account, verified);
+            case 'schema': return savedRead(catalogRead('schema', original), scope, resources.properties, (value) => {
+              prior = value;
+              return verified();
+            });
+            default: return fail('ForeignHubSpotUpdateRecovery');
+          }
+        },
+        target(request: unknown, scope: RegisteredCatalogReadScope) {
+          switch (scope.slot) {
+            case 'account': return savedRead(accountRead(), scope, resources.account, verified);
+            case 'schema-before': return savedRead(catalogRead('schema-before', original), scope, resources.properties, (value) => {
+              fresh.set(request, value);
+              return verified();
+            });
+            case 'target': {
+              const latest = fresh.get(request);
+              fresh.delete(request);
+              if (prior === undefined || latest === undefined) fail('ForeignHubSpotUpdateRecovery');
+              return savedRead(targetRead(original, request, prior, latest), scope, original.resource,
+                ({versionCid}) => ({versionCid}));
+            }
+            case 'schema-after': return savedRead(catalogRead('schema-after', original), scope, resources.properties, verified);
+            default: return fail('ForeignHubSpotUpdateRecovery');
+          }
+        },
+      });
+    },
     async describe(options: Describe) {
       const original = selected(options.member), observations: HubSpotResponse[] = [];
       try {
         const read = scope(options, observations);
-        const result = unwrapHttp(await native.hubspotRunHttpDescription(() => account(read, 0),
+        const result = unwrapHttp(await native.hubspotRunHttpDescription(() => observe(read, 'account', 0, accountRead()),
           async identity => Object.freeze({identity: identity as HubSpotUpdateCurrent['identity'],
-            catalog: await catalog(read, 'schema', original, 0)})));
+            catalog: await observe(read, 'schema', 0, catalogRead('schema', original))})));
         currents.set(result, original);
         return result;
       } catch (cause) {throw new HubSpotUpdateObservationFailure(cause as HubSpotObservationCause, observations);}
@@ -209,30 +290,11 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
       try {
         const read = scope(options, observations);
         return unwrapHttp(await native.hubspotRunHttpTargets(options.entries.length,
-          index => account(read, index),
-          index => catalog(read, 'schema-before', original, index),
-          async (rowIndex, fresh) => {
-            const entry = options.entries[rowIndex];
-            const facts = request.requestFacts(entry.request);
-            if (request.objectType(entry.request) !== original.objectType) fail('ForeignHubSpotUpdateTarget');
-            const target = request.nativeTargetRead(entry.request);
-            checked(native.hubspotRecheckRecordReadRequest(target, fresh, policy.maxProperties));
-            checked(native.hubspotRecheckRecordReadRequest(target, options.current.catalog, policy.maxProperties));
-            const body = native.hubspotRecordReadBody(target);
-            const targetRequest = native.hubspotHttpTargetRequest(original.objectType, body, policy.maxRequestBytes);
-            return read('target', HUBSPOT_OBJECT_BATCH_READ_OPERATION, targetRequest, rowIndex, bytes => {
-                const decoded = checked(native.hubspotProjectRecordRead(target, bytes,
-                  policy.maxResponseBytes, policy.maxNodes, policy.maxDepth, 1, policy.maxColumns,
-                  policy.maxCursorUnits, policy.maxValueNodes, policy.maxValueTextBytes,
-                  policy.maxOutputBytes, policy.maxOutputNodes, policy.maxOutputDepth));
-                const wire = native.hubspotRecordReadWire(decoded), value = JSON.parse(wire);
-                if (JSON.stringify(value) !== wire || !Array.isArray(value) || value.length !== 1 ||
-                    value[0].id !== facts.target) fail('ForeignHubSpotUpdateTarget');
-                return Object.freeze({identity: facts.target, before: Object.freeze(value[0].properties),
-                  versionCid: cid({portalId, objectType: original.objectType, mappingCid: original.mappingCid,
-                    mappingRef: original.mappingRef, wire})});
-              });
-          }, index => catalog(read, 'schema-after', original, index)));
+          index => observe(read, 'account', index, accountRead()),
+          index => observe(read, 'schema-before', index, catalogRead('schema-before', original)),
+          (rowIndex, fresh) => observe(read, 'target', rowIndex,
+            targetRead(original, options.entries[rowIndex].request, options.current.catalog, fresh)),
+          index => observe(read, 'schema-after', index, catalogRead('schema-after', original))));
       } catch (cause) {throw new HubSpotUpdateObservationFailure(cause as HubSpotObservationCause, observations);}
     },
   });

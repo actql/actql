@@ -113,6 +113,30 @@ pub fn authorize_collection_write_http(
 }
 
 ///|
+let target_observation_grant_operation : String = "salesforce:record:observe"
+
+///|
+#derive(Eq, Debug)
+pub struct RegisteredMissingTargetRead {
+  operation : String
+  path : String
+}
+
+///|
+/// Only the GET of the same external-ID UPSERT path can project a 404 as an
+/// absent Record. The Host still authenticates and funds the actual read.
+pub fn registered_missing_target_read(
+  write_operation : String,
+  write_path : String,
+) -> RegisteredMissingTargetRead? {
+  if write_operation == write_upsert_grant_operation {
+    Some({ operation: target_observation_grant_operation, path: write_path, })
+  } else {
+    None
+  }
+}
+
+///|
 pub fn authorize_target_observation_http(
   request : SingleWriteRequest,
   current : CatalogObservation,
@@ -120,7 +144,7 @@ pub fn authorize_target_observation_http(
   scope : SalesforceHttpScope,
   account_conditional : Bool,
 ) -> Result[SalesforceHttpRequest, SalesforceHttpAdmissionIssue] {
-  let operation = "salesforce:record:observe"
+  let operation = target_observation_grant_operation
   if single_write_request_method(request) != "PATCH" ||
     scope.operation != operation ||
     credential_org != single_write_request_org_id(request) ||

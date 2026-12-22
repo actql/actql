@@ -1709,11 +1709,11 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
   publication_file : String
   publication : Bytes
   issuer : (String, Bytes)?
+  linked_source : NativeLocalLinkedEffectSource?
   principal : String
   registration : String
   // private fields
 }
-pub fn NativeLocalAdoptedHttpsEffectDocuments::select_registered_effect_profile(Self, NativeRegisteredEffectRecoveryMember) -> NativeRegisteredEffectProfileSelection
 
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
@@ -3167,6 +3167,14 @@ type NativeLocalJournalOpenFailure
 pub fn NativeLocalJournalOpenFailure::issue(Self) -> NativeLocalAdoptionIssue
 pub fn NativeLocalJournalOpenFailure::retry_cleanup(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 
+pub struct NativeLocalLinkedEffectSource {
+  path : String
+  profile : Bytes
+  site_path : String
+  publication_path : String
+  // private fields
+}
+
 pub(all) enum NativeLocalManagedFileSources {
   Query(Array[NativeRelationFileQuerySource])
   WholeSet(Array[NativeRelationFileWholeSource])
@@ -3337,6 +3345,8 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
+  missing_target_read : @catalog.RegisteredMissingTargetRead?
+  // private fields
 }
 pub fn NativeLocalOperatorHttpEffectOriginal::run(Self) -> NativeClientOriginalRunSelection
 pub fn NativeLocalOperatorHttpEffectOriginal::selected_files(Self) -> ((Bytes, String), (Bytes, String), (Bytes, String))
@@ -4840,6 +4850,7 @@ pub(all) struct NativeRegisteredEffectHttpRow {
 }
 
 type NativeRegisteredEffectProfileSelection
+pub fn NativeRegisteredEffectProfileSelection::saved_request(Self, Int32) -> NativeRegisteredEffectSavedRequest?
 
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
@@ -4873,6 +4884,7 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   after_value_wire : (Int32) -> String?
   preview_wire : String
   checked_preview : () -> @actql/actql/run_publication.EffectPreviewIdentity?
+  bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[NativeRegisteredEffectProfileSelection, NativeLocalAdoptionIssue]
   current : () -> Bool
   reserve : (@client_local_host.ClientInstalledEffectOperationExtent, Int32) -> Bool
 }
@@ -4887,6 +4899,15 @@ pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
   extent : @client_local_host.ClientInstalledEffectOperationExtent
   checks_target : Bool
   prepare : (Int32, NativeRegisteredEffectHttpRow) -> Result[NativeRegisteredEffectRead[Bool, Cause], NativeLocalInitialHostAttestationIssue]
+}
+
+pub(all) struct NativeRegisteredEffectSavedRequest {
+  logical_cid : String
+  request_cid : String
+  dispatch_key_cid : String
+  value_wire : String
+  selector_wire : String
+  body : String
 }
 
 pub(all) struct NativeRegisteredEffectSavedResponse {

@@ -27,6 +27,10 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   after_value_wire : (Int32) -> String?
   preview_wire : String
   checked_preview : () -> @publication.EffectPreviewIdentity?
+  bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
+    NativeRegisteredEffectProfileSelection,
+    NativeLocalAdoptionIssue,
+  ]
   current : () -> Bool
   reserve : (@local.ClientInstalledEffectOperationExtent, Int32) -> Bool
 }
@@ -211,19 +215,21 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       is Ok(true)
     reserved
   }
+  let selected_effect : NativeRegisteredEffectRecoveryMember = {
+    invocation_cid,
+    effect_id,
+    kind,
+    binding_cid,
+    capability_cid,
+    target,
+    mapping,
+    mapping_cid,
+  }
+  let rows = FixedArray::from_array(rows)
   borrow({
-    selected_effect: {
-      invocation_cid,
-      effect_id,
-      kind,
-      binding_cid,
-      capability_cid,
-      target,
-      mapping,
-      mapping_cid,
-    },
+    selected_effect,
     recovery,
-    rows: FixedArray::from_array(rows),
+    rows,
     preview_wire: original.preview_wire,
     after_value_wire: ordinal => {
       guard reserved &&
@@ -251,6 +257,12 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       } else {
         None
       }
+    },
+    bind_profile: profile => {
+      guard reserved && !self.retired else { return Err(CustodyLost) }
+      journal.bind_registered_effect_profile(
+        profile, selected_effect, original, rows,
+      )
     },
     current: () => !self.retired,
     reserve,
@@ -611,10 +623,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   NativeLocalSavedEffectAnswerIssue,
 ] noraise {
   for index, check in physical.member_checks {
-    let row = rows[first]
-    guard row.resource == check.resource else {
-      return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-    }
     match
       self.check_registered_effect(
         continuation,
@@ -652,7 +660,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
           rows,
           check,
           physical,
-          RowCheck(index),
+          RowCheck(index, checks_target=slot.checks_target),
           untouched~,
           first_check=ordinal == 0 &&
             index == 0 &&

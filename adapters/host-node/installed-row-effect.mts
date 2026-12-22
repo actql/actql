@@ -98,7 +98,7 @@ import {installedRowCredentialOperationSite} from './installed-row-source.mjs';
 import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
-import {installedEffectRegisteredCatalogRecipe, selectInstalledEffectCredentialOperation} from './installed-effect-recipe.mjs';
+import {borrowInstalledRegisteredCatalogReads, selectInstalledEffectCredentialOperation} from './installed-effect-recipe.mjs';
 import {finalizedRowHttpRecovery} from './installed-row-effect-standard-write.mjs';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectConstruction} from './installed-row-effect-construction.mjs';
@@ -137,7 +137,7 @@ import {closeInstalledSourceConstruction} from './installed-host-services.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {ControlWork} from './installed-effect-plan.mjs';
-import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
+import type {InstalledEffectPlanRecipe, InstalledRegisteredCatalogRead} from './installed-effect-recipe.mjs';
 
 type Construction = Parameters<typeof createInstalledRowEffectConstruction<{close(): unknown}>>[0];
 type ConstructedOwner = Parameters<Construction['createRowEffectStage']>[0][0];
@@ -194,6 +194,7 @@ type Driver = ConstructedOwner['owned'] & CaptureOwner['owned'] & TargetOwner['o
       invocationCid: string;
       rows: readonly Readonly<{sourceIndex: number; dispatchKeyCid: string}>[];
       recovery: Readonly<{memberIndex: number; kind: string; observationCid: string; wire: string}>;
+      savedRequest(ordinal: number): SavedEffectRequest | undefined;
       reserveRecoveryInput(memberIndex: number, quote?: unknown): boolean;
     }>): {requestRows: readonly unknown[]; observation: unknown};
     registeredCatalogHttp?: RegisteredCatalogHttp;
@@ -479,7 +480,7 @@ function adoptedCreateRecovery(owner: Owner) {
 // Select the same checked named-Catalog recipe for startup, capture and
 // saved application. The installed owner supplies the matching HTTP ports.
 function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kind'],
-  recipe = owner.managedPlanRecipes?.[kind]) {
+  recipe = owner.managedPlanRecipes === undefined ? owner.managedPlanRecipe : owner.managedPlanRecipes[kind]) {
   const {owned, moon, installed} = owner;
   const {registeredCatalogHttp: http, recoverRegisteredCatalog: recover} = owned;
   const describeOperation = kind === 'delete' ? undefined : owned.describeOperation;
@@ -490,32 +491,20 @@ function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kin
   if (!installed.some(mapping => mapping.rules.some(rule => rule.effect_kind === kind)) ||
       !createTargetLoans.has(owner) || owned.recoveryEntry === undefined ||
       http === undefined || !http.secretPath || recover === undefined ||
-      (kind !== 'delete' && (owned.describe === undefined || describeOperation === undefined ||
-        http.describe === undefined)) ||
       (targeted && (targetOperation === undefined || owned.observeTargets === undefined))) return undefined;
   const recoveryExtent = recipe?.recoveryConstruction?.inputExtent as
     ((preview: string, entries: readonly object[], member: number, quote?: unknown) => object) | undefined;
   const write = selectInstalledEffectCredentialOperation(moon, recipe, 'write');
-  const mutation = write === undefined ? undefined : recipe?.rowOperations[write.operationIndex];
-  if (recoveryExtent === undefined || write === undefined || mutation === undefined ||
-      !installedEffectRegisteredCatalogRecipe(moon, recipe, {describe: describeOperation,
-        target: targetOperation, targetSlot, write: mutation.operation})) return undefined;
-  let describe;
-  if (describeOperation !== undefined) {
-    const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe');
-    const extent = slot === undefined ? undefined : recipe?.memberOperations[slot.operationIndex]?.extent;
-    const project = http.describe;
-    if (slot?.responseExtent === undefined || extent === undefined || project === undefined) return undefined;
-    describe = {slot, extent, operation: describeOperation, project};
-  }
-  let target;
-  if (targetOperation !== undefined) {
-    const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target', targetSlot);
-    const extent = slot === undefined ? undefined : recipe?.rowOperations[slot.operationIndex]?.extent;
-    if (slot?.responseExtent === undefined || extent === undefined) return undefined;
-    target = {slot, extent, operation: targetOperation};
-  }
-  return {http, recover, recoveryExtent, describe, write, mutation, target};
+  if (recipe === undefined || recoveryExtent === undefined || write === undefined) return undefined;
+  const mutation = recipe.rowOperations[write.operationIndex];
+  if (mutation === undefined) return undefined;
+  const reads = borrowInstalledRegisteredCatalogReads(moon, recipe,
+    {write: mutation.operation, describe: describeOperation, target: targetOperation, targetSlot});
+  if (reads === undefined) return undefined;
+  const describe = http.describe;
+  if (kind === 'delete' ? reads.members.length !== 0 :
+      reads.members.length === 0 || owned.describe === undefined || describe === undefined) return undefined;
+  return {http, recover, recoveryExtent, reads, describe, describeOperation, write, mutation, recipe};
 }
 
 export function installedRowEffectAdoptedMappingAccess(adapter: object, captureCatalog = false) {
@@ -546,13 +535,23 @@ type RegisteredCatalogRead = Readonly<{
   path: string;
   headers?: EffectHeaderPairs;
   responseHeaders?: readonly string[];
+  responsePreparation?: Readonly<{prepare(body: Uint8Array): readonly number[]; retire(): void}>;
   project(observation: SavedCreateReceipt['observation'], headers: EffectHeaderPairs): object;
-}>;
+}> & (Readonly<{method: 'GET'; body?: never}> | Readonly<{method: 'POST'; body: string}>);
 export type RegisteredCatalogHttp = Readonly<{
   secretPath: string;
-  write(request: unknown): Readonly<{method: string; path: string; body: string}>;
-  describe?(resource: string, original: unknown, requests: readonly unknown[]): RegisteredCatalogRead;
-  target(request: unknown): RegisteredCatalogRead;
+  write(request: unknown, current: () => void): Readonly<{method: string; path: string; body: string;
+    headers?: EffectHeaderPairs; responseHeaders?: readonly string[]}>;
+  describe?(resource: string, original: unknown, requests: readonly unknown[],
+    scope: RegisteredCatalogReadScope): RegisteredCatalogRead;
+  target(request: unknown, scope: RegisteredCatalogReadScope, original: unknown): RegisteredCatalogRead;
+}>;
+
+export type RegisteredCatalogReadScope = Readonly<{
+  operation: string;
+  slot?: string;
+  resource: string;
+  checksTarget: boolean;
 }>;
 
 type SavedRowsInput = Readonly<{
@@ -563,8 +562,21 @@ type SavedRowsInput = Readonly<{
   afterValueWire(ordinal: number): string | undefined;
   previewWire: string;
   checkedPreview(): unknown;
+  bindProfile(): SavedEffectProfileLoan | undefined;
   current(): boolean;
   reserveRecovery(extent: object, maxPreviewBytes: number): boolean;
+}>;
+export type SavedEffectRequest = Readonly<{
+  logical_cid: string;
+  request_cid: string;
+  dispatch_key_cid: string;
+  value_wire: string;
+  selector_wire: string;
+  body: string;
+}>;
+export type SavedEffectProfileLoan = Readonly<{
+  profile: object;
+  savedRequest(ordinal: number): SavedEffectRequest | undefined;
 }>;
 type SavedCreateHead = Readonly<{dispatchKeyCid: string; requestCid: string}>;
 type SavedCreateReceipt = Readonly<{
@@ -611,6 +623,8 @@ function borrowInstalledRowEffectSavedCreate(adapter: object, input: SavedRowsIn
     fail('InstalledEffectRecoveryUnavailable');
   }
   current();
+  const profile = input.bindProfile();
+  if (profile === undefined) fail('InstalledEffectRecoveryUnavailable');
   const mapping = owner.installed.find(candidate =>
     candidate.mappingCid === original.mapping_cid &&
     candidate.mappingRef === original.mapping && candidate.target === original.target &&
@@ -664,26 +678,31 @@ function borrowInstalledRowEffectSavedCreate(adapter: object, input: SavedRowsIn
     };
   };
   return Object.freeze({
+    profile: profile.profile,
     physicalExtent,
-    checkExtent,
     confirmationExtent,
+    prepareMemberChecks() { return []; },
+    rowChecks: [{
+      physicalExtent: checkExtent,
+      checksTarget: true,
+      prepare(rowIndex: number, head: SavedCreateHead) {
+        const selected = row(rowIndex, head), check = driver.targetCheck;
+        if (check === undefined) fail('InstalledEffectRecoveryUnavailable');
+        return Object.freeze({
+          ...lendRead(rowIndex, head, check.projectRequest(selected.request)),
+          projectResponse(receipt: SavedCreateReceipt & {accepted: boolean}) {
+            row(rowIndex, head);
+            check.projectResponse(selected.request, receipt);
+            return {targetCurrent: true};
+          },
+        });
+      },
+    }],
     projectRequest: (rowIndex: number, head?: SavedCreateHead) => row(rowIndex, head).projection,
     prepareExchange(rowIndex: number, head: SavedCreateHead, grantCid: string) {
       const selected = row(rowIndex, head);
       return bindInstalledEffectHttpExchange(selected.projection, credential, grantCid, input.signal,
         () => { row(rowIndex, head); });
-    },
-    prepareCheck(rowIndex: number, head: SavedCreateHead) {
-      const selected = row(rowIndex, head), check = driver.targetCheck;
-      if (check === undefined) fail('InstalledEffectRecoveryUnavailable');
-      return Object.freeze({
-        ...lendRead(rowIndex, head, check.projectRequest(selected.request)),
-        projectResponse(receipt: SavedCreateReceipt & {accepted: boolean}) {
-          row(rowIndex, head);
-          check.projectResponse(selected.request, receipt);
-          return {targetCurrent: true};
-        },
-      });
     },
     prepareConfirmation(rowIndex: number, head: SavedCreateHead, providerEvidence: unknown) {
       const selected = row(rowIndex, head), confirmation = driver.confirmation;
@@ -719,7 +738,7 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
   if (catalog === undefined || original.binding_cid !== owner.bindingCid ||
       input.rows.length === 0 || input.rows.length > owner.limits.maxRows) fail('InstalledEffectRecoveryUnavailable');
   const {owned, moon, connection, connectorRegistration, connectorRevision} = owner;
-  const {http, recover, recoveryExtent, describe, write, mutation, target} = catalog;
+  const {http, recover, recoveryExtent, reads, describe, write, mutation, recipe} = catalog;
   const mapping = owner.installed.find(candidate => candidate.mappingCid === original.mapping_cid &&
     candidate.mappingRef === original.mapping && candidate.target === original.target &&
     candidate.rules.some(rule => rule.effect_kind === kind));
@@ -743,10 +762,16 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
   }
   const preview = input.checkedPreview();
   if (preview === undefined) fail('InstalledEffectRecoveryUnavailable');
+  const profile = input.bindProfile();
+  if (profile === undefined) fail('InstalledEffectRecoveryUnavailable');
   const rows = input.rows.map(({source_index: sourceIndex, dispatch_key_cid: dispatchKeyCid}) =>
     ({sourceIndex, dispatchKeyCid}));
   const {requestRows, observation} = recover({
     member, preview, invocationCid: original.invocation_cid, rows, recovery,
+    savedRequest(ordinal) {
+      current();
+      return profile.savedRequest(ordinal);
+    },
     reserveRecoveryInput(index, quote) {
       current();
       return index === 0 && (quote === undefined ||
@@ -765,7 +790,7 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
     const request = requestRows[ordinal];
     const requestCid = owned.requestCid(request);
     if (typeof requestCid !== 'string') fail('InstalledRowEffectContinuationMismatch');
-    const projection = {...common, ...http.write(request), operation: mutation.operation, requestCid,
+    const projection = {...common, ...http.write(request, current), operation: mutation.operation, requestCid,
       dispatchKeyCid, authority, connection, connectorRevision, maxRequestBytes,
       maxResponseBytes: write.maxResponseBytes};
     return {sourceIndex, request, projection};
@@ -778,14 +803,19 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
           head.requestCid !== selected.projection.requestCid))) fail('InvalidInstalledRowEffectDispatch');
     return selected;
   };
-  const lendRead = (read: RegisteredCatalogRead, operation: string, slot: typeof write) => {
+  const readScope = ({resource, operation, slot, checksTarget}: InstalledRegisteredCatalogRead):
+    RegisteredCatalogReadScope => Object.freeze({resource: resource ?? mapping.resource, operation, slot, checksTarget});
+  const lendRead = (read: RegisteredCatalogRead, scope: RegisteredCatalogReadScope,
+    slot: InstalledRegisteredCatalogRead['credential']) => {
     // Native treats this field as a body bound. The recipe retains the
     // header and exchange window separately.
-    const request = {...common, method: 'GET', operation, path: read.path,
+    const request = {...common, resource: scope.resource, method: read.method, operation: scope.operation, path: read.path,
       headers: read.headers ?? common.headers,
       responseHeaders: read.responseHeaders ?? common.responseHeaders,
-      maxRequestBytes: 0, maxResponseBytes: slot.maxResponseBytes};
-    const extent = slot.responseExtent as (bytes: number, body: Uint8Array) => object;
+      ...(read.body === undefined ? {} : {body: read.body}),
+      maxRequestBytes: read.body === undefined ? 0 : slot.maxRequestBytes,
+      maxResponseBytes: slot.maxResponseBytes};
+    const extent = slot.responseExtent as (bytes: number, body: Uint8Array, geometry?: readonly number[]) => object;
     return Object.freeze({
       request,
       prepareExchange(grantCid: string) {
@@ -793,33 +823,48 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
       },
       projectResponse({observation: receipt, headers = []}: SavedCreateReceipt) {
         current();
-        if (!input.reserveRecovery(extent(receipt.body.byteLength, receipt.body), maxPreviewBytes)) {
-          fail('InstalledEffectRecoveryUnavailable');
+        const preparation = read.responsePreparation;
+        try {
+          const geometry = preparation?.prepare(receipt.body);
+          if (!input.reserveRecovery(extent(receipt.body.byteLength, receipt.body, geometry), maxPreviewBytes)) {
+            fail('InstalledEffectRecoveryUnavailable');
+          }
+          return read.project(receipt, headers);
+        } finally {
+          preparation?.retire();
         }
-        return read.project(receipt, headers);
       },
     });
   };
   return Object.freeze({
+    profile: profile.profile,
     physicalExtent: mutation.extent,
-    checkExtent: target?.extent,
     confirmationExtent: undefined,
-    prepareMemberCheck() {
-      if (describe === undefined) return undefined;
+    prepareMemberChecks() {
       current();
-      return {...lendRead(describe.project(mapping.resource, observation, requestRows),
-        describe.operation, describe.slot), physicalExtent: describe.extent};
+      return reads.members.map(read => {
+        if (describe === undefined) fail('InstalledEffectRecoveryUnavailable');
+        const scope = readScope(read), slot = read.credential;
+        return {...lendRead(describe(mapping.resource, observation, requestRows, scope), scope, slot),
+          physicalExtent: recipe.memberOperations[slot.operationIndex].extent};
+      });
     },
+    rowChecks: reads.rows.map(read => {
+      const scope = readScope(read), slot = read.credential;
+      return {
+        physicalExtent: recipe.rowOperations[slot.operationIndex].extent,
+        checksTarget: scope.checksTarget,
+        prepare(ordinal: number, head: SavedCreateHead) {
+          const selected = row(ordinal, head);
+          return lendRead(http.target(selected.request, scope, observation), scope, slot);
+        },
+      };
+    }),
     projectRequest: (ordinal: number, head?: SavedCreateHead) => row(ordinal, head).projection,
     prepareExchange(ordinal: number, head: SavedCreateHead, grantCid: string) {
       const selected = row(ordinal, head);
       return bindInstalledEffectHttpExchange(selected.projection, credential, grantCid, input.signal,
         () => { row(ordinal, head); });
-    },
-    prepareCheck(ordinal: number, head: SavedCreateHead) {
-      if (target === undefined) return undefined;
-      const selected = row(ordinal, head);
-      return lendRead(http.target(selected.request), target.operation, target.slot);
     },
     prepareConfirmation(_ordinal: number, _head: SavedCreateHead, _evidence: unknown): never {
       fail('InstalledEffectConfirmationPlanUnavailable');
@@ -1070,7 +1115,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
       if (mapping === undefined || write !== catalog.mutation.operation) {
         fail('InstalledEffectCaptureConstructionUnavailable');
       }
-      if (catalog.describe !== undefined) {
+      if (catalog.describeOperation !== undefined) {
         if (typeof lend !== 'function') fail('InstalledEffectCaptureConstructionUnavailable');
         lendLocalDescribe = (resource, account, configuration, scope) => {
           if (resource !== mapping.resource) return undefined;
@@ -1138,7 +1183,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
           const targetRead = targetedMember ? await decideTargetRead({member, runInvocationCid, dispatchRequestCid,
             subjectCid: checkSubject(runInvocationCid, member), rowCount: proposals[0].length,
             signal, assertCurrent, controlConstruction}) : undefined;
-          const description = catalog !== undefined && catalog.describe === undefined ? undefined
+          const description = catalog !== undefined && catalog.reads.members.length === 0 ? undefined
             : await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
               approval: targetRead?.approval, maxRows: proposals[0].length,
               ...(catalog === undefined ? {} : {preparationCurrent: assertCurrent, lendLocalDescribe})});

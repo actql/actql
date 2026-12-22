@@ -30,7 +30,7 @@ pub fn hubspot_http_properties_request(String) -> JsHubSpotHttpValue
 
 pub fn hubspot_http_target_request(String, String, Int32) -> JsHubSpotHttpValue
 
-pub fn hubspot_http_update_request(String, String, String, String, Int32, () -> Unit) -> JsHubSpotHttpValue
+pub fn hubspot_http_update_request(String, String, Int32, () -> Unit) -> JsHubSpotHttpValue
 
 pub fn hubspot_managed_http_capacity(HubSpotManagedHttpRead, Double, Bytes, String, String, Double) -> JsHubSpotHttpValue
 

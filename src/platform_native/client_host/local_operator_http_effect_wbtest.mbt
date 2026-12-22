@@ -337,7 +337,9 @@ test "Operator HTTP Effect registration retains each adopted validator outcome" 
       source,
       @utf8.encode(account),
       (_, _) => true,
-    ).map(selected => (selected.0.body, selected.1.body, selected.2.body))
+    ).map(selected => {
+      (selected.profile.body, selected.site.body, selected.publication.body)
+    })
   }
   let github_site = @utf8.encode(github_site)
   let github_publication_bytes = @utf8.encode(github_publication)
@@ -369,20 +371,21 @@ test "Operator HTTP Effect registration retains each adopted validator outcome" 
     select(github, github_site, @utf8.encode(foreign_publication), account)
     is Err(CustodyLost),
   )
-  for version in ["actql-installed-hubspot-effect/0.1", "unregistered"] {
-    assert_true(
-      select(
-        salesforce.replace(
-          old="actql-installed-salesforce-effect/0.1",
-          new=version,
-        ),
-        salesforce_site,
-        salesforce_publication,
-        account,
-      )
-      is Err(CustodyLost),
+  let select_version = version => {
+    select(
+      salesforce.replace(
+        old="actql-installed-salesforce-effect/0.1",
+        new=version,
+      ),
+      salesforce_site,
+      salesforce_publication,
+      account,
     )
   }
+  assert_true(
+    select_version("actql-installed-hubspot-effect/0.1") is Err(InvalidInput),
+  )
+  assert_true(select_version("unregistered") is Err(CustodyLost))
   crypto.close_checked().unwrap()
 }
 

@@ -7,6 +7,10 @@ import {invokeDeclaredRowUpdate, ownInvocationAuthorization,
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
+import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
+import {checked} from '../../../host-common/runtime-result.mjs';
+import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
 import {credentialInvocationBindingKeys} from '../../../host-common/credential-scope-fields.generated.mjs';
 import {hubspotUpdateDriver, HUBSPOT_UPDATE_TARGET_VERSION} from '../host/hubspot-update-driver.mjs';
@@ -90,6 +94,7 @@ function fixture(moon: Runtime, {maxRows = 10, responseRows = 10} = {}) {
     maxOutputDepth: 24, maxRequestNodes: 3000, maxRequestDepth: 24};
   const writeLimits = {maxResponseBytes: 30000, maxNodes: 3000, maxDepth: 24, maxRows: 1, maxRequestBytes: 20000};
   const config = {moon, site, authorization, connection: 'hubspot:hubspot', origin, portalId: '7', connectorId: 'hubspot',
+    secretPath: 'HUBSPOT_TEST_TOKEN',
     siteBindingCid: cid('a'), generationCid: cid('b'), installedFor: () => selected,
     metadataResources: {account: 'account', properties: 'properties'}, requestLimits: native.limits, requestValidation: fixtureHttpValidation,
     readLimits, writeLimits, maxRows, maxMembers: 5, maxRecoveryBytes: 200000};
@@ -130,6 +135,121 @@ function fixture(moon: Runtime, {maxRows = 10, responseRows = 10} = {}) {
 }
 
 export function registerHubSpotUpdateDriverTests(moon: Runtime) {
+  test('HubSpot registered recovery projects the saved row lent in approved dispatch order', async () => {
+    const f = fixture(moon);
+    const current = await f.describe();
+    const {logical} = f.prepare(current);
+    const intended = f.driver.requestFacts(logical.request).value;
+    assert.deepEqual(intended, value);
+    const targetAuthorization = Object.freeze({grant: {}, useId: 'registered-target'});
+    const [target] = await f.driver.observeTargets({member: f.member, entries: [logical], current,
+      readChild: f.describeOptions.readChild, authorizationForRow: () => targetAuthorization});
+    const footprint = f.driver.footprint({member: f.member});
+    const effect = runtimeCore(common).effectApplicationControl;
+    const invocationCid = f.describeOptions.runInvocationCid;
+    const contextCid = 'sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a';
+    const scope = effect.logicalRequestScope(cid('5'), 'hubspot-registered-recovery', 128);
+    const draft = {
+      version: 'actql-effect-preview/0.1', sensitivity: 'private', retention_class: 'authority-evidence',
+      encryption_required: true, program_semantics_cid: cid('a'), program_definition_cid: cid('a'),
+      invocation_cid: invocationCid, run_identity_cid: cid('a'), compiled_plan_cid: cid('a'), check_environment_cid: cid('a'),
+      authoring_context: {version: 'actql-authoring-context/0.1', program_definition_cid: cid('a'),
+        annotations: [], authoring_context_cid: contextCid},
+      barrier_provenance_cids: [], model_derived: false, model_task_contract_cids: [], model_invocation_evidence_cids: [],
+      model_response_artifact_cids: [], executed: false, effect_preview_cid: cid('a'),
+      effects: [{effect_id: f.member.effectId, effect_kind: 'update', target: 'connector://hubspot/companies',
+        mapping: f.member.mapping.mappingRef, resolved_mapping_contract_cid: f.member.mapping.mappingCid,
+        effect_identity_cid: cid('a'), preview_strength: 'full_diff', source_binding_cid: f.config.siteBindingCid,
+        capability_evidence_cid: cid('a'), authority_scope_cid: cid('5'),
+        write_footprint: {kind: 'opaque', provider_namespace: footprint.providerNamespace,
+          provider_boundary_cid: footprint.boundaryCid, resource_kind: footprint.resourceKind,
+          resource_identity_scheme_cid: cid('6'), provider_object_identity_cids: []},
+        count: 1, max_items: 1, required_permissions: ['write'], approval: 'required',
+        on_item_failure: 'halt', executed: false, row_order: [], effect_member_preview_cid: cid('a'),
+        changes: [{target_row_identity: target.identity, target_guard: {state: 'version', version_cid: target.versionCid},
+          intended_changes: {state: 'present', value: intended}, before: {state: 'present', value: target.before},
+          after: {state: 'present', value: intended}, row_preview_cid: cid('a'), row_idempotency_key: cid('a')}]}],
+    };
+    assert.ok('clientProgramAuthorEffectPreview' in common && typeof common.clientProgramAuthorEffectPreview === 'function');
+    const authored = checked(common.clientProgramAuthorEffectPreview(canonical(draft), cid('a'), contextCid,
+      scope, 100_000, 1000, 24, 1, 1, 128, 8, 3));
+    const wire = runtimeField(authored, 0), keys = runtimeField(authored, 1);
+    assert.ok(typeof wire === 'string' && Array.isArray(keys) && Array.isArray(keys[0]) && keys[0].length === 1);
+    const dispatchKeyCid = effect.dispatchKeyCid(keys[0][0]);
+    assert(effect.admitPreviewIdentity(wire, cid('a'), contextCid, scope, keys, 100_000, 1000, 24));
+    const entry = f.driver.finalizeRequest({request: logical.request, requestTag: dispatchKeyCid});
+    const recovery = {...f.driver.recoveryEntry({member: f.member, entries: [entry],
+      registeredRequestTags: [dispatchKeyCid]}), memberIndex: 0};
+    const cold = fixture(moon);
+    // Native's saved-row loan is exercised by the MoonBit admission tests.
+    // This fixture lends the captured row facts to the physical projector.
+    const saved: unknown = JSON.parse(recovery.wire).requests[0];
+    assert(typeof saved === 'string');
+    const captured = JSON.parse(saved);
+    const approved = {logical_cid: captured.logicalCid, request_cid: captured.requestCid,
+      dispatch_key_cid: captured.requestTag, body: captured.body,
+      value_wire: captured.logical.valueWire, selector_wire: captured.logical.selectorWire};
+    const requested: number[] = [];
+    const input = {member: cold.member, rows: [{sourceIndex: 0, dispatchKeyCid}],
+      savedRequest(ordinal: number) {requested.push(ordinal); return ordinal === 0 ? approved : undefined;}};
+    const recovered = cold.driver.recoverRegisteredCatalog(input);
+    const [restored] = recovered.requestRows;
+    assert.equal(cold.driver.requestCid(restored), entry.requestCid);
+    assert.deepEqual(cold.driver.requestFacts(restored), f.driver.requestFacts(entry.request));
+    cold.driver.assertRequestFinalized(restored, dispatchKeyCid);
+    assert.deepEqual(requested, [0]);
+    assert.throws(() => cold.driver.recoverRegisteredCatalog({...input, savedRequest: () => undefined}),
+      {code: 'ForeignHubSpotUpdateRecovery'});
+    assert.throws(() => cold.driver.recoverRegisteredCatalog({...input, rows: [{sourceIndex: 0, dispatchKeyCid: cid('9')}]}),
+      {code: 'HubSpotUpdateRecoveryMismatch'});
+    assert.throws(() => cold.driver.recoverRegisteredCatalog({...input,
+      savedRequest: () => ({...approved, body: '{}'})}), {code: 'HubSpotUpdateRecoveryMismatch'});
+    assert.throws(() => cold.driver.recoverRegisteredCatalog({...input,
+      savedRequest: () => ({...approved, request_cid: cid('9')})}), {code: 'HubSpotUpdateRecoveryMismatch'});
+    const http = cold.driver.registeredCatalogHttp;
+    const account = {slot: 'account', operation: 'hubspot:account:details', resource: 'account', checksTarget: false};
+    const schema = {slot: 'schema', operation: 'hubspot:properties:read', resource: 'properties', checksTarget: false};
+    const subject = {slot: 'target', operation: 'hubspot:objects:batch-read', resource: 'companies', checksTarget: true};
+    const describe = (scope: typeof account) => http.describe!('companies', recovered.observation, [restored], scope);
+    const observe = (scope: typeof account) => http.target(restored, scope, recovered.observation);
+    const accept = (read: ReturnType<typeof observe>, body: unknown) => {
+      const bytes = Buffer.from(JSON.stringify(body));
+      const prepare = read.responsePreparation;
+      try {
+        if (prepare) {
+          const geometry = prepare.prepare(bytes);
+          assert.equal(geometry.length, 12);
+        }
+        return read.project({useCid: cid('1'), statusCode: 200, body: bytes}, []);
+      } finally {
+        prepare?.retire();
+      }
+    };
+    assert.equal(http.secretPath, 'HUBSPOT_TEST_TOKEN');
+    assert.throws(() => describe({...schema, resource: 'companies'}), {code: 'ForeignHubSpotUpdateRecovery'});
+    assert.throws(() => observe(subject), {code: 'ForeignHubSpotUpdateRecovery'});
+    assert.deepEqual(accept(describe(account), {portalId: 7}), {targetCurrent: true});
+    const readSchema = describe(schema);
+    assert.equal(readSchema.path, '/crm/v3/properties/companies');
+    assert.deepEqual(accept(readSchema, properties), {targetCurrent: true});
+    assert.throws(() => accept(readSchema, properties), {code: 'HubSpotPropertyResponseAlreadyPrepared'});
+    assert.deepEqual(accept(observe(account), {portalId: 7}), {targetCurrent: true});
+    assert.deepEqual(accept(observe({...schema, slot: 'schema-before'}), properties), {targetCurrent: true});
+    const readTarget = observe(subject);
+    assert.equal(readTarget.path, '/crm/v3/objects/companies/batch/read');
+    assert.deepEqual(accept(readTarget, {status: 'COMPLETE', results: [{id, archived: false,
+      updatedAt: '2026-11-07T00:00:00.000Z', properties: {amount: '1', tags: 'a'}}]}), {versionCid: target.versionCid});
+    assert.deepEqual(accept(observe({...schema, slot: 'schema-after'}), properties), {targetCurrent: true});
+    let checkedCurrent = 0;
+    const write = http.write(restored, () => {checkedCurrent++;});
+    assert.equal(checkedCurrent, 1);
+    assert.equal(write.path, '/crm/v3/objects/companies/batch/update');
+    assert.equal(JSON.parse(write.body).inputs[0].properties.actql_request_id, dispatchKeyCid);
+    assert.deepEqual(cold.state.grants, []);
+    assert.deepEqual(cold.state.physical, []);
+    assert.deepEqual(cold.state.writes, []);
+  });
+
   test('HubSpot metadata uses the shared Grant frame without borrowing Receipt construction or bypassing denial', async () => {
     for (const denied of [false, true]) {
       const f = fixture(moon), selected: GrantFacts[] = [];

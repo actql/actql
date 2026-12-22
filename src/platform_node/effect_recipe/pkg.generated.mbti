@@ -13,7 +13,7 @@ pub struct AdmittedEffectRecipe {
   // private fields
 }
 pub fn AdmittedEffectRecipe::credential(Self, EffectCredentialPhase, String?) -> JsEffectRecipeValue?
-pub fn AdmittedEffectRecipe::matches_registered_catalog(Self, String, String?, String?, String?) -> Bool
+pub fn AdmittedEffectRecipe::registered_catalog_reads(Self, String, String?, String?, String?) -> RegisteredCatalogReads?
 
 #derive(Eq, Hash)
 pub(all) enum EffectCredentialPhase {
@@ -37,6 +37,19 @@ pub type JsEffectRecipeHost
 
 #external
 pub type JsEffectRecipeValue
+
+pub struct RegisteredCatalogRead {
+  slot : String?
+  resource : String?
+  operation : String
+  checks_target : Bool
+  credential : JsEffectRecipeValue
+}
+
+pub struct RegisteredCatalogReads {
+  members : FixedArray[RegisteredCatalogRead]
+  rows : FixedArray[RegisteredCatalogRead]
+}
 
 // Type aliases
 

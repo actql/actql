@@ -180,6 +180,205 @@ fn NativeClientJournalReadAccess::http_effect_original_funding(
 }
 
 ///|
+/// One nested connector Source selected from the same signed inventory as
+/// the Effect and its Site/publication. No filesystem access is supplied.
+pub struct NativeLocalLinkedEffectSource {
+  path : String
+  profile : Bytes
+  site_path : String
+  publication_path : String
+  priv selected : NativeLocalHttpEffectFiles
+  priv registration : String
+  priv issuer : NativeLocalCredentialIssuerSelection
+  priv read_resources : (String, String)
+  priv connector_id : String
+  priv portal : String
+  priv original_site : @hubspot.InstalledUpdateSiteOriginal
+}
+
+///|
+fn NativeLocalLinkedEffectSource::matches(
+  self : Self,
+  effect : NativeLocalHttpEffectFiles,
+) -> Bool {
+  self.selected.profile == effect.profile &&
+  self.selected.site == effect.site &&
+  self.selected.publication == effect.publication &&
+  self.selected.issuer == effect.issuer
+}
+
+///|
+fn NativeLocalLinkedEffectSource::check_issuer_subject(
+  self : Self,
+  subject : (String, String)?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if subject is Some((principal, connection)) &&
+    (self.issuer.principal != principal || self.issuer.connection != connection) {
+    Err(InvalidInput)
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn linked_effect_configuration_issue(
+  issue : @hubspot.InstalledUpdateConfigurationIssue,
+) -> NativeLocalAdoptionIssue {
+  match issue {
+    ForeignAccount => ForeignAccount
+    InvalidProfile | InvalidSource | InvalidSite | InvalidPublication =>
+      InvalidInput
+  }
+}
+
+///|
+fn read_local_linked_effect_source(
+  effect : NativeLocalHttpEffectFiles,
+  selected : @hubspot.InstalledUpdateSourceReference,
+  settings : NativeLocalConfigurationSelection,
+  source_path : String,
+  account : Bytes,
+  site : NativeLocalSelectedFile,
+  publication : NativeLocalSelectedFile,
+  fund : (Int64, Int64) -> Bool,
+  issuer_subject : (String, String)?,
+) -> Result[NativeLocalLinkedEffectSource, NativeLocalAdoptionIssue] {
+  guard settings.files
+    .iter()
+    .find_first(file => selected.source_path == source_path + "/" + file.name)
+    is Some(source) &&
+    source.name != "host.json" &&
+    !effect.selects_document(source.name) &&
+    effect.issuer is Some(issuer_name) &&
+    issuer_name != source.name else {
+    return Err(InvalidInput)
+  }
+  guard settings.http_effect_file(issuer_name) is Some(issuer) else {
+    return Err(CustodyLost)
+  }
+  let source_cursor = match
+    local_operator_http_effect_cursor(
+      source.body,
+      fund,
+      invalid_document=InvalidInput,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let reference = match selected.read_site_reference(source_cursor, account) {
+    Ok(value) => value
+    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+  }
+  guard reference.site_path == source_path + "/" + site.name &&
+    reference.metadata_path == source_path + "/" + publication.name else {
+    return Err(InvalidInput)
+  }
+  let site_cursor = match
+    local_operator_http_effect_cursor(
+      site.body,
+      fund,
+      invalid_document=InvalidInput,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let metadata = match
+    local_operator_http_effect_cursor(
+      publication.body,
+      fund,
+      invalid_document=InvalidInput,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let original = match
+    selected.read_site_original(reference, site_cursor, metadata) {
+    Ok(value) => value
+    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+  }
+  guard @credential.valid_origin(original.origin) else {
+    return Err(InvalidInput)
+  }
+  let issuer_cursor = match
+    local_operator_http_effect_cursor(
+      issuer.body,
+      fund,
+      max_input_bytes=8192,
+      max_nodes=32,
+      invalid_document=InvalidInput,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard decode_native_local_credential_issuer_selection(issuer_cursor)
+    is Ok(credential_issuer) &&
+    credential_issuer.issuer_authority == original.authority else {
+    return Err(InvalidInput)
+  }
+  // Only these decoded strings survive the current adoption selection.
+  // The Source bytes and the file selectors borrow the signed settings inventory.
+  let retained_units = selected.source_path.length().to_int64() +
+    reference.site_path.length().to_int64() +
+    reference.metadata_path.length().to_int64() +
+    reference.account_resource.length().to_int64() +
+    reference.properties_resource.length().to_int64() +
+    selected.connector_id.length().to_int64() +
+    reference.portal_id.length().to_int64() +
+    original.origin.length().to_int64() +
+    original.authority.length().to_int64() +
+    original.secret_path.length().to_int64() +
+    credential_issuer.issuer_authority.length().to_int64() +
+    credential_issuer.principal.length().to_int64() +
+    credential_issuer.connection.length().to_int64() +
+    credential_issuer.expires_at.length().to_int64()
+  let retained = operator_metadata_price(
+    operator_metadata_units(5L, 22L, 3L, 2L * retained_units),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard fund(retained, retained) else { return Err(ConfigurationLimit) }
+  let linked : NativeLocalLinkedEffectSource = {
+    path: selected.source_path,
+    profile: source.body,
+    site_path: reference.site_path,
+    publication_path: reference.metadata_path,
+    selected: effect,
+    registration: selected.registration,
+    issuer: credential_issuer,
+    read_resources: (reference.account_resource, reference.properties_resource),
+    connector_id: selected.connector_id,
+    portal: reference.portal_id,
+    original_site: original,
+  }
+  linked.check_issuer_subject(issuer_subject).map(_ => linked)
+}
+
+///|
+priv struct NativeLocalOperatorHttpEffectSelection {
+  profile : NativeLocalSelectedFile
+  site : NativeLocalSelectedFile
+  publication : NativeLocalSelectedFile
+  custody : NativeLocalOperatorHttpEffectCustody
+}
+
+///|
+priv enum NativeLocalOperatorHttpEffectCustody {
+  ProfileDocuments
+  ObjectStorageEffect(@gcs.GcsInstalledEffectOriginal)
+  LinkedSourceEffect(NativeLocalLinkedEffectSource)
+}
+
+///|
+fn NativeLocalOperatorHttpEffectCustody::linked_source(
+  self : Self,
+) -> NativeLocalLinkedEffectSource? {
+  match self {
+    LinkedSourceEffect(linked) => Some(linked)
+    _ => None
+  }
+}
+
+///|
 fn select_local_operator_http_effect_originals(
   effect : NativeLocalHttpEffectFiles,
   settings : NativeLocalConfigurationSelection,
@@ -187,23 +386,38 @@ fn select_local_operator_http_effect_originals(
   account : Bytes,
   fund : (Int64, Int64) -> Bool,
   issuer_subject~ : (String, String)? = None,
-) -> Result[
-  (
-    NativeLocalSelectedFile,
-    NativeLocalSelectedFile,
-    NativeLocalSelectedFile,
-    @gcs.GcsInstalledEffectOriginal?,
-  ),
-  NativeLocalAdoptionIssue,
-] {
+  retained_linked~ : NativeLocalLinkedEffectSource? = None,
+) -> Result[NativeLocalOperatorHttpEffectSelection, NativeLocalAdoptionIssue] {
   guard effect.select_originals(settings) is Some((profile, site, publication)) else {
     return Err(CustodyLost)
+  }
+  let original : NativeLocalOperatorHttpEffectSelection = {
+    profile,
+    site,
+    publication,
+    custody: ProfileDocuments,
+  }
+  if retained_linked is Some(linked) {
+    guard linked.matches(effect) else { return Err(CustodyLost) }
+    return linked
+      .check_issuer_subject(issuer_subject)
+      .map(_ => { ..original, custody: LinkedSourceEffect(linked), })
   }
   let cursor = match local_operator_http_effect_cursor(profile.body, fund) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let github = match local_operator_http_effect_registration(cursor) {
+  let registration = local_operator_http_effect_registration(cursor)
+  match @hubspot.select_registered_update_source(registration, cursor) {
+    Ok(Some(selected)) =>
+      return read_local_linked_effect_source(
+        effect, selected, settings, source_path, account, site, publication, fund,
+        issuer_subject,
+      ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
+    Ok(None) => ()
+    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+  }
+  let github = match registration {
     Some("github") => {
       guard @github.read_installed_comment_profile(cursor, account)
         is Some(github) else {
@@ -224,7 +438,7 @@ fn select_local_operator_http_effect_originals(
       }
       return read_local_gcs_effect_originals(
         cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
-      ).map(original => (profile, site, publication, Some(original)))
+      ).map(gcs => { ..original, custody: ObjectStorageEffect(gcs), })
     }
     _ => return Err(CustodyLost)
   }
@@ -261,7 +475,7 @@ fn select_local_operator_http_effect_originals(
       Err(issue) => return Err(issue)
     }
   }
-  Ok((profile, site, publication, None))
+  Ok(original)
 }
 
 ///|
@@ -275,6 +489,7 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
   publication_file : String
   publication : Bytes
   issuer : (String, Bytes)?
+  linked_source : NativeLocalLinkedEffectSource?
   principal : String
   registration : String
   priv selected : NativeLocalHttpEffectFiles
@@ -308,6 +523,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(
       host.session.settings,
       settings.principal,
       fund,
+      linked_sources=host.session.linked_effect_sources,
+      connection=Some(settings.connection),
     )
   })
 }
@@ -318,13 +535,15 @@ fn loan_local_sdk_https_effects(
   settings : NativeLocalConfigurationSelection,
   principal : String,
   fund : (Int64, Int64) -> Bool,
+  linked_sources~ : Array[NativeLocalLinkedEffectSource] = [],
+  connection~ : String? = None,
 ) -> Result[
   Array[NativeLocalAdoptedHttpsEffectDocuments],
   NativeLocalAdoptionIssue,
 ] {
   let count = effects.length().to_int64()
   let metadata = operator_metadata_price(
-    operator_metadata_units(2L * count + 1L, 15L * count, 0L, 0L),
+    operator_metadata_units(2L * count + 1L, 16L * count, 0L, 0L),
   ) catch {
     _ => return Err(ConfigurationLimit)
   }
@@ -335,16 +554,33 @@ fn loan_local_sdk_https_effects(
       is Some((profile, site, publication)) else {
       return Err(CustodyLost)
     }
-    let cursor = match local_operator_http_effect_cursor(profile.body, fund) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    // Adoption already validated the exact tuple against the signed Account.
-    guard local_sdk_https_effect_registration(cursor) is Some(registration) else {
-      if count == 1L {
-        return Ok([])
+    let linked_source = linked_sources
+      .iter()
+      .find_first(linked => linked.matches(effect))
+    let registration = if linked_source is Some(linked) {
+      guard connection is Some(selected_connection) else {
+        return Err(CustodyLost)
       }
-      return Err(CustodyLost)
+      match
+        linked.check_issuer_subject(Some((principal, selected_connection))) {
+        Ok(_) => linked.registration
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      let cursor = match local_operator_http_effect_cursor(profile.body, fund) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if @hubspot.registered_update_has_linked_source(
+          local_operator_http_effect_registration(cursor),
+        ) {
+        return Err(CustodyLost)
+      }
+      match local_sdk_https_effect_registration(cursor) {
+        Some(registration) => registration
+        None if count == 1L => return Ok([])
+        None => return Err(CustodyLost)
+      }
     }
     let size = profile.body.length().to_int64()
     let retained = local_account_file_read_construction(size, true).retained
@@ -370,6 +606,7 @@ fn loan_local_sdk_https_effects(
       publication_file: publication.name,
       publication: publication.body,
       issuer,
+      linked_source,
       principal,
       registration,
       selected: effect,

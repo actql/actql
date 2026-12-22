@@ -2,6 +2,7 @@
 package "actql/actql/connectors/hubspot/catalog"
 
 import {
+  "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
   "actql/actql/value_admission",
@@ -130,11 +131,23 @@ pub fn record_write_response_request(RecordWriteResponse) -> RecordBatchRequest
 
 pub fn record_write_response_result(RecordWriteResponse, Int32) -> RecordWriteResult?
 
+pub fn registered_update_has_linked_source(String?) -> Bool
+
+pub fn registered_update_mapping_original(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> RegisteredUpdateMappingOriginal?
+
+pub fn registered_update_path(String) -> String
+
+pub fn registered_update_recovery_rows(@decode_core.Cursor, String, String, Int32) -> @decode_core.Cursor?
+
+pub fn registered_update_transport(String, String) -> Bool
+
 pub fn require_property_write(PropertyCatalog, String) -> Result[Unit, PropertyIssue]
 
 pub fn require_unique_property(PropertyCatalog, String) -> Result[Unit, PropertyIssue]
 
 pub fn retire_property_response_source(Result[PropertyResponseSource, PropertyIssue]) -> Unit
+
+pub fn select_registered_update_source(String?, @decode_core.Cursor) -> Result[InstalledUpdateSourceReference?, InstalledUpdateConfigurationIssue]
 
 pub fn source_read_construction_capacity(Array[Int32], Int32, Array[Int32]) -> @execution_relation.ExecutionCapacity?
 
@@ -164,12 +177,48 @@ pub(all) enum AccountIdentityIssue {
   ForeignAccount
 }
 
+pub struct BoundRegisteredUpdateRequest {
+  logical_cid : String
+  request_cid : String
+  body : String
+}
+
 pub struct ExecutionMapping {
   operation : RecordWriteOperation
   mapping_ref : String
   mapping_cid : String
   // private fields
 }
+
+pub(all) enum InstalledUpdateConfigurationIssue {
+  InvalidProfile
+  InvalidSource
+  ForeignAccount
+  InvalidSite
+  InvalidPublication
+}
+
+pub struct InstalledUpdateSiteOriginal {
+  origin : String
+  authority : String
+  secret_path : String
+}
+
+pub struct InstalledUpdateSiteReference {
+  portal_id : String
+  site_path : String
+  metadata_path : String
+  account_resource : String
+  properties_resource : String
+}
+
+pub struct InstalledUpdateSourceReference {
+  registration : String
+  connector_id : String
+  source_path : String
+}
+pub fn InstalledUpdateSourceReference::read_site_original(Self, InstalledUpdateSiteReference, @decode_core.Cursor, @decode_core.Cursor) -> Result[InstalledUpdateSiteOriginal, InstalledUpdateConfigurationIssue]
+pub fn InstalledUpdateSourceReference::read_site_reference(Self, @decode_core.Cursor, Bytes) -> Result[InstalledUpdateSiteReference, InstalledUpdateConfigurationIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MappingIssue {
@@ -393,6 +442,24 @@ pub struct RecordWriteResult {
   id : String
   created : Bool
 }
+
+pub(all) struct RegisteredUpdateApprovedRow {
+  connector_id : String
+  portal : String
+  origin : String
+  resource : String
+  mapping_ref : String
+  mapping_cid : String
+  value_wire : String
+  selector_wire : String
+  dispatch_key_cid : String
+}
+
+pub struct RegisteredUpdateMappingOriginal {
+  // private fields
+}
+pub fn RegisteredUpdateMappingOriginal::bind_saved_request(Self, @decode_core.Cursor, RegisteredUpdateApprovedRow) -> BoundRegisteredUpdateRequest?
+pub fn RegisteredUpdateMappingOriginal::path(Self) -> String
 
 pub struct WriteBody {
   // private fields

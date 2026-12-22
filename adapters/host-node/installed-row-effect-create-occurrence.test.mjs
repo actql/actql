@@ -504,8 +504,15 @@ test('actual capture operation retains the original bound child before invoking 
     bindRunAcquisition(original){assert.equal(original,raw);assert.equal(children.length,1);events.push('bind');
       return {credential:{binding,control,journal,resolveSecret},close:()=> 'closed'};},
     callResource(){events.push('read');return Promise.resolve({originalResponse:true});}});
-  const recipe={rowOperations:[{},{},{},{operation:'form-read'}],credentialOperations:[
-    {phase:'capture-check',operationIndex:3,maxRequestBytes:64,maxResponseBytes:64}]};
+  const recipe = captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
+    memberOperations: Object.freeze([]),
+    rowOperations: Object.freeze(['capture', 'prepare', 'write', 'form-read'].map(operation =>
+      Object.freeze({operation, extent: {}}))),
+    credentialOperations: Object.freeze([
+      Object.freeze({phase: 'capture-check', operationIndex: 3, maxRequestBytes: 64, maxResponseBytes: 64}),
+      Object.freeze({phase: 'write', operationIndex: 2, maxRequestBytes: 64, maxResponseBytes: 64}),
+    ]),
+  }), 4);
   const actual=createInstalledRowEffectPhysicalOperation({moon,recipeOf:()=>recipe,fail,
     installedRowCredentialOperationSite:original=>{assert.equal(original,credential);return originalSite;},
     prepareInstalledRowCaptureChild,prepareInstalledEffectCredentialChild});
@@ -960,10 +967,11 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
       Object.freeze({phase: 'capture-target', perRow: true, operationIndex: 0, maxRequestBytes: 128, maxResponseBytes: 64}),
       Object.freeze({phase: 'write', operationIndex: 1, maxRequestBytes: 128, maxResponseBytes: 64}),
     ])}), 3);
+  let selectedDecision = approval;
   const site = {credential,
     assertEffectTargetReadCurrent(original) {assert.strictEqual(original, approval);},
     issueReadGrant(facts) {
-      assert.equal(facts.operation, 'observe'); assert.strictEqual(facts.decision, approval);
+      assert.equal(facts.operation, 'observe'); assert.strictEqual(facts.decision, selectedDecision);
       return grant;
     }};
   let consumed, originalEnvelope;
@@ -977,7 +985,8 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
         maxResponseBytes: 16, operations: new Map()}, 0);
       return [{identity: target, versionCid, before: {Name: 'before'}}];
     }};
-  const owner = {connection: 'crm', site, owned, managedPlanRecipe: selectedRecipe};
+  const owner = {connection: 'crm', site, owned, managedPlanRecipe: selectedRecipe,
+    authorization: {authorize: () => decision}};
   const ownerOf = original => {assert.strictEqual(original, member); return owner;};
   const recipeOf = expression('recipeOf', {ownerOf, controlRecipes: new Map([[selectedRecipe, selectedRecipe]])});
   const physicalOperations = facts => {
@@ -1010,6 +1019,15 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
   assert.deepEqual(calls, [['capture-describe', 'read', 32], ['capture-target', 'target-read', 16]]);
   assert.throws(() => consumed(originalEnvelope, {}, 0), {code: 'ForeignInstalledEffectReadChild'});
   assert.equal(calls.length, 2, 'consumed original never grants another operation');
+
+  selectedDecision = decision;
+  const accountRead = await decide({member, runInvocationCid: 'run', dispatchRequestCid: 'dispatch',
+    subjectCid: 'subject', rowCount: 1});
+  assert.deepEqual(await observe({member, entries: [{target}], current, read: accountRead, physicalOperations,
+    operationPhase: 'capture', runInvocationCid: 'run', dispatchRequestCid: 'dispatch'}), observed);
+  assert.deepEqual(calls[2], ['capture-target', 'read', 16]);
+  assert.throws(() => consumed(originalEnvelope, {}, 0), {code: 'ForeignInstalledEffectReadChild'});
+  assert.equal(calls.length, 3, 'account original also enters only once');
 });
 
 function recoveredConstructorFixture({refuseSecond = false, failure = false, capturedAlready = false, pendingRetire = false, input = false, inputRefusal = false} = {}) {

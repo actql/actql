@@ -178,6 +178,8 @@ pub fn client_borrow_node_original_model_retirement_files(ClientNodeModelEvidenc
 
 pub fn client_borrow_node_publication_evidence(NodePublicationEvidence, () -> @js_async.Promise[NodePublicationEvidenceValue]) -> @js_async.Promise[NodePublicationEvidenceValue]
 
+pub fn client_borrow_registered_catalog_effect_reads(@effect_recipe.AdmittedEffectRecipe, String, String?, String?, String?) -> @effect_recipe.JsEffectRecipeValue
+
 pub fn client_broad_residual_advance(@client_local_host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
 
 pub fn client_broad_residual_cancel(@client_local_host.ClientBroadResidual) -> Bool
@@ -261,8 +263,6 @@ pub fn client_check_node_submission_journal_capacity(@run_publication_host.Prepa
 pub fn client_check_node_submitted_restart_census(@journal.ReadRows, Int32, Double, Double) -> Bool
 
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
-
-pub fn client_check_registered_catalog_effect_recipe(@effect_recipe.AdmittedEffectRecipe, String, String?, String?, String?) -> Bool
 
 pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeInput, ClientNodeEffectJournalAccess, () -> Int64) -> @run_publication_host.ClientConfiguredEffectResumeStep
 

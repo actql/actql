@@ -268,11 +268,10 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
         if(field!==undefined&&!Object.hasOwn(field,'value'))reject('InvalidInstalledEffectReadProjector');
         responsePreparation=field?.value;
       }
-      // The standard declaration consumes its own ordinary Account-issued
-      // read grant when there was no Checkpoint target-read delegation.
-      // The physical child still requires the exact original Site purpose.
+      // Target purpose follows its original authority. Both an already encoded
+      // operation and a deferred operation can borrow an Account read grant.
       const ordinaryRead = selected.perRow === false || selected.resource !== undefined ||
-        (accountTargetRead === true && prepareOperations !== undefined);
+        (targetUse && accountTargetRead === true);
       // Per-row metadata slots keep their own declared resource and issuer.
       // Their use joins the same bounded read path as the target occurrence.
       const boundedRead = targetUse || (selected.perRow !== false && selected.resource !== undefined);

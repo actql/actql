@@ -92,9 +92,14 @@ export function captureInstalledEffectPlanRecipe(moon: object, recipe: unknown, 
 
 type WriteBranchPreview = Readonly<{before?: Readonly<{state: string}>; target_guard?: Readonly<{state: string}>}>;
 
+export type InstalledRegisteredCatalogRead = Readonly<{slot?: string; resource?: string;
+  operation: string; checksTarget: boolean; credential: CredentialOperation}>;
+type InstalledRegisteredCatalogReads = Readonly<{members: readonly InstalledRegisteredCatalogRead[];
+  rows: readonly InstalledRegisteredCatalogRead[]}>;
+
 type RecipeSelectionRuntime = Readonly<{
-  clientCheckRegisteredCatalogEffectRecipe(recipe: RecipeOriginal, write: string,
-    describe: string | undefined, target: string | undefined, targetSlot: string | undefined): boolean;
+  clientBorrowRegisteredCatalogEffectReads(recipe: RecipeOriginal, write: string,
+    describe: string | undefined, target: string | undefined, targetSlot: string | undefined): InstalledRegisteredCatalogReads | undefined;
   clientSelectInstalledEffectCredentialOperation(recipe: RecipeOriginal,
     phase: string, slot?: string): CredentialOperation | undefined;
   clientSelectInstalledEffectWriteBranch(recipe: RecipeOriginal,
@@ -109,11 +114,11 @@ export function selectInstalledEffectCredentialOperation(moon: object, recipe: I
     .clientSelectInstalledEffectCredentialOperation(original, phase, slot);
 }
 
-export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: RecipeProjection | undefined,
-  {write, describe, target, targetSlot}: Readonly<{describe?: string; target?: string; targetSlot?: string; write: string}>) {
+export function borrowInstalledRegisteredCatalogReads(moon: object, recipe: unknown,
+  {write, describe, target, targetSlot}: Readonly<{write: string; describe?: string; target?: string; targetSlot?: string}>) {
   const original = RecipeOwner.original(recipe);
-  return original !== undefined && (moon as RecipeSelectionRuntime)
-    .clientCheckRegisteredCatalogEffectRecipe(original, write, describe, target, targetSlot);
+  return original && (moon as RecipeSelectionRuntime)
+    .clientBorrowRegisteredCatalogEffectReads(original, write, describe, target, targetSlot);
 }
 
 export function selectInstalledEffectWriteBranch(moon: object, recipe: InstalledEffectPlanRecipe | undefined,

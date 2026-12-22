@@ -8,6 +8,8 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
+  missing_target_read : @catalog.RegisteredMissingTargetRead?
+  priv custody : NativeLocalOperatorHttpEffectCustody
 }
 
 ///|
@@ -17,6 +19,7 @@ priv enum NativeOperatorEffectProfile {
     NativeRegisteredEffectProfileSelection,
     NativeLocalSavedEffectApprovalOriginal,
     NativeRegisteredEffectHttpRow,
+    Int32,
   )
 }
 
@@ -70,6 +73,7 @@ fn local_operator_http_effect_cursor(
   fund : (Int64, Int64) -> Bool,
   max_input_bytes~ : Int32 = 65536,
   max_nodes~ : Int32 = 8192,
+  invalid_document~ : NativeLocalAdoptionIssue = ConfigurationLimit,
 ) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
   let size = body.length().to_int64()
   let input = local_account_file_read_construction(size, false).execution
@@ -87,19 +91,21 @@ fn local_operator_http_effect_cursor(
       ),
     )
   } catch {
+    NativeLocalOperatorSettingsIssue("LocalInputNotAdmitted") =>
+      Err(invalid_document)
     NativeLocalOperatorSettingsIssue(_) => Err(ConfigurationLimit)
     _ => Err(Encoding)
   }
 }
 
 ///|
-fn local_operator_http_effect_origins_match(
+fn select_local_operator_linked_effect_source(
   effect : NativeLocalHttpEffectFiles,
   settings : NativeLocalConfigurationSelection,
   source_path : String,
   account : Bytes,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalLinkedEffectSource?, NativeLocalAdoptionIssue] {
   let fund = (retained, execution) => {
     prepare({
       retained: {
@@ -114,7 +120,7 @@ fn local_operator_http_effect_origins_match(
   }
   select_local_operator_http_effect_originals(
     effect, settings, source_path, account, fund,
-  ).map(_ => ())
+  ).map(selection => selection.custody.linked_source())
 }
 
 ///|
@@ -162,7 +168,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
         }
         value
       }
-      AdoptedRegisteredProfile(profile, _, _) => {
+      AdoptedRegisteredProfile(profile, _, _, _) => {
         let documents = profile.documents
         guard physical_equal(
             documents.settings_original,
@@ -180,7 +186,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
     guard operations.reads.http_effect_original_funding() is Some(fund) else {
       return Err(ConfigurationLimit)
     }
-    let (profile, site, publication, gcs) = match
+    let originals = match
       select_local_operator_http_effect_originals(
         effect,
         host.session.settings,
@@ -188,27 +194,49 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
         host.session.source_body,
         fund,
         issuer_subject=Some((settings.principal, settings.connection)),
+        retained_linked=host.session.linked_effect_sources
+          .iter()
+          .find_first(linked => linked.matches(effect)),
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if selection is AdoptedRegisteredProfile(registered, approval, row) {
-      match
-        validate_registered_effect_profile(
-          registered.saved_member,
-          approval.materials.prepared,
-          row,
-          profile,
-          site,
-          publication,
-          gcs,
-          host.session.source_body,
-          settings.principal,
-          fund,
-        ) {
-        Ok(_) => ()
+    let { profile, site, publication, custody, } = originals
+    let missing_target_read = if selection
+      is AdoptedRegisteredProfile(registered, approval, row, ordinal) {
+      let checked = match custody {
+        LinkedSourceEffect(linked) => {
+          guard registered.requests is BoundLinkedRequests(requests) &&
+            requests.matches(linked, row, ordinal) else {
+            return Err(CustodyLost)
+          }
+          Ok(None)
+        }
+        ObjectStorageEffect(original) =>
+          validate_registered_object_storage_profile(
+            original,
+            registered.saved_member,
+            row,
+          ).map(_ => None)
+        ProfileDocuments =>
+          validate_registered_effect_profile(
+            registered.saved_member,
+            approval.materials.prepared,
+            row,
+            profile,
+            site,
+            publication,
+            host.session.source_body,
+            settings.principal,
+            fund,
+          )
+      }
+      match checked {
+        Ok(value) => value
         Err(issue) => return Err(issue)
       }
+    } else {
+      None
     }
     let run = match
       host.lookup_submitted_run_original_by_id_with_operations(
@@ -232,8 +260,40 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
       site: (site.body, site.content_cid),
       publication: (publication.body, publication.content_cid),
       issuer: effect.issuer,
+      missing_target_read,
+      custody,
     })
   })
+}
+
+///|
+fn validate_registered_object_storage_profile(
+  original : @gcs.GcsInstalledEffectOriginal,
+  saved_member : NativeRegisteredEffectRecoveryMember,
+  row : NativeRegisteredEffectHttpRow,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard saved_member.kind == "delete" &&
+    row.registration == "gcs" &&
+    row.resource == "objects" &&
+    row.connection == original.connection &&
+    row.authority == original.authority &&
+    row.operation.secret_path == original.secret_path &&
+    row.operation.resource_origin == original.resource_origin &&
+    row.operation.operation == "gcs:object:delete" &&
+    row.request.operation == row.operation.operation &&
+    row.request.verb == "DELETE" &&
+    row.request.body.is_empty() &&
+    original.members
+    .iter()
+    .any(mapping => {
+      mapping.kind is DeleteObject &&
+      mapping.target == saved_member.target &&
+      mapping.mapping_ref == saved_member.mapping &&
+      mapping.mapping_cid == saved_member.mapping_cid
+    }) else {
+    return Err(CustodyLost)
+  }
+  Ok(())
 }
 
 ///|
@@ -244,35 +304,10 @@ fn validate_registered_effect_profile(
   profile : NativeLocalSelectedFile,
   site : NativeLocalSelectedFile,
   publication : NativeLocalSelectedFile,
-  gcs : @gcs.GcsInstalledEffectOriginal?,
   account : Bytes,
   principal : String,
   fund : (Int64, Int64) -> Bool,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if gcs is Some(original) {
-    guard saved_member.kind == "delete" &&
-      row.registration == "gcs" &&
-      row.resource == "objects" &&
-      row.connection == original.connection &&
-      row.authority == original.authority &&
-      row.operation.secret_path == original.secret_path &&
-      row.operation.resource_origin == original.resource_origin &&
-      row.operation.operation == "gcs:object:delete" &&
-      row.request.operation == row.operation.operation &&
-      row.request.verb == "DELETE" &&
-      row.request.body.is_empty() &&
-      original.members
-      .iter()
-      .any(mapping => {
-        mapping.kind is DeleteObject &&
-        mapping.target == saved_member.target &&
-        mapping.mapping_ref == saved_member.mapping &&
-        mapping.mapping_cid == saved_member.mapping_cid
-      }) else {
-      return Err(CustodyLost)
-    }
-    return Ok(())
-  }
+) -> Result[@catalog.RegisteredMissingTargetRead?, NativeLocalAdoptionIssue] {
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
   let environment = @checked.effect_program_static_environment(candidate)
   local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {
@@ -329,7 +364,7 @@ fn validate_registered_effect_profile(
               continue
             }
             if original.owns_create_mapping(row.resource, body) {
-              return Ok(())
+              return Ok(None)
             }
             return Err(CustodyLost)
           }
@@ -349,7 +384,12 @@ fn validate_registered_effect_profile(
           local_operator_http_effect_cursor(publication.body, fund).bind(publication_cursor => {
             restore_operator_salesforce_effect_publication(
               site, profile_cursor, publication_cursor, prepared, fund,
-            ).map(_ => ())
+            ).map(_ => {
+              @catalog.registered_missing_target_read(
+                row.operation.operation,
+                row.operation.path,
+              )
+            })
           })
         }
         _ => Err(CustodyLost)

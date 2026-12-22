@@ -98,11 +98,14 @@ export function hubSpotEffectPlanFixture() {
       body: {maxBytes: 65536, maxNodes: 10000, maxDepth: 100},
       preview: {maxWireBytes: 1000000, maxNodes: 10000, maxDepth: 100}}};
   const prepare = captureHubSpotUpdateConstruction({moon});
-  const build = (input: Parameters<typeof prepare>[0]) => {
+  const buildOriginal = (input: Parameters<typeof prepare>[0]) => {
     const writer = freeze({kind: 'update'});
     const site = Object.freeze({});
     bindInstalledDeclaredUpdatePlan(moon, writer, site, prepare(input));
-    return installedDeclaredUpdatePlan(writer, site, 64) as unknown as FixtureRecipe;
+    const recipe = installedDeclaredUpdatePlan(writer, site, 64);
+    assert(recipe !== undefined);
+    return recipe;
   };
-  return {moon, options, quotes, compositions, build};
+  const build = (input: Parameters<typeof prepare>[0]) => buildOriginal(input) as unknown as FixtureRecipe;
+  return {moon, options, quotes, compositions, build, buildOriginal};
 }

@@ -132,25 +132,39 @@ test "registered saved Effect accounts one member read before the row operations
   assert_eq(@execution.execution_capacity_retained_bytes(update), 60L)
   assert_eq(@execution.execution_capacity_execution_bytes(update), 151L)
   let compound = {
-      ..original,
-      row_checks: [
+    ..original,
+    row_checks: [
+      {
+        extent: member_extent,
+        checks_target: false,
+        prepare: (_, _) => Err(HostAttestationUnavailable),
+      },
+      original.row_checks[0],
+      {
+        extent: extent("properties", 13L, 270L),
+        checks_target: false,
+        prepare: (_, _) => Err(HostAttestationUnavailable),
+      },
+    ],
+  }
+  let row_capacity = compound.application_capacity().unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(row_capacity), 73L)
+  assert_eq(@execution.execution_capacity_execution_bytes(row_capacity), 288L)
+  let scoped_members = {
+      ..compound,
+      member_checks: [
+        check,
         {
-          extent: member_extent,
-          checks_target: false,
-          prepare: (_, _) => Err(HostAttestationUnavailable),
-        },
-        original.row_checks[0],
-        {
-          extent: extent("properties", 13L, 270L),
-          checks_target: false,
-          prepare: (_, _) => Err(HostAttestationUnavailable),
+          ..check,
+          resource: "properties",
+          extent: extent("describe-properties", 17L, 180L),
         },
       ],
     }
     .application_capacity()
     .unwrap()
-  assert_eq(@execution.execution_capacity_retained_bytes(compound), 73L)
-  assert_eq(@execution.execution_capacity_execution_bytes(compound), 288L)
+  assert_eq(@execution.execution_capacity_retained_bytes(scoped_members), 101L)
+  assert_eq(@execution.execution_capacity_execution_bytes(scoped_members), 316L)
 }
 
 ///|
@@ -172,9 +186,74 @@ test "saved HTTP checks retain the ordered slot and claim in the request identit
       "intent", "claimant", generation, "row", origin, request, "body", occurrence,
     ).unwrap()
   }
-  let before = identity(7L, RowCheck(0))
+  let before = identity(7L, RowCheck(0, checks_target=false))
   assert_eq(before, "sha256:" + expected)
-  assert_true(before != identity(7L, RowCheck(2)))
+  assert_eq(before, identity(7L, RowCheck(0, checks_target=true)))
+  assert_true(before != identity(7L, RowCheck(2, checks_target=false)))
   assert_true(before != identity(7L, MemberCheck(0)))
-  assert_true(before != identity(8L, RowCheck(0)))
+  assert_true(before != identity(8L, RowCheck(0, checks_target=false)))
+}
+
+///|
+test "registered metadata reads require the exact linked Source scope" {
+  let linked = Some(("account-original", "properties-original"))
+  let member_check = MemberCheck(0)
+  let metadata_check = RowCheck(0, checks_target=false)
+  let target_check = RowCheck(1, checks_target=true)
+  for resource in ["account-original", "properties-original"] {
+    assert_true(
+      registered_effect_check_resource_matches(
+        member_check, "rows", resource, linked,
+      ),
+    )
+    assert_true(
+      registered_effect_check_resource_matches(
+        metadata_check, "rows", resource, linked,
+      ),
+    )
+    assert_false(
+      registered_effect_check_resource_matches(
+        target_check, "rows", resource, linked,
+      ),
+    )
+    assert_false(
+      registered_effect_check_resource_matches(
+        member_check,
+        "rows",
+        resource,
+        None,
+      ),
+    )
+  }
+  assert_false(
+    registered_effect_check_resource_matches(
+      member_check, "rows", "unselected", linked,
+    ),
+  )
+  assert_false(
+    registered_effect_check_resource_matches(
+      member_check, "rows", "rows", linked,
+    ),
+  )
+  assert_false(
+    registered_effect_check_resource_matches(
+      metadata_check, "rows", "rows", linked,
+    ),
+  )
+  assert_false(
+    registered_effect_check_resource_matches(
+      metadata_check,
+      "rows",
+      "rows",
+      None,
+    ),
+  )
+  assert_true(
+    registered_effect_check_resource_matches(
+      target_check, "rows", "rows", linked,
+    ),
+  )
+  assert_true(
+    registered_effect_check_resource_matches(member_check, "rows", "rows", None),
+  )
 }

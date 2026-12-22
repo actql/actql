@@ -65,7 +65,7 @@ type NativeOperatorEffectHttpBinding = (
 /// They never come from a connector's HTTP projector.
 priv enum NativeRegisteredEffectCheckOccurrence {
   MemberCheck(Int32)
-  RowCheck(Int32)
+  RowCheck(Int32, checks_target~ : Bool)
 }
 
 ///|
@@ -73,6 +73,22 @@ priv enum NativeOperatorEffectHttpPurpose {
   Mutation(@effect.EffectLedgerEntry)
   ConfirmResponse(@effect.EffectLedgerEntry, String)
   CheckTarget(NativeRegisteredEffectCheckOccurrence)
+}
+
+///|
+fn registered_effect_check_resource_matches(
+  occurrence : NativeRegisteredEffectCheckOccurrence,
+  mapping_resource : String,
+  read_resource : String,
+  linked_resources : (String, String)?,
+) -> Bool {
+  match (occurrence, linked_resources) {
+    (RowCheck(_, checks_target=true), _) | (MemberCheck(_), None) =>
+      read_resource == mapping_resource
+    (_, Some((account, properties))) =>
+      read_resource == account || read_resource == properties
+    (RowCheck(_, checks_target=false), None) => false
+  }
 }
 
 ///|
@@ -107,7 +123,7 @@ fn registered_effect_check_request_cid(
     body_cid
   let suffix = match occurrence {
     MemberCheck(index) => "\u{0}member\u{0}" + index.to_string()
-    RowCheck(index) => "\u{0}row\u{0}" + index.to_string()
+    RowCheck(index, ..) => "\u{0}row\u{0}" + index.to_string()
   }
   @sha.text_hex(preimage + suffix).to_option().map(digest => "sha256:" + digest)
 }
@@ -462,7 +478,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
 ///|
 priv enum NativeEffectHttpInstallation {
   ExactOperatorPath(String)
-  RegisteredRow(NativeRegisteredEffectHttpRow, Int32)
+  RegisteredRow(NativeRegisteredEffectHttpRow, Int32, Int32)
 }
 
 ///|
@@ -480,7 +496,7 @@ fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation_in_
   }
   let profile = match installation {
     ExactOperatorPath(path) => OperatorProfilePath(Some(path))
-    RegisteredRow(row, index) =>
+    RegisteredRow(row, index, ordinal) =>
       match row.profile_selection {
         None => OperatorProfilePath(None)
         Some(selected) => {
@@ -488,7 +504,7 @@ fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation_in_
             selected.matches_saved_member(read.original, index) else {
             return Err(HostAttestationOriginal(CustodyLost))
           }
-          AdoptedRegisteredProfile(selected, read.original, row)
+          AdoptedRegisteredProfile(selected, read.original, row, ordinal)
         }
       }
   }
@@ -588,7 +604,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     max_response_bytes,
     retain_resume_grant=retain,
     controlled?,
-    complete_only_if_cancelled=installation is RegisteredRow(_, _),
+    complete_only_if_cancelled=installation is RegisteredRow(_, _, _),
   )
 }
 
@@ -598,14 +614,34 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
 struct NativeRegisteredEffectProfileSelection {
   documents : NativeLocalAdoptedHttpsEffectDocuments
   saved_member : NativeRegisteredEffectRecoveryMember
+  requests : NativeRegisteredEffectRequests
 }
 
 ///|
-pub fn NativeLocalAdoptedHttpsEffectDocuments::select_registered_effect_profile(
+priv enum NativeRegisteredEffectRequests {
+  InstalledProfileRequests
+  BoundLinkedRequests(NativeRegisteredLinkedEffectRequests)
+}
+
+///|
+pub(all) struct NativeRegisteredEffectSavedRequest {
+  logical_cid : String
+  request_cid : String
+  dispatch_key_cid : String
+  value_wire : String
+  selector_wire : String
+  body : String
+}
+
+///|
+pub fn NativeRegisteredEffectProfileSelection::saved_request(
   self : Self,
-  saved_member : NativeRegisteredEffectRecoveryMember,
-) -> NativeRegisteredEffectProfileSelection {
-  { documents: self, saved_member, }
+  ordinal : Int32,
+) -> NativeRegisteredEffectSavedRequest? {
+  match self.requests {
+    InstalledProfileRequests => None
+    BoundLinkedRequests(requests) => requests.rows.get(ordinal)
+  }
 }
 
 ///|
@@ -614,27 +650,49 @@ fn NativeRegisteredEffectProfileSelection::matches_saved_member(
   original : NativeLocalSavedEffectApprovalOriginal,
   index : Int32,
 ) -> Bool {
-  let saved_member = self.saved_member
+  match self.requests {
+    BoundLinkedRequests(value) =>
+      index == 0 && physical_equal(value.preview, original.preview)
+    InstalledProfileRequests =>
+      self.saved_member.matches_preview(original, index)
+  }
+}
+
+///|
+fn NativeRegisteredEffectRecoveryMember::matches_preview(
+  self : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  index : Int32,
+) -> Bool {
   let preview = original.preview
   @publication.publication_contract_identity(original.invocation) ==
-  saved_member.invocation_cid &&
-  @publication.effect_preview_member_effect_id(preview, index) ==
-  Some(saved_member.effect_id) &&
-  @publication.effect_preview_member_kind(preview, index) ==
-  Some(saved_member.kind) &&
-  @publication.effect_preview_member_source_binding_cid(preview, index) ==
-  Some(saved_member.binding_cid) &&
-  @publication.effect_preview_member_capability_evidence_cid(preview, index) ==
-  Some(saved_member.capability_cid) &&
-  @publication.effect_preview_member_resolved_contract(preview, index)
-  is Some(Mapping(reference, cid)) &&
-  reference == saved_member.mapping &&
-  cid == saved_member.mapping_cid &&
+  self.invocation_cid &&
+  self.matches_preview_member(preview, index) &&
   @canonical.object_field(original.preview_original, "effects")
   is Some(@canonical.Array(effects)) &&
   @canonical.array_at(effects, index) is Some(effect) &&
   @canonical.object_field(effect, "target") is Some(@canonical.String(target)) &&
-  target == saved_member.target
+  target == self.target
+}
+
+///|
+fn NativeRegisteredEffectRecoveryMember::matches_preview_member(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  index : Int32,
+) -> Bool {
+  preview.invocation_cid == self.invocation_cid &&
+  @publication.effect_preview_member_effect_id(preview, index) ==
+  Some(self.effect_id) &&
+  @publication.effect_preview_member_kind(preview, index) == Some(self.kind) &&
+  @publication.effect_preview_member_source_binding_cid(preview, index) ==
+  Some(self.binding_cid) &&
+  @publication.effect_preview_member_capability_evidence_cid(preview, index) ==
+  Some(self.capability_cid) &&
+  @publication.effect_preview_member_resolved_contract(preview, index)
+  is Some(Mapping(reference, cid)) &&
+  reference == self.mapping &&
+  cid == self.mapping_cid
 }
 
 ///|
@@ -719,6 +777,18 @@ fn[T] NativeLocalEffectResumeOriginal::with_saved_http_receipt_read(
 }
 
 ///|
+priv struct NativePreparedRegisteredEffectRead {
+  use_original : NativeOperatorEffectHttpUse
+  status_policy : NativeRegisteredEffectReadStatusPolicy
+}
+
+///|
+priv enum NativeRegisteredEffectReadStatusPolicy {
+  SuccessfulStatus
+  MissingTargetStatus
+}
+
+///|
 fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
@@ -733,7 +803,10 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
     Unit,
     NativeClientRunJournalIssue,
   ],
-) -> Result[NativeOperatorEffectHttpUse, NativeLocalInitialHostAttestationIssue] {
+) -> Result[
+  NativePreparedRegisteredEffectRead,
+  NativeLocalInitialHostAttestationIssue,
+] {
   if read.operation.resource_origin != row.operation.resource_origin {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
@@ -743,10 +816,14 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
         self.select_operator_effect_http_installation_in_approved_read(
           policy,
           run_id,
-          RegisteredRow(row, member_index),
+          RegisteredRow(row, member_index, ordinal),
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
+      }
+      if selected.custody is LinkedSourceEffect(source) &&
+        read.operation.secret_path != source.original_site.secret_path {
+        return Err(HostAttestationJournal(AuthorizationDenied))
       }
       controlled.receiver.capture
       .with_original_journal_queries((host, queries) => {
@@ -757,6 +834,19 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
         .transaction_with_reads(
           () => {
             require_original(journal, reads).bind(_ => {
+              if purpose is CheckTarget(occurrence) {
+                let resources = selected.custody
+                  .linked_source()
+                  .map(source => source.read_resources)
+                guard registered_effect_check_resource_matches(
+                  occurrence,
+                  row.resource,
+                  read.resource,
+                  resources,
+                ) else {
+                  return Err(AuthorizationDenied)
+                }
+              }
               self
               .retain_operator_effect_http_grant_in_original_write(
                 selected,
@@ -780,7 +870,20 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
                 purpose,
               )
               .bind(value => {
-                self.prepare_operator_effect_http_use(value, read.operation)
+                self
+                .prepare_operator_effect_http_use(value, read.operation)
+                .map(prepared => {
+                  let status_policy = if purpose
+                    is CheckTarget(RowCheck(_, checks_target=true)) &&
+                    selected.missing_target_read is Some(target) &&
+                    target.operation == read.operation.operation &&
+                    target.path == read.operation.path {
+                    MissingTargetStatus
+                  } else {
+                    SuccessfulStatus
+                  }
+                  { use_original: prepared, status_policy, }
+                })
               })
             })
           },
@@ -828,7 +931,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
         journal.require_effect_dispatch_locked(dispatch, reads~).map(_ => ())
       },
     ) {
-    Ok(value) => value
+    Ok(prepared) => prepared.use_original
     Err(issue) => return Err(issue)
   }
   match
@@ -885,20 +988,14 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   // Preserve its observation of this same claim without another Journal read.
   let stale = Ref(false)
   let stale_issue = HostAttestationJournal(Checkpoint(StaleRevision))
-  // Only the external-key GET of this checked UPSERT may return an
-  // authenticated missing target to the installed Catalog projector.
-  let allow_missing_target = row.registration == "salesforce" &&
-    row.operation.operation == "salesforce:record:upsert" &&
-    check.operation.operation == "salesforce:record:observe" &&
-    check.operation.path == row.operation.path
   self
   .observe_operator_effect_http_use(
-    prepared,
+    prepared.use_original,
     exchange,
     unsent,
     controlled~,
     note_stale_claim=() => stale.val = true,
-    allow_missing_target~,
+    allow_missing_target=prepared.status_policy is MissingTargetStatus,
   )
   .map_err(_ => if stale.val { stale_issue } else { HostAttestationUnavailable })
   .bind(response => {
@@ -1430,7 +1527,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           row.operation,
           send,
           unsent,
-          installation=RegisteredRow(row, member_index),
+          installation=RegisteredRow(row, member_index, ordinal),
           controlled~,
         ) {
         Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch

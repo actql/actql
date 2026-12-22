@@ -24,6 +24,7 @@ struct NativeLocalAdoptionSession {
   saved_account : NativeLocalSavedAccountOriginal?
   configuration : @authorization.AdmittedAccountConfiguration
   settings : NativeLocalConfigurationSelection
+  linked_effect_sources : Array[NativeLocalLinkedEffectSource]
   resident_source : NativeLocalRuntimeSourceOriginal?
   https_source : NativeLocalHttpsSiteSourceOriginal?
   additional_resident_sources : Array[(String, String)]

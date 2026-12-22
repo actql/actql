@@ -324,6 +324,7 @@ export function registeredGcsDeleteHttp({moon, binding, secretPath}: Readonly<{
   moon: RegisteredDeleteRuntime; binding: unknown; secretPath: string;
 }>) {
   const targetForName = (name: string) => Object.freeze({
+    method: 'GET' as const,
     path: gcsOwnedResult(moon, moon.gcsObjectMetadataPath(binding, name)) as string,
     headers: targetRequestHeaders,
     responseHeaders: targetResponseHeaders,

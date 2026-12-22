@@ -51,13 +51,47 @@ pub fn client_select_installed_effect_write_branch(
 }
 
 ///|
-#export_name("clientCheckRegisteredCatalogEffectRecipe")
-pub fn client_check_registered_catalog_effect_recipe(
+extern "js" fn project_registered_effect_read(
+  slot : String?,
+  resource : String?,
+  operation : String,
+  checks_target : Bool,
+  credential : @effect_recipe.JsEffectRecipeValue,
+) -> @effect_recipe.JsEffectRecipeValue =
+  #|(slot, resource, operation, checksTarget, credential) =>
+  #|  Object.freeze({slot, resource, operation, checksTarget, credential})
+
+///|
+extern "js" fn project_registered_effect_reads(
+  members : FixedArray[@effect_recipe.JsEffectRecipeValue],
+  rows : FixedArray[@effect_recipe.JsEffectRecipeValue],
+) -> @effect_recipe.JsEffectRecipeValue =
+  #|(members, rows) => Object.freeze({members: Object.freeze(members), rows: Object.freeze(rows)})
+
+///|
+#export_name("clientBorrowRegisteredCatalogEffectReads")
+pub fn client_borrow_registered_catalog_effect_reads(
   recipe : @effect_recipe.AdmittedEffectRecipe,
   write : String,
   describe : String?,
   target : String?,
   target_slot : String?,
-) -> Bool {
-  recipe.matches_registered_catalog(write, describe, target, target_slot)
+) -> @effect_recipe.JsEffectRecipeValue {
+  guard recipe.registered_catalog_reads(write, describe, target, target_slot)
+    is Some(reads) else {
+    return missing_installed_effect_credential_operation()
+  }
+  let project = (read : @effect_recipe.RegisteredCatalogRead) => {
+    project_registered_effect_read(
+      read.slot,
+      read.resource,
+      read.operation,
+      read.checks_target,
+      read.credential,
+    )
+  }
+  project_registered_effect_reads(
+    reads.members.map(project),
+    reads.rows.map(project),
+  )
 }

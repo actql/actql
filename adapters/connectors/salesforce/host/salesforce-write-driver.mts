@@ -227,7 +227,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
       const path = catalogPath(prepareEndpoint(site.apiVersion), resource);
       if (path === undefined) fail('InstalledEffectRecoveryUnavailable');
       const describe = catalogLimits.describe;
-      return {path, project({useCid, statusCode, body}) {
+      return {method: 'GET' as const, path, project({useCid, statusCode, body}) {
         const targetCurrent = recheckCatalog(original, requests, resource, statusCode, body, useCid,
           describe.maxBytes, describe.maxNodes, describe.maxDepth, describe.maxFields,
           describe.maxNameUnits, catalogLimits.maxObservationBytes);
@@ -235,7 +235,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
       }};
     },
     target(request: unknown) {
-      return {path: salesforceMoon.salesforceSingleWriteRequestPath(request), project(observation) {
+      return {method: 'GET' as const, path: salesforceMoon.salesforceSingleWriteRequestPath(request), project(observation) {
         const {body, statusCode} = observation;
         const {versionCid} = checked(projectTarget(request, observation, body, limits.target.maxResponseBytes,
           limits.target.maxNodes, limits.target.maxDepth, limits.maxIdentityBytes)) as Readonly<{versionCid?: string}>;

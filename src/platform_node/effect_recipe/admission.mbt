@@ -569,7 +569,13 @@ fn admit_effect_recipe_credentials(
       } else {
         None
       },
+      resource: if resource.is_undefined() {
+        None
+      } else {
+        Some(resource.string())
+      },
       operation: operations.at(index).property("operation").string(),
+      operation_index: index.to_int(),
       has_response_extent: !extent.is_undefined(),
       projection,
     })
@@ -832,16 +838,16 @@ fn admit_installed_effect_recipe(
     ("credentialOperations", credentials),
     ("physicalWrite", physical),
   ])
-  let catalog_constructors = match (capture, recovery, request) {
+  let catalog_constructors : RegisteredCatalogConstructors? = match
+    (capture, recovery, request) {
     (Some(capture), Some(recovery), Some(request)) if recovery.has_input_extent &&
       physical.is_undefined() =>
-      Some(
-        (
-          members.at(capture.index).property("operation").string(),
-          members.at(recovery.index).property("operation").string(),
-          rows.at(request.index).property("operation").string(),
-        ),
-      )
+      Some({
+        capture: members.at(capture.index).property("operation").string(),
+        recovery: members.at(recovery.index).property("operation").string(),
+        request: rows.at(request.index).property("operation").string(),
+        finalized: finalization is Some(_),
+      })
     _ => None
   }
   admitted_effect_recipe_result(projection, {

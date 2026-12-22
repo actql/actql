@@ -8,7 +8,7 @@ import * as common from '../../../../_build/js/release/build/connectors_builtin_
 import {fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {prepareInstalledRowCaptureChild} from '../../../host-node/installed-row-capture-cleanup.mjs';
-import {captureInstalledEffectPlanRecipe, installedEffectRegisteredCatalogRecipe, selectInstalledEffectCredentialOperation}
+import {captureInstalledEffectPlanRecipe, borrowInstalledRegisteredCatalogReads, selectInstalledEffectCredentialOperation}
   from '../../../host-node/installed-effect-recipe.mjs';
 import {createInstalledMappedRequestMatch} from '../../../host-node/installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRequests} from '../../../host-node/installed-row-effect-members.mjs';
@@ -105,9 +105,9 @@ test('registered GCS recipe admits only its declared funded target slot', () => 
   const recipe = gcsDeleteRecipe({moon: common, providerMoon: moon, limits: installedRowEffectConstructionLimits(),
     maxSecretBytes: 128, identityUnits: 500n});
   const operations = {target: gcsDeleteTargetRead.operation, write: gcsDeleteOperation};
-  assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, {...operations, targetSlot: gcsDeleteTargetRead.slot}), true);
-  assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, operations), false);
-  assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, {...operations, targetSlot: 'other'}), false);
+  assert.ok(borrowInstalledRegisteredCatalogReads(common, recipe, {...operations, targetSlot: gcsDeleteTargetRead.slot}));
+  assert.equal(borrowInstalledRegisteredCatalogReads(common, recipe, operations), undefined);
+  assert.equal(borrowInstalledRegisteredCatalogReads(common, recipe, {...operations, targetSlot: 'other'}), undefined);
   const capture = selectInstalledEffectCredentialOperation(common, recipe, 'capture-target', gcsDeleteTargetRead.slot);
   const resume = selectInstalledEffectCredentialOperation(common, recipe, 'resume-target', gcsDeleteTargetRead.slot);
   const write = selectInstalledEffectCredentialOperation(common, recipe, 'write');
@@ -119,8 +119,8 @@ test('registered GCS recipe admits only its declared funded target slot', () => 
       slot === resume ? Object.freeze({...slot, responseExtent: undefined}) : slot))});
   const admitted = captureInstalledEffectPlanRecipe(common, withoutResponse,
     recipe.memberOperations.length + recipe.rowOperations.length);
-  assert.equal(installedEffectRegisteredCatalogRecipe(common, admitted,
-    {...operations, targetSlot: gcsDeleteTargetRead.slot}), false);
+  assert.equal(borrowInstalledRegisteredCatalogReads(common, admitted,
+    {...operations, targetSlot: gcsDeleteTargetRead.slot}), undefined);
   assert.ok(write);
   assert.equal(write.maxRequestBytes, 4096);
   assert.equal(write.maxTargetBytes, 4096);

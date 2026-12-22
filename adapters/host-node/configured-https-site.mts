@@ -28,6 +28,7 @@ type SourceDocuments = SiteDocuments & Readonly<{registration: string}>;
 type SiteInput = Readonly<{principal: string; sources?: readonly SourceDocuments[]}>;
 type EffectDocuments = SiteDocuments & Readonly<{
   publication_file: string; publication: Uint8Array; registration: string;
+  linked_source?: Readonly<{path: string; profile: Uint8Array; site_path: string; publication_path: string}>;
 }>;
 export type ConfiguredHttpsSiteMaterial = Readonly<{
   input: SiteInput;
@@ -54,6 +55,8 @@ type EffectMaterial = Pick<RegisteredEffect, 'effectSelectors'> & Readonly<{
   adapter: RegisteredEffect; profileOriginal: EffectDocuments; checker: unknown;
   access: NonNullable<ReturnType<typeof installedRowEffectMappingAccess>>; captureAvailable: boolean}>;
 type SavedCreate = ReturnType<typeof borrowInstalledRowEffectSavedRows>;
+type SavedRowsInput = Omit<Parameters<typeof borrowInstalledRowEffectSavedRows>[1], 'signal' | 'bindProfile'> &
+  Readonly<{bindProfile(profile: EffectDocuments): import('./installed-row-effect.mjs').SavedEffectProfileLoan | undefined}>;
 type EffectHttpExchange = ReturnType<SavedCreate['prepareExchange']>;
 export type ConfiguredHttpsRuntimeIo = Readonly<{
   begin(bytes: bigint): unknown;
@@ -125,6 +128,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         effects = await loadAdoptedInstalledEffects(original.effects.map(selected => ({
           profile: selected.profile, siteFile: selected.site_file, site: selected.site,
           publicationFile: selected.publication_file, publication: selected.publication,
+          linkedSource: selected.linked_source,
           registration: selected.registration, current: assertCurrent,
         })), {...options, baseEnvironmentWire: original.effect_base_environment_wire ?? baseEnvironmentWire,
           resolveSecret: ports?.resolveEffectSecret ?? ports?.resolveSecret});
@@ -282,7 +286,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 close: () => returnTarget(loan),
               });
             },
-            borrowSavedRows(input: Omit<Parameters<typeof borrowInstalledRowEffectSavedRows>[1], 'signal'>) {
+            borrowSavedRows(input: SavedRowsInput) {
               borrowed.environment();
               if (targets !== undefined || saved !== undefined || savedCreate !== undefined) {
                 throw new Error('InstalledEffectTargetCleanupPending');
@@ -295,6 +299,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                     effectId: member.effect_id, mappingRef: member.mapping, mappingCid: member.mapping_cid});
                 const loan = borrowInstalledRowEffectSavedRows(selected.adapter, {
                   ...input, signal: sourceSignal,
+                  bindProfile: () => input.bindProfile(selected.profileOriginal),
                   current() {
                     borrowed.environment();
                     return !sourceSignal.aborted && input.current();
@@ -302,14 +307,13 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 });
                 saved = savedCreate = loan;
                 return Object.freeze({
-                  profileOriginal: selected.profileOriginal,
+                  profile: loan.profile,
                   physicalExtent: loan.physicalExtent,
-                  rowChecks: loan.checkExtent === undefined ? [] : [Object.freeze({
-                    physicalExtent: loan.checkExtent,
-                    checksTarget: true,
-                    prepare(...[index, head]: Parameters<SavedCreate['prepareCheck']>) {
-                      const check = loan.prepareCheck(index, head);
-                      if (check === undefined) return undefined;
+                  rowChecks: loan.rowChecks.map(slot => Object.freeze({
+                    physicalExtent: slot.physicalExtent,
+                    checksTarget: slot.checksTarget,
+                    prepare(...[index, head]: Parameters<typeof slot.prepare>) {
+                      const check = slot.prepare(index, head);
                       return Object.freeze({
                         request: check.request,
                         selectEffectHttp(grantCid: string) {
@@ -318,24 +322,21 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                         projectResponse: check.projectResponse,
                       });
                     },
-                  })],
+                  })),
                   confirmationExtent: loan.confirmationExtent,
                   projectRequest: loan.projectRequest,
                   selectEffectHttp(...[index, head, grantCid]: Parameters<SavedCreate['prepareExchange']>) {
                     return selectEffectHttp(loan.prepareExchange(index, head, grantCid));
                   },
                   prepareMemberChecks() {
-                    if (!('prepareMemberCheck' in loan)) return [];
-                    const check = loan.prepareMemberCheck();
-                    if (check === undefined) return [];
-                    return [Object.freeze({
+                    return loan.prepareMemberChecks().map(check => Object.freeze({
                       request: check.request,
                       physicalExtent: check.physicalExtent,
                       selectEffectHttp(grantCid: string) {
                         return selectEffectHttp(check.prepareExchange(grantCid));
                       },
                       projectResponse: check.projectResponse,
-                    })];
+                    }));
                   },
                   prepareConfirmation(...[index, head, evidence]: Parameters<SavedCreate['prepareConfirmation']>) {
                     const confirmation = loan.prepareConfirmation(index, head, evidence);

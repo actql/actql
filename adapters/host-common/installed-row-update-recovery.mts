@@ -81,11 +81,16 @@ export function packInstalledRowUpdateRecovery<Kind extends string>(kind: Kind, 
 
 // Check the common custody envelope before decoding. The caller's original
 // codec still validates the provider version, binding and per-row wire.
+export function readInstalledRowUpdateRecovery(saved: RecoveryInput | null | undefined, kind: string,
+  maxRecoveryBytes: number, invalidCode: string): unknown {
+  if (saved?.kind !== kind || typeof saved.wire !== 'string' ||
+      Buffer.byteLength(saved.wire) > maxRecoveryBytes || wireCid(saved.wire) !== saved.observationCid) fail(invalidCode);
+  return JSON.parse(saved.wire);
+}
+
 export function unpackInstalledRowUpdateRecovery(saved: RecoveryInput | null | undefined, kind: string,
   maxRecoveryBytes: number, changes: unknown, claims: unknown, maxRows: number, invalidCode: string): unknown {
-  if (saved?.kind !== kind || typeof saved.wire !== 'string' ||
-      Buffer.byteLength(saved.wire) > maxRecoveryBytes || wireCid(saved.wire) !== saved.observationCid ||
-      !Array.isArray(changes) || changes.length > maxRows || !Array.isArray(claims) ||
+  if (!Array.isArray(changes) || changes.length > maxRows || !Array.isArray(claims) ||
       claims.length !== changes.length) fail(invalidCode);
-  return JSON.parse(saved.wire);
+  return readInstalledRowUpdateRecovery(saved, kind, maxRecoveryBytes, invalidCode);
 }

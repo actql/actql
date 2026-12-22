@@ -146,12 +146,15 @@ pub fn single_write_request_grant_operation(
 }
 
 ///|
+let write_upsert_grant_operation : String = "salesforce:record:upsert"
+
+///|
 /// Credential operation shared by write requests and installed declarations.
 pub fn write_grant_operation(operation : WriteOperation) -> String {
   match operation {
     WriteCreate => "salesforce:record:create"
     WriteUpdateById => "salesforce:record:update"
-    WriteUpsertByExternalId(_) => "salesforce:record:upsert"
+    WriteUpsertByExternalId(_) => write_upsert_grant_operation
   }
 }
 

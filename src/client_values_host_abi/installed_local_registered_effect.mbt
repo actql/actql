@@ -56,16 +56,23 @@ fn InstalledRegisteredEffectWork::close(self : Self) -> Bool {
 priv type InstalledSavedEffectRows
 
 ///|
+priv struct InstalledSavedEffectProfileLoan {
+  profile : @installed_host.NativeRegisteredEffectProfileSelection
+  savedRequest : (Int32) -> @installed_host.NativeRegisteredEffectSavedRequest?
+}
+
+///|
 extern "js" fn InstalledEffectMappingBorrow::borrow_saved_rows(
   self : Self,
   input : @installed_host.NativeRegisteredEffectRecoveryRead,
+  bind_profile : (@installed_host.NativeLocalAdoptedHttpsEffectDocuments) -> InstalledSavedEffectProfileLoan?,
 ) -> InstalledSavedEffectRows =
-  #| (owner, input) => {
+  #| (owner, input, bindProfile) => {
   #|   try {
   #|     return owner.borrowSavedRows({member: input.selected_effect,
   #|       recovery: input.recovery, rows: input.rows, current: input.current,
   #|       afterValueWire: input.after_value_wire, previewWire: input.preview_wire,
-  #|       checkedPreview: input.checked_preview, reserveRecovery: input.reserve});
+  #|       checkedPreview: input.checked_preview, reserveRecovery: input.reserve, bindProfile});
   #|   } catch (error) {
   #|     return {refusal: error?.code};
   #|   }
@@ -75,9 +82,9 @@ extern "js" fn InstalledEffectMappingBorrow::borrow_saved_rows(
 extern "js" fn InstalledSavedEffectRows::supplied(self : Self) -> Bool = "rows => typeof rows?.projectRequest === 'function'"
 
 ///|
-extern "js" fn InstalledSavedEffectRows::profile_original(
+extern "js" fn InstalledSavedEffectRows::profile(
   self : Self,
-) -> @installed_host.NativeLocalAdoptedHttpsEffectDocuments? = "rows => rows.profileOriginal"
+) -> @installed_host.NativeRegisteredEffectProfileSelection? = "rows => rows.profile"
 
 ///|
 extern "js" fn InstalledSavedEffectRows::refused(self : Self) -> Bool =
@@ -546,7 +553,23 @@ fn InstalledRegisteredEffectWork::borrow(
   ],
   @installed_host.NativeLocalInitialHostAttestationIssue,
 ] {
-  let rows = self.mapping.borrow_saved_rows(input)
+  let binding_issue = Ref(None)
+  let rows = self.mapping.borrow_saved_rows(input, documents => {
+    match (input.bind_profile)(documents) {
+      Ok(profile) =>
+        Some({
+          profile,
+          savedRequest: ordinal => profile.saved_request(ordinal),
+        })
+      Err(issue) => {
+        binding_issue.val = Some(issue)
+        None
+      }
+    }
+  })
+  if binding_issue.val is Some(issue) {
+    return Err(HostAttestationOriginal(issue))
+  }
   guard rows.supplied() else {
     return if rows.refused() {
       Err(HostAttestationUnavailable)
@@ -554,12 +577,9 @@ fn InstalledRegisteredEffectWork::borrow(
       Err(HostAttestationOriginal(TransactionUnknown))
     }
   }
-  guard rows.profile_original() is Some(adopted_profile) else {
+  guard rows.profile() is Some(profile) else {
     return Err(HostAttestationUnavailable)
   }
-  let profile = adopted_profile.select_registered_effect_profile(
-    input.selected_effect,
-  )
   let selected_checks = rows.prepare_member_checks()
   guard !(input.selected_effect.kind is ("update" | "upsert")) ||
     !selected_checks.is_empty() else {
