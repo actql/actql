@@ -317,6 +317,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   model_unknown~ : (String, String)? = None,
   control~ : @publication.RunControlFacts? = None,
+  advance_stop_revision~ : Bool = true,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   if (manifest is Some(_) && model_failure is Some(_)) ||
@@ -334,7 +335,8 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let advance_stop = control is Some({ physical_close_confirmed: true, .. }) &&
+  let advance_stop = advance_stop_revision &&
+    control is Some({ physical_close_confirmed: true, .. }) &&
     !(original.restored_state_original is Some({ control: Some((_, true)), .. }))
   let control = if advance_stop {
     guard control is Some(facts) && facts.revision < 2147483647 else {

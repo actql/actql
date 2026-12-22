@@ -137,6 +137,25 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         model, ports, retain_start,
       )
     }
+    let review = match self.source_review {
+      Some(_) as review => review
+      None =>
+        match model.models {
+          [work] => work.effect_review
+          _ => None
+        }
+    }
+    if started is Some((_, start, operation, _)) &&
+      review is Some({ waiting: Some(waiting), .. }) {
+      operation.receiver.waiting_effect_stop = Some(() => {
+        journal.retain_waiting_effect_stop_after_return(
+          submission.reference,
+          start,
+          waiting,
+          policy,
+        )
+      })
+    }
     { accepted, failure: None, }
   } catch {
     failure => {

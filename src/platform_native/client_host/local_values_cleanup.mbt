@@ -80,6 +80,17 @@ pub fn[E] close_original_local_values_children(
   .bind(_ => work())
   .bind(_ => request())
   .bind(_ => {
+    if operation is Some(original) &&
+      original.receiver.waiting_effect_stop is Some(retain) {
+      match retain() {
+        Ok(_) | Err(Journal(AuthorizationDenied)) =>
+          original.receiver.waiting_effect_stop = None
+        Err(issue) => return Err(refuse_stop(issue))
+      }
+    }
+    Ok(())
+  })
+  .bind(_ => {
     let observation = match operation {
       None => Ok(())
       Some(original) =>

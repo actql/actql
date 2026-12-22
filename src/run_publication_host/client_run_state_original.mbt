@@ -331,6 +331,30 @@ pub fn[E] restore_client_saved_run_state(
     selected.matches(definition, wire, revision, key) else {
     return Err(InvalidSavedState)
   }
+  // A waiting Effect's stopped producer has a separate Running observation.
+  // The checkpoint still owns lifecycle, availability and the next action.
+  if checkpoint is Some(current) &&
+    current.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    selected.original.status == @publication.Running &&
+    selected.control is Some((stopped_revision, true)) {
+    guard stopped_revision <= control_revision else {
+      return Err(InvalidSavedState)
+    }
+    let control = checkpoint_control.map(facts => {
+      ..facts,
+      physical_close_confirmed: stopped_revision == control_revision &&
+      current.state.status == @publication.WaitingCheckpoint &&
+      current.resolution_cid is None &&
+      !facts.cancellation_requested,
+    })
+    return checkpoint_journal_status_wire(
+        current.state,
+        control_revision,
+        control~,
+      )
+      .map_err(_ => InvalidSavedState)
+      .map(state_wire => Some({ original: None, state_wire, control_revision, }))
+  }
   let state = match selected.model_locator {
     None => selected.original
     Some(locator) => {
