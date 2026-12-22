@@ -10,6 +10,8 @@ fn append_local_owned_grant_original_locked(
   target~ : NativeLocalPreparationOriginalTarget? = None,
   host_prepared~ : NativeLocalPreparedHostAnswer? = None,
   resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
+  retained_run~ : NativeClientRunRecord? = None,
+  selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
@@ -18,7 +20,13 @@ fn append_local_owned_grant_original_locked(
     return Err(ChangedIntent)
   }
   let (count, revision, runs) = match
-    grant_host.local_grant_custody(grant_crypto, capture~, operations~) {
+    grant_host.local_grant_custody(
+      grant_crypto,
+      retained_run~,
+      selected_issuer~,
+      capture~,
+      operations~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

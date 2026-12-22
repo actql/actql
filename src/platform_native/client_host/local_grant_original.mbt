@@ -282,6 +282,8 @@ fn native_grant_reservation_bytes(used : Int64) -> Int64 {
 fn NativeLocalHostConnection::local_grant_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
+  retained_run~ : NativeClientRunRecord? = None,
+  selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
@@ -353,10 +355,19 @@ fn NativeLocalHostConnection::local_grant_custody(
       Err(issue) => return Err(issue)
     }
     let scope = local_original_grant_facts(original.grant)
-    let retained_run = match self.journal.retained(original.request, reads~) {
-      Ok(Some(value)) =>
-        @publication.publication_contract_identity(value.definition)
-      Ok(None) | Err(_) => return Err(CustodyLost)
+    // A Run already admitted in this transaction also covers prior grants
+    // that name the same exact request. Other Runs still need their own read.
+    let grant_run = match retained_run {
+      Some(value) if @host.client_request_identity_relation(
+          original.request,
+          value.request,
+        )
+        is @host.SameRequest => value
+      _ =>
+        match self.journal.retained(original.request, reads~) {
+          Ok(Some(value)) => value
+          Ok(None) | Err(_) => return Err(CustodyLost)
+        }
     }
     guard scope.host_adoption_cid == self.adoption_cid &&
       scope.account_configuration_cid ==
@@ -365,6 +376,9 @@ fn NativeLocalHostConnection::local_grant_custody(
       return Err(CustodyLost)
     }
     if original.grant is SigningGrant(grant) {
+      let retained_run = @publication.publication_contract_identity(
+        grant_run.definition,
+      )
       let checked = if original.initial_issue is Some(_) {
         self.check_initial_signing_grant_original_locked(
           original,
@@ -391,20 +405,28 @@ fn NativeLocalHostConnection::local_grant_custody(
       return Err(CustodyLost)
     }
     if original.initial_issue is None {
-      guard self.session.settings.files
-        .iter()
-        .find_first(file => file.content_cid == original.issuer_selection_cid)
-        is Some(file) else {
-        return Err(CustodyLost)
-      }
-      let selection = match
-        admit_native_local_credential_issuer_selection(
-          @utf8.decode(file.body) catch {
-            _ => return Err(CustodyLost)
-          },
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(CustodyLost)
+      let selection = match selected_issuer {
+        Some(binding) if binding.file.content_cid ==
+          original.issuer_selection_cid => binding.selection
+        _ => {
+          guard self.session.settings.files
+            .iter()
+            .find_first(file => {
+              file.content_cid == original.issuer_selection_cid
+            })
+            is Some(file) else {
+            return Err(CustodyLost)
+          }
+          match
+            admit_native_local_credential_issuer_selection(
+              @utf8.decode(file.body) catch {
+                _ => return Err(CustodyLost)
+              },
+            ) {
+            Ok(value) => value
+            Err(_) => return Err(CustodyLost)
+          }
+        }
       }
       if (
           !(original.grant is SigningGrant(_)) &&
@@ -721,6 +743,8 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     self.crypto,
     original,
     current,
+    retained_run=Some(record),
+    selected_issuer=Some(self),
     capture~,
     operations~,
   )
@@ -785,12 +809,18 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   let request = reference.request
   let reads = Some(operations.reads)
-  match self.journal.retained(request, reads~) {
-    Ok(Some(_)) => ()
+  let record = match self.journal.retained(request, reads~) {
+    Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
-  match self.local_grant_custody(crypto, capture~, operations~) {
+  match
+    self.local_grant_custody(
+      crypto,
+      retained_run=Some(record),
+      capture~,
+      operations~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
