@@ -25,13 +25,10 @@ import {createInstalledEffectSite} from
   '../../../host-node/installed-effect-site.mjs';
 import {salesforceEffectSiteHooks} from
   '../host/installed-salesforce-effect-hooks.mjs';
-import {effectProgram, installedEffect, moon, salesforceMoon} from
+import {effectProgram, installedEffect} from
   './installed-salesforce-effect.fixture.mjs';
-import {installSalesforceAuthorization, installedSalesforceSiteBinding,
-  loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
 import type {createAuthorizationGate, requireAuthorizedDispatch} from '../../../host-common/authorization-gate.mjs';
 import {createHostObservationConnection} from '../../../host-common/observation.mjs';
-import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
 import {releaseCompletedRunPreparedPayloads} from '../../../host-common/completed-run-publication.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
   '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
@@ -68,8 +65,6 @@ type ReplyDecision = Extract<Parameters<Client['resolveCheckpoints']>[0][number]
 type SignedAnswers = Awaited<ReturnType<Client['resolveCheckpoints']>>['signed'];
 type Execution = Awaited<ReturnType<Client['startSource']>>;
 type RunCheckpointSubject = Extract<CheckpointSummary['subject'], {runId: string}>;
-type Site = Awaited<ReturnType<typeof loadInstalledSalesforceSite>>;
-type TargetParameters = Parameters<Site['admitCheckpointEffectTargetRead']>;
 type CleanupHandle = {status(): {pending: readonly string[]}; retry(): Promise<unknown>};
 type Setup = Awaited<ReturnType<typeof setup>>;
 type ObservedFailure = Error & {code?: string; authorization?: unknown; cleanupPending?: boolean;
@@ -1020,56 +1015,6 @@ for (const resumedDecision of ['permit', 'reject', 'defer']) {
     }
   });
 }
-
-test('the credential Site independently refuses a foreign target binding before granting anything', async t => {
-  const installation = await installedEffect(t, {writes: [{resource: 'Test_Record__c',
-    kind: 'update', fields: ['Name']}]});
-  const authorization = await installSalesforceAuthorization({
-    accountConfiguration: installation.profile.accountConfigurationWire,
-    principalId: 'principal-a', root: installation.root});
-  const site = await loadInstalledSalesforceSite(installation.profile.siteProfilePath, {
-    commonMoon: moon, salesforceMoon, authorization,
-    runtimeBundleCid: installation.options.runtimeBundleCid,
-    resolveSecret: async () => 'test-only-secret'});
-  installation.onClose(() => site.close());
-  const before = installation.org.seen.length;
-  const tuple = {connection: site.connection, resource: 'Test_Record__c', operation: 'read'};
-  let fences = 0;
-  const decisionFor = (binding: TargetParameters[1]) => recordCheckpointApproval(Object.freeze({
-    action: 'dispatch', basis: 'resumed_approval', boundary: 'acquisition', tuple}), {
-    kind: 'effect_target', principalId: 'principal-a',
-    configurationCid: site.authorization.configurationCid, contextCid: site.context.contextCid,
-    readTuple: tuple, physicalBindings: [binding],
-    assertCurrent() { fences++; }, enter() { assert.fail('Admission alone must not start I/O'); },
-  }) as unknown as TargetParameters[0];
-  const bindingFor = (actual: Parameters<typeof installedSalesforceSiteBinding>[0]) => ({version: 'actql-installed-salesforce-effect-target-read/0.1',
-    resource: 'Test_Record__c', site_binding_cid:
-      installedSalesforceSiteBinding(actual, 'fixture').bindingCid});
-  for (const change of [{siteGeneration: site.siteGeneration + 1},
-    {instanceOrigin: 'https://other.invalid'}, {connectionRevision: 'another-revision'}]) {
-    const binding = bindingFor({...site, ...change});
-    assert.throws(() => site.admitCheckpointEffectTargetRead(decisionFor(binding), binding),
-      {code: 'SalesforceEffectTargetReadApprovalNotAdmitted'});
-  }
-  const original = 'e\u0301\r\n' + JSON.stringify({nested: 'e\u0301'});
-  const exact = {...bindingFor(site), opaque: {text: original}};
-  for (const text of [original.normalize('NFC'), original.replace(/\r\n?/gu, '\n')]) {
-    const changed = {...exact, opaque: {text}};
-    assert.throws(() => site.admitCheckpointEffectTargetRead(decisionFor(exact), changed),
-      {code: 'SalesforceEffectTargetReadApprovalNotAdmitted'});
-  }
-  assert.equal(fences, 0);
-  const binding = bindingFor(site);
-  const approved = site.admitCheckpointEffectTargetRead(decisionFor(binding), binding);
-  assert.equal(approved.kind, 'effect_target');
-  assert.equal(fences, 1);
-  for (const operation of ['salesforce:query:read', 'salesforce:record:update']) {
-    assert.throws(() => site.issueGrant({operation, decision: approved,
-      resource: 'Test_Record__c', subjectCid: 'sha256:' + '1'.repeat(64)} as Parameters<Site['issueGrant']>[0]),
-    {code: 'SalesforceCredentialGrantNotAuthorized'});
-  }
-  assert.equal(installation.org.seen.length, before);
-});
 
 test('a combined target approval can be replayed and the next read cancelled after restart', async t => {
   const x = await setup(t, {targets: resources, read: 'delegate'});

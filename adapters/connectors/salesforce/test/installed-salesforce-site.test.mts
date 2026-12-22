@@ -953,6 +953,55 @@ test('a scoped Source approval preserves its original currency and entry fences'
     /OriginalSourceClosed/);
 });
 
+test('the credential Site independently refuses a foreign target binding before granting anything', async t => {
+  const {recordCheckpointApproval} = await import('../../../host-common/checkpoint-approval.mjs');
+  const setup = await installed(t);
+  let grants = 0;
+  const site = await setup.load({openCredentialJournal(root, options) {
+    const journal = openSqliteCredentialJournal(root, options);
+    return {...journal, acceptGrant(...args) { grants++; return journal.acceptGrant(...args); }};
+  }});
+  const before = setup.org.seen.length;
+  const tuple = {connection: site.connection, resource: 'Test_Record__c', operation: 'read'};
+  type TargetParameters = Parameters<Site['admitCheckpointEffectTargetRead']>;
+  let fences = 0;
+  const decisionFor = (binding: TargetParameters[1]) => recordCheckpointApproval(Object.freeze({
+    action: 'dispatch', basis: 'resumed_approval', boundary: 'acquisition', tuple}), {
+    kind: 'effect_target', principalId: 'principal-a',
+    configurationCid: site.authorization.configurationCid, contextCid: site.context.contextCid,
+    readTuple: tuple, physicalBindings: [binding],
+    assertCurrent() { fences++; }, enter() { assert.fail('Admission alone must not start I/O'); },
+  }) as unknown as TargetParameters[0];
+  const bindingFor = (actual: Parameters<typeof installedSalesforceSiteBinding>[0]) => ({version: 'actql-installed-salesforce-effect-target-read/0.1',
+    resource: 'Test_Record__c', site_binding_cid:
+      installedSalesforceSiteBinding(actual, 'fixture').bindingCid});
+  for (const change of [{siteGeneration: site.siteGeneration + 1},
+    {instanceOrigin: 'https://other.invalid'}, {connectionRevision: 'another-revision'}]) {
+    const binding = bindingFor({...site, ...change});
+    assert.throws(() => site.admitCheckpointEffectTargetRead(decisionFor(binding), binding),
+      {code: 'SalesforceEffectTargetReadApprovalNotAdmitted'});
+  }
+  const original = 'e\u0301\r\n' + JSON.stringify({nested: 'e\u0301'});
+  const exact = {...bindingFor(site), opaque: {text: original}};
+  for (const text of [original.normalize('NFC'), original.replace(/\r\n?/gu, '\n')]) {
+    const changed = {...exact, opaque: {text}};
+    assert.throws(() => site.admitCheckpointEffectTargetRead(decisionFor(exact), changed),
+      {code: 'SalesforceEffectTargetReadApprovalNotAdmitted'});
+  }
+  assert.equal(fences, 0);
+  const binding = bindingFor(site);
+  const approved = site.admitCheckpointEffectTargetRead(decisionFor(binding), binding);
+  assert.equal(approved.kind, 'effect_target');
+  assert.equal(fences, 1);
+  for (const operation of ['salesforce:query:read', 'salesforce:record:update']) {
+    assert.throws(() => site.issueGrant({operation, decision: approved,
+      resource: 'Test_Record__c', subjectCid: 'sha256:' + '1'.repeat(64)} as Parameters<Site['issueGrant']>[0]),
+    {code: 'SalesforceCredentialGrantNotAuthorized'});
+  }
+  assert.equal(grants, 0);
+  assert.equal(setup.org.seen.length, before);
+});
+
 test('a closing Site refuses new operations until its journal is released',
   async t => {
     const setup = await installed(t, {entries: [
