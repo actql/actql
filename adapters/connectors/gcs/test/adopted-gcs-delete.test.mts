@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
 import {mkdir, readFile, realpath, rm, mkdtemp, writeFile} from 'node:fs/promises';
-import type {IncomingMessage} from 'node:http';
-import https, {type RequestOptions} from 'node:https';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import tls, {getCACertificates, setDefaultCACertificates, type ConnectionOptions} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
@@ -57,8 +55,10 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
 }
 
 async function provider(t: TestContext, lost: boolean) {
+  const hostname = 'storage.googleapis.com';
   let applied = false;
   const exchange = await openHttpsExchangeFixture(t, {
+    additionalDnsName: hostname,
     routes: [
       {method: 'GET', pathname: path, handle() {
         return applied ? {status: 404} : {status: 200, body: before,
@@ -75,14 +75,25 @@ async function provider(t: TestContext, lost: boolean) {
     ],
     faults: lost ? [{method: 'DELETE', pathname: path, kind: 'apply-then-lose-reply'}] : [],
   });
-  const request = https.request;
+  const connect = tls.connect;
   const endpoint = new URL(exchange.origin);
-  // Retarget the provider socket only. Product code still authorizes the
-  // original GCS operation, origin and conditional request.
-  const redirect = t.mock.method(https, 'request', (options: RequestOptions,
-    response: (message: IncomingMessage) => void) => request(options.hostname === 'storage.googleapis.com'
-    ? {...options, hostname: endpoint.hostname, port: endpoint.port, ca: exchange.ca, agent: false}
-    : options, response));
+  // Undici owns the Effect exchange. Route its socket to the fixture while
+  // preserving the admitted origin and verifying the original GCS TLS name.
+  const redirect = t.mock.method(tls, 'connect', (...args: unknown[]) => {
+    const [options, ...rest] = args;
+    assert(options !== null && typeof options === 'object');
+    const selected = options as ConnectionOptions;
+    if (selected.host === '127.0.0.1' || selected.host === 'localhost') {
+      return Reflect.apply(connect, tls, args);
+    }
+    assert.equal(selected.host, hostname);
+    assert.equal(selected.servername, hostname);
+    assert.equal(Number(selected.port), 443);
+    assert.notEqual(selected.rejectUnauthorized, false);
+    assert.equal(selected.socket, undefined);
+    return Reflect.apply(connect, tls, [{...selected, host: endpoint.hostname,
+      port: Number(endpoint.port), ca: exchange.ca}, ...rest]);
+  });
   syncBuiltinESMExports();
   t.after(() => { redirect.mock.restore(); syncBuiltinESMExports(); });
   return {seen: exchange.seen, applied: () => applied};

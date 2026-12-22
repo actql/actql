@@ -4,6 +4,7 @@
 // provider must classify (a reply that never arrives, a rate-limit reply).
 // It replaces no owner. Authorization, grants, the credential journal and
 // the Effect Ledger stay the product's; the fixture only answers HTTPS.
+import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import type {IncomingHttpHeaders, ServerResponse} from 'node:http';
@@ -31,8 +32,9 @@ function openssl(root: string, ...arguments_: string[]) {
   execFileSync('openssl', arguments_, {cwd: root, stdio: 'ignore'});
 }
 
-// A one-day test CA and a `localhost`/`127.0.0.1` resource certificate.
-export async function fixtureCertificates(root: string) {
+// A one-day CA and resource certificate for the fixture's local TLS socket.
+export async function fixtureCertificates(root: string, additionalDnsName?: string) {
+  assert(additionalDnsName === undefined || /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/u.test(additionalDnsName));
   openssl(root, 'genrsa', '-out', 'ca.key', '2048');
   openssl(root, 'req', '-x509', '-new', '-key', 'ca.key', '-out', 'ca.crt',
     '-subj', '/CN=ActQL Exchange Fixture CA', '-days', '1');
@@ -40,7 +42,8 @@ export async function fixtureCertificates(root: string) {
   openssl(root, 'req', '-new', '-key', 'resource.key', '-out', 'resource.csr',
     '-subj', '/CN=localhost');
   await writeFile(join(root, 'resource.ext'),
-    'subjectAltName=DNS:localhost,IP:127.0.0.1\n');
+    'subjectAltName=DNS:localhost,IP:127.0.0.1' +
+    (additionalDnsName === undefined ? '' : `,DNS:${additionalDnsName}`) + '\n');
   openssl(root, 'x509', '-req', '-in', 'resource.csr', '-CA', 'ca.crt',
     '-CAkey', 'ca.key', '-CAcreateserial', '-out', 'resource.crt',
     '-days', '1', '-extfile', 'resource.ext');
@@ -77,10 +80,10 @@ function send(response: ServerResponse, {status = 200, headers = {}, body = ''}:
 // 429 or 403 rate limit. A fault or route may also require `bodyIncludes`. `seen()` returns every request the
 // server observed, with credential headers reduced to `authorized`.
 export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | undefined, {routes = [],
-  faults = []}: {routes?: readonly Route[]; faults?: readonly Fault[]} = {}) {
+  faults = [], additionalDnsName}: {routes?: readonly Route[]; faults?: readonly Fault[]; additionalDnsName?: string} = {}) {
   const preserveScratch = process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1';
   const root = await mkdtemp(join(tmpdir(), 'actql-https-exchange-'));
-  const {ca, cert, key, caPath} = await fixtureCertificates(root);
+  const {ca, cert, key, caPath} = await fixtureCertificates(root, additionalDnsName);
   const seen: Exchange[] = [];
   const pending = faults.map(fault => ({...fault, times: fault.times ?? 1}));
   const server = createServer({cert, key}, (request, response) => {
