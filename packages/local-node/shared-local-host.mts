@@ -105,8 +105,7 @@ function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIss
 
 type HostModule = {instantiate(inputs: {hashSeed: number}): unknown};
 type HostComponent = typeof import('../../adapters/host-node/installed-host-component.mjs');
-let installedHostModule: Promise<Readonly<{module: HostModule;
-  componentCid: string | undefined}>> | undefined;
+let installedHostModule: ReturnType<typeof loadOriginalHostModule> | undefined;
 
 async function loadOriginalHostModule() {
   const boundary = new URL('./adapters/host-node/installed-host-component.mjs', import.meta.url);
@@ -116,7 +115,8 @@ async function loadOriginalHostModule() {
 
 // Each Host instantiates the same loaded module with its own hash seed.
 export async function loadInstalledNodeHostAbi<Host>() {
-  const {module, componentCid} = await (installedHostModule ??= loadOriginalHostModule());
+  const {module, componentCid, assertCurrent} = await (installedHostModule ??= loadOriginalHostModule());
+  assertCurrent?.();
   return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid};
 }
 

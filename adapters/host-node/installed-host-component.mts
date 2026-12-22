@@ -1,9 +1,14 @@
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
+import packageCustody from './initial-control-package-custody.cjs';
 
 // Observe the source on the actual loader's return, so an import from cache
 // or a separate path read cannot manufacture evidence for the running Host.
 export async function loadInstalledHostComponent<Runtime>() {
+  const original = packageCustody.ordinaryInstalledHostComponent();
+  if (original !== undefined) {
+    return {module: original.module as Runtime, componentCid: original.componentCid, assertCurrent: original.assertCurrent};
+  }
   const entry = new URL('../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
     import.meta.url);
   let componentCid: string | undefined;

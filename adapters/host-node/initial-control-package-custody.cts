@@ -32,6 +32,7 @@ type SdkRegistration = SdkImageRegistration & Readonly<{
   providerId: string; defaultSelector: string; routes: readonly SdkRoute[];
 }>;
 type VerifiedSdkImages = Readonly<{adapter: unknown; sdk: unknown}>;
+type VerifiedHostComponent = Readonly<{module: unknown; componentCid: string; assertCurrent(): void}>;
 type ImageCustody = ReturnType<typeof capturePackageCustody>;
 type SelectedSdkInstallation = Readonly<{
   verifiedSdkInstallations: ReadonlyMap<string, SdkRegistration>;
@@ -75,6 +76,7 @@ const sdkImages = new WeakMap<ImageCustody, SdkImageReads>();
 const sdkImageGet = WeakMap.prototype.get, sdkImageSet = WeakMap.prototype.set;
 const invalidSdkRegistration = 'InvalidInstalledModelSdkInstallation';
 const unavailableLocalTransport = 'InitialControlLocalTransportImageUnavailable';
+const hostComponentPath = '_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 const fail: (code: string) => never = code => { const cause = new NativeError(code) as NodeJS.ErrnoException; cause.code = code; throw cause; };
 const own = (value: unknown, name: PropertyKey): unknown => {
   if (value === null || typeof value !== 'object') fail('InvalidInitialControlPackageImage');
@@ -499,6 +501,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   const originalRequire = createRequire(join(root, 'package.json'));
   let namespace: unknown, publicNamespaces: Readonly<{local: unknown; node: unknown}> | undefined,
     registeredSdkPreparation: unknown, initialized = false, selectedSdk = false;
+  let hostComponent: VerifiedHostComponent | undefined;
 
   function requireStartupPhase() {
     if (apply(preloading!, module, []) !== !ordinary) fail('InitialControlPackageCustodyUnavailable');
@@ -575,6 +578,18 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     const nodeNamespace = ordinary || nodeRoot === undefined ? undefined :
       createRequire(join(nodeRoot, 'package.json'))(join(nodeRoot, 'index.mjs'));
     publicNamespaces = freeze({local: localNamespace, node: nodeNamespace});
+    if (ordinary && requiredModules !== undefined) {
+      const source = apply(mapGet, mainSources, [hostComponentPath]) as ImageSource | undefined;
+      if (source !== undefined) {
+        // Bind the digest to the module actually delivered by this loader before
+        // its cache seal. The Host can then open without registering another hook.
+        const module = loader.loadSelectedModule(join(root, hostComponentPath), source.sha256);
+        if (typeof descriptor(module as object, 'instantiate')?.value !== 'function') {
+          fail('InitialControlPackageImageChanged');
+        }
+        hostComponent = freeze({module, componentCid: 'sha256:' + source.sha256, assertCurrent});
+      }
+    }
     loader.captureLoadedModules();
     namespace = loaded;
     initialized = true;
@@ -583,6 +598,11 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   function assertCurrent() {
     loader.assertCurrent();
     if (!initialized || publicNamespaces === undefined) fail('InitialControlPackageCustodyUnavailable');
+  }
+  function readHostComponent() {
+    assertCurrent();
+    if (hostComponent === undefined) fail('InitialControlPackageImageChanged');
+    return hostComponent;
   }
   function readAsset(path: unknown) {
     assertCurrent();
@@ -601,7 +621,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   // Held Sources, module/namespace records, loader hooks and caches remain the
   // original process/module lifetime, including escaped Strings. This table
   // issues no scope and has no synthetic close/GC/capacity acknowledgement.
-  const custody = freeze({initializeHostInputReader, initializeHostNamespace, assertCurrent, readAsset});
+  const custody = freeze({initializeHostInputReader, initializeHostNamespace, assertCurrent, readAsset, readHostComponent});
   apply(sdkImageSet, sdkImages, [custody, freeze({
     read: readSdkImages,
     preparation() {
@@ -794,6 +814,11 @@ function ordinaryModelSdkInstallation(source: unknown) {
   return selected;
 }
 
+function ordinaryInstalledHostComponent() {
+  if (sdkImageFailure?.blocksOrdinary) throw sdkImageFailure.cause;
+  return ordinarySdkImages?.readHostComponent();
+}
+
 function ordinaryLocalFilesNative() {
   if (sdkImageFailure?.blocksOrdinary) throw sdkImageFailure.cause;
   if (ordinaryNativeOriginal === undefined) return undefined;
@@ -805,6 +830,6 @@ function ordinaryLocalFilesNative() {
 
 const exported = module.exports = {captureInitialControlPackageCustody, captureOrdinaryInitialControlPackageCustody,
   readVerifiedSdkImages, readVerifiedSdkPreparation, prepareOrdinaryModelSdkInstallation, ordinaryModelSdkInstallation,
-  ordinaryLocalFilesNative};
+  ordinaryInstalledHostComponent, ordinaryLocalFilesNative};
 freeze(module.exports);
 export = exported;
