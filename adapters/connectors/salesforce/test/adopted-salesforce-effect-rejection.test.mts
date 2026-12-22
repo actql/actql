@@ -1334,6 +1334,47 @@ if (process.argv[2] === 'read-committed-source-update') {
     await final.close();
   });
 
+  test('adopted Salesforce halts a Values UPDATE on the first rejected row', async t => {
+    const ids = ['a00000000000001', 'a00000000000003'];
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-first-refused', {
+      valuesIds: ids,
+      sourceProvider: {rejectWrites: [1], storedRecords: storedRecords.map(record => ({...record}))},
+    });
+    const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
+    const signed = await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    const reconciled = await original.reconcile();
+    const failed = await original.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.run_id, held.run_id);
+    assert.equal(failed.result_available, false);
+    assert.deepEqual(reconciled, failed);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`, JSON.stringify({Name: ids[0]})],
+    ]);
+    assert.deepEqual(org.records()!.map(record => record.Name), ['record-1', 'record-2', 'record-3']);
+    const traffic = org.seen.length;
+    await resumed.close();
+
+    const cold = await open();
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const saved = await cold.client.attach(run.ref);
+    assert.deepEqual(await saved.reconcile(), failed);
+    assert.deepEqual(await saved.status(), failed);
+    await assert.rejects(saved.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+    await cold.close();
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'https', status: 'failed', result: 'answer', code: failed.terminal_error?.code});
+    assert.equal(org.seen.length, traffic);
+  });
+
   test('adopted Salesforce preserves approved decimal, timestamp and null update values across restarts', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-typed', {
       effectFields: typedSalesforceUpdateFields,

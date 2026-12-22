@@ -242,22 +242,6 @@ test('a published Salesforce installation sends immediately without opening lega
   await reopened.close();
 });
 
-test('a rejected write fails the Set and halts the rows after it',
-  async t => {
-    const setup = await readComputeEffectInstallation(t,
-      {org: {rejectWrites: [1]}});
-    const first = await setup.openHost();
-    const {execution} = await submit(setup, first, nameProgram(setup,
-      ['a00000000000001', 'a00000000000003']), 'update-rejected');
-    await approveStopped(setup, first, execution);
-    const {state} = await resumed(setup, execution);
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    // The first row was sent and rejected; halt sends nothing after it.
-    assert.equal(setup.writes().length, 1);
-    assert.deepEqual(setup.org.records()!.map(record => record.Name),
-      ['record-1', 'record-2', 'record-3']);
-  });
-
 test('a server error after the send is unknown and never resent',
   async t => {
     const setup = await readComputeEffectInstallation(t, {org: {writeReplies: {
