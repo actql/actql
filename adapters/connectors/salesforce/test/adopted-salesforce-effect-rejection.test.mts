@@ -9,6 +9,7 @@ import test from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import type {WireRunExecutionAttempt} from '@actql/client-wire';
 import {connect, type RunReference} from '@actql/node';
 import {getSubmissionOutcome, signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
   type SubmissionReference} from '@actql/sdk';
@@ -207,7 +208,8 @@ async function damageRetainedEffectResult(directory: string, runDefinitionCid: s
 }
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
-  transport: Transport; physicalStop?: 'confirmed' | 'unknown'} & (
+  transport: Transport; physicalStop?: 'confirmed' | 'unknown';
+  executionAttempts?: readonly WireRunExecutionAttempt[]} & (
   {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
@@ -309,6 +311,9 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(state.run_id, expectedRunId);
     assert.equal(state.status, input.status);
     if (input.physicalStop) assert.equal(state.control?.physical_stop, input.physicalStop);
+    if (input.executionAttempts !== undefined) {
+      assert.deepEqual((await run.explain()).execution_attempts, input.executionAttempts);
+    }
     if (input.status === 'succeeded') {
       assert.deepEqual(await run.result(input.result ?? 'updates').all(), input.rows);
     } else {
@@ -2235,6 +2240,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(held.control?.physical_stop, 'confirmed');
       const waitingTraffic = org.seen.length;
       const observing = await open(initialTransport);
+      let executionAttempts: readonly WireRunExecutionAttempt[];
       try {
         const original = await observing.client.attach(run.ref);
         assert.deepEqual(original.ref, run.ref);
@@ -2244,6 +2250,23 @@ if (process.argv[2] === 'read-committed-source-update') {
         assert.equal(waiting.revision, held.revision);
         assert.deepEqual(waiting.control, held.control);
         assert.deepEqual(waiting.checkpoint, held.checkpoint);
+        const explanation = await original.explain();
+        assert.deepEqual(explanation.run_ref, run.ref);
+        assert.ok(explanation.execution_attempts);
+        executionAttempts = explanation.execution_attempts;
+        assert.equal(executionAttempts.length, 1);
+        const [attempt] = executionAttempts;
+        assert.ok(attempt);
+        assert.equal(attempt.task, 1);
+        assert.equal(attempt.attempt, 1);
+        assert.equal(attempt.site, 'local');
+        assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
+          [{registration: 'local', state: 'selected'}]);
+        const {plan_view} = await original.plan();
+        const computeSteps = plan_view.logical_map.steps.filter(step =>
+          step.key.stage_ordinal === 1 && step.key.occurrence.kind === 'operation');
+        assert.deepEqual(computeSteps.map(step => step.operator), ['derive', 'select']);
+        assert.deepEqual(attempt.logical_step_ids, computeSteps.map(step => step.step_id));
       } finally {
         await observing.close();
       }
@@ -2266,6 +2289,7 @@ if (process.argv[2] === 'read-committed-source-update') {
           ['PATCH', `/services/data/v62.0/sobjects/${resource}/${Id}`, JSON.stringify({Name: next_name})]));
       assert.deepEqual(org.records(), expectedOrgAfterSuccess);
       assert.deepEqual(await sameRun.result('updates').all(), expectedResult);
+      assert.deepEqual((await sameRun.explain()).execution_attempts, executionAttempts);
       const traffic = org.seen.length;
       const repeated = await resumed.client.startSource(document, {format: 'json', submissionRef});
       assert.deepEqual(repeated.ref, run.ref);
@@ -2274,7 +2298,8 @@ if (process.argv[2] === 'read-committed-source-update') {
       await resumed.close();
 
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: terminal.run_id,
-        transport: initialTransport === 'local' ? 'https' : 'local', status: 'succeeded', rows: expectedResult});
+        transport: initialTransport === 'local' ? 'https' : 'local', status: 'succeeded', rows: expectedResult,
+        executionAttempts});
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
     });

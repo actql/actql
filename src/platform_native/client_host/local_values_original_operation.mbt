@@ -5,6 +5,7 @@
 priv enum NativeLocalWorkSourceOriginal {
   SourceFree
   ResidentSourceRefs(Array[String])
+  RegisteredEffectSources(Array[NativeLocalEffectSiteSource])
   ManagedRelationFiles(
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileQuerySource],
@@ -907,6 +908,19 @@ fn native_local_work_source_allowed(
       sources.all(source_ref => {
         allows(
           { principal, connection, resource: source_ref, operation: "read", },
+          None,
+        )
+      })
+    RegisteredEffectSources(sources) =>
+      !sources.is_empty() &&
+      sources.all(source => {
+        allows(
+          {
+            principal,
+            connection: source.profile.connection,
+            resource: source.resource,
+            operation: "read",
+          },
           None,
         )
       })

@@ -24,8 +24,6 @@ const acquired =
 const cases: readonly [file: string, name: string, expectedTests?: number, expectedCompute?: number][] = [
   [installed, 'a restart after a partial apply sends only the unsent rows'],
   [installed, 'an unknown row is never resent after a restart'],
-  [acquired, 'Read→Compute→Effect previews, waits across a restart, ' +
-    'writes once and publishes'],
   [acquired, 'a reply lost after the org applied the write is unknown and ' +
     'never resent'],
   [acquired, 'halt: applied, then a definite failure, and the rest never ' +

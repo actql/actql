@@ -722,6 +722,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   let (execution, proposals, observation, invocation, limits) = ports.with_request(
     journal,
     () => {
+      if registered is Some(physical) && !physical.sources.is_empty() {
+        guard operation.install_registered_effect_execution_decision_recorder(
+          start,
+          policy,
+          store,
+          @strategy.captured_effect_run_dag(captured),
+          self.first.definition,
+          physical.sources,
+          current,
+        ) else {
+          raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+        }
+      }
       let execution = self.execute_direct_effect_capture(
         run,
         host,

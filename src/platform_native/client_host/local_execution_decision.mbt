@@ -1,4 +1,42 @@
 ///|
+fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recorder(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  policy : NativeLocalRunPolicyBinding,
+  store : @publication_store.Store,
+  run : @strategy.CapturedDAG,
+  definition : @publication.PublicationContract,
+  sources : Array[NativeLocalEffectSiteSource],
+  owner_current : () -> Bool,
+) -> Bool {
+  guard self.receiver.originals(self.receiver.library, false) is Ok((host, _)) &&
+    physical_equal(host, policy.host) &&
+    physical_equal(host.journal, start.journal) &&
+    policy.scope == @host.client_request_authority_scope_cid(start.request) &&
+    start.definition_cid ==
+    @publication.publication_contract_identity(definition) else {
+    return false
+  }
+  let access : NativeLocalValuesOriginalAccess = {
+    operation: self,
+    host,
+    principal: policy.principal,
+    connection: policy.connection,
+    request: start.request,
+    configured_https: policy.https_write.map(write => write.authority),
+    source_delegation: None,
+    primary: None,
+  }
+  access.install_execution_decision_recorder(
+    run,
+    definition,
+    store,
+    source=RegisteredEffectSources(sources),
+    first_start=Some((start, owner_current)),
+  )
+}
+
+///|
 /// Uses the same original Read-to-Write exchange as the physical start claim.
 /// A failed reply can inspect the exact mutation on the original Store's
 /// fenced read. The original owner still decides whether Compute may proceed.
@@ -9,6 +47,7 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   store : @publication_store.Store,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
   resumption~ : NativeResumedValuesStart? = None,
+  first_start~ : (NativeClientWorkFirstStart, () -> Bool)? = None,
 ) -> Bool {
   let attempt = match resumption {
     None => 1
@@ -35,7 +74,11 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
     let journal = self.host.journal
     let staged : Ref[@host.ClientJournalPhysicalWritePlan?] = Ref(None)
     let committed = self.in_original_read(
-      (operations, current) => {
+      (operations, account_current) => {
+        let current = () => {
+          account_current() &&
+          first_start.map(start => (start.1)()).unwrap_or(true)
+        }
         let reads = Some(operations.reads)
         journal
         .transaction_with_reads(
@@ -81,7 +124,11 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
                   // A resumed placement belongs to the existing claim, not
                   // to a new first-start or to any other checkpoint.
                   let current_start = match resumption {
-                    None => record.checkpoint is None
+                    None =>
+                      record.checkpoint is None &&
+                      first_start
+                      .map(start => row.revision >= start.0.observed_revision)
+                      .unwrap_or(true)
                     Some(start) =>
                       record.publication_binding == Some(start.binding) &&
                       start.owner.owns_recorded_model_response(
