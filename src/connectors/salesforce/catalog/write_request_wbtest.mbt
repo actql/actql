@@ -191,18 +191,37 @@ test "approved write values reconstruct the exact physical request" {
   let upsert_body = write_request_body(
     WriteUpsertByExternalId("External_Key__c"),
   )
-  let upserted = recover_single_write_request(
-    write_body_projection(upsert_body),
-    "{\"Optional_Value__c\":\"value\"}",
-    "\"a/b é\"",
-    "v66.0",
-    write_body_test_limits(),
-    write_request_test_limits(),
-  ).unwrap()
-  assert_eq(
-    single_write_request_path(upserted),
-    "/services/data/v66.0/sobjects/ActQL_Test_Record__c/External_Key__c/a%2Fb%20%C3%A9",
-  )
+  for
+    (key, suffix) in [
+      (".", "."),
+      ("..", ".."),
+      ("a.b", "a.b"),
+      ("%2E", "%252E"),
+      ("a/b", "a%2Fb"),
+      ("100%", "100%25"),
+      ("é", "%C3%A9"),
+      ("a?b#c", "a%3Fb%23c"),
+      ("a/b é", "a%2Fb%20%C3%A9"),
+    ] {
+    let upserted = recover_single_write_request(
+      write_body_projection(upsert_body),
+      "{\"Optional_Value__c\":\"value\"}",
+      "\"" + key + "\"",
+      "v66.0",
+      write_body_test_limits(),
+      write_request_test_limits(),
+    ).unwrap()
+    let path = "/services/data/v66.0/sobjects/ActQL_Test_Record__c/External_Key__c/" +
+      suffix
+    assert_eq(single_write_request_path(upserted), path)
+    let wire = "{\"body\":\"{\\\"Optional_Value__c\\\":\\\"value\\\"}\",\"method\":\"PATCH\",\"path\":\"" +
+      path +
+      "\",\"resource_origin\":\"https://example.invalid\",\"version\":\"actql-salesforce-rest-request/0.1\"}"
+    assert_eq(
+      single_write_request_cid(upserted, "https://example.invalid", 1000).unwrap(),
+      "sha256:" + @sha.hex(@utf8.encode(wire)),
+    )
+  }
 }
 
 ///|
