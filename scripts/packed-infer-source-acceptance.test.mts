@@ -199,10 +199,12 @@ test('Source INFER retains the public implicit main Result for success and refus
   // reopen use two, and the terminal proof cases actively refuse one read.
   assert.equal(reads.length, 11);
   for (const call of reads) assert.equal(call.arguments[0]?.name, 'resultName');
-  const unavailable = nodes.filter(node => node.type === 'MemberExpression' &&
+  const availability = nodes.filter(node => node.type === 'MemberExpression' &&
     node.object.type === 'MemberExpression' && node.object.property.name === 'result_availability');
-  assert.equal(unavailable.length, 4);
-  for (const field of unavailable) {
+  // Values refusals check three fields. File success and acknowledged stop
+  // each check availability on the same implicit Result.
+  assert.equal(availability.length, 5);
+  for (const field of availability) {
     assert.equal(field.computed, true);
     assert.equal(field.property.name, 'resultName');
   }
