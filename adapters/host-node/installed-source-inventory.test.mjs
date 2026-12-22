@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
-import {copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile} from
-  'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 import test from 'node:test';
-import {installedInventoryComponent, copyInstalledInventoryLoader} from './fixtures/installed-inventory-component.fixture.mjs';
+import {installedInventoryComponent} from './fixtures/installed-inventory-component.fixture.mjs';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {composeInstalledCheckEnvironment, verifyInstalledConnectorBindings} from
   './installed-check-environment.mjs';
-import {installedSourcePaths} from './installed-source.mjs';
+import {createInstalledConnectorTable} from './installed-connectors.mjs';
+import * as loader from './installed-source.mjs';
 
 const runtimeUrl = new URL('../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const moon = await import(runtimeUrl.href);
+const {installedSourcePaths} = loader;
 const baseWire = (await readFile(new URL('../../spec/' +
   'local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
 function environment(ids, change = () => {}) {
@@ -42,29 +43,8 @@ async function installation(t, effectCapture) {
   const root = await mkdtemp(join(tmpdir(), 'actql-source-inventory-'));
   let component;
   t.after(async () => {await component?.close(); await rm(root, {recursive: true, force: true});});
-  const host = join(root, 'adapters', 'host-node');
-  const connectors = join(root, 'adapters', 'connectors-builtin');
-  await mkdir(host, {recursive: true});
-  await mkdir(connectors, {recursive: true});
-  const original = fileURLToPath(new URL('./', import.meta.url));
-  for (const entry of await readdir(original, {withFileTypes: true})) {
-    if (entry.name === 'installed-source.mjs') {
-      await copyInstalledInventoryLoader(new URL('./installed-source.mjs', import.meta.url), join(host, entry.name));
-    } else if (entry.isFile() && entry.name.endsWith('.mjs')) {
-      await symlink(join(original, entry.name), join(host, entry.name));
-    }
-  }
-  await symlink(fileURLToPath(new URL('../connectors', import.meta.url)),
-    join(root, 'adapters', 'connectors'));
-  await writeFile(join(connectors, 'installations.generated.mjs'), `
-    import * as fixture from './fixture.mjs';
-    export const installedConnectors = Object.freeze([Object.freeze({name: 'inventory_fixture',
-      registration: 'inventory_fixture', revision: 'inventory_fixture/0.1',
-      source: Object.freeze({profileVersion: 'actql-installed-inventory-fixture/0.1',
-        effectCapture: ${JSON.stringify(effectCapture)},
-        load: async () => fixture})})]);
-  `);
-  await writeFile(join(connectors, 'fixture.mjs'), `
+  const fixturePath = join(root, 'fixture.mjs');
+  await writeFile(fixturePath, `
     export const events = [], blocked = new Set(), loaded = new Map();
     export const check = profile => profile;
     export const identityParts = profile => [profile];
@@ -96,8 +76,11 @@ async function installation(t, effectCapture) {
       return adapter;
     }
   `);
-  const loader = await import(pathToFileURL(join(host, 'installed-source.mjs')).href);
-  const fixture = await import(pathToFileURL(join(connectors, 'fixture.mjs')).href);
+  const fixture = await import(pathToFileURL(fixturePath).href);
+  const connectorTable = createInstalledConnectorTable([{
+    name: 'inventory_fixture', registration: 'inventory_fixture', revision: 'inventory_fixture/0.1',
+    source: {profileVersion: 'actql-installed-inventory-fixture/0.1', effectCapture, load: async () => fixture},
+  }]);
   let generation = 0;
   const paths = async profiles => {
     const result = [];
@@ -108,7 +91,7 @@ async function installation(t, effectCapture) {
     }
     return result;
   };
-  const options = {root, principalId: 'inventory', moon, runtimeUrl, baseEnvironmentWire: baseWire,
+  const options = {root, principalId: 'inventory', moon, runtimeUrl, baseEnvironmentWire: baseWire, connectorTable,
     resolveSecret() { fixture.events.push(['secret']); throw new Error('UnexpectedSecret'); }};
   component = installedInventoryComponent(loader, fixture.loaded);
   return {...fixture, ...loader, paths, options,
