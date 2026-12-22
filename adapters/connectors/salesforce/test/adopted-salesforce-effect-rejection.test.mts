@@ -211,6 +211,7 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   transport: Transport; physicalStop?: 'confirmed' | 'unknown';
   executionAttempts?: readonly WireRunExecutionAttempt[]} & (
   {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
+  {status: 'cancelled'; result: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
     unrelated?: {ref: RunReference; runId: string; rows: readonly Record<string, unknown>[]}}
@@ -775,10 +776,92 @@ if (process.argv[2] === 'read-committed-source-update') {
   for (const [transport, cancellation] of [
     ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
   ] as const) {
+    test(`an approved Salesforce UPDATE can be cancelled by ${cancellation} on the approving Host (${transport})`,
+      {timeout: 75_000}, async t => {
+        const entered = Promise.withResolvers<void>();
+        const returnRead = Promise.withResolvers<void>();
+        let hold = false;
+        const fixture = await holdAdoptedSalesforceUpdate(t,
+          `salesforce-cancel-on-approval-host-${transport}-${cancellation}`, {
+            cancellation: true, initialTransport: transport,
+            sourceProvider: {onTargetRead() {
+              if (hold) {
+                entered.resolve();
+                return returnRead.promise;
+              }
+            }},
+          });
+        const {directory, held, hostInput, ids, open, org, run, signer, submissionRef, writes} = fixture;
+        const host = await open(transport);
+        const original = await host.client.attach(run.ref);
+        assert.ok(held.checkpoint);
+        const checkpoint = await updateCheckpoint(host.client,
+          held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+        const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
+        const traffic = org.seen.length;
+        const stateBefore = org.records();
+        const deadline = AbortSignal.timeout(30_000);
+        const onTimeout = () => entered.reject(deadline.reason);
+        deadline.addEventListener('abort', onTimeout, {once: true});
+        hold = true;
+        try {
+          // The real target request runs under the approving Host's original claim.
+          const [approval] = await Promise.all([
+            host.client.resolveCheckpoints([signed]), entered.promise,
+          ]);
+          assert.deepEqual(approval.results.map(result => result.status), ['committed']);
+          assert.deepEqual(writes(), []);
+          if (cancellation === 'run') {
+            const accepted = await original.cancel({signal: deadline});
+            assert.equal(accepted.kind, 'accepted');
+            assert.equal(accepted.cancellation.kind, 'accepted');
+            assert.deepEqual(accepted.cancellation.ref, run.ref);
+          } else {
+            const accepted = await host.client.cancelRequest(submittedReferenceId(submissionRef), {signal: deadline});
+            assert.equal(accepted.kind, 'accepted');
+            assert.deepEqual(accepted.ref, run.ref);
+          }
+        } finally {
+          deadline.removeEventListener('abort', onTimeout);
+          returnRead.resolve();
+        }
+        const cancelled = await original.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(cancelled.run_id, held.run_id);
+        assert.equal(cancelled.status, 'cancelled');
+        assert.equal(cancelled.control?.revision, held.revision + 4);
+        assert.equal(cancelled.control?.physical_stop, 'confirmed');
+        assert.equal(cancelled.control?.cancellation_requested, true);
+        assert.equal(cancelled.result_available, false);
+        assert.deepEqual(await original.reconcile({signal: AbortSignal.timeout(30_000)}), cancelled);
+        assert.deepEqual(await original.status(), cancelled);
+        assert.deepEqual(writes(), []);
+        assert.deepEqual(org.records(), stateBefore);
+        assert.deepEqual(org.seen.slice(traffic).map(({method, path}) => [method, path]), [
+          ['GET', `/services/data/v62.0/sobjects/${resource}/describe`],
+          ['GET', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`],
+        ]);
+        await host.close();
+        const cold = await open(transport);
+        const restored = await cold.client.attach(run.ref);
+        assert.deepEqual(restored.ref, run.ref);
+        assert.deepEqual(await restored.status(), cancelled);
+        assert.deepEqual(await restored.reconcile({signal: AbortSignal.timeout(30_000)}), cancelled);
+        assert.deepEqual((await cold.client.resolveCheckpoints([signed])).results.map(result => result.status), ['duplicate']);
+        await cold.close();
+        await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+          transport: 'local', status: 'cancelled', result: 'answer', physicalStop: 'confirmed'});
+        assert.equal(org.seen.length, traffic + 2);
+        await assertNoLegacyModelDatabases(directory);
+      });
+  }
+
+  for (const [transport, cancellation] of [
+    ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
+  ] as const) {
     test(`cancel by ${cancellation} settles an approved Salesforce UPDATE before any PATCH over ${transport}`, async t => {
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-approved-cancel-${cancellation}-${transport}`,
         {cancellation: true, initialTransport: transport});
-      const {held, open, org, run, submissionRef, writes} = fixture;
+      const {directory, held, open, org, run, submissionRef, writes} = fixture;
       const traffic = org.seen.length;
       const signed = await stopAfterApproval(fixture);
       const active = await open(transport);
@@ -816,6 +899,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       await cold.close();
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, traffic);
+      await assertNoLegacyModelDatabases(directory);
     });
 
     test(`cancel by ${cancellation} fences the remaining Salesforce UPDATE after the first PATCH over ${transport}`, async t => {

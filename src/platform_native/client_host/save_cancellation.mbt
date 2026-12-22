@@ -772,13 +772,32 @@ fn NativeClientRunJournal::confirm_cancelled_effect_before_save(
     Ok(locator.body) else {
     return Err(CustodyLost)
   }
+  confirm_unsent_effect_without_save(
+    self.database,
+    run,
+    checkpoint,
+    namespace_id,
+    max_record_bytes,
+    reads,
+  )
+}
+
+///|
+/// The independent Effect Ledger and the combined publication rows must
+/// still be at the unsent boundary in the same cancellation Write.
+fn confirm_unsent_effect_without_save(
+  database : @sqlite.Database,
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  namespace_id : String,
+  max_record_bytes : Int32,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
   @host.confirm_client_unsent_effect_ledger_witness(
     run.request,
     run.definition,
     checkpoint,
-    (table, key) => {
-      client_journal_read(self.database, table, key, reads=Some(reads))
-    },
+    (table, key) => client_journal_read(database, table, key, reads=Some(reads)),
     NativeClientRunJournalIssue::CustodyLost,
   ).bind(_ => {
     let key = @publication.publication_contract_identity(run.definition)

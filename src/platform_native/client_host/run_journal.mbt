@@ -362,7 +362,20 @@ fn read_run_record_in_mode(
             )
           },
         ) {
-        Ok(value) => Some(value)
+        Ok(value) => {
+          // Native registered Effects use the original signed approval in
+          // the companion. A completed cancellation also belongs to this
+          // Run's earlier accepted cancellation Write.
+          if value.state.status is @publication.Cancelled &&
+            value.artifact.checkpoint.kind is @checkpoint.EffectSet &&
+            value.resolution_cid is Some(_) &&
+            value.effect_authorization is None &&
+            !(cancellation_head is Some(head) &&
+              head.observed_revision < row.revision) {
+            return Err(CustodyLost)
+          }
+          Some(value)
+        }
         Err(issue) => return Err(issue)
       }
     }

@@ -334,6 +334,15 @@ test "unsent revalidation closes only the current claim without entered or unkno
   assert_true(saved.state.wire.contains("ACTQL_E_RESUME_REVALIDATION_FAILED"))
   assert_true(saved.resume_intent is Some({ state: ResumeCompleted, .. }))
   assert_eq(saved.effect_ledger.map(entry => entry.cid), [prepared.cid])
+  guard client_effect_unsent_checkpoint_successor(
+      unsent, "original-intent", claim, now, true, false,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(cancelled))) else {
+    fail("the returned unsent claim must retain its terminal cancellation")
+  }
+  assert_true(cancelled.state.status is Cancelled)
+  assert_true(cancelled.resume_intent is Some({ state: ResumeCompleted, .. }))
+  assert_eq(cancelled.effect_ledger.map(entry => entry.cid), [prepared.cid])
   for
     retained in [
       { ..original, effect_ledger: [prepared, dispatching], },
@@ -343,6 +352,12 @@ test "unsent revalidation closes only the current claim without entered or unkno
     assert_true(
       client_effect_unsent_checkpoint_successor(
         retained, "original-intent", claim, now, false, true,
+      )
+      is Ok((EffectAlreadyEntered, None)),
+    )
+    assert_true(
+      client_effect_unsent_checkpoint_successor(
+        retained, "original-intent", claim, now, true, false,
       )
       is Ok((EffectAlreadyEntered, None)),
     )

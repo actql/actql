@@ -136,7 +136,9 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
   selected : NativeLocalCheckpointSelection,
   configured_reviewer : (String, () -> Bytes?)?,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
-  guard self.registered_terminal is Some(expected) else { return Ok(None) }
+  let cancellation = self.registered_cancellation
+  let terminal = self.registered_terminal
+  guard cancellation is Some(_) || terminal is Some(_) else { return Ok(None) }
   guard self.application is None else {
     return Err(OriginalResourceScopePending)
   }
@@ -169,19 +171,126 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
       }
       capture.with_original_journal_queries((host, queries) => {
         let operations = queries.operation_access()
-        host.journal
-        .retain_registered_effect_stop(
-          selected,
-          expected,
-          () => authority.current_for(host.journal, selected.request),
-          operations,
-        )
-        .map_err(issue => Journal(issue))
+        let current = () => {
+          authority.current_for(host.journal, selected.request)
+        }
+        let saved = match (cancellation, terminal) {
+          (Some((claim, binding)), _) =>
+            host.journal.retain_returned_unsent_effect_cancellation(
+              selected,
+              claim,
+              binding,
+              capture.max_snapshot_bytes.to_int(),
+              current,
+              operations,
+            )
+          (None, Some(expected)) =>
+            host.journal
+            .retain_registered_effect_stop(
+              selected, expected, current, operations,
+            )
+            .map(value => Some(value))
+          (None, None) => Ok(None)
+        }
+        saved.map_err(issue => Journal(issue))
       })
     })
   })
   .bind(value => value)
-  .map(value => Some(value))
+}
+
+///|
+/// The original Work, physical transport and Store have acknowledged return.
+/// Close only that application's cancelled claim, under the original Run's
+/// cancellation and the independent untouched Ledger in one Write.
+fn NativeClientRunJournal::retain_returned_unsent_effect_cancellation(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  claim : NativeClientEffectResumeClaim,
+  binding : String,
+  max_record_bytes : Int32,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
+  guard physical_equal(self, claim.journal) &&
+    claim.request == selected.request &&
+    claim.checkpoint_cid == selected.checkpoint_cid else {
+    return Err(CustodyLost)
+  }
+  let reads = Some(operations.reads)
+  self.transaction_with_reads(
+    () => {
+      guard current() else { return Err(AuthorizationDenied) }
+      let (submitted, run) = match
+        self.saved_run_state_locked(selected.reference, claim.request, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard @publication.publication_contract_identity(run.definition) ==
+        selected.run_definition_cid &&
+        run.publication_binding == Some(binding) &&
+        @publication.run_definition_namespace(run.definition)
+        is Some(namespace_id) &&
+        run.checkpoint is Some(checkpoint) &&
+        checkpoint.artifact.checkpoint_cid == claim.checkpoint_cid &&
+        checkpoint.resolution_cid == Some(claim.resolution_cid) else {
+        return Err(CustodyLost)
+      }
+      guard run.cancellation_head is Some(head) &&
+        head.observed_revision == run.revision &&
+        !checkpoint.settlement_only &&
+        checkpoint.source_read_entered_generation is None else {
+        return Ok(None)
+      }
+      let now = @env.now().reinterpret_as_int64()
+      let next = match
+        @host.client_effect_unsent_checkpoint_successor(
+          checkpoint,
+          claim.intent_id,
+          claim.claim,
+          now,
+          true,
+          false,
+        ) {
+        Ok((ClosedUnsentEffect(_), Some(value))) => value
+        Ok(_) | Err(ResumeFenceStale) => return Ok(None)
+        Err(_) => return Err(CustodyLost)
+      }
+      self
+      .confirmed_save_cancellation(run, namespace_id, operations.reads)
+      .bind(_ => {
+        confirm_unsent_effect_without_save(
+          self.database,
+          run,
+          checkpoint,
+          namespace_id,
+          max_record_bytes,
+          operations.reads,
+        )
+      })
+      .bind(_ => {
+        self.save_observed_run(
+          { ..run, checkpoint: Some(next), },
+          run,
+          operations,
+        )
+      })
+      .bind(saved => {
+        self.retain_run_state_locked(
+          submitted,
+          saved,
+          next.state.wire,
+          None,
+          current,
+          operations~,
+          control=saved.work_control(true),
+          advance_stop_revision=false,
+        )
+      })
+      .map(value => Some(value))
+    },
+    reads~,
+  )
 }
 
 ///|

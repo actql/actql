@@ -11,6 +11,7 @@ struct NativeLocalSavedEffectAnswer {
   mut _retained_publisher : NativeLocalPublisherBinding?
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
   mut registered_terminal : NativeClientSavedRunState?
+  mut registered_cancellation : (NativeClientEffectResumeClaim, String)?
   mut rejected_review : (NativeLocalCheckpointSelection, String)?
   mut failed : Bool
 }
@@ -73,6 +74,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     _retained_publisher: None,
     _retained_publication_service: None,
     registered_terminal: None,
+    registered_cancellation: None,
     rejected_review: None,
     failed: false,
   }
@@ -450,6 +452,15 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       },
       issue => SavedEffectAnswerStoreOperation(issue),
       stop~,
+      finish_cancellation=Some(() => {
+        // Retain the original claim across teardown. The stop signal alone
+        // says nothing about dispatch or whether the transport has returned.
+        if continuation.action is Some(Claimed(claim)) &&
+          continuation.record.publication_binding is Some(binding) {
+          self.registered_cancellation = Some((claim, binding))
+        }
+        Ok(None)
+      }),
     )
     // Publication uses the same acknowledged observation receiver. An
     // uncertain return keeps its business domain for original cleanup.

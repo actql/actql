@@ -694,6 +694,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     !refused_effect_revalidation &&
     unknown_effects.is_empty() &&
     !ledger_wires.is_empty()
+  let retained_cancelled_effect = effect_set &&
+    effect_authorization is None &&
+    state.status == Cancelled &&
+    unknown_effects.is_empty()
   let resolution_cid = match
     client_checkpoint_optional_text(object, "resolution_cid") {
     Ok(value) => value
@@ -719,6 +723,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           state.status == Succeeded ||
           retained_unknown_effect ||
           retained_failed_effect ||
+          retained_cancelled_effect ||
           refused_effect_revalidation ||
           (
             effect_authorization is Some(_) &&
@@ -843,6 +848,19 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
         return Err(invalid)
       }
       approval = decision.approval
+      let cancelled_approval = if retained_cancelled_effect {
+        approval is Some(_) &&
+        source_read_entered_generation is None &&
+        (companion_effect ||
+          (ledger_wires.is_empty() &&
+            cancelled_review is Some(confirm) &&
+            confirm()))
+      } else {
+        effect_authorization is Some(_) &&
+        (artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+          target_read ||
+          companion_effect)
+      }
       match decision.decision {
         @checkpoint.Approved if resume_intent_id is Some(_) &&
           resume_intent_id ==
@@ -857,12 +875,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               limits,
             )
           } else if state.status == Cancelled &&
-            (
-              artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-              target_read ||
-              companion_effect
-            ) &&
-            effect_authorization is Some(_) &&
+            cancelled_approval &&
             !settlement_only &&
             (ledger_wires.is_empty() || companion_effect) &&
             unknown_effects.is_empty() {

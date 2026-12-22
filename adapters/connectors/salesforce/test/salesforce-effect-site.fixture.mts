@@ -39,7 +39,7 @@ type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resol
   rejectWrites?: number[]; writeReplies?: Record<number, WriteReply>; statefulRecords?: boolean;
   loseReplyAfterApply?: number[]; collectionOutcomes?: CollectionOutcome[];
   onQuery?: (records: ProviderRecord[] | undefined) => unknown;
-  onTargetRead?: (id: string) => void;
+  onTargetRead?: (id: string) => void | Promise<void>;
   holdWrites?: number[]; onHeldWrite?: (sequence: number, loseReply: () => void) => unknown;
   certificateDirectory?: string; port?: number; certificateDays?: number;
   accountTargetHeaders?: OutgoingHttpHeaders;
@@ -256,7 +256,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
       '/services/data/v62.0/composite/sobjects')).length;
   let nameCreateable = true;
   const queryPages = new Map<number,QueryReply>();
-  const server = createServer({cert, key}, (request, response) => {
+  const server = createServer({cert, key}, async (request, response) => {
     const observed: RecordedExchange = {method: request.method, path: request.url,
       authorization: request.headers.authorization};
     if (accountTargetHeaders !== undefined) {
@@ -468,7 +468,11 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     if (request.method === 'GET' && record !== undefined) {
       const target = decodeURIComponent(request.url!.slice(
         `${prefix}sobjects/${record}/`.length).split('/').at(-1)!);
-      onTargetRead?.(target);
+      const held = onTargetRead?.(target);
+      if (held !== undefined) {
+        await held;
+        if (response.destroyed) return;
+      }
       if (state !== undefined && record === 'Test_Record__c') {
         const current = storedTarget(target);
         if (current === undefined) {
