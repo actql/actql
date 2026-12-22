@@ -497,7 +497,9 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     _,
     ClientEffectDispatchWriteIssue[String],
   ] = original.read_unsettled_dispatches(claims, read, authorized~)
-  assert_true(bytes_replaced_after_authorization is Err(DispatchOriginalChanged))
+  assert_true(
+    bytes_replaced_after_authorization is Err(DispatchOriginalChanged),
+  )
   assert_eq(raw_reads, 2)
   records[bytes_key] = original_bytes
   let custody_key = { namespace_name: "client_effect_custody", key: run_key, }

@@ -1123,7 +1123,9 @@ test "Store cleanup returns only its retained payload reader pin" {
 
   let reopened = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
   assert_eq(capacity_of(reopened), capacity)
-  let cold = reopened.open_payload_reader(generation, expected_seal=seal).unwrap()
+  let cold = reopened
+    .open_payload_reader(generation, expected_seal=seal)
+    .unwrap()
   assert_eq(cold.next(16).unwrap().bytes, b"payload")
   assert_true(cold.next(16).unwrap().eof)
   cold.finish().unwrap()
