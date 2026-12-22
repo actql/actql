@@ -12,7 +12,6 @@ import { retainedConfiguration } from './retained-configuration.mjs';
 import { createLocalRetainedStore } from '../../../store-local/files.mjs';
 import {createProcessStoreLease} from '../../../store-local/process-client.mjs';
 import {retainedProcessStore} from './retained-configuration.mjs';
-import { importRetainedRows } from '../../../store-local/import.mjs';
 import {createMoonBitRetainedRowFrames} from
   '../../../store-local/moonbit-row-frames.mjs';
 import {registerRetainedInput, retainedInputContract, consumeRetainedInput,
@@ -46,11 +45,8 @@ type ResidentPort = Parameters<typeof runResidentFixedCompute>[1];
 type ComputePort = FixedPort & Pick<ResidentPort, 'verifyResidentInput'>;
 type FixedResult = Awaited<ReturnType<typeof runFixedCompute> | ReturnType<typeof runResidentFixedCompute>>;
 type Consume = Parameters<typeof runFixedCompute>[3];
-type HeldRetainedComputation = Readonly<{
-  readable: Parameters<typeof registerRetainedInput>[1];
-  body: Parameters<typeof registerRetainedInput>[2];
-}>;
-type AcceptBytes = Parameters<HeldRetainedComputation['body']['consume']>[0];
+type RegisteredBody = Parameters<typeof registerRetainedInput>[2];
+type AcceptBytes = Parameters<RegisteredBody['consume']>[0];
 type CompletionReady = () => boolean;
 type Cleanup = Readonly<{status(): {pending: boolean}; retry(): unknown}>;
 type CleanupFailure = Error & {cleanupPending?: boolean; cleanupHandle?: Cleanup};
@@ -152,7 +148,6 @@ const residentEnvironments = new WeakMap<object, OwnedResidentEnvironment>();
 const {openResidentStrategyEnvironment, importResidentStrategyInput} =
   residentStrategyEnvironment(loadRuntime, residentEnvironments, rows);
 export {openResidentStrategyEnvironment, importResidentStrategyInput};
-const retainedComputations = new WeakMap<object, HeldRetainedComputation>();
 
 // Only a completed acquisition from this adapter has issuer custody. The
 // common owner checks exact source identity and liveness without rehashing.
@@ -202,37 +197,6 @@ function logicalMeasurementAccounting(values: unknown, prefix: 'measuredGuard' |
   });
 }
 
-function registerRetained(output: object, material: object, readable: HeldRetainedComputation['readable'],
-  body: HeldRetainedComputation['body'], configuration: Retained) {
-  const held = Object.freeze({readable, body});
-  registerRetainedInput(material, readable, body, configuration);
-  retainedComputations.set(output, held);
-}
-
-// Connector/Store implementation access: a completed output alone does not
-// select a consumer. The exact admitted ProducerRead must match its material.
-// accept receives provisional bounded bytes; conversion/import must not publish
-// until the full read has verified successfully.
-export async function consumeRetainedComputeInput(output: object, input: unknown, accept: AcceptBytes, signal?: AbortSignal) {
-  const held = retainedComputations.get(output);
-  if (!held || input == null || !held.readable(input)) {
-    throw new DuckDBTransportError('RetainedInputUnavailable');
-  }
-  await held.body.consume(accept, signal);
-  if (!held.readable(input)) {
-    throw new DuckDBTransportError('RetainedInputUnavailable');
-  }
-}
-
-// Explicit, bounded conversion for a consumer that requires Local cells. The
-// source remains independently retained; no producer recomputation is involved.
-export async function importRetainedComputeInput(output: object, input: unknown, limits: Parameters<typeof importRetainedRows>[2],
-  signal?: AbortSignal) {
-  return importRetainedRows(output,
-    (accept, readSignal) => consumeRetainedComputeInput(output, input, accept, readSignal),
-    limits, signal);
-}
-
 export async function runResidentStrategyHostCompute(setup: unknown, environment: unknown, tables: unknown, limits: Limits,
   mappingLimits: MappingLimits | undefined, signal?: AbortSignal, retention?: unknown, outputKey?: string,
   completionReady?: CompletionReady) {
@@ -261,20 +225,6 @@ export async function runResidentStrategyHostCompute(setup: unknown, environment
 // supplies the selected SQL and exact owned input; verifier wiring stays here.
 export async function runFixedHostCompute(setup: unknown, limits: Limits, importLimits: ImportLimits, signal?: AbortSignal) {
   return runHostCompute(setup, limits, importLimits, signal, false);
-}
-
-// Retained representation of the same owned Compute and installed completion
-// verifier. The execution-process composition invokes this on its data side.
-export async function runRetainedFixedHostCompute(setup: unknown, limits: Limits, importLimits: ImportLimits,
-  retention: unknown, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  limits = validateLimits(limits);
-  importLimits = Object.freeze({ maxRows: importLimits?.maxRows, maxCells: importLimits?.maxCells });
-  if (Object.values(importLimits).some(value => !Number.isSafeInteger(value) || value! < 0)) {
-    throw new DuckDBTransportError('InvalidImportLimits');
-  }
-  const retained = retainedConfiguration(retention);
-  return runHostCompute(setup, limits, importLimits, signal, false, undefined, retained);
 }
 
 // Same trusted transport wiring, with completion owned by the checked DAG.
@@ -815,7 +765,7 @@ async function runHostCompute(
         throw new DuckDBTransportError('ExecutionSiteCompletionNotReady');
       }
       output = checked(moon.computeHostComplete(run));
-      if (retained) registerRetained(output as object, moon.computeHostStreamMaterial(retainedHandle),
+      if (retained) registerRetainedInput(moon.computeHostStreamMaterial(retainedHandle),
         input => moon.computeHostStreamReadable(retainedHandle, input), body!, retained);
       logicalDiagnostics = {
         ...logicalMeasurementAccounting(
@@ -867,7 +817,6 @@ async function runHostCompute(
         if (closed) return;
         closed = true;
         if (managed) moon.managedOutputCancel(managedOutput);
-        else if (retained) retainedComputations.delete(output as object);
         body?.close();
         store?.close();
         disposed = true;
