@@ -37,7 +37,7 @@ test('sqrt fixtures distinguish preparation refusal, demanded domain failure and
 });
 
 test('sqrt corpus participates in normal packed execution and its narrow selection', async () => {
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   for (const [kind, group] of [['successes', 'sqrtSuccesses'], ['refusals', 'sqrtRefusals'],
     ['executionFailures', 'sqrtExecutionFailures']]) {
@@ -73,7 +73,6 @@ test('execution failures install authored rows without sending fixture metadata 
   let acceptedRuns = 0, sourceReadSessions = 0, starts = 0, closed = 0;
   const prepared: (Rows | undefined)[] = [];
   const executions = new Map<string, FailedExecution>();
-  const denied = async () => { throw Object.assign(new Error('unpublished'), {code: 'ResultAccessDenied'}); };
   const client = {
     newSubmission: ({nonce}: SubmissionRef) => ({nonce}),
     async startSource(text: string, input: {format: string; submissionRef: SubmissionRef}) {
@@ -90,7 +89,12 @@ test('execution failures install authored rows without sending fixture metadata 
       acceptedRuns++;
       sourceReadSessions += failure.sourceReadSessionCount;
       const execution: FailedExecution = {ref: {id: key}, async wait() { return {status: 'failed'}; },
-        async status() { return {status: 'failed'}; }, result() { return {all: denied, describe: denied}; }};
+        async status() { return {status: 'failed'}; }, result() {
+          return {
+            async all() { throw Object.assign(new Error('unpublished'), {code: 'ResultUnavailable', rowsYielded: 0}); },
+            async describe() { throw Object.assign(new Error('unpublished'), {code: 'ResultDescriptionUnavailable'}); },
+          };
+        }};
       executions.set(key, execution);
       return execution;
     },
