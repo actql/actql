@@ -1,0 +1,272 @@
+///|
+#cfg(target="native")
+fn registered_journal_cold_claim(
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+) -> NativeClientEffectResumeClaim raise {
+  guard resume_test_claim(
+      journal,
+      request,
+      "host-reopened",
+      1101L,
+      100L,
+      resume_test_binding(),
+      () => true,
+      resolution_mode="RECEIPT_APPROVE",
+      operations=standalone_journal_access(journal.database),
+    )
+    is Ok(Claimed(claim)) else {
+    fail("the expired original claim must admit a fresh generation")
+  }
+  assert_eq(claim.claim.generation, 2L)
+  claim
+}
+
+///|
+#cfg(target="native")
+test "registered journal distinguishes a saved HTTP response from unresolved sending after reopen" {
+  for
+    (name, has_response) in [
+      ("registered-journal-response", true),
+      ("registered-journal-unresolved", false),
+    ] {
+    let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
+      name,
+    )
+    let expected = response_test_value()
+    if has_response {
+      journal.record_effect_row_response(dispatch, expected, 4096).unwrap()
+    }
+    database.close_checked().unwrap()
+
+    let reopened = epoch_test_database(name)
+    defer reopened.close_checked().unwrap()
+    let cold = open_native_client_run_journal(reopened, 8).unwrap()
+    let claim = registered_journal_cold_claim(cold, dispatch.request)
+    let before = cold.retained(dispatch.request).unwrap().unwrap()
+    let original = cold
+      .restore_effect_row_observation(dispatch.request, locator, () => true)
+      .unwrap()
+      .unwrap()
+    assert_eq(original.dispatching.cid, dispatch.dispatching.cid)
+    let head = cold
+      .lookup_effect_row(dispatch.request, locator, () => true)
+      .unwrap()
+      .unwrap()
+    assert_true(head.state is @effect.Dispatching)
+    assert_eq(head.cid, original.dispatching.cid)
+    let raw = read_client_effect_response_record(
+      reopened,
+      dispatch.request,
+      original.dispatching.cid,
+    ).unwrap()
+    if has_response {
+      guard raw is Some(response) else {
+        fail("missing the original HTTP response")
+      }
+      assert_true(
+        response.protocol is @host.HttpOriginal(use_cid, 409) &&
+        use_cid == expected.credential_use_cid,
+      )
+      assert_eq(response.body, expected.body)
+      // The retained bytes still need a typed receipt before the registered
+      // frontier can advance this original member.
+      let pending = registered_http_member_frontier({
+        effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+        policy: HaltMember,
+        rows: [ItemSending],
+      }).unwrap()
+      assert_eq(pending.outcome, @effect.SetRunning)
+      assert_eq(pending.ready, [])
+    } else {
+      assert_true(raw is None)
+      assert_true(
+        receipt_test_settle(cold, original, preview, locator, key, basis)
+        is Err(Checkpoint(NeedsOriginalContinuation)),
+      )
+    }
+    assert_true(
+      cold.effect_row_receipt(
+        original,
+        preview,
+        0,
+        0,
+        locator,
+        key,
+        basis.canonical_request_cid,
+        () => true,
+        4096,
+      )
+      is Ok(None),
+    )
+    let staged_grants = Ref(0)
+    guard cold.record_effect_row_dispatch_with_operations(
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1102L,
+        standalone_journal_access(reopened),
+        retain_resume_grant=(_, _) => {
+          staged_grants.val += 1
+          Ok(())
+        },
+      )
+      is Ok(OriginalRowRetained(existing)) else {
+      fail("the original possibly-sent row must not yield a second dispatch")
+    }
+    assert_eq(existing.cid, head.cid)
+    assert_eq(staged_grants.val, 0)
+    let after = cold.retained(dispatch.request).unwrap().unwrap()
+    assert_eq(after.revision, before.revision)
+    assert_true(
+      reopened.scan_after("client_effect_row_receipt", "")
+      is Err(@sqlite.NotFound),
+    )
+  }
+}
+
+///|
+#cfg(target="native")
+test "registered journal keeps the exact Failed receipt when the same Run closes after reopen" {
+  let name = "registered-journal-terminal-failure"
+  let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
+    name,
+  )
+  journal
+  .record_effect_row_response(dispatch, response_test_value(), 4096)
+  .unwrap()
+  let (receipt, failed) = receipt_test_settle(
+    journal,
+    dispatch,
+    preview,
+    locator,
+    key,
+    basis,
+    outcome=(
+      #|{"error":{"code":"conflict","message":"Target changed"},"state":"failed"}
+    ),
+  ).unwrap()
+  assert_true(failed.state is @effect.Failed)
+  assert_eq(failed.attempt_sequence, 1L)
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database(name)
+  defer reopened.close_checked().unwrap()
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  let claim = registered_journal_cold_claim(cold, dispatch.request)
+  let original = cold
+    .restore_effect_row_observation(dispatch.request, locator, () => true)
+    .unwrap()
+    .unwrap()
+  let (restored, head) = cold
+    .effect_row_receipt(
+      original,
+      preview,
+      0,
+      0,
+      locator,
+      key,
+      basis.canonical_request_cid,
+      () => true,
+      4096,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(head.cid, failed.cid)
+  assert_true(head.state is @effect.Failed)
+  assert_eq(
+    @publication.publication_contract_json(restored),
+    @publication.publication_contract_json(receipt),
+  )
+  let frontier = registered_http_member_frontier({
+    effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+    policy: HaltMember,
+    rows: [ItemFailed],
+  }).unwrap()
+  assert_eq(frontier.outcome, @effect.SetFailed)
+  assert_eq(frontier.ready, [])
+  let member_receipt = @effect.issue_effect_member_receipt_from_row_partition(
+    preview,
+    0,
+    [@host.client_request_logical_scope(dispatch.request)],
+    [locator],
+    [key],
+    [basis],
+    [Some(head)],
+    [false],
+    [Some(restored)],
+    1,
+    8192,
+    256,
+    12,
+  ).unwrap()
+  let outcomes = @publication.issue_effect_set_apply_receipt_evidence(
+    preview,
+    [member_receipt],
+    [false][:],
+    8192,
+    256,
+    12,
+  ).unwrap()
+  assert_true(
+    @publication.effect_set_apply_receipt_publication_disposition(outcomes)
+    is @publication.Failed,
+  )
+
+  let operations = standalone_journal_access(reopened)
+  let before = cold.retained(dispatch.request).unwrap().unwrap()
+  let saved = cold
+    .transaction(() => {
+      guard cold.effect_resume_fence_locked(claim, 1102L) is Ok(Current) else {
+        return Err(AuthorizationDenied)
+      }
+      let checkpoint = before.checkpoint.unwrap()
+      @host.complete_unpublished_effect_checkpoint(
+        {
+          ..checkpoint,
+          resume_intent: Some({
+            ..checkpoint.resume_intent.unwrap(),
+            state: @checkpoint.ResumeCompleted,
+          }),
+        },
+        "2026-10-10T00:03:00.000Z",
+        [],
+      )
+      .map_err(_ => NativeClientRunJournalIssue::Checkpoint(InvalidMaterial))
+      .bind(next => {
+        cold.save_observed_run(
+          { ..before, checkpoint: Some(next), },
+          before,
+          operations,
+        )
+      })
+    })
+    .unwrap()
+  let terminal = cold.retained(dispatch.request).unwrap().unwrap()
+  let closed = terminal.checkpoint.unwrap()
+  assert_eq(terminal.revision, saved.revision)
+  assert_eq(terminal.revision, before.revision + 1L)
+  assert_eq(closed.state.run_id, before.checkpoint.unwrap().state.run_id)
+  assert_true(closed.state.status is @publication.Failed)
+  assert_true(
+    closed.resume_intent.unwrap().state is @checkpoint.ResumeCompleted,
+  )
+  assert_true(closed.unknown_effects.is_empty())
+  assert_eq(
+    effect_ledger_head(closed.effect_ledger, locator.cid).unwrap().cid,
+    failed.cid,
+  )
+  assert_eq(
+    cold
+    .effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => 1103L,
+      operations,
+    )
+    .unwrap(),
+    Stale,
+  )
+}
