@@ -31,54 +31,18 @@ fn retain_raw_read_storage_original(
   original : NativeLocalGrantOriginal,
 ) -> Unit {
   let target = preparation_target_storage_fixture(host, original)
-  let key = local_grant_original_key(
-    epoch_test_crypto(),
-    original.request,
-    original.operation_id,
-  ).unwrap()
+  // Seed retained custody through the existing storage writer. This setup
+  // supplies no issuer decision or physical preparation.
   host.journal
   .transaction(() => {
-    let scope = @host.client_request_scope_cid(original.request)
-    host.database
-    .reserve_capacity_in_transaction(
-      "client_local_grant_originals",
-      scope,
-      65536L,
-      1L,
-      host.journal.max_records.to_int64() * 65536L,
-      host.journal.max_records.to_int64(),
+    append_local_owned_grant_original_locked(
+      host,
+      epoch_test_crypto(),
+      original,
+      () => Ok(()),
+      target=Some(target),
+      operations=standalone_journal_access(host.database),
     )
-    .unwrap()
-    |> ignore
-    host.database
-    .insert(
-      "client_local_grant_originals",
-      key,
-      local_grant_original_packet(original).unwrap(),
-    )
-    .unwrap()
-    |> ignore
-    host.database
-    .insert(
-      "client_local_preparation_target_originals",
-      key,
-      local_preparation_target_record(host, original, target).unwrap(),
-    )
-    .unwrap()
-    |> ignore
-    let issued = host.database
-      .read("client_local_grant_custody", "issued")
-      .unwrap()
-    host.database
-    .compare_exchange(
-      "client_local_grant_custody",
-      "issued",
-      issued.revision,
-      @utf8.encode((issued.revision + 1L).to_string()),
-    )
-    .unwrap()
-    |> ignore
-    Ok(())
   })
   .unwrap()
 }
