@@ -118,3 +118,21 @@ fn NativeLocalPolicyAuthority::belongs_to_original_checkpoint_read(
   self.purpose is (ReadRunMaterials | ReadEffectCheckpointMetadata) &&
   self.belongs_to_original_read(capture)
 }
+
+///|
+fn NativeLocalPolicyAuthority::current_for_checkpoint_review(
+  self : Self,
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  kind : @checkpoint.CheckpointKind,
+) -> Bool {
+  guard self.purpose is ReadEffectCheckpointMetadata else {
+    return self.current_for(journal, request)
+  }
+  kind == @checkpoint.EffectSet &&
+  self.capture is Some(capture) &&
+  physical_equal(self.host.journal, journal) &&
+  @host.client_request_authority_scope_cid(request) == self.scope &&
+  self.belongs_to_original_checkpoint_read(capture) &&
+  capture.check_current_in_original_read() is Ok(_)
+}

@@ -99,7 +99,11 @@ fn NativeLocalJournalCapture::read_effect_review_in_snapshot(
   }
   guard selected == artifact &&
     current() &&
-    authority.current_for(host.journal, request) else {
+    authority.current_for_checkpoint_review(
+      host.journal,
+      request,
+      artifact.checkpoint.kind,
+    ) else {
     return Err(AuthorizationDenied)
   }
   if unanswered && @checkpoint.checkpoint_expired_at(artifact, at) == Ok(true) {
@@ -205,7 +209,12 @@ fn NativeLocalJournalCapture::read_effect_review_in_snapshot(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard current() && authority.current_for(host.journal, request) else {
+  guard current() &&
+    authority.current_for_checkpoint_review(
+      host.journal,
+      request,
+      artifact.checkpoint.kind,
+    ) else {
     return Err(AuthorizationDenied)
   }
   checkpoint_public_review_wire(

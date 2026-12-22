@@ -144,7 +144,11 @@ fn NativeLocalJournalCapture::read_expired_public_review_in_snapshot(
     guard artifact.checkpoint_cid == checkpoint_cid &&
       artifact.checkpoint.checkpoint_id == id &&
       current() &&
-      authority.current_for(host.journal, request) else {
+      authority.current_for_checkpoint_review(
+        host.journal,
+        request,
+        artifact.checkpoint.kind,
+      ) else {
       return Err(AuthorizationDenied)
     }
     guard checkpoint.resolution_cid is None &&

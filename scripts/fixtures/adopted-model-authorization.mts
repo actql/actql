@@ -8,7 +8,8 @@ const hostKey = 'direct-model-host-key', issuer = 'direct-model-issuer', atteste
 const native = (kind: string, data: object) => ({version: 'actql-config/0.1', native: {[kind]: data}});
 const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
 
-export async function writeAdoptedModelAuthorization(directory: string, principal: string, connection: string) {
+export async function writeAdoptedModelAuthorization(directory: string, principal: string, connection: string,
+  additionalReviewReaders: readonly string[] = []) {
   const signing = async (key: string, purpose: string, signer: string) => {
     const pem = generateKeyPairSync('ed25519');
     const publicKey = pem.publicKey.export({type: 'spki', format: 'pem'});
@@ -22,7 +23,7 @@ export async function writeAdoptedModelAuthorization(directory: string, principa
   await signing(hostKey, 'host_attestation', attester);
   const materials = {
     'model-authorization.json': native('model_authorization', {answering_authorities: [reviewerId],
-      host_key_file: hostKey + '.json', issuer_file: 'model-issuer.json', review_readers: [principal],
+      host_key_file: hostKey + '.json', issuer_file: 'model-issuer.json', review_readers: [principal, ...additionalReviewReaders],
       reviewers: [{reviewer_file: 'model-reviewer.json', signing_key_file: reviewerKey + '.json'}]}),
     'model-reviewer.json': native('model_reviewer', {connection, enabled: true, key_id: reviewerKey,
       principal, public_key_pem: reviewPublicKey, reviewer_id: reviewerId}),

@@ -12,7 +12,8 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {signCheckpointAnswer} from '@actql/sdk';
 import {fileURLToPath} from 'node:url';
-import {adoptedDirectModelProfile, adoptedDirectModelProgram as task, checkAdoptedDirectModelRequest, directPartialResponseBody, directProviderRefusalBody,
+import {adoptedDirectModelProfile, adoptedDirectModelProgram as task, checkAdoptedDirectModelRequest,
+  directModelMetadataPeer, directPartialResponseBody, directProviderRefusalBody,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
 import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
@@ -42,14 +43,17 @@ type Client = Awaited<ReturnType<typeof open>>;
 type Run = Awaited<ReturnType<Client['attach']>>;
 async function withDirectModelHttpsClient<T>(directory: string,
   exercise: (client: Awaited<ReturnType<typeof connect>>,
-    setDeniedOperation: (operation?: 'read' | 'resolve') => void) => Promise<T>) {
+    setDeniedOperation: (operation?: 'read' | 'resolve') => void, endpoint: string) => Promise<T>) {
   const principal = 'numeric-operator';
   const account = await readFile(join(directory, 'source/account.json'));
   let selected = account;
   const host = await openInstalledRemoteHttpHost({directory,
-    authenticate: header => header === 'Bearer direct-checkpoint-fixture' ? principal : undefined,
+    authenticate(header) {
+      if (header === 'Bearer direct-checkpoint-fixture') return principal;
+      if (header === 'Bearer direct-effect-reviewer' && caseId === 'direct-project-https') return directModelMetadataPeer;
+    },
     authorization: {principal, connection: 'cli', realization: 'source-free-values',
-      currentAccount: subject => subject === principal ? selected : undefined}});
+      currentAccount: subject => subject === principal || subject === directModelMetadataPeer ? selected : undefined}});
   const certificate = await readFile('provider.crt');
   const previous = getCACertificates('default');
   const server = createServer({cert: certificate, key: await readFile('provider.key')}, host.handler);
@@ -60,9 +64,8 @@ async function withDirectModelHttpsClient<T>(directory: string,
       server.once('error', reject);
       server.listen(0, '127.0.0.1', resolve);
     });
-    remote = await connect({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-      token: 'direct-checkpoint-fixture'});
+    const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    remote = await connect({mode: 'remote', durability: 'durable', endpoint, token: 'direct-checkpoint-fixture'});
     return await exercise(remote, operation => {
       if (operation === undefined) {
         selected = account;
@@ -79,7 +82,7 @@ async function withDirectModelHttpsClient<T>(directory: string,
         denied.entries = denied.entries.filter(entry => entry !== grant);
       }
       selected = Buffer.from(JSON.stringify(denied));
-    });
+    }, endpoint);
   } finally {
     try {await remote?.close();}
     finally {
@@ -241,10 +244,19 @@ try {
       const originalRef = run.ref;
       await client.close();
       client = undefined;
-      await withDirectModelHttpsClient(project, async (remote, setDeniedOperation) => {
+      await withDirectModelHttpsClient(project, async (remote, setDeniedOperation, endpoint) => {
         assert.deepEqual((await remote.checkpoints({checkpointId: id})).items, items);
         assert.deepEqual((await remote.checkpoints({limit: 2})).items, items);
         assert.deepEqual(await remote.reviewCheckpoint(items[0]), review);
+        if (caseId === 'direct-project-https') {
+          await using peer = await connect({mode: 'remote', durability: 'durable', endpoint, token: 'direct-effect-reviewer'});
+          assert.deepEqual((await peer.checkpoints({checkpointId: id})).items, []);
+          const denied = {code: 'CheckpointReviewDenied', status: 403};
+          await assert.rejects(peer.reviewCheckpoint(items[0]), denied);
+          await assert.rejects(peer.reviewCheckpoint('sha256:' + 'f'.repeat(64)), denied);
+          assert.throws(() => peer.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+          await assert.rejects(peer.attach(originalRef), {code: 'ClientConnectionDenied', status: 403});
+        }
         await assert.rejects(remote.reviewCheckpoint(items[0], {maxBytes: 1}),
           {code: 'CheckpointReviewTooLarge'});
         setDeniedOperation('read');

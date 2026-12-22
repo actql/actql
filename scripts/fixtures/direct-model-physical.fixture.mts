@@ -6,6 +6,8 @@ import {relative, resolve} from 'node:path';
 
 const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/provider-ai-sdk' || name.startsWith('@ai-sdk/');
 
+export const directModelMetadataPeer = 'direct-effect-reviewer';
+
 export const adoptedDirectModelCases = [
   'direct-project', 'direct-project-https', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',

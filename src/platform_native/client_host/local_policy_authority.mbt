@@ -42,8 +42,7 @@ fn NativeLocalPolicyAuthority::current_for(
   if self.material is None && self.capture is Some(capture) {
     return physical_equal(self.host.journal, journal) &&
       @host.client_request_authority_scope_cid(request) == self.scope &&
-      self.belongs_to_original_checkpoint_read(capture) &&
-      capture.check_current_in_original_read() is Ok(_)
+      self.current_in_original_run_read(capture)
   }
   guard self.current_material_for(journal, request) is Some(material) else {
     return false

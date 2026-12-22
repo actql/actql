@@ -2,7 +2,7 @@
 // launcher; the separate packed consumer uses the installed public Node SDK.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, realpath, rename, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
@@ -10,7 +10,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
-import {adoptedDirectModelCredential, adoptedDirectModelProfile, isAdoptedDirectModelCase,
+import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMetadataPeer, isAdoptedDirectModelCase,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
 
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
@@ -73,7 +73,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     certPath, dataPolicy: assets['result-policy'], runtimeSha256: localRuntime.sha256,
     selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
 
-  const authorization = await writeAdoptedModelAuthorization(directory, principal, connection);
+  const metadataPeers = caseId === 'direct-project-https' ? [directModelMetadataPeer] : [];
+  const authorization = await writeAdoptedModelAuthorization(directory, principal, connection, metadataPeers);
 
   const environment = await json(join(directory, 'environment.json'));
   environment.model_task_contracts = [configured.task];
@@ -95,6 +96,16 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     {...permit('direct-task', configured.task.contract_cid!, ['infer'], provider), outcome: 'delegate'});
   if (caseId === 'direct-project-https') {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
+    account.entries.push(permit('direct-metadata-read', 'run', ['read'], connection, directModelMetadataPeer));
+    const effectReviewer = 'effect-reviewer.json';
+    const {publicKey} = generateKeyPairSync('ed25519');
+    await write(join(directory, effectReviewer), {version: 'actql-config/0.1', native: {
+      effect_reviewer: {enabled: true, principal: directModelMetadataPeer, connection,
+        key_id: 'direct-effect-reviewer-key', reviewer_id: directModelMetadataPeer,
+        public_key_pem: publicKey.export({type: 'spki', format: 'pem'})},
+    }});
+    Object.assign(configuration.native.local, {reviewer_file: effectReviewer, effect_review_readers: metadataPeers});
+    configuration.native.local.installation_files.push(effectReviewer);
   }
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
   await write(join(directory, 'environment.json'), environment);

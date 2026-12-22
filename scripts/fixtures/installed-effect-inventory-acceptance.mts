@@ -343,6 +343,7 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
   const rows = [{node_id: site.provider.subjectId, comment: body}];
   const saved = await begin(site, 'configured-reviewer-metadata', rows, true);
   const before = site.observation();
+  const starts = site.starts();
   const result = await site.withClient(async (owner, {endpoint}) => {
     const run = await original(owner, saved);
     const waiting = await waitingEffect(run, true);
@@ -370,9 +371,29 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
     assert.throws(() => reader.newSubmission(), {code: 'SubmissionEpochUnavailable'});
     await assert.rejects(reader.attach(saved.runRef), {code: 'ClientConnectionDenied'});
     assert.ok(site.reviewer);
-    await assert.rejects(reader.resolveCheckpoints([{checkpoint, decision: 'approved'}],
-      {signer: {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid}}),
-      {code: 'ClientConnectionDenied'});
+    const signer = {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid};
+    for (const peer of [reviewer, reader]) {
+      await assert.rejects(peer.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}),
+        {code: 'ClientConnectionDenied', status: 403});
+    }
+    const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+    assert.ok(waiting.control);
+    for (const [operation, fields] of [
+      ['status', {}],
+      ['wait', {until: null, since: null}],
+      ['cancel', {cancelId: 'foreign-metadata-cancel', expectedRevision: waiting.control.revision,
+        attemptRef: {operation: 'cancel', attemptId: 'foreign-metadata-cancel-attempt'}}],
+    ] as const) {
+      const response = await fetch(new URL('/actql/client/0.1/' + operation, endpoint), {
+        method: 'POST', headers: {authorization: 'Bearer ' + reviewerToken, 'content-type': 'application/json'},
+        body: JSON.stringify({connection, ref: saved.runRef, ...fields}),
+      });
+      assert.equal(response.status, 403, operation);
+      assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'}, operation);
+    }
+    await assert.rejects(reviewer.startSource(program([site.mapping], rows), {format: 'json'}),
+      {code: 'SubmissionEpochUnavailable'});
+    assert.deepEqual(await run.wait({signal: AbortSignal.timeout(5000)}), waiting);
     assert.deepEqual(await run.status(), waiting);
     return {runId: saved.runId, checkpointCid: checkpoint.checkpointCid,
       reviewerSummary: true, explicitReaderPreview: true, outsiderDenied: true, missingRunReadDenied: true,
@@ -380,6 +401,7 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
   });
   const after = site.observation();
   assert.deepEqual(after, before, 'Checkpoint metadata and Preview perform no provider or credential I/O');
+  assert.deepEqual(site.starts(), starts, 'Metadata peers reserve no additional physical start');
   return {...result, providerRequests: after.requests - before.requests, credentialReads: after.secrets - before.secrets};
 }
 

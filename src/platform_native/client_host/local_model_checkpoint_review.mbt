@@ -199,7 +199,8 @@ fn NativeLocalJournalCapture::select_model_public_review_limit(
   self : Self,
   authority : NativeLocalPolicyAuthority,
 ) -> Result[Int32?, NativeLocalAdoptionIssue] {
-  guard self.retained_operator_settings() is Some((settings, _, _)) &&
+  guard authority.purpose is ReadRunMaterials &&
+    self.retained_operator_settings() is Some((settings, _, _)) &&
     settings.principal == authority.principal &&
     settings.connection == authority.connection else {
     return Ok(None)
