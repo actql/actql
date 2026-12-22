@@ -290,6 +290,10 @@ fn install_bound_resident_acquisition_task_executor(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  guard input.source_ref == source.source_ref &&
+    input.source_contract_cid == source.source_contract_cid else {
+    return Err(ForeignInput)
+  }
   let requirement = match
     @local.prepare_local_query_requirement(
       prepared,
@@ -303,15 +307,6 @@ fn install_bound_resident_acquisition_task_executor(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Query(issue))
-  }
-  match
-    require_resident_source_identity(
-      requirement,
-      source.source_ref,
-      source.source_contract_cid,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
   }
   let setup = match
     @local.prepare_client_duckdb_acquisition(

@@ -64,8 +64,22 @@ pub fn prepare_resident_retained_transfer(
   max_destination_objects : Int64,
 ) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
   new_resident_retained_transfer(
-    runtime, dispatch, producer, request, current, site, journal, root, max_chunk_bytes,
-    max_destination_bytes, max_destination_objects, @host.validate_client_retained_input_transfer_current,
+    runtime,
+    dispatch,
+    producer,
+    request,
+    current,
+    site,
+    journal,
+    root,
+    max_chunk_bytes,
+    max_destination_bytes,
+    max_destination_objects,
+    () => {
+      @host.validate_client_retained_input_transfer_current(
+        producer, request, current,
+      )
+    },
   )
 }
 
@@ -82,11 +96,7 @@ fn new_resident_retained_transfer(
   max_chunk_bytes : Int32,
   max_destination_bytes : Int64,
   max_destination_objects : Int64,
-  validate_transfer : (
-    @host.ClientRetainedInputProducer,
-    @transfer.RemoteTransferRequest,
-    @host.ClientRetainedInputCurrent,
-  ) -> Result[Unit, @host.ClientRetainedTaskInputIssue],
+  validate_current : () -> Result[Unit, @host.ClientRetainedTaskInputIssue],
 ) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
   if @transfer.request_route(request) != @transfer.DirectStream ||
     max_chunk_bytes <= 0 ||
@@ -110,7 +120,7 @@ fn new_resident_retained_transfer(
     ) {
     return Err(ForeignProducer)
   }
-  match validate_transfer(producer, request, current) {
+  match validate_current() {
     Ok(_) => ()
     Err(issue) => return Err(Input(issue))
   }
@@ -172,10 +182,14 @@ pub fn prepare_resident_retained_plan_transfer(
   if different_sites != (delivery is Some(_)) {
     return Err(UnsupportedRoute)
   }
-  let validate_transfer = if different_sites {
-    @host.validate_client_retained_input_transfer_for_send
-  } else {
-    @host.validate_client_retained_input_transfer_current
+  let validate_plan = () => {
+    if different_sites {
+      @host.validate_client_retained_input_plan_for_send(
+        producer, intent, plan, current,
+      )
+    } else {
+      @host.validate_client_retained_input_plan(producer, intent, plan, current)
+    }
   }
   let owner = match
     new_resident_retained_transfer(
@@ -190,14 +204,14 @@ pub fn prepare_resident_retained_plan_transfer(
       max_chunk_bytes,
       max_destination_bytes,
       max_destination_objects,
-      validate_transfer,
+      validate_plan,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   owner.plan = Some((intent, plan))
   owner.delivery = delivery
-  owner.require_current().map(_ => owner)
+  Ok(owner)
 }
 
 ///|

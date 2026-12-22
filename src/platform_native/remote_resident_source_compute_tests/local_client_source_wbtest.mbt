@@ -231,7 +231,7 @@ fn local_client_source_publication_case(
           true
         },
       )
-      is Err(@client.NeedsOriginalReconciliation),
+      is Err(@client.CancelledBeforeStart),
     )
     assert_eq(acquisitions, 0)
     assert_eq(consumers, 0)
