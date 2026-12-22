@@ -78,11 +78,11 @@ type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixt
   'onQuery' | 'queryFailureStatus'>;
 type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
-  conflictingCatalog?: boolean;
+  conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider, conflictingCatalog}: UpdateOptions) {
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider, conflictingCatalog, conflictingSite}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -143,12 +143,16 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
 
   const profileFile = 'salesforce-effect.json', siteFile = 'salesforce-site.json';
   const publicationFile = 'salesforce-publication.json';
-  await writeFile(join(source, siteFile), canonicalJson({...site,
-    journalRoot: join(root, 'credential-journal')}));
+  const siteOriginal = {...site, journalRoot: join(root, 'credential-journal')};
+  await writeFile(join(source, siteFile), canonicalJson(siteOriginal));
+  const effectSiteFile = conflictingSite ? 'salesforce-effect-site.json' : siteFile;
+  if (conflictingSite) {
+    await writeFile(join(source, effectSiteFile), canonicalJson({...siteOriginal, cliAlias: 'another-explicit-alias'}));
+  }
   const profile = join(source, profileFile);
   await writeFile(profile, canonicalJson({
     version: 'actql-installed-salesforce-effect/0.1', connectorId: 'crm-main',
-    siteProfilePath: join(source, siteFile), publicationPath: join(source, publicationFile),
+    siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
     accountConfigurationWire: configuration, writes: [{resource, kind: 'update', fields: ['Name']}],
   }));
   const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
@@ -177,12 +181,18 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     material => material.environmentWire);
     await writeFile(join(source, 'environment.json'), environment);
     config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
-    const sourceFile = 'source-installation.json';
-    config.native.local.source_file = sourceFile;
-    config.native.local.installation_files.push(sourceFile);
-    await writeFile(join(source, sourceFile), JSON.stringify({version: 'actql-config/0.1', native: {source: {
-      kind: 'https_site', site_file: siteFile, profile_wire: JSON.stringify(sourceProfile),
-    }}}));
+    const selection = {kind: 'https_site', site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
+    if (conflictingSite) {
+      // The Operator document can select the Source without a separate locator file.
+      config.native.local.source_file = 'config.json';
+      config.native.source = selection;
+    } else {
+      const sourceFile = 'source-installation.json';
+      config.native.local.source_file = sourceFile;
+      config.native.local.installation_files.push(sourceFile);
+      await writeFile(join(source, sourceFile),
+        JSON.stringify({version: 'actql-config/0.1', native: {source: selection}}));
+    }
     const retainedPath = join(source, 'read-installation.json');
     const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
     delete retained.native.result_read.data_policy_cids;
@@ -191,10 +201,11 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   }
   config.native.local.account_id = account.account_id;
   config.native.local.effect_http_installation = {profile_file: profileFile,
-    site_file: siteFile, publication_file: publicationFile, issuer_file: issuerFile};
+    site_file: effectSiteFile, publication_file: publicationFile, issuer_file: issuerFile};
   config.native.local.initial_host_signing = {principal, connection, resource: attestation};
   config.native.local.installation_files = [
     ...config.native.local.installation_files, profileFile, siteFile, publicationFile, issuerFile, 'host.json',
+    ...(conflictingSite ? [effectSiteFile] : []),
   ].sort();
   await writeFile(configPath, canonicalJson(config));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, initializeSigning: true});
@@ -656,6 +667,20 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assertNoLegacyModelDatabases(directory);
     });
   }
+  test('equal coinstalled Salesforce Catalogs cannot mask another adopted Site binding', async t => {
+    const {open, org} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingSite: true});
+    const requests = org.seen.length;
+    await assert.rejects(open(), error => {
+      const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string; cause?: unknown}};
+      assert.equal(failure.code, 'InstalledHostInitializationFailed');
+      assert.equal(failure.cleanupPending, false);
+      assert.equal(failure.cause?.code, 'InstalledCheckEnvironmentConflict');
+      assert.equal(failure.cause?.cause, 'ConnectorBinding');
+      return true;
+    });
+    assert.equal(org.seen.length, requests);
+  });
+
   test('coinstalled Salesforce catalog conflict is refused before provider I/O', async t => {
     const {open, org} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
     const requests = org.seen.length;
