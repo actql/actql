@@ -99,7 +99,8 @@ test "Signing append shares the original logical reservation and exact immutable
       Err(issue) => return Err(issue)
     }
     if custody.issued_count != 1 ||
-      custody.selected_usage != Some((1, row.body.length().to_int64())) {
+      local_grant_test_usage(host, original) !=
+      Some((1, row.body.length().to_int64())) {
       return Err(CustodyLost)
     }
     Ok(())

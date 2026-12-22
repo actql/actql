@@ -576,6 +576,7 @@ test "Signing grant custody routes older Run construction through the same datab
       )
     })
     .unwrap()
+  let expected_usage = local_grant_test_usage(host, original)
   let actual = host.journal
     .transaction_with_reads(
       () => {
@@ -591,9 +592,14 @@ test "Signing grant custody routes older Run construction through the same datab
   assert_eq(actual.issued_count, expected.issued_count)
   assert_eq(actual.issued_revision, expected.issued_revision)
   let logical = @host.client_request_scope_cid(request)
-  assert_eq(actual.selected_usage, expected.selected_usage)
+  let actual_usage = local_grant_test_usage(
+    host,
+    original,
+    reads=Some(access.reads),
+  )
+  assert_eq(actual_usage, expected_usage)
   assert_eq(
-    actual.selected_usage,
+    actual_usage,
     Some(
       (1, local_grant_original_packet(original).unwrap().length().to_int64()),
     ),

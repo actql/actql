@@ -192,20 +192,21 @@ test "complete original Resolution shares signature outcome TX and existing gran
   let result_table = "client_local_signing_result_originals"
   let candidate_table = "client_local_signing_candidate_originals"
   let operations = standalone_journal_access(host.database)
-  let opening_custody = host.journal
-    .transaction(() => {
-      host.local_grant_custody(
-        host.epoch.crypto,
-        appending=Some(original),
-        operations~,
-      )
-    })
-    .unwrap()
+  host.journal
+  .transaction(() => {
+    host.local_grant_custody(
+      host.epoch.crypto,
+      appending=Some(original),
+      operations~,
+    )
+  })
+  .unwrap()
+  |> ignore
   let grant_bytes = local_grant_original_packet(original)
     .unwrap()
     .length()
     .to_int64()
-  assert_eq(opening_custody.selected_usage, Some((1, grant_bytes)))
+  assert_eq(local_grant_test_usage(host, original), Some((1, grant_bytes)))
 
   // A physical peer Read keeps its original snapshot while the adopted
   // writer completes the existing Signing use. The peer owns no Host grant.
@@ -229,18 +230,34 @@ test "complete original Resolution shares signature outcome TX and existing gran
   assert_true(
     peer.read(candidate_table, original.operation_cid) is Err(@sqlite.NotFound),
   )
+  let write_calls : Array[String] = []
+  let write = journal_test_operation_access(host.database, write_calls)
   host.journal
-  .transaction(() => {
-    store_local_initial_resolution_signature_locked(
-      host,
-      original,
-      signing_use,
-      signature,
-      prepared=Some(proof),
-      operations~,
-    )
-  })
+  .transaction_with_reads(
+    () => {
+      store_local_initial_resolution_signature_locked(
+        host,
+        original,
+        signing_use,
+        signature,
+        prepared=Some(proof),
+        operations=write,
+      )
+    },
+    reads=Some(write.reads),
+  )
   .unwrap()
+  assert_false(
+    write_calls.any(call => {
+      call.has_prefix("scan:client_local_grant_originals:") ||
+      call.has_prefix("scan:client_local_signing_result_originals:") ||
+      call.has_prefix("scan:client_local_signing_candidate_originals:") ||
+      call.has_prefix("scan:client_local_grant_accounting:")
+    }),
+  )
+  assert_true(
+    write_calls.contains("read:client_local_grant_accounting:" + scope),
+  )
   assert_true(
     peer.read(result_table, original.operation_cid) is Err(@sqlite.NotFound),
   )
@@ -294,7 +311,8 @@ test "complete original Resolution shares signature outcome TX and existing gran
       reads=Some(access.reads),
     )
     .unwrap()
-  let (entries, used) = custody.selected_usage.unwrap()
+  assert_eq(custody.issued_count, 1)
+  let (entries, used) = local_grant_test_usage(host, original).unwrap()
   assert_eq(entries, 1)
   assert_eq(
     used,
@@ -528,7 +546,7 @@ test "lost candidate COMMIT return preserves full original wire without another 
     })
     .unwrap()
   assert_eq(custody.issued_count, 1)
-  assert_true(custody.selected_usage is Some((1, _)))
+  assert_true(local_grant_test_usage(reopened, original) is Some((1, _)))
   assert_eq(
     reopened.database.capacity_usage("client_local_grant_originals").unwrap().reserved_objects,
     1L,

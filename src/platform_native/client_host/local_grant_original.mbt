@@ -324,7 +324,6 @@ fn native_grant_reservation_bytes(used : Int64) -> Int64 {
 priv struct NativeLocalGrantCustody {
   issued_count : Int32
   issued_revision : Int64
-  selected_usage : (Int32, Int64)?
 }
 
 ///|
@@ -721,15 +720,7 @@ fn NativeLocalHostConnection::local_grant_custody(
   if competing_preparation {
     return Err(Checkpoint(NeedsOriginalContinuation))
   }
-  Ok({
-    issued_count: count,
-    issued_revision,
-    selected_usage: appending.bind(original => {
-      runs
-      .get(local_original_grant_reservation_scope(original))
-      .map(value => (value.0, value.2))
-    }),
-  })
+  Ok({ issued_count: count, issued_revision, })
 }
 
 ///|

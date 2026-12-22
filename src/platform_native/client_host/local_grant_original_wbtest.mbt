@@ -131,7 +131,10 @@ test "Native grant custody selects exact usage within two retained Run reservati
       .unwrap()
     assert_eq(custody.issued_count, 3)
     assert_eq(custody.issued_revision, 3L)
-    assert_eq(custody.selected_usage, Some((count, used.to_int64())))
+    assert_eq(
+      local_grant_test_usage(host, original),
+      Some((count, used.to_int64())),
+    )
   }
   let usage = host.database
     .capacity_usage("client_local_grant_originals")
@@ -139,6 +142,21 @@ test "Native grant custody selects exact usage within two retained Run reservati
   assert_eq(usage.reserved_objects, 2L)
   assert_eq(usage.reserved_bytes, 131072L)
   host.close().unwrap()
+}
+
+///|
+fn local_grant_test_usage(
+  host : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> (Int32, Int64)? {
+  host
+  .read_local_grant_balance(
+    local_original_grant_reservation_scope(original),
+    reads,
+  )
+  .unwrap()
+  .map(value => (value.1.originals.to_int(), value.1.bytes))
 }
 
 ///|

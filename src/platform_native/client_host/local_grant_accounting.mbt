@@ -273,6 +273,28 @@ fn NativeLocalHostConnection::read_local_grant_debit_locked(
 }
 
 ///|
+fn NativeLocalHostConnection::read_existing_local_grant_debit_locked(
+  self : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  original_bytes : Int64,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[NativeLocalGrantDebit, NativeClientRunJournalIssue] {
+  let (issued, _) = match self.local_grant_issuance(Some(operations.reads)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let debit = match
+    self.read_local_grant_debit_locked(original, issued, operations) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard debit.scoped is Some((_, scope)) && scope.bytes >= original_bytes else {
+    return Err(CustodyLost)
+  }
+  Ok(debit)
+}
+
+///|
 fn NativeLocalHostConnection::write_local_grant_balance_locked(
   self : NativeLocalHostConnection,
   key : String,

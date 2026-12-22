@@ -72,26 +72,32 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
   key : NativeLocalInitialReviewerSigningKey,
   operation_id : String,
   operations : NativeClientJournalOperationAccess,
+  audit~ : Bool = true,
 ) -> Result[NativeLocalRetainedResolutionCandidate, NativeClientRunJournalIssue] {
   let host = self.host
+  let reads = Some(operations.reads)
+  let capture = key.original.original_read.map(value => value.0)
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(Fenced)
   }
-  match
-    host.local_grant_custody(
-      self.crypto,
-      capture=key.original.original_read.map(value => value.0),
-      operations~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  if audit {
+    match host.local_grant_custody(self.crypto, capture~, operations~) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
   }
   let row_key = match
     local_grant_original_key(self.crypto, self.request, operation_id) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let row = match host.database.read("client_local_grant_originals", row_key) {
+  let row = match
+    read_client_journal_value(
+      host.database,
+      "client_local_grant_originals",
+      row_key,
+      reads,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Physical(issue))
   }
@@ -139,22 +145,24 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
     Ok(_) => ()
     Err(_) => return Err(AuthorizationDenied)
   }
-  let (signature, wire) = match
-    local_initial_resolution_result_locked(
+  let result = match
+    read_local_signing_result_data_in_original_snapshot(
       host,
       original,
       history.original_use(),
+      reads,
     ) {
-    Ok((signature, Some(value))) => (signature, value)
-    Ok(_) => return Err(CustodyLost)
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  guard result.candidate is Some(wire) else { return Err(CustodyLost) }
   let snapshot = match
     local_reviewer_proof_snapshot_locked(
       host.journal,
       self.request,
       self.original.run_definition_cid,
       self.original.checkpoint_cid,
+      reads~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -164,12 +172,37 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
     snapshot.cancellation_requested != self.original.cancellation_requested {
     return Err(Checkpoint(StaleRevision))
   }
+  if !audit {
+    match
+      host.check_initial_signing_grant_original_locked(
+        original,
+        self.original.run_definition_cid,
+        capture~,
+        reads~,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    let original_bytes = row.body.length().to_int64()
+    let debit = match
+      host.read_existing_local_grant_debit_locked(
+        original, original_bytes, operations,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard debit.scoped is Some((_, balance)) &&
+      balance.companions >= 2L &&
+      balance.bytes - original_bytes >= result.retained_bytes else {
+      return Err(CustodyLost)
+    }
+  }
   match
     local_initial_resolution_candidate_proof(
       snapshot.artifact,
       wire,
       scope,
-      signature,
+      result.signature,
       snapshot.cancellation_requested,
     ) {
     Ok(_) => ()
@@ -236,13 +269,16 @@ pub fn NativeLocalEffectReviewerBinding::restore_initial_resolution_candidate(
     !(key.read_current_reviewer(self) is Ok(actual) && actual == registration) {
     return Err(ReviewerUnavailable)
   }
-  // Last caller/current callbacks precede a fresh actual Credential snapshot.
-  // A changed/revoked use or missing wire after verification cannot be hidden.
+  // Recheck the exact original and live Credential after caller callbacks.
+  // The opening snapshot already audited the installation-wide custody.
   match
     self.host.journal.transaction(() => {
       let after = match
         self.read_initial_resolution_candidate_locked(
-          key, operation_id, operations,
+          key,
+          operation_id,
+          operations,
+          audit=false,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

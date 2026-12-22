@@ -324,6 +324,17 @@ fn NativeLocalInitialHostAttestationSigning::sign_once_with_operations(
         Err(issue) => return Err(issue)
         Ok(_) => ()
       }
+      match
+        host.local_grant_custody(
+          host.epoch.crypto,
+          capture=preparation.account.original.reviewer.original_read.map(value => {
+            value.0
+          }),
+          operations~,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
       let history = @credential_resource.prepare_native_local_initial_host_signing_history_candidate(
         host.database,
         grant,
@@ -431,10 +442,6 @@ fn NativeLocalInitialHostAttestationSigning::sign_once_with_operations(
                 preparation.original,
                 signing_use,
                 signature,
-                capture=preparation.account.original.reviewer.original_read.map(value => {
-                    value.0
-                  },
-                ),
                 operations~,
                 attested=Some(preparation.admitted),
                 attested_limits=preparation.authenticated.limits,

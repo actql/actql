@@ -42,13 +42,13 @@ fn local_initial_signing_issue_storage_locked(
     Ok(_) => ()
     Err(issue) => return Err(InitialStorageJournal(issue))
   }
-  match
+  let custody = match
     host.local_grant_custody(
       host.epoch.crypto,
       capture=key.original.original_read.map(value => value.0),
       operations~,
     ) {
-    Ok(_) => ()
+    Ok(value) => value
     Err(issue) => return Err(InitialStorageJournal(issue))
   }
   let row_key = match
@@ -145,6 +145,7 @@ fn local_initial_signing_issue_storage_locked(
       resolution_proof~,
       operations~,
       capture=key.original.original_read.map(value => value.0),
+      audited_initial_signing=Some(custody),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(InitialStorageJournal(issue))

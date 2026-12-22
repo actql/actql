@@ -601,7 +601,6 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
                 signing_use,
                 signature,
                 operations~,
-                capture=self.origin.capture(),
                 prepared=match (host_answer, self.materials.proof) {
                   (None, ResolutionOriginal(proof)) => Some(proof)
                   _ => None

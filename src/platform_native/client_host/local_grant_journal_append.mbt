@@ -14,14 +14,19 @@ fn append_local_owned_grant_original_locked(
   selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
   capture~ : NativeLocalJournalCapture? = None,
   scoped_resume~ : Bool = false,
+  audited_initial_signing~ : NativeLocalGrantCustody? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if (original.grant is PreparationGrant(_)) != (target is Some(_)) {
     return Err(ChangedIntent)
   }
-  let (issued_count, issued_revision) = if scoped_resume &&
-    original.grant is ResumeGrant(_) {
+  let (issued_count, issued_revision) = if audited_initial_signing
+    is Some(custody) &&
+    original.grant is SigningGrant(_) &&
+    original.initial_issue is Some(_) {
+    (custody.issued_count, custody.issued_revision)
+  } else if scoped_resume && original.grant is ResumeGrant(_) {
     match grant_host.local_grant_issuance(reads) {
       Ok(value) => value
       Err(issue) => return Err(issue)

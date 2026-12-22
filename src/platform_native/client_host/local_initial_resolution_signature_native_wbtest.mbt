@@ -113,6 +113,40 @@ test "initial signature storage rolls back a foreign use and rejects a changed a
     grant,
   ).unwrap()
   assert_true(claimed.observed_outcome() is @credential_resource.Claimed)
+  let key = local_grant_original_key(
+    host.epoch.crypto,
+    original.request,
+    original.operation_id,
+  ).unwrap()
+  let saved = host.database.read("client_local_grant_originals", key).unwrap()
+  let operations = standalone_journal_access(host.database)
+  assert_true(
+    host.journal.transaction(() => {
+      let _ = host.database
+        .compare_exchange(
+          "client_local_grant_originals",
+          key,
+          saved.revision,
+          saved.body,
+        )
+        .unwrap()
+      store_local_initial_resolution_signature_locked(
+        host,
+        original,
+        signing_use,
+        signature,
+        operations~,
+      )
+    })
+    is Err(CustodyLost),
+  )
+  assert_true(
+    host.database.read(
+      "client_local_signing_result_originals",
+      original.operation_cid,
+    )
+    is Err(@sqlite.NotFound),
+  )
   host.journal
   .transaction(() => {
     store_local_initial_resolution_signature_locked(
@@ -237,7 +271,7 @@ test "lost signature commit return retains original signature and outcome on sam
 // Real SQLite/signature ports. The same operation bundle below is explicit
 // diagnostic input, not a captured Account or public approval qualification.
 #cfg(target="native")
-test "Initial signature storage and original read retain the same routed Run decoder and writes" {
+test "Signing custody uses the routed Run decoder at opening and point writes at completion" {
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
     "initial-signature-routed",
   )
@@ -258,6 +292,18 @@ test "Initial signature storage and original read retain the same routed Run dec
   host.journal
   .transaction_with_reads(
     () => {
+      host
+      .local_grant_custody(host.epoch.crypto, operations=access)
+      .map(_ => ())
+    },
+    reads=Some(access.reads),
+  )
+  .unwrap()
+  let opened_decodes = decoded.val
+  assert_true(opened_decodes > 0)
+  host.journal
+  .transaction_with_reads(
+    () => {
       store_local_initial_resolution_signature_locked(
         host,
         original,
@@ -269,7 +315,7 @@ test "Initial signature storage and original read retain the same routed Run dec
     reads=Some(access.reads),
   )
   .unwrap()
-  assert_true(decoded.val > 0)
+  assert_eq(decoded.val, opened_decodes)
   assert_true(
     calls.contains(
       "insert:client_local_signing_result_originals:" + original.operation_cid,

@@ -71,6 +71,18 @@ fn read_local_signing_result_in_original_snapshot(
   signing_use : @credential.LocalSigningCredentialUse,
   reads : NativeClientJournalReadAccess?,
 ) -> Result[(String, String?), NativeClientRunJournalIssue] {
+  read_local_signing_result_data_in_original_snapshot(
+    host, original, signing_use, reads,
+  ).map(result => (result.signature, result.candidate))
+}
+
+///|
+fn read_local_signing_result_data_in_original_snapshot(
+  host : NativeLocalHostConnection,
+  original : NativeLocalGrantOriginal,
+  signing_use : @credential.LocalSigningCredentialUse,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[NativeLocalSigningResultData, NativeClientRunJournalIssue] {
   let row = match
     read_client_journal_value(
       host.database,
@@ -81,9 +93,7 @@ fn read_local_signing_result_in_original_snapshot(
     Err(issue) => return Err(Physical(issue))
     Ok(value) => value
   }
-  admit_local_signing_result_row(host, original, signing_use, row, reads).map(result => {
-    (result.signature, result.candidate)
-  })
+  admit_local_signing_result_row(host, original, signing_use, row, reads)
 }
 
 ///|
@@ -180,9 +190,9 @@ fn admit_local_signing_result_row(
 }
 
 ///|
-// The caller has already confirmed its original claim, retained the physical
-// result and checked current subject/authority. This same TX joins signature
-// custody and terminal metadata. It never creates or repairs an old signature.
+// The original signing loan audited custody before claiming its use. After the
+// physical signer returns, this Write rechecks the exact grant and current debit
+// before joining the signature with its outcome. It never repairs past evidence.
 fn store_local_initial_resolution_signature_locked(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
@@ -193,7 +203,6 @@ fn store_local_initial_resolution_signature_locked(
   model_approval~ : @checkpoint.PreparedModelApprovalProof? = None,
   attested~ : @checkpoint.AdmittedResolution? = None,
   attested_limits~ : @checkpoint.WireLimits = native_checkpoint_limits(),
-  capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
@@ -345,21 +354,6 @@ fn store_local_initial_resolution_signature_locked(
     Err(_) => return Err(CustodyLost)
     Ok(value) => value
   }
-  // The wire and its small authenticated packet spend the same existing
-  // per-Run grant bucket. No new reservation, quota or physical holding is made.
-  let custody = match
-    host.local_grant_custody(
-      host.epoch.crypto,
-      capture~,
-      appending=Some(original),
-      operations~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard custody.selected_usage is Some((_, used)) else {
-    return Err(CustodyLost)
-  }
   let key = match
     local_grant_original_key(
       host.epoch.crypto,
@@ -386,9 +380,9 @@ fn store_local_initial_resolution_signature_locked(
     return Err(CustodyLost)
   }
   let debit = match
-    host.read_local_grant_debit_locked(
+    host.read_existing_local_grant_debit_locked(
       original,
-      custody.issued_count,
+      row.body.length().to_int64(),
       operations,
     ) {
     Ok(value) => value
@@ -396,7 +390,8 @@ fn store_local_initial_resolution_signature_locked(
   }
   let charged = packet.length().to_int64() +
     candidate.map(bytes => bytes.length().to_int64()).unwrap_or(0L)
-  if charged > NATIVE_GRANT_RESERVATION_MIN_BYTES - used {
+  guard debit.scoped is Some((_, scoped)) else { return Err(CustodyLost) }
+  if charged > NATIVE_GRANT_RESERVATION_MIN_BYTES - scoped.bytes {
     return Err(CapacityExceeded)
   }
   if candidate is Some(bytes) {

@@ -357,7 +357,13 @@ test "Signing custody uses the same original reservation and never acquires issu
         )
         .unwrap()
         .unwrap()
-      Ok((custody.issued_count, custody.selected_usage, saved.intent))
+      Ok(
+        (
+          custody.issued_count,
+          local_grant_test_usage(host, original),
+          saved.intent,
+        ),
+      )
     })
     .unwrap()
   assert_eq(facts.0, 1)

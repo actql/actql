@@ -168,14 +168,14 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
         Err(issue) => return Err(issue)
         Ok(_) => ()
       }
-      match
+      let custody = match
         host.local_grant_custody(
           host.epoch.crypto,
           capture=account.original.reviewer.original_read.map(value => value.0),
           operations~,
         ) {
         Err(issue) => return Err(issue)
-        Ok(_) => ()
+        Ok(value) => value
       }
       let row_key = match
         local_grant_original_key(
@@ -351,6 +351,7 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
               capture=account.original.reviewer.original_read.map(value => {
                 value.0
               }),
+              audited_initial_signing=Some(custody),
               operations~,
             ) {
             Err(issue) => return Err(issue)

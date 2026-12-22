@@ -136,7 +136,7 @@ test "Native Resume grant accounting keeps two interleaved Run scopes after lost
     .length()
     .to_int64() +
     local_grant_original_packet(second).unwrap().length().to_int64()
-  assert_eq(custody.selected_usage, Some((2, used_first)))
+  assert_eq(local_grant_test_usage(reopened, first), Some((2, used_first)))
   let replay = reopened.journal
     .transaction_with_reads(
       () => {
@@ -179,7 +179,7 @@ test "Native Resume grant accounting keeps two interleaved Run scopes after lost
     local_grant_original_packet(other_second).unwrap().length().to_int64()
   assert_eq(after.issued_count, 4)
   assert_eq(after.issued_revision, 4L)
-  assert_eq(after.selected_usage, Some((2, used_other)))
+  assert_eq(local_grant_test_usage(reopened, other), Some((2, used_other)))
   let total = reopened
     .read_local_grant_balance(
       LOCAL_GRANT_ACCOUNTING_TOTAL,
