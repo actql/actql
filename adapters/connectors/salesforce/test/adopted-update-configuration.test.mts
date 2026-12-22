@@ -7,17 +7,18 @@ import * as generatedSalesforce from '../../../../_build/js/release/build/connec
 import {isEffectPreparationRefusal} from '../../../host-common/effect-preparation-result.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {loadInstalledEffect, publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
-import {installedEffectRegisteredUpdateRecipe} from '../../../host-node/installed-effect-recipe.mjs';
+import {installedEffectRegisteredCatalogRecipe} from '../../../host-node/installed-effect-recipe.mjs';
 import {installedRowCredentialOperationSite} from '../../../host-node/installed-row-source.mjs';
 import {installedRowEffectAdoptedMappingAccess, installedRowEffectMappingAccess} from
   '../../../host-node/installed-row-effect.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile} from '../host/installed-salesforce-effect.mjs';
 import {DEFAULT_SALESFORCE_CATALOG_LIMITS} from '../host/installed-salesforce-site.mjs';
 import {captureSalesforceEffectPlanRecipeBuilder} from '../host/salesforce-effect-plan.mjs';
-import {recoverCheckedSalesforceSingleUpdate} from '../host/salesforce-effect-request-recovery.mjs';
+import {recoverCheckedSalesforceSingleCatalogWrite} from '../host/salesforce-effect-request-recovery.mjs';
 import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
 import {closeFailingJournal, fixtureWrites, openSalesforceEffectSiteFixture, salesforceSiteAccountConfiguration} from './salesforce-effect-site.fixture.mjs';
 
@@ -26,7 +27,7 @@ import {installedEffect, moon as providerMoon, recordEntry, salesforceMoon as pr
 
 type SiteFixture = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type DriverRuntime = Parameters<typeof salesforceWriteDriver>[0]['salesforceMoon'] &
-  Parameters<typeof recoverCheckedSalesforceSingleUpdate>[0]['moon'];
+  Parameters<typeof recoverCheckedSalesforceSingleCatalogWrite>[0]['moon'];
 type PreviewAuthor = Readonly<{
   clientProgramAuthorEffectPreview(wire: string, run: string, authoring: string, scope: unknown,
     bytes: number, nodes: number, depth: number, members: number, rows: number,
@@ -94,7 +95,13 @@ test('registered Update retains the constructed request against the saved dispat
     write: {maxRequestBytes: 8192, maxResponseBytes: 8192, maxNodes: 1000, maxDepth: 16},
     target: {maxResponseBytes: 8192, maxNodes: 1000, maxDepth: 16, maxIdentityBytes: 4096},
     maxIdentityBytes: 4096, maxMembers: 1, maxRows: 2, maxTotalResponseBytes: 16384, maxRetainedBytes: 100_000};
-  const driver = salesforceWriteDriver({salesforceMoon, site: org.site, mappingOf: id => id === installed.mappingCid ? installed : undefined,
+  const createWrite = {kind: 'createFromResult', resource: member.resource, sources: [
+    {target: 'External_Key__c', field: 'id', nullBehavior: 'reject'},
+    {target: 'Name', field: 'id', nullBehavior: 'reject'},
+  ]} as const;
+  const installedCreate = {...org.executionMapping(createWrite), write: createWrite};
+  const driver = salesforceWriteDriver({salesforceMoon, site: org.site, mappingOf: id =>
+    [installed, installedCreate].find(mapping => id === mapping.mappingCid),
     nextOccurrence: label => `registered-${label}`, siteBindingCid: cid('3'), generationCid: cid('4'), limits});
   const catalog = await driver.describe({member, runInvocationCid, dispatchRequestCid, label: 'update'});
   const entries = ['a00000000000002', 'a00000000000001'].map((selector, index) =>
@@ -148,21 +155,30 @@ test('registered Update retains the constructed request against the saved dispat
   assert.ok(recipe?.credentialOperations);
   const operations = {describe: driver.describeOperation, target: driver.targetRead.operation,
     write: driver.writeOperation(member)};
-  assert.equal(installedEffectRegisteredUpdateRecipe(moon, recipe, operations), true);
-  assert.equal(installedEffectRegisteredUpdateRecipe(moon, recipes.create, operations), false);
-  assert.equal(installedEffectRegisteredUpdateRecipe(moon, recipes.upsert, operations), false);
-  for (const phase of ['capture-describe', 'capture-target', 'resume-describe', 'resume-target', 'write']) {
-    const incomplete: Parameters<typeof installedEffectRegisteredUpdateRecipe>[1] = {...recipe,
-      credentialOperations: recipe.credentialOperations.filter(slot => slot.phase !== phase)};
-    assert.equal(installedEffectRegisteredUpdateRecipe(moon, incomplete, operations), false);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipe, operations), true);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.create, operations), false);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.upsert, operations), false);
+  const catalogCreate = {describe: driver.describeOperation, write: driver.writeOperation({...member, kind: 'create'})};
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.create, catalogCreate), true);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.update, catalogCreate), false);
+  const create = recipes.create;
+  assert.ok(create?.credentialOperations);
+  for (const phase of ['capture-describe', 'resume-describe', 'write']) {
+    assert.equal(installedEffectRegisteredCatalogRecipe(moon, {...create,
+      credentialOperations: create.credentialOperations.filter(slot => slot.phase !== phase)}, catalogCreate), false);
   }
-  assert.equal(installedEffectRegisteredUpdateRecipe(moon, recipe, {...operations, describe: operations.write}), false);
+  for (const phase of ['capture-describe', 'capture-target', 'resume-describe', 'resume-target', 'write']) {
+    const incomplete: Parameters<typeof installedEffectRegisteredCatalogRecipe>[1] = {...recipe,
+      credentialOperations: recipe.credentialOperations.filter(slot => slot.phase !== phase)};
+    assert.equal(installedEffectRegisteredCatalogRecipe(moon, incomplete, operations), false);
+  }
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipe, {...operations, describe: operations.write}), false);
   const inputExtent = recipe.recoveryConstruction?.inputExtent;
   assert.equal(typeof inputExtent, 'function');
   const quotes: (number | 'prelude')[] = [];
-  const recoverRegisteredUpdate = driver.recoverRegisteredUpdate;
-  assert.ok(recoverRegisteredUpdate);
-  const options: Parameters<typeof recoverRegisteredUpdate>[0] = {
+  const recoverRegisteredCatalog = driver.recoverRegisteredCatalog;
+  assert.ok(recoverRegisteredCatalog);
+  const options: Parameters<typeof recoverRegisteredCatalog>[0] = {
     member, preview, invocationCid: runInvocationCid,
     rows: order.map(sourceIndex => ({sourceIndex, dispatchKeyCid: tags[sourceIndex]})), recovery,
     reserveRecoveryInput(index, quote) {
@@ -178,20 +194,20 @@ test('registered Update retains the constructed request against the saved dispat
     },
   };
   const beforeRecovery = org.seen.length;
-  assert.throws(() => recoverRegisteredUpdate({...options,
+  assert.throws(() => recoverRegisteredCatalog({...options,
     member: {...member, kind: 'create'}}), {code: 'SalesforceEffectMappingNotInstalled'});
-  assert.throws(() => recoverRegisteredUpdate({...options,
+  assert.throws(() => recoverRegisteredCatalog({...options,
     member: {...member, mapping: {...member.mapping, mappingCid: cid('8')}}}),
   {code: 'SalesforceEffectMappingNotInstalled'});
-  assert.throws(() => recoverRegisteredUpdate({...options,
+  assert.throws(() => recoverRegisteredCatalog({...options,
     member: {...member, resource: 'Other_Record__c'}}),
   {code: 'SalesforceEffectMappingNotInstalled'});
   org.setNameUpdateable(false);
-  const {requestRows} = recoverRegisteredUpdate(options);
+  const {requestRows} = recoverRegisteredCatalog(options);
   assert.deepEqual(quotes, ['prelude', Buffer.from(catalog.evidence!.describeBodyBase64[0]!, 'base64').byteLength]);
   for (const denied of ['prelude', 'describe']) {
     const attempted: string[] = [];
-    assert.throws(() => recoverRegisteredUpdate({...options, reserveRecoveryInput(index, quote) {
+    assert.throws(() => recoverRegisteredCatalog({...options, reserveRecoveryInput(index, quote) {
       const phase = quote === undefined ? 'prelude' : 'describe';
       attempted.push(phase);
       return options.reserveRecoveryInput(index, quote) && phase !== denied;
@@ -201,15 +217,15 @@ test('registered Update retains the constructed request against the saved dispat
   assert.deepEqual(requestRows.map(driver.requestCid), order.map(index => entries[index].requestCid));
   assert.deepEqual(requestRows.map(request => salesforceMoon.salesforceSingleWriteRequestMethod(request)), ['PATCH', 'PATCH']);
   assert.deepEqual(requestRows.map(request => driver.requestFacts(request).target), ['a00000000000001', 'a00000000000002']);
-  assert.throws(() => recoverRegisteredUpdate({...options,
+  assert.throws(() => recoverRegisteredCatalog({...options,
     rows: [{...options.rows[0], dispatchKeyCid: cid('6')}, options.rows[1]]}),
   {code: 'ForeignSalesforceCapturedRequestRecovery'});
-  assert.throws(() => recoverRegisteredUpdate({...options,
+  assert.throws(() => recoverRegisteredCatalog({...options,
     rows: [{...options.rows[0], sourceIndex: 0}, options.rows[1]]}),
   {code: 'MoonBitHostFailure'});
   const changed = JSON.parse(recovery.wire);
   changed.requestBindings[0].canonicalRequestCid = cid('7');
-  assert.throws(() => recoverRegisteredUpdate({...options,
+  assert.throws(() => recoverRegisteredCatalog({...options,
     recovery: {...options.recovery, wire: JSON.stringify(changed)}}), {code: 'MoonBitHostFailure'});
   assert.equal(org.seen.length, beforeRecovery);
 
@@ -218,6 +234,55 @@ test('registered Update retains the constructed request against the saved dispat
     isEffectPreparationRefusal);
   assert.equal(org.seen.filter(exchange => exchange.method === 'PATCH').length, 0);
   org.setNameUpdateable(true);
+  await t.test('CREATE rebuilds admitted requests from the same named Catalog without a provider read', async () => {
+    const create = {...member, kind: 'create' as const, effectId: 'Create',
+      mapping: {mappingCid: installedCreate.mappingCid, mappingRef: installedCreate.mappingRef}};
+    const current = await driver.describe({member: create, runInvocationCid,
+      dispatchRequestCid: cid('a'), label: 'create'});
+    const values = ['first', 'second'].map(Name => ({External_Key__c: Name, Name}));
+    const createEntries = values.map(value => driver.prepareRequest({member: create, current, value, selector: ''}));
+    const proposals = values.map(value => ({state: 'present', value}));
+    const createRowInventory = moon.clientProgramEffectCreateRowInventory;
+    assert.ok(typeof createRowInventory === 'function');
+    const inventory = checked(createRowInventory(proposals.map(canonicalJson),
+      proposals.length, maxWireBytes, maxNodes, maxDepth));
+    assert.ok(Array.isArray(inventory));
+    const createDraft = {...draft, effects: [{...draft.effects[0], effect_id: create.effectId,
+      effect_kind: create.kind, mapping: create.mapping.mappingRef, resolved_mapping_contract_cid: create.mapping.mappingCid,
+      write_footprint: driver.footprint({entries: createEntries}),
+      changes: Array.from(inventory, row => {
+        const after = proposals[runtimeField(row, 0) as number];
+        return {target_row_identity: JSON.parse(runtimeField(row, 1) as string),
+          target_guard: {state: 'not_applicable'}, before: {state: 'absent'}, after,
+          intended_changes: after, row_preview_cid: cid('a'), row_idempotency_key: cid('a')};
+      }),
+    }]};
+    const createPreview = checked(moon.clientProgramAuthorEffectPreview(canonicalJson(createDraft), cid('a'),
+      contextCid, scope, maxWireBytes, maxNodes, maxDepth, 1, createEntries.length, 128, 8, 3)) as
+      {_0: string; _1: readonly (readonly unknown[])[]};
+    const selected = effect.admitPreviewIdentity(createPreview._0, cid('a'), contextCid, scope,
+      createPreview._1, maxWireBytes, maxNodes, maxDepth);
+    const createWire = JSON.parse(createPreview._0).effects[0];
+    const ordered: number[] = createWire.row_order.map((id: string) => createWire.changes.findIndex(
+      (row: {row_preview_cid: string}) => row.row_preview_cid === id));
+    const keys = createPreview._1[0].map(effect.dispatchKeyCid);
+    const recovery = {...driver.recoveryEntry({member: create, current, entries: createEntries,
+      registeredRequestTags: keys}), memberIndex: 0};
+    const extent = recipes.create.recoveryConstruction?.inputExtent;
+    assert.ok(extent);
+    const before = org.seen.length;
+    const restored = recoverRegisteredCatalog({member: create, preview: selected, invocationCid: runInvocationCid,
+      recovery, rows: ordered.map(sourceIndex => ({sourceIndex, dispatchKeyCid: keys[sourceIndex]})),
+      reserveRecoveryInput(index, quote) {
+        return index === 0 && Reflect.apply(extent, undefined, [createPreview._0, [recovery], index, quote]) !== undefined;
+      },
+    });
+    assert.deepEqual(restored.requestRows.map(driver.requestCid), ordered.map(index => createEntries[index].requestCid));
+    assert.deepEqual(restored.requestRows.map(request => [salesforceMoon.salesforceSingleWriteRequestMethod(request),
+      salesforceMoon.salesforceSingleWriteRequestPath(request), salesforceMoon.salesforceSingleWriteRequestBody(request)]),
+    ordered.map(index => ['POST', '/services/data/v62.0/sobjects/Test_Record__c/', JSON.stringify(values[index])]));
+    assert.equal(org.seen.length, before);
+  });
   const resumedDispatch = {runInvocationCid, dispatchRequestCid: cid('9')};
   const fresh = await driver.describe({member, ...resumedDispatch, label: 'fresh'});
   const entriesToSend = [{request: requestRows[0]}];

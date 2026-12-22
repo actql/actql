@@ -321,6 +321,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                   },
                   prepareCheck(...[index, head]: Parameters<SavedCreate['prepareCheck']>) {
                     const check = loan.prepareCheck(index, head);
+                    if (check === undefined) return undefined;
                     return Object.freeze({
                       request: check.request,
                       selectEffectHttp(grantCid: string) {

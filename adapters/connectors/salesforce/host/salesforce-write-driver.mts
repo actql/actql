@@ -25,15 +25,15 @@ import {observeSalesforceTargetSet} from
   '../site/salesforce-target-observation.mjs';
 import {projectSalesforceSingleObservation,
   sendRawSalesforceSingleRecord} from '../site/salesforce-single-write.mjs';
-import {recoverCapturedSalesforceSingleRequests, recoverCheckedSalesforceSingleUpdate} from
+import {recoverCapturedSalesforceSingleRequests, recoverCheckedSalesforceSingleCatalogWrite} from
   './salesforce-effect-request-recovery.mjs';
 
-import type {RegisteredUpdateHttp} from '../../../host-node/installed-row-effect.mjs';
+import type {RegisteredCatalogHttp} from '../../../host-node/installed-row-effect.mjs';
 import type {ObservationBinding, loadInstalledSalesforceSite} from './installed-salesforce-site.mjs';
 
 type Rebuild = Parameters<typeof recoverCapturedSalesforceSingleRequests>[0];
-type CheckedUpdateRecovery = Parameters<typeof recoverCheckedSalesforceSingleUpdate>[0];
-type RegisteredUpdateRuntime = Readonly<{
+type CheckedCatalogRecovery = Parameters<typeof recoverCheckedSalesforceSingleCatalogWrite>[0];
+type RegisteredCatalogRuntime = Readonly<{
   salesforcePrepareCatalogHttpEndpoint(apiVersion: string): unknown;
   salesforceCatalogHttpPath(endpoint: unknown, resource: string): string | undefined;
   salesforceRecheckRegisteredUpdateCatalog(observation: unknown, requests: readonly unknown[], resource: string,
@@ -42,8 +42,8 @@ type RegisteredUpdateRuntime = Readonly<{
   salesforceProjectTargetHttpObservation(request: unknown, response: unknown, body: Uint8Array,
     bytes: number, nodes: number, depth: number, identityBytes: number): unknown;
 }>;
-type CheckedUpdateBinding = Pick<CheckedUpdateRecovery['moon'], 'salesforceRecoverSelectedSingleWriteRequest'>;
-type RegisteredUpdateInput = Pick<CheckedUpdateRecovery, 'preview' | 'invocationCid' | 'rows' |
+type CheckedCatalogBinding = Pick<CheckedCatalogRecovery['moon'], 'salesforceRecoverSelectedSingleWriteRequest'>;
+type RegisteredCatalogInput = Pick<CheckedCatalogRecovery, 'preview' | 'invocationCid' | 'rows' |
   'recovery' | 'reserveRecoveryInput'> & MemberInput;
 type Target = Parameters<typeof observeSalesforceTargetSet>[0];
 type TargetMember = Target['members'][number];
@@ -83,7 +83,7 @@ type DescribeSite = NonNullable<Parameters<Site['describeEffectCatalog']>[0]>;
 type ReadDecision = Parameters<Site['admitCheckpointEffectTargetRead']>[0];
 type ReadBinding = Parameters<Site['admitCheckpointEffectTargetRead']>[1];
 type GrantDecision = Parameters<Site['issueGrant']>[0]['decision'];
-type Options = Readonly<{salesforceMoon: Runtime & Partial<CheckedUpdateBinding & RegisteredUpdateRuntime>;
+type Options = Readonly<{salesforceMoon: Runtime & Partial<CheckedCatalogBinding & RegisteredCatalogRuntime>;
   catalogLimits?: Readonly<{describe: Readonly<{maxBytes: number; maxNodes: number; maxDepth: number;
     maxFields: number; maxNameUnits: number}>; maxObservationBytes: number}>; site: Site; mappingOf(cid: string): Installed | undefined;
   nextOccurrence(label: string): string; siteBindingCid: string; generationCid: string;
@@ -196,17 +196,17 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
       currents: rebuilt.catalogs.map(observation => Object.freeze({observation}))};
   };
 
-  const checkedUpdateMoon = typeof salesforceMoon.salesforceRecoverSelectedSingleWriteRequest === 'function'
-    ? salesforceMoon as Runtime & CheckedUpdateBinding : undefined;
-  const recoverRegisteredUpdate = checkedUpdateMoon === undefined ? undefined :
-    ({member, ...input}: RegisteredUpdateInput) => {
+  const checkedCatalogMoon = typeof salesforceMoon.salesforceRecoverSelectedSingleWriteRequest === 'function'
+    ? salesforceMoon as Runtime & CheckedCatalogBinding : undefined;
+  const recoverRegisteredCatalog = checkedCatalogMoon === undefined ? undefined :
+    ({member, ...input}: RegisteredCatalogInput) => {
       const installed = installedOf(member);
-      if (member.kind !== 'update' || member.memberIndex !== 0 ||
+      if ((member.kind !== 'create' && member.kind !== 'update') || member.memberIndex !== 0 ||
           installed.write.resource !== member.resource || installed.mappingRef !== member.mapping.mappingRef) {
         fail('SalesforceEffectMappingNotInstalled');
       }
-      return recoverCheckedSalesforceSingleUpdate({...input, resource: member.resource,
-        moon: checkedUpdateMoon,
+      return recoverCheckedSalesforceSingleCatalogWrite({...input, kind: member.kind, resource: member.resource,
+        moon: checkedCatalogMoon,
         bodyLimits: limits.body, requestLimits: limits.request, maxIdentityBytes: limits.maxIdentityBytes,
         maxRows: limits.maxRows, maxRetainedBytes: limits.maxRetainedBytes});
     };
@@ -214,7 +214,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
   const {salesforcePrepareCatalogHttpEndpoint: prepareEndpoint, salesforceCatalogHttpPath: catalogPath,
     salesforceRecheckRegisteredUpdateCatalog: recheckCatalog,
     salesforceProjectTargetHttpObservation: projectTarget} = salesforceMoon;
-  const registeredUpdateHttp: RegisteredUpdateHttp | undefined = catalogLimits === undefined ||
+  const registeredCatalogHttp: RegisteredCatalogHttp | undefined = catalogLimits === undefined ||
       !prepareEndpoint || !catalogPath || !recheckCatalog || !projectTarget ? undefined : Object.freeze({
     // The selected Site's existing CLI alias identifies its resolver.
     secretPath: site.cliAlias,
@@ -246,9 +246,9 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
 
   return Object.freeze({
     kinds: Object.freeze(['create', 'update', 'upsert']),
-    ...(registeredUpdateHttp === undefined ? {} : {registeredUpdateHttp}),
+    ...(registeredCatalogHttp === undefined ? {} : {registeredCatalogHttp}),
     describeOperation: salesforceDescribeOperation,
-    ...(recoverRegisteredUpdate === undefined ? {} : {recoverRegisteredUpdate}),
+    ...(recoverRegisteredCatalog === undefined ? {} : {recoverRegisteredCatalog}),
     targetRead: Object.freeze({operation: OBSERVE_OPERATION}),
     writeOperation: (member: Member) => grantOperations[member.kind],
 
@@ -382,7 +382,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
     }>) {
       const requestBindings = registeredRequestTags?.map((dispatchKeyCid, index) => {
         const canonicalRequestCid = entries?.[index]?.requestCid;
-        if (member.kind !== 'update' || typeof canonicalRequestCid !== 'string') {
+        if ((member.kind !== 'create' && member.kind !== 'update') || typeof canonicalRequestCid !== 'string') {
           fail('InvalidSalesforceCapturedRequestRecovery');
         }
         return {dispatchKeyCid, canonicalRequestCid};

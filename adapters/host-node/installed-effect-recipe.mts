@@ -81,11 +81,10 @@ export function selectInstalledEffectCredentialOperation(moon: object, recipe: I
     .clientSelectInstalledEffectCredentialOperation(operations, phase, slot);
 }
 
-// Validate the owner's existing named-read and row-mutation slots before a
-// registered Update borrows its capture. These are plan operations only.
-// A saved HTTP loan still requires the corresponding installed physical ports.
-export function installedEffectRegisteredUpdateRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
-  operations: Readonly<{describe: string; target: string; write: string}>) {
+// The named Catalog is read per member. Only a targeted write has per-row
+// target reads, and each admitted operation uses its own construction slot.
+export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
+  operations: Readonly<{describe: string; target?: string; write: string}>) {
   if (recipe?.captureConstruction === undefined ||
       recipe.recoveryConstruction?.inputExtent === undefined ||
       recipe.requestConstruction === undefined || recipe.physicalWrite !== undefined ||
@@ -98,11 +97,15 @@ export function installedEffectRegisteredUpdateRecipe(moon: object, recipe: Inst
 
   const phases = [
     {phase: 'capture-describe', perRow: false, operation: operations.describe},
-    {phase: 'capture-target', perRow: true, operation: operations.target},
     {phase: 'resume-describe', perRow: false, operation: operations.describe},
-    {phase: 'resume-target', perRow: true, operation: operations.target},
     {phase: 'write', perRow: true, operation: operations.write},
   ];
+  const target = operations.target;
+  if (target !== undefined) {
+    phases.push({phase: 'capture-target', perRow: true, operation: target},
+      {phase: 'resume-target', perRow: true, operation: target});
+  } else if (selectInstalledEffectCredentialOperation(moon, recipe, 'capture-target') !== undefined ||
+      selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target') !== undefined) return false;
   const seen = new Set<string>();
   return phases.every(({phase, perRow, operation}) => {
     const slot = selectInstalledEffectCredentialOperation(moon, recipe, phase);

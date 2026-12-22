@@ -57,7 +57,7 @@ type SelectedRecoveryRuntime = Captured['moon'] & Readonly<{
     pathBytes: number, targetBytes: number, requestBytes: number, identityBytes: number, origin: string,
     canonicalRequestCid: string): unknown;
 }>;
-type CheckedUpdate = Pick<Captured, 'bodyLimits' | 'requestLimits' | 'maxRows' | 'maxRetainedBytes'> & Readonly<{
+type CheckedCatalog = Pick<Captured, 'bodyLimits' | 'requestLimits' | 'maxRows' | 'maxRetainedBytes'> & Readonly<{
   // Undefined quotes the existing named recovery prelude. The second
   // callback grows that reservation for the original decoded Describe bytes.
   reserveRecoveryInput(memberIndex: number, quote?: RecoveryQuote): boolean;
@@ -307,9 +307,9 @@ function restoreCapturedMember({moon, entry, invocationCid, kind, resource,
 // prepared. The encrypted Catalog capture holds the same constructed CID
 // beside its admitted dispatch key. Native still owns the Preview and the
 // decision, and lends the keys in execution order.
-export function recoverCheckedSalesforceSingleUpdate({moon, preview, invocationCid,
+export function recoverCheckedSalesforceSingleCatalogWrite({moon, preview, invocationCid, kind,
   resource, rows, recovery, maxRows, maxRetainedBytes, reserveRecoveryInput,
-  bodyLimits, requestLimits, maxIdentityBytes}: CheckedUpdate) {
+  bodyLimits, requestLimits, maxIdentityBytes}: CheckedCatalog & Readonly<{kind: 'create' | 'update'}>) {
   if (recovery.memberIndex !== 0 || recovery.kind !== 'salesforce-named-catalog' ||
       typeof reserveRecoveryInput !== 'function' ||
       !Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 100_000 ||
@@ -338,7 +338,7 @@ export function recoverCheckedSalesforceSingleUpdate({moon, preview, invocationC
     return {canonicalRequestCid};
   });
   const {projection, observation} = restoreCapturedMember({moon, entry: recovery, profile,
-    invocationCid, kind: 'update', resource, maxRetainedBytes,
+    invocationCid, kind, resource, maxRetainedBytes,
     reserveRecoveryInput(index, quote) {
       if (!reserveRecoveryInput(index, quote)) fail('InstalledEffectRecoveryConstructionUnavailable');
     },
