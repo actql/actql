@@ -1825,6 +1825,44 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, traffic);
   });
 
+  test('adopted Salesforce multi-select UPDATE preserves exact PATCH bytes and cold Result', async t => {
+    const rows = [
+      {id: 'a00000000000001', choices: ['red', '東京', 'red']},
+      {id: 'a00000000000002', choices: ['', 'a', '', '']},
+      {id: 'a00000000000003', choices: []},
+      {id: 'a00000000000004', choices: null},
+    ];
+    const fields = ['Choices__c'];
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'multi-select-update', {
+      effectFields: fields,
+      sourceProvider: {multiPicklistFields: true, patchFields: fields,
+        storedRecords: fourRecords.map(record => ({...record, Choices__c: 'old;元'}))},
+      valuesProgram: mapping => JSON.stringify(
+        multiSelectSalesforceUpdateProgram(`connector://crm-main/${resource}`, mapping, rows)),
+    });
+    const {held, hostInput, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    const state = await original.reconcile();
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.run_id, held.run_id);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path?.split('/').at(-1), body]), [
+      ['PATCH', 'a00000000000001', '{"Choices__c":"red;東京;red"}'],
+      ['PATCH', 'a00000000000002', '{"Choices__c":";a;;"}'],
+      ['PATCH', 'a00000000000003', '{"Choices__c":""}'],
+      ['PATCH', 'a00000000000004', '{"Choices__c":null}'],
+    ]);
+    assert.deepEqual(await original.result('answer').all(), rows);
+    const traffic = org.seen.length;
+    await resumed.close();
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'succeeded', rows, result: 'answer'});
+    assert.equal(org.seen.length, traffic);
+  });
+
   for (const {label, choices, representable} of [
     {label: 'a singleton empty item', choices: [''], representable: false},
     {label: 'a separator inside an item', choices: ['a;b'], representable: false},

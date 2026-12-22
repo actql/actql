@@ -8,7 +8,7 @@ import test, {type TestContext} from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
 import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
-import {multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
+import {temporalSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
 import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues, recordEntry,
   temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
@@ -16,7 +16,7 @@ type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type Org = Installation['org'];
 type Mappings = Awaited<ReturnType<Installation['load']>>['mappings'];
 type Preview = {effects: [{changes: {before: unknown; after: {state: string; value: {
-  Due_Date__c: string; Amount__c: unknown; Choices__c: unknown}}}[]}]};
+  Due_Date__c: string; Amount__c: unknown}}}[]}]};
 const writesOf = (org: Org) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const recordReads = (org: Org) => org.seen.filter(item => item.method === 'GET' &&
@@ -358,37 +358,6 @@ for (const scenario of ['value', 'target', 'outcome', 'outcome-keys',
     });
 }
 
-
-const multiSelectEffect = (t: TestContext) => installedSalesforceValues(t, {writes: [{
-  resource: 'Test_Record__c', kind: 'update', fields: ['Choices__c']}],
-org: {multiPicklistFields: true, patchFields: ['Choices__c']}});
-
-test('approved multi-select arrays keep original target Preview and exact physical PATCH text', async t => {
-  const installation = await multiSelectEffect(t);
-  const host = await openSalesforceValuesHost(installation);
-  const rows = [
-    {id: ids[0], choices: ['red', '東京', 'red']},
-    {id: ids[1], choices: ['', 'a', '', '']},
-    {id: 'a00000000000003', choices: []},
-    {id: 'a00000000000004', choices: null},
-  ];
-  const [mapping] = host.installed.mappings as [Mappings[number]];
-  const result = await host.run(multiSelectSalesforceUpdateProgram(mapping.target, mapping.mappingRef, rows),
-    'multi-select-update');
-  assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
-  assert.deepEqual(writesOf(installation.org).map(item => [
-    item.path!.split('/').at(-1), item.body]), [
-    [ids[0], '{"Choices__c":"red;東京;red"}'],
-    [ids[1], '{"Choices__c":";a;;"}'],
-    ['a00000000000003', '{"Choices__c":""}'],
-    ['a00000000000004', '{"Choices__c":null}'],
-  ]);
-  const preview = host.captured[0] as Preview;
-  assert.deepEqual(preview.effects[0].changes.map(change => change.before),
-    rows.map(() => ({state: 'present', value: {Choices__c: ['old', '元']}})));
-  assert.deepEqual(preview.effects[0].changes.map(change => change.after.value.Choices__c),
-    rows.map(row => row.choices));
-});
 
 test('approved geolocation component decimals preserve original Preview and physical PATCH bytes', async t => {
   const installation = await installedSalesforceValues(t, {writes: [{

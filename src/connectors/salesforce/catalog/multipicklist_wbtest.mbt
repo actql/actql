@@ -174,44 +174,57 @@ test "unrepresentable multi-select writes report the field format without its va
 ///|
 test "multi-select original target observation preview and recovered request retain the same arrays" {
   let plan = choices_write()
-  let request = prepare_single_write_request(
-    choices_body(plan, "[\"next\",\"次\"]").unwrap(),
-    "v62.0",
-    RecordId("a01000000000001"),
-    write_request_test_limits(),
-  ).unwrap()
   let before = @utf8.encode(
     "{\"Id\":\"a01000000000001AAA\",\"Choices__c\":\"old;元\"}",
   )
-  let observed = prepare_target_observation(
-    request,
-    200,
-    before,
-    target_observation_test_limits(),
-  ).unwrap()
-  assert_eq(target_observation_response_sha256(observed), @sha.hex(before))
-  assert_eq(
-    target_observation_before_value_wire(observed),
-    "{\"Choices__c\":[\"old\",\"元\"]}",
-  )
-  let preview = prepare_observed_target_preview_row(request, observed, 1024).unwrap()
-  assert_eq(
-    target_preview_row_after_wire(preview),
-    "{\"Choices__c\":[\"next\",\"次\"]}",
-  )
-  let recovered = recover_single_write_request(
-    plan,
-    single_write_request_value(request),
-    "\"a01000000000001\"",
-    "v62.0",
-    { max_bytes: 4096, max_nodes: 100, max_depth: 5, },
-    write_request_test_limits(),
-  ).unwrap()
-  assert_eq(
-    single_write_request_body(recovered),
-    "{\"Choices__c\":\"next;次\"}",
-  )
-  assert_true(physical_equal(recovered.projection, plan))
+  for
+    (logical, provider) in [
+      ("[\"next\",\"次\"]", "\"next;次\""),
+      ("[\"red\",\"東京\",\"red\"]", "\"red;東京;red\""),
+      ("[\"\",\"a\",\"\",\"\"]", "\";a;;\""),
+      ("[]", "\"\""),
+      ("null", "null"),
+    ] {
+    let request = prepare_single_write_request(
+      choices_body(plan, logical).unwrap(),
+      "v62.0",
+      RecordId("a01000000000001"),
+      write_request_test_limits(),
+    ).unwrap()
+    let observed = prepare_target_observation(
+      request,
+      200,
+      before,
+      target_observation_test_limits(),
+    ).unwrap()
+    assert_eq(target_observation_response_sha256(observed), @sha.hex(before))
+    assert_eq(
+      target_observation_before_value_wire(observed),
+      "{\"Choices__c\":[\"old\",\"元\"]}",
+    )
+    let preview = prepare_observed_target_preview_row(request, observed, 1024).unwrap()
+    assert_eq(
+      target_preview_row_before_wire(preview),
+      "{\"Choices__c\":[\"old\",\"元\"]}",
+    )
+    assert_eq(
+      target_preview_row_after_wire(preview),
+      "{\"Choices__c\":" + logical + "}",
+    )
+    let recovered = recover_single_write_request(
+      plan,
+      single_write_request_value(request),
+      "\"a01000000000001\"",
+      "v62.0",
+      { max_bytes: 4096, max_nodes: 100, max_depth: 5, },
+      write_request_test_limits(),
+    ).unwrap()
+    assert_eq(
+      single_write_request_body(recovered),
+      "{\"Choices__c\":" + provider + "}",
+    )
+    assert_true(physical_equal(recovered.projection, plan))
+  }
 }
 
 ///|
