@@ -387,6 +387,7 @@ pub(all) enum FixedComputeIssue {
   GraphOutputLimit
   GraphNumericPropertyInput
 }
+pub fn FixedComputeIssue::is_data_rejection(Self) -> Bool
 
 type FixedComputeRequest
 

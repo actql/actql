@@ -51,6 +51,11 @@ pub(all) enum DispatchIssue {
 }
 
 ///|
+pub fn DispatchIssue::is_data_rejection(self : Self) -> Bool {
+  self is Run(issue) && issue.is_data_rejection()
+}
+
+///|
 pub fn configure_strategy_dispatch(
   run : @strategy.CapturedDAG,
   registry : @connector.CapabilityRegistry,

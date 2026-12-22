@@ -50,6 +50,11 @@ pub(all) enum NativeStrategyLocalIssue {
 }
 
 ///|
+fn NativeStrategyLocalIssue::is_data_rejection(self : Self) -> Bool {
+  self is Dispatch(issue) && issue.is_data_rejection()
+}
+
+///|
 fn start_native_strategy_local_owner(
   operations : @local_driver.LocalDispatchOperations,
   profile : NativeStrategyRetainedOutputProfile,

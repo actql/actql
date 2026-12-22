@@ -92,6 +92,15 @@ pub(all) enum NativeStandardStrategyRunIssue {
 }
 
 ///|
+pub fn NativeStandardStrategyRunIssue::is_data_rejection(self : Self) -> Bool {
+  match self {
+    Dispatch(issue) => issue.is_data_rejection()
+    Local(issue) => issue.is_data_rejection()
+    _ => false
+  }
+}
+
+///|
 /// One exact task completed by the configured standard Host. The selected
 /// Connector remains private to the Host; remote and publication adapters
 /// receive only the checked task index and its admitted output.

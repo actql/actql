@@ -30,6 +30,15 @@ pub(all) enum SequenceRunIssue {
 }
 
 ///|
+pub fn SequenceRunIssue::is_data_rejection(self : Self) -> Bool {
+  match self {
+    InputSet => true
+    Rows(_, issue) => row_failure_is_data_rejection(issue)
+    _ => false
+  }
+}
+
+///|
 priv enum SequenceInput {
   RawInput(CapturedRows)
   ProducerInput(BoundProducerInput)

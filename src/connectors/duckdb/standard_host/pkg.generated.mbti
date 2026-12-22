@@ -113,6 +113,7 @@ pub(all) enum DispatchIssue {
   EstimateOverflow
   JoinPreparation(@adapter.FixedJoinInputIssue)
 }
+pub fn DispatchIssue::is_data_rejection(Self) -> Bool
 
 type StrategyDispatchPreparation
 

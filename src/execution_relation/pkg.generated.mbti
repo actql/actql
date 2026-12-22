@@ -3222,6 +3222,7 @@ pub(all) enum SequenceRunIssue {
   MixedExecutionConfiguration
   UnsupportedRowComparison(Int32, @relation_schema.FieldName)
 }
+pub fn SequenceRunIssue::is_data_rejection(Self) -> Bool
 
 pub(all) struct SequenceRunLimits {
   max_rows : Int32

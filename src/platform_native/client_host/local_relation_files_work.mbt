@@ -1225,9 +1225,5 @@ fn original_source_compute_failed(
   guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
     return false
   }
-  match primary {
-    Some((_, Compute(Execution(sequence)))) =>
-      source_compute_data_rejected(sequence)
-    _ => false
-  }
+  primary is Some((_, failure)) && failure.is_data_rejection()
 }

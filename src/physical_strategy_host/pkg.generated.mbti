@@ -1927,6 +1927,7 @@ pub(all) enum RunIssue {
   Physical(@physical_resources.LedgerIssue)
   ActivationNotAuthorized
 }
+pub fn RunIssue::is_data_rejection(Self) -> Bool
 
 pub(all) enum SearchIssue {
   InvalidLimits

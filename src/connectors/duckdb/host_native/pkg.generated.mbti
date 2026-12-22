@@ -377,6 +377,7 @@ pub(all) enum NativeStandardStrategyRunIssue {
   Local(NativeStrategyLocalIssue)
   Performance(NativeStandardPolicyIssue)
 }
+pub fn NativeStandardStrategyRunIssue::is_data_rejection(Self) -> Bool
 
 pub(all) struct NativeStandardStrategyTaskCompletion {
   task : Int32

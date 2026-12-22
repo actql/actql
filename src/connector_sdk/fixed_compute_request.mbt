@@ -50,6 +50,11 @@ pub(all) enum FixedComputeIssue {
 }
 
 ///|
+pub fn FixedComputeIssue::is_data_rejection(self : Self) -> Bool {
+  self is Execution(issue) && issue.is_data_rejection()
+}
+
+///|
 pub(all) enum GraphDeltaRejection {
   Malformed
   WrongBase

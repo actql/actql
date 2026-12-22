@@ -123,6 +123,11 @@ pub(all) enum RunIssue {
 }
 
 ///|
+pub fn RunIssue::is_data_rejection(self : Self) -> Bool {
+  self is Compute(issue) && issue.is_data_rejection()
+}
+
+///|
 /// Compare every owned requirement with an exact Connector declaration. A
 /// stricter declaration is safe; a missing, mismatched, or looser one is not.
 fn aggregate_output_limits_satisfied(

@@ -940,6 +940,7 @@ pub(all) enum ResidentSourceComputeIssue {
   Capacity(@physical_resources.LedgerIssue)
   ObservationUnrecorded(ResidentSourceComputeEvent)
 }
+pub fn ResidentSourceComputeIssue::is_data_rejection(Self) -> Bool
 
 pub(all) struct ResidentSourceConfiguration {
   source_ref : String

@@ -40,6 +40,11 @@ pub(all) enum ResidentSourceComputeIssue {
 }
 
 ///|
+pub fn ResidentSourceComputeIssue::is_data_rejection(self : Self) -> Bool {
+  self is Compute(issue) && issue.is_data_rejection()
+}
+
+///|
 /// Physical Owner boundaries, not remote authorization or journal transitions.
 /// Entry events precede the actual acquisition/consumer Owner call; completion
 /// events follow its confirmed result. A trusted caller may durably record or
