@@ -90,6 +90,7 @@ type UpdateOptions = Readonly<{
   independentEffect?: boolean;
   sourceResultName?: string;
   cancellation?: boolean;
+  storeObjects?: number;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
@@ -97,7 +98,7 @@ type UpdateOptions = Readonly<{
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
-  requestMemory, effectFields = ['Name'], create = false, upsert = false, commitOutcome = 'delegate'}: UpdateOptions) {
+  requestMemory, storeObjects, effectFields = ['Name'], create = false, upsert = false, commitOutcome = 'delegate'}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -130,7 +131,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const resultName = withSource ? sourceResultName ?? 'updates' : 'answer';
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps: true, cancellation, resultName,
+    directory, configuredHttps: true, cancellation, resultName, storeObjects,
     ...(independentEffect ? {resultNames: ['answer', resultName]} : {})});
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));

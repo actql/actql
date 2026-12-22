@@ -973,6 +973,115 @@ if (process.argv[2] === 'read-committed-source-update') {
   for (const [transport, cancellation] of [
     ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
   ] as const) {
+    test(`cancel by ${cancellation} while an earlier approval owns dispatch on the same Host over ${transport}`, async t => {
+      const [firstId, cancelledId] = ['a00000000000001', 'a00000000000002'] as const;
+      const entered = Promise.withResolvers<void>();
+      const returnRead = Promise.withResolvers<void>();
+      let hold = false;
+      const options = {cancellation: true, initialTransport: transport,
+        sourceProvider: {onTargetRead(id: string) {
+          if (hold && id === firstId) {
+            entered.resolve();
+            return returnRead.promise;
+          }
+        }}};
+      const installed = await installAdoptedSalesforceUpdate(t,
+        {...options, storeObjects: 32});
+      const first = await holdAdoptedSalesforceUpdate(t, `salesforce-first-in-batch-${transport}-${cancellation}`,
+        {...options, valuesIds: [firstId]}, installed);
+      const queued = await holdAdoptedSalesforceUpdate(t, `salesforce-cancel-in-batch-${transport}-${cancellation}`,
+        {...options, valuesIds: [cancelledId]}, installed);
+      const {directory, hostInput, open, org} = installed;
+      const host = await open(transport);
+      const original = await host.client.attach(queued.run.ref);
+      assert.deepEqual(original.ref, queued.run.ref);
+      assert.ok(first.held.checkpoint);
+      assert.ok(queued.held.checkpoint);
+      const firstCheckpoint = await updateCheckpoint(host.client,
+        first.held.checkpoint.checkpoint_id, first.held.checkpoint.checkpoint_cid);
+      const queuedCheckpoint = await updateCheckpoint(host.client,
+        queued.held.checkpoint.checkpoint_id, queued.held.checkpoint.checkpoint_cid);
+      const signed = await Promise.all([firstCheckpoint, queuedCheckpoint].map(checkpoint =>
+        signCheckpointAnswer(checkpoint, 'approved', first.signer)));
+      const traffic = org.seen.length;
+      const deadline = AbortSignal.timeout(20_000);
+      const onTimeout = () => entered.reject(deadline.reason);
+      deadline.addEventListener('abort', onTimeout, {once: true});
+      hold = true;
+      let cancellationRevision: number | undefined;
+      try {
+        const [approval] = await Promise.all([host.client.resolveCheckpoints(signed), entered.promise]);
+        assert.deepEqual(approval.results.map(({status}) => status), ['committed', 'committed']);
+        assert.deepEqual(queued.writes(), []);
+        const before = await original.status();
+        assert.equal(before.status, 'resuming');
+        assert.equal(before.control?.cancellation_requested, false);
+        if (cancellation === 'run') {
+          const accepted = await original.cancel({signal: deadline});
+          assert.equal(accepted.kind, 'accepted');
+          assert.equal(accepted.cancellation.kind, 'accepted');
+          assert.deepEqual(accepted.cancellation.ref, queued.run.ref);
+        } else {
+          const accepted = await host.client.cancelRequest(submittedReferenceId(queued.submissionRef), {signal: deadline});
+          assert.equal(accepted.kind, 'accepted');
+          assert.deepEqual(accepted.ref, queued.run.ref);
+        }
+        const pending = await original.status();
+        assert.equal(pending.run_id, queued.held.run_id);
+        assert.equal(pending.status, 'resuming');
+        assert.equal(pending.control?.cancellation_requested, true);
+        assert.equal(pending.control?.physical_stop, 'unknown');
+        assert.ok(before.control?.revision !== undefined && pending.control?.revision !== undefined);
+        assert.equal(before.control.revision, queued.held.revision + 1);
+        assert.equal(pending.control.revision, before.control.revision + 1);
+        cancellationRevision = pending.control.revision;
+        assert.deepEqual(org.seen.slice(traffic).map(({method, path}) => [method, path]), [
+          ['GET', `/services/data/v62.0/sobjects/${resource}/describe`],
+          ['GET', `/services/data/v62.0/sobjects/${resource}/${firstId}`],
+        ]);
+        assert.deepEqual(queued.writes(), []);
+      } finally {
+        deadline.removeEventListener('abort', onTimeout);
+        returnRead.resolve();
+      }
+
+      const applied = await host.client.attach(first.run.ref);
+      const finished = await applied.wait({until: 'terminal', signal: AbortSignal.timeout(12_000)});
+      assert.equal(finished.status, 'succeeded');
+      assert.equal(finished.run_id, first.held.run_id);
+      assert.deepEqual(await applied.result('answer').all(), [{id: firstId}]);
+      const cancelled = await original.wait({until: 'terminal', signal: AbortSignal.timeout(7_000)});
+      assert.equal(cancelled.run_id, queued.held.run_id);
+      assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
+      assert.equal(cancelled.result_available, false);
+      assert.equal(cancelled.control?.physical_stop, 'confirmed');
+      assert.equal(cancelled.control?.cancellation_requested, true);
+      assert.ok(cancellationRevision !== undefined);
+      assert.equal(cancelled.control?.revision, cancellationRevision + 1);
+      assert.deepEqual(await original.status(), cancelled);
+      assert.deepEqual(queued.writes().map(({method, path, body}) => [method, path, body]), [
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${firstId}`, JSON.stringify({Name: firstId})],
+      ]);
+      assert.deepEqual(org.seen.slice(traffic).map(({method, path}) => [method, path]), [
+        ['GET', `/services/data/v62.0/sobjects/${resource}/describe`],
+        ['GET', `/services/data/v62.0/sobjects/${resource}/${firstId}`],
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${firstId}`],
+      ]);
+      const requests = org.seen.length;
+      assert.deepEqual((await host.client.resolveCheckpoints(signed)).results.map(({status}) => status),
+        ['duplicate', 'duplicate']);
+      assert.equal(org.seen.length, requests);
+      await host.close();
+      await verifyColdUpdate({host: hostInput, ref: queued.run.ref, expectedRunId: queued.held.run_id,
+        transport, status: 'cancelled', result: 'answer', physicalStop: 'confirmed'});
+      assert.equal(org.seen.length, requests);
+      await assertNoLegacyModelDatabases(directory);
+    });
+  }
+
+  for (const [transport, cancellation] of [
+    ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
+  ] as const) {
     test(`cancel by ${cancellation} settles an approved Salesforce UPDATE on cold reopen before any PATCH over ${transport}`, async t => {
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-approved-cancel-${cancellation}-${transport}`,
         {cancellation: true, initialTransport: transport});

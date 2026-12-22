@@ -1566,9 +1566,21 @@ test "Native cancelled approval proves the stopped producer and pristine resume 
     confirm(cancelled, Some(waiting_revision - 1L))
     is Err(Checkpoint(NeedsOriginalContinuation)),
   )
+  let key = @host.client_request_scope_cid(request)
+  let original = database.read("client_runs", key).unwrap()
   assert_true(confirm(cancelled, Some(waiting_revision)) is Ok(_))
+  let unchanged = database.read("client_runs", key).unwrap()
+  assert_eq(unchanged.revision, original.revision)
+  assert_eq(unchanged.body, original.body)
   let checkpoint = cancelled.checkpoint.unwrap()
   let intent = checkpoint.resume_intent.unwrap()
+  assert_eq(intent.generation, 0L)
+  assert_eq(intent.claimant, "")
+  let changed = { ..cancelled, revision: cancelled.revision + 1L, }
+  assert_true(
+    confirm(changed, Some(waiting_revision))
+    is Err(Checkpoint(NeedsOriginalContinuation)),
+  )
   let claimed = {
     ..cancelled,
     checkpoint: Some({
@@ -1613,7 +1625,6 @@ test "Native cancelled approval proves the stopped producer and pristine resume 
   assert_true(staged is Err(CustodyLost))
   assert_true(with_save.val is Some(Err(CustodyLost)))
   assert_true(confirm(cancelled, Some(waiting_revision)) is Ok(_))
-  let key = @host.client_request_scope_cid(request)
   let witness = database.read("client_effect_custody", key).unwrap()
   journal
   .transaction(() => {

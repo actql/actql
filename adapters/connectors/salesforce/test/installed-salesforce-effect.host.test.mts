@@ -620,57 +620,6 @@ test('an approved Salesforce Effect retries transient recovery on the same Host 
     await reopened.close();
   });
 
-for (const byRequest of [false, true]) {
-  test(`an approved Salesforce Effect can be cancelled${byRequest ? ' by request ID' : ''} without a write on the same Host`,
-    async t => {
-      const x = await setup(t);
-      const root = join(x.directory, 'state');
-      t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
-      const host = await remoteHost(t, x.installation, x.directory, {
-        configuration: x.configuration, combinedSite: true, resumeAfterAnswer: false,
-      });
-      const client = await host.as('owner-token');
-      const run = await client.startSource(x.program, {format: 'json',
-        submissionRef: client.newSubmission({nonce: 'cancel-approved-effect'})});
-      const ref = run.ref;
-      await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
-      const reviewer = await host.as('reviewer-token');
-      const [checkpoint] = (await reviewer.checkpoints()).items;
-      assert.equal(checkpoint?.kind, 'effect_set');
-      const approval = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
-        {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
-      assert.deepEqual(approval.results.map(item => item.status), ['committed']);
-      assert.equal(writesOf(x.installation.org).length, 0);
-
-      const receipt = byRequest
-        ? await client.cancelRequest(submittedRequestId(run))
-        : await run.cancel();
-      assert.equal(receipt.kind, 'accepted');
-      if ('cancellation' in receipt) {
-        assert.equal(receipt.cancellation.kind, 'accepted');
-        assert.deepEqual(receipt.cancellation.ref, ref);
-      } else {
-        assert.deepEqual(receipt.ref, ref);
-      }
-
-      let status: string | undefined;
-      try {
-        await waitFor(async () => {
-          status = (await run.status()).status;
-          assert.ok(!['succeeded', 'failed', 'needs_reconciliation'].includes(status),
-            `Expected cancellation, got ${status}`);
-          return status === 'cancelled';
-        });
-        await host.close();
-      } finally {
-        const writes = writesOf(x.installation.org).length;
-        t.diagnostic(JSON.stringify({cancellation: receipt.kind, reopen: false, status, writes}));
-        assert.equal(writes, 0);
-      }
-      await assertNoLegacyModelDatabases(root);
-    });
-}
-
 test('the same two-Resource Set in the other member order writes each once',
   t => approvedSetResumes(t, [...resources].reverse()));
 

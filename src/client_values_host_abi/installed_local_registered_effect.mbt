@@ -624,6 +624,29 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Adoption(CustodyLost))
       }
+      // Earlier answers in the batch may have occupied the original worker
+      // while this approved Run was cancelled. Settle that exact pending
+      // approval before opening the dispatch continuation.
+      let reference = {
+        namespace_id: installation.namespace_id,
+        scope: @host.client_request_authority_scope_cid(selected.request()),
+        definition_cid: selected.run_definition_cid(),
+      }
+      match
+        recover_cancelled_effect_before_claim(
+          original,
+          work,
+          journal,
+          runtime,
+          policy,
+          installation,
+          reference,
+          now(),
+        ) {
+        Ok(Some(stopped)) => return Ok(stopped)
+        Ok(None) => ()
+        Err(issue) => return Err(issue)
+      }
       let (saved, operation, store) = match
         work.open_saved_effect_answer(original, journal, runtime, installation) {
         Ok(value) => value
