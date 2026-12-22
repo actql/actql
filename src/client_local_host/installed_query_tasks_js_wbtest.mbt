@@ -2506,6 +2506,8 @@ async fn check_pending_query_sources(
   }
   assert_true(physical_equal(left, value.captures[0]))
   if refuse_right {
+    assert_eq(value.captures.length(), 1)
+    assert_true(@row_source_host.row_capture_source(left) is Ok(_))
     assert_true(
       installed_pending_source_capture_original(value.owner, 1) is None,
     )
@@ -2519,6 +2521,7 @@ async fn check_pending_query_sources(
   retire_installed_query_task_reads(value)
   assert_true(installed_pending_source_capture_original(value.owner, 0) is None)
   if refuse_right {
+    assert_true(@row_source_host.row_capture_source(left) is Err(Unavailable))
     guard driven is Err((failure, None)) else {
       fail("refused acquisition must fail the original scope")
     }

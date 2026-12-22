@@ -1268,12 +1268,9 @@ test('GitHub and DuckDB captures share one retained two-source owner',
     assert.equal(provider.snapshot().sourceReads, reverseReads);
   });
 
-test('a failed second row source preserves first-input cleanup without publication',
-  async t => {
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      secondSource: true,
-      observe(name, detail) { observations.push([name, detail]); }});
+testAdopted('a failed second row source preserves first-input cleanup without publication',
+  async (t, mode) => {
+    const setup = await installation(t, {secondSource: true});
     await setup.publish();
     const normal = graphqlRoute(() => ({...setup.state, answer: undefined}));
     let page = 0;
@@ -1284,7 +1281,15 @@ test('a failed second row source preserves first-input cleanup without publicati
         'x-ratelimit-reset': '1790000000'},
         body: {data: null, errors: [{type: 'RATE_LIMITED',
           message: 'API rate limit exceeded'}]}};
-    const {client} = await setup.open();
+    type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+    const cleanups: Parameters<Observe>[1][] = [];
+    const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
+      observe(name, detail) {
+        if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+      }});
+    const beforeOpen = setup.api.seen().length;
+    const {client, close} = await open(mode);
+    assert.equal(setup.api.seen().length, beforeOpen);
     const document = JSON.stringify(twoRowSourceProgram());
     const submissionRef = client.newSubmission({nonce: 'github-two-source-second-fails'});
     const run = await client.startSource(document, {format: 'json',
@@ -1293,17 +1298,34 @@ test('a failed second row source preserves first-input cleanup without publicati
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
     assert.equal(state.result_availability.joined.state, 'unavailable');
-    await assert.rejects(run.result('joined').all(), {code: 'ResultAccessDenied'});
-    assert.equal(observations.filter(([name]) => name === 'acquisition_completed').length, 1);
-    assert.equal(observations.filter(([name]) => name === 'acquisition_cleanup_completed').length, 1);
-    assertAcquisitionReleased(observations);
-    assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const reads = listings(setup.api).length;
-    assert.equal(reads, 3);
+    await assert.rejects(run.result('joined').all(), {code: 'ResultUnavailable'});
+    assert.deepEqual(listings(setup.api).map(request => request.variables.id),
+      ['R_hello', 'R_hello', 'R_copy']);
+    const requests = setup.api.seen().length;
     const resent = await client.startSource(document, {format: 'json',
       submissionRef});
     assert.deepEqual(resent.ref, run.ref);
-    assert.equal(listings(setup.api).length, reads);
+    assert.equal(setup.api.seen().length, requests);
+    await client.close();
+    await close();
+
+    // The Host's refused cooperative Source test observes the original first
+    // capture and the refused second slot before and after their cleanup.
+    assert.equal(cleanups.length, 1);
+    assert.deepEqual(cleanups[0].ref, run.ref);
+    const usage = cleanups[0].resourceUsage;
+    assert.ok(usage);
+    assertRunResourcesReleased(usage);
+    assert.deepEqual(await carrierSnapshots(setup.root), []);
+    const stored = await readdir(join(setup.root, 'state', 'results'));
+    assert.deepEqual(stored.filter(name => name !== '.actql-publication.lock'), []);
+
+    const reopened = await open(mode === 'https' ? 'local' : 'https');
+    const saved = await reopened.client.attach(run.ref);
+    assert.deepEqual(saved.ref, run.ref);
+    assert.deepEqual(await saved.status(), state);
+    await assert.rejects(saved.result('joined').all(), {code: 'ResultUnavailable'});
+    assert.equal(setup.api.seen().length, requests);
   });
 
 test('two-source row cleanup retries without reacquisition after a later failure',
