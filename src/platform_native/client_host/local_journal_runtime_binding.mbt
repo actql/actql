@@ -218,7 +218,20 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
         return Err(CustodyLost)
       }
       let (assets, contracts) = installed_assets
-      guard environment.body == @utf8.encode(assets.environment) &&
+      let selected_environment = @utf8.decode(environment.body) catch {
+        _ => return Err(CustodyLost)
+      }
+      guard (
+          selected_environment == assets.environment ||
+          (
+            @host.client_local_product_default_environment(
+              assets.environment,
+              ordinary=true,
+            )
+            is Ok((selected, _)) &&
+            selected_environment == selected
+          )
+        ) &&
         result_policy.body == @utf8.encode(assets.result_policy) &&
         @local.admit_client_local_shared_compute_original(
           compute.body,
@@ -232,13 +245,18 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
         return Err(CustodyLost)
       }
       if capacity_policy is Some(requested) &&
-        !local_runtime_selected_capacity_matches(assets.environment, requested) {
+        !local_runtime_selected_capacity_matches(
+          selected_environment, requested,
+        ) {
         return Err(RuntimeBinding(CapacityPolicyMismatch))
       }
       host.retain_packaged_runtime_original(
         {
           current,
-          installed_assets,
+          installed_assets: (
+            { ..assets, environment: selected_environment, },
+            contracts,
+          ),
           files: [environment, compute, result_policy],
           pair: None,
           principal: policy.principal,
@@ -409,7 +427,6 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
 pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
-  assets : @host.ClientLocalProductAssets,
 ) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
   self
   .adopted_sdk_source_in_original_read()
@@ -423,13 +440,19 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
         .adopted_operator_environment_in_original_read(graph~)
         .map(environment => { source: None, environment, https_sites: None, })
     }
-    let descriptor = @json.parse(assets.environment) catch {
+    guard self.opening is JournalAcquired(host) &&
+      physical_equal(host, policy.host) &&
+      host.packaged_runtime is Some(binding) else {
+      return Err(CustodyLost)
+    }
+    let environment_original = binding.installed_assets.0.environment
+    let descriptor = @json.parse(environment_original) catch {
       _ => return Err(Encoding)
     }
     guard descriptor is Object(fields) &&
       fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
       @host.admit_local_relation_check_environment(
-        assets.environment,
+        environment_original,
         evidence,
         graph~,
         tea=true,

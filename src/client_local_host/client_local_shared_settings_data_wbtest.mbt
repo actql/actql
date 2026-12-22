@@ -10,16 +10,26 @@ test "standard saved Store uses the declaration in the original source root" {
     "local-cli",
     bodies.store,
     bodies.retention_policy,
+    setup.read,
   ).unwrap()
   assert_eq(selected.namespace_id, "local")
   assert_eq(selected.store_name, "results")
   assert_eq(selected.store_authority_cid, "sha256:" + @sha.hex(bodies.store))
+  assert_eq(
+    selected.result_payload_bytes,
+    @publication.LOCAL_SDK_RESULT_STREAM_BYTES,
+  )
+  assert_eq(
+    selected.store_capacity_bytes,
+    @publication.LOCAL_SDK_RESULT_STREAM_BYTES,
+  )
   assert_true(
     admit_client_local_standard_saved_store(
       "/install",
       "local-cli",
       bodies.store,
       bodies.retention_policy,
+      setup.read,
     )
     is Err(InvalidLocalRunLocation),
   )
@@ -29,6 +39,7 @@ test "standard saved Store uses the declaration in the original source root" {
       "local-cli",
       bodies.store,
       bodies.retention_dependencies,
+      setup.read,
     )
     is Err(InvalidLocalResultRetentionPolicy),
   )

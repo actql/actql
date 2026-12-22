@@ -10,7 +10,12 @@ struct LocalSDKResultReadSelection {
   scope : LocalSDKResultReadScope
   principal : String
   connection : String
+  max_bytes : Int64
 }
+
+///|
+/// The ordinary Local Result Store budget also bounds a selected full stream.
+pub const LOCAL_SDK_RESULT_STREAM_BYTES : Int64 = 536870912L
 
 ///|
 // The read subject and the source of its data policy are independent.
@@ -37,6 +42,7 @@ fn local_sdk_result_read_wire(
   principal : String,
   connection : String,
   accepted_run_policy : Bool,
+  max_bytes : Int64,
 ) -> Result[String, LocalSDKReadSelectionIssue] {
   let wire = try {
     let writer = @encode.writer(8192, 32, 4)
@@ -58,7 +64,7 @@ fn local_sdk_result_read_wire(
     @encode.string_value(writer, "jsonl")
     @encode.end_array(writer)
     @encode.key(writer, "max_bytes")
-    @encode.number_value(writer, 65536.0)
+    @encode.number_value(writer, max_bytes.to_double())
     @encode.key(writer, "max_uses")
     @encode.number_value(writer, 1.0)
     @encode.key(writer, "principal")
@@ -112,6 +118,7 @@ fn seal_local_sdk_result_read_selection(
   principal : String,
   connection : String,
   accepted_run_policy : Bool,
+  max_bytes : Int64,
 ) -> LocalSDKResultReadSelection {
   {
     wire,
@@ -121,6 +128,7 @@ fn seal_local_sdk_result_read_selection(
     scope,
     principal,
     connection,
+    max_bytes,
   }
 }
 
@@ -134,22 +142,34 @@ pub fn issue_local_sdk_result_read_selection(
   principal~ : String = "local-cli",
   connection~ : String = "local",
   accepted_run_policy~ : Bool = false,
+  full_stream~ : Bool = false,
 ) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue] {
   if !valid_contract_cid(run_policy_profile_cid) ||
     !valid_contract_cid(data_policy_cid) ||
     (
       scope is WorkerAnswer &&
-      (principal != "local-cli" || connection != "local" || accepted_run_policy)
+      (
+        principal != "local-cli" ||
+        connection != "local" ||
+        accepted_run_policy ||
+        full_stream
+      )
     ) ||
     !local_sdk_read_subject_fits(principal) ||
     !local_sdk_read_subject_fits(connection) {
     return Err(InvalidBinding)
   }
+  let max_bytes = if full_stream {
+    LOCAL_SDK_RESULT_STREAM_BYTES
+  } else {
+    65536L
+  }
   local_sdk_result_read_wire(
     run_policy_profile_cid, data_policy_cid, scope, principal, connection, accepted_run_policy,
+    max_bytes,
   ).map(wire => {
     seal_local_sdk_result_read_selection(
-      wire, data_policy_cid, scope, principal, connection, accepted_run_policy,
+      wire, data_policy_cid, scope, principal, connection, accepted_run_policy, max_bytes,
     )
   })
 }
@@ -226,13 +246,25 @@ pub fn admit_local_sdk_result_read_selection(
   } else {
     RequestedOriginal
   }
-  let scope = if local_sdk_result_read_wire(
+  let (scope, max_bytes) = if local_sdk_result_read_wire(
       run_policy_profile_cid, data_policy_cid, requested, principal, connection,
-      accepted_run_policy,
+      accepted_run_policy, 65536L,
     )
     is Ok(expected) &&
     expected == wire {
-    requested
+    (requested, 65536L)
+  } else if local_sdk_result_read_wire(
+      run_policy_profile_cid,
+      data_policy_cid,
+      requested,
+      principal,
+      connection,
+      accepted_run_policy,
+      LOCAL_SDK_RESULT_STREAM_BYTES,
+    )
+    is Ok(expected) &&
+    expected == wire {
+    (requested, LOCAL_SDK_RESULT_STREAM_BYTES)
   } else if !requested_named &&
     !accepted_run_policy &&
     principal == "local-cli" &&
@@ -244,16 +276,17 @@ pub fn admit_local_sdk_result_read_selection(
       principal,
       connection,
       false,
+      65536L,
     )
     is Ok(expected) &&
     expected == wire {
-    WorkerAnswer
+    (WorkerAnswer, 65536L)
   } else {
     return Err(ForeignOriginal)
   }
   Ok(
     seal_local_sdk_result_read_selection(
-      wire, data_policy_cid, scope, principal, connection, accepted_run_policy,
+      wire, data_policy_cid, scope, principal, connection, accepted_run_policy, max_bytes,
     ),
   )
 }
@@ -296,7 +329,7 @@ pub fn local_sdk_result_read_selection_parameters(
       None
     },
     "jsonl",
-    65536L,
+    original.max_bytes,
     1,
   )
 }

@@ -615,8 +615,7 @@ fn InstalledLocalRuntime::check_installed_request(
     if explaining && !may_explain(subject) {
       return Err("RunObservationAccessDenied")
     }
-    guard runtime.installed_assets() is Ok((assets, _)) &&
-      journal.adopted_sdk_request_environment_in_original_read(policy, assets)
+    guard journal.adopted_sdk_request_environment_in_original_read(policy)
       is Ok(context) else {
       return Err("ClientHostFailure")
     }

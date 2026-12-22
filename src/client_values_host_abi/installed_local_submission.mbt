@@ -1936,7 +1936,7 @@ async fn submit_installed_local(
       })
       let context = require_installed_local_submission(
         journal
-        .adopted_sdk_request_environment_in_original_read(policy, assets)
+        .adopted_sdk_request_environment_in_original_read(policy)
         .map_err(issue => Journal(issue)),
       )
       let request_context = borrow_effect_check_context(

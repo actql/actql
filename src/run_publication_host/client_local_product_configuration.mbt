@@ -162,6 +162,40 @@ fn product_cid(wire : String) -> String {
 }
 
 ///|
+/// Select the default checking policy before first Local adoption. Installed
+/// policy originals are restored as issued. Ordinary materialization is
+/// bounded by the execution and publication capacities.
+pub fn client_local_product_default_environment(
+  wire : String,
+  ordinary~ : Bool,
+  model_request_bytes~ : Int64? = None,
+) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
+  let value = @json.parse(wire) catch { _ => return Err(UnsupportedAsset) }
+  guard value is Object(body) &&
+    body.get("host_policy_profile") is Some(Object(host)) &&
+    host.get("capacity") is Some(Object(capacity)) else {
+    return Err(UnsupportedAsset)
+  }
+  if model_request_bytes is Some(bytes) {
+    if bytes < 1L || bytes > 9007199254740991L {
+      return Err(ConfigurationLimit)
+    }
+    capacity["max_model_request_bytes_per_item"] = Json::number(
+      bytes.to_double(),
+    )
+  }
+  if ordinary {
+    ignore(capacity.remove("max_artifact_rows"))
+  }
+  ignore(body.remove("evidence_bundle_cid"))
+  product_wire(value).bind(original => {
+    let cid = product_cid(original)
+    body["evidence_bundle_cid"] = Json::string(cid)
+    product_wire(value).map(environment => (environment, cid))
+  })
+}
+
+///|
 /// Assemble the source-free baseline once using the actual selected paths,
 /// clock and packaged bodies. Restoration must use the retained originals;
 /// it must not call this function to refresh expiry or replace lost custody.
@@ -559,6 +593,7 @@ fn product_stdout_read_wire(
   original_result_read : Bool,
   sink~ : String = "stdout",
   purpose~ : String = "cli-read",
+  max_bytes~ : Int64 = 65536L,
 ) -> Result[String, ClientLocalProductConfigurationIssue] {
   let fields = [
     ("enabled", Json::boolean(true)),
@@ -572,7 +607,7 @@ fn product_stdout_read_wire(
     } else {
       ("data_policy_cids", product_texts([policy_cid]))
     },
-    ("max_bytes", Json::number(65536)),
+    ("max_bytes", Json::number(max_bytes.to_double())),
     ("max_uses", Json::number(1)),
   ]
   match profile {
@@ -644,17 +679,23 @@ fn product_installed_read_original(
   if run_file != "run.json" && run_file != roles.compute {
     return Err(UnsupportedAsset)
   }
-  let (principal, connection, installed_result_authority, accepted_run_policy) = match
-    sdk_read {
+  let (
+    principal,
+    connection,
+    installed_result_authority,
+    accepted_run_policy,
+    max_bytes,
+  ) = match sdk_read {
     None =>
       (
         PRODUCT_DEFAULT_LOCAL_PRINCIPAL,
         PRODUCT_DEFAULT_LOCAL_CONNECTION,
         true,
         false,
+        65536L,
       )
     Some(read) => {
-      let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+      let (principal, connection, _, _, _, max_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
         read,
       )
       let installed = @publication.local_sdk_result_read_selection_uses_installed_result_authority(
@@ -673,6 +714,7 @@ fn product_installed_read_original(
         @publication.local_sdk_result_read_selection_uses_accepted_run_policy(
           read,
         ),
+        max_bytes,
       )
     }
   }
@@ -687,6 +729,7 @@ fn product_installed_read_original(
     installed_result_authority,
     sink~,
     purpose~,
+    max_bytes~,
   )
 }
 

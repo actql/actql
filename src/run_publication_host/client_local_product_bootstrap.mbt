@@ -631,6 +631,18 @@ fn product_sdk_bootstrap_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let baseline = if bootstrap is StandardLocal && mock is None {
+    match
+      client_local_product_default_environment(
+        baseline.environment,
+        ordinary=true,
+      ) {
+      Ok((environment, _)) => { ..baseline, environment, }
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    baseline
+  }
   let original = match protected_account {
     Some(account) => { ..baseline, common: { ..baseline.common, account, }, }
     None => baseline
@@ -658,6 +670,7 @@ fn product_sdk_bootstrap_originals(
         .unwrap_or("local-cli"),
       connection~,
       accepted_run_policy=file_account is Some(_),
+      full_stream=bootstrap is StandardLocal && mock is None,
     ) {
     Ok(value) => value
     Err(_) => return Err(ConfigurationLimit)

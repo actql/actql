@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {before,test} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
@@ -6,6 +7,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {promisify} from 'node:util';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const root=resolve(process.env.ACTQL_CORE??fileURLToPath(new URL('../../',import.meta.url)));
 let open,connect,coherence,assertCurrent;
@@ -60,27 +62,49 @@ function capturedResultProgram(rightRows, fields) {
  }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
 
-test('durable Local waits for and reopens a saved 100000-row captured result', async () => {
+test('durable Local reopens a saved result with 100000 rows and 20 columns in a new process', async () => {
  const directory = await mkdtemp(join(tmpdir(), 'actql-public-captured-result-'));
  const installation = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
- const program = capturedResultProgram(1000, ['x']);
+ const fields = Array.from({length: 20}, (_, index) => `c${index}`);
+ const expected = Object.fromEntries(fields.map(field => [field, 1]));
+ const program = capturedResultProgram(1000, fields);
  let client;
  let completed = false;
  try {
   client = await connect(installation);
   const run = await client.startSource(JSON.stringify(program), {format: 'json'});
-  assert.equal((await run.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
+  const saved = await run.wait({signal: AbortSignal.timeout(120000)});
+  assert.equal(saved.status, 'succeeded');
   await client.close();
-  client = await connect(installation);
-  const reopened = await client.attach(run.ref);
+  client = undefined;
+  const child = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    const [module, options, reference, row] = process.argv.slice(1);
+    const {connect} = await import(module);
+    const client = await connect(JSON.parse(options));
+    try {
+      const run = await client.attach(JSON.parse(reference));
+      const expected = JSON.parse(row);
+      let count = 0;
+      for await (const value of run.result('answer').rows()) {
+        assert.deepEqual(value, expected);
+        count++;
+      }
+      console.log(JSON.stringify({pid: process.pid, ref: run.ref, status: await run.status(), count}));
+    } finally {
+      await client.close();
+    }
+  `, pathToFileURL(join(root, 'packages/node/index.mjs')).href, JSON.stringify(installation),
+   JSON.stringify(run.ref), JSON.stringify(expected)], {timeout: 120000});
+  const reopened = JSON.parse(child.stdout);
+  assert.notEqual(reopened.pid, process.pid);
   assert.deepEqual(reopened.ref, run.ref);
-  assert.equal((await reopened.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
-  let count = 0;
-  for await (const row of reopened.result('answer').rows()) {
-   assert.deepEqual(row, {x: 1});
-   count++;
-  }
-  assert.equal(count, 100000);
+  assert.equal(reopened.status.run_id, saved.run_id);
+  assert.equal(reopened.status.status, saved.status);
+  assert.equal(reopened.status.revision, saved.revision);
+  assert.deepEqual(reopened.status.control, saved.control);
+  assert.equal(reopened.status.result_available, true);
+  assert.equal(reopened.count, 100000);
   completed = true;
  } finally {
   if (client) await client.close();

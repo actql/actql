@@ -51,7 +51,30 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
   assert_eq(fresh.original.common.retention_policy, old.common.retention_policy)
   assert_eq(fresh.original.common.store, old.common.store)
   assert_eq(fresh.original.common.result_policy, old.common.result_policy)
-  assert_eq(fresh.original.environment, old.environment)
+  let original = @json.parse(old.environment)
+  let selected = @json.parse(fresh.original.environment)
+  guard original is Object(original_fields) &&
+    original_fields.get("host_policy_profile") is Some(Object(original_host)) &&
+    original_host.get("capacity") is Some(Object(original_capacity)) &&
+    selected is Object(selected_fields) &&
+    selected_fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
+    selected_fields.get("host_policy_profile") is Some(Object(selected_host)) &&
+    selected_host.get("capacity") is Some(Object(selected_capacity)) else {
+    fail("expected the ordinary SDK checking environment")
+  }
+  assert_true(
+    admit_client_check_environment_wire(fresh.original.environment, evidence)
+    is Some(_),
+  )
+  assert_eq(
+    original_capacity.get("max_artifact_rows"),
+    Some(Json::number(1000)),
+  )
+  ignore(original_capacity.remove("max_artifact_rows"))
+  assert_eq(selected_capacity.get("max_artifact_rows"), None)
+  ignore(original_fields.remove("evidence_bundle_cid"))
+  ignore(selected_fields.remove("evidence_bundle_cid"))
+  assert_eq(selected, original)
   assert_eq(fresh.original.compute, old.compute)
   assert_eq(
     client_local_run_policy_profile_cid(fresh.profile),
@@ -59,7 +82,11 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
   )
   assert_eq(
     @publication.local_sdk_result_read_selection_cid(fresh.read),
-    "sha256:8e336e72421b0dcf0a561bdad1b880cf5f209176a6c3ab121a96858333025291",
+    "sha256:7bc51236b2720b4f1a33df8bb152d5d04482d1a6857254b3adc2a32625339dba",
+  )
+  assert_eq(
+    @publication.local_sdk_result_read_selection_parameters(fresh.read).5,
+    536870912L,
   )
   assert_true(
     @utf8.encode(client_local_run_policy_profile_wire(fresh.profile)).length() <=

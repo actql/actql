@@ -195,7 +195,14 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         Ok(ReadyValuesSave(pending, terminal, evidence_entries))
       }
       Err(issue) if issue.save_was_cancelled() => Ok(CancelledValuesSave)
-      Err(issue) => Err(refuse(Preparation(issue)))
+      Err(issue) => {
+        if original_values_publication_capacity_failure(issue) is Some(message) &&
+          work.start is FirstValuesStart(start) &&
+          work.close() {
+          stopped.val = Some((start, Some(message)))
+        }
+        Err(refuse(Preparation(issue)))
+      }
     }
   }
   let saved = prepare_save()
@@ -287,6 +294,25 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       .map(value => (value, None))
       .map_err(refuse)
     Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// These refusals are decided by the Result writer before publication. The
+/// preparation has returned its staged payloads before this failure is saved.
+fn original_values_publication_capacity_failure(
+  issue : NativeOriginalValuesPublicationPreparationIssue,
+) -> String? {
+  match issue {
+    Prepare(Work(Export(Export(Output(Admission(CaptureLimit)))))) =>
+      Some("Result publication exceeded the captured output capacity.")
+    Prepare(Publication(Prepare(Output(_, ResultByteLimit(refusal))))) =>
+      Some(
+        "Result publication exceeded its byte limit of \{refusal.limit}; requested \{refusal.requested} with \{refusal.available} available.",
+      )
+    Prepare(Publication(Prepare(Output(_, Store(Database(CapacityExceeded)))))) =>
+      Some("Result publication exceeded the Store capacity.")
+    _ => None
   }
 }
 

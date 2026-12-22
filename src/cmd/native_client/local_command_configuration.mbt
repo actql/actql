@@ -172,12 +172,6 @@ fn local_product_policy_originals(
   guard @local_values.client_local_preparation_initial_limits(policy) is Some(_) else {
     stop("LocalResourcePolicyUnavailable")
   }
-  // The same existing Model window as the Node Local selector. This is a
-  // policy ceiling, not a physical allocation or permission to invoke Model.
-  let bytes = @infer.standard_limits().model.max_request_bytes
-  if bytes < 1L || bytes > 9007199254740991L {
-    stop("LocalModelRequestPolicyUnavailable")
-  }
   let original = fn(name : String) -> (Int32, String) raise ClientStop {
     let mut found = None
     for index, (key, value) in originals {
@@ -195,34 +189,24 @@ fn local_product_policy_originals(
   }
   let (environment_index, environment) = original("environment.json")
   let (configuration_index, configuration) = original("config.json")
-  let parse = fn(text : String) -> Json raise ClientStop {
-    @json.parse(text) catch {
-      _ => stop("LocalProductDefaultsNotAdmitted")
-    }
+  let configuration = @json.parse(configuration) catch {
+    _ => stop("LocalProductDefaultsNotAdmitted")
   }
-  guard parse(environment) is Object(body) &&
-    body.get("host_policy_profile") is Some(Object(host)) &&
-    host.get("capacity") is Some(Object(capacity)) &&
-    parse(configuration) is Object(config) &&
+  guard configuration is Object(config) &&
     config.get("native") is Some(Object(native)) &&
     native.get("check_environment") is Some(Object(selection)) &&
     selection.get("file") == Some(Json::string("environment.json")) else {
     stop("LocalProductDefaultsNotAdmitted")
   }
-  capacity["max_model_request_bytes_per_item"] = Json::number(bytes.to_double())
-  if ordinary {
-    ignore(capacity.remove("max_artifact_rows"))
+  guard @run_host.client_local_product_default_environment(
+      environment,
+      ordinary~,
+      model_request_bytes=Some(@infer.standard_limits().model.max_request_bytes),
+    )
+    is Ok((environment, cid)) else {
+    stop("LocalProductDefaultsNotAdmitted")
   }
-  ignore(body.remove("evidence_bundle_cid"))
-  let encode = fn(value : Json) -> String raise ClientStop {
-    @local_host.local_project_mock_relation_wire(value).unwrap_or_else(() => {
-      stop("LocalProductDefaultsNotAdmitted")
-    })
-  }
-  let cid = "sha256:" + @sha.hex(@utf8.encode(encode(Json::object(body))))
-  body["evidence_bundle_cid"] = Json::string(cid)
   selection["evidence_bundle_cid"] = Json::string(cid)
-  let environment = encode(Json::object(body))
   // The ordinary selected configuration consumer performs its one Environment
   // admission. This constructor changes only the selected policy and the
   // canonical references; it does not add a second checker here.
@@ -231,9 +215,10 @@ fn local_product_policy_originals(
   // retains this exact complete tuple, including its new Environment CID.
   let selected = originals.copy()
   selected[environment_index] = ("environment.json", @utf8.encode(environment))
-  selected[configuration_index] = (
-    "config.json",
-    @utf8.encode(encode(Json::object(config))),
+  let config = @local_host.local_project_mock_relation_wire(configuration).unwrap_or_else(() => {
+      stop("LocalProductDefaultsNotAdmitted")
+    },
   )
+  selected[configuration_index] = ("config.json", @utf8.encode(config))
   selected
 }

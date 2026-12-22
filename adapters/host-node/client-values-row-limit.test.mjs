@@ -170,6 +170,36 @@ test('public open runs a source-free Task and reads the same Run after reopening
   scratch.passed();
 });
 
+test('an adopted Result payload limit retains a failed Run for cold reads', async () => {
+  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-values-payload-limit-',
+    label: 'installed Result payload limit'});
+  const directory = join(scratch.path, 'host');
+  adopt(directory, {resultNames: ['main'], maxArtifactRows: 10000, resultBytes: 1024});
+  const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
+  const source = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c`;
+  let client = await open({stateDir: directory});
+  let ref, finalStatus;
+  try {
+    const run = await client.startSource(source, {format: 'sql'});
+    ref = run.ref;
+    finalStatus = await run.wait({signal: AbortSignal.timeout(20000)});
+    assert.equal(finalStatus.status, 'failed');
+    assert.equal(finalStatus.control.physical_stop, 'confirmed');
+    assert.match(finalStatus.terminal_error?.message ?? '', /byte limit of 1024/u);
+  } finally {
+    await client.close();
+  }
+  client = await open({stateDir: directory});
+  try {
+    const saved = await client.attach(ref);
+    assert.deepEqual(await saved.status(), finalStatus);
+    await assert.rejects(saved.result('main').all(), {code: 'ResultUnavailable'});
+  } finally {
+    await client.close();
+  }
+  scratch.passed();
+});
+
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: installed 121-row Run keeps a 120-row prefix distinct from its original Delivery receipt across process restart`,
     {timeout: 40000}, async () => {

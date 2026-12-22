@@ -386,12 +386,14 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   }
   let sdk_store = if sdk_roles is Some(_) {
     native_timing_count(31)
+    guard sdk_read is Some(read) else { return Err(CustodyLost) }
     match
       @local.admit_client_local_standard_saved_store(
         self.session.source_path,
         principal,
         originals.store,
         originals.retention_policy,
+        read,
       ) {
       Ok(store) => Some(store)
       Err(_) => return Err(CustodyLost)

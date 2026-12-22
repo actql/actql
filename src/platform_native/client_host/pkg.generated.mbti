@@ -2937,7 +2937,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Sel
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, @program_check.CheckEnvironment, Bool) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalProductAssets) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self, site_material? : Bool) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::answer_registered_model_checkpoint(Self, NativeLocalCheckpointSelection, NativeLocalModelAuthorizationOriginal, String, String, String, @publication_store.Store, String?, Bool) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue]
 pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(Self, String, String) -> Result[String, NativeLocalAdoptionIssue]

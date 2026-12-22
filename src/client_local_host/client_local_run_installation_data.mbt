@@ -315,6 +315,7 @@ pub fn admit_client_local_standard_saved_store(
   principal : String,
   store_original : Bytes,
   retention_original : Bytes,
+  sdk_read : @publication.LocalSDKResultReadSelection,
 ) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue] {
   guard @publication_host.client_local_product_store_authority_for_original(
       source_path, principal, store_original,
@@ -332,14 +333,17 @@ pub fn admit_client_local_standard_saved_store(
     @publication.result_retention_intervals_valid(retention) else {
     return Err(InvalidLocalResultRetentionPolicy)
   }
+  let (_, _, _, _, _, result_payload_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
+    sdk_read,
+  )
   Ok({
     namespace_id: "local",
     store_name: @publication_host.client_local_publication_results_directory(),
     store_authority_cid,
-    store_capacity_bytes: 8388608L,
+    store_capacity_bytes: Int64::max(8388608L, result_payload_bytes),
     store_objects: 1024L,
     store_record_bytes: 1048576L,
-    result_payload_bytes: 65536L,
+    result_payload_bytes,
     retention,
     retention_policy_wire,
     source_free: None,
