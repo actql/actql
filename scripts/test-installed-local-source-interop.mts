@@ -1,11 +1,13 @@
 // Cross-process acceptance against an already prepared, same-version consumer.
 import assert from 'node:assert/strict';
-import {execFile, execFileSync, spawnSync} from 'node:child_process';
+import {execFile, execFileSync, spawn, spawnSync} from 'node:child_process';
+import {once} from 'node:events';
 import {mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
+import {text} from 'node:stream/consumers';
 import {setTimeout as delay} from 'node:timers/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -2074,6 +2076,7 @@ async function checkJoinedModelClient(mode: 'local' | 'remote') {
 const modelResumeAuthorityClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
+import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
@@ -2096,7 +2099,22 @@ const host = await openInstalledRemoteHttpHost({directory: project,
   authenticate: header => header === 'Bearer model-resume-fixture' ? principal : undefined,
   authorization: {principal, connection: 'cli', realization: 'source-free-values',
     currentAccount: subject => subject === principal ? account : undefined}});
-const listener = createServer({key: await readFile(key), cert: await readFile(certificate)}, host.handler);
+let reconcileRequests = 0;
+const listener = createServer({key: await readFile(key), cert: await readFile(certificate)}, (request, response) => {
+  if (phase === 'overlap' && request.method === 'POST') {
+    if (request.url === '/actql/client/0.1/resolve') process.send('resolve');
+    if (request.url === '/actql/client/0.1/reconcile' && ++reconcileRequests === 2) process.send('reconcile');
+  }
+  host.handler(request, response);
+});
+const observeReply = (promise, project) => promise.then(
+  value => ({kind: 'returned', value: project(value)}),
+  error => ({kind: 'rejected', code: error.code, status: error.status, message: error.message}),
+);
+function runReply(state) {
+  return {runId: state.run_id, status: state.status, revision: state.revision, control: state.control,
+    terminalError: state.terminal_error, resultAvailable: state.result_available};
+}
 let client;
 try {
   await new Promise((resolve, reject) => {listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve);});
@@ -2128,10 +2146,27 @@ try {
   } else {
     assert.deepEqual(run.ref, supplied.ref);
     const signal = AbortSignal.timeout(12000);
-    const reconciled = await run.reconcile({signal});
-    assert.equal(reconciled.run_id, supplied.runId);
-    if (denied || phase === 'cold') {
-      assert.equal(reconciled.status, denied ? 'failed' : 'succeeded', JSON.stringify(reconciled));
+    if (phase === 'overlap') {
+      const held = once(process, 'message', {signal});
+      const original = observeReply(run.reconcile({signal}), runReply);
+      const [notice] = await held;
+      assert.equal(notice, 'provider-held');
+      const [first, answer, competing] = await Promise.all([
+        original,
+        observeReply(client.resolveCheckpoints([supplied.answer]), reply => reply.results.map(
+          item => ({status: item.status, code: item.code, checkpointCid: item.checkpointCid}))),
+        observeReply(run.reconcile({signal}), runReply),
+      ]);
+      console.error(JSON.stringify({first, answer, competing}));
+      assert.equal(first.kind, 'returned');
+      assert.equal(first.value.runId, supplied.runId);
+      if (competing.kind === 'returned') assert.equal(competing.value.runId, supplied.runId);
+    } else {
+      const reconciled = await run.reconcile({signal});
+      assert.equal(reconciled.run_id, supplied.runId);
+      if (denied || phase === 'cold') {
+        assert.equal(reconciled.status, denied ? 'failed' : 'succeeded', JSON.stringify(reconciled));
+      }
     }
     const state = await run.wait({until: 'terminal', signal});
     assert.equal(state.run_id, supplied.runId);
@@ -2150,16 +2185,17 @@ try {
       await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
     }
     await host.close();
+    if (phase === 'overlap' && process.connected) process.disconnect();
   }
 }
 `;
 
-async function checkHttpsModelResumeAuthority() {
+async function checkHttpsModelResumeAuthority(cases: readonly ('allow' | 'deny' | 'overlap')[] = ['allow', 'deny']) {
   const scenario = 'direct-project-https';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const commitFixture = new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href;
-  for (const authority of ['allow', 'deny'] as const) {
+  for (const authority of cases) {
     const caseRoot = join(scratch.path, `https-model-resume-${authority}`);
     await mkdir(caseRoot, {mode: 0o700});
     const directory = join(caseRoot, 'project');
@@ -2168,6 +2204,8 @@ async function checkHttpsModelResumeAuthority() {
       '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
     let calls = 0;
     let failure: unknown;
+    const providerEntered = Promise.withResolvers<void>();
+    const releaseProvider = Promise.withResolvers<void>();
     const provider = createServer({key: await readFile(key), cert: await readFile(certificate)}, async (request, response) => {
       calls += 1;
       try {
@@ -2176,6 +2214,10 @@ async function checkHttpsModelResumeAuthority() {
         let wire = '';
         for await (const piece of request) { wire += piece; assert(wire.length <= 32768); }
         checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire);
+        if (authority === 'overlap' && calls === 1) {
+          providerEntered.resolve();
+          await releaseProvider.promise;
+        }
         response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'model-resume-authority'});
         response.end(profile.response);
       } catch (error) { failure = error; response.destroy(); }
@@ -2190,9 +2232,10 @@ async function checkHttpsModelResumeAuthority() {
       const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
       await execFileAsync(process.execPath, [installer, directory, endpoint, sourceSha, scenario, certificate],
         {cwd: consumer, env, timeout: 30000});
+      const args = (phase: string, path: string) => ['--input-type=module', '-e', modelResumeAuthorityClient,
+        directory, phase, authority, path, key, certificate, commitFixture];
       const invoke = async (phase: 'submit' | 'commit' | 'reconcile' | 'cold', path: string) => {
-        const processCall = execFileAsync(process.execPath, ['--input-type=module', '-e', modelResumeAuthorityClient,
-          directory, phase, authority, path, key, certificate, commitFixture], {cwd: consumer, env, timeout: 30000});
+        const processCall = execFileAsync(process.execPath, args(phase, path), {cwd: consumer, env, timeout: 30000});
         const pid = processCall.child.pid;
         assert(pid);
         if (phase === 'commit') {
@@ -2215,19 +2258,61 @@ async function checkHttpsModelResumeAuthority() {
       await writeFile(handoff, canonicalText(submitted.value));
       const committed = await invoke('commit', handoff);
       assert.equal(calls, 0);
-      const resumed = await invoke('reconcile', handoff);
-      assert.equal(calls, authority === 'allow' ? 1 : 0);
-      if (authority === 'allow') assert.deepEqual(resumed.value.rows, [{id: 'original-text', outcome: 'ok', value: {answer: true}}]);
+      const overlap = async () => {
+        const child = spawn(process.execPath, args('overlap', handoff), {cwd: consumer, env,
+          stdio: ['ignore', 'pipe', 'pipe', 'ipc'], signal: AbortSignal.timeout(30000), killSignal: 'SIGKILL'});
+        const pid = child.pid;
+        assert(pid);
+        const finished = once(child, 'close');
+        assert(child.stdout && child.stderr);
+        const stdout = text(child.stdout), stderr = text(child.stderr);
+        const arrivals = new Set<string>();
+        const bothEntered = Promise.withResolvers<void>();
+        child.on('message', operation => {
+          if (operation === 'resolve' || operation === 'reconcile') arrivals.add(operation);
+          if (arrivals.size === 2) bothEntered.resolve();
+        });
+        const exitedEarly = finished.then(async ([code, signal]) => {
+          if (arrivals.size === 2) return;
+          const replies = (await stderr).trim();
+          report.push({authority, pid, whileProviderHeld: [...arrivals].sort(), calls, code, signal, replies});
+          assert.fail('Model overlap Host exited before both requests arrived: ' + replies);
+        });
+        try {
+          await Promise.race([providerEntered.promise, exitedEarly]);
+          assert.equal(calls, 1);
+          await new Promise<void>((resolve, reject) => child.send('provider-held', error => error ? reject(error) : resolve()));
+          await Promise.race([bothEntered.promise, exitedEarly]);
+          assert.equal(calls, 1);
+          releaseProvider.resolve();
+          const [code, stoppedBy] = await finished;
+          const replies = (await stderr).trim();
+          report.push({authority, pid, whileProviderHeld: [...arrivals].sort(), replies, calls});
+          assert.deepEqual([code, stoppedBy], [0, null], replies);
+          assert.ifError(failure);
+          return {pid, value: JSON.parse(await stdout)};
+        } finally {
+          releaseProvider.resolve();
+          if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+        }
+      };
+      const resumed = authority === 'overlap' ? await overlap() : await invoke('reconcile', handoff);
+      assert.equal(calls, authority === 'deny' ? 0 : 1);
+      if (authority !== 'deny') assert.deepEqual(resumed.value.rows, [{id: 'original-text', outcome: 'ok', value: {answer: true}}]);
       const cold = await invoke('cold', handoff);
       assert.equal(new Set([submitted.pid, committed.pid, resumed.pid, cold.pid]).size, 4);
       assert.deepEqual(cold.value, resumed.value);
-      assert.equal(calls, authority === 'allow' ? 1 : 0);
+      assert.equal(calls, authority === 'deny' ? 0 : 1);
       report.push({authority, approvalCommitBeforeDispatch: true, calls, terminal: cold.value});
     } finally {
       provider.closeAllConnections();
       await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));
     }
   }
+}
+
+function checkHttpsModelResumeCompetition() {
+  return checkHttpsModelResumeAuthority(['overlap']);
 }
 
 async function checkDirectFileModelEffect(mode: 'local' | 'remote') {
@@ -2300,6 +2385,7 @@ try {
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
+  checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([checkDirectFileModelEffect('local'), checkDirectFileModelEffect('remote')]));
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
