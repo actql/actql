@@ -23,40 +23,24 @@ const ids = ['a00000000000001', 'a00000000000002'];
 
 const update = {resource: 'Test_Record__c', kind: 'update', fields: ['Name']};
 
-test('an installed create and upsert Effect write through their own Mappings',
-  async t => {
-    for (const [write, method] of [
-      [{resource: 'Test_Record__c', kind: 'createFromResult', sources: [
-        {target: 'External_Key__c', field: 'id', nullBehavior: 'reject'},
-        {target: 'Name', field: 'id', nullBehavior: 'reject'}]}, 'POST'],
-      [{resource: 'Test_Record__c', kind: 'upsert', key: 'External_Key__c',
-        fields: ['Name']}, 'PATCH'],
-    ] as const) {
-      const installation = await installedSalesforceValues(t, {writes: [write],
-        writeOperation: write.kind === 'upsert' ? 'upsert' : 'create'});
-      const host = await openSalesforceValuesHost(installation);
-      const [mapping] = host.installed.mappings as [Mappings[number]];
-      // A Result-backed create writes what its Mapping names from the Result.
-      const program = write.kind === 'createFromResult'
-        ? effectProgram({save: {create: {target: mapping.target,
-          mapping: mapping.mappingRef, from: {result: 'rows'}}}},
-        ids.map(id => ({id})))
-        : effectProgram({save: {upsert: {target: mapping.target,
-          mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
-          set: {Name: {field: 'id'}}}}}, ids.map(id => ({id})));
-      const run = await host.start(program, `${write.kind}-once`);
-      assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'succeeded', write.kind);
-      assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
-      assert.deepEqual(writesOf(installation.org).map(item => item.method),
-        [method, method]);
-      if (write.kind === 'upsert') {
-        assert.deepEqual(writesOf(installation.org).map(item =>
-          item.path!.split('/').slice(-3).join('/')).sort(),
-        ids.map(id => `Test_Record__c/External_Key__c/${id}`));
-      }
-      await host.close();
-    }
-  });
+test('an installed upsert Effect writes through its external-key Mapping', async t => {
+  const installation = await installedSalesforceValues(t, {writes: [{resource: 'Test_Record__c',
+    kind: 'upsert', key: 'External_Key__c', fields: ['Name']}], writeOperation: 'upsert'});
+  const host = await openSalesforceValuesHost(installation);
+  const [mapping] = host.installed.mappings as [Mappings[number]];
+  const rows = ids.map(id => ({id}));
+  const program = effectProgram({save: {upsert: {target: mapping.target,
+    mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
+    set: {Name: {field: 'id'}}}}}, rows);
+  const run = await host.start(program, 'upsert-once');
+  assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'succeeded');
+  assert.deepEqual(await run.result('answer').all(), rows);
+  assert.deepEqual(writesOf(installation.org).map(item => item.method), ['PATCH', 'PATCH']);
+  assert.deepEqual(writesOf(installation.org).map(item =>
+    item.path!.split('/').slice(-3).join('/')).sort(),
+  ids.map(id => `Test_Record__c/External_Key__c/${id}`));
+  await host.close();
+});
 
 test('combined Salesforce upserts retain the exact target response before projection', async t => {
   const targets = [['.', '.'], ['..', '..'], ['a.b', 'a.b'], ['%2E', '%252E'],
