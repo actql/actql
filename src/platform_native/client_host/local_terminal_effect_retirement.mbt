@@ -294,6 +294,7 @@ pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_unsent_refusal_i
 priv enum NativeTerminalEffectRetirement {
   RetireUnsentReview(NativeClientRunRecord)
   RetireFailedCapture(NativeClientRunRecord)
+  RetirePublishedReview(NativeClientRunRecord)
 }
 
 ///|
@@ -319,7 +320,9 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       guard selected.publication_binding == Some(binding) &&
         selected.checkpoint is Some(checkpoint) &&
         checkpoint.state.status
-        is (@publication.Failed | @publication.Cancelled) &&
+        is (@publication.Succeeded
+        | @publication.Failed
+        | @publication.Cancelled) &&
         checkpoint.artifact.checkpoint_cid == location.checkpoint_cid &&
         location.matches_active(
           locator_body,
@@ -369,6 +372,25 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       let stopped_revision = submitted.restored_state_original.bind(saved => {
         saved.effect_checkpoint_stopped_revision(checkpoint)
       })
+      if stopped_refusal is None &&
+        checkpoint.state.status is @publication.Succeeded {
+        guard completed_effect_approval_for_retirement(checkpoint) &&
+          checkpoint.unknown_effects.is_empty() else {
+          return Ok(None)
+        }
+        return observe_combined_original_commit(
+          run,
+          namespace_id,
+          max_record_bytes,
+          operations.reads,
+        ).map(committed => {
+          if committed {
+            Some(RetirePublishedReview(run))
+          } else {
+            None
+          }
+        })
+      }
       if stopped_refusal is None &&
         checkpoint.state.status is @publication.Failed {
         guard stopped_effect_with_definitive_failure(
@@ -520,7 +542,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
   write : @sqlite.NativeStoreWrite,
   stopped_refusal~ : NativeClientSavedRunState? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let (run, retain_review) = match
+  let (run, retain_review, reclaim_private_payloads) = match
     self.select_terminal_effect_retirement(
       binding,
       namespace_id,
@@ -530,8 +552,11 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
       operations,
       stopped_refusal~,
     ) {
-    Ok(Some(RetireUnsentReview(run))) => (run, false)
-    Ok(Some(RetireFailedCapture(run))) => (run, true)
+    Ok(Some(RetireUnsentReview(run))) => (run, false, true)
+    Ok(Some(RetireFailedCapture(run))) => (run, true, false)
+    // Successful publication owns its Result generations. This pass only
+    // retires the authenticated Review and Capture ciphertext.
+    Ok(Some(RetirePublishedReview(run))) => (run, false, false)
     Ok(None) => return Ok(())
     Err(issue) => return Err(issue)
   }
@@ -634,7 +659,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     @publication.publication_contract_json(captured) == wire else {
     return Err(CustodyLost)
   }
-  if !retain_review {
+  if reclaim_private_payloads {
     match
       store.reclaim_terminal_effect_results_in_journal_write(
         write,
