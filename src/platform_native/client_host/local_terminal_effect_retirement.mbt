@@ -149,42 +149,81 @@ fn unsent_terminal_effect_successor(
 }
 
 ///|
-// The live registered owner classified the refusal. Recheck the now-stopped
-// exact Run, the signed approval and the completed claim before using it.
+fn completed_unsent_effect_approval(
+  checkpoint : NativeClientCheckpointRecord,
+) -> Bool {
+  checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  checkpoint.resume_intent_id is Some(_) &&
+  checkpoint.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }) &&
+  checkpoint.source_read_entered_generation is None &&
+  !checkpoint.settlement_only &&
+  checkpoint.unknown_effects.is_empty() &&
+  checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+  checkpoint.resolution_cid is Some(cid) &&
+  checkpoint.verified_wire is Some(wire) &&
+  @checkpoint.inspect_stored_checkpoint_decision(
+    wire,
+    native_checkpoint_limits(),
+  )
+  is Ok(decision) &&
+  decision.decision == @checkpoint.Approved &&
+  decision.approval is Some(_) &&
+  decision.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
+  decision.resolution_cid == cid
+}
+
+///|
+// The live registered owner classified the refusal and returned its Work.
 fn stopped_registered_unsent_refusal(
   run : NativeClientRunRecord,
   checkpoint : NativeClientCheckpointRecord,
   expected : NativeClientSavedRunState,
   stopped_revision : Int64?,
 ) -> Bool {
-  let limits = native_checkpoint_limits()
-  guard run.revision == expected.control_revision &&
-    stopped_revision == Some(run.revision) &&
-    !run.cancellation_requested() &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-    checkpoint.resume_intent_id is Some(_) &&
-    checkpoint.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }) &&
-    checkpoint.source_read_entered_generation is None &&
-    !checkpoint.settlement_only &&
-    checkpoint.unknown_effects.is_empty() &&
-    checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
-    checkpoint.resolution_cid is Some(cid) &&
-    checkpoint.verified_wire is Some(wire) &&
-    @checkpoint.inspect_stored_checkpoint_decision(wire, limits) is Ok(decision) &&
-    decision.decision == @checkpoint.Approved &&
-    decision.approval is Some(_) &&
-    decision.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
-    decision.resolution_cid == cid else {
-    return false
-  }
+  run.revision == expected.control_revision &&
+  stopped_revision == Some(run.revision) &&
+  !run.cancellation_requested() &&
+  completed_unsent_effect_approval(checkpoint) &&
   @checkpoint.issue_revalidation_failed_run_state(
     checkpoint.state.run_id,
     checkpoint.updated_at,
     checkpoint.declared_results,
     [],
-    limits,
+    native_checkpoint_limits(),
   ) ==
   Ok(checkpoint.state.wire)
+}
+
+///|
+// The cancellation successor persists a terminal observation of the returned
+// application. The earlier waiting producer's stop cannot substitute for it.
+fn stopped_approved_effect_cancellation(
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  retained : @host.ClientRetainedRunStateOriginal?,
+) -> Bool {
+  guard run.cancellation_head is Some(head) &&
+    head.observed_revision == run.revision - 1L &&
+    checkpoint.state.status == @publication.Cancelled &&
+    completed_unsent_effect_approval(checkpoint) &&
+    retained is Some(saved) &&
+    saved.original.is_unpublished_terminal() &&
+    saved.control == Some((run.revision, true)) &&
+    saved.observation is Some((revision, key)) &&
+    run.work_control(true) is Some(control) &&
+    @publication.prepare_run_state_observation(
+      checkpoint.state.wire,
+      checkpoint.state.run_id,
+      revision,
+      65536,
+      8192,
+      64,
+      control=Some(control),
+    )
+    is Ok(expected) else {
+    return false
+  }
+  expected.key() == key
 }
 
 ///|
@@ -296,6 +335,28 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       let stopped_revision = submitted.restored_state_original.bind(saved => {
         saved.effect_checkpoint_stopped_revision(checkpoint)
       })
+      if stopped_refusal is None && checkpoint.resume_intent is Some(_) {
+        guard stopped_approved_effect_cancellation(
+          run,
+          checkpoint,
+          submitted.restored_state_original,
+        ) else {
+          return Ok(None)
+        }
+        return self.journal
+          .confirmed_save_cancellation(run, namespace_id, operations.reads)
+          .bind(_ => {
+            confirm_unsent_effect_without_save(
+              self.database,
+              run,
+              checkpoint,
+              namespace_id,
+              max_record_bytes,
+              operations.reads,
+            )
+          })
+          .map(_ => Some(run))
+      }
       let retired = if stopped_refusal is Some(expected) {
         stopped_registered_unsent_refusal(
           run, checkpoint, expected, stopped_revision,

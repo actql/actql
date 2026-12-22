@@ -247,6 +247,150 @@ test "registered revalidation retirement requires an exact stopped unsent approv
 
 ///|
 #cfg(target="native")
+test "approved Effect ciphertext retirement requires the stopped cancellation and untouched ledger" {
+  let name = "approved-effect-cancellation-retirement"
+  let database = epoch_test_database(name)
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let claimed = journal.retained(request).unwrap().unwrap()
+  let namespace_id = @publication.run_definition_namespace(claimed.definition).unwrap()
+  let cancellation = journal
+    .cancellation_test_operation(
+      request,
+      namespace_id,
+      "retire-approved-cancellation",
+      claimed.revision.to_int(),
+      () => true,
+      () => false,
+    )
+    .unwrap()
+  assert_true(cancellation.action is @host.AcceptCancellation)
+  let cancelled = journal.retained(request).unwrap().unwrap()
+  guard @host.client_effect_unsent_checkpoint_successor(
+      cancelled.checkpoint.unwrap(),
+      claim.intent_id,
+      claim.claim,
+      1001L,
+      true,
+      false,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(next))) else {
+    fail("the accepted cancellation must close the original unsent claim")
+  }
+  database.close_checked().unwrap()
+
+  let database = epoch_test_database(name)
+  defer database.close_checked().unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let accepted = journal.retained(request).unwrap().unwrap()
+  assert_eq(accepted.cancellation_head, cancelled.cancellation_head)
+  // This fixture owns the real cancellation and untouched ledger. The
+  // retirement selector also receives the completed checkpoint and stop
+  // observation that the installed Submission writer would have retained.
+  let run = {
+    ..accepted,
+    revision: accepted.revision + 1L,
+    checkpoint: Some(next),
+  }
+  let checkpoint = next
+  let revision = run.revision + 1L
+  let retained = (control, state : @checkpoint.RunStateView) => {
+    let observation = @publication.prepare_run_state_observation(
+      state.wire,
+      state.run_id,
+      revision,
+      65536,
+      8192,
+      64,
+      control=Some(control),
+    ).unwrap()
+    let original = @host.prepare_client_unpublished_run_state_original(
+      run.definition,
+      observation.wire(revision).unwrap(),
+    ).unwrap()
+    @host.admit_client_retained_run_state_original(
+      run.definition,
+      original.wire(),
+      revision,
+      observation.key(),
+    ).unwrap()
+  }
+  let returned = retained(run.work_control(true).unwrap(), checkpoint.state)
+  assert_true(
+    stopped_approved_effect_cancellation(run, checkpoint, Some(returned)),
+  )
+  assert_false(stopped_approved_effect_cancellation(run, checkpoint, None))
+  let unconfirmed = retained(run.work_control(false).unwrap(), checkpoint.state)
+  assert_false(
+    stopped_approved_effect_cancellation(run, checkpoint, Some(unconfirmed)),
+  )
+  let unrelated_state = @checkpoint.issue_revalidation_failed_run_state(
+      checkpoint.state.run_id,
+      "2026-10-10T00:04:00.000Z",
+      checkpoint.declared_results,
+      [],
+      native_checkpoint_limits(),
+    )
+    .bind(wire => {
+      @checkpoint.admit_run_state_wire(wire, native_checkpoint_limits())
+    })
+    .unwrap()
+  let unrelated = retained(run.work_control(true).unwrap(), unrelated_state)
+  assert_false(
+    stopped_approved_effect_cancellation(run, checkpoint, Some(unrelated)),
+  )
+  assert_false(
+    stopped_approved_effect_cancellation(
+      { ..run, cancellation_head: None, },
+      checkpoint,
+      Some(returned),
+    ),
+  )
+  assert_false(
+    stopped_approved_effect_cancellation(
+      run,
+      { ..checkpoint, unknown_effects: ["WriteOne"], },
+      Some(returned),
+    ),
+  )
+  assert_false(
+    stopped_approved_effect_cancellation(
+      run,
+      {
+        ..checkpoint,
+        resume_intent: claimed.checkpoint.unwrap().resume_intent,
+      },
+      Some(returned),
+    ),
+  )
+  let reads = standalone_journal_access(database).reads
+  journal.confirmed_save_cancellation(run, namespace_id, reads).unwrap()
+  confirm_unsent_effect_without_save(
+    database, run, checkpoint, namespace_id, 65536, reads,
+  ).unwrap()
+  let key = @host.client_request_scope_cid(request)
+  let witness = database.read("client_effect_custody", key).unwrap()
+  assert_eq(
+    database
+    .compare_exchange(
+      "client_effect_custody",
+      key,
+      witness.revision,
+      witness.body,
+    )
+    .unwrap(),
+    witness.revision + 1L,
+  )
+  assert_true(
+    confirm_unsent_effect_without_save(
+      database, run, checkpoint, namespace_id, 65536, reads,
+    )
+    is Err(CustodyLost),
+  )
+}
+
+///|
+#cfg(target="native")
 test "registered target refusal cannot close an entered row as unsent" {
   let database = epoch_test_database("registered-revalidation-entered-row")
   defer database.close_checked().unwrap()
