@@ -143,7 +143,7 @@ test('actual RowRun child admission spends each original before current reentry 
   const ports={readerDemand:{responses:5,sequence:{operation:'gmail:threads:list',maxUses:2,
     children:[{operation:'gmail:threads:get',maxUses:3}]}},operation:'gmail:threads:list',nodeTypes,
     fail:(code: string)=>{throw Object.assign(new Error(code),{code});},
-    currentRead:async()=>{events.push('current');await reenter?.();return decision;},
+    verifyRead:async()=>{events.push('current');await reenter?.();return decision;},
     prepared:{},access:{},signal:undefined,owner:{},site,runInvocationCid:'run',dispatchRequestCid:'dispatch',grant,
     directReadIdentity:undefined,nonce:'request',text:(value: unknown)=>typeof value==='string'&&value.length>0};
   const authorize = Function(...Object.keys(ports),'let readChildIndex=0,rootReadUses=0,propertyOccurrences=0;'+
