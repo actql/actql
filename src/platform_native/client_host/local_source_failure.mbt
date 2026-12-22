@@ -2,23 +2,28 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  DelegationUnavailable
 }
 
 ///|
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    DelegationUnavailable =>
+      (@authorization.DELEGATION_UNAVAILABLE_CODE, "Source read delegation is unavailable")
   }
 }
 
 ///|
-pub fn admit_native_local_source_row_limit(
+pub fn admit_native_local_source_read_failure(
+  kind : String,
   message : String,
 ) -> NativeLocalSourceReadFailure? {
-  if !message.is_empty() && message.length() <= 128 {
-    Some(RowLimit(message))
-  } else {
-    None
+  match kind {
+    "row_limit" if !message.is_empty() && message.length() <= 128 =>
+      Some(RowLimit(message))
+    "delegation_unavailable" => Some(DelegationUnavailable)
+    _ => None
   }
 }
 

@@ -295,16 +295,16 @@ extern "js" fn NodeConfiguredHttpsSite::read_effect_original(
 extern "js" fn NodeConfiguredHttpsSiteOutcome::read_fields(
   self : Self,
   captured : (@rows.RowSourceCapture, () -> Bool) -> @installed_host.NativeLocalSiteReadOutcome,
-  refused : (() -> Bool, Bool, String) -> @installed_host.NativeLocalSiteReadOutcome,
-  recovering : (() -> @js_async.Promise[Bool], String) -> @installed_host.NativeLocalSiteReadOutcome,
+  refused : (() -> Bool, Bool, String, String) -> @installed_host.NativeLocalSiteReadOutcome,
+  recovering : (() -> @js_async.Promise[Bool], String, String) -> @installed_host.NativeLocalSiteReadOutcome,
 ) -> @installed_host.NativeLocalSiteReadOutcome =
   #| (outcome, captured, refused, recovering) => {
   #|   if (outcome.capture !== undefined) return captured(outcome.capture, outcome.close);
   #|   const refusal = outcome.refusal;
-  #|   const rowLimit = refusal?.kind === 'row_limit' && typeof refusal.message === 'string'
-  #|     ? refusal.message : '';
-  #|   if (outcome.recover !== undefined) return recovering(outcome.recover, rowLimit);
-  #|   return refused(outcome.close, outcome.stopped, rowLimit);
+  #|   const kind = typeof refusal?.kind === 'string' ? refusal.kind : '';
+  #|   const message = kind === 'row_limit' && typeof refusal.message === 'string' ? refusal.message : '';
+  #|   if (outcome.recover !== undefined) return recovering(outcome.recover, kind, message);
+  #|   return refused(outcome.close, outcome.stopped, kind, message);
   #| }
 
 ///|
@@ -345,11 +345,11 @@ fn retry_site_physical_close(
 fn NodeConfiguredHttpsSiteOutcome::observe(
   self : Self,
 ) -> @installed_host.NativeLocalSiteReadOutcome {
-  let refused = (close, stopped, row_limit) => @installed_host.NativeLocalSiteReadOutcome::{
+  let refused = (close, stopped, kind, message) => @installed_host.NativeLocalSiteReadOutcome::{
     capture: None,
     close,
     stopped,
-    failure: @installed_host.admit_native_local_source_row_limit(row_limit),
+    failure: @installed_host.admit_native_local_source_read_failure(kind, message),
   }
   self.read_fields(
     (capture, close) => {
@@ -359,7 +359,7 @@ fn NodeConfiguredHttpsSiteOutcome::observe(
       failure: None,
     },
     refused,
-    (recover, code) => refused(retry_site_physical_close(recover), false, code),
+    (recover, kind, message) => refused(retry_site_physical_close(recover), false, kind, message),
   )
 }
 

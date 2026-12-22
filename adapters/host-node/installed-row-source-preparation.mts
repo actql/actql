@@ -1,3 +1,4 @@
+import {retainDeclaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {types as nodeTypes} from 'node:util';
 import {authorizationRuntimeCode} from '../host-common/authorization-gate.mjs';
 import {runtimeField, runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
@@ -291,12 +292,15 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
       const physicalBindingCid = valueCid(prepared.physicalBinding);
       const authorizePreparation = async () => {
         const decision = await decideRead(prepared, access);
-        const refused = decision?.action === 'deny' ||
+        const unanswered = originalOnly &&
+          (decision?.action === 'unsupported' || decision?.action === 'failure');
+        const refused = decision?.action === 'deny' || unanswered ||
           requireSourceReadBeforeAdmission && decision?.action === 'unsupported'
           ? authorizationRuntimeCode(decision) : undefined;
         if (refused !== undefined) {
-          throw Object.assign(new Error(refused), {code: refused,
-            authorization: decision});
+          const error = Object.assign(new Error(refused), {code: refused, authorization: decision});
+          if (unanswered) retainDeclaredReadRefusal(error, {kind: 'delegation_unavailable'});
+          throw error;
         }
       };
       // Original provider compatibility authorizes before its pure acquisition

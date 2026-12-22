@@ -1474,22 +1474,33 @@ async function assertEndedRun(setup: Setup, client: Client, requestId: string) {
   assert.equal(setup.org.seen.length, requests);
 }
 
-test('a delegated read with no Checkpoint ends at dispatch and the Host closes',
-  async t => {
-    const setup = await installation(t);
-    await setup.publish();
-    // The account delegates the read and this Host installs no Checkpoint:
-    // nothing can answer it, so the dispatch's current read decision refuses
-    // it before any provider request. The Run fails once, nothing is
-    // retried, and the Host's dispatch owner holds nothing at close.
-    await writeFile(setup.profilePath, JSON.stringify({...setup.profile,
-      accountConfigurationWire: accountConfiguration(setup.org.orgId,
-        ['Test_Record__c'], 'delegate')}));
-    const {client, close} = await setup.open();
+testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the Host closes',
+  async (t, transport) => {
+    const setup = await delegatedInstallation(t);
     const before = setup.org.seen.length;
-    await assertEndedRun(setup, client, 'delegated-1');
+    const {client, close} = await setup.openAdopted(transport);
+    const submissionRef = client.newSubmission({nonce: 'delegated-1'});
+    const run = await client.startSource(program, {format: 'json', submissionRef});
+    const failed = await run.wait();
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.terminal_error?.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    assert.equal(failed.result_available, false);
+    const found = await client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    assert.deepEqual(await run.wait(), failed);
+    assert.deepEqual((await client.checkpoints()).items, []);
     assert.equal(setup.org.seen.length, before);
     await close();
+
+    const cold = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+    assert.deepEqual(await cold.client.lookupSubmission(submissionRef), found);
+    const restored = await cold.client.attach(run.ref);
+    assert.deepEqual(restored.ref, run.ref);
+    assert.deepEqual(await restored.status(), failed);
+    assert.deepEqual((await cold.client.checkpoints()).items, []);
+    await cold.close();
+    assert.equal(setup.org.seen.length, before);
   });
 
 test('a read denied when the acquisition opens is stated as not started',

@@ -103,7 +103,7 @@ pub fn admit_native_local_source_installation(String, String, operator_configura
 
 pub fn admit_native_local_source_original(String, Bytes, operator_configuration? : Bool, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
 
-pub fn admit_native_local_source_row_limit(String) -> NativeLocalSourceReadFailure?
+pub fn admit_native_local_source_read_failure(String, String) -> NativeLocalSourceReadFailure?
 
 pub fn[Input, Providers] admit_original_recovered_model_work(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, NativeSavedModelWorkPreparation[Providers], @client_local_host.ClientInstalledSequenceContracts, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit) -> Result[(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements), NativeRecoveredModelAdmissionIssue]
 
@@ -4109,6 +4109,7 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(Self, Array[String])
 
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  DelegationUnavailable
 }
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {
