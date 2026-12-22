@@ -1102,10 +1102,11 @@ pub fn salesforce_observation_construction_dimensions__js(
 }
 
 ///|
+/// The installed write driver lends its JavaScript array of checked requests.
 #export_name("salesforceRecheckRegisteredUpdateCatalog")
 pub fn salesforce_recheck_registered_update_catalog(
   original : @catalog.CatalogObservation,
-  requests : Array[@catalog.SingleWriteRequest],
+  requests : FixedArray[@catalog.SingleWriteRequest],
   resource : String,
   status : Int32,
   body : Bytes,
@@ -1117,7 +1118,8 @@ pub fn salesforce_recheck_registered_update_catalog(
   max_name_units : Int32,
   max_observation_bytes : Int32,
 ) -> Bool? {
-  guard @catalog.refresh_named_catalog_http_observation(
+  guard requests.length() > 0 &&
+    @catalog.refresh_named_catalog_http_observation(
       original,
       resource,
       status,
