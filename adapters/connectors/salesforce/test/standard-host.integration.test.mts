@@ -47,7 +47,7 @@ import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, sales
 const sqliteRecorderUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(sqliteRecorderUrl.href);
 
-// Load the remaining legacy Host cases independently of the adopted Source cohort.
+// The coinstalled Source and independent Effect case retains the legacy opener.
 const loadLegacyOpener = () => import('../../../host-node/embedded-local.mjs')
   .then(module => module.openInstalledRemoteHttpHost);
 async function openLegacyHost(options: Parameters<Awaited<ReturnType<typeof loadLegacyOpener>>>[0]) {
@@ -85,8 +85,7 @@ type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObject
   'addressFields' | 'addressCodes'> &
   {readable?: string[]; adoptedReadable?: string[]; adoptedCancellation?: boolean;
     adoptedResults?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
-    retainedRelationOutput?: boolean; secondInstallation?: boolean};
-type OpenOptions = Pick<Parameters<typeof openLegacyHost>[0], 'authenticate' | 'authorization'>;
+    secondInstallation?: boolean};
 type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
 type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
 type SourceView = {resource: string; source_ref: string; view_cid: string};
@@ -95,8 +94,7 @@ type Observation = {name: string; detail: unknown};
 type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: HostError;
   cleanupPending?: boolean; cleanupErrors?: {owner: string; error: unknown}[];
   cleanupHandle?: {status(): {pending: boolean; owners?: string[]}; retry(): Promise<{pending: boolean}>};
-  fields?: readonly string[]; outcome?: string; violation?: {kind: string; field: string};
-  failures?: Record<string, HostError | undefined>[]};
+  fields?: readonly string[]; outcome?: string; violation?: {kind: string; field: string}};
 type CleanupFailure = HostError & {cleanupHandle: NonNullable<HostError['cleanupHandle']>};
 type Setup = Awaited<ReturnType<typeof installation>>;
 type StartupAdapter = Awaited<ReturnType<SourceLoader>> & SourceAdapter;
@@ -158,13 +156,6 @@ const hostReadEntry = {entry_id:'host-results', outcome:'allow', exclusions:[],
   principal:{any_of:[owner]}, connection:{any_of:['actql-remote-host']},
   resource:{any_of:['result/answer','result/audit','result/consumed_a','result/consumed_b','result/joined','result/published','result/records','run']},
   operation:{any_of:['read']}};
-const sourceHostAuthorization = {accountConfiguration:canonicalJson({
-  version:'actql-execution-account-config/0.1', account_id:'salesforce-host-account',
-  entries:[hostReadEntry,{entry_id:'source-run',outcome:'allow',exclusions:[],
-    principal:{any_of:[owner]},connection:{any_of:['actql-remote-host']},
-    // The installed Source declares this existing realization, not a provider
-    // operation or a grant inferred from the Program/Result name.
-    resource:{any_of:['salesforce-acquired']},operation:{any_of:['write']}}]})};
 const checkpointAuthorization = <T extends object,>(extra?: T) => ({
   accountConfiguration: canonicalJson({
     version: 'actql-execution-account-config/0.1',
@@ -209,7 +200,6 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   queryPageSize, queryResponse, onQuery, temporalFields = false,
   numberFields = false, integerFilters, multiPicklistFields = false,
   geolocationFields = false, addressFields = false, addressCodes = false,
-  retainedRelationOutput = false,
   secondInstallation = false}: InstallationOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
@@ -300,48 +290,6 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     }
     return first;
   };
-  const open = async ({authenticate = (header?: string) =>
-    tokens.get(header?.replace(/^Bearer /u, '') as string), authorization = sourceHostAuthorization}: Partial<OpenOptions> = {}) => {
-    const host = await openLegacyHost({directory: hostRoot,
-      authenticate,
-      ...(secondInstallation ? {sourceProfilePaths: [profilePath,
-        secondProfilePath]} : {sourceProfilePath: profilePath}),
-      authorization,
-      resolveSourceSecret: secret, retainedRelationOutput});
-    const server = createServer({key: tlsKey, cert: tlsCertificate},
-      host.handler);
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    let closed = false, serverClosed = false;
-    const close = async () => {
-      if (closed) return;
-      if (!serverClosed) {
-        server.closeAllConnections?.();
-        await new Promise<Error | undefined>(resolve => server.close(resolve));
-        serverClosed = true;
-      }
-      try { await host.close(); }
-      catch (failure) {
-        // Observe this fresh original's supplied failure receipt only. Never
-        // open a failed Store or turn this diagnostic into cleanup success.
-        t.diagnostic(JSON.stringify({phase: 'original Host close', code: (failure as HostError | undefined)?.code,
-          failures: (failure as HostError | undefined)?.failures?.map(item => Object.fromEntries(
-            ['primary', 'close', 'cleanup', 'finish', 'release', 'preparation']
-              .map(name => [name, item[name] === undefined ? undefined
-                : {name: item[name]!.name, code: item[name]!.code, message: item[name]!.message}])))}));
-        throw failure;
-      }
-      closed = true;
-    };
-    closers.push(close);
-    const as = async (token: string) => {
-      const connected = await connect({mode: 'remote',
-        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-        token, durability: 'durable'});
-      closers.push(() => connected.close());
-      return connected;
-    };
-    return {client: await as('owner-token'), as, close, host};
-  };
   const queries = () => org.seen.filter(item =>
     item.path!.startsWith('/services/data/v62.0/query'));
   const connection = `salesforce:${org.orgId}`;
@@ -367,21 +315,14 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     return {directory, account};
   };
   const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
-  const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver,
-    resolveSourceSecret: () => Promise<string> = secret) => {
+  const openAdoptedHttps = async ({currentAccount, observe, resolveSourceSecret = secret}: {
+    currentAccount?: Buffer; observe?: LocalRunObserver; resolveSourceSecret?: () => Promise<string>;
+  } = {}) => {
     const {directory, account} = await adopt();
-    if (transport === 'local') {
-      const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-        installation: {directory, resolveSourceSecret,
-          ...(observe === undefined ? {} : {authorization: {observe}})}});
-      const close = () => client.close();
-      closers.push(close);
-      return {client, close};
-    }
     const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret,
       authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
       authorization: {principal: owner, connection: 'cli', realization: salesforceSourceRealization,
-        currentAccount: principal => principal === owner ? account : undefined,
+        currentAccount: principal => principal === owner ? currentAccount ?? account : undefined,
         ...(observe === undefined ? {} : {observe})}},
     {key: tlsKey, cert: tlsCertificate});
     closers.push(installed.close);
@@ -394,9 +335,20 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     };
     return {client, close};
   };
+  const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver,
+    resolveSourceSecret: () => Promise<string> = secret) => {
+    if (transport === 'https') return openAdoptedHttps({observe, resolveSourceSecret});
+    const {directory} = await adopt();
+    const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, resolveSourceSecret,
+        ...(observe === undefined ? {} : {authorization: {observe}})}});
+    const close = () => client.close();
+    closers.push(close);
+    return {client, close};
+  };
   return {org, root, profile, profilePath, sitePath, siteDocument, publish,
-    open, queries, retainCleanup: (close: () => unknown) => closers.push(close),
-    connection, adopt, openAdopted};
+    queries, retainCleanup: (close: () => unknown) => closers.push(close),
+    connection, adopt, openAdopted, openAdoptedHttps};
 }
 
 testAdoptedSource('a missing Salesforce publication refuses Host startup without provider I/O',
@@ -1629,20 +1581,26 @@ async function assertCombinedSourceJournalPaths(host: string) {
 
 test('new epoch Salesforce read delegation fails before provider work', async t => {
   const setup = await delegatedInstallation(t);
-  const first = await setup.open({authorization: checkpointAuthorization({})});
+  const {directory, account} = await setup.adopt();
   const before = setup.org.seen.length;
+  const original = JSON.parse(account.toString('utf8'));
+  const currentAccount = Buffer.from(canonicalJson({...original,
+    entries: original.entries.map((entry: {entry_id: string}) =>
+      entry.entry_id === 'vendor-0-read' ? {...entry, outcome: 'delegate'} : entry)}));
+  const first = await setup.openAdoptedHttps({currentAccount});
   const submissionRef = first.client.newSubmission({nonce: 'new-epoch-salesforce-read'});
   let outcome: PreparationFailed | undefined;
   await assert.rejects(first.client.startSource(program, {format: 'json', submissionRef}), error => {
     assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
-    outcome = getSubmissionOutcome(error) as PreparationFailed;
-    assert.equal(outcome.kind, 'preparation_failed');
+    const observed = getAdoptedSubmissionOutcome(error);
+    assert.equal(observed?.kind, 'preparation_failed');
+    outcome = observed;
     assert.equal(outcome.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
     assert.deepEqual(outcome.submissionRef, submissionRef);
     assert.equal(Object.hasOwn(outcome, 'admission'), false);
     return true;
   });
-  const journal = new DatabaseSync(await assertCombinedSourceJournalPaths(join(setup.root, 'state')),
+  const journal = new DatabaseSync(await assertCombinedSourceJournalPaths(directory),
     {readOnly: true});
   try {
     assert.equal(journal.prepare(`SELECT COUNT(*) AS n FROM actql_records
@@ -1654,9 +1612,12 @@ test('new epoch Salesforce read delegation fails before provider work', async t 
   } finally {journal.close();}
   assert.deepEqual((await first.client.checkpoints()).items, []);
   assert.equal(setup.org.seen.length, before);
+  assert.ok(outcome);
+  assert.deepEqual(await first.client.lookupSubmission(submissionRef), outcome);
   await first.close();
-  const second = await setup.open({authorization: checkpointAuthorization({})});
+  const second = await setup.openAdoptedHttps({currentAccount});
   assert.deepEqual(await second.client.lookupSubmission(submissionRef), outcome);
+  await second.close();
   assert.equal(setup.org.seen.length, before);
 });
 

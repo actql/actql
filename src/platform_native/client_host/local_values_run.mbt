@@ -281,7 +281,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       policy,
       prepared,
       allow_source_delegation~,
-    )
+    ).map(allowed => {
+      if allowed { None } else { Some(@authorization.ACCOUNT_DENIED_CODE) }
+    })
     if self.require_compiled_source_read(policy, selection, ports, access)
       is Err(issue) {
       return Err(issue)
@@ -326,7 +328,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
       WholeSet(inputs) => ManagedWholeRelationFiles(owner, inputs)
     }
-    let access = self.original_source_read_allowed_before_admission(
+    let access = self.original_source_read_refusal_before_admission(
       policy, source,
     )
     if self.require_compiled_source_read(policy, selection, ports, access)
@@ -343,12 +345,11 @@ fn[Failure] NativeLocalJournalCapture::require_compiled_source_read(
   policy : NativeLocalRunPolicyBinding,
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
-  access : Result[Bool, NativeLocalAdoptionIssue],
+  access : Result[String?, NativeLocalAdoptionIssue],
 ) -> Result[Unit, Failure] {
   match access {
-    Ok(true) => Ok(())
-    Ok(false) => {
-      let code = @authorization.ACCOUNT_DENIED_CODE
+    Ok(None) => Ok(())
+    Ok(Some(code)) => {
       Err(
         self.record_compiled_preparation_refusal(
           policy,

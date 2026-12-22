@@ -829,30 +829,40 @@ fn NativeLocalJournalCapture::work_source_read_allowed(
 ///|
 // The prepared capture supplies the same Source read tuples used at first
 // start. An admission denial can be recorded before any Run is accepted.
-fn NativeLocalJournalCapture::original_source_read_allowed_before_admission(
+fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   source : NativeLocalWorkSourceOriginal,
-) -> Result[Bool, NativeLocalAdoptionIssue] {
-  let allowed = account => {
-    native_local_work_source_allowed(
+) -> Result[String?, NativeLocalAdoptionIssue] {
+  let refusal = account => {
+    let mut problem = @authorization.ACCOUNT_DENIED_CODE
+    let allowed = native_local_work_source_allowed(
       policy.principal,
       policy.connection,
       source,
       tuple => {
-        self.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+        match self.evaluate_read_account(account, tuple) {
+          @authorization.Allow(_) => true
+          @authorization.Delegate(_) => {
+            // This admission path has no answering authority for File or Site reads.
+            problem = @authorization.DELEGATION_UNAVAILABLE_CODE
+            false
+          }
+          @authorization.Deny(_) => false
+        }
       },
     )
+    if allowed { None } else { Some(problem) }
   }
   match policy.https_write {
     Some(write) =>
       match write.authority.configured_https_write_account() {
-        Some(account) => Ok(allowed(account))
+        Some(account) => Ok(refusal(account))
         None => Err(CustodyLost)
       }
     None =>
       self.with_current_adoption_material_in_original_read((_, material, _) => {
-        Ok(allowed(material.account))
+        Ok(refusal(material.account))
       })
   }
 }
