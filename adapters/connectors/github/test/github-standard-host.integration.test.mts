@@ -18,7 +18,7 @@ import type {AddressInfo} from 'node:net';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect as connectNode} from '@actql/node';
-import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
+import {ClientError, connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
@@ -1403,8 +1403,16 @@ for (const source of ['github', 'duckdb'] as const) {
     const {client} = await open(mode);
     for (const document of mixedAdoptedQueryPrograms()) {
       const submissionRef = client.newSubmission({nonce: document.id});
-      await assert.rejects(client.startSource(JSON.stringify(document), {format: 'json', submissionRef}),
-        {code: 'ACTQL_E_ACCOUNT_DENIED'});
+      const problem = {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'};
+      let refused: unknown;
+      await assert.rejects(client.startSource(JSON.stringify(document), {format: 'json', submissionRef}), error => {
+        assert.ok(error instanceof ClientError);
+        assert.equal(error.code, 'SubmissionPreparationFailed');
+        assert.partialDeepStrictEqual(error.outcome, {kind: 'preparation_failed', problem, submissionRef});
+        refused = error.outcome;
+        return true;
+      });
+      assert.deepEqual(await client.lookupSubmission(submissionRef), refused);
       assert.equal(setup.api.seen().length, requests);
       assert.equal(provider.snapshot().sourceReads, 0);
       assert.deepEqual(provider.snapshot().sourceProviderOpens, []);

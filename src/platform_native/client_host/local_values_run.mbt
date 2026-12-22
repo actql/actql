@@ -277,25 +277,14 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
     retention,
   }
   if resident && reopened is None {
-    match
-      self.resident_sources_allowed_before_selection(
-        policy,
-        prepared,
-        allow_source_delegation~,
-      ) {
-      Ok(true) => ()
-      Ok(false) => {
-        let code = "ACTQL_E_ACCOUNT_DENIED"
-        return Err(
-          self.record_compiled_preparation_refusal(
-            policy,
-            selection,
-            ports,
-            (code, @host.client_submit_problem_classification(code)),
-          ),
-        )
-      }
-      Err(issue) => return Err((ports.refuse)(ConfigurationPreparation(issue)))
+    let access = self.resident_sources_allowed_before_selection(
+      policy,
+      prepared,
+      allow_source_delegation~,
+    )
+    if self.require_compiled_source_read(policy, selection, ports, access)
+      is Err(issue) {
+      return Err(issue)
     }
   }
   if reopened is None &&
@@ -329,7 +318,48 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       )
     }
   }
+  if reopened is None &&
+    managed is Some(owner) &&
+    file.bind(original => original.prepared_sources()) is Some(sources) {
+    let source = match sources {
+      Query(inputs) =>
+        NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
+      WholeSet(inputs) => ManagedWholeRelationFiles(owner, inputs)
+    }
+    let access = self.original_source_read_allowed_before_admission(
+      policy, source,
+    )
+    if self.require_compiled_source_read(policy, selection, ports, access)
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
   Ok(Some({ run, managed, issued_at, reopened: reopened.map(pair => pair.1), }))
+}
+
+///|
+fn[Failure] NativeLocalJournalCapture::require_compiled_source_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  selection : NativeLocalCompiledRunSelection,
+  ports : NativeLocalCompiledRunPorts[Failure],
+  access : Result[Bool, NativeLocalAdoptionIssue],
+) -> Result[Unit, Failure] {
+  match access {
+    Ok(true) => Ok(())
+    Ok(false) => {
+      let code = @authorization.ACCOUNT_DENIED_CODE
+      Err(
+        self.record_compiled_preparation_refusal(
+          policy,
+          selection,
+          ports,
+          (code, @host.client_submit_problem_classification(code)),
+        ),
+      )
+    }
+    Err(issue) => Err((ports.refuse)(ConfigurationPreparation(issue)))
+  }
 }
 
 ///|

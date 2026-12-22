@@ -827,6 +827,37 @@ fn NativeLocalJournalCapture::work_source_read_allowed(
 }
 
 ///|
+// The prepared capture supplies the same Source read tuples used at first
+// start. An admission denial can be recorded before any Run is accepted.
+fn NativeLocalJournalCapture::original_source_read_allowed_before_admission(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  source : NativeLocalWorkSourceOriginal,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  let allowed = account => {
+    native_local_work_source_allowed(
+      policy.principal,
+      policy.connection,
+      source,
+      tuple => {
+        self.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+      },
+    )
+  }
+  match policy.https_write {
+    Some(write) =>
+      match write.authority.configured_https_write_account() {
+        Some(account) => Ok(allowed(account))
+        None => Err(CustodyLost)
+      }
+    None =>
+      self.with_current_adoption_material_in_original_read((_, material, _) => {
+        Ok(allowed(material.account))
+      })
+  }
+}
+
+///|
 /// The checked Plan supplies the Source tuple. The physical caller cannot
 /// substitute a different resource or infer authority from a write decision.
 fn native_local_work_source_allowed(
