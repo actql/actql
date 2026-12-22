@@ -483,6 +483,23 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   assert_true(replaced_after_authorization is Err(DispatchOriginalChanged))
   assert_eq(raw_reads, 1)
   records[metadata_key] = original_metadata
+  let bytes_key = {
+    namespace_name: "client_effect_response_bytes",
+    key: raw_key,
+  }
+  let original_bytes = records[bytes_key]
+  let replaced_bytes = b"[]"
+  assert_eq(replaced_bytes.length(), original_bytes.body.length())
+  // Keep key, revision and extent unchanged so only the original body
+  // identity can refuse this otherwise valid response.
+  records[bytes_key] = { ..original_bytes, body: replaced_bytes, }
+  let bytes_replaced_after_authorization : Result[
+    _,
+    ClientEffectDispatchWriteIssue[String],
+  ] = original.read_unsettled_dispatches(claims, read, authorized~)
+  assert_true(bytes_replaced_after_authorization is Err(DispatchOriginalChanged))
+  assert_eq(raw_reads, 2)
+  records[bytes_key] = original_bytes
   let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
   let custody = records[custody_key]
   records[custody_key] = { ..custody, body: @utf8.encode(base), }
@@ -492,12 +509,6 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     authorized~,
   )
   assert_true(missing_witness is Err(DispatchOriginalChanged))
-  let bytes_key = {
-    namespace_name: "client_effect_response_bytes",
-    key: raw_key,
-  }
-  let metadata_original = records[metadata_key]
-  let bytes_original = records[bytes_key]
   records.remove(metadata_key)
   records.remove(bytes_key)
   records[custody_key] = { ..custody, revision: 1L, body: @utf8.encode(base), }
@@ -514,8 +525,8 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   assert_eq(attempt.dispatch.cid, dispatch.cid)
   assert_true(attempt.response is None)
   records[custody_key] = custody
-  records[metadata_key] = metadata_original
-  records[bytes_key] = bytes_original
+  records[metadata_key] = original_metadata
+  records[bytes_key] = original_bytes
   fn prepare(selected : ClientEffectClosedOriginal, use_id, body, outcome) {
     let result : Result[_, ClientEffectDispatchWriteIssue[String]] = selected.prepare_dispatch_batch_outcomes(
       preview,
