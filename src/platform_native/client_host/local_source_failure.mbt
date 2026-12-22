@@ -10,7 +10,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
     DelegationUnavailable =>
-      (@authorization.DELEGATION_UNAVAILABLE_CODE, "Source read delegation is unavailable")
+      (
+        @authorization.DELEGATION_UNAVAILABLE_CODE,
+        "Source read delegation is unavailable",
+      )
   }
 }
 
@@ -541,8 +544,13 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
     WriteValueRefused(refusal) =>
       (
         "ACTQL_E_EFFECT_WRITE_VALUE_REFUSED",
-        "The Effect write refused field " + refusal.field + " (" +
-        refusal.kind + ", expected " + refusal.expected_type + ")",
+        "The Effect write refused field " +
+        refusal.field +
+        " (" +
+        refusal.kind +
+        ", expected " +
+        refusal.expected_type +
+        ")",
       )
   }
 }

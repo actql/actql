@@ -287,7 +287,9 @@ fn NativeLocalSavedEffectAnswer::finish(
   } else {
     match original.file_writes {
       Some((writes, _)) =>
-        continuation.prepare_saved_effect_file_rows_in_original_read(writes, rows)
+        continuation.prepare_saved_effect_file_rows_in_original_read(
+          writes, rows,
+        )
       None =>
         continuation.prepare_adopted_file_effect_rows_in_original_read(
           self.file,
@@ -377,7 +379,8 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   continuation : NativeLocalEffectResumeOriginal,
   now : () -> Double,
   borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
-    NativeRegisteredEffectApplication[Cause], NativeLocalInitialHostAttestationIssue,
+    NativeRegisteredEffectApplication[Cause],
+    NativeLocalInitialHostAttestationIssue,
   ],
   stop~ : (() -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
@@ -386,17 +389,26 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     return self.finish_unsent_result_payload_refusal(operation, continuation)
   }
   if continuation.settlement_only {
-    return self.finish_saved_effect_settlement(operation, store, original, continuation, now())
+    return self.finish_saved_effect_settlement(
+      operation,
+      store,
+      original,
+      continuation,
+      now(),
+    )
   }
   try {
     let approval = require_saved_effect_answer(
-      continuation.application_original_in_original_read().map_err(issue => SavedEffectAnswerResume(issue)),
+      continuation
+      .application_original_in_original_read()
+      .map_err(issue => SavedEffectAnswerResume(issue)),
     )
     if approval.connector_recovery.is_empty() {
       return Ok(self.finish(journal, operation, store, original, now()))
     }
     require_saved_effect_answer(
-      continuation.prepare_saved_publication_construction_in_original_read()
+      continuation
+      .prepare_saved_publication_construction_in_original_read()
       .map_err(issue => SavedEffectAnswerPublication(issue)),
     )
     let (physical, row_count) = require_saved_effect_answer(
@@ -406,11 +418,8 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       self.scope.retained_execution() is Some(execution) &&
       @local.installed_effect_operation_extent_physical(physical.extent) &&
       physical.application_capacity() is Some(application) &&
-      saved_effect_file_application_capacity(
-        row_count,
-        application,
-        0L,
-      ) is Some(capacity) else {
+      saved_effect_file_application_capacity(row_count, application, 0L)
+      is Some(capacity) else {
       return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
     }
     work.enter_application(
@@ -420,7 +429,9 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       action => self.in_business(journal, action),
       _ => self.failed = true,
     )
-    claim_saved_effect_application(operation, continuation, _ => self.failed = true)
+    claim_saved_effect_application(operation, continuation, _ => {
+      self.failed = true
+    })
     // The saved review opened its Store in the observation domain, before
     // the original Request had an execution to lend during a physical wait.
     let review_domain = operation.receiver.domain
@@ -429,9 +440,13 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     let driven = operation.with_original_controlled_work(
       installation.namespace_id,
       @host.client_request_authority_scope_cid(request),
-      @publication.publication_contract_identity(approval.materials.run_definition),
+      @publication.publication_contract_identity(
+        approval.materials.run_definition,
+      ),
       async fn() noraise {
-        work.drive_registered_rows(continuation, approval, policy, operation, physical, row_count)
+        work.drive_registered_rows(
+          continuation, approval, policy, operation, physical, row_count,
+        )
       },
       issue => SavedEffectAnswerStoreOperation(issue),
       stop~,
@@ -449,7 +464,8 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     Ok(terminal)
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
-    SavedEffectApplicationAdmission(issue) => Err(SavedEffectAnswerApplication(issue))
+    SavedEffectApplicationAdmission(issue) =>
+      Err(SavedEffectAnswerApplication(issue))
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
   }
 }
@@ -498,7 +514,9 @@ fn NativeLocalSavedEffectAnswer::finish_saved_effect_settlement(
     return Err(SavedEffectAnswerAdoption(CustodyLost))
   }
   continuation
-  .settle_original_file_effect_in_original_read(operation, store, self, original, at)
+  .settle_original_file_effect_in_original_read(
+    operation, store, self, original, at,
+  )
   .map_err(issue => SavedEffectAnswerPublication(issue))
 }
 
@@ -606,9 +624,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
       Err(JournalReturn | Resolution(_) | StateUnavailable) =>
         return Err(SavedEffectAnswerAdoption(TransactionUnknown))
     }
-    let registered = self.review
-      .unwrap()
-      .approval_original
+    let registered = self.review.unwrap().approval_original
       .map(approval => !approval.connector_recovery.is_empty())
       .unwrap_or(false)
     match answer {
@@ -631,7 +647,10 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         if !continuation.settlement_only {
           return Ok(emit(self.finish(journal, operation, store, original, now)))
         }
-        self.finish_saved_effect_settlement(operation, store, original, continuation, now)
+        self
+        .finish_saved_effect_settlement(
+          operation, store, original, continuation, now,
+        )
         .map(emit)
       }
       SignedAnswer(_, _, _, emit) => {

@@ -97,9 +97,14 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
 pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
   match issue {
     Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. })
-    | AssertionPredicate(_) | AssertionNullKey(_, _) | AssertionDuplicate(_, _)
-    | JoinNullKey(_, _, _) | JoinDuplicateKey(_, _, _) | AsOfTopTie(_, _, _)
-    | DedupeTopTie(_, _) | DedupeIdentityCollision => true
+    | AssertionPredicate(_)
+    | AssertionNullKey(_, _)
+    | AssertionDuplicate(_, _)
+    | JoinNullKey(_, _, _)
+    | JoinDuplicateKey(_, _, _)
+    | AsOfTopTie(_, _, _)
+    | DedupeTopTie(_, _)
+    | DedupeIdentityCollision => true
     _ => false
   }
 }

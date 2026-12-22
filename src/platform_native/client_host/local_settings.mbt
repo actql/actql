@@ -142,9 +142,14 @@ fn select_native_local_host_file(
         source, "host.json", crypto, construction,
       )
     Some(original) =>
-      original.check_current().bind(_ => {
+      original
+      .check_current()
+      .bind(_ => {
         select_native_local_configuration_file(
-          "host.json", original.body, original.generation, crypto,
+          "host.json",
+          original.body,
+          original.generation,
+          crypto,
         )
       })
   }
@@ -494,7 +499,8 @@ fn select_native_local_configuration(
   let extended_host = names.contains("host.json") &&
     names.length() > @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT
   let file_construction = if model_configurations is Some(_) ||
-    effect_http is Some(_) || extended_host {
+    effect_http is Some(_) ||
+    extended_host {
     guard construction is Some(_) else { return Err(ConfigurationLimit) }
     construction
   } else {
@@ -622,7 +628,10 @@ fn select_native_local_configuration(
       match host_file {
         Some(file) => file
         None =>
-          match select_native_local_host_file(source, crypto, operator_host, file_construction) {
+          match
+            select_native_local_host_file(
+              source, crypto, operator_host, file_construction,
+            ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }

@@ -152,7 +152,9 @@ fn[T] InstalledLocalCheckpointAnswerWork::with_saved_effect_answer(
     @local_store.Store,
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  self.open_saved_effect_answer(original, journal, runtime, installation).bind(pair => {
+  self
+  .open_saved_effect_answer(original, journal, runtime, installation)
+  .bind(pair => {
     let (saved, operation, store) = pair
     perform(saved, operation, store)
   })

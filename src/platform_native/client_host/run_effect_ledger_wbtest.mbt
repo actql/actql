@@ -1195,22 +1195,36 @@ test "Native registered Effect saves possible dispatch outcomes past the inline 
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let operations = standalone_journal_access(database)
-  for index in 1..=43 {
+  for index in 1..<=43 {
     let (locator, key, basis) = effect_row_test_binding(
       request,
       row="row-" + index.to_string(),
     )
     guard journal.record_effect_row_dispatch_with_operations(
-        claim, locator, key, basis, () => true, () => 1001L, operations,
-      ) is Ok(DispatchRecorded(dispatch)) else {
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        operations,
+      )
+      is Ok(DispatchRecorded(dispatch)) else {
       fail("missing dispatch for row " + index.to_string())
     }
-    let entry = journal.record_effect_row_unknown_with_operations(
-      dispatch,
-      operations,
-      complete_only_if_cancelled=true,
-      abandoned=(claim.intent_id, claim.claim, locator, "2026-10-10T00:03:01.000Z"),
-    ).unwrap()
+    let entry = journal
+      .record_effect_row_unknown_with_operations(
+        dispatch,
+        operations,
+        complete_only_if_cancelled=true,
+        abandoned=(
+          claim.intent_id,
+          claim.claim,
+          locator,
+          "2026-10-10T00:03:01.000Z",
+        ),
+      )
+      .unwrap()
     assert_true(entry.state is @effect.Unknown)
   }
   database.close_checked().unwrap()
@@ -1222,6 +1236,8 @@ test "Native registered Effect saves possible dispatch outcomes past the inline 
   assert_true(record.checkpoint_companion)
   assert_eq(record.checkpoint.unwrap().effect_ledger.length(), 129)
   let (locator, _, _) = effect_row_test_binding(request, row="row-43")
-  assert_true(cold.lookup_effect_row(request, locator, () => true).unwrap() is
-    Some({ state: @effect.Unknown, .. }))
+  assert_true(
+    cold.lookup_effect_row(request, locator, () => true).unwrap()
+    is Some({ state: @effect.Unknown, .. }),
+  )
 }

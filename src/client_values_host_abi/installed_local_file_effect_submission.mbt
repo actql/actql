@@ -71,9 +71,11 @@ async fn InstalledLocalSubmission::run_file_effect(
     )
     let source_inputs = match sources {
       Some(files) =>
-        match @installed_host.prepare_native_local_file_effect_sources(
-          prepared, Some((files.declarations, files.listings)),
-        ) {
+        match
+          @installed_host.prepare_native_local_file_effect_sources(
+            prepared,
+            Some((files.declarations, files.listings)),
+          ) {
           Some(inputs) => inputs
           None => return Err(UnsupportedProfile)
         }
@@ -270,16 +272,20 @@ async fn InstalledLocalSubmission::run_file_effect(
             observed.observe()
           },
           observe_target: async fn(input) noraise {
-            try {
-              mapping.observe_create_target(
-                input,
-                target => Ok(target),
-                () => Err(RejectedTarget),
-                (field, kind, expected_type) => {
-                  Err(@installed_host.native_local_effect_write_value_refusal(field, kind, expected_type))
-                },
-              ).wait()
-            } catch {
+            mapping
+            .observe_create_target(
+              input,
+              target => Ok(target),
+              () => Err(RejectedTarget),
+              (field, kind, expected_type) => {
+                Err(
+                  @installed_host.native_local_effect_write_value_refusal(
+                    field, kind, expected_type,
+                  ),
+                )
+              },
+            )
+            .wait() catch {
               _ => Err(ObservationUnavailable)
             }
           },

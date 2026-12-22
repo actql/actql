@@ -373,11 +373,17 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
           at,
         )
         .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
-        .map(_ => {
+        .map(
           // Work uses the checked Request that built its plan. The separately
           // read claim still owns Journal authorization and continuation.
-          { journal: self.host.journal, request: self.request, owner, binding, clock, }
-        })
+          _ => {
+            journal: self.host.journal,
+            request: self.request,
+            owner,
+            binding,
+            clock,
+          },
+        )
       })
     },
     source~,
@@ -758,7 +764,10 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
     is Ok(true)) {
     return false
   }
-  native_local_work_source_allowed(self.principal, self.connection, source, (tuple, _) => {
+  native_local_work_source_allowed(self.principal, self.connection, source, (
+    tuple,
+    _,
+  ) => {
     match capture.operation_account(host, material, tuple) {
       Ok(outcome) =>
         capture.work_source_read_allowed(
@@ -787,7 +796,10 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
   guard self.configured_https_write_account() is Some(account) else {
     return false
   }
-  native_local_work_source_allowed(self.principal, self.connection, source, (tuple, _) => {
+  native_local_work_source_allowed(self.principal, self.connection, source, (
+    tuple,
+    _,
+  ) => {
     capture.work_source_read_allowed(
       account,
       tuple,
@@ -846,7 +858,8 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
             // The selected Site's funded Account can refuse this Source before
             // admission. Its acquisition still owns any later delegated answer.
             !(site_account is Some(original) &&
-              @authorization.evaluate_account(original, tuple) is @authorization.Deny(_))
+            @authorization.evaluate_account(original, tuple)
+            is @authorization.Deny(_))
           @authorization.Delegate(_) => {
             // This admission path has no answering authority for File or Site reads.
             problem = @authorization.DELEGATION_UNAVAILABLE_CODE
@@ -856,7 +869,11 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
         }
       },
     )
-    if allowed { None } else { Some(problem) }
+    if allowed {
+      None
+    } else {
+      Some(problem)
+    }
   }
   match policy.https_write {
     Some(write) =>
@@ -878,31 +895,35 @@ fn native_local_work_source_allowed(
   principal : String,
   connection : String,
   source : NativeLocalWorkSourceOriginal,
-  allows : (@authorization.AccessTuple, @authorization.AdmittedAccountConfiguration?) -> Bool,
+  allows : (
+    @authorization.AccessTuple,
+    @authorization.AdmittedAccountConfiguration?,
+  ) -> Bool,
 ) -> Bool {
   match source {
     SourceFree => true
     ResidentSourceRefs(sources) =>
       !sources.is_empty() &&
       sources.all(source_ref => {
-        allows({
-          principal,
-          connection,
-          resource: source_ref,
-          operation: "read",
-        }, None)
+        allows(
+          { principal, connection, resource: source_ref, operation: "read", },
+          None,
+        )
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
         if source.physical is CatalogQuery(original) {
-          if !allows({
-              principal,
-              connection,
-              resource: @planning.query_requirement_source(
-                original.requirement(),
-              ).0,
-              operation: "read",
-            }, None) {
+          if !allows(
+              {
+                principal,
+                connection,
+                resource: @planning.query_requirement_source(
+                  original.requirement(),
+                ).0,
+                operation: "read",
+              },
+              None,
+            ) {
             return false
           }
           continue
@@ -920,21 +941,27 @@ fn native_local_work_source_allowed(
             acquisition, declaration, requirement,
           )
           is Ok(_) &&
-          allows({
-            principal,
-            connection: read_connection,
-            resource: @rows.row_query_acquisition_target_resource(acquisition),
-            operation: "read",
-          }, site_account) else {
+          allows(
+            {
+              principal,
+              connection: read_connection,
+              resource: @rows.row_query_acquisition_target_resource(acquisition),
+              operation: "read",
+            },
+            site_account,
+          ) else {
           return false
         }
         if source.physical is SiteRow(_, _, _, Some(right)) &&
-          !allows({
-            principal,
-            connection: right.authority.connection,
-            resource: right.resource,
-            operation: "read",
-          }, right.authority.account) {
+          !allows(
+            {
+              principal,
+              connection: right.authority.connection,
+              resource: right.resource,
+              operation: "read",
+            },
+            right.authority.account,
+          ) {
           return false
         }
       }
@@ -957,12 +984,15 @@ fn native_local_work_source_allowed(
           }
         }
         if !source.matches_original(acquisition) ||
-          !allows({
-            principal,
-            connection: read_connection,
-            resource,
-            operation: "read",
-          }, site_account) {
+          !allows(
+            {
+              principal,
+              connection: read_connection,
+              resource,
+              operation: "read",
+            },
+            site_account,
+          ) {
           return false
         }
       }
@@ -976,12 +1006,15 @@ fn native_local_work_source_allowed(
         @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
         return false
       }
-      allows({
-        principal,
-        connection: declaration.connector_id,
-        resource,
-        operation: "read",
-      }, None)
+      allows(
+        {
+          principal,
+          connection: declaration.connector_id,
+          resource,
+          operation: "read",
+        },
+        None,
+      )
     }
   }
 }

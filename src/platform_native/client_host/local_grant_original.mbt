@@ -326,7 +326,8 @@ fn NativeLocalHostConnection::local_grant_custody(
     Err(issue) => return Err(issue)
   }
   let runs : Map[String, (Int32, Int64)] = Map([])
-  let max_reservation = self.journal.max_records.to_int64() * NATIVE_GRANT_RESERVATION_MIN_BYTES
+  let max_reservation = self.journal.max_records.to_int64() *
+    NATIVE_GRANT_RESERVATION_MIN_BYTES
   let mut cursor = ""
   let mut observed = 0
   let mut signing_results = 0
@@ -457,7 +458,9 @@ fn NativeLocalHostConnection::local_grant_custody(
           Err(issue) => return Err(issue)
         }
         result_bytes += result.body.length().to_int64() +
-          candidate.map(wire => @utf8.encode(wire).length().to_int64()).unwrap_or(0L)
+          candidate
+          .map(wire => @utf8.encode(wire).length().to_int64())
+          .unwrap_or(0L)
         signing_results += 1
         if candidate is Some(_) {
           signing_candidates += 1

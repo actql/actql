@@ -482,7 +482,9 @@ pub fn prepare_native_local_direct_effect_proposals(
   // The compact Values row bound is independent of the static dependency
   // bodies and the Result Manifest. Use the existing Effect admission policy
   // for those CREATE originals; construction still quotes their actual extent.
-  let (metadata_nodes, metadata_depth) = if first.is_source_free_file_values(plan) {
+  let (metadata_nodes, metadata_depth) = if first.is_source_free_file_values(
+      plan,
+    ) {
     (effect_limits.max_admission_nodes, effect_limits.max_admission_depth)
   } else {
     (wire.max_nodes, wire.max_depth)
@@ -642,7 +644,9 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
       let borrow = @strategy.captured_effect_local_result_borrow(result)
       let limits = if registered && stage != unit {
-        guard @local.installed_effect_intermediate_result_limits(plan, borrow, limits)
+        guard @local.installed_effect_intermediate_result_limits(
+            plan, borrow, limits,
+          )
           is Some(original_limits) else {
           raise NativeLocalEffectProposalStop::ResultUnavailable
         }
@@ -660,7 +664,9 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
       let entry = native_local_effect_unit_result(index)
       held.unit_results.push(entry)
-      let exported = if @strategy.captured_any_result_borrow_requires_managed_export(borrow) {
+      let exported = if @strategy.captured_any_result_borrow_requires_managed_export(
+          borrow,
+        ) {
         let managed = execution
           .prepare_effect_result_export(
             captured,

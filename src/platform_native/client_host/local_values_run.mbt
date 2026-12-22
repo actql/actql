@@ -277,13 +277,19 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
     retention,
   }
   if resident && reopened is None {
-    let access = self.resident_sources_allowed_before_selection(
-      policy,
-      prepared,
-      allow_source_delegation~,
-    ).map(allowed => {
-      if allowed { None } else { Some(@authorization.ACCOUNT_DENIED_CODE) }
-    })
+    let access = self
+      .resident_sources_allowed_before_selection(
+        policy,
+        prepared,
+        allow_source_delegation~,
+      )
+      .map(allowed => {
+        if allowed {
+          None
+        } else {
+          Some(@authorization.ACCOUNT_DENIED_CODE)
+        }
+      })
     if self.require_compiled_source_read(policy, selection, ports, access)
       is Err(issue) {
       return Err(issue)
@@ -349,7 +355,7 @@ fn[Failure] NativeLocalJournalCapture::require_compiled_source_read(
 ) -> Result[Unit, Failure] {
   match access {
     Ok(None) => Ok(())
-    Ok(Some(code)) => {
+    Ok(Some(code)) =>
       Err(
         self.record_compiled_preparation_refusal(
           policy,
@@ -358,7 +364,6 @@ fn[Failure] NativeLocalJournalCapture::require_compiled_source_read(
           (code, @host.client_submit_problem_classification(code)),
         ),
       )
-    }
     Err(issue) => Err((ports.refuse)(ConfigurationPreparation(issue)))
   }
 }

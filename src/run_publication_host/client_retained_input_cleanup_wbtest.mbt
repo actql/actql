@@ -264,12 +264,8 @@ test "placement skips unadmitted registration before observing the Site" {
 ///|
 test "placement excludes a faster Site whose runtime is no longer accepting" {
   let bundle = retained_input_cid("a")
-  let fast_site = @site.create_site(
-    "fast", 4, bundle, 4, 4, 1048576L, 1048576L,
-  ).unwrap()
-  let live_site = @site.create_site(
-    "live", 2, bundle, 4, 4, 1048576L, 1048576L,
-  ).unwrap()
+  let fast_site = @site.create_site("fast", 4, bundle, 4, 4, 1048576L, 1048576L).unwrap()
+  let live_site = @site.create_site("live", 2, bundle, 4, 4, 1048576L, 1048576L).unwrap()
   let fast = retained_compute_placement_offer_at(fast_site, 1L)
   let live = retained_compute_placement_offer_at(live_site, 5L)
   let current = (key, generation, runtime) => {
@@ -1388,6 +1384,7 @@ test "retained source cleanup refuses a physical address with substituted logica
   assert_true(retained_cleanup_admit(changed) is Ok(_))
   assert_true(retained_source_cleanup_admit(changed) is Err(InvalidBinding))
 }
+
 ///|
 test "placement observes current Resident admission before borrowing a Site" {
   let bundle = retained_input_cid("a")

@@ -600,23 +600,49 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
   }
   assert_eq(completed.length(), 800)
   let last = claims[199]
-  let room_for_last = { ..checkpoint, effect_ledger: completed[:796].to_owned(), }
+  let room_for_last = {
+    ..checkpoint,
+    effect_ledger: completed[:796].to_owned(),
+  }
   assert_true(
     client_plan_effect_row_dispatch(
-      request, room_for_last, last.locator, last.key, last.basis, () => true,
-    ) is Ok(AppendEffectDispatch(entries, _)) && entries.length() == 798,
+      request,
+      room_for_last,
+      last.locator,
+      last.key,
+      last.basis,
+      () => true,
+    )
+    is Ok(AppendEffectDispatch(entries, _)) &&
+    entries.length() == 798,
   )
-  let last_prepared = { ..checkpoint, effect_ledger: completed[:797].to_owned(), }
+  let last_prepared = {
+    ..checkpoint,
+    effect_ledger: completed[:797].to_owned(),
+  }
   let extra = claim(200)
   assert_true(
     client_plan_effect_row_dispatch(
-      request, last_prepared, extra.locator, extra.key, extra.basis, () => true,
-    ) is Err(EffectDispatchCapacity),
+      request,
+      last_prepared,
+      extra.locator,
+      extra.key,
+      extra.basis,
+      () => true,
+    )
+    is Err(EffectDispatchCapacity),
   )
   assert_true(
     client_plan_effect_row_dispatch(
-      request, last_prepared, last.locator, last.key, last.basis, () => true,
-    ) is Ok(AppendEffectDispatch(entries, _)) && entries.length() == 798,
+      request,
+      last_prepared,
+      last.locator,
+      last.key,
+      last.basis,
+      () => true,
+    )
+    is Ok(AppendEffectDispatch(entries, _)) &&
+    entries.length() == 798,
   )
   let retained = { ..checkpoint, effect_ledger: completed, }
   assert_true(

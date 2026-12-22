@@ -82,6 +82,7 @@ fn NativeLocalEffectCompilation::is_source_free_file_values(
     native_local_effect_source_free_operation(self.allowed, "update")
   )
 }
+
 ///|
 pub fn native_local_effect_request_identity(
   preparation : NativeClientSubmittedPreparation,

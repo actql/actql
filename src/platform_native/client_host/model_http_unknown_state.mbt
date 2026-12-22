@@ -85,7 +85,7 @@ priv enum NativeFileModelTerminalObservation {
     NativeClientWorkFirstStart,
     @publication.BoundModelInvocationScope,
     Int32,
-    String
+    String,
   )
   AcknowledgedCancellation
 }
@@ -137,7 +137,12 @@ fn NativeFileModelTerminal::retain_after_file_return(
     let retained = match self.observation {
       FailedModel(start, proof) =>
         capture.retain_original_work_failure_in_original_read(
-          start, self.publisher, self.reference, names, at, model_failure=Some(proof),
+          start,
+          self.publisher,
+          self.reference,
+          names,
+          at,
+          model_failure=Some(proof),
         )
       UnknownModel(start, scope, slot, attempt) =>
         capture.retain_original_work_failure_in_original_read(
@@ -151,7 +156,10 @@ fn NativeFileModelTerminal::retain_after_file_return(
         )
       AcknowledgedCancellation =>
         capture.retain_acknowledged_model_cancellation(
-          self.publisher, self.reference, at, names,
+          self.publisher,
+          self.reference,
+          at,
+          names,
         )
     }
     retained.map(_ => ())
@@ -357,9 +365,15 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
     physical_equal(http.store, publisher.store) else {
     return
   }
-  self.model_terminal = Some(Ok(work.file_model_terminal(
-    publisher, reference, UnknownModel(start, scope, slot, attempt),
-  )))
+  self.model_terminal = Some(
+    Ok(
+      work.file_model_terminal(
+        publisher,
+        reference,
+        UnknownModel(start, scope, slot, attempt),
+      ),
+    ),
+  )
 }
 
 ///|

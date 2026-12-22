@@ -430,7 +430,9 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
   .map(opened => {
     complete_original_model_values_work(
       opened,
-      @publication.captured_effect_dependency_body_cid(self.original.result_policy),
+      @publication.captured_effect_dependency_body_cid(
+        self.original.result_policy,
+      ),
     )
   })
 }

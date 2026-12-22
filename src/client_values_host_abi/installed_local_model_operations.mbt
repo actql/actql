@@ -9,7 +9,9 @@ pub fn client_installed_local_resolve(
   site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
   resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-    lease.start_original_checkpoint_targets(targets, now, yield_turn, site).map(_ => ())
+    lease
+    .start_original_checkpoint_targets(targets, now, yield_turn, site)
+    .map(_ => ())
   })
 }
 
@@ -34,21 +36,28 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
       if target.checkpoint_kind() == @checkpoint.EffectSet {
         return Ok(Some(RegisteredEffectAnswerWork(target)))
       }
-      self.handoff_original_model_target(
+      self
+      .handoff_original_model_target(
         target,
         now,
         _ => Ok(()),
         configured_reviewer~,
-      ).map(work => work.map(submission => ModelAnswerWork(submission)))
+      )
+      .map(work => work.map(submission => ModelAnswerWork(submission)))
     },
     work => {
       match work {
         ModelAnswerWork(submission) =>
-          self.drive_original_model_target(submission, now, yield_turn) |> ignore
+          self.drive_original_model_target(submission, now, yield_turn)
+          |> ignore
         RegisteredEffectAnswerWork(target) =>
-          self.drive_original_effect_target(target, now, site, configured_reviewer) |> ignore
+          self.drive_original_effect_target(
+            target, now, site, configured_reviewer,
+          )
+          |> ignore
       }
-      self.connection.is_open() && self.original.submission is None &&
+      self.connection.is_open() &&
+      self.original.submission is None &&
       self.original.checkpoint_answer is None
     },
   )
@@ -134,7 +143,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       Ok(RecoveredCancelledEffect(saved)) =>
         return installed_local_project_saved_status(saved)
       Ok(ResumeEffect(target)) =>
-        return self.drive_original_effect_target(target, now, site, configured_reviewer)
+        return self
+          .drive_original_effect_target(target, now, site, configured_reviewer)
           .bind(installed_local_project_saved_status)
       Ok(ResumeModel(target)) => {
         let observed = Ref(None)

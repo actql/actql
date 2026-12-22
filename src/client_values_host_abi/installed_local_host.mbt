@@ -40,7 +40,10 @@ extern "js" fn InstalledLocalRunObserver::open_observation(
   self : Self,
 ) -> ((
   (String, String, String, String, String, String, String?, Int32) -> Bool,
-  (String, String, String, String, String, Int64, Int64, Int64, String?) -> (Int32, String?)?,
+  (String, String, String, String, String, Int64, Int64, Int64, String?) -> (
+    Int32,
+    String?,
+  )?,
   (String, String, String) -> String?,
 ) -> Bool)? = "(ports) => ports.openObservation"
 
@@ -79,28 +82,62 @@ fn InstalledLocalRuntime::install_run_observer(
   let cleanup = observer.cleanup()
   self.run_observer = Some(observer)
   if observer.open_observation() is Some(open) {
-    guard journal.enable_journal_observation() && open(
-      (namespace_id, authority_scope_cid, definition_cid, request, scope, revision, context, maximum) => {
-        journal.initialize_observation_budget(
-          { namespace_id, authority_scope_cid, definition_cid, },
-          request, scope, revision, context, maximum,
-        )
-      },
-      (namespace_id, authority_scope_cid, definition_cid, scope, revision, bytes, max_records, max_bytes, fact) => {
-        match journal.consume_observation_budget(
-          { namespace_id, authority_scope_cid, definition_cid, },
-          scope, revision, bytes, max_records, max_bytes, fact,
-        ) {
-          Some(ObservationCharged(context)) => Some((1, context))
-          Some(ObservationLimited) => Some((0, None))
-          Some(ObservationRepeated) => Some((2, None))
-          None => None
-        }
-      },
-      (namespace_id, authority_scope_cid, definition_cid) => {
-        journal.observe_run_id({ namespace_id, authority_scope_cid, definition_cid, })
-      },
-    ) else {
+    guard journal.enable_journal_observation() &&
+      open(
+        (
+          namespace_id,
+          authority_scope_cid,
+          definition_cid,
+          request,
+          scope,
+          revision,
+          context,
+          maximum,
+        ) => {
+          journal.initialize_observation_budget(
+            { namespace_id, authority_scope_cid, definition_cid, },
+            request,
+            scope,
+            revision,
+            context,
+            maximum,
+          )
+        },
+        (
+          namespace_id,
+          authority_scope_cid,
+          definition_cid,
+          scope,
+          revision,
+          bytes,
+          max_records,
+          max_bytes,
+          fact,
+        ) => {
+          match
+            journal.consume_observation_budget(
+              { namespace_id, authority_scope_cid, definition_cid, },
+              scope,
+              revision,
+              bytes,
+              max_records,
+              max_bytes,
+              fact,
+            ) {
+            Some(ObservationCharged(context)) => Some((1, context))
+            Some(ObservationLimited) => Some((0, None))
+            Some(ObservationRepeated) => Some((2, None))
+            None => None
+          }
+        },
+        (namespace_id, authority_scope_cid, definition_cid) => {
+          journal.observe_run_id({
+            namespace_id,
+            authority_scope_cid,
+            definition_cid,
+          })
+        },
+      ) else {
       return false
     }
   }
@@ -129,11 +166,13 @@ fn InstalledLocalRuntime::install_run_observer(
         project(() => emit(namespace_id, scope, definition))
       }
     },
-    accepted=observer.accepted().map(emit => {
-      (namespace_id, scope, definition, request) => {
-        project(() => emit(namespace_id, scope, definition, request))
-      }
-    }),
+    accepted=observer
+      .accepted()
+      .map(emit => {
+        (namespace_id, scope, definition, request) => {
+          project(() => emit(namespace_id, scope, definition, request))
+        }
+      }),
   )
 }
 
@@ -861,7 +900,8 @@ pub fn client_installed_local_connect(
     original.saved_read is None else {
     return Err(installed_connection_public_issue(Adoption(Closed)))
   }
-  original.with_installed_connect_read(journal, recovery => {
+  original
+  .with_installed_connect_read(journal, recovery => {
     journal
     .bind_adopted_sdk_run_policy_in_original_read()
     .map_err(issue => Adoption(issue))
@@ -888,20 +928,28 @@ pub fn client_installed_local_connect(
         .bind(profile => {
           original
           .recover_installed_checkpoint_reviews_in_original_read(
-            journal, runtime, () => Ok(Some(policy)), now, recovery,
+            journal,
+            runtime,
+            () => Ok(Some(policy)),
+            now,
+            recovery,
           )
           .map(_ => profile)
         })
       })
     })
-  }).map_err(installed_connection_public_issue)
+  })
+  .map_err(installed_connection_public_issue)
 }
 
 ///|
 fn InstalledLocalRuntime::with_installed_connect_read(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
-  connect : (Ref[InstalledLocalSavedRead?]) -> Result[String, InstalledLocalRuntimeIssue],
+  connect : (Ref[InstalledLocalSavedRead?]) -> Result[
+    String,
+    InstalledLocalRuntimeIssue,
+  ],
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let recovery = Ref(None)
   let reply = journal
@@ -962,31 +1010,35 @@ pub fn client_installed_configured_https_connect(
           guard original.runtime is Some(runtime) else { return Ok(profile) }
           original
           .recover_installed_checkpoint_reviews_in_original_read(
-              journal,
-              runtime,
-              () => {
-                match journal.admit_configured_https_run_read_in_original_read(
+            journal,
+            runtime,
+            () => {
+              match
+                journal.admit_configured_https_run_read_in_original_read(
                   authenticated_principal, account,
                 ) {
-                  // The profile can connect without a grant to inspect Runs.
-                  Err(RunReadDenied) => Ok(None)
-                  Err(RunReadUnavailable) => Err(Adoption(CustodyLost))
-                  Err(RunReadScope(issue)) => Err(Adoption(issue))
-                  Ok(authority) => journal
+                // The profile can connect without a grant to inspect Runs.
+                Err(RunReadDenied) => Ok(None)
+                Err(RunReadUnavailable) => Err(Adoption(CustodyLost))
+                Err(RunReadScope(issue)) => Err(Adoption(issue))
+                Ok(authority) =>
+                  journal
                   .bind_configured_https_read_policy_in_original_read(authority)
                   .bind(policy => {
                     journal
                     .bind_adopted_sdk_runtime_in_original_read(
-                      runtime, policy, https_authority=Some(authority),
+                      runtime,
+                      policy,
+                      https_authority=Some(authority),
                     )
                     .map(_ => Some(policy))
                   })
                   .map_err(issue => Adoption(issue))
-                }
-              },
-              now,
-              recovery,
-            )
+              }
+            },
+            now,
+            recovery,
+          )
           .map(_ => profile)
         })
       None =>

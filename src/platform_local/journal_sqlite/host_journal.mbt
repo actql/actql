@@ -187,19 +187,32 @@ fn open_host_journal_with_storage_limit(
       },
       observation: {
         format_current: () => database.observation_format_current(),
-        request_wire: key => database.read_observation_original(
-          @batch.READ_OBSERVATION_RUN_REQUEST, key,
-        ).map_err(pinned_sqlite_issue),
-        definition_wire: key => database.read_observation_original(
-          @batch.READ_OBSERVATION_RUN_DEFINITION, key,
-        ).map_err(pinned_sqlite_issue),
-        read: key => database.read_observation_budget(key).map_err(pinned_sqlite_issue),
-        insert: (key, budget, maximum) => database.insert_observation_budget(
-          key, budget, maximum,
-        ).map_err(pinned_sqlite_issue),
-        charge: (key, bytes, fact) => database.charge_observation_budget(
-          key, bytes, fact,
-        ).map_err(pinned_sqlite_issue),
+        request_wire: key => {
+          database
+          .read_observation_original(@batch.READ_OBSERVATION_RUN_REQUEST, key)
+          .map_err(pinned_sqlite_issue)
+        },
+        definition_wire: key => {
+          database
+          .read_observation_original(
+            @batch.READ_OBSERVATION_RUN_DEFINITION,
+            key,
+          )
+          .map_err(pinned_sqlite_issue)
+        },
+        read: key => {
+          database.read_observation_budget(key).map_err(pinned_sqlite_issue)
+        },
+        insert: (key, budget, maximum) => {
+          database
+          .insert_observation_budget(key, budget, maximum)
+          .map_err(pinned_sqlite_issue)
+        },
+        charge: (key, bytes, fact) => {
+          database
+          .charge_observation_budget(key, bytes, fact)
+          .map_err(pinned_sqlite_issue)
+        },
       },
     }
     @host_sqlite.use_pinned_local_journal(connection, max_body_bytes)

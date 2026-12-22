@@ -24,7 +24,8 @@ fn native_effect_witness_checkpoint(
   record : NativeClientRunRecord,
 ) -> @host.ClientCheckpointJournalRecord? {
   guard record.checkpoint is Some(checkpoint) &&
-    checkpoint.effect_ledger.length() <= @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
+    checkpoint.effect_ledger.length() <=
+    @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
     return None
   }
   Some(checkpoint)

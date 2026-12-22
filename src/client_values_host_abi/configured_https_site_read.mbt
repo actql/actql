@@ -115,7 +115,14 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::supplied(self : Self) -> Bool =
 ///|
 extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   self : Self,
-  convert : (String, AuthorizationAccount?, @rows.RowDeclaration, @rows.RowInputLimits, Int64, Int64) -> @installed_host.NativeLocalSiteProfile,
+  convert : (
+    String,
+    AuthorizationAccount?,
+    @rows.RowDeclaration,
+    @rows.RowInputLimits,
+    Int64,
+    Int64,
+  ) -> @installed_host.NativeLocalSiteProfile,
   convert_capacity : (
     String,
     AuthorizationAccount?,
@@ -350,7 +357,9 @@ fn NodeConfiguredHttpsSiteOutcome::observe(
     capture: None,
     close,
     stopped,
-    failure: @installed_host.admit_native_local_source_read_failure(kind, message),
+    failure: @installed_host.admit_native_local_source_read_failure(
+      kind, message,
+    ),
   }
   self.read_fields(
     (capture, close) => {
@@ -360,7 +369,9 @@ fn NodeConfiguredHttpsSiteOutcome::observe(
       failure: None,
     },
     refused,
-    (recover, kind, message) => refused(retry_site_physical_close(recover), false, kind, message),
+    (recover, kind, message) => {
+      refused(retry_site_physical_close(recover), false, kind, message)
+    },
   )
 }
 

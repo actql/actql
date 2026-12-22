@@ -17,8 +17,7 @@ fn local_read_issue(issue : @local_host.NativeLocalReadBindingIssue) -> String {
       "LocalReadAdmissionUnknown"
     Journal(CapacityExceeded) => "LocalReadCapacityExceeded"
     Journal(ForeignRun) => "LocalReadOriginalMismatch"
-    AuthorizationDenied | Journal(AuthorizationDenied) =>
-      "ResultAccessDenied"
+    AuthorizationDenied | Journal(AuthorizationDenied) => "ResultAccessDenied"
     Disabled => "LocalReadDisabled"
     PolicyExpired => "LocalReadPolicyExpired"
     PolicyNotSelected => "LocalReadPolicyNotSelected"

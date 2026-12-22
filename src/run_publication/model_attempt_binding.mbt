@@ -257,7 +257,8 @@ fn bind_model_slot_attempt_originals(
   if failure.map(value => value[:]) != reason {
     return Err(mismatch)
   }
-  if expected == "contract_violation" && !model_attempt_token_overrun(accounting) {
+  if expected == "contract_violation" &&
+    !model_attempt_token_overrun(accounting) {
     return Err(mismatch)
   }
   let basis = contract_string_from_value(authority.value, "basis")

@@ -228,7 +228,8 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         }
         return Ok((saved, terminal))
       }
-      if checkpoint.effect_ledger.length() >= @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS {
+      if checkpoint.effect_ledger.length() >=
+        @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS {
         return Err(CapacityExceeded)
       }
       let receipt_cid = @publication.publication_contract_identity(receipt)

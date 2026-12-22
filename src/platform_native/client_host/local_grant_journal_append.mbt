@@ -177,8 +177,10 @@ fn append_local_owned_grant_original_locked(
       count,
       grant_host.journal.max_records,
     ) ||
-    (!(original.grant is ResumeGrant(_)) &&
-      (entries >= 64 || next_bytes > NATIVE_GRANT_RESERVATION_MIN_BYTES)) {
+    (
+      !(original.grant is ResumeGrant(_)) &&
+      (entries >= 64 || next_bytes > NATIVE_GRANT_RESERVATION_MIN_BYTES)
+    ) {
     return Err(CapacityExceeded)
   }
   // Recheck actual authority and the typed original fence after finite
@@ -191,16 +193,16 @@ fn append_local_owned_grant_original_locked(
   let desired_size = native_grant_reservation_bytes(next_bytes)
   if desired_size > previous_size {
     match
-    (operations.grow_capacity)(
-      false,
-      "client_local_grant_originals",
-      reservation_scope,
-      { reserved_bytes: previous_size, reserved_objects: 1L },
-      desired_size - previous_size,
-      0L,
-      max_bytes,
-      max_objects,
-    ) {
+      (operations.grow_capacity)(
+        false,
+        "client_local_grant_originals",
+        reservation_scope,
+        { reserved_bytes: previous_size, reserved_objects: 1L, },
+        desired_size - previous_size,
+        0L,
+        max_bytes,
+        max_objects,
+      ) {
       Ok(_) => ()
       Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
       Err(@sqlite.Collision) => return Err(CustodyLost)

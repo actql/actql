@@ -294,7 +294,13 @@ pub fn NativePublicationRead::read_captured_model_source(
   }
   self.store
   .read_model_source_capture_envelope(
-    self.rows, target, reservation, crypto, key, aad, fund,
+    self.rows,
+    target,
+    reservation,
+    crypto,
+    key,
+    aad,
+    fund,
   )
   .map(value => value.1)
 }

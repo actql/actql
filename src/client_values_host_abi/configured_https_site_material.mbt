@@ -55,7 +55,13 @@ fn installed_effect_mapping_selection(
     is Ok((_, effect_id, kind, target, mapping, cid, _, _, _)) else {
     return None
   }
-  Some({kind, target, mappingRef: mapping, mappingCid: cid, effectId: effect_id})
+  Some({
+    kind,
+    target,
+    mappingRef: mapping,
+    mappingCid: cid,
+    effectId: effect_id,
+  })
 }
 
 ///|

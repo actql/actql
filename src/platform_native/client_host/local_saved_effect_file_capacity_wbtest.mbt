@@ -86,7 +86,12 @@ test "registered saved Effect accounts one member read before the row operations
   let target_extent = extent("observe", 7L, 30L)
   let check : NativeRegisteredEffectRead[Bool, Unit] = {
     resource: "record",
-    request: { operation: "describe", verb: "GET", path: "/describe", body: "", },
+    request: {
+      operation: "describe",
+      verb: "GET",
+      path: "/describe",
+      body: "",
+    },
     operation: {
       resource_origin: "https://example.invalid",
       operation: "describe",
@@ -105,7 +110,9 @@ test "registered saved Effect accounts one member read before the row operations
     extent: extent("write", 23L, 90L),
     confirmation_extent: Some(extent("confirm", 19L, 110L)),
     member_check: None,
-    target_check: Some((target_extent, (_, _) => Err(HostAttestationUnavailable))),
+    target_check: Some(
+      (target_extent, (_, _) => Err(HostAttestationUnavailable)),
+    ),
     request: _ => Err(HostAttestationUnavailable),
     exchange: (_, _, _) => (_, _) => Err(@effect.DefinitelyNotSent(())),
     unsent: (),
@@ -115,7 +122,9 @@ test "registered saved Effect accounts one member read before the row operations
   let create = original.application_capacity().unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(create), 49L)
   assert_eq(@execution.execution_capacity_execution_bytes(create), 140L)
-  let update = { ..original, member_check: Some(check), }.application_capacity().unwrap()
+  let update = { ..original, member_check: Some(check), }
+    .application_capacity()
+    .unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(update), 60L)
   assert_eq(@execution.execution_capacity_execution_bytes(update), 151L)
 }

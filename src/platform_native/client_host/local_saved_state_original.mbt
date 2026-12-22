@@ -43,7 +43,8 @@ fn restore_native_saved_run_state(
             original: value.original,
             checkpoint_terminal: value.original is None &&
             run.checkpoint is Some(original) &&
-            (original.state.status is (@publication.Cancelled | @publication.Failed)),
+            original.state.status
+            is (@publication.Cancelled | @publication.Failed),
             state_wire: value.state_wire,
             control_revision: value.control_revision,
             cancellation_requested: run.cancellation_requested(),

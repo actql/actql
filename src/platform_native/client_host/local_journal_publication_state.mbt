@@ -141,38 +141,39 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     return Ok(())
   }
   let capture = self.receiver.capture
-  let retained = capture.with_original_read(_ => {
-    capture.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => {
-      // The successful publication left this receipt on the same operation.
-      guard physical_equal(host, observed.host) else {
-        return Err(Journal(ForeignRun))
-      }
-      let journal = host.journal
-      let request = observed.request
-      let publisher = {
-        ..observed.publisher.authority,
-        material: Some(material),
-      }
-      let read = { ..observed.read_authority, material: Some(material), }
-      // The Save already confirmed the original Store receipt. This Write
-      // keeps its saved Manifest and only changes the control observation.
-      let current = () => {
-        publisher.current_for(journal, request) &&
-        (
-          read.purpose is WriteConfiguredHttps(_, _, _) ||
-          read.current_for(journal, request)
-        )
-      }
-      journal
-      .retain_model_values_stop(reference, observed, current, operations)
-      .map_err(issue => Journal(issue))
+  let retained = capture
+    .with_original_read(_ => {
+      capture.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        operations,
+      ) => {
+        // The successful publication left this receipt on the same operation.
+        guard physical_equal(host, observed.host) else {
+          return Err(Journal(ForeignRun))
+        }
+        let journal = host.journal
+        let request = observed.request
+        let publisher = {
+          ..observed.publisher.authority,
+          material: Some(material),
+        }
+        let read = { ..observed.read_authority, material: Some(material), }
+        // The Save already confirmed the original Store receipt. This Write
+        // keeps its saved Manifest and only changes the control observation.
+        let current = () => {
+          publisher.current_for(journal, request) &&
+          (
+            read.purpose is WriteConfiguredHttps(_, _, _) ||
+            read.current_for(journal, request)
+          )
+        }
+        journal
+        .retain_model_values_stop(reference, observed, current, operations)
+        .map_err(issue => Journal(issue))
+      })
     })
-  })
-  .bind(value => value)
+    .bind(value => value)
   match retained {
     Ok(_) | Err(Journal(AuthorizationDenied)) => {
       self.receiver.model_values_stop = None

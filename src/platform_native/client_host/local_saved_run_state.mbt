@@ -269,7 +269,11 @@ fn NativeClientRunJournal::retain_model_values_stop(
         }
         self
         .retain_stopped_published_state_locked(
-          submitted, run, saved.original, current, operations,
+          submitted,
+          run,
+          saved.original,
+          current,
+          operations,
         )
         .map(_ => ())
       })
@@ -295,8 +299,13 @@ fn NativeClientRunJournal::retain_stopped_published_state_locked(
     return Err(CapacityExceeded)
   }
   self.retain_run_state_locked(
-    submitted, run, original.state_wire(), Some(manifest), current,
-    operations~, control=Some(control),
+    submitted,
+    run,
+    original.state_wire(),
+    Some(manifest),
+    current,
+    operations~,
+    control=Some(control),
   )
 }
 

@@ -63,14 +63,17 @@ fn prepare_native_effect_checkpoint_companion_read(
   reserve : ((Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue])?,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard reserve is Some(before) else { return Ok(()) }
-  guard @scalar.admit_utf8_length(wire, @host.CLIENT_RUN_JOURNAL_BODY_BYTES) is Ok(bytes) else {
+  guard @scalar.admit_utf8_length(wire, @host.CLIENT_RUN_JOURNAL_BODY_BYTES)
+    is Ok(bytes) else {
     return Err(CapacityExceeded)
   }
   // Admit the companion with the same bounds even if its bytes later fail
   // CID or row validation.
   let nodes = @host.CLIENT_EFFECT_LEDGER_COMPANION_NODES
   let entries = @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
-  guard @decode.preserving_json_admission_construction_inventory(bytes, nodes, 4)
+  guard @decode.preserving_json_admission_construction_inventory(
+      bytes, nodes, 4,
+    )
     is Some(parser) &&
     @source.json_tree_retained_construction_extent(
       nodes,
@@ -82,7 +85,8 @@ fn prepare_native_effect_checkpoint_companion_read(
     is Some(tree) &&
     @execution.preparation_representation_cost({
       record_headers: tree.record_headers + 8L,
-      reference_slots: tree.reference_slots + 2L * (12L + 3L * entries.to_int64()),
+      reference_slots: tree.reference_slots +
+      2L * (12L + 3L * entries.to_int64()),
       scalar_words: tree.scalar_words + 14L,
       owned_utf16_units: tree.owned_utf16_units,
       owned_wire_bytes: 0L,

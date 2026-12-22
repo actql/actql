@@ -2,10 +2,7 @@
 // Physical listing only. The common Host owns Source selection, RowRead,
 // allowance and the closure that checks the selected Project in its Read.
 pub(all) struct NativeLocalProjectDirectory {
-  list : async (
-    () -> Bool,
-    (String, String, Int64, Int64, Int32) -> Bool,
-  ) -> Bool noraise
+  list : async (() -> Bool, (String, String, Int64, Int64, Int32) -> Bool) -> Bool noraise
   close : async () -> Bool noraise
   retry_close : () -> Bool
 }

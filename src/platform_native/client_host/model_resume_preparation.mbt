@@ -925,8 +925,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     .adopted_sdk_source_in_original_read()
     .map_err(issue => ModelAuthorizationAdoption(issue))
     .bind(source => {
-      guard source is Some(context) &&
-        context.source is Some(selected_source) else {
+      guard source is Some(context) && context.source is Some(selected_source) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       let (name, body) = selected_source.original_configuration()

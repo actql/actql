@@ -129,7 +129,9 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   if count > @host.CLIENT_EFFECT_DISPATCH_RUN_ROWS {
-    return Err(SavedEffectAnswerResume(HostAttestationJournal(CapacityExceeded)))
+    return Err(
+      SavedEffectAnswerResume(HostAttestationJournal(CapacityExceeded)),
+    )
   }
   let raw = @resources.managed_reference_array_placement(count.to_int64())
   if journal.prepare_model_entry_construction(
