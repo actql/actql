@@ -239,8 +239,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   const {ca, cert, key} = await fixtureCertificates(root);
   setDefaultCACertificates([...priorCa, ca.toString('utf8')]);
   const hostInput = {directory, accountPath, ca: ca.toString('utf8'), cert: cert.toString('utf8'), key: key.toString('utf8'), source: withSource};
-  const open = async (transport: Transport = 'https') => {
-    const original = await openUpdateClient(hostInput, transport);
+  const open = async (transport: Transport = 'https', input = hostInput) => {
+    const original = await openUpdateClient(input, transport);
     closeHosts.push(original.close);
     return original;
   };
@@ -723,6 +723,54 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, traffic);
     await cold.close();
   });
+
+  for (const revokedBy of ['account', 'catalog'] as const) {
+    test(`an approved Salesforce Source-backed UPDATE stops when the ${revokedBy} denies the commit`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-rce-commit-${revokedBy}`, {withSource: true});
+      const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
+      assert.equal(queries().length, 1);
+      await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+
+      let current = hostInput;
+      if (revokedBy === 'account') {
+        const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
+        const commit = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'salesforce-update');
+        assert.equal(commit?.outcome, 'delegate');
+        commit.outcome = 'deny';
+        const accountPath = join(directory, 'current-account.json');
+        await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
+        current = {...hostInput, accountPath};
+      } else {
+        org.setNameUpdateable(false);
+      }
+
+      const resumed = await open('https', current);
+      const same = await resumed.client.attach(run.ref);
+      assert.deepEqual(same.ref, run.ref);
+      await same.reconcile();
+      const failed = await same.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(failed.status, 'failed', JSON.stringify(failed));
+      assert.equal(failed.run_id, held.run_id);
+      assert.equal(failed.result_available, false);
+      assert.deepEqual(writes(), []);
+      assert.equal(queries().length, 1);
+      await assert.rejects(same.result('updates').all());
+      const traffic = org.seen.length;
+      await resumed.close();
+
+      const cold = await open('https', current);
+      const found = await cold.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const restored = await cold.client.attach(run.ref);
+      assert.deepEqual(await restored.status(), failed);
+      await assert.rejects(restored.result('updates').all());
+      assert.equal(org.seen.length, traffic);
+      await cold.close();
+    });
+  }
 
   test('an adopted Salesforce Catalog outage preserves its approved Source-backed UPDATE', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-catalog-outage', {withSource: true});
