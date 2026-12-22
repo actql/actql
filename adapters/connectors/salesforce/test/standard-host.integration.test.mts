@@ -685,31 +685,58 @@ const otherViewRecords = [
   {Id: 'a00000000000004', External_Key__c: 'key-4', Name: 'other-4'},
 ];
 
-test('two Salesforce views retain a joined public Result', async t => {
-  const diagnostics: Observation[] = [];
+const twoViewResultNames = ['consumed_a', 'consumed_b', 'joined'];
+
+async function assertRetainedTwoViewResults(directory: string, ref: RunReference) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const results = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+  const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    // Project the same committed-result-record-v1 entries used for Result reads.
+    const records = db.prepare(`SELECT json_extract(CAST(body AS TEXT), '$[2]') AS name,
+        json_extract(CAST(body AS TEXT), '$[12]') AS generation,
+        json_extract(CAST(body AS TEXT), '$[15]') AS digest,
+        json_extract(CAST(body AS TEXT), '$[20]') AS extent
+      FROM actql_records WHERE namespace = 'committed_result'
+        AND json_extract(CAST(body AS TEXT), '$[1][0]') = ?
+        AND json_extract(CAST(body AS TEXT), '$[1][1]') = ?
+        AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?
+      ORDER BY name`).all(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
+    assert.deepEqual(records.map(record => record.name), twoViewResultNames);
+    for (const record of records) {
+      assert.ok(typeof record.generation === 'string');
+      assert.match(record.generation, /^sha256:[0-9a-f]{64}$/u);
+      const bytes = await readFile(join(results, 'payload-' + record.generation.slice(7)));
+      assert.equal(bytes.byteLength, record.extent);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), record.digest);
+    }
+  } finally {db.close();}
+}
+
+testAdoptedSource('two Salesforce views retain a joined public Result', async (t, transport) => {
   const setup = await installation(t, {
     readable: ['Test_Record__c', 'Other_Record__c'],
     sourceResources: ['Other_Record__c', 'Test_Record__c'],
-    writableObjects: ['Other_Record__c'], retainedRelationOutput: true,
+    writableObjects: ['Other_Record__c'], adoptedResults: twoViewResultNames,
     recordsByResource: {Other_Record__c: otherViewRecords},
   });
   await setup.publish();
-  const {client, close} = await setup.open({authorization: checkpointAuthorization({
-    observe: (name: string, detail: ObservationDetails) => diagnostics.push({name, detail}),
-  })});
+  const {directory} = await setup.adopt();
+  const cleanups: Parameters<LocalRunObserver>[1][] = [];
+  const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+    if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+  });
   const document = twoViewJoinProgram();
   const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-join'});
   const execution = await client.startSource(JSON.stringify(document),
-    {format: 'json', submissionRef}).catch(error => {
-      assert.fail(`${error.stack}\n${(error as HostError).cause?.stack ?? ''}\n${JSON.stringify(diagnostics)}`);
-    });
+    {format: 'json', submissionRef});
   const state = await execution.wait();
-  assert.equal(state.status, 'succeeded', JSON.stringify({state,
-    failures: diagnostics.filter(item => item.name === 'dispatch_failed')}));
-  assert.deepEqual(await execution.result('joined').all(), [
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  const joined = [
     {key: 'key-1', left_name: 'record-1', right_name: 'other-1'},
     {key: 'key-3', left_name: 'record-3', right_name: 'other-3'},
-  ]);
+  ];
+  assert.deepEqual(await execution.result('joined').all(), joined);
   assert.deepEqual(await execution.result('consumed_a').all(), [
     {key: 'key-1', left_name: 'record-1'},
     {key: 'key-3', left_name: 'record-3'},
@@ -718,37 +745,32 @@ test('two Salesforce views retain a joined public Result', async t => {
     {key: 'key-1', right_name: 'other-1'},
     {key: 'key-3', right_name: 'other-3'},
   ]);
-  const captured = diagnostics.filter(item => item.name ===
-    'acquisition_completed');
-  assert.equal(captured.length, 2);
-  assert.ok(captured.every(item =>
-    BigInt(item.detail.resourceUsage.transferredBytes) > 0n));
-  assert.equal(captured.at(-1)!.detail.resourceUsage.holdings, '2');
-  assert.equal(setup.queries().length, 2);
+  assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
+    'SELECT Id,Name,External_Key__c FROM Test_Record__c',
+    'SELECT Id,Name,External_Key__c FROM Other_Record__c',
+  ]);
+  const requests = setup.org.seen.length;
   const resent = await client.startSource(JSON.stringify(document),
     {format: 'json', submissionRef});
   assert.deepEqual(resent.ref, execution.ref);
-  assert.equal(setup.queries().length, 2);
+  assert.equal(setup.org.seen.length, requests);
   await close();
-  assertRetainedFileOutputs(diagnostics, execution.ref);
-  const released = diagnostics.filter(item => item.name ===
-    'acquisition_cleanup_completed');
-  assert.equal(released.length, 2);
-  const cleaned = diagnostics.filter(item => item.name ===
-    'dispatch_cleanup_completed');
-  assert.ok(cleaned.length > 0);
-  for (const key of ['reservedTransferBytes', 'heldBytes',
+  // "cooperative Source waits return both captures to their checked JOIN slots"
+  // checks both inputs on the common owner before the JOIN and after return.
+  assert.equal(cleanups.length, 1);
+  assert.deepEqual(cleanups[0]!.ref, execution.ref);
+  const usage = cleanups[0]!.resourceUsage;
+  assert.ok(usage);
+  assert.ok(BigInt(usage.transferredBytes) > 0n);
+  for (const key of ['holdings', 'reservedTransferBytes', 'heldBytes',
     'reservedRetentionBytes', 'reservedExecutionBytes',
-    'uncertainTransferBytes']) {
-    assert.equal(cleaned.at(-1)!.detail.resourceUsage[key], '0', key);
-  }
-  const reopened = await setup.open({authorization: checkpointAuthorization()});
+    'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
+  await assertRetainedTwoViewResults(directory, execution.ref);
+  const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(execution.ref);
-  assert.deepEqual(await attached.result('joined').all(), [
-    {key: 'key-1', left_name: 'record-1', right_name: 'other-1'},
-    {key: 'key-3', left_name: 'record-3', right_name: 'other-3'},
-  ]);
-  assert.equal(setup.queries().length, 2);
+  assert.deepEqual(attached.ref, execution.ref);
+  assert.deepEqual(await attached.result('joined').all(), joined);
+  assert.equal(setup.org.seen.length, requests);
 });
 
 test('two installed Salesforce sources retain exact Join input ports',
@@ -932,7 +954,7 @@ testAdoptedSource('second Salesforce view failure releases the first retained ca
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
       writableObjects: ['Other_Record__c'],
-      adoptedResults: ['joined', 'consumed_a', 'consumed_b'],
+      adoptedResults: twoViewResultNames,
       queryFailureStatus: 503, queryFailureOnRequest: 2,
     });
     await setup.publish();
