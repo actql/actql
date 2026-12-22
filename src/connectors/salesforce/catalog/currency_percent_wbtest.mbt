@@ -124,6 +124,7 @@ test "Currency and Percent read original number digits without conversion roundi
     for
       (input, expected) in [
         ("12345678901234.56", "1234567890123456e-2"),
+        ("-99999999999999.99", "-9999999999999999e-2"),
         ("1.234567890123456E13", "1234567890123456e-2"),
         ("12.5", "1250e-2"),
         ("-0.1", "-10e-2"),

@@ -91,17 +91,20 @@ test "compound Address preserves original Unicode text decimal lexemes and expli
     "v62.0",
     query_test_limits(),
   ).unwrap()
-  let writer = @encode.writer(4096, 100, 10) catch { _ => abort("test writer") }
+  assert_eq(
+    address_test_wire(page),
+    "{\"city\":\"東京\",\"country\":\"日本\",\"geocodeAccuracy\":\"Address\",\"latitude\":\"35.123456789012345\",\"longitude\":\"139.123456789012345\",\"postalCode\":\"001-0001\",\"state\":null,\"street\":\"a\\nb\"}",
+  )
+}
+
+///|
+fn address_test_wire(page : QueryPage) -> String raise {
+  let writer = @encode.writer(4096, 100, 10)
   @admitted.emit_checked_wire_value(
     query_page_cell(page, 0, 0).unwrap(),
     writer,
-  ) catch {
-    _ => abort("test value")
-  }
-  let wire = @encode.finish(writer) catch { _ => abort("test finish") }
-  assert_eq(
-    wire, "{\"city\":\"東京\",\"country\":\"日本\",\"geocodeAccuracy\":\"Address\",\"latitude\":\"35.123456789012345\",\"longitude\":\"139.123456789012345\",\"postalCode\":\"001-0001\",\"state\":null,\"street\":\"a\\nb\"}",
   )
+  @encode.finish(writer)
 }
 
 ///|
@@ -160,15 +163,8 @@ test "compound Address keeps standard integration values and codes distinct" {
       #|{"city":"東京","country":"Japan integration","countryCode":"JP","geocodeAccuracy":null,"latitude":35,"longitude":139,"postalCode":"000","state":"Tokyo integration","stateCode":"13","street":""}
     ),
   ).unwrap()
-  let value = query_page_cell(page, 0, 0).unwrap()
-  let writer = @encode.writer(4096, 100, 10) catch { _ => abort("test writer") }
-  @admitted.emit_checked_wire_value(value, writer) catch {
-    _ => abort("test value")
-  }
   assert_eq(
-    @encode.finish(writer) catch {
-      _ => abort("test finish")
-    },
+    address_test_wire(page),
     "{\"city\":\"東京\",\"country\":\"Japan integration\",\"countryCode\":\"JP\",\"geocodeAccuracy\":null,\"latitude\":\"35.000000000000000\",\"longitude\":\"139.000000000000000\",\"postalCode\":\"000\",\"state\":\"Tokyo integration\",\"stateCode\":\"13\",\"street\":\"\"}",
   )
 }
@@ -180,11 +176,16 @@ test "compound custom Address uses original code components without inventing la
   let page = address_test_cell(
     plan,
     (
-      #|{"city":"東京","countryCode":"JP","geocodeAccuracy":null,"latitude":null,"longitude":null,"postalCode":"001","stateCode":"13","street":""}
+      #|{"city":"東京","countryCode":"JP","geocodeAccuracy":"Address","latitude":35.123456789012345,"longitude":139.123456789012345,"postalCode":"001-0001","stateCode":"13","street":"line 1\né 東京"}
     ),
     custom=true,
   ).unwrap()
   assert_eq(query_page_row_count(page), 1)
+  assert_eq(
+    address_test_wire(page),
+    "{\"city\":\"東京\",\"countryCode\":\"JP\",\"geocodeAccuracy\":\"Address\",\"latitude\":\"35.123456789012345\",\"longitude\":\"139.123456789012345\",\"postalCode\":\"001-0001\",\"stateCode\":\"13\",\"street\":\"line 1\\né 東京\"}",
+  )
+  assert_true(address_test_cell(plan, "null", custom=true) is Ok(_))
   assert_true(
     address_test_cell(
       plan,

@@ -81,8 +81,8 @@ type CaptureRuntime = {
 type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
   'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' | 'onQuery' |
-  'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
-  'addressFields' | 'addressCodes' | 'addressCustom'> &
+  'temporalFields' | 'numberFields' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
+  'addressFields' | 'addressCodes'> &
   {readable?: string[]; adoptedReadable?: string[]; adoptedCancellation?: boolean;
     adoptedResults?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
     retainedRelationOutput?: boolean; secondInstallation?: boolean};
@@ -207,8 +207,8 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   sourceResources = ['Test_Record__c'], extraObjects = [], writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
   queryPageSize, queryResponse, onQuery, temporalFields = false,
-  numberFields = false, numberNativeType = 'double', integerFilters, multiPicklistFields = false,
-  geolocationFields = false, addressFields = false, addressCodes = false, addressCustom = false,
+  numberFields = false, integerFilters, multiPicklistFields = false,
+  geolocationFields = false, addressFields = false, addressCodes = false,
   retainedRelationOutput = false,
   secondInstallation = false}: InstallationOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
@@ -217,8 +217,8 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     recordsByResource, queryPageSize, queryResponse, onQuery, extraObjects,
     writableObjects,
     temporalFields,
-    numberFields, numberNativeType, integerFilters, multiPicklistFields, geolocationFields,
-    addressFields, addressCodes, addressCustom,
+    numberFields, integerFilters, multiPicklistFields, geolocationFields,
+    addressFields, addressCodes,
     optionalText: storedRecords !== undefined});
   const root = await mkdtemp(join(scratch, 'host-'));
   // Hosts close before their directory is removed.
@@ -1937,54 +1937,6 @@ testAdoptedSource('Salesforce Number16 reaches its exact Named Result and same R
   assert.equal(setup.org.seen.length, providerRequests);
 });
 
-for (const numberNativeType of ['currency', 'percent']) {
-testAdoptedSource(`Salesforce ${numberNativeType}16 preserves exact digits through Named Result and same Run reopen`, async (t, transport) => {
-  const setup = await installation(t, {numberFields: true, numberNativeType, storedRecords: [
-    {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
-      Wide_Amount__c: numberText('12345678901234.56')},
-    {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2', Wide_Amount__c: null},
-    {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3',
-      Wide_Amount__c: numberText('-99999999999999.99')},
-  ]});
-  await setup.publish();
-  const {client, close} = await setup.openAdopted(transport);
-  const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'Wide_Amount__c'));
-  document.stages[0].inputs.remote.view = 'records';
-  const before = setup.org.seen.length;
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
-  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
-  assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
-  assert.equal(setup.org.seen.length, before);
-  assert.equal(setup.queries().length, 0);
-  const execution = await client.startSource(JSON.stringify(document), {format: 'json',
-    submissionRef: client.newSubmission({nonce: `${numberNativeType}16-original-public`})});
-  const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
-  assert.equal(state.status, 'succeeded', JSON.stringify(state));
-  const result = execution.result('records');
-  assert.deepEqual((await result.describe()).columns, [
-    {name: 'Id', contract: {type: 'string', nullable: false}},
-    {name: 'Wide_Amount__c', contract: {type: 'decimal', nullable: true, precision: 16, scale: 2}},
-  ]);
-  const expected = [
-    {Id: 'a00000000000001', Wide_Amount__c: '12345678901234.56'},
-    {Id: 'a00000000000002', Wide_Amount__c: null},
-    {Id: 'a00000000000003', Wide_Amount__c: '-99999999999999.99'},
-  ];
-  assert.deepEqual(await result.all(), expected);
-  const originalRef = execution.ref, queries = setup.queries().length;
-  assert.equal(queries, 1);
-  const providerRequests = setup.org.seen.length;
-  await close();
-  const reopened = await setup.openAdopted(transport);
-  const restored = await reopened.client.attach(originalRef);
-  assert.deepEqual(restored.ref, originalRef);
-  assert.deepEqual(await restored.result('records').all(), expected);
-  assert.equal(setup.queries().length, queries);
-  assert.equal(setup.org.seen.length, providerRequests);
-});
-
-}
-
 testAdoptedSource('Salesforce Numbers reach the Named Result as their exact declared decimals',
   async (t, transport) => {
     const setup = await installation(t, {numberFields: true});
@@ -2405,64 +2357,60 @@ testAdoptedSource('a compound geolocation beyond original component scale fails 
   await close();
 });
 
-for (const variant of ['standard', 'standard-codes', 'custom']) {
-  testAdoptedSource(`Salesforce ${variant} Address reaches its original typed Result and same Run Host reopen`, async (t, transport) => {
-    const custom = variant === 'custom', codes = variant !== 'standard';
-    const parent = custom ? 'Address__c' : 'BillingAddress';
-    const address = {city: '東京',
-      ...(!custom ? {country: 'Japan integration'} : {}),
-      ...(codes ? {countryCode: 'JP'} : {}),
-      geocodeAccuracy: 'Address', latitude: numberText('35.123456789012345'),
-      longitude: numberText('139.123456789012345'), postalCode: '001-0001',
-      ...(!custom ? {state: 'Tokyo integration'} : {}),
-      ...(codes ? {stateCode: '13'} : {}), street: 'line 1\ne\u0301 東京'};
-    const setup = await installation(t, {addressFields: true, addressCodes: codes,
-      addressCustom: custom, storedRecords: [
-        {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2', [parent]: null},
-        {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1', [parent]: address},
-      ]});
-    await setup.publish();
-    const {client, close} = await setup.openAdopted(transport);
-    const document = JSON.parse(numberProgram.replaceAll('Amount__c', parent));
-    document.id = `salesforce-address-${variant}`;
-    document.stages[0].inputs.remote.view = 'records';
-    document.stages[0].steps.push(
-      {from: 'captured', assert_rows: {unique_by: ['Id']}, as: 'unique_records'},
-      {from: 'unique_records', sort: [{Id: 'asc'}], as: 'ordered_records'});
-    document.stages[0].results.r.from = 'ordered_records';
-    const before = setup.org.seen.length;
-    const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
-    assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
-    assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
-    assert.equal(setup.org.seen.length, before);
-    const execution = await client.startSource(JSON.stringify(document), {format: 'json',
-      submissionRef: client.newSubmission({nonce: `address-${variant}-original`})});
-    const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    const fields = Object.fromEntries(Object.keys(address).map(name => [name,
-      ['latitude', 'longitude'].includes(name)
-        ? {type: 'decimal', precision: 18, scale: 15, nullable: true}
-        : {type: 'string', nullable: true}]));
-    assert.deepEqual((await execution.result('records').describe()).columns, [
-      {name: 'Id', contract: {type: 'string', nullable: false}},
-      {name: parent, contract: {type: 'object', nullable: true, additional_properties: false, fields}},
-    ]);
-    const expected = [{Id: 'a00000000000001', [parent]: {...address,
-      latitude: '35.123456789012345', longitude: '139.123456789012345'}},
-    {Id: 'a00000000000002', [parent]: null}];
-    assert.deepEqual(await execution.result('records').all(), expected);
-    const original = execution.ref, queryCount = setup.queries().length;
-    assert.equal(queryCount, 1);
-    const providerRequests = setup.org.seen.length;
-    await close();
-    const reopened = await setup.openAdopted(transport);
-    const restored = await reopened.client.attach(original);
-    assert.deepEqual(restored.ref, original);
-    assert.deepEqual(await restored.result('records').all(), expected);
-    assert.equal(setup.queries().length, queryCount);
-    assert.equal(setup.org.seen.length, providerRequests);
-  });
-}
+testAdoptedSource('Salesforce Address retains codes and integration values through the same Run Host reopen', async (t, transport) => {
+  const parent = 'BillingAddress';
+  const address = {city: '東京',
+    country: 'Japan integration',
+    countryCode: 'JP',
+    geocodeAccuracy: 'Address', latitude: numberText('35.123456789012345'),
+    longitude: numberText('139.123456789012345'), postalCode: '001-0001',
+    state: 'Tokyo integration',
+    stateCode: '13', street: 'line 1\ne\u0301 東京'};
+  const setup = await installation(t, {addressFields: true, addressCodes: true, storedRecords: [
+    {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2', [parent]: null},
+    {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1', [parent]: address},
+  ]});
+  await setup.publish();
+  const {client, close} = await setup.openAdopted(transport);
+  const document = JSON.parse(numberProgram.replaceAll('Amount__c', parent));
+  document.id = 'salesforce-address-with-codes';
+  document.stages[0].inputs.remote.view = 'records';
+  document.stages[0].steps.push(
+    {from: 'captured', assert_rows: {unique_by: ['Id']}, as: 'unique_records'},
+    {from: 'unique_records', sort: [{Id: 'asc'}], as: 'ordered_records'});
+  document.stages[0].results.r.from = 'ordered_records';
+  const before = setup.org.seen.length;
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
+  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
+  assert.equal(setup.org.seen.length, before);
+  const execution = await client.startSource(JSON.stringify(document), {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'address-with-codes-original'})});
+  const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  const fields = Object.fromEntries(Object.keys(address).map(name => [name,
+    ['latitude', 'longitude'].includes(name)
+      ? {type: 'decimal', precision: 18, scale: 15, nullable: true}
+      : {type: 'string', nullable: true}]));
+  assert.deepEqual((await execution.result('records').describe()).columns, [
+    {name: 'Id', contract: {type: 'string', nullable: false}},
+    {name: parent, contract: {type: 'object', nullable: true, additional_properties: false, fields}},
+  ]);
+  const expected = [{Id: 'a00000000000001', [parent]: {...address,
+    latitude: '35.123456789012345', longitude: '139.123456789012345'}},
+  {Id: 'a00000000000002', [parent]: null}];
+  assert.deepEqual(await execution.result('records').all(), expected);
+  const original = execution.ref, queryCount = setup.queries().length;
+  assert.equal(queryCount, 1);
+  const providerRequests = setup.org.seen.length;
+  await close();
+  const reopened = await setup.openAdopted(transport);
+  const restored = await reopened.client.attach(original);
+  assert.deepEqual(restored.ref, original);
+  assert.deepEqual(await restored.result('records').all(), expected);
+  assert.equal(setup.queries().length, queryCount);
+  assert.equal(setup.org.seen.length, providerRequests);
+});
 
 testAdoptedSource('an Address beyond its original component scale fails typed without a Result', async (t, transport) => {
   const setup = await installation(t, {addressFields: true, storedRecords: [
