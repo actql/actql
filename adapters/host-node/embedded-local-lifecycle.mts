@@ -1,16 +1,13 @@
 // The existing installed Host owns execution and durable data. This registry
 // only leases its in-process connection and retains its physical close retry.
 import {connectInProcess} from '../../packages/sdk/index.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
 import {dispatchCauseCodes, dispatchPendingCleanupCodes} from './client-dispatch-diagnostic.mjs';
-import {ledgerLimitsFields, ledgerUsageFields} from '../host-common/ledger-contract.generated.mjs';
 import {captureSourcePreparation, sourcePreparationPort} from
   '../../packages/sdk/internal/private-source-preparation.mjs';
 import {createInstalledHostShutdown, retainInstalledHostRuntimeFailure,
   retainInstalledHostInitializationFailure, originalInitialControlClose}
   from './installed-host-cleanup.mjs';
 import type {SynchronousAction} from './installed-host-cleanup.mjs';
-import type {RunReference} from '../../packages/sdk/index.mjs';
 import type {RuntimeHostPort} from '../../packages/sdk/internal/transport.mjs';
 
 type ClientPort = Parameters<typeof connectInProcess>[1];
@@ -54,60 +51,7 @@ type ObservedFailure = {
   code?: string; primaryFailure?: unknown; cleanupPending?: unknown;
   cleanupHandle?: {status?: () => {pending: unknown}};
 };
-type ManagedRun = {
-  value?: unknown; runtime?: {clientProgramInstalledManagedRunAccounting?: unknown};
-  usage?: unknown; retire?: (value: unknown) => unknown; original?: unknown;
-  manager?: {retireSeveredPreparation?(original: object): ReturnType<SynchronousAction>};
-  closed?: boolean; finalAccounting?: readonly bigint[];
-};
-type ComputeRegistry = {
-  computeRuns?: Pick<WeakMap<object, ManagedRun>, 'get'>;
-  computeRunObservations?: Map<string, ManagedRun>;
-};
-
-
-type EffectReference = Readonly<{ref: unknown; durability: unknown; revision: unknown}>;
-type EffectDiagnostic = (event: string, detail: Readonly<Record<string, unknown>>) => unknown;
-type EffectStart<Accepted extends EffectReference> = Readonly<{
-  effectRun: Readonly<{start(accepted: Accepted): Promise<unknown>}>;
-  settle(): void;
-  diagnostic: EffectDiagnostic;
-}>;
-type EffectObservation = Readonly<{retainOperation?(operation: Promise<unknown>): unknown}>;
-type SettlementFailure = {code?: unknown; message?: unknown; cause?: unknown} | null | undefined;
-
-export function installedEffectSettlements(observation?: EffectObservation) {
-  const starts = new Set<Promise<unknown>>();
-  const retain = (settlement: Promise<unknown>) => {
-    // Run-state observation can open Store readers after dispatch retires.
-    // Keep this original continuation through Host stop as well.
-    starts.add(settlement);
-    const retire = () => { starts.delete(settlement); };
-    settlement.then(retire, retire);
-    try {observation?.retainOperation?.(settlement);} catch { /* Optional metadata. */ }
-  };
-  return Object.freeze({
-    start<Accepted extends EffectReference>(accepted: Accepted,
-      {effectRun, settle, diagnostic}: EffectStart<Accepted>) {
-      // Return the durable original Ref before physical work settles.
-      const settlement = effectRun.start(accepted).catch((error: SettlementFailure) => {
-        diagnostic('effect_start_failed', {ref: accepted.ref,
-          code: error?.code ?? error?.message, cause: error?.cause});
-      }).finally(settle).catch((error: SettlementFailure) => diagnostic('effect_settlement_failed', {
-        ref: accepted.ref, code: error?.code ?? error?.message}));
-      retain(settlement);
-      return {ref: accepted.ref, durability: accepted.durability, revision: accepted.revision};
-    },
-    retain,
-    async drain(resumes?: Iterable<Promise<unknown>>, retirements?: ReadonlyMap<unknown, unknown>) {
-      // Host stop has joined the last sweep. Only its admitted work remains.
-      await Promise.allSettled([...starts, ...(resumes ?? [])]);
-      if (retirements !== undefined) await Promise.allSettled([...retirements.values()]);
-    },
-  });
-}
-
-export function installedHostShutdown(host: ShutdownHost) {
+function installedHostShutdown(host: ShutdownHost) {
   const retireRuntime = host.retireModelRuntime;
   const initialControl = host.initialControl;
   const prepareShutdown = host.prepareShutdown;
@@ -633,47 +577,3 @@ export function createEmbeddedHostRegistry(sameInstallation: (original: unknown,
     }
   }});
 }
-
-type ManagedRetirementRecord = Readonly<{computeLiveRuns?: Pick<Set<ManagedRun>, 'delete'>}>;
-type ManagedRetirementOwner = (run: ManagedRun, record: ManagedRetirementRecord, fieldCount: number,
-  read: (run: ManagedRun) => unknown, retire: (run: ManagedRun) => void) => () => void;
-
-export function managedPreparationRetirementContinuation(run: ManagedRun,
-    record: ManagedRetirementRecord, continueRetirement: ManagedRetirementOwner) {
-  return continueRetirement(run, record, ledgerLimitsFields.length + ledgerUsageFields.length,
-    original => checked(Reflect.apply(original.usage as (value: unknown) => unknown, original.runtime, [original.value])),
-    original => {checked(Reflect.apply(original.retire!, original.runtime, [original.value]));});
-}
-
-export function bindManagedComputeRunObservation(record: ComputeRegistry, prepared: object, ref: RunReference, clientOperationError: (code: string) => unknown) {
-  const run = record.computeRuns?.get(prepared);
-  if (run === undefined || run.value === undefined || run.closed) return;
-  // Index only an actually admitted Run's existing holding. This does
-  // not cache authority, reconstruct a preparation or scan other Runs.
-  const key = JSON.stringify([ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid]);
-  const index = record.computeRunObservations ??= new Map();
-  const prior = index.get(key);
-  if (prior !== undefined && prior !== run) throw clientOperationError('ForeignInstalledComputeRun');
-  index.set(key, run);
-  // Capture the same native method without sampling or extending the
-  // Core Run lifetime. Final retirement supplies its last live DATA.
-  if (!Object.hasOwn(run, 'usage')) run.usage = run.runtime!.clientProgramInstalledManagedRunAccounting;
-    }
-
-export function managedComputeUsageReader(record: ComputeRegistry, ref: RunReference) {
-  const key = JSON.stringify([ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid]);
-  if (record.computeRunObservations?.get(key) === undefined) return undefined;
-  // Capture only the public key and existing installation bag. Final
-  // retirement clears that bag, including this index, so a held response
-  // cannot keep a prepared Program, Core Run or Ledger alive afterward.
-  return () => {
-    const run = record.computeRunObservations?.get(key);
-    if (run === undefined) return undefined;
-    if (run.closed) return run.finalAccounting;
-    if (run.value === undefined) return undefined;
-    if (!Object.hasOwn(run, 'usage')) run.usage = run.runtime!.clientProgramInstalledManagedRunAccounting;
-    if (typeof run.usage !== 'function') return undefined;
-    // The original JS Core export returns Result[Array[Int64], Issue].
-    return checked(Reflect.apply(run.usage, run.runtime, [run.value])) as readonly bigint[];
-  };
-    }
