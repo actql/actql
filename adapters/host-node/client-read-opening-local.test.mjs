@@ -39,7 +39,7 @@ test('local: the same adopted Result can be read after restoring the original Ac
         await writeFile(accountPath, changed);
         try {
           assert.deepEqual(await fileIdentity(), identity);
-          await assert.rejects(result.all(), {code: 'ResultReadFailed'});
+          await assert.rejects(result.all(), {code: 'ResultAccessDenied'});
         } finally {
           await writeFile(accountPath, original);
         }
