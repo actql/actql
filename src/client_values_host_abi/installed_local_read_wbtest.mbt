@@ -30,9 +30,6 @@ test "saved Result description and delivery agree on an original access refusal"
     Adoption(CustodyLost),
     Adoption(AccountChangedInPlace),
     SavedRead(Result(SavedResultStorageFailure(Storage(AccountChangedInPlace)))),
-    SavedRead(
-      Binding(Adoption(Journal(PublicationObservation(RecoveryRequired)))),
-    ),
     SavedRead(Result(SavedResultAccessDenied)),
   ]
   for issue in failures {
@@ -48,15 +45,20 @@ test "saved Result description and delivery agree on an original access refusal"
   )
   assert_eq(installed_result_delivery_issue(conflict).0, "ClientHostFailure")
   assert_eq(installed_delivery_attempt_issue(conflict).0, "ClientHostFailure")
-  let expired : InstalledLocalRuntimeIssue = SavedRead(
-    Result(SavedResultUnavailable),
-  )
-  assert_eq(
-    installed_saved_result_public_code(expired, DescribeResult),
-    "ResultDescriptionUnavailable",
-  )
-  assert_eq(installed_result_delivery_issue(expired).0, "ResultUnavailable")
-  assert_eq(installed_delivery_attempt_issue(expired).0, "ResultUnavailable")
+  let unavailable : Array[InstalledLocalRuntimeIssue] = [
+    SavedRead(Result(SavedResultUnavailable)),
+    SavedRead(
+      Binding(Adoption(Journal(PublicationObservation(RecoveryRequired)))),
+    ),
+  ]
+  for issue in unavailable {
+    assert_eq(
+      installed_saved_result_public_code(issue, DescribeResult),
+      "ResultDescriptionUnavailable",
+    )
+    assert_eq(installed_result_delivery_issue(issue).0, "ResultUnavailable")
+    assert_eq(installed_delivery_attempt_issue(issue).0, "ResultUnavailable")
+  }
 }
 
 ///|

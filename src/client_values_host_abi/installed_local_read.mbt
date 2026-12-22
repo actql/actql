@@ -707,8 +707,7 @@ fn installed_saved_result_public_code(
       Binding(
         AuthorizationDenied
         | Journal(AuthorizationDenied)
-        | Adoption(AccountChangedInPlace)
-        | Adoption(Journal(PublicationObservation(RecoveryRequired))),
+        | Adoption(AccountChangedInPlace),
       )
       | Result(
         SavedResultAccessDenied
@@ -718,7 +717,10 @@ fn installed_saved_result_public_code(
     SavedRead(Result(SavedResultStorageFailure(Storage(Journal(CustodyLost))))) =>
       "ClientHostFailure"
     _ if operation is DescribeResult => "ResultDescriptionUnavailable"
-    SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
+    SavedRead(
+      Result(SavedResultUnavailable)
+      | Binding(Adoption(Journal(PublicationObservation(RecoveryRequired)))),
+    ) => "ResultUnavailable"
     _ if operation is LookupDeliveryAttempt => "ClientHostFailure"
     _ => "ResultReadFailed"
   }
