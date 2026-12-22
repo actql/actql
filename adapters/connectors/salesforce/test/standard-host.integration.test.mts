@@ -1349,10 +1349,17 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     assert.equal(setup.org.seen.length, before);
   });
 
-for (const revoke of [true, false]) {
-  const authority = revoke ? 'revoked' : 'unchanged';
-  test(`adopted HTTPS settles a Salesforce Source with ${authority} authority at acquisition`, async t => {
-    const setup = await installation(t);
+for (const authority of ['revoked', 'revoked during the query', 'unchanged'] as const) {
+  const revoke = authority !== 'unchanged';
+  const duringQuery = authority === 'revoked during the query';
+  const title = duringQuery ? 'adopted HTTPS rejects a Salesforce Source after read authority is revoked during its query'
+    : `adopted HTTPS settles a Salesforce Source with ${authority} authority at acquisition`;
+  test(title, async t => {
+    let beforeReply: (() => void) | undefined;
+    const setup = await installation(t, {queryResponse(body) {
+      beforeReply?.();
+      return body;
+    }});
     await setup.publish();
     const {account} = await setup.adopt();
     const original = JSON.parse(account.toString('utf8')) as {
@@ -1365,12 +1372,18 @@ for (const revoke of [true, false]) {
     const starts: Array<{ref: RunReference; requests: number}> = [];
     const cleanups: RunReference[] = [];
     let current = account;
+    let requestsAtRevocation: number | undefined;
+    const revokeSource = () => {
+      requestsAtRevocation = setup.org.seen.length;
+      current = denied;
+    };
+    if (duringQuery) beforeReply = revokeSource;
     const {client, close} = await setup.openAdoptedHttps({
       currentAccount: () => current,
       observe(operation, {ref}) {
         if (operation === 'physical_start_reserved') {
           starts.push({ref, requests: setup.org.seen.length});
-          if (revoke) current = denied;
+          if (authority === 'revoked') revokeSource();
         } else if (operation === 'dispatch_cleanup_completed') {
           cleanups.push(ref);
         }
@@ -1383,12 +1396,16 @@ for (const revoke of [true, false]) {
     assert.deepEqual(starts[0].ref, run.ref);
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.deepEqual(cleanups, [run.ref]);
-    assert.equal(setup.queries().length, revoke ? 0 : 1);
+    assert.equal(setup.queries().length, authority === 'revoked' ? 0 : 1);
     assert.equal(state.status, revoke ? 'failed' : 'succeeded');
     if (revoke) {
       assert.equal(state.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
       assert.equal(state.result_available, false);
-      assert.equal(setup.org.seen.length, starts[0].requests);
+      assert.ok(requestsAtRevocation !== undefined);
+      if (duringQuery) {
+        assert.ok(requestsAtRevocation > starts[0].requests);
+      }
+      assert.equal(setup.org.seen.length, requestsAtRevocation);
     }
     const rows = revoke ? undefined : await run.result('records').all();
     if (rows !== undefined) {
