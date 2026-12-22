@@ -1,5 +1,20 @@
 ///|
+pub(all) enum NativeInstalledRunFact {
+  ObservedTaskStart(Int32)
+  ObservedTaskCompletion(Int32, Double)
+  ObservedResultCommit
+  ObservedOwner(String, Int64, Bool?, String)
+}
+
+///|
+pub(all) struct NativeInstalledRunObservation {
+  now : () -> Double
+  emit : (@sqlite.NativeJournalObservationKey, NativeInstalledRunFact) -> Unit
+}
+
+///|
 priv struct NativeInstalledJournalObservation {
+  run : NativeInstalledRunObservation?
   pending : Array[() -> Unit]
   mut write_unconfirmed : Bool
 }
@@ -7,6 +22,7 @@ priv struct NativeInstalledJournalObservation {
 ///|
 pub fn NativeLocalJournalCapture::enable_journal_observation(
   self : Self,
+  run~ : NativeInstalledRunObservation? = None,
 ) -> Bool {
   guard !self.closing &&
     self.original_resources is Some(resources) &&
@@ -19,8 +35,20 @@ pub fn NativeLocalJournalCapture::enable_journal_observation(
   guard observation_original_current(resources, host) is Ok(_) else {
     return false
   }
-  resources.observation = Some({ pending: [], write_unconfirmed: false, })
+  resources.observation = Some({ run, pending: [], write_unconfirmed: false, })
   true
+}
+
+///|
+pub fn NativeLocalJournalCapture::installed_run_observation(
+  self : Self,
+) -> NativeInstalledRunObservation? {
+  guard !self.closing &&
+    self.original_resources is Some(original) &&
+    original.observation is Some(observation) else {
+    return None
+  }
+  observation.run
 }
 
 ///|

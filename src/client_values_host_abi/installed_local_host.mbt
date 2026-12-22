@@ -74,6 +74,28 @@ extern "js" fn InstalledLocalRunObserver::observe_check(
 ) -> ((String, String, Double, String?) -> Unit)? = "(ports) => ports.observeCheck"
 
 ///|
+extern "js" fn InstalledLocalRunObserver::observe_run_fact(
+  self : Self,
+) -> ((
+  String,
+  String,
+  String,
+  String,
+  Int32?,
+  Double?,
+  String?,
+  Int64?,
+  Bool?,
+  String?,
+) -> Unit)? = "(ports) => ports.observeRunFact"
+
+///|
+extern "js" fn InstalledLocalRunObserver::bind_observation(
+  self : Self,
+  emit : () -> Unit,
+) -> () -> Unit = "(ports, emit) => ports.bindObservation?.(emit) ?? emit"
+
+///|
 extern "js" fn InstalledLocalRunObserver::note_observation_loss(
   self : Self,
 ) -> Unit = "(ports) => ports.noteObservationLoss?.()"
@@ -92,8 +114,61 @@ fn InstalledLocalRuntime::install_run_observer(
   let start = observer.start()
   let cleanup = observer.cleanup()
   self.run_observer = Some(observer)
+  let project = emit => {
+    if !journal.defer_journal_observation(observer.bind_observation(emit)) {
+      observer.note_observation_loss()
+    }
+  }
   if observer.open_observation() is Some(open) {
-    guard journal.enable_journal_observation() &&
+    let run : @installed_host.NativeInstalledRunObservation? = observer
+      .observe_run_fact()
+      .map(observe_fact => {
+        now: installed_check_monotonic_time,
+        emit: (key, fact) => {
+          let (event, task, duration, outcome, revision, stop, fact_key) = match
+            fact {
+            ObservedTaskStart(task) =>
+              ("task_started", Some(task), None, None, None, None, None)
+            ObservedTaskCompletion(task, duration) =>
+              (
+                "task_completed",
+                Some(task),
+                Some(duration),
+                None,
+                None,
+                None,
+                None,
+              )
+            ObservedResultCommit =>
+              ("result_committed", None, None, None, None, None, None)
+            ObservedOwner(outcome, revision, stop, fact_key) =>
+              (
+                "owner_observed",
+                None,
+                None,
+                Some(outcome),
+                Some(revision),
+                stop,
+                Some(fact_key),
+              )
+          }
+          project(() => {
+            observe_fact(
+              key.namespace_id,
+              key.authority_scope_cid,
+              key.definition_cid,
+              event,
+              task,
+              duration,
+              outcome,
+              revision,
+              stop,
+              fact_key,
+            )
+          })
+        },
+      })
+    guard journal.enable_journal_observation(run~) &&
       open(
         (
           namespace_id,
@@ -150,11 +225,6 @@ fn InstalledLocalRuntime::install_run_observer(
         },
       ) else {
       return false
-    }
-  }
-  let project = emit => {
-    if !journal.defer_journal_observation(emit) {
-      observer.note_observation_loss()
     }
   }
   let observe_start = observer.observe_start()

@@ -113,6 +113,17 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   } else {
     None
   }
+  let run_observation = self.installed_run_observation()
+  let observe_task = run_observation.map(observer => {
+    let key = publisher.observation_key()
+    (ordinal, duration) => {
+      let fact = match duration {
+        None => ObservedTaskStart(ordinal)
+        Some(elapsed) => ObservedTaskCompletion(ordinal, elapsed)
+      }
+      (observer.emit)(key, fact)
+    }
+  })
   async fn prepare_save() -> Result[NativeLocalValuesSave, E] noraise {
     let managed = match (input.borrow_managed)() {
       Ok(value) => value
@@ -138,6 +149,11 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       managed~,
       publisher=Some(publisher),
       decision_store=Some(store),
+      observe_task~,
+      schedule_clock=match run_observation {
+        Some(observer) => observer.now
+        None => () => 0.0
+      },
       yield_turn=async fn() noraise {
         match cooperative_turn {
           None => true
@@ -566,6 +582,17 @@ pub(all) enum NativeLocalPublicationObservation {
 }
 
 ///|
+fn NativeLocalPublisherBinding::observation_key(
+  self : Self,
+) -> @sqlite.NativeJournalObservationKey {
+  {
+    namespace_id: self.namespace_id,
+    authority_scope_cid: self.authority.scope,
+    definition_cid: @publication.publication_contract_identity(self.definition),
+  }
+}
+
+///|
 /// Finish the original pending Save once. Atomic Values and captured output
 /// use the same acknowledgement. Separately retained output still requires
 /// its original independent RunRead and receipt before recording saved state.
@@ -592,7 +619,10 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
   let acknowledgement = pending.commit_original_local_save()
   retain(CommitObserved(acknowledgement))
   match acknowledgement {
-    Published(_) =>
+    Published(_) => {
+      if self.installed_run_observation() is Some(observer) {
+        (observer.emit)(publisher.observation_key(), ObservedResultCommit)
+      }
       match observation {
         Atomic(terminal) =>
           match terminal.observe_publication(pending, evidence_entries) {
@@ -630,6 +660,7 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
           })
         }
       }
+    }
     RecordedIndexOnly(_) => Err(ConfirmedIndexOnly)
     SaveCancellationConfirmed =>
       self.finish_original_pure_cancelled(

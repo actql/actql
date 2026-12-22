@@ -218,16 +218,49 @@ async fn observe_installed_original_status(
         SavedState(issue)
       })
     })
-  let published = match observation {
-    Ok(@installed_host.ReadPublishedStatus(_)) => true
-    Ok(@installed_host.ReadModelTerminalStatus) => false
+  let status = match observation {
+    Ok(@installed_host.ReadPublishedStatus(_)) =>
+      refresh_original_publication_status(
+        original, connection, owner, reference, now, true,
+      )
+    Ok(@installed_host.ReadModelTerminalStatus) =>
+      refresh_original_publication_status(
+        original, connection, owner, reference, now, false,
+      )
     Ok(@installed_host.RetainedStatus(state)) =>
-      return installed_local_project_saved_status(state)
-    Err(issue) => return Err(issue)
+      installed_local_project_saved_status(state)
+    Err(issue) => Err(issue)
   }
-  refresh_original_publication_status(
-    original, connection, owner, reference, now, published,
+  if status is Ok(wire) {
+    observe_installed_owner_fact(original, reference, wire)
+  }
+  status
+}
+
+///|
+fn observe_installed_owner_fact(
+  original : InstalledLocalRuntime,
+  reference : InstalledLocalRunRef,
+  wire : String,
+) -> Unit {
+  guard original.journal is Some(journal) &&
+    journal.installed_run_observation() is Some(observer) else {
+    return
+  }
+  let parsed = @json.parse(wire) catch { _ => return }
+  guard @publication.decode_run_state_wire(parsed) is Ok(state) &&
+    state.observation_fact() is Some((outcome, revision, stop, key)) else {
+    return
+  }
+  (observer.emit)(
+    {
+      namespace_id: reference.namespace_id,
+      authority_scope_cid: reference.scope,
+      definition_cid: reference.definition_cid,
+    },
+    ObservedOwner(outcome, revision, stop, key),
   )
+  journal.flush_observation_callbacks()
 }
 
 ///|

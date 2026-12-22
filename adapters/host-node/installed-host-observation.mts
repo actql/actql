@@ -2,6 +2,9 @@ import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
 import {installHostObservation, observationTraceParent, snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
+export type InstalledSubmissionObservation = <Result>(
+  headers: Readonly<{traceparent?: unknown}> | undefined, work: () => Promise<Result>) => Promise<Result>;
+
 export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {
   const diagnostics = prepareLocalRunObserver(observe);
   if (connection === undefined) return diagnostics;
@@ -44,6 +47,30 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
         });
         return true;
       } catch { return false; }
+    },
+    async observeSubmission<Result>(headers: Readonly<{traceparent?: unknown}> | undefined,
+      work: () => Promise<Result>): Promise<Result> {
+      if (projection === undefined) return work();
+      // Preserve the admitted caller for these original facts. Check and the
+      // physical task already own their spans.
+      const trace = headers === undefined ? undefined : observationTraceParent(headers) ?? null;
+      return await projection.run('submit-intent', trace, work, {segments: false});
+    },
+    bindObservation(emit: () => void) { return projection?.bindCurrentObservation(emit) ?? emit; },
+    observeRunFact(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
+      event: 'task_started' | 'task_completed' | 'result_committed' | 'owner_observed',
+      task: number | undefined, durationMs: number | undefined, outcome: string | undefined,
+      revision: bigint | undefined, physicalStop: boolean | undefined, ownerFactKey: string | undefined) {
+      const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
+      if (event === 'owner_observed') {
+        projection?.emit('run', event, {ref, outcome, revision: revision === undefined ? undefined : Number(revision),
+          physicalStop: physicalStop === true ? 'confirmed' : undefined}, {ownerFactKey});
+      } else if (event === 'result_committed') {
+        projection?.emit('publication', event, {ref, outcome: 'succeeded'});
+      } else {
+        projection?.emit('compute', event, {ref, task, outcome: event === 'task_completed' ? 'succeeded' : undefined},
+          {durationMs: projection.canMeasure('compute') ? durationMs : undefined});
+      }
     },
     accepted(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, requestId: string) {
       const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);

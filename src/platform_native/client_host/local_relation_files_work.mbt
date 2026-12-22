@@ -321,7 +321,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       match access.claim() {
         Err(issue) => return refuse(OriginalOperation(issue))
         Ok(value) => {
-          value.observe_managed_source_cleanup(managed, definition)
+          value.observe_managed_work_cleanup(managed, definition)
           FirstValuesStart(value)
         }
       }

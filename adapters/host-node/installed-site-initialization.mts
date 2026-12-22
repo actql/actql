@@ -80,6 +80,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,
   ports?: ConfiguredHttpsSitePorts, observation?: HostObservationConnection, fileSite?: InstalledFileSiteStartup) {
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
+  let observer: ReturnType<typeof prepareInstalledHostObserver>;
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
   const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
@@ -105,7 +106,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, async () => {
       await site?.close();
       return true;
-    }, async () => prepareInstalledHostObserver(observe, observation), prepareModelHttp,
+    }, async () => observer = prepareInstalledHostObserver(observe, observation), prepareModelHttp,
     async () => {
       if (fileSite === undefined) return true;
       try {
@@ -120,5 +121,6 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});
   }
-  return initialized._0 ? site : undefined;
+  return {site: initialized._0 ? site : undefined,
+    observeSubmission: observer !== undefined && 'observeSubmission' in observer ? observer.observeSubmission : undefined};
 }

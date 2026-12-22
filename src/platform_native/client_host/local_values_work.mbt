@@ -501,6 +501,9 @@ fn prepare_native_client_local_values_work(
     ) {
     return Err(values_unstarted_failure(run, original_access, Configuration))
   }
+  if (start, managed) is (FirstValuesStart(start), Some(managed)) {
+    start.observe_managed_work_cleanup(managed, definition)
+  }
   let tasks = @local.open_source_free_local_tasks_guarded(
     setup,
     finalization_quantum,

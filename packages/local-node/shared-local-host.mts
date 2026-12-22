@@ -30,7 +30,8 @@ type ModelHttp = typeof import('../../adapters/host-node/original-model-http-tra
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
 type OpenBundleJournal = import('../../adapters/host-node/outbound-site-gateway.mjs').OpenBundleJournal;
 type SiteRuntime = import('../../adapters/host-node/configured-https-site.mjs').ConfiguredHttpsSiteRuntime;
-type Site = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
+type SiteInitialization = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
+type Site = SiteInitialization['site'];
 type SiteRequest = ReturnType<NonNullable<Site>['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
@@ -168,6 +169,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const {original, close: closeHost} = await retainInstalledRuntimeOpening(opened,
     owner => host.clientCloseInstalledLocalRuntime(owner), openFailure);
   let site: Site;
+  let observeSubmission: SiteInitialization['observeSubmission'];
   let discoverInstalledSite: InstalledSite['discoverInstalledSite'];
   try {
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
@@ -182,10 +184,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     const resolveEffectSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveEffectSecret')?.value;
-    site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
+    ({site, observeSubmission} = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
       observe, prepareInstalledNodeModelHttp,
       {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret}, observation,
-      {componentCid, openBundleJournal: io.openNodeLocalJournal});
+      {componentCid, openBundleJournal: io.openNodeLocalJournal}));
     if (host.clientInstalledLocalRegisteredSdkSelected(selected)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;
@@ -240,14 +242,16 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
             const runtime: DuckDB = await import(duckdb.href);
             return runtime.loadDuckDBCooperativeRuntime();
           };
-          const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now(),
-            limits => async (...args) =>
-              (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
-            limits => async (...args) =>
-              (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
-            () => yieldTurn(pending), site?.request(pending),
-            bindDecision?.(pending));
-          return JSON.parse(requireHostOperationReply(reply));
+          const submit = async () => {
+            const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now(),
+              limits => async (...args) =>
+                (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
+              limits => async (...args) =>
+                (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
+              () => yieldTurn(pending), site?.request(pending), bindDecision?.(pending));
+            return JSON.parse(requireHostOperationReply(reply));
+          };
+          return observeSubmission?.(undefined, submit) ?? submit();
         }
         if (operation === 'check') {
           signal?.throwIfAborted();

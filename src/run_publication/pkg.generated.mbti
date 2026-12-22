@@ -3848,6 +3848,7 @@ pub struct RunStateWire {
   status : RunOutcomeStatus
   status_text : String
 }
+pub fn RunStateWire::observation_fact(Self) -> (String, Int64, Bool?, String)?
 pub fn RunStateWire::order(Self) -> RunStateOrder
 pub fn RunStateWire::wait_ready(Self, Int64?, RunWaitUntil) -> Result[Bool, RunWaitIssue]
 

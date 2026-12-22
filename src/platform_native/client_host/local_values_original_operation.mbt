@@ -468,6 +468,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
+  observe_task~ : ((Int32, Double?) -> Unit)? = None,
   schedule_clock~ : () -> Double = () => 0.0,
   yield_turn~ : async () -> Bool noraise = () => true,
   retain_opened~ : ((
@@ -496,6 +497,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
     decision_store~,
     scheduled_model~,
     resumed_model~,
+    observe_task~,
     schedule_clock~,
     yield_turn~,
   )
@@ -526,6 +528,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
+  observe_task~ : ((Int32, Double?) -> Unit)? = None,
   schedule_clock~ : () -> Double = () => 0.0,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] noraise {
@@ -614,6 +617,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
         _ => Ok(()),
         schedule_clock,
         yield_turn,
+        observe_task~,
       )
       original_tasks.finish(
         progress.map(value => value.0).map_err(issue => issue.0),

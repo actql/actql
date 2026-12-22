@@ -742,8 +742,13 @@ export function installHostObservation(connection: ObservationConnection | undef
     emit('check', 'check_completed', {checkVerdict, outcome},
       {durationMs, preRun: {parent: snapshotObservationContext(readTraceParent(trace))}});
   };
+  const bindCurrentObservation = (emit: () => void) => {
+    const current = contexts.getStore();
+    const original = current?.owner === contextOwner ? current : undefined;
+    return () => contexts.run(original, emit);
+  };
   const run = async <Result,>(operation: string, trace: unknown, work: () => Result,
-    {http}: Readonly<{http?: IngressFacts}> = {}) => {
+    {http, segments = true}: Readonly<{http?: IngressFacts; segments?: boolean}> = {}) => {
     if (closed || config.allowed.size === 0) return work();
     const parent = readTraceParent(trace);
     if (activeSegments >= config.selected.activeSegments) {
@@ -755,14 +760,14 @@ export function installHostObservation(connection: ObservationConnection | undef
     if (observeRows) activeContexts.add(context);
     try { return await contexts.run(context, async () => {
       const category = operation === 'check' || operation === 'prepareSubmit' ? 'check' : 'run';
-      const segment = randomUUID(), started = performance.now();
-      emit(category, 'segment_started', {}, {segment, ingress: true});
+      const segment = segments ? randomUUID() : undefined, started = performance.now();
+      if (segment !== undefined) emit(category, 'segment_started', {}, {segment, ingress: true});
       try {
         const result = await work();
         context.ingressSettled = true;
         const selectedRef = context.selectedRows?.ref;
         if (cid(selectedRef?.runDefinitionCid)) context.ref = selectedRef;
-        emit(category, 'segment_ended', {outcome: (http?.response?.statusCode as number) >= 400
+        if (segment !== undefined) emit(category, 'segment_ended', {outcome: (http?.response?.statusCode as number) >= 400
           ? 'failed' : 'succeeded'},
           {segment, ingress: true, durationMs: performance.now() - started});
         finishContext(context);
@@ -771,7 +776,7 @@ export function installHostObservation(connection: ObservationConnection | undef
         context.ingressSettled = true;
         const selectedRef = context.selectedRows?.ref;
         if (cid(selectedRef?.runDefinitionCid)) context.ref = selectedRef;
-        emit(category, 'segment_ended', {outcome: 'failed'},
+        if (segment !== undefined) emit(category, 'segment_ended', {outcome: 'failed'},
           {segment, ingress: true, durationMs: performance.now() - started});
         finishContext(context);
         throw cause;
@@ -779,6 +784,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     }); } finally {context.ingressSettled = true; finishContext(context);}
   };
   const projection = Object.freeze({run, accepted, emit, checkCompleted, retainOperation, captureCurrentOperation,
+    bindCurrentObservation,
     canObserveLogicalBoundaries: () => !closed && config.allowed.has('compute') && config.correlations.has('task'),
     logicalBoundaryUnavailable: () => {drop('logicalBoundaryUnavailable');},
     returnLogicalBoundary: releaseDropped,

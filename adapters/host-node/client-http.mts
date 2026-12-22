@@ -17,6 +17,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {InstalledSubmissionObservation} from './installed-host-observation.mjs';
 import type {ClientHostOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
 import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer,
   ResourceDiscoveryRequest, RoutedBody}
@@ -47,6 +48,7 @@ type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnec
   negotiate?: Handler<'connect'>;
   check?(request: Parameters<Handler<'check'>>[0], traceparent?: string): ReturnType<Handler<'check'>>;
   maxRequestBytes?: number;
+  observeSubmission?: InstalledSubmissionObservation;
   loopbackHttp?: boolean;
 }> & (
   Readonly<{beforeBody(operation: ClientHostOperation, limit: number, signal: AbortSignal):
@@ -237,7 +239,7 @@ export function createClientHttpHandler({
   reconcile, deliveryAttempt, checkpoints, checkpointReview,
   resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
-  maxRequestBytes = 65536, observe, loopbackHttp = false,
+  maxRequestBytes = 65536, observe, observeSubmission, loopbackHttp = false,
   prepareRequest, beforeBody,
 }: HttpInstallation) {
   if (typeof authenticate !== 'function' ||
@@ -352,11 +354,13 @@ export function createClientHttpHandler({
       if (operation === 'connect') {
         sendJson(await invoke(negotiate));
       } else if (operation === 'submit-named-intent') {
-        sendJson(await invoke(submitNamedIntent));
+        const submit = () => invoke(submitNamedIntent);
+        sendJson(await (observeSubmission?.({traceparent: request.headers.traceparent}, submit) ?? submit()));
       } else if (operation === 'lookup-submission') {
         sendJson(await invoke(lookupSubmission));
       } else if (operation === 'submit-intent' || operation === 'restart-intent') {
-        const answer = await invoke(submitIntent);
+        const submit = () => invoke(submitIntent);
+        const answer = await (observeSubmission?.({traceparent: request.headers.traceparent}, submit) ?? submit());
         if (!validSubmissionAttempt(answer, connection, body.submissionRef,
           body.intentCid, body.attemptRef, body.unresolvedHistory)) invalid('InvalidClientHostSubmissionOutcome');
         sendJson(answer);

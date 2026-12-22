@@ -79,6 +79,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
   slots : Iter[Int32],
   quantum : Int32,
   initial : LocalValuesTaskContinuation,
+  started : (Int32) -> Unit,
   completed : (Int32) -> Unit,
 ) -> Result[LocalValuesTaskTurn[Output], LocalValuesExecutionFailure] {
   for step = initial {
@@ -102,7 +103,10 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         }
       StartAfterInputs(plan) =>
         match (plan.start_original)() {
-          Ok(Some(task)) => continue ComputeTask(plan.index, task)
+          Ok(Some(task)) => {
+            started(plan.index)
+            continue ComputeTask(plan.index, task)
+          }
           Ok(None) => break
           Err(issue) => return Err(issue)
         }
@@ -138,7 +142,7 @@ pub fn[Output] drive_local_task_execution_scope(
   // A blocking caller has already admitted this scope. It services turns
   // immediately, with the original managed driver's 1024-unit slice.
   for step = NextTask {
-    match scope.drive_until_wait(slots, 1024, step, _ => ()) {
+    match scope.drive_until_wait(slots, 1024, step, _ => (), _ => ()) {
       Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
       Ok(AwaitSourceInputs(_, _)) =>
@@ -163,6 +167,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   authorize : async (Int32) -> Result[Unit, Cause] noraise,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
+  observe_task~ : ((Int32, Double?) -> Unit)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -170,9 +175,22 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   let slots = @strategy.host_task_steps(scope.first, scope.count)
   let entered = Ref(0.0)
   let completed : Array[(Int32, Double)] = []
-  let record = index => completed.push((index, now() - entered.val))
+  let observed_start : Ref[Double?] = Ref(None)
+  let started = index => {
+    if observe_task is Some(observe) {
+      observed_start.val = Some(now())
+      observe(index, None)
+    }
+  }
+  let record = index => {
+    let finished = now()
+    completed.push((index, finished - entered.val))
+    if observe_task is Some(observe) && observed_start.val is Some(started) {
+      observe(index, Some(finished - started))
+    }
+  }
   for step = NextTask {
-    match scope.drive_until_wait(slots, quantum, step, record) {
+    match scope.drive_until_wait(slots, quantum, step, started, record) {
       Ok(AwaitAuthorization(plan)) => {
         if authorize(plan.index) is Err(cause) {
           return Err(((scope.refuse_original)(Fenced), Some(cause)))

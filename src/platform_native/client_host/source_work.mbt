@@ -173,7 +173,7 @@ fn claim_native_client_retained_work_first_start(
 }
 
 ///|
-fn NativeClientWorkFirstStart::observe_managed_source_cleanup(
+fn NativeClientWorkFirstStart::observe_managed_work_cleanup(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
   definition : @publication.PublicationContract,
