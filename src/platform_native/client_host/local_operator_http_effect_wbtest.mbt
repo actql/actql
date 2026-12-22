@@ -530,7 +530,7 @@ async test "registered DELETE uses the exact Local credential, with refusal befo
 }
 
 ///|
-test "adopted SDK lends one named Salesforce record write profile" {
+test "adopted SDK lends named Salesforce record write profiles" {
   let profile =
     #|{"accountConfigurationWire":"{}","connectorId":"crm-main","publicationPath":"/fixture/effect-publication.json","siteProfilePath":"/fixture/site.json","version":"actql-installed-salesforce-effect/0.1","writes":[{"resource":"Test_Record__c","kind":"update","fields":["Name"]}]}
   let registration = wire => {
@@ -554,10 +554,6 @@ test "adopted SDK lends one named Salesforce record write profile" {
       profile.replace(old="\"fields\":[\"Name\"]", new="\"fields\":[]"),
       profile.replace(old="\"update\"", new="\"upsert\""),
       upsert.replace(old="\"External_Key__c\"", new="\"\""),
-      profile.replace(
-        old="\"fields\":[\"Name\"]}]",
-        new="\"fields\":[\"Name\"]},{\"resource\":\"Other_Record__c\",\"kind\":\"update\",\"fields\":[\"Name\"]}]",
-      ),
       profile.replace(
         old="actql-installed-salesforce-effect/0.1",
         new="actql-installed-hubspot-effect/0.1",
