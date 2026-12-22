@@ -449,3 +449,15 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
     Stale,
   )
 }
+
+///|
+test "registered Effect target reads preserve a refused claim revision" {
+  assert_true(
+    registered_effect_read_issue(Journal(Checkpoint(StaleRevision)))
+    is HostAttestationJournal(Checkpoint(StaleRevision)),
+  )
+  assert_true(
+    registered_effect_read_issue(CustodyLost)
+    is HostAttestationOriginal(CustodyLost),
+  )
+}

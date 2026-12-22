@@ -651,6 +651,16 @@ pub(all) enum NativeRegisteredEffectProjection[Cause] {
 }
 
 ///|
+fn registered_effect_read_issue(
+  issue : NativeLocalAdoptionIssue,
+) -> NativeLocalInitialHostAttestationIssue {
+  match issue {
+    Journal(cause) => HostAttestationJournal(cause)
+    _ => HostAttestationOriginal(issue)
+  }
+}
+
+///|
 fn[T] NativeLocalEffectResumeOriginal::with_saved_http_receipt_read(
   self : Self,
   dispatch : NativeClientEffectDispatchClaim,
@@ -673,12 +683,7 @@ fn[T] NativeLocalEffectResumeOriginal::with_saved_http_receipt_read(
           Journal(issue)
         })
       })
-      .map_err(issue => {
-        match issue {
-          Journal(cause) => HostAttestationJournal(cause)
-          _ => HostAttestationOriginal(issue)
-        }
-      })
+      .map_err(registered_effect_read_issue)
     },
     controlled~,
   )
@@ -755,7 +760,7 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
         )
         .map_err(issue => Journal(issue))
       })
-      .map_err(issue => HostAttestationOriginal(issue))
+      .map_err(registered_effect_read_issue)
     },
     controlled~,
   )
