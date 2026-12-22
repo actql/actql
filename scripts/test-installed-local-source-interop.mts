@@ -916,12 +916,29 @@ try {
         body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: [],
           workspaceId: 'https-source-interop'}, ...body}),
       });
-      for (const [operation, body] of [
-        ['lookup-request', {requestId: savedRequestId}], ['attach', {ref: run.ref}],
+      const cid = run.ref.runDefinitionCid;
+      const missingRef = {...run.ref, runDefinitionCid: cid.slice(0, -1) + (cid.endsWith('0') ? '1' : '0')};
+      for (const [operation, original, missing] of [
+        ['lookup-request', {requestId: savedRequestId}, {requestId: savedRequestId + '-missing'}],
+        ['attach', {ref: run.ref}, {ref: missingRef}],
       ]) {
-        const denied = await post(operation, body, 'phase2-other-principal');
-        assert.equal(denied.status, 403, operation);
-        assert.deepEqual(await denied.json(), {code: 'ClientConnectionDenied'}, operation);
+        const foreignObservation = async body => {
+          const denied = await post(operation, body, 'phase2-other-principal');
+          return {status: denied.status, body: await denied.json()};
+        };
+        const existing = await foreignObservation(original);
+        assert.deepEqual(existing, {status: 403, body: {code: 'ClientConnectionDenied'}}, operation);
+        assert.deepEqual(await foreignObservation(missing), existing, operation + ' must conceal an absent original');
+      }
+      const withoutResultRead = JSON.parse(account);
+      withoutResultRead.entries = withoutResultRead.entries.filter(entry =>
+        entry.entry_id !== 'read-result-' + JSON.parse(names).indexOf('earlier'));
+      currentAccount = Buffer.from(JSON.stringify(withoutResultRead));
+      try {
+        await assert.rejects(run.result('earlier').all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+        assert.equal((await run.status()).status, 'succeeded');
+      } finally {
+        currentAccount = account;
       }
       const call = async (command, args = {}) => {
         const response = await post(command, {ref: run.ref, ...args}, 'phase2-source-fixture');
