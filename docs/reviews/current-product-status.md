@@ -23,7 +23,7 @@ execution, recovery, packaged availability, or live-service acceptance.
   acquired-input profile. The installed Host still selects **one Source
   profile**, with exact admitted Source binding. Relational CTE/set/Pipe
   composition over that input is not general independent-source composition.
-  See the actual [Host selection](../../adapters/host-node/embedded-local.mjs)
+  See the baseline's [Host selection](https://github.com/actql/actql/blob/50fcc1ccd7e1cfb4ac379687f95a19043fdc113f/adapters/host-node/embedded-local.mjs)
   and [public query expectations](../../scripts/fixtures/public-query-input.mjs).
 - **Packaged Local/HTTP evidence:** the
   [public Frontend connection](2026-09-29-public-frontend-host-connection.md#current-integration-status)

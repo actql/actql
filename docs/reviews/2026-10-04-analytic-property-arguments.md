@@ -169,7 +169,7 @@ the profile omission separate from the repaired property lowering.
 The [common envelope resolver](../../src/pipeline_check_context/analytic_envelope.mbt)
 intentionally returns unresolved when any required ceiling is absent. The
 [standard base policy](../../spec/local-check-environment.json) and its
-[Embedded installation](../../adapters/host-node/embedded-local.mjs) omit:
+[Embedded installation](https://github.com/actql/actql/blob/ff291723820a90172575ce2514d81c8426926a63/adapters/host-node/embedded-local.mjs) omit:
 
 - `max_analytic_input_wire_bytes`
 - `max_analytic_output_wire_bytes`
