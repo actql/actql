@@ -271,14 +271,14 @@ test "cancelling a stopped Effect keeps physical stop without resolving unknown 
   let cancelled = {
     ..waiting,
     state: @checkpoint.issue_lifecycle_run_state(
-        run_id,
-        Cancelled,
-        waiting.updated_at,
-        waiting.declared_results,
-        limits,
-      )
-      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
-      .unwrap(),
+      run_id,
+      Cancelled,
+      waiting.updated_at,
+      waiting.declared_results,
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap(),
   }
   verify(cancelled, 10, true, true)
   verify(cancelled, 11, true, false)

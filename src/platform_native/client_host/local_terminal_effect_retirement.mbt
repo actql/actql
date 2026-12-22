@@ -138,14 +138,7 @@ fn unsent_terminal_effect_successor(
   waiting_revision < 9007199254740991L &&
   run_revision == waiting_revision + 1L &&
   stopped_revision == Some(waiting_revision) &&
-  checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-  checkpoint.state.status == @publication.Cancelled &&
-  checkpoint.resume_intent_id is None &&
-  checkpoint.resume_intent is None &&
-  checkpoint.source_read_entered_generation is None &&
-  !checkpoint.settlement_only &&
-  checkpoint.unknown_effects.is_empty() &&
-  checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared)
+  checkpoint.is_unsent_cancelled_effect()
 }
 
 ///|

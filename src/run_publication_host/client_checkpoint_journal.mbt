@@ -67,6 +67,21 @@ pub fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
 }
 
 ///|
+/// An Effect left its review before claiming any physical work.
+pub fn ClientCheckpointJournalRecord::is_unsent_cancelled_effect(
+  self : Self,
+) -> Bool {
+  self.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  self.state.status == @publication.Cancelled &&
+  self.resume_intent_id is None &&
+  self.resume_intent is None &&
+  self.source_read_entered_generation is None &&
+  !self.settlement_only &&
+  self.unknown_effects.is_empty() &&
+  self.effect_ledger.all(entry => entry.state is @effect.Prepared)
+}
+
+///|
 fn ClientCheckpointJournalRecord::is_pending_target_resume(self : Self) -> Bool {
   self.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
   self.effect_authorization is Some(_) &&
