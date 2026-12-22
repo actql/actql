@@ -85,11 +85,54 @@ function delayFailedSourceClose(registerHooks, selectedPath) {
       '}\n'};
   }});
 }`;
+const sourceRegistrationCheck = String.raw`
+function requireProtectedSource(result) {
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.report.verdict, 'undetermined');
+  assert.deepEqual(result.report.coverage, {
+    limits: [],
+    unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}],
+  });
+  assert.deepEqual(result.report.reasons, []);
+  assert.deepEqual(result.report.requirements, []);
+  assert.equal(result.report.runnable.verdict, 'no');
+  return result.report.runnable;
+}
+
+async function checkSourceRegistration(client, source, canRead) {
+  const firstStage = source.stages[0];
+  const registered = {
+    version: 'actql/0.1', id: 'check-source-registration', stages: [firstStage],
+    results: {answer: {from: {stage: firstStage.id, result: 'rows'}}},
+  };
+  const check = original => client.check(original, {kind: 'program', scope: 'bound_input'});
+  const present = await check(registered);
+  if (canRead) {
+    assert.equal(present.outcome, 'completed');
+    assert.equal(present.report.verdict, 'verified', JSON.stringify(present.report));
+    return;
+  }
+  const registeredName = firstStage.inputs.remote.connector;
+  const absentName = 'unregistered-fixture-source';
+  assert.equal(typeof registeredName, 'string');
+  assert.notEqual(registeredName, absentName);
+  const unregistered = structuredClone(registered);
+  unregistered.stages[0].inputs.remote.connector = absentName;
+  const absent = await check(unregistered);
+  assert.deepEqual(requireProtectedSource(present), requireProtectedSource(absent));
+  for (const result of [present, absent]) {
+    const diagnostics = JSON.stringify(result.report);
+    assert(!diagnostics.includes(registeredName));
+    assert(!diagnostics.includes(absentName));
+  }
+}
+`;
 const sdkOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {registerHooks} from 'node:module';
 const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
+${sourceRegistrationCheck}
 const [root, action, input, reference, submission, names, delayedClose, refusalProblem] = process.argv.slice(1);
 const expectedRefusal = refusalProblem === undefined
   ? {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}
@@ -140,6 +183,8 @@ try {
   } else if (action === 'check-source-alias') {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
+  } else if (action === 'check-visible-source-registration' || action === 'check-hidden-source-registration') {
+    await checkSourceRegistration(client, JSON.parse(await readFile(input, 'utf8')), action === 'check-visible-source-registration');
   } else if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
     const submissionRef = client.newSubmission();
     await writeFile(submission, JSON.stringify(submissionRef));
@@ -727,6 +772,7 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
 const observeTwoSourceProvider = ${observeTwoSourceProvider.toString()};
+${sourceRegistrationCheck}
 const [state, sourceDirectory, operation, input, names, journal, databasePaths] = process.argv.slice(1);
 const provider = databasePaths === undefined ? undefined : observeTwoSourceProvider(
   createRequire(join(process.cwd(), 'node_modules/@actql/local-node/package.json'))('@duckdb/node-api'),
@@ -900,23 +946,16 @@ try {
           kind: 'text', format: 'sql', scope: 'bound_input',
         });
         assert.equal((await checkSource()).report?.verdict, 'verified');
+        const sourceDocument = JSON.parse(program);
+        await checkSourceRegistration(client, sourceDocument, true);
         const withoutSource = {...withoutWrite,
           entries: withoutWrite.entries.filter(entry => entry.entry_id !== 'read-source-0')};
         currentAccount = Buffer.from(JSON.stringify(withoutSource));
         const deniedSource = await checkSource();
         const absentSource = await checkSource('fixture.absent');
-        for (const result of [deniedSource, absentSource]) {
-          assert.equal(result.outcome, 'completed');
-          assert.equal(result.report?.verdict, 'undetermined');
-          assert.deepEqual(result.report?.coverage, {
-            limits: [],
-            unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}],
-          });
-          assert.deepEqual(result.report?.reasons, []);
-          assert.deepEqual(result.report?.requirements, []);
-          assert.equal(result.report?.runnable.verdict, 'no');
-        }
-        assert.deepEqual(deniedSource.report?.runnable, absentSource.report?.runnable);
+        assert.deepEqual(requireProtectedSource(deniedSource), requireProtectedSource(absentSource));
+        await checkSourceRegistration(client, sourceDocument, false);
+        assert.equal(provider?.snapshot().sourceIo, 0);
         currentAccount = Buffer.from(JSON.stringify(withoutWrite));
         await assert.rejects(start());
         assert.deepEqual(refused, {status: 403, body: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'}});
@@ -1131,6 +1170,25 @@ async function checkHttpsSourceReplay() {
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceEvidence(journal), sources);
+}
+
+async function checkLocalSourceRegistrationVisibility() {
+  for (const canRead of [true, false]) {
+    const action = canRead ? 'check-visible-source-registration' : 'check-hidden-source-registration';
+    const {root, sourceDirectory, sourceFiles, program, runtime} = await fixture('local-' + action, {residentQueryAlias: true});
+    if (!canRead) {
+      const path = join(sourceDirectory, 'account.json');
+      const account = JSON.parse(await readFile(path, 'utf8'));
+      const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-source-0');
+      assert.equal(entries.length + 1, account.entries.length);
+      await writeFile(path, canonicalText({...account, entries}));
+    }
+    const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+    child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
+      'adopt', '--json'], root, env, 'adopt-local-' + action);
+    for (const file of sourceFiles) await rename(file, file + '.withheld');
+    child(['--input-type=module', '-e', sdkOperation, root, action, program], consumer, env, 'sdk-local-' + action);
+  }
 }
 
 async function checkHttpsFailedAcquisition() {
@@ -2368,7 +2426,7 @@ async function checkDirectFileModelEffect(mode: 'local' | 'remote') {
 try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
-    checkCancelledSaveReplay(), checkHttpsSourceReplay(),
+    checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption(), checkHttpsFailedAcquisition(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
