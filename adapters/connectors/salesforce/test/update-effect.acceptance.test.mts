@@ -12,7 +12,6 @@ import {join} from 'node:path';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
@@ -302,59 +301,6 @@ test('a failed journal close at Host shutdown is retried without provider I/O',
     const after = await setup.openHost();
     const again = await (await after.as('owner-token')).attach(execution.ref);
     assert.equal((await again.status()).status, 'succeeded');
-    assert.equal(setup.writes().length, 1);
-  });
-
-test('a failed close of the combined Journal after recovery is retried by the HTTPS Host',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const first = await setup.openHost();
-    const {execution} = await submit(setup, first, nameProgram(setup,
-      ['a00000000000001']), 'update-ledger-cleanup');
-    await approveStopped(setup, first, execution);
-    const fault = failFirstCombinedJournalClose(join(setup.root, 'state'), t.mock);
-    const {host, attached, state} = await resumed(setup, execution);
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    await stopped(attached);
-    assert.equal(setup.writes().length, 1);
-    const seen = setup.org.seen.length;
-    fault.arm();
-    let cleanup: ShutdownError['cleanupHandle'] | undefined;
-    await assert.rejects(host.close(), error => {
-      const shutdown = error as ShutdownError;
-      assert.equal(shutdown.code, 'InstalledHostCleanupPending');
-      cleanup = shutdown.cleanupHandle;
-      return true;
-    });
-    fault.assertPending();
-    await cleanup!.retry();
-    fault.assertClosed();
-    assert.deepEqual(cleanup!.status().pending, []);
-    assert.equal(setup.org.seen.length, seen);
-    const after = await setup.openHost();
-    const again = await (await after.as('owner-token')).attach(execution.ref);
-    assert.equal((await again.status()).status, 'succeeded');
-    assert.equal(setup.writes().length, 1);
-  });
-
-// --- Embedded Local: each step is its own process, so each is a restart ----
-
-test('Local: a failed close of the combined Journal after recovery is retried by the client',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const steps = await setup.embedded('update-local-ledger-cleanup',
-      nameProgram(setup, ['a00000000000001']),
-      {resultName: 'answer', failCombinedClose: true});
-    assert.deepEqual(await steps('submit'), {held: true});
-    assert.deepEqual(await steps('answer'), {answered: ['committed']});
-    const done = await steps('resume');
-    // Public state: settled, written once.
-    assert.equal(done.status, 'succeeded', JSON.stringify(done));
-    assert.equal(setup.writes().length, 1);
-    assert.equal(done.retriedSameJournalClose, true);
-    const after = await steps('resume');
-    assert.equal(after.status, 'succeeded');
-    assert.deepEqual(after.rows, done.rows);
     assert.equal(setup.writes().length, 1);
   });
 

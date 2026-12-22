@@ -14,6 +14,7 @@ import {getSubmissionOutcome, signCheckpointAnswer, type RunState, type SignedCh
   type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
+import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -380,6 +381,39 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(await resume(), completed);
     assert.equal(org.seen.length, traffic);
   });
+
+  for (const transport of ['local', 'https'] as const) {
+    test(`adopted Salesforce retries the original Journal close after recovery (${transport})`, async t => {
+      const id = 'a00000000000001';
+      const fixture = await holdAdoptedSalesforceUpdate(t, `update-journal-close-${transport}`,
+        {initialTransport: transport, valuesIds: [id]});
+      const {directory, held, hostInput, open, org, run, writes} = fixture;
+      await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+
+      const fault = failFirstCombinedJournalClose(directory, t.mock);
+      const resumed = await open(transport);
+      const attached = await resumed.client.attach(run.ref);
+      const state = await attached.reconcile();
+      assert.equal(state.run_id, held.run_id);
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      const rows = await attached.result('answer').all();
+      assert.deepEqual(rows, [{id}]);
+      assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})],
+      ]);
+      const traffic = org.seen.length;
+
+      fault.arm();
+      await assert.rejects(resumed.close(), {code: 'ClientCleanupPending'});
+      await resumed.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: transport === 'local' ? 'https' : 'local',
+        status: 'succeeded', rows, result: 'answer', physicalStop: 'confirmed'});
+      assert.equal(org.seen.length, traffic);
+    });
+  }
 
   test('a rejected Salesforce Effect Set writes nothing', async t => {
     const {directory, held, open, run, signer, writes} = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-rejected');
