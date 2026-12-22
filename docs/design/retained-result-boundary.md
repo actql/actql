@@ -713,10 +713,8 @@ The standard DuckDB contribution uses that same dispatch and common completion
 boundary. Its pure `retainedOutput` transport setting fixes the Store location,
 frame bound and canonical wire limits, without accepting a caller verifier.
 Completed file output can feed the subsequent DuckDB input stream directly.
-This does not provide implicit conversion for a Local consumer: a required
-memory representation still needs an admitted, budgeted conversion. Installed
-process-Store wiring can place those same outputs in a surviving control-owned
-Store; plain file-output settings alone do not request that delegation.
+A Local consumer requiring a memory representation still needs an admitted,
+budgeted conversion.
 
 Local's materializing execution uses the existing prepared-execution contract,
 not the synchronous no-I/O contract. Its selected candidate remains bound to the
@@ -748,12 +746,11 @@ longer borrows. Logical output close and physical Store cleanup remain separate;
 the attempt's original release predicate retains reservation/holding until cleanup
 and normal consumer-retention checks permit release.
 
-Portable Local dispatch imports only the abstract lease wiring, common Store
-registry and bounded readers/writers. The Node process assembly supplies its
-opaque Store configuration from `local-node/retained-process.mjs`; this concrete
-file/process dependency is not in the Workers composition. Operator JSON cannot
-construct that configuration or install an output verifier. The same task result
-can feed either Local import or DuckDB import through the retained-input contract.
+Portable Local dispatch imports the abstract lease wiring, common Store registry
+and bounded readers and writers. The Host supplies the opaque Store
+configuration. Operator JSON cannot construct that configuration or install an
+output verifier. The same task result can feed either Local import or DuckDB
+import through the retained-input contract.
 
 An explicitly installed Local import policy is frozen before estimates escape.
 It adds a conservative per-input transfer/retention envelope and one separately
