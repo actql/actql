@@ -12,12 +12,19 @@ fn keyed_work_original_fixture(
   max_rows : Int32,
   max_work : Int32,
   completion~ : Bool = false,
+  lookup_total_bytes? : Int32,
   lookup_decoded_bytes? : Int32,
   resources~ : Array[String]? = None,
 ) -> (ClientKeyedLookupInput, () -> Bool, @row_host.RowDeclaration) raise {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     whole=true,
-    lookup_bytes=if completion { 1000000 } else { 32768 },
+    lookup_bytes=lookup_total_bytes.unwrap_or(
+      if completion {
+        1000000
+      } else {
+        32768
+      },
+    ),
     lookup_decoded_bytes?,
   )
   let measured = measure_client_effect_generic_keyed_plan_construction(
@@ -365,6 +372,33 @@ fn keyed_work_rows(count : Int32) -> String {
     "\"}"
   }).join(",") +
   "]"
+}
+
+///|
+test "keyed lookup retains the attempted fourth send and stops before a fifth" {
+  let (lookup, cleanup, _) = keyed_work_original_fixture(
+    keyed_work_rows(1),
+    1,
+    1000000,
+  )
+  defer cleanup() |> ignore
+  let request = keyed_work_request(lookup, 0)
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  for clock in [1L, 2L, 3L] {
+    observe_client_keyed_request_attempt(request, 1L, clock).unwrap()
+  }
+  assert_eq(client_keyed_lookup_usage(lookup.left), (1L, 3L, 3L, 0L, 0L, 2L))
+  assert_true(
+    observe_client_keyed_request_attempt(request, 1L, 4L)
+    is Err(LookupLimit("network_attempts")),
+  )
+  assert_eq(client_keyed_lookup_usage(lookup.left), (1L, 4L, 4L, 0L, 0L, 3L))
+  assert_true(
+    observe_client_keyed_request_attempt(request, 1L, 5L)
+    is Err(LookupLimit("network_attempts")),
+  )
+  assert_eq(client_keyed_lookup_usage(lookup.left), (1L, 4L, 4L, 0L, 0L, 3L))
+  assert_true(cleanup())
 }
 
 ///|

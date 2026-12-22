@@ -25,9 +25,16 @@ fn keyed_completion_content() -> String {
 }
 
 ///|
+priv enum KeyedObservedBudget {
+  RequestBudget(Int32)
+  WireResponseBudget(Int32)
+}
+
+///|
 fn exercise_generic_keyed_dependency_collection(
   count : Int32,
   lookup_decoded_bytes? : Int32,
+  observed_budget? : KeyedObservedBudget,
 ) -> Unit raise {
   let resources = Array::makei(count, index => {
     let cid = "sha256:" +
@@ -50,6 +57,11 @@ fn exercise_generic_keyed_dependency_collection(
     count,
     1000000,
     completion=true,
+    lookup_total_bytes?=observed_budget.map(budget => {
+      match budget {
+        RequestBudget(limit) | WireResponseBudget(limit) => limit
+      }
+    }),
     lookup_decoded_bytes?,
     resources=Some(resources),
   )
@@ -136,16 +148,53 @@ fn exercise_generic_keyed_dependency_collection(
     if lookup_decoded_bytes is Some(_) {
       assert_eq(response.length(), 4096)
     }
-    observe_client_keyed_request_attempt(request, 0L, 0L).unwrap()
+    let sent_bytes = if observed_budget is Some(RequestBudget(_)) {
+      4096L
+    } else {
+      0L
+    }
+    match observe_client_keyed_request_attempt(request, sent_bytes, 0L) {
+      Ok(_) => ()
+      Err(LookupLimit("total_request_bytes")) if observed_budget
+        is Some(RequestBudget(32767)) => {
+        assert_eq(row, 7)
+        assert_eq(lookup.left.request_bytes, 32768L)
+        assert_true(
+          observe_client_keyed_request_attempt(request, 1L, 0L)
+          is Err(LookupLimit("total_request_bytes")),
+        )
+        assert_eq(lookup.left.request_bytes, 32768L)
+        assert_true(parent.generic.unwrap().bodies is None)
+        return
+      }
+      Err(_) => fail("keyed request accounting rejected the admitted boundary")
+    }
     @row_host.begin_keyed_row_run(child, reference_issuer=Some(issuer)).unwrap()
+    let wire_bytes = if observed_budget is Some(WireResponseBudget(_)) {
+      4096L
+    } else {
+      response.length().to_int64()
+    }
     match
       observe_client_keyed_response(
         request,
-        response.length().to_int64(),
+        wire_bytes,
         response.length().to_int64(),
         0L,
       ) {
       Ok(_) => ()
+      Err(LookupLimit("total_response_wire_bytes")) if observed_budget
+        is Some(WireResponseBudget(32767)) => {
+        assert_eq(row, 7)
+        assert_eq(lookup.left.response_bytes, 32768L)
+        assert_true(
+          observe_client_keyed_request_attempt(request, 1L, 0L)
+          is Err(LookupLimit("total_response_wire_bytes")),
+        )
+        assert_eq(lookup.left.response_bytes, 32768L)
+        assert_true(parent.generic.unwrap().bodies is None)
+        return
+      }
       Err(LookupLimit("total_response_decoded_bytes")) if lookup_decoded_bytes ==
         Some(49151) => {
         assert_eq(request.row, 11)
@@ -187,6 +236,13 @@ fn exercise_generic_keyed_dependency_collection(
     while !advance_client_keyed_lookup_input(lookup, 31).unwrap() {
 
     }
+  }
+  match observed_budget {
+    Some(RequestBudget(32768)) => assert_eq(lookup.left.request_bytes, 32768L)
+    Some(WireResponseBudget(32768)) =>
+      assert_eq(lookup.left.response_bytes, 32768L)
+    Some(_) => fail("an over-budget lookup reached publication")
+    None => ()
   }
   if lookup_decoded_bytes is Some(limit) {
     assert_eq(
@@ -249,4 +305,28 @@ test "generic captured keyed response stops before publication one decoded byte 
 ///|
 test "generic captured keyed response prepares publication at exactly the original decoded budget" {
   exercise_generic_keyed_dependency_collection(12, lookup_decoded_bytes=49152)
+}
+
+///|
+test "generic keyed requests share the original cumulative request byte budget" {
+  exercise_generic_keyed_dependency_collection(
+    8,
+    observed_budget=RequestBudget(32768),
+  )
+  exercise_generic_keyed_dependency_collection(
+    8,
+    observed_budget=RequestBudget(32767),
+  )
+}
+
+///|
+test "generic keyed replies share the original cumulative response wire budget" {
+  exercise_generic_keyed_dependency_collection(
+    8,
+    observed_budget=WireResponseBudget(32768),
+  )
+  exercise_generic_keyed_dependency_collection(
+    8,
+    observed_budget=WireResponseBudget(32767),
+  )
 }
