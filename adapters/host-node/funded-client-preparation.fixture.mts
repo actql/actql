@@ -5,7 +5,6 @@ import {snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
 import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
-import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {freezeInput} from '../../packages/sdk/internal/private-source-preparation.mjs';
 
 type FixtureRequest = Readonly<{
@@ -92,6 +91,78 @@ type HttpPreparation = Readonly<{
 type HttpFixture = DirectFixture & HttpPreparation &
   Readonly<{originalRequest(request: FixtureRequest): FixtureRequest}>;
 
+// The funded HTTP fixture indexes only its own pending Requests and their aliases.
+type FixtureRequestRecord = {request?: object; pending?: Promise<unknown>; owner?: FixturePreparation;
+  generation?: object};
+type FixturePreparation = {installation: object; generation: object;
+  handling: Map<Promise<unknown>, FixtureRequestRecord>; requestIndex: WeakMap<object, FixtureRequestRecord>};
+function createFundedRequestRegistry() {
+  const preparations = new Map<unknown, FixturePreparation>();
+  function preparationChanged(): never {
+    throw Object.assign(new Error('InstalledHostPreparationChanged'),
+      {code: 'InstalledHostPreparationChanged'});
+  }
+  function preparationFor(host: unknown, installation: unknown, generation: unknown) {
+    const entry = preparations.get(host);
+    if (entry === undefined || entry.installation !== installation ||
+        entry.generation !== generation) preparationChanged();
+    return entry;
+  }
+  function originalRequestRecord(entry: FixturePreparation, request: object) {
+    const original = entry.requestIndex.get(request);
+    if (original === undefined || original.owner !== entry ||
+        original.generation !== entry.generation || original.request === undefined ||
+        entry.handling.get(original.pending!) !== original) preparationChanged();
+    return original;
+  }
+  return Object.freeze({
+    registerPreparation(host: object, installation: object, generation: object) {
+      if (Array.isArray(host) || Array.isArray(installation) ||
+          generation !== host || preparations.has(host)) preparationChanged();
+      preparations.set(host, {installation, generation,
+        handling: new Map(), requestIndex: new WeakMap()});
+    },
+    assertPreparation(host: unknown, installation: unknown, generation: unknown) {
+      preparationFor(host, installation, generation);
+    },
+    originalSourceRequest(host: unknown, installation: unknown, generation: unknown, request: unknown) {
+      const entry = preparationFor(host, installation, generation);
+      if (request === null || typeof request !== 'object') preparationChanged();
+      return originalRequestRecord(entry, request).request!;
+    },
+    retainRequest(host: unknown, installation: unknown, generation: unknown, request: unknown, pending: unknown) {
+      const entry = preparationFor(host, installation, generation);
+      if (request === null || typeof request !== 'object' ||
+          !(pending instanceof Promise) || entry.handling.has(pending) ||
+          entry.requestIndex.has(request)) preparationChanged();
+      const original: FixtureRequestRecord = {request, pending, owner: entry, generation: entry.generation};
+      entry.requestIndex.set(request, original);
+      entry.handling.set(pending, original);
+      pending.finally(() => {
+        entry.handling.delete(pending);
+        // Alias tombstones retain neither the Request nor its preparation.
+        original.request = original.pending = original.owner = original.generation = undefined;
+      }).catch(() => {});
+    },
+    bindSourceRequest(host: unknown, installation: unknown, generation: unknown, parent: unknown, derived: unknown) {
+      const entry = preparationFor(host, installation, generation);
+      if (parent === null || typeof parent !== 'object' ||
+          derived === null || typeof derived !== 'object') preparationChanged();
+      const selected = originalRequestRecord(entry, parent);
+      const bound = entry.requestIndex.get(derived);
+      if (bound !== undefined) {
+        if (bound !== selected) preparationChanged();
+        return;
+      }
+      entry.requestIndex.set(derived, selected);
+    },
+    retirePreparation(host: unknown, installation: unknown, generation: unknown) {
+      preparationFor(host, installation, generation);
+      preparations.delete(host);
+    },
+  });
+}
+
 // Test-only provenance for the same funded Request. The fixture transports
 // the manager's retained original; it never issues a replacement annotation
 // context or converts a prepared token into a proof.
@@ -166,7 +237,7 @@ export async function openFundedClientPreparation({moon, environment, allowEffec
   const originals: FixtureOriginals = {host, generation: host,
     installation: {sequenceContractOriginal: {moon, admission,
       contracts: {values: wires.values, expression: wires.fragment, ordered: wires.ordered}}}};
-  const httpRegistry = http ? createEmbeddedHostRegistry((left, right) => left === right) : undefined;
+  const httpRegistry = http ? createFundedRequestRegistry() : undefined;
   httpRegistry?.registerPreparation(host, originals.installation, host);
   const context = Object.freeze({runtime: moon, environment, preparedEnvironment, retainedRelationOutput,
     ...(valuesMaxRows === undefined ? {} : {valuesMaxRows}),

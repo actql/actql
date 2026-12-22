@@ -6,7 +6,6 @@ import {freezeInput} from '../../packages/sdk/internal/private-source-preparatio
 
 import type {ClientHostOperation} from '../../packages/client-wire/index.js';
 import type {captureSourcePreparation} from '../../packages/sdk/internal/private-source-preparation.mjs';
-import type {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 
 type SourcePreparation = NonNullable<ReturnType<typeof captureSourcePreparation>>;
 type Manager = Pick<SourcePreparation, 'beforeSourceSnapshot' | 'captureSourceSnapshot' |
@@ -22,7 +21,10 @@ type Preparation = Readonly<{
   beforeResultPublicationOperation(operation: ClientHostOperation): unknown;
   assertResultPublicationCurrent(): unknown;
 }>;
-type Registry = Pick<ReturnType<typeof createEmbeddedHostRegistry>, 'retainRequest' | 'bindSourceRequest'>;
+type Registry = Readonly<{
+  retainRequest(host: unknown, installation: unknown, generation: unknown, request: unknown, pending: unknown): void;
+  bindSourceRequest(host: unknown, installation: unknown, generation: unknown, parent: unknown, derived: unknown): void;
+}>;
 type Originals = Readonly<Record<'host' | 'installation' | 'generation', unknown>>;
 type Request = Readonly<Record<string, unknown>>;
 type Terminal = 'returned' | 'failed';

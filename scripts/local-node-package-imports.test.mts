@@ -25,8 +25,8 @@ import y from "@actql/client-wire";`);
   assert.equal(rewriteLocalNodePackageImports(ordinary, 'adapter.mjs'), ordinary);
 });
 
-test('Source preparation delivery retains the same private SDK module in the installed Host', () => {
-  const path = 'adapters/host-node/embedded-local-lifecycle.mjs';
+test('Source preparation custody rewrites to the private SDK module', () => {
+  const path = 'adapters/host-node/ordinary-source-request-custody.mjs';
   const source = readFileSync(path, 'utf8');
   const copied = rewriteLocalNodePackageImports(source, path);
   assert.ok(copied.includes("'@actql/sdk/_internal/source-preparation'"));
