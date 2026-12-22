@@ -347,6 +347,115 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
 }
 
 ///|
+/// Partition the exact retained rows under the new claim before any provider
+/// checks. An original possibly-sent row without a response blocks the Set.
+fn NativeLocalEffectResumeOriginal::registered_effect_progress(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+  rows : Array[NativeRegisteredEffectHttpRow],
+) -> Result[
+  Array[NativeSavedRegisteredEffectRow]?,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  guard self.record.checkpoint is Some(checkpoint) else {
+    return Err(HostAttestationUnavailable)
+  }
+  if checkpoint.effect_ledger.is_empty() {
+    return Ok(None)
+  }
+  self.with_approved_effect_read(
+    () => {
+      guard self.fence() is Ok(Current) else {
+        return Err(HostAttestationJournal(AuthorizationDenied))
+      }
+      let capture = controlled.receiver.capture
+      let count = rows.length().to_int64()
+      match
+        capture.prepare_model_entry_construction(
+          None,
+          additional_controls=Some({
+            // The row partition, original dispatch handles and their tags
+            // remain live until the same application returns.
+            record_headers: 3L + 3L * count,
+            reference_slots: 4L + 11L * count,
+            scalar_words: 1L + 2L * count,
+            owned_utf16_units: 0L,
+            owned_wire_bytes: 0L,
+          }),
+          retain_output=true,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(HostAttestationOriginal(issue))
+      }
+      capture
+      .with_original_journal_queries((host, queries) => {
+        guard physical_equal(host, self.host) &&
+          checkpoint.unknown_effects.is_empty() &&
+          checkpoint.effect_ledger
+          .iter()
+          .all(entry => {
+            rows
+            .iter()
+            .any(row => row.dispatch_key_cid == entry.dispatch_key_cid)
+          }) else {
+          return Err(Journal(Checkpoint(NeedsOriginalContinuation)))
+        }
+        let reads = Some(queries.operation_access().reads)
+        let progress = Array(capacity=rows.length())
+        for row in rows {
+          let head = checkpoint.effect_ledger
+            .rev_iter()
+            .find_first(entry => entry.dispatch_key_cid == row.dispatch_key_cid)
+          guard head is Some(head) else {
+            progress.push(RegisteredUnsent)
+            continue
+          }
+          guard head.canonical_request_cid == row.request_cid else {
+            return Err(Journal(ChangedIntent))
+          }
+          let dispatch = match
+            host.journal.effect_row_observation_from_retained(
+              self.record,
+              head.logical_item_locator_cid,
+            ) {
+            Ok(Some(dispatch)) => dispatch
+            Ok(None) => return Err(Journal(CustodyLost))
+            Err(issue) => return Err(Journal(issue))
+          }
+          guard dispatch.dispatching.dispatch_key_cid == row.dispatch_key_cid &&
+            dispatch.dispatching.canonical_request_cid == row.request_cid else {
+            return Err(Journal(ChangedIntent))
+          }
+          match head.state {
+            @effect.Applied => progress.push(RegisteredReceipt(dispatch))
+            @effect.Dispatching =>
+              match
+                read_client_effect_response_record(
+                  host.database,
+                  self.request,
+                  dispatch.dispatching.cid,
+                  reads~,
+                ) {
+                Ok(Some(response)) if response.protocol
+                  is @host.HttpOriginal(_, _) &&
+                  response.body.length() <= row.response_bytes =>
+                  progress.push(RegisteredResponse(dispatch))
+                Ok(_) =>
+                  return Err(Journal(Checkpoint(NeedsOriginalContinuation)))
+                Err(issue) => return Err(Journal(issue))
+              }
+            _ => return Err(Journal(Checkpoint(NeedsOriginalContinuation)))
+          }
+        }
+        Ok(Some(progress))
+      })
+      .map_err(issue => HostAttestationOriginal(issue))
+    },
+    controlled~,
+  )
+}
+
+///|
 async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   self : Self,
   continuation : NativeLocalEffectResumeOriginal,
@@ -357,7 +466,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   row_count : Int32,
 ) -> Result[NativeClientSavedRunState?, NativeLocalSavedEffectAnswerIssue] noraise {
   guard @publication.run_definition_run_id(original.materials.run_definition)
-    is Ok(run_id) && self.ledger is Some(ledger) else {
+    is Ok(run_id) &&
+    self.ledger is Some(ledger) else {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   let rows = Array(capacity=row_count)
@@ -366,51 +476,81 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       Ok(row) => {
         guard original.ordered_row_key(0, ordinal) is Some(key) &&
           @effect.effect_dispatch_key_cid(key) == row.dispatch_key_cid else {
-          return Err(SavedEffectAnswerResume(HostAttestationJournal(ChangedIntent)))
+          return Err(
+            SavedEffectAnswerResume(HostAttestationJournal(ChangedIntent)),
+          )
         }
         rows.push(row)
       }
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
-  if physical.member_check is Some(check) {
-    // A member-wide read borrows the first original row's claim fence and
-    // selected installation. Its own operation and path scope the read use.
-    guard rows.get(0) is Some(row) && row.resource == check.resource else {
+  let progress = match
+    continuation.registered_effect_progress(operation, rows) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedEffectAnswerResume(issue))
+  }
+  let saved_row = ordinal => {
+    progress.map(rows => rows[ordinal]).unwrap_or(RegisteredUnsent)
+  }
+  let first_unsent = for ordinal in 0..<rows.length() {
+    if saved_row(ordinal) is RegisteredUnsent {
+      break Some(ordinal)
+    }
+  } nobreak {
+    None
+  }
+  if physical.member_check is Some(check) && first_unsent is Some(ordinal) {
+    // The member-wide read borrows an unsent row's current claim fence.
+    guard rows.get(ordinal) is Some(row) && row.resource == check.resource else {
       return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
     }
-    match self.check_registered_effect(
-      continuation, policy, operation, ledger, run_id, 0, row, check, physical,
-    ) {
+    match
+      self.check_registered_effect(
+        continuation, policy, operation, ledger, run_id, ordinal, row, check, physical,
+      ) {
       Ok(None) => ()
       result => return result
     }
   }
   if physical.target_check is Some((_, prepare_check)) {
     for ordinal, row in rows {
+      if !(saved_row(ordinal) is RegisteredUnsent) {
+        continue
+      }
       let check = match prepare_check(ordinal, row) {
         Ok(value) => value
         Err(issue) => return Err(SavedEffectAnswerResume(issue))
       }
-      match self.check_registered_effect(
-        continuation, policy, operation, ledger, run_id, ordinal, row, check,
-        physical,
-      ) {
+      match
+        self.check_registered_effect(
+          continuation, policy, operation, ledger, run_id, ordinal, row, check, physical,
+        ) {
         Ok(None) => ()
         result => return result
       }
     }
   }
   for ordinal, row in rows {
-    let transfer = match self.reserve_registered_effect_transfer(ledger, physical.extent) {
-      Ok(transfer) => transfer
-      Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
-    }
-    let exchange = (dispatch : @effect.EffectLedgerEntry) => {
-      transfer.observe(
-        (physical.exchange)(ordinal, dispatch.dispatch_key_cid, dispatch.canonical_request_cid),
-        physical.unsent,
-      )
+    let saved = saved_row(ordinal)
+    let exchange = if saved is RegisteredUnsent {
+      let transfer = match
+        self.reserve_registered_effect_transfer(ledger, physical.extent) {
+        Ok(transfer) => transfer
+        Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
+      }
+      Some((dispatch : @effect.EffectLedgerEntry) => {
+        transfer.observe(
+          (physical.exchange)(
+            ordinal,
+            dispatch.dispatch_key_cid,
+            dispatch.canonical_request_cid,
+          ),
+          physical.unsent,
+        )
+      })
+    } else {
+      None
     }
     let terminal = continuation.drive_saved_registered_http_row(
       original,
@@ -420,25 +560,45 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       0,
       ordinal,
       row,
+      saved,
       exchange,
       physical.unsent,
       async fn(dispatch, response) noraise {
-        if self.return_registered_effect_transfer(ledger, physical.return_transport) is Err(issue) {
+        if self.return_registered_effect_transfer(
+            ledger,
+            physical.return_transport,
+          )
+          is Err(issue) {
           return Err(issue)
         }
         match (physical.project)(ordinal, response) {
           Ok(RegisteredTerminal(outcome)) => Ok(outcome)
           Ok(RegisteredConfirmation(confirmation)) => {
             let transfer = match
-              self.reserve_registered_effect_transfer(ledger, confirmation.extent) {
+              self.reserve_registered_effect_transfer(
+                ledger,
+                confirmation.extent,
+              ) {
               Ok(transfer) => transfer
               Err(_) => return Err(HostAttestationJournal(CapacityExceeded))
             }
             let outcome = continuation.confirm_saved_registered_http_row(
-              policy, operation, run_id, 0, ordinal, dispatch, row, response,
-              confirmation, transfer.observe(confirmation.exchange, physical.unsent), physical.unsent,
+              policy,
+              operation,
+              run_id,
+              0,
+              ordinal,
+              dispatch,
+              row,
+              response,
+              confirmation,
+              transfer.observe(confirmation.exchange, physical.unsent),
+              physical.unsent,
             )
-            let returned = self.return_registered_effect_transfer(ledger, physical.return_transport)
+            let returned = self.return_registered_effect_transfer(
+              ledger,
+              physical.return_transport,
+            )
             outcome.bind(value => returned.map(_ => value))
           }
           Err(issue) => Err(issue)
@@ -447,7 +607,10 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     ) catch {
       _ => Err(HostAttestationUnavailable)
     }
-    let returned = self.return_registered_effect_transfer(ledger, physical.return_transport)
+    let returned = self.return_registered_effect_transfer(
+      ledger,
+      physical.return_transport,
+    )
     match terminal.bind(value => returned.map(_ => value)) {
       Ok(receipt) => self.receipts.push(receipt)
       Err(issue) => return Err(SavedEffectAnswerResume(issue))

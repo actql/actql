@@ -460,11 +460,22 @@ fn NativeClientRunJournal::restore_effect_row_observation_in_original_snapshot(
     @host.client_request_scope_cid(request) {
     return Err(Checkpoint(InvalidMaterial))
   }
+  self.effect_row_observation_from_retained(
+    record,
+    @effect.logical_item_locator_cid(locator),
+  )
+}
+
+///|
+fn NativeClientRunJournal::effect_row_observation_from_retained(
+  self : Self,
+  record : NativeClientRunRecord,
+  locator_cid : String,
+) -> Result[NativeClientEffectDispatchClaim?, NativeClientRunJournalIssue] {
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.resolution_cid is Some(resolution_cid) else {
     return Err(CustodyLost)
   }
-  let locator_cid = @effect.logical_item_locator_cid(locator)
   guard effect_ledger_head(checkpoint.effect_ledger, locator_cid) is Some(head) else {
     // Missing head grants neither sending nor evidence of non-execution.
     return Ok(None)
@@ -484,7 +495,7 @@ fn NativeClientRunJournal::restore_effect_row_observation_in_original_snapshot(
   Ok(
     Some({
       journal: self,
-      request,
+      request: record.request,
       checkpoint_cid: checkpoint.artifact.checkpoint_cid,
       resolution_cid,
       dispatching: original[0],

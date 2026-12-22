@@ -635,14 +635,16 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   remember_return : (NativeLocalStoreOperationIssue) -> Unit,
   retain_record? : (NativeClientRunRecord) -> Unit,
   resume_pending~ : Bool = false,
+  registered_application~ : Bool = false,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   self.with_restored_effect_approval(journal, now, remember_return, () => {
     let record = match action {
       Reconcile =>
         match
-          self.restore_effect_settlement_in_original_read(
+          self.restore_effect_resume_in_original_read(
             host_configuration_file,
-            resume_pending~,
+            settlement_only=if resume_pending { None } else { Some(true) },
+            registered_application~,
           ) {
           Ok(continuation) => {
             retain_resume(continuation)

@@ -545,6 +545,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
           None
         },
         resume_pending=true,
+        registered_application=answer is ResumeApplication(_),
       ) {
       Ok(value) => value
       Err(Resolution(SavedResolutionEncoding | SavedResolutionReviewer(_))) if answer

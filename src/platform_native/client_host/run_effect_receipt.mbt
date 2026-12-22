@@ -321,6 +321,29 @@ pub fn NativeClientRunJournal::effect_row_receipt(
   (@publication.PublicationContract, @effect.EffectLedgerEntry)?,
   NativeClientRunJournalIssue,
 ] {
+  self.read_effect_row_receipt(
+    dispatch, preview, member_index, row_index, locator, key, canonical_request_cid,
+    current, max_response_bytes,
+  )
+}
+
+///|
+fn NativeClientRunJournal::read_effect_row_receipt(
+  self : NativeClientRunJournal,
+  dispatch : NativeClientEffectDispatchClaim,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  canonical_request_cid : String,
+  current : () -> Bool,
+  max_response_bytes : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[
+  (@publication.PublicationContract, @effect.EffectLedgerEntry)?,
+  NativeClientRunJournalIssue,
+] {
   if !current() {
     return Err(AuthorizationDenied)
   }
@@ -328,73 +351,78 @@ pub fn NativeClientRunJournal::effect_row_receipt(
     max_response_bytes > native_client_effect_storage_profile.response_bytes {
     return Err(CapacityExceeded)
   }
-  self.transaction(() => {
-    let record = match self.require_effect_dispatch_locked(dispatch) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let checkpoint = record.checkpoint.unwrap()
-    match
-      require_client_effect_receipt_binding(
-        record, dispatch, preview, member_index, row_index, locator, key, canonical_request_cid,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let history = checkpoint.effect_ledger.filter(entry => {
-      entry.logical_item_locator_cid ==
-      dispatch.dispatching.logical_item_locator_cid
-    })
-    if history.is_empty() {
-      return Err(CustodyLost)
-    }
-    let head = history[history.length() - 1]
-    let state = @effect.effect_ledger_entry_state_code(head)
-    if state == 1 || state == 5 {
+  self.transaction_with_reads(
+    () => {
+      let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let checkpoint = record.checkpoint.unwrap()
+      match
+        require_client_effect_receipt_binding(
+          record, dispatch, preview, member_index, row_index, locator, key, canonical_request_cid,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      let history = checkpoint.effect_ledger.filter(entry => {
+        entry.logical_item_locator_cid ==
+        dispatch.dispatching.logical_item_locator_cid
+      })
+      if history.is_empty() {
+        return Err(CustodyLost)
+      }
+      let head = history[history.length() - 1]
+      let state = @effect.effect_ledger_entry_state_code(head)
+      if state == 1 || state == 5 {
+        if !current() {
+          return Err(AuthorizationDenied)
+        }
+        return Ok(None)
+      }
+      let receipt = match
+        read_client_effect_receipt(self.database, head, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let response = match
+        read_client_effect_response_record(
+          self.database,
+          dispatch.request,
+          dispatch.dispatching.cid,
+          reads~,
+        ) {
+        Ok(Some(value)) if value.body.length() <= max_response_bytes => value
+        Ok(Some(_)) => return Err(Physical(@sqlite.BodyTooLarge))
+        Err(issue) => return Err(issue)
+        _ => return Err(CustodyLost)
+      }
+      let bounds = native_client_effect_ledger_limits()
+      match
+        issue_saved_effect_terminal_entry(
+          response,
+          preview,
+          member_index,
+          row_index,
+          @host.client_request_logical_scope(record.request),
+          locator,
+          key,
+          canonical_request_cid,
+          head,
+          history,
+          dispatch.dispatching.cid,
+          @publication.publication_contract_json(receipt),
+          max_response_bytes,
+          bounds,
+        ) {
+        Ok(value) if value.cid == head.cid => ()
+        _ => return Err(Checkpoint(InvalidMaterial))
+      }
       if !current() {
         return Err(AuthorizationDenied)
       }
-      return Ok(None)
-    }
-    let receipt = match read_client_effect_receipt(self.database, head) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let response = match
-      read_client_effect_response_record(
-        self.database,
-        dispatch.request,
-        dispatch.dispatching.cid,
-      ) {
-      Ok(Some(value)) if value.body.length() <= max_response_bytes => value
-      Ok(Some(_)) => return Err(Physical(@sqlite.BodyTooLarge))
-      Err(issue) => return Err(issue)
-      _ => return Err(CustodyLost)
-    }
-    let bounds = native_client_effect_ledger_limits()
-    match
-      issue_saved_effect_terminal_entry(
-        response,
-        preview,
-        member_index,
-        row_index,
-        @host.client_request_logical_scope(record.request),
-        locator,
-        key,
-        canonical_request_cid,
-        head,
-        history,
-        dispatch.dispatching.cid,
-        @publication.publication_contract_json(receipt),
-        max_response_bytes,
-        bounds,
-      ) {
-      Ok(value) if value.cid == head.cid => ()
-      _ => return Err(Checkpoint(InvalidMaterial))
-    }
-    if !current() {
-      return Err(AuthorizationDenied)
-    }
-    Ok(Some((receipt, head)))
-  })
+      Ok(Some((receipt, head)))
+    },
+    reads~,
+  )
 }

@@ -147,7 +147,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
 
 ///|
 /// Recover the same signed approval and adopted verification authorities.
-/// A pending intent can resume only before the first claim or Effect write.
+/// Recover the saved intent in the ordinary settlement path.
 pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(
   self : Self,
   host_configuration_file : String,
@@ -163,9 +163,8 @@ pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(
 }
 
 ///|
-// The only dispatch-capable cold handoff is the approved intent before its
-// first claim. The caller obtained record through the Journal's retained
-// read, which also verified the independent Effect custody witness.
+// The original first claim must start from a pristine approved intent. The
+// caller obtained the record through the retained Journal witness.
 fn native_pending_effect_approval(
   record : NativeClientRunRecord,
   binding : @checkpoint.ResumeBinding,
@@ -189,6 +188,28 @@ fn native_pending_effect_approval(
 }
 
 ///|
+fn NativeLocalSavedEffectReview::original_effect_resume_binding_matches(
+  self : Self,
+  record : NativeClientRunRecord,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+  reclaimed : Bool,
+) -> Bool {
+  let binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: @host.client_request_authority_scope_cid(
+      self.selected.request,
+    ),
+    environment_binding_cid: @host.prepared_client_effect_computation_environment_cid(
+      approval.materials.prepared,
+    ),
+  }
+  if reclaimed {
+    record.checkpoint is Some(checkpoint) && checkpoint.binding == binding
+  } else {
+    native_pending_effect_approval(record, binding)
+  }
+}
+
+///|
 // Both cold paths reauthenticate the existing Reviewer proof. The exact
 // original Host attestation, signed closure and intent are then re-admitted
 // by the Journal before its claim CAS. No signing credential is acquired.
@@ -196,6 +217,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   self : Self,
   host_configuration_file : String,
   settlement_only~ : Bool?,
+  registered_application~ : Bool = false,
 ) -> Result[
   NativeLocalEffectResumeOriginal,
   NativeLocalSavedEffectResolutionIssue,
@@ -238,7 +260,22 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     bytes > 0 else {
     return Err(SavedResolutionUnavailable)
   }
-  let settling = intent.state == @checkpoint.ResumeClaimed
+  // An incomplete registered HTTP Set may take the next generation after
+  // expiry. The application Read must partition its original rows before I/O.
+  // A fully receipted Set keeps the existing publication recovery path.
+  let resume_registered = registered_application &&
+    settlement_only is None &&
+    intent.state == @checkpoint.ResumeClaimed &&
+    intent.lease_expires_ms <= @env.now().reinterpret_as_int64() &&
+    approval.connector_recovery.length() == 1 &&
+    checkpoint.unknown_effects.is_empty() &&
+    @publication.effect_preview_row_count(approval.preview, 0) is Some(count) &&
+    checkpoint.effect_ledger
+    .iter()
+    .filter(entry => entry.state is @effect.Applied)
+    .count() <
+    count
+  let settling = intent.state == @checkpoint.ResumeClaimed && !resume_registered
   if settlement_only is Some(required) && required != settling {
     return Err(SavedResolutionUnavailable)
   }
@@ -248,14 +285,9 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       @publication.publication_contract_identity(record.definition) !=
       metadata.run_definition_cid ||
       checkpoint.artifact.wire != approval.checkpoint.artifact.wire ||
-      !native_pending_effect_approval(record, {
-        authorization_context_cid: @host.client_request_authority_scope_cid(
-          selected.request,
-        ),
-        environment_binding_cid: @host.prepared_client_effect_computation_environment_cid(
-          approval.materials.prepared,
-        ),
-      })
+      !self.original_effect_resume_binding_matches(
+        record, approval, resume_registered,
+      )
     ) {
     return Err(SavedResolutionUnavailable)
   }

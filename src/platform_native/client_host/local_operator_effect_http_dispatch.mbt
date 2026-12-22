@@ -785,6 +785,13 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
 }
 
 ///|
+priv enum NativeSavedRegisteredEffectRow {
+  RegisteredUnsent
+  RegisteredResponse(NativeClientEffectDispatchClaim)
+  RegisteredReceipt(NativeClientEffectDispatchClaim)
+}
+
+///|
 async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
@@ -794,64 +801,129 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
   member_index : Int32,
   ordinal : Int32,
   row : NativeRegisteredEffectHttpRow,
-  exchange : (@effect.EffectLedgerEntry) -> @credential_resource.NativeLocalCredentialExchange[Cause],
+  saved : NativeSavedRegisteredEffectRow,
+  exchange : ((@effect.EffectLedgerEntry) -> @credential_resource.NativeLocalCredentialExchange[
+    Cause,
+  ])?,
   unsent : Cause,
   project : async (
-    NativeClientEffectDispatchClaim, NativeRegisteredEffectSavedResponse,
-  ) -> Result[
-    String, NativeLocalInitialHostAttestationIssue,
-  ] noraise,
+    NativeClientEffectDispatchClaim,
+    NativeRegisteredEffectSavedResponse,
+  ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise,
 ) -> Result[NativeFileEffectRowTerminal, NativeLocalInitialHostAttestationIssue] {
-  let (locator, key, basis) = match self.with_approved_effect_read(
-    () => {
-      self.prepare_application_file_row_in_original_read(
-        member_index, ordinal, row.request_cid,
-      )
-    },
-    controlled~,
-  ) {
+  let (locator, key, basis) = match
+    self.with_approved_effect_read(
+      () => {
+        self.prepare_application_file_row_in_original_read(
+          member_index,
+          ordinal,
+          row.request_cid,
+        )
+      },
+      controlled~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let dispatch = match self.drive_operator_approved_effect_http(
-    policy,
-    run_id,
-    member_index,
-    ordinal,
-    locator,
-    key,
-    basis,
-    (_, _, _) => Ok({
-      authority: row.authority,
-      registration: row.registration,
-      connection: row.connection,
-      revision: row.revision,
-      resource: row.resource,
-      origin: row.operation.resource_origin,
-      invocation_cid: self.invocation_cid,
-      request_cid: row.request_cid,
-      project: () => Ok(row.request),
-    }),
-    row.response_bytes,
-    row.operation,
-    exchange,
-    unsent,
-    controlled~,
-  ) {
-    Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch
-    Ok(_) => return Err(HostAttestationUnavailable)
-    Err(issue) => return Err(issue)
+  let terminal = (
+    pair : (@publication.PublicationContract, @effect.EffectLedgerEntry),
+  ) => {
+    let (receipt, head) = pair
+    { member_index, ordinal, locator, key, basis, head, receipt, }
   }
-  let response = match self.with_saved_http_receipt_read(
-    dispatch,
-    controlled,
-    (operations, current) => {
-      dispatch.journal.read_effect_row_response(
+  let dispatch = match saved {
+    RegisteredReceipt(dispatch) =>
+      return self
+        .with_saved_http_receipt_read(dispatch, controlled, (
+          operations,
+          current,
+        ) => {
+          dispatch.journal
+          .read_effect_row_receipt(
+            dispatch,
+            original.preview,
+            member_index,
+            ordinal,
+            locator,
+            key,
+            row.request_cid,
+            current,
+            row.response_bytes,
+            reads=Some(operations.reads),
+          )
+          .bind(receipt => {
+            match receipt {
+              Some(value) => Ok(value)
+              None => Err(CustodyLost)
+            }
+          })
+        })
+        .map(terminal)
+    RegisteredResponse(dispatch) => dispatch
+    RegisteredUnsent => {
+      guard exchange is Some(send) else {
+        return Err(HostAttestationUnavailable)
+      }
+      match
+        self.drive_operator_approved_effect_http(
+          policy,
+          run_id,
+          member_index,
+          ordinal,
+          locator,
+          key,
+          basis,
+          (_, _, _) => {
+            Ok({
+              authority: row.authority,
+              registration: row.registration,
+              connection: row.connection,
+              revision: row.revision,
+              resource: row.resource,
+              origin: row.operation.resource_origin,
+              invocation_cid: self.invocation_cid,
+              request_cid: row.request_cid,
+              project: () => Ok(row.request),
+            })
+          },
+          row.response_bytes,
+          row.operation,
+          send,
+          unsent,
+          controlled~,
+        ) {
+        Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch
+        Ok(_) => return Err(HostAttestationUnavailable)
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  let response = match
+    self.with_saved_http_receipt_read(dispatch, controlled, (
+      operations,
+      current,
+    ) => {
+      guard require_client_effect_receipt_binding(
+          self.record,
+          dispatch,
+          original.preview,
+          member_index,
+          ordinal,
+          locator,
+          key,
+          row.request_cid,
+        )
+        is Ok(_) else {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      dispatch.journal
+      .read_effect_row_response(
         dispatch,
         current,
         row.response_bytes,
         reads=Some(operations.reads),
-      ).bind(response => {
+      )
+      .bind(response => {
         guard response is Some(response) else { return Err(CustodyLost) }
         Ok({
           dispatch_key_cid: dispatch.dispatching.dispatch_key_cid,
@@ -861,8 +933,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           body: response.body,
         })
       })
-    },
-  ) {
+    }) {
     Ok(response) => response
     Err(issue) => return Err(issue)
   }
@@ -883,26 +954,21 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
       ).bind(_ => Err(issue))
     }
   }
-  self.with_saved_http_receipt_read(
-    dispatch,
-    controlled,
-    (operations, current) => {
-      dispatch.journal.record_effect_row_receipt_with_operations(
-        dispatch,
-        original.preview,
-        member_index,
-        ordinal,
-        locator,
-        key,
-        row.request_cid,
-        outcome,
-        current,
-        row.response_bytes,
-        operations,
-      )
-    },
-  ).map(pair => {
-    let (receipt, head) = pair
-    { member_index, ordinal, locator, key, basis, head, receipt, }
+  self
+  .with_saved_http_receipt_read(dispatch, controlled, (operations, current) => {
+    dispatch.journal.record_effect_row_receipt_with_operations(
+      dispatch,
+      original.preview,
+      member_index,
+      ordinal,
+      locator,
+      key,
+      row.request_cid,
+      outcome,
+      current,
+      row.response_bytes,
+      operations,
+    )
   })
+  .map(terminal)
 }
