@@ -1,7 +1,12 @@
-import {installedSlackChannelsFixture} from './installed-slack-channels.fixture.mjs';
+import {installedSlackChannelsFixture,slackConversationSiteFixture} from './installed-slack-channels.fixture.mjs';
 
 export async function installedSlackMessagesFixture(t: Parameters<typeof installedSlackChannelsFixture>[0],{account='allow',resource='messages'}={}){
   const f=await installedSlackChannelsFixture(t,{account,resource});
+  programSlackMessageResponses(f);
+  return f;
+}
+
+function programSlackMessageResponses(f: Awaited<ReturnType<typeof slackConversationSiteFixture>>){
   // Seven actual exchanges: identity/list, identity/history for each selected
   // conversation, and replies for one thread. This explicit bound is not normal
   // physical funding or proof of escaped raw/callback retirement.
@@ -21,5 +26,10 @@ export async function installedSlackMessagesFixture(t: Parameters<typeof install
     if(body!==undefined){response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(body));}
     await f.state.afterResponse?.(request,response);
   };
+}
+
+export async function slackMessageSiteFixture(t: Parameters<typeof slackConversationSiteFixture>[0]){
+  const f=await slackConversationSiteFixture(t,{resource:'messages'});
+  programSlackMessageResponses(f);
   return f;
 }

@@ -1045,11 +1045,14 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node --test --test-concurrency=1 adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mjs
-      - name: Test Kintone Named Result recovery and cleanup
+      - name: Test adopted Kintone and Slack Named Results
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node --test --test-concurrency=1 adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs
+        run: >-
+          node --test --test-concurrency=1
+          adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs
+          adapters/connectors/slack/test/adopted-slack-messages.test.mjs
       - name: Test adopted Snowflake Named Result and key-pair Source
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         env:

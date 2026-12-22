@@ -60,9 +60,9 @@ export type InstalledSlackFailure = {code?: string; outcome?: string; cause?: In
 
 const retainedWitnesses=new Set();
 const repo=new URL('../../../../',import.meta.url);
-export async function installedSlackChannelsFixture(t: TestContext,{account='allow',resource='channels'}={}){
-  const lifetime=installedSourceFixtureLifetime(t);
-  const f=await channelListFixture(lifetime.transportContext);
+export async function slackConversationSiteFixture(t: Parameters<typeof channelListFixture>[0],
+  {account='allow',resource='channels'}={}){
+  const f=await channelListFixture(t);
   const site={version:'actql-installed-slack-site/0.1',apiOrigin:f.scope.resourceOrigin,
     credentialAuthorityId:'installed-slack',credentialKeyId:'key',
     credentialPrivateKeyPath:join(f.root,'credential-authority.key'),environment:'test',
@@ -78,11 +78,20 @@ export async function installedSlackChannelsFixture(t: TestContext,{account='all
       'maxDeclarationNodes' | 'maxSecretBytes' | 'maxCaBytes', number>}={version:'actql-installed-slack-source/0.1',connectorId:'workspace',workspaceId:f.workspaceId,
     siteProfilePath,accountConfigurationWire:policy,limits:{...channelListReadLimits,
       maxDeclarationBytes:4096,maxDeclarationNodes:1000,maxSecretBytes:128,maxCaBytes:16384}};
+  const resolveSecret=async()=>{f.state.resolutions++;await f.state.resolved?.();return f.state.secret;};
+  return{...f,state:f.state as ChannelState,profile,site,resolveSecret};
+}
+
+export async function installedSlackChannelsFixture(t: TestContext, optionsInput?: Parameters<typeof slackConversationSiteFixture>[1]){
+  const lifetime=installedSourceFixtureLifetime(t);
+  const f=await slackConversationSiteFixture(lifetime.transportContext,optionsInput);
+  const {profile,site,resolveSecret}=f;
+  const resource=optionsInput?.resource??'channels';
   const sources=lifetime.sources;
   const options={root:f.root,principalId:'operator',moon:common,providerMoon:provider,
     runtimeBundleCid:`sha256:${createHash('sha256').update(await readFile(providerUrl)).digest('hex')}`,
     baseEnvironmentWire:await readFile(new URL('spec/local-check-environment.json',repo),'utf8'),
-    resolveSecret:async()=>{f.state.resolutions++;await f.state.resolved?.();return f.state.secret;}};
+    resolveSecret};
   const table=createInstalledConnectorTable(installedConnectors),installation=installedConnectorForTable(table,'source',profile);
   const initial=lifetime.open({...options,installation});
   const load=async(overrides: Partial<typeof options> = {})=>initial.load(loadInstalledSlackSource,profile,{...options,...overrides});
