@@ -138,3 +138,93 @@ test "registered Effect preflight checks the quoted outer Run before capacity is
     is Err(CapacityExceeded),
   )
 }
+
+///|
+test "registered Effect companion quote reaches the same byte limit as the Run writer" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let run = journal_encoding_original()
+  let limits = client_effect_ledger_wire_limits()
+  let history = Array(capacity=6)
+  for ordinal in 0..<2 {
+    let claim = checkpoint_journal_dispatch_claim(
+      run.request,
+      checkpoint,
+      ordinal,
+      "f",
+    )
+    let prepared = @effect.issue_prepared_effect_ledger_entry(
+      claim.basis,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ).unwrap()
+    let dispatching = issue_effect_dispatch_successor(prepared).unwrap()
+    let applied = @effect.issue_next_effect_ledger_entry(
+      dispatching,
+      "applied",
+      Some("sha256:" + "1".repeat(64)),
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ).unwrap()
+    history.push(prepared)
+    history.push(dispatching)
+    history.push(applied)
+  }
+  let compact = client_checkpoint_journal_companion_row_body({
+    ..checkpoint,
+    effect_ledger: history,
+  }).unwrap()
+  // Use the widest cancellation head admitted by the ordinary journal.
+  // The preflight also reserves its bytes when the head is not yet present.
+  let with_head = {
+    ..run,
+    checkpoint: Some(compact),
+    cancellation_head: Some({
+      record_key: "a".repeat(64),
+      observed_revision: 2147483647L,
+    }),
+  }
+  fn encode_with_observation(wire : String) {
+    client_run_journal_row_body(
+      with_head,
+      run_observation_originals=Some(wire),
+      checkpoint_companion=true,
+    )
+  }
+  let minimum = encode_with_observation("").unwrap().length()
+  let available = CLIENT_RUN_JOURNAL_BODY_BYTES - minimum
+  let at_limit = "a".repeat(available)
+  let above_limit = at_limit + "a"
+  assert_eq(
+    encode_with_observation(at_limit).unwrap().length(),
+    CLIENT_RUN_JOURNAL_BODY_BYTES,
+  )
+  assert_true(encode_with_observation(above_limit) is Err(CapacityExceeded))
+  for prefix in [0, 3] {
+    let original = { ..checkpoint, effect_ledger: history[:prefix].to_owned(), }
+    let growth = history.length() - prefix
+    assert_true(
+      check_client_effect_companion_extent(
+        run,
+        original,
+        None,
+        Some(at_limit),
+        growth,
+        (_, _, _) => Ok(()),
+      )
+      is Ok(_),
+    )
+    assert_true(
+      check_client_effect_companion_extent(
+        run,
+        original,
+        None,
+        Some(above_limit),
+        growth,
+        (_, _, _) => Ok(()),
+      )
+      is Err(CapacityExceeded),
+    )
+  }
+}
