@@ -24,6 +24,8 @@ export const connectorAdditionNativeSourcePaths = Object.freeze([
 
 const originalPaths = Object.freeze([
   'src/connectors_builtin/local_carrier_dispatch.mbt',
+  'src/connectors_builtin/http_sources/moon.pkg',
+  'src/connectors_builtin/http_sources/registry.mbt',
   'src/connectors_builtin_node/local_carrier_bridge.mbt',
   'src/connectors_builtin_node/authorization_bridge.mbt',
 ]);

@@ -23,6 +23,7 @@ const temporary = (t: TestContext) => {
 function fixture(t: TestContext) {
   const root = temporary(t);
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
+    'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client-program-dependencies.json','src/connectors_builtin_node/client-execution-dependencies.json',
     ...connectorAdditionNativeSourcePaths]) {
@@ -116,6 +117,7 @@ test('connector isolation preserves the actual common Client declaration package
   const destination = temporary(t);
   const inputs = copyConnectorAdditionHostSource(repository,destination);
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
+    'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client_infer_bridge.mbt','src/connectors_builtin_node/client_model_generation_config.mbt',
     'src/connectors_builtin_node/client_infer_original_composed.mbt',
