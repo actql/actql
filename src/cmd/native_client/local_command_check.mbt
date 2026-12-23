@@ -1123,9 +1123,17 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             crypto,
             input_root,
             child,
-            configuration,
             capture,
             operation == "cancel",
+            namespace_id => {
+              Ok(
+                self.open_cancellation_store(
+                  host, capture, configuration, namespace_id,
+                ),
+              ) catch {
+                ClientStop(message) => Err(message)
+              }
+            },
           )
         } else if operation == "explain" {
           if optional(child, "run") is Some(_) {

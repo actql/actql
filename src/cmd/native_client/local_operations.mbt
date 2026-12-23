@@ -276,9 +276,9 @@ fn local_cancellation_operation(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  configuration : LocalCommandConfiguration,
   original : @local_host.NativeLocalJournalCapture,
   record : Bool,
+  open_store : (String) -> Result[(String, Int64), String],
 ) -> String raise ClientStop {
   let submission = @local_host.admit_native_client_submission_reference(
     text_file(input_root, required(child, "submission-ref-file"), 4096L),
@@ -315,18 +315,7 @@ fn local_cancellation_operation(
     (settings.principal, settings.connection),
     SubmittedCancellationRun(submission, @env.now().to_double()),
     request,
-    () => {
-      Ok(
-        owner.open_cancellation_store(
-          host,
-          original,
-          configuration,
-          request.namespace_id,
-        ),
-      ) catch {
-        ClientStop(message) => Err(message)
-      }
-    },
+    () => open_store(request.namespace_id),
     identity => {
       let (_, reference) = @run_host.client_cancellation_references(identity)
       try {

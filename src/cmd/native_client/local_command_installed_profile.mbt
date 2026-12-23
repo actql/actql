@@ -210,7 +210,9 @@ fn local_sdk_product_command_requested(
     | "status"
     | "read"
     | "new-submission"
-    | "lookup-submission" => true
+    | "lookup-submission"
+    | "cancel"
+    | "lookup-cancellation" => true
     "aql" => local_quick_query_requested(operation, child)
     _ => false
   }

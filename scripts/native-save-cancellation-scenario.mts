@@ -6,7 +6,8 @@ import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 
-type CommandResult = {code: string | number | null; signal: string | null; stdout: string; stderr: string};
+type CommandResult = {code: string | number | null; signal: string | null; stdout: string; stderr: string;
+  pid?: number | null};
 type RunReference = {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
 type Lookup = {requestId: string; controlRevision: string; ref: RunReference};
 const asBody = (body: unknown): Uint8Array => {
@@ -814,12 +815,16 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
   }
 }
 
-export async function runNativeSaveBeforeAllocationCancellationScenario({root, binary, environment, run, headerRace = false}: {
+export async function runNativeSaveBeforeAllocationCancellationScenario({root, binary, environment, run,
+  headerRace = false, ordinaryProject = false}: {
   root: string; binary: string; environment: NodeJS.ProcessEnv;
-  run: (args: readonly string[], cwd: string) => Promise<CommandResult>; headerRace?: boolean;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+  headerRace?: boolean; ordinaryProject?: boolean;
 }) {
-  const project = join(root, headerRace ? 'native-save-cancel-after-header' : 'native-save-cancel-before-allocation');
-  const installation = await run(['init', '--template', 'deal-review-mock', project], root);
+  const project = join(root, ordinaryProject ? 'ordinary-save-cancel-after-header'
+    : headerRace ? 'native-save-cancel-after-header' : 'native-save-cancel-before-allocation');
+  const template = ordinaryProject ? [] : ['--template', 'deal-review-mock'];
+  const installation = await run(['init', ...template, project], root);
   assert.equal(installation.signal, null, installation.stderr);
   assert.equal(installation.code, 0, installation.stderr);
   const command = (args: readonly string[]) => run(args, project);
@@ -857,9 +862,19 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
     assert.equal(found.ref.runDefinitionCid, entry.record_key);
     await writeFile(join(project, reference), JSON.stringify(found.ref), {mode: 0o600, flag: 'wx'});
     const selector = ['--submission-ref-file', submission, '--ref-file', reference];
-    assert.equal(json(await command(['--mode', 'local', 'cancel', ...selector,
-      '--expected-revision', found.controlRevision, '--cancel-id', 'before-first-reservation',
-      '--operation-attempt-id', 'cancel-before-first-reservation'])).action, 'accepted');
+    const cancellationArgs = [...selector, '--expected-revision', found.controlRevision,
+      '--cancel-id', 'before-first-reservation'];
+    const cancel = await command(['--mode', 'local', 'cancel', ...cancellationArgs,
+      '--operation-attempt-id', 'cancel-before-first-reservation']);
+    const accepted = json(cancel);
+    assert.equal(accepted.action, 'accepted');
+    assert.deepEqual(accepted.ref, found.ref);
+    const lookup = await command(['--mode', 'local', 'lookup-cancellation', ...cancellationArgs]);
+    const observed = json(lookup);
+    assert.equal(observed.action, 'accepted');
+    assert.deepEqual(observed.cancelRef, accepted.cancelRef);
+    assert(saving.child.pid && cancel.pid && lookup.pid);
+    assert.equal(new Set([saving.child.pid, cancel.pid, lookup.pid]).size, 3);
     assert.equal(writes.get()!.count, 0);
     if (headerRace) {
       // The original CLI has already returned its probe header. The other
@@ -889,13 +904,17 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
       assert.equal(json(await command(retry)).status, 'cancelled');
     }
     const final = json(await command(['--mode', 'local', 'status', ...selector, '--json']));
+    assert.deepEqual(final.ref, found.ref);
     assert.equal(final.state.status, 'cancelled');
     assert.equal(final.cancellation_requested, true);
+    assert.equal(final.state.control?.physical_stop, 'confirmed');
+    assert.equal(final.state.result_available, false);
     assert.deepEqual(Object.keys(final.state.result_availability).sort(), names);
     assert.equal(writes.get()!.count, 0);
     assert.equal(mark.get(), undefined, 'the terminal Write must retire the save entry');
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
-    return {mode: headerRace ? 'header-race' : 'before-allocation', allocations: 0, results: names.length};
+    return {mode: headerRace ? 'header-race' : 'before-allocation', allocations: 0, results: names.length,
+      runId: final.state.run_id, savePid: saving.child.pid, cancelPid: cancel.pid, lookupPid: lookup.pid};
   } finally {
     db.close();
     if (saving.child.exitCode === null && saving.child.signalCode === null) saving.child.kill('SIGKILL');
