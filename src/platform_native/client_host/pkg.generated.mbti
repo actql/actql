@@ -4419,11 +4419,14 @@ pub fn NativeLocalStoreOperation::combined_journal_original(Self) -> Result[(@sq
 pub fn NativeLocalStoreOperation::enter_business_from_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::finish_captured_journal_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn[T, Issue] NativeLocalStoreOperation::finish_original_business(Self, Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, on_return? : () -> Unit) -> Result[T, Issue]
+pub fn NativeLocalStoreOperation::journal_route_is_bound(Self) -> Bool
 pub fn NativeLocalStoreOperation::pending_scope(Self) -> Result[Bool, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::resume_retained_carrier_journal(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::suspend_retained_carrier_journal(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::waiting_without_journal(Self) -> Bool
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit) -> Result[T, Issue] noraise
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]

@@ -188,7 +188,25 @@ async fn InstalledLocalSubmission::close_after_physical_children(
   if !self.file.finish_placed_transfer_cleanup() {
     return Err(PublicationUnavailable)
   }
-  self.close()
+  let carrier = if self.work_failure is Some(failure) &&
+    failure.retained_carrier_run_definition() is Some(_) {
+    self.publication_store.operation
+  } else {
+    None
+  }
+  if carrier is Some(operation) && !operation.journal_route_is_bound() {
+    if operation.resume_retained_carrier_journal() is Err(issue) {
+      return Err(StoreOperation(issue))
+    }
+  }
+  let closed = self.close()
+  if closed is Err(_) &&
+    self.work_failure is Some(_) &&
+    carrier is Some(operation) &&
+    operation.journal_route_is_bound() {
+    ignore(operation.suspend_retained_carrier_journal())
+  }
+  closed
 }
 
 ///|
@@ -2299,6 +2317,9 @@ async fn submit_installed_local(
       // Only the physical return is still pending. Keep the exact submission
       // owner for close and release the foreground submission slot for Reads.
       slot.returning = true
+      if submission.publication_store.operation is Some(operation) {
+        ignore(operation.suspend_retained_carrier_journal())
+      }
       journal.notify_original_read_return()
       return reply
     }

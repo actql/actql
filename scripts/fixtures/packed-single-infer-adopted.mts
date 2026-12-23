@@ -6,6 +6,7 @@ import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renam
 import type {IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
+import {mock} from 'node:test';
 import {setImmediate as nextIoTurn} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
@@ -16,11 +17,14 @@ import {instructions as acquiredInstructions, program as acquiredProgram} from '
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
+import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
 const [mode, transport, input] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
-  'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'capture-multi', 'replay-multi',
+  'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
+  'capture-multi', 'replay-multi',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
@@ -56,12 +60,13 @@ async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   await httpsCut.release.promise;
 }
 const concurrentAdmission = mode === 'concurrent-admission';
-assert(!concurrentAdmission || transport === 'http');
+const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
+assert(!(concurrentAdmission || concurrentCarrierReturn) || transport === 'http');
 const physicalStarts: RunReference[] = [];
 const observeStarts: LocalRunObserver = (event, {ref}) => {
   if (event === 'physical_start_reserved') physicalStarts.push(ref);
 };
-const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || concurrentAdmission;
+const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || concurrentAdmission || concurrentCarrierReturn;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
 const captureMode = multiSlot ? 'capture-multi' : 'capture';
@@ -129,6 +134,8 @@ const peer = packedInferHttpPeer(tls, async input => {
     risk: slot.risk, completionTokens: overrun ? 1000 : 2};
 }, acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredInstructions} : undefined);
 const {server} = peer;
+let carrierFault: ReturnType<typeof holdOriginalSnapshot> | undefined;
+let verifiedCarrierOverlap = false;
 try {
   const port = reopening ? Number(new URL(read<string>('model-peer.json')).port) : 0;
   await new Promise<void>((done, reject) => {
@@ -152,7 +159,19 @@ try {
         instance.closeSync();
       }
     }
+    const graphEnvironment = concurrentCarrierReturn ? join(parent, 'model-with-graph-environment.json') : undefined;
+    if (graphEnvironment !== undefined) {
+      const environment = JSON.parse(readFileSync(join(parent, 'base-environment.json'), 'utf8'));
+      environment.host_policy_profile.capacity = {
+        max_graph_construction_edges: 1000,
+        max_graph_construction_input_rows: 1000,
+        max_graph_construction_nodes: 1000,
+        ...environment.host_policy_profile.capacity,
+      };
+      writeFileSync(graphEnvironment, JSON.stringify(environment));
+    }
     execFileSync(process.execPath, [adopter, directory, endpoint, hostMode, certificatePath,
+      ...(graphEnvironment === undefined ? [] : ['--base-environment=' + graphEnvironment]),
       '--result-answer', ...(approval || decisionMode && mode !== 'decision-allow' ? ['--delegate-model'] : []),
       ...(database === undefined ? [] : ['--acquired-duckdb=' + database]),
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
@@ -167,7 +186,7 @@ try {
   try {
     await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
-      ...(concurrentAdmission ? {observe: observeStarts} : {}),
+      ...((concurrentAdmission || concurrentCarrierReturn) ? {observe: observeStarts} : {}),
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
         assert.equal(view.boundary, 'activation');
@@ -191,6 +210,16 @@ try {
     });
   } finally {
     if (coldDatabase !== undefined) renameSync(coldDatabase + '.withheld', coldDatabase);
+    if (carrierFault !== undefined) {
+      try {
+        if (verifiedCarrierOverlap) {
+          assert.equal(carrierFault.status().present, false);
+          assert.equal(carrierFault.status().reservedBytes, 0);
+        }
+      } finally {
+        carrierFault.stop();
+      }
+    }
   }
 } finally {
   releasePeer.resolve();
@@ -331,7 +360,7 @@ async function exercise(client: Client) {
     }
     return;
   }
-  if (mode === 'cancel' || concurrentAdmission) {
+  if (mode === 'cancel' || concurrentAdmission || concurrentCarrierReturn) {
     const started = client.start(submittedProgram, {submissionRef, signal,
       ...(concurrentAdmission ? {attemptId: 'held-model-original'} : {})});
     const outcome = started.then(run => ({run}), error => ({error}));
@@ -354,6 +383,41 @@ async function exercise(client: Client) {
       };
       if (concurrentAdmission) {
         await admitWhileModelIsHeld(client, run, submissionRef, signal);
+      }
+      if (concurrentCarrierReturn) {
+        const fault = holdOriginalSnapshot({mock}, directory, 3, 'seal');
+        carrierFault = fault;
+        try {
+          const sample = graphGraftSourceSuccesses[0]!;
+          const graph = await client.startSource(sample.text, {
+            format: sample.format,
+            submissionRef: client.newSubmission({nonce: 'graph-return-while-model-waits'}),
+            signal,
+          });
+          const graphState = await graph.status({signal});
+          assert.equal(graphState.status, 'needs_reconciliation');
+          assert.equal(graphState.control?.physical_stop, 'unknown');
+          const pending = fault.status();
+          assert.equal(pending.failures, 1);
+          assert.ok(pending.refused > 0 && pending.present && pending.reservedBytes > 0);
+          assert.deepEqual(pending.original?.slice(0, 3), ['carrier', graph.ref.runDefinitionCid, '3']);
+          assert.equal((await run.status({signal})).status, 'running');
+          releasePeer.resolve();
+          const completed = await outcome;
+          if ('error' in completed) throw completed.error;
+          assert.deepEqual(completed.run.ref, run.ref);
+          const terminal = await run.wait({until: 'terminal', signal});
+          assert.equal(terminal.status, 'succeeded');
+          assert.deepEqual(await run.result('answer').all({signal}), expectedRows);
+          assert.equal(calls, 1);
+          assert.deepEqual(physicalStarts, [run.ref, graph.ref]);
+          assert.deepEqual(fault.status(), pending);
+          verifiedCarrierOverlap = true;
+          console.log(JSON.stringify({mode, transport, graph: graphState.status, Model: terminal.status, calls}));
+        } finally {
+          fault.allowReturn();
+        }
+        return;
       }
       const waiting = concurrentAdmission
         ? run.wait({signal}).then(state => ({state}), error => ({error})) : undefined;

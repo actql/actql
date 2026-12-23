@@ -237,8 +237,8 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
     // Reuse the saved Read's open Store. A fresh Read can borrow the
     // stopped Graph's Store while its physical return is pending.
     let retained = self
-      .retained_carrier_cleanup()
-      .bind(submission => submission.publication_store.store)
+      .retained_carrier_bound_store()
+      .bind(access => access.store)
     let store = match (read.publication_store.store, retained) {
       (Some(store), _) | (_, Some(store)) => Ok(store)
       (None, None) =>

@@ -44,7 +44,8 @@ async ({root, directory, run, recordTarball}) => {
   for (const name of ['installed-infer-fixture.mjs', 'installed-acquired-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
     'model-custody-fixture.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
     'packed-infer-http-peer.mjs', 'committed-model-settlement.fixture.mjs',
-    'packed-single-infer-adopted.mjs']) {
+    'packed-single-infer-adopted.mjs', 'graph-original-carrier-cleanup.mjs',
+    'graph-graft-source-input.mjs', 'graph-union-source-input.mjs']) {
     await writeFile(join(root, name),
       await readFile(join(repository, 'scripts', 'fixtures', name)));
   }
@@ -83,6 +84,9 @@ async ({root, directory, run, recordTarball}) => {
     }
     if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-unstarted', 'replay-unstarted',
       'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign');
+    if (transport === 'http' && (withAcquired || cancellationOnly)) {
+      modes.push('concurrent-admission', 'concurrent-carrier-return');
+    }
     const cases = modes.map(mode => [mode]);
     if (withAcquired) cases.push(['settled-cancel', 'duckdb'], ['settled-cancel-replay', 'duckdb']);
     for (const [mode, ...input] of cases) {
@@ -104,6 +108,9 @@ async ({root, directory, run, recordTarball}) => {
         ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
       if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted', 'decision-allow', 'decision-permit');
+      if (transport === 'http' && (withAcquired || cancellationOnly)) {
+        modes.push('concurrent-admission', 'concurrent-carrier-return');
+      }
       const expected = modes.map(mode => ({mode, transport}));
       return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'duckdb'}] : expected;
     });

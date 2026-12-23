@@ -77,6 +77,22 @@ fn InstalledLocalRuntime::retained_carrier_cleanup(
 }
 
 ///|
+fn InstalledLocalRuntime::retained_carrier_bound_store(
+  self : Self,
+) -> InstalledLocalStoreAccess? {
+  self
+  .retained_carrier_cleanup()
+  .bind(submission => {
+    let store = submission.publication_store
+    guard store.operation is Some(operation) &&
+      operation.journal_route_is_bound() else {
+      return None
+    }
+    Some(store)
+  })
+}
+
+///|
 fn InstalledLocalRuntime::retain_submission(
   self : Self,
   work : InstalledLocalSubmission,

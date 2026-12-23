@@ -14,7 +14,8 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 // Inject the failure at the selected task's actual fixed-Store file.
 // Keep that same allocation pending until the public owner retries return.
-function holdOriginalSnapshot(t: TestContext, directory: string, task: number, failure: 'append' | 'seal') {
+export function holdOriginalSnapshot(t: Pick<TestContext, 'mock'>, directory: string, task: number,
+  failure: 'append' | 'seal') {
   const store = fs.realpathSync(join(directory, 'results'));
   const {openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync} = fs;
   const directories = new Map<number, string>();

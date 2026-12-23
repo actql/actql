@@ -416,6 +416,87 @@ pub fn NativeLocalJournalCapture::waiting_model_publication_store(
 }
 
 ///|
+fn NativeLocalStoreOperation::return_idle_pinned_journal_route(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  let receiver = self.receiver
+  guard receiver.original is Some(resources) &&
+    receiver.pinned_database is Some(database) &&
+    self.bridge is Some(bridge) &&
+    resources.combined_store_operation is Some(bound) &&
+    physical_equal(self, bound) &&
+    database.matches_original_store_operation(bridge) &&
+    !database.transaction_fenced() &&
+    self.pending_scope() is Ok(false) else {
+    return Err(StoreOperationUnavailable)
+  }
+  match database.return_pinned_store_operation(bridge) {
+    Err(issue) => Err(StoreOperationSqlite(issue))
+    Ok(_) => {
+      resources.combined_store_operation = None
+      receiver.capture.notify_original_read_return()
+      Ok(())
+    }
+  }
+}
+
+///|
+fn NativeLocalStoreOperation::bind_idle_pinned_journal_route(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  let receiver = self.receiver
+  guard !receiver.closed &&
+    receiver.original is Some(resources) &&
+    receiver.pinned_database is Some(database) &&
+    self.bridge is Some(bridge) else {
+    return Err(StoreOperationUnavailable)
+  }
+  match resources.combined_store_operation {
+    Some(bound) => {
+      guard physical_equal(self, bound) &&
+        database.matches_original_store_operation(bridge) else {
+        return Err(StoreOperationForeignOriginal)
+      }
+      Ok(())
+    }
+    None =>
+      database
+      .bind_original_store_operation(bridge)
+      .map_err(issue => StoreOperationSqlite(issue))
+      .map(_ => resources.combined_store_operation = Some(self))
+  }
+}
+
+///|
+/// The physical carrier can remain with its Work after returning an idle
+/// Journal route. Reattach that route only for this Work's next cleanup.
+pub fn NativeLocalStoreOperation::suspend_retained_carrier_journal(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  guard !self.receiver.capture.original_read_is_entered() else {
+    return Err(StoreOperationUnavailable)
+  }
+  self.return_idle_pinned_journal_route()
+}
+
+///|
+pub fn NativeLocalStoreOperation::resume_retained_carrier_journal(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  guard !self.receiver.capture.original_read_is_entered() else {
+    return Err(StoreOperationUnavailable)
+  }
+  self.bind_idle_pinned_journal_route()
+}
+
+///|
+pub fn NativeLocalStoreOperation::journal_route_is_bound(self : Self) -> Bool {
+  self.receiver.original is Some(resources) &&
+  resources.combined_store_operation is Some(bound) &&
+  physical_equal(self, bound)
+}
+
+///|
 fn NativeLocalStoreOperation::return_for_model_wait(
   self : Self,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
@@ -424,7 +505,7 @@ fn NativeLocalStoreOperation::return_for_model_wait(
   // Command paths with a synchronous outer Read keep their existing scope.
   guard capture.async_read is Some(read) &&
     read.entry.ownership is Borrowed(_) &&
-    receiver.pinned_database is Some(database) &&
+    receiver.pinned_database is Some(_) &&
     receiver.source_control is Some(control) else {
     return Ok(())
   }
@@ -432,22 +513,17 @@ fn NativeLocalStoreOperation::return_for_model_wait(
     receiver.waiting_model_read is None &&
     capture.opening is JournalAcquired(host) &&
     receiver.original is Some(resources) &&
-    resources.combined_store_operation is Some(bound) &&
-    physical_equal(self, bound) &&
-    resources.waiting_model_controls.get(control.key) is None &&
-    self.bridge is Some(bridge) &&
-    database.matches_original_store_operation(bridge) else {
+    resources.waiting_model_controls.get(control.key) is None else {
     return Err(StoreOperationForeignOriginal)
   }
   match self.return_business_to_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if database.return_pinned_store_operation(bridge) is Err(issue) {
+  if self.return_idle_pinned_journal_route() is Err(issue) {
     let _ = self.enter_business_from_original_read()
-    return Err(StoreOperationSqlite(issue))
+    return Err(issue)
   }
-  resources.combined_store_operation = None
   resources.waiting_model_controls[control.key] = control
   receiver.waiting_model_read = Some(read)
   capture
@@ -464,30 +540,25 @@ async fn NativeLocalStoreOperation::enter_after_model_wait(
   let capture = receiver.capture
   guard receiver.source_control is Some(control) &&
     receiver.original is Some(resources) &&
-    receiver.pinned_database is Some(database) &&
-    self.bridge is Some(bridge) &&
     resources.waiting_model_controls.get(control.key) is Some(waiting) &&
     physical_equal(waiting, control) else {
     return Err(StoreOperationForeignOriginal)
   }
   @async.protect_from_cancel(async fn() {
-    capture.wait_for_original_read_return(() => true)
+    capture.wait_for_original_read_return(() => {
+      resources.combined_store_operation is None
+    })
+    match capture.enter_returned_async_model_read(read) {
+      Err(issue) => return Err(StoreOperationCapture(issue))
+      Ok(_) => ()
+    }
+    if self.bind_idle_pinned_journal_route() is Err(issue) {
+      return Err(issue)
+    }
+    resources.waiting_model_controls.remove(control.key)
+    receiver.waiting_model_read = None
+    self.enter_business_from_original_read()
   }) catch {
-    _ => return Err(StoreOperationUnavailable)
+    _ => Err(StoreOperationUnavailable)
   }
-  match capture.enter_returned_async_model_read(read) {
-    Err(issue) => return Err(StoreOperationCapture(issue))
-    Ok(_) => ()
-  }
-  guard resources.combined_store_operation is None else {
-    return Err(StoreOperationForeignOriginal)
-  }
-  match database.bind_original_store_operation(bridge) {
-    Err(issue) => return Err(StoreOperationSqlite(issue))
-    Ok(_) => ()
-  }
-  resources.combined_store_operation = Some(self)
-  resources.waiting_model_controls.remove(control.key)
-  receiver.waiting_model_read = None
-  self.enter_business_from_original_read()
 }

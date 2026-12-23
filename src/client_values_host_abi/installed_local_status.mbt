@@ -401,12 +401,10 @@ fn begin_saved_run_observation(
     let store = if owned {
       let live = match owner {
         ConfiguredHttpsStatus(_, _, _) if original.foreground_submission()
-          is Some(active) => Some(active)
-        _ => original.retained_carrier_cleanup()
+          is Some(active) => Some(active.publication_store)
+        _ => original.retained_carrier_bound_store()
       }
-      live
-      .map(submission => submission.publication_store)
-      .unwrap_or(read.publication_store)
+      live.unwrap_or(read.publication_store)
     } else {
       read.publication_store
     }

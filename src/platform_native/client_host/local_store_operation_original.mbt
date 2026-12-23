@@ -1093,6 +1093,7 @@ pub fn NativeLocalStoreOperation::close_checked(
         original.combined_store_operation is Some(operation) &&
         physical_equal(operation, self) {
         original.combined_store_operation = None
+        self.receiver.capture.notify_original_read_return()
       }
       self.bridge = None
       self.receiver.closed = true
