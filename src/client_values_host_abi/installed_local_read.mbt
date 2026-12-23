@@ -236,9 +236,9 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
     }
     // Reuse the saved Read's open Store. A fresh Read can borrow the
     // stopped Graph's Store while its physical return is pending.
-    let retained = self.retained_carrier_cleanup.bind(submission => {
-      submission.publication_store.store
-    })
+    let retained = self
+      .retained_carrier_cleanup()
+      .bind(submission => submission.publication_store.store)
     let store = match (read.publication_store.store, retained) {
       (Some(store), _) | (_, Some(store)) => Ok(store)
       (None, None) =>
@@ -482,7 +482,7 @@ fn InstalledLocalRuntime::saved_read_input(
   }
   // An active Work lends its Read for control only. A Result grant needs an
   // independent saved Read, which cannot open while the Work owns the scope.
-  if self.submission is Some(_) {
+  if self.foreground_submission() is Some(_) {
     return Err(SavedRead(Result(SavedResultUnavailable)))
   }
   let parsed = @json.parse(wire) catch {
@@ -1031,13 +1031,14 @@ pub fn client_close_installed_local_sdk(
         Err(issue) => return Err(installed_close_public_issue(issue))
       }
     }
-    if original.submission is Some(submission) &&
-      physical_equal(submission.connection, lease.connection) {
-      let returned = submission.close_after_physical_children()
-      match returned {
-        Err(issue) =>
-          return Err(installed_close_public_issue(Submission(issue)))
-        Ok(_) => original.submission = None
+    for slot in original.submissions.copy() {
+      let submission = slot.work
+      if physical_equal(submission.connection, lease.connection) {
+        match submission.close_after_physical_children() {
+          Err(issue) =>
+            return Err(installed_close_public_issue(Submission(issue)))
+          Ok(_) => original.forget_submission(submission)
+        }
       }
     }
     lease.connection.release()

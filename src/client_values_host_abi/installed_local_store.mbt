@@ -132,8 +132,7 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   // Recovery is opportunistic and returns only the Read it actually opened.
   if self.saved_read is Some(_) ||
     self.checkpoint_answer is Some(_) ||
-    self.submission is Some(_) ||
-    self.retained_carrier_cleanup is Some(_) {
+    !self.submissions.is_empty() {
     return Ok(())
   }
   journal

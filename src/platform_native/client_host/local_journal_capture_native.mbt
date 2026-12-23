@@ -16,6 +16,12 @@ priv enum NativeLocalJournalCaptureOpening {
 }
 
 ///|
+priv struct NativeLocalAsyncRead {
+  mut entry : NativeOriginalReadEntry
+  mut returned : Bool
+}
+
+///|
 pub(all) enum NativeLocalJournalCaptureIssue {
   JournalNotOpened
   JournalOpeningUnconfirmed
@@ -39,8 +45,10 @@ struct NativeLocalJournalCapture {
     @host.ClientLocalSigningBootstrapPolicy,
   )?
   delivery_turn : @async.Mutex
+  read_returned : @async.Cond
   mut file_site_placement : NativeLocalFilePlacement?
   mut read_operation : @host.ClientJournalReadOperation
+  mut async_read : NativeLocalAsyncRead?
   mut read_material : @host.ClientLocalAdoptedHostMaterial[
     @sqlite.Database,
     NativeLocalAdoptionIssue,
@@ -98,8 +106,10 @@ pub fn prepare_native_local_journal_capture(
     signing_installations: [],
     initial_signing: None,
     delivery_turn: @async.Mutex(),
+    read_returned: @async.Cond(),
     file_site_placement: None,
     read_operation: @host.client_journal_read_operation_idle(),
+    async_read: None,
     read_material: None,
     read_accounts: None,
     read_configured_account: None,

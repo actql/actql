@@ -400,9 +400,9 @@ fn begin_saved_run_observation(
     let (read, owned) = selection
     let store = if owned {
       let live = match owner {
-        ConfiguredHttpsStatus(_, _, _) if original.submission is Some(active) =>
-          Some(active)
-        _ => original.retained_carrier_cleanup
+        ConfiguredHttpsStatus(_, _, _) if original.foreground_submission()
+          is Some(active) => Some(active)
+        _ => original.retained_carrier_cleanup()
       }
       live
       .map(submission => submission.publication_store)

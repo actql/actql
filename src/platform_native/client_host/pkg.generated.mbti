@@ -3139,6 +3139,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_for_original_in_ori
 pub fn NativeLocalJournalCapture::managed_root_original_in_original_read(Self) -> Result[@run_publication_host.ClientLocalOriginalManagedRoot?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::managed_root_path_in_original_read(Self) -> Result[String?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::model_checkpoint_registrations_in_original_read(Self) -> Result[Array[@run_publication_host.ClientCheckpointReviewerRegistration], NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::notify_original_read_return(Self) -> Unit
 pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, String?, Double, configured_reviewer? : (String, () -> Bytes?)?) -> Result[String?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::observe_retained_run_receipt_in_original_read(Self, String, String, NativeClientOriginalRunSelection, @publication_store.Store, String, String, String, String) -> Result[Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::observe_run_id(Self, @sqlite.NativeJournalObservationKey) -> String?
@@ -3147,6 +3148,7 @@ pub fn NativeLocalJournalCapture::open(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::original_failure(Self) -> NativeLocalJournalOpenFailure?
 pub fn NativeLocalJournalCapture::original_host(Self) -> NativeLocalHostConnection?
 pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
+pub fn NativeLocalJournalCapture::original_read_is_entered(Self) -> Bool
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
 pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue], configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
@@ -3228,6 +3230,7 @@ pub fn NativeLocalJournalCapture::submission_nonce_in_original_read(Self, String
 pub fn NativeLocalJournalCapture::submission_originals_in_original_read(Self) -> Result[(NativeClientRunJournal, NativeClientEpochAuthority), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(Self, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
+pub async fn NativeLocalJournalCapture::wait_for_original_read_return(Self, () -> Bool) -> Unit
 pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, async () -> T) -> T
 pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
 pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue]
@@ -4420,6 +4423,7 @@ pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, Nati
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::waiting_without_journal(Self) -> Bool
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit) -> Result[T, Issue] noraise
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(Self, String, String, String, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit, stop? : (() -> Unit)?, finish_cancellation? : (() -> Result[T?, Issue])?) -> Result[T, Issue] noraise

@@ -369,7 +369,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
 ) -> Result[Bool, String] noraise {
   guard original.runtime is Some(runtime) &&
     original.journal is Some(journal) &&
-    original.submission is None &&
+    original.foreground_submission() is None &&
     original.site_close is None &&
     original.site_material is None else {
     return Err("InstalledSourceInitializationUnavailable")

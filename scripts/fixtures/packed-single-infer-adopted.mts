@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {sign} from 'node:crypto';
+import {once} from 'node:events';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, writeSync} from 'node:fs';
 import type {IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
@@ -8,7 +9,8 @@ import {join} from 'node:path';
 import {setImmediate as nextIoTurn} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
-import {signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
+import {getSubmissionAttempt, signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
+import type {LocalRunObserver} from '@actql/local-node/http-host';
 import {expected, program} from './installed-infer-fixture.mjs';
 import {instructions as acquiredInstructions, program as acquiredProgram} from './installed-acquired-infer-fixture.mjs';
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
@@ -18,7 +20,7 @@ import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fi
 const [mode, transport, input] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
-  'settled-cancel', 'settled-cancel-replay', 'capture-multi', 'replay-multi',
+  'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'capture-multi', 'replay-multi',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
@@ -53,7 +55,13 @@ async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   httpsCut.queued.resolve();
   await httpsCut.release.promise;
 }
-const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel;
+const concurrentAdmission = mode === 'concurrent-admission';
+assert(!concurrentAdmission || transport === 'http');
+const physicalStarts: RunReference[] = [];
+const observeStarts: LocalRunObserver = (event, {ref}) => {
+  if (event === 'physical_start_reserved') physicalStarts.push(ref);
+};
+const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || concurrentAdmission;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
 const captureMode = multiSlot ? 'capture-multi' : 'capture';
@@ -159,6 +167,7 @@ try {
   try {
     await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
+      ...(concurrentAdmission ? {observe: observeStarts} : {}),
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
         assert.equal(view.boundary, 'activation');
@@ -322,8 +331,9 @@ async function exercise(client: Client) {
     }
     return;
   }
-  if (mode === 'cancel') {
-    const started = client.start(submittedProgram, {submissionRef, signal});
+  if (mode === 'cancel' || concurrentAdmission) {
+    const started = client.start(submittedProgram, {submissionRef, signal,
+      ...(concurrentAdmission ? {attemptId: 'held-model-original'} : {})});
     const outcome = started.then(run => ({run}), error => ({error}));
     try {
       await Promise.race([peerEntered.promise, outcome.then(completed => {
@@ -333,7 +343,7 @@ async function exercise(client: Client) {
       const active = await client.lookupSubmission(submissionRef, {signal});
       assert.equal(active.kind, 'ready');
       const run = await client.attach(active.admission.ref, {signal});
-      await cancelHeldRun(run, signal, {returned: async () => {
+      const returned = async () => {
         const completed = await outcome;
         if ('run' in completed) {
           assert.deepEqual(completed.run.ref, run.ref);
@@ -341,7 +351,22 @@ async function exercise(client: Client) {
           assert.ok(completed.error instanceof ClientError);
           assert.equal(completed.error.code, 'SubmissionUnknown');
         }
-      }});
+      };
+      if (concurrentAdmission) {
+        await admitWhileModelIsHeld(client, run, submissionRef, signal);
+      }
+      const waiting = concurrentAdmission
+        ? run.wait({signal}).then(state => ({state}), error => ({error})) : undefined;
+      await cancelHeldRun(run, signal, {returned});
+      if (waiting !== undefined) {
+        const observed = await waiting;
+        if ('error' in observed) throw observed.error;
+        assert.equal(observed.state.run_id, (await run.status({signal})).run_id);
+        assert.equal(observed.state.status, 'needs_reconciliation');
+        assert.equal(observed.state.control?.cancellation_requested, true);
+        assert.deepEqual(physicalStarts.filter(ref => ref.runDefinitionCid === run.ref.runDefinitionCid),
+          [run.ref], 'Same-ref replay must share the original physical start');
+      }
     } finally {
       releasePeer.resolve();
       await outcome;
@@ -454,6 +479,55 @@ async function exercise(client: Client) {
   assert.equal(calls, cold ? 0 : slots.length);
   console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
     calls, ref: run.ref, runId: terminal.run_id}));
+}
+
+async function admitWhileModelIsHeld(client: Client, model: Awaited<ReturnType<Client['attach']>>,
+  modelSubmission: ReturnType<Client['newSubmission']>, signal: AbortSignal) {
+  const before = await model.status({signal});
+  assert.equal(before.status, 'running');
+  assert.equal(before.control?.physical_stop, 'unknown');
+
+  const committed = new EventTarget();
+  const restore = observeCommittedUnstartedRun(directory, false, () => committed.dispatchEvent(new Event('accepted')));
+  // Keep the observations within the adopted fixture's held-provider budget.
+  const admissionSignal = AbortSignal.any([signal, AbortSignal.timeout(4500)]);
+  const recorded = once(committed, 'accepted', {signal: admissionSignal});
+  const submissionRef = client.newSubmission({nonce: 'packed-while-model-held'});
+  try {
+    const different = client.startSource('SELECT 17 AS id |> RESULT answer', {
+      format: 'aql-text', submissionRef, attemptId: 'different-ref', signal: admissionSignal,
+    });
+    const same = client.start(submittedProgram, {
+      submissionRef: modelSubmission, attemptId: 'held-model-replay', signal: admissionSignal,
+    });
+    const observed = Promise.race([recorded, different]);
+    const [replay] = await Promise.all([same, observed]);
+    assert.equal(getSubmissionAttempt(replay)?.kind, 'already_satisfied');
+    assert.deepEqual(replay.ref, model.ref);
+
+    const accepted = await client.lookupSubmission(submissionRef, {signal: admissionSignal});
+    assert.equal(accepted.kind, 'ready', 'The distinct ref must be durably admitted while the Model is held');
+    assert.deepEqual(accepted.submissionRef, submissionRef);
+    assert.notDeepEqual(accepted.admission.ref, model.ref);
+
+    const run = await different;
+    assert.equal(getSubmissionAttempt(run)?.kind, 'recorded');
+    assert.deepEqual(run.ref, accepted.admission.ref);
+    const terminal = await run.wait({until: 'terminal', signal: admissionSignal});
+    assert.equal(terminal.status, 'succeeded');
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await run.result('answer').all({signal: admissionSignal}), [{id: 17}]);
+    assert.deepEqual(physicalStarts.filter(ref => ref.runDefinitionCid === run.ref.runDefinitionCid), [run.ref]);
+
+    const stillHeld = await model.status({signal: admissionSignal});
+    assert.equal(stillHeld.run_id, before.run_id);
+    assert.equal(stillHeld.status, 'running');
+    assert.equal(stillHeld.control?.physical_stop, 'unknown');
+    assert.equal(calls, 1);
+    console.log(JSON.stringify({mode, transport, concurrentAdmission: accepted.kind, firstRunId: before.run_id}));
+  } finally {
+    restore();
+  }
 }
 
 async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal: AbortSignal,

@@ -29,15 +29,34 @@ pub fn client_begin_configured_https_request_body(
 ] {
   @js_async.Promise::from_async(
     () => {
-      original.https_body_turn.acquire()
+      let lane = @client.client_http_request_body_lane(operation)
+      original.acquire_configured_https_body_turn(lane)
       original
-      .begin_configured_https_request_body(
-        @client.client_http_request_body_lane(operation),
-      )
+      .begin_configured_https_request_body(lane)
       .map(body => (body, body.lane is Submit))
     },
     abort_signal=signal,
   )
+}
+
+///|
+async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
+  self : Self,
+  lane : @client.ClientHttpRequestBodyLane,
+) -> Unit {
+  let available = () => self.active_run_control_store() is None
+  while true {
+    self.https_body_turn.acquire()
+    guard self.journal is Some(journal) else { return }
+    if lane is SourceControl ||
+      (!journal.original_read_is_entered() && available()) {
+      return
+    }
+    // A control request can still borrow its original Store while an
+    // ordinary submission waits for the Read to come back.
+    self.https_body_turn.release()
+    journal.wait_for_original_read_return(available)
+  }
 }
 
 ///|
@@ -92,8 +111,7 @@ fn InstalledLocalRuntime::open_configured_https_request_body(
     input,
     @client.client_local_resource_policy(),
     original.request_limits,
-    grow_window=lane is SourceControl ||
-      original.retained_carrier_cleanup is Some(_),
+    grow_window=lane is SourceControl || original.has_yielded_submission(),
   )
   .map_err(issue => Submission(issue))
   .map(_ => body)
@@ -161,12 +179,12 @@ fn ConfiguredHttpsRequestBody::take(
   let original = self.original
   guard self.phase is Prepared &&
     self.lane is Submit &&
-    original.submission is None else {
+    original.foreground_submission() is None else {
     return Err(Adoption(Closed))
   }
   self.phase = Submitted
   original.https_body = None
-  original.submission = Some(self.work)
+  ignore(original.retain_submission(self.work))
   original.https_body_turn.release()
   Ok(())
 }

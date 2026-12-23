@@ -25,7 +25,7 @@ fn InstalledLocalRuntime::install_model_http(
 ) -> Bool {
   guard owner.journal is Some(_) &&
     owner.runtime is Some(runtime) &&
-    owner.submission is None else {
+    owner.submissions.is_empty() else {
     return false
   }
   runtime.install_model_http_transport(bind_installed_local_model_http(prepare))

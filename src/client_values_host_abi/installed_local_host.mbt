@@ -338,8 +338,7 @@ struct InstalledLocalRuntime {
   mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
     NodeConfiguredHttpsSiteMaterialInput,
   ]?
-  mut submission : InstalledLocalSubmission?
-  mut retained_carrier_cleanup : InstalledLocalSubmission?
+  submissions : Array[InstalledLocalSubmissionSlot]
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
@@ -470,8 +469,7 @@ fn open_installed_local_runtime(
       host_component_cid: None,
       placed_file_site_close: None,
       site_material: None,
-      submission: None,
-      retained_carrier_cleanup: None,
+      submissions: [],
       saved_read: None,
       static_check: None,
       checkpoint_answer: None,
@@ -718,16 +716,10 @@ async fn InstalledLocalRuntime::close_runtime_requests(
       return Err(issue)
     }
   }
-  if original.submission is Some(submission) {
-    match submission.close_after_physical_children() {
+  while original.submissions.last() is Some(slot) {
+    match slot.work.close_after_physical_children() {
       Err(issue) => return Err(Submission(issue))
-      Ok(_) => original.submission = None
-    }
-  }
-  if original.retained_carrier_cleanup is Some(submission) {
-    match submission.close_after_physical_children() {
-      Err(issue) => return Err(Submission(issue))
-      Ok(_) => original.retained_carrier_cleanup = None
+      Ok(_) => original.forget_submission(slot.work)
     }
   }
   Ok(())
@@ -1265,7 +1257,7 @@ pub fn client_installed_configured_https_connect(
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(journal) &&
     original.configured_https_scope is Some(_) &&
-    original.submission is None else {
+    original.foreground_submission() is None else {
     return Err(Adoption(Closed))
   }
   original.with_installed_connect_read(journal, recovery => {

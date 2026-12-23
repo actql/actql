@@ -74,6 +74,7 @@ priv struct NativeLocalStoreOperationReceiver {
   mut business_pending : Bool
   mut borrowed_read : Bool
   mut source_control : NativeLocalSourceControl?
+  mut waiting_model_read : NativeLocalAsyncRead?
   mut reading_saved_result_chunk : Bool
   mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
@@ -94,12 +95,18 @@ priv struct NativeLocalStoreOperationReceiver {
 
 ///|
 priv struct NativeLocalSourceControl {
-  namespace_id : String
-  scope : String
-  definition_cid : String
+  key : NativeLocalSourceControlKey
   stop : (() -> Unit)?
   mut reading : Bool
   mut stop_requested : Bool
+}
+
+///|
+#derive(Eq, Hash)
+priv struct NativeLocalSourceControlKey {
+  namespace_id : String
+  scope : String
+  definition_cid : String
 }
 
 ///|
@@ -179,6 +186,7 @@ fn native_local_store_operation_receiver(
     business_pending: false,
     borrowed_read: false,
     source_control: None,
+    waiting_model_read: None,
     reading_saved_result_chunk: false,
     observing_save_cancellation: false,
     return_acknowledged: false,

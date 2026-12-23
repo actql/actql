@@ -655,7 +655,8 @@ fn InstalledLocalRuntime::check_installed_request(
   guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
     return Err("ClientConnectionDenied")
   }
-  guard original.static_check is None && original.submission is None else {
+  guard original.static_check is None &&
+    original.foreground_submission() is None else {
     return Err("ClientDispatchCleanupPending")
   }
   let planning = static_read is Some(_)

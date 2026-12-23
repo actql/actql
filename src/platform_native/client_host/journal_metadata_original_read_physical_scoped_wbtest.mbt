@@ -2166,3 +2166,46 @@ test "128 same Host Journal reads release only their own retained metadata" {
     repeat_metadata_reads=true,
   )
 }
+
+///|
+async test "a returned Model Read keeps its own metadata while another physical Read enters" {
+  run_saved_result_chunk_case("model-read-coheld-metadata", async fn(fixture) {
+    let capture = fixture.evidence.capture
+    let original = capture.original_resources.unwrap()
+    let opening = original.metadata_retained()
+    let model = capture.lend_original_read_metadata().unwrap()
+    let continued = capture.with_original_read_async(
+      async fn(host) noraise {
+        guard capture.async_read is Some(read) &&
+          capture.fund_saved_result_read_metadata(65536L, 65536L) else {
+          return false
+        }
+        let before = original.metadata_retained()
+        guard capture.return_async_model_read(original, host, read) is Ok(_) &&
+          original.metadata_read is None &&
+          original.metadata_retained() == before else {
+          return false
+        }
+        @async.pause()
+        let other = capture.with_original_read(current => {
+          physical_equal(current, host) &&
+          capture.fund_saved_result_read_metadata(32768L, 32768L) &&
+          original.metadata_retained() >= before + 32768L
+        })
+        guard other is Ok(true) &&
+          original.metadata_retained() == before &&
+          capture.enter_returned_async_model_read(read) is Ok(current) &&
+          physical_equal(current, host) &&
+          original.metadata_read is Some(active) &&
+          physical_equal(active, model) else {
+          return false
+        }
+        true
+      },
+      retained_metadata=model,
+    )
+    assert_true(continued is Ok(true))
+    assert_true(capture.return_original_read_metadata(model))
+    assert_eq(original.metadata_retained(), opening)
+  })
+}

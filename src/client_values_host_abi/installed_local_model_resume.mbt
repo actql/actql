@@ -136,7 +136,7 @@ pub fn client_installed_local_read_model_resume_recovery_page(
   let original = lease.original
   guard lease.connection.is_open() &&
     original.journal is Some(journal) &&
-    original.submission is None &&
+    original.foreground_submission() is None &&
     original.saved_read is None &&
     original.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
@@ -191,7 +191,7 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
   let original = self.original
   guard self.connection.is_open() &&
     original.runtime is Some(runtime) &&
-    original.submission is None &&
+    original.foreground_submission() is None &&
     original.saved_read is None &&
     original.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
@@ -242,6 +242,7 @@ fn open_installed_model_completion_request(
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
   retain : (InstalledLocalSubmission) -> Unit,
+  replacing~ : InstalledLocalSubmissionSlot? = None,
 ) -> Result[InstalledLocalModelResumeOriginal, InstalledLocalSubmissionIssue] {
   let resource_policy = @client.client_local_resource_policy()
   let limits = original.request_limits
@@ -249,7 +250,10 @@ fn open_installed_model_completion_request(
     return Err(Configuration)
   }
   let submission = new_installed_local_submission(connection, scope)
-  original.submission = Some(submission)
+  match replacing {
+    Some(slot) => slot.work = submission
+    None => ignore(original.retain_submission(submission))
+  }
   retain(submission)
   journal
   .suspend_original_read_for_preparation()
@@ -452,8 +456,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     .map_err(issue => Adoption(issue))
     .bind(value => value)
   guard owner.val is Some(submission) &&
-    self.original.submission is Some(current) &&
-    physical_equal(submission, current) else {
+    self.original.submission_slot(submission) is Some(_) else {
     ignore(journal.return_original_read_metadata(metadata))
     return observed
   }
@@ -463,7 +466,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   }
   let cleanup = submission.close().map_err(issue => Submission(issue))
   if cleanup is Ok(_) {
-    self.original.submission = None
+    self.original.forget_submission(submission)
   }
   match observed {
     Ok(@installed_host.OriginalModelResumeReady(_)) =>
@@ -573,17 +576,21 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
 ] noraise {
   guard self.connection.is_open() &&
     self.original.journal is Some(journal) &&
-    self.original.submission is Some(current) &&
-    physical_equal(submission, current) &&
+    self.original.submission_slot(submission) is Some(_) &&
     physical_equal(submission.connection, self.connection) &&
+    submission.read_metadata is Some((metadata_journal, metadata)) &&
+    physical_equal(metadata_journal, journal) &&
     submission.model.ready is Some(ready) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  let driven = journal.with_original_read_async(_ => {
-    let result = ready(now, yield_turn)
-    submission.model.ready = None
-    result
-  })
+  let driven = journal.with_original_read_async(
+    _ => {
+      let result = ready(now, yield_turn)
+      submission.model.ready = None
+      result
+    },
+    retained_metadata=metadata,
+  )
   driven
   .map_err(issue => Adoption(issue))
   .bind(value => value.map_err(issue => Submission(issue)))
@@ -697,12 +704,16 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
   // The intake Request has already consumed its codec phase. Return its
   // scope before opening the existing pristine Model restoration phase.
+  guard owner.submission_slot(self) is Some(slot) else {
+    return Err(Configuration)
+  }
+  let retained_metadata = self.read_metadata
+  self.read_metadata = None
   let original = journal
     .outside_original_read(() => self.close())
     .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
     .bind(result => result)
     .bind(_ => {
-      owner.submission = None
       open_installed_model_completion_request(
         owner,
         self.connection,
@@ -711,9 +722,13 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
         policy,
         installation,
         input,
-        _ => (),
+        submission => submission.read_metadata = retained_metadata,
+        replacing=Some(slot),
       )
     })
+  if physical_equal(slot.work, self) {
+    self.read_metadata = retained_metadata
+  }
   let original = match original {
     Ok(original) => original
     Err(issue) => return Err(issue)

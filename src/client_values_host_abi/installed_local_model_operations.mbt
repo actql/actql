@@ -62,7 +62,7 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
           |> ignore
       }
       self.connection.is_open() &&
-      self.original.submission is None &&
+      self.original.foreground_submission() is None &&
       self.original.checkpoint_answer is None
     },
   )
@@ -136,8 +136,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     .bind(saved => saved.map_err(issue => SavedState(issue)))
     .bind(installed_local_project_saved_status)
   }
-  let reconcile_unobserved_start = self.original.submission is None &&
-    self.original.retained_carrier_cleanup is None
+  let reconcile_unobserved_start = self.original.foreground_submission() is None &&
+    self.original.retained_carrier_cleanup() is None
   if reconcile_unobserved_start {
     match
       select_installed_local_reconciliation(
@@ -230,7 +230,7 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
     ) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  guard self.original.submission is Some(submission) &&
+  guard self.original.foreground_submission() is Some(submission) &&
     physical_equal(submission.connection, self.connection) else {
     return Err(Submission(Configuration))
   }
@@ -254,8 +254,7 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
-  guard self.original.submission is Some(current) &&
-    physical_equal(current, submission) &&
+  guard self.original.submission_slot(submission) is Some(_) &&
     physical_equal(submission.connection, self.connection) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
@@ -269,10 +268,8 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     .finish_original_model_transport()
     .bind(_ => submission.close())
     .map_err(issue => Submission(issue))
-  if closed is Ok(_) &&
-    self.original.submission is Some(current) &&
-    physical_equal(current, submission) {
-    self.original.submission = None
+  if closed is Ok(_) && self.original.submission_slot(submission) is Some(_) {
+    self.original.forget_submission(submission)
   }
   submission.model.resume_reference = None
   published.bind(_ => closed)

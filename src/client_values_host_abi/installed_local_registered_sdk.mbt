@@ -41,7 +41,7 @@ pub fn client_install_local_registered_sdk(
   guard owner.requires_registered_sdk &&
     owner.journal is Some(_) &&
     owner.registered_sdk is None &&
-    owner.submission is None else {
+    owner.submissions.is_empty() else {
     return false
   }
   owner.registered_sdk = Some({ provider_original, prepare, })

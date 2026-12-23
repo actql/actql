@@ -180,8 +180,7 @@ fn[T] InstalledLocalRuntime::with_installed_cancellation_read(
     retirement.val is Some((review, installation)) &&
     self.saved_read is None &&
     self.checkpoint_answer is None &&
-    self.submission is None &&
-    self.retained_carrier_cleanup is None &&
+    self.submissions.is_empty() &&
     self.journal is Some(journal) &&
     self.runtime is Some(runtime) {
     let read = self.own_saved_read(None)

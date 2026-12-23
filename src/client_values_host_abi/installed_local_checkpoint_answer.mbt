@@ -555,7 +555,7 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
   guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
     self.journal is Some(journal) &&
     self.runtime is Some(runtime) &&
-    self.submission is None &&
+    self.foreground_submission() is None &&
     self.saved_read is None &&
     self.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))

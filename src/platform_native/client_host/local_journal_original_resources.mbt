@@ -18,6 +18,10 @@ priv struct NativeLocalJournalOriginalResources {
   // The combined Store's original candidate. The Database owns the actual
   // association and confirms it before this operation can be lent.
   mut combined_store_operation : NativeLocalStoreOperation?
+  waiting_model_controls : Map[
+    NativeLocalSourceControlKey,
+    NativeLocalSourceControl,
+  ]
   mut observation : NativeInstalledJournalObservation?
 }
 
@@ -42,6 +46,7 @@ fn native_local_journal_original_resources(
     interrupted: false,
     store_operation: None,
     combined_store_operation: None,
+    waiting_model_controls: {},
     observation: None,
   }
 }
@@ -75,8 +80,10 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     signing_installations: [],
     initial_signing: None,
     delivery_turn: @async.Mutex(),
+    read_returned: @async.Cond(),
     file_site_placement: None,
     read_operation: @host.client_journal_read_operation_idle(),
+    async_read: None,
     read_material: None,
     read_accounts: None,
     read_configured_account: None,

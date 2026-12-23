@@ -36,8 +36,7 @@ fn InstalledLocalSdkLease::publish_original_model_work(
   work : @installed_host.NativeCompletedOriginalModelWork,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.original.journal is Some(journal) &&
-    self.original.submission is Some(current) &&
-    physical_equal(current, submission) &&
+    self.original.submission_slot(submission) is Some(_) &&
     physical_equal(submission.connection, self.connection) &&
     submission.model.publication is Some(publication) else {
     return Err(Submission(Configuration))

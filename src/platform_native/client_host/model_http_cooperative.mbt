@@ -259,13 +259,29 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
     return Err(model_issue(ForeignOriginal))
   }
   call.io = Waiting
+  let handoff_failure : Ref[NativeLocalStoreOperationIssue?] = Ref(None)
   let observed = invoke(policy, ca, () => {
-    !call.cancelled &&
-    self.authorize_waiting_cooperative_model_dispatch(operation, physical)
+    if call.cancelled ||
+      !self.authorize_waiting_cooperative_model_dispatch(operation, physical) {
+      return false
+    }
+    match operation.return_for_model_wait() {
+      Ok(_) => true
+      Err(issue) => {
+        handoff_failure.val = Some(issue)
+        false
+      }
+    }
   })
   call.io = match observed.stop_pending {
     Some(stop) => StopPending(stop)
     None => Stopped
+  }
+  if operation.enter_after_model_wait() is Err(issue) {
+    return Err(operation_issue(issue))
+  }
+  if handoff_failure.val is Some(issue) {
+    return Err(operation_issue(issue))
   }
   guard observed.entered else {
     call.outcome = Some(cooperative_model_http_rejected(@model.ProviderError))

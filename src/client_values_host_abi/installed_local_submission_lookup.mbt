@@ -2,7 +2,7 @@
 fn InstalledLocalRuntime::active_run_control_store(
   self : Self,
 ) -> InstalledLocalStoreAccess? {
-  match self.submission {
+  match self.foreground_submission() {
     Some(submission) => Some(submission.publication_store)
     None =>
       self.checkpoint_answer.bind(work => {
@@ -12,6 +12,106 @@ fn InstalledLocalRuntime::active_run_control_store(
           None
         }
       })
+  }
+}
+
+///|
+priv enum InstalledLocalSubmissionPhase {
+  Executing
+  AwaitingModel
+  Returning
+}
+
+///|
+priv struct InstalledLocalSubmissionSlot {
+  mut work : InstalledLocalSubmission
+  mut returning : Bool
+}
+
+///|
+fn InstalledLocalSubmissionSlot::phase(
+  self : Self,
+) -> InstalledLocalSubmissionPhase {
+  if self.returning {
+    Returning
+  } else if self.work.publication_store.operation is Some(operation) &&
+    operation.waiting_without_journal() {
+    AwaitingModel
+  } else {
+    Executing
+  }
+}
+
+///|
+fn InstalledLocalRuntime::foreground_submission(
+  self : Self,
+) -> InstalledLocalSubmission? {
+  for slot in self.submissions {
+    if slot.phase() is Executing {
+      return Some(slot.work)
+    }
+  }
+  None
+}
+
+///|
+fn InstalledLocalRuntime::has_yielded_submission(self : Self) -> Bool {
+  for slot in self.submissions {
+    if slot.phase() is (AwaitingModel | Returning) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn InstalledLocalRuntime::retained_carrier_cleanup(
+  self : Self,
+) -> InstalledLocalSubmission? {
+  for slot in self.submissions {
+    if slot.phase() is Returning {
+      return Some(slot.work)
+    }
+  }
+  None
+}
+
+///|
+fn InstalledLocalRuntime::retain_submission(
+  self : Self,
+  work : InstalledLocalSubmission,
+) -> InstalledLocalSubmissionSlot {
+  let slot : InstalledLocalSubmissionSlot = { work, returning: false, }
+  self.submissions.push(slot)
+  slot
+}
+
+///|
+fn InstalledLocalRuntime::submission_slot(
+  self : Self,
+  work : InstalledLocalSubmission,
+) -> InstalledLocalSubmissionSlot? {
+  for slot in self.submissions {
+    if physical_equal(work, slot.work) {
+      return Some(slot)
+    }
+  }
+  None
+}
+
+///|
+fn InstalledLocalRuntime::forget_submission(
+  self : Self,
+  work : InstalledLocalSubmission,
+) -> Unit {
+  for index, slot in self.submissions {
+    if physical_equal(work, slot.work) {
+      ignore(self.submissions.remove(index))
+      if self.journal is Some(journal) {
+        journal.notify_original_read_return()
+      }
+      return
+    }
   }
 }
 

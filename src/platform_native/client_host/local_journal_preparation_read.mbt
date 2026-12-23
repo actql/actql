@@ -55,6 +55,30 @@ pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(
 }
 
 ///|
+pub fn NativeLocalJournalCapture::original_read_is_entered(self : Self) -> Bool {
+  self.read_operation.is_entered()
+}
+
+///|
+/// Park until the original Read is available. A Model transport can return
+/// this Read before its provider response arrives.
+pub async fn NativeLocalJournalCapture::wait_for_original_read_return(
+  self : Self,
+  available : () -> Bool,
+) -> Unit {
+  while self.original_read_is_entered() || !available() {
+    self.read_returned.wait()
+  }
+}
+
+///|
+pub fn NativeLocalJournalCapture::notify_original_read_return(
+  self : Self,
+) -> Unit {
+  self.read_returned.broadcast()
+}
+
+///|
 /// Preserve the same Read owner for an asynchronous request. The callback
 /// must exchange that Read for its admitted Business scope before waiting
 /// on physical work and return the Business scope before its final Read.
@@ -88,17 +112,77 @@ async fn[T] NativeLocalJournalCapture::with_original_read_async_owned(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let result = match entry.original.enter_stage(@arena.HostRead, false) {
-    Err(issue) => Err(issue)
+  match entry.original.enter_stage(@arena.HostRead, false) {
+    Err(issue) => return self.finish_original_read(entry, Err(issue))
+    Ok(_) => ()
+  }
+  let read : NativeLocalAsyncRead = { entry, returned: false, }
+  self.async_read = Some(read)
+  entry.host.epoch.begin_operation(entry.opened_here)
+  let output = operation(entry.host)
+  guard !read.returned &&
+    self.async_read is Some(current) &&
+    physical_equal(read, current) else {
+    return Err(
+      self.read_operation_issue.unwrap_or(OriginalResourceScopePending),
+    )
+  }
+  self.async_read = None
+  let current = read.entry
+  self.finish_original_read(
+    current,
+    current.original.finish_stage(self.original_read_reply(output), false),
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::return_async_model_read(
+  self : Self,
+  original : NativeLocalJournalOriginalResources,
+  host : NativeLocalHostConnection,
+  read : NativeLocalAsyncRead,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let entry = read.entry
+  guard !read.returned &&
+    entry.ownership is Borrowed(_) &&
+    physical_equal(entry.original, original) &&
+    physical_equal(entry.host, host) &&
+    self.async_read is Some(current) &&
+    physical_equal(read, current) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let left = original.finish_stage(Ok(()), false)
+  self.async_read = None
+  read.returned = true
+  // Leave the physical Read and detach the active metadata. Model Work keeps
+  // that same borrowed extent while another operation enters this Host.
+  self.finish_original_read(entry, left)
+}
+
+///|
+fn NativeLocalJournalCapture::enter_returned_async_model_read(
+  self : Self,
+  read : NativeLocalAsyncRead,
+) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
+  guard read.returned &&
+    self.async_read is None &&
+    read.entry.ownership is Borrowed(metadata) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let entry = match self.begin_original_read(None, Borrowed(metadata)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match entry.original.enter_stage(@arena.HostRead, false) {
+    Err(issue) => self.finish_original_read(entry, Err(issue))
     Ok(_) => {
+      read.entry = entry
+      self.async_read = Some(read)
+      read.returned = false
       entry.host.epoch.begin_operation(entry.opened_here)
-      entry.original.finish_stage(
-        self.original_read_reply(operation(entry.host)),
-        false,
-      )
+      Ok(entry.host)
     }
   }
-  self.finish_original_read(entry, result)
 }
 
 ///|
@@ -221,6 +305,7 @@ fn[T] NativeLocalJournalCapture::finish_original_read(
   // reads and phase exchanges do not create another authorization boundary.
   // The actual Read leave/return and any recorded failure remain with stage.
   self.flush_observation_callbacks()
+  self.notify_original_read_return()
   result
 }
 

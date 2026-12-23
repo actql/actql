@@ -58,7 +58,7 @@ pub fn client_initialize_installed_file_site(
     original.close_turn.acquire()
     defer original.close_turn.release()
     guard original.journal is Some(journal) &&
-      original.submission is None &&
+      original.submissions.is_empty() &&
       original.https_body is None &&
       original.placed_file_site_close is None else {
       return Err(Adoption(OriginalResourceScopePending))

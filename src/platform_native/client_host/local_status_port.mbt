@@ -851,10 +851,10 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
   // Run's retained control state before that Store has an outcome to refresh.
   if operation.receiver.source_control is Some(control) &&
     control.reading &&
-    namespace_id == control.namespace_id &&
-    original.scope == control.scope &&
+    namespace_id == control.key.namespace_id &&
+    original.scope == control.key.scope &&
     @publication.publication_contract_identity(original.definition()) ==
-    control.definition_cid {
+    control.key.definition_cid {
     return self
       .restore_status_original_in_original_read(
         authority,

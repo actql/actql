@@ -258,9 +258,7 @@ pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
   stop~ : (() -> Unit)? = None,
 ) -> (T, Bool) noraise {
   let control : NativeLocalSourceControl = {
-    namespace_id,
-    scope,
-    definition_cid,
+    key: { namespace_id, scope, definition_cid, },
     stop,
     reading: false,
     stop_requested: false,
@@ -363,17 +361,110 @@ fn NativeLocalJournalCapture::signal_original_source_stop(
   scope : String,
   definition_cid : String,
 ) -> Unit {
-  guard self.original_resources is Some(resources) &&
-    resources.combined_store_operation is Some(operation) &&
-    operation.receiver.source_control is Some(control) &&
+  guard self.original_resources is Some(resources) else { return }
+  let key : NativeLocalSourceControlKey = {
+    namespace_id,
+    scope,
+    definition_cid,
+  }
+  let address = match resources.waiting_model_controls.get(key) {
+    Some(waiting) => Some(waiting)
+    None =>
+      resources.combined_store_operation.bind(operation => {
+        operation.receiver.source_control
+      })
+  }
+  guard address is Some(control) &&
     !control.stop_requested &&
-    namespace_id == control.namespace_id &&
-    scope == control.scope &&
-    definition_cid == control.definition_cid else {
+    key == control.key else {
     return
   }
   control.stop_requested = true
   if control.stop is Some(stop) {
     stop()
   }
+}
+
+///|
+/// A provider wait retains its original Work and cancellation target after
+/// returning the shared Journal Read and the exact idle Store route.
+pub fn NativeLocalStoreOperation::waiting_without_journal(self : Self) -> Bool {
+  self.receiver.waiting_model_read is Some(_)
+}
+
+///|
+fn NativeLocalStoreOperation::return_for_model_wait(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  let receiver = self.receiver
+  let capture = receiver.capture
+  // Command paths with a synchronous outer Read keep their existing scope.
+  guard capture.async_read is Some(read) &&
+    read.entry.ownership is Borrowed(_) &&
+    receiver.pinned_database is Some(database) &&
+    receiver.source_control is Some(control) else {
+    return Ok(())
+  }
+  guard !read.returned &&
+    receiver.waiting_model_read is None &&
+    capture.opening is JournalAcquired(host) &&
+    receiver.original is Some(resources) &&
+    resources.combined_store_operation is Some(bound) &&
+    physical_equal(self, bound) &&
+    resources.waiting_model_controls.get(control.key) is None &&
+    self.bridge is Some(bridge) &&
+    database.matches_original_store_operation(bridge) else {
+    return Err(StoreOperationForeignOriginal)
+  }
+  match self.return_business_to_original_read() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if database.return_pinned_store_operation(bridge) is Err(issue) {
+    let _ = self.enter_business_from_original_read()
+    return Err(StoreOperationSqlite(issue))
+  }
+  resources.combined_store_operation = None
+  resources.waiting_model_controls[control.key] = control
+  receiver.waiting_model_read = Some(read)
+  capture
+  .return_async_model_read(resources, host, read)
+  .map_err(issue => StoreOperationCapture(issue))
+}
+
+///|
+async fn NativeLocalStoreOperation::enter_after_model_wait(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] noraise {
+  let receiver = self.receiver
+  guard receiver.waiting_model_read is Some(read) else { return Ok(()) }
+  let capture = receiver.capture
+  guard receiver.source_control is Some(control) &&
+    receiver.original is Some(resources) &&
+    receiver.pinned_database is Some(database) &&
+    self.bridge is Some(bridge) &&
+    resources.waiting_model_controls.get(control.key) is Some(waiting) &&
+    physical_equal(waiting, control) else {
+    return Err(StoreOperationForeignOriginal)
+  }
+  @async.protect_from_cancel(async fn() {
+    capture.wait_for_original_read_return(() => true)
+  }) catch {
+    _ => return Err(StoreOperationUnavailable)
+  }
+  match capture.enter_returned_async_model_read(read) {
+    Err(issue) => return Err(StoreOperationCapture(issue))
+    Ok(_) => ()
+  }
+  guard resources.combined_store_operation is None else {
+    return Err(StoreOperationForeignOriginal)
+  }
+  match database.bind_original_store_operation(bridge) {
+    Err(issue) => return Err(StoreOperationSqlite(issue))
+    Ok(_) => ()
+  }
+  resources.combined_store_operation = Some(self)
+  resources.waiting_model_controls.remove(control.key)
+  receiver.waiting_model_read = None
+  self.enter_business_from_original_read()
 }

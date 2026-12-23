@@ -137,7 +137,7 @@ async fn wait_original_installed_run(
       },
       read_original: () => {
         // A scheduled Model on this connection can still own the original Read.
-        if original.submission is Some(submission) &&
+        if original.foreground_submission() is Some(submission) &&
           physical_equal(submission.connection, connection) &&
           submission.model.resume_reference is Some(active) &&
           active.namespace_id == reference.namespace_id &&

@@ -1821,13 +1821,13 @@ async fn submit_installed_local(
     original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
     original.static_check is None &&
-    original.submission is None else {
+    original.foreground_submission() is None else {
     return Err(Adoption(Closed))
   }
   guard journal.lend_original_read_metadata() is Some(metadata) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  let borrowed = Ref(false)
+  let entered_slot : Ref[InstalledLocalSubmissionSlot?] = Ref(None)
   let submitted = journal.with_original_read_async(
     host => {
       try {
@@ -1874,19 +1874,19 @@ async fn submit_installed_local(
             let submission = new_installed_local_submission(
               lease, request_scope,
             )
-            original.submission = Some(submission)
+            ignore(original.retain_submission(submission))
             (input, submission)
           }
         }
         submission.read_metadata = Some((journal, metadata))
-        borrowed.val = true
+        entered_slot.val = original.submission_slot(submission)
         let submitted = require_installed_local_submission(
           submission.admit_submit_intent(
             journal,
             input,
             wire,
             original.request_limits,
-            grow_window=original.retained_carrier_cleanup is Some(_),
+            grow_window=original.has_yielded_submission(),
           ),
         )
         let accepted : Ref[@installed_host.NativeClientSubmittedRunAdmission?] = Ref(
@@ -1931,7 +1931,7 @@ async fn submit_installed_local(
         }
         if existing is Some(reply) {
           if accepted.val is Some(admitted) &&
-            original.retained_carrier_cleanup is None &&
+            original.retained_carrier_cleanup() is None &&
             require_installed_local_submission(
               journal
               .has_settled_model_completion_in_original_read(
@@ -1978,7 +1978,7 @@ async fn submit_installed_local(
         }
         // A retained Graph cleanup still owns this Store loan. An already
         // accepted intent can be observed through the original Read above.
-        guard original.retained_carrier_cleanup is None else {
+        guard original.retained_carrier_cleanup() is None else {
           return Err(PublicationUnavailable)
         }
         guard runtime.installed_assets() is Ok((assets, contracts)) else {
@@ -2260,7 +2260,7 @@ async fn submit_installed_local(
     },
     retained_metadata=metadata,
   )
-  if !borrowed.val {
+  if entered_slot.val is None {
     ignore(journal.return_original_read_metadata(metadata))
   }
   let reply = match submitted {
@@ -2290,19 +2290,21 @@ async fn submit_installed_local(
     }
     emit(diagnostic.stringify())
   }
-  if original.submission is Some(submission) {
+  if entered_slot.val is Some(slot) {
+    let submission = slot.work
     if reply is Ok(_) &&
+      original.retained_carrier_cleanup() is None &&
       submission.work_failure is Some(failure) &&
       failure.retained_carrier_run_definition() is Some(_) {
       // Only the physical return is still pending. Keep the exact submission
       // owner for close and release the foreground submission slot for Reads.
-      original.retained_carrier_cleanup = Some(submission)
-      original.submission = None
+      slot.returning = true
+      journal.notify_original_read_return()
       return reply
     }
     let cleanup = submission.close_after_physical_children()
     if cleanup is Ok(_) {
-      original.submission = None
+      original.forget_submission(submission)
     }
     if reply is Ok(_) && cleanup is Err(issue) {
       return Err(Submission(issue))
