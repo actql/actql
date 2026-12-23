@@ -24,7 +24,7 @@ import {getSubmissionAttempt, getSubmissionOutcome}
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {exportPinnedEffectInput, exportPinnedEffectLocalResult} from './effect-source-stream.mjs';
+import {exportPinnedEffectInput, exportPinnedEffectLocalResult} from './fixtures/effect-source-export.fixture.mjs';
 import {canonicalJson} from '../host-common/publication-contract-control.fixture.mjs';
 
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
