@@ -912,7 +912,11 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           policy,
           installation,
           now,
-          registered.create_transport(journal, original),
+          if site.has_create_transport() {
+            Some(registered.create_transport(journal, original))
+          } else {
+            None
+          },
           legacy=Some(input => {
             let mapping = site.borrow_effect_mapping(
               policy.source_diagnostic_visibility(journal),

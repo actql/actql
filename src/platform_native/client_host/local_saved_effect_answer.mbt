@@ -379,7 +379,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   policy : NativeLocalRunPolicyBinding,
   installation : @local.ClientLocalRunInstallationData,
   now : () -> Double,
-  transport : NativeRegisteredCreateTransport[Cause],
+  transport : NativeRegisteredCreateTransport[Cause]?,
   legacy~ : ((NativeRegisteredEffectRecoveryRead) -> Result[
     NativeRegisteredEffectApplication[Cause],
     NativeLocalInitialHostAttestationIssue,

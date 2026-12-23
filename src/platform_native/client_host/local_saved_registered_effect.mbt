@@ -117,7 +117,7 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   journal : NativeLocalJournalCapture,
-  transport : NativeRegisteredCreateTransport[Cause],
+  transport : NativeRegisteredCreateTransport[Cause]?,
   legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
     NativeRegisteredEffectApplication[Cause],
     NativeLocalInitialHostAttestationIssue,
@@ -293,7 +293,11 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
   }
   let application = match material {
-    Some(saved) => input.prepare_saved_create(saved, transport)
+    Some(saved) =>
+      match transport {
+        Some(physical) => input.prepare_saved_create(saved, physical)
+        None => Err(HostAttestationUnavailable)
+      }
     None =>
       match legacy {
         Some(borrow) => borrow(input)

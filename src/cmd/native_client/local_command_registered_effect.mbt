@@ -27,7 +27,13 @@ async fn LocalCommandPreparationOriginal::continue_registered_effect_in_original
       policy,
       run,
       () => @env.now().to_double(),
-      self.registered_create_transport(capture, runtime, observation.operation),
+      Some(
+        self.registered_create_transport(
+          capture,
+          runtime,
+          observation.operation,
+        ),
+      ),
     )
     .map_err(local_saved_effect_answer_issue),
   )
