@@ -358,6 +358,7 @@ test('adopted GCS DELETE retains its first receipt when the next object is repla
   assert.equal(prior.length, 1);
   assert.equal(physical.applied(), true);
   assert.deepEqual(physical.seen().filter(call => call.method === 'DELETE').map(call => call.path), [conditionalPath]);
+  const beforeRecovery = physical.seen().length;
   physical.replaceNext();
 
   const expiry = Number(await readFile(leaseMark, 'utf8'));
@@ -365,6 +366,8 @@ test('adopted GCS DELETE retains its first receipt when the next object is repla
   const now = expiry + 1;
   const recovered = await deleteInNewProcess({...input, transport: 'https', step: 'recover', now, expected: 'failed'});
   assert.deepEqual(physical.seen().filter(call => call.method === 'DELETE').map(call => call.path), [conditionalPath]);
+  assert.deepEqual(physical.seen().slice(beforeRecovery).map(({method, path}) => [method, path]),
+    [['GET', nextPath]]);
   assert.deepEqual(receipts(), prior);
   const calls = physical.seen().length;
   const cold = await deleteInNewProcess({...input, transport: 'local', step: 'cold', now, expected: 'failed'});

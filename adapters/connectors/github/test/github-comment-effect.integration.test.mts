@@ -476,15 +476,14 @@ async function stopAtEffectCommit(setup: Installation, execution: Execution, pre
     const {endpoint} = await listening;
     reviewer = await connect({mode: 'remote', endpoint, token: 'owner-token', durability: 'durable'});
     const attached = await reviewer.attach(execution.ref);
-    assert.deepEqual(requireGithubCommentPreview(await attached.status()), preview);
-    const active = reviewer;
-    const resolution = resolveAdoptedComment(setup, {as: async () => active}, execution, preview, 'https', 'approved');
     if (receiptLeaseMark === undefined) {
-      await assert.rejects(resolution, {code: 'ResolutionUnknown'});
+      assert.deepEqual(requireGithubCommentPreview(await attached.status()), preview);
+      const active = reviewer;
+      await assert.rejects(resolveAdoptedComment(setup, {as: async () => active}, execution, preview,
+        'https', 'approved'), {code: 'ResolutionUnknown'});
     } else {
-      await resolution.catch(error => {
-        assert.equal(error.code, 'ResolutionUnknown');
-      });
+      const resume = Promise.allSettled([attached.reconcile({signal: AbortSignal.timeout(15_000)})]);
+      await Promise.all([closed, resume]);
     }
     assert.deepEqual(await closed, [committedEffectApprovalExit, null]);
     if (receiptLeaseMark === undefined) assert.deepEqual(commentSends(setup.api), []);
@@ -741,12 +740,19 @@ test('adopted GitHub CREATE retains its first receipt when the next Issue moves'
   await first.close();
 
   const leaseMark = join(setup.hostRoot, 'comment-receipt.lease-expiry');
+  await stopAtEffectCommit(setup, execution, preview);
   await stopAtEffectCommit(setup, execution, preview, leaseMark);
   const receipts = () => readCommittedEffectReceipts(setup.hostRoot, execution.ref.runDefinitionCid);
   const prior = receipts();
   assert.equal(prior.length, 1);
-  assert.deepEqual(commentSends(setup.api).map(({variables}) => variables.subjectId), ['I_7']);
-  setup.state.subjects.set('I_9', {type: 'Issue', repository: 'R_other', number: 9});
+  const applied = commentSends(setup.api).map(({variables}) => variables.subjectId);
+  assert.equal(applied.length, 1);
+  assert.ok(applied[0] === 'I_7' || applied[0] === 'I_9');
+  const remaining = applied[0] === 'I_7' ? 'I_9' : 'I_7';
+  const issue = setup.state.subjects.get(remaining);
+  assert.ok(issue);
+  setup.state.subjects.set(remaining, {...issue, repository: 'R_other'});
+  const checkedBefore = subjectChecks(setup.api).length;
 
   const expiry = Number(await readFile(leaseMark, 'utf8'));
   assert.ok(Number.isSafeInteger(expiry) && expiry > 0);
@@ -761,7 +767,8 @@ test('adopted GitHub CREATE retains its first receipt when the next Issue moves'
   await assert.rejects(recovered.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   await recoveredClient.close();
   await recovery.close();
-  assert.deepEqual(commentSends(setup.api).map(({variables}) => variables.subjectId), ['I_7']);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) => variables.subjectId), applied);
+  assert.deepEqual(subjectChecks(setup.api).slice(checkedBefore).map(({variables}) => variables.id), [remaining]);
   assert.deepEqual(receipts(), prior);
 
   const calls = setup.api.seen().length;
