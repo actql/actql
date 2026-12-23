@@ -53,6 +53,12 @@ import {
   "actql/actql/platform_native/sqlite/legacy_handle",
 } for "wbtest"
 
+#cfg(target="js")
+import {
+  "actql/actql/platform_local/journal_sqlite" @local_journal,
+  "actql/actql/platform_node/local_filesystem" @node_filesystem,
+} for "wbtest"
+
 options(
   targets: {
     "store_native.mbt": [ "native", "js" ],
@@ -104,6 +110,7 @@ options(
     "delivery_chunk_native_wbtest.mbt": [ "native" ],
     "open_failure_custody_native_wbtest.mbt": [ "native" ],
     "open_failure_gap_wbtest.mbt": [ "native", "js" ],
+    "store_writer_loan_js_wbtest.mbt": [ "js" ],
     "checked_retirement_native_wbtest.mbt": [ "native" ],
     "store_unsupported.mbt": [ "wasm" ],
     "store_unsupported_wbtest.mbt": [ "wasm" ],
