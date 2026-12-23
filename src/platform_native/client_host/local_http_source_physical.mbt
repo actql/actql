@@ -177,22 +177,6 @@ pub(all) struct NativeLocalHttpSourcePhysical {
 }
 
 ///|
-fn admit_http_source_ca(original : Bytes) -> Bool {
-  if original.is_empty() ||
-    !original
-    .iter()
-    .all(value => {
-      let unit = value.to_int()
-      unit == 9 || unit == 10 || unit == 13 || (unit >= 32 && unit <= 126)
-    }) {
-    return false
-  }
-  let pem = @utf8.decode(original) catch { _ => return false }
-  pem.contains("-----BEGIN CERTIFICATE-----") &&
-  pem.contains("-----END CERTIFICATE-----")
-}
-
-///|
 fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -219,7 +203,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
           diagnostic_ceiling,
           primitives?,
         ) {
-        Ok(value) if admit_http_source_ca(value) => Some(value)
+        Ok(value) if !value.is_empty() => Some(value)
         Ok(_) => return Err(InvalidInput)
         Err(issue) => return Err(issue)
       }

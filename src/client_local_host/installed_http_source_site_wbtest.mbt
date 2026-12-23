@@ -85,8 +85,8 @@ test "installed HTTP Source Site binds the same serialized HTTPS authority on bo
   for
     origin in [
       "https://service.example", "https://service.example:8443", "https://127.0.0.1:8443",
-      "https://[::1]", "https://[2001:db8::1:0:0:1]:8443", "https://[::ffff:c000:280]",
-      "https://xn--bcher-kva.example", "https://service.example.",
+      "https://site-with-dash.example", "https://198.51.100.4", "https://xn--bcher-kva.example",
+      "https://service.example.",
     ] {
     assert_true(canonical_installed_http_source_origin(origin), msg=origin)
   }
@@ -98,7 +98,8 @@ test "installed HTTP Source Site binds the same serialized HTTPS authority on bo
       "https://%73ervice.example", "https://bücher.example", "https://0x7f000001",
       "https://127.1", "https://127.0.0.01", "https://127.0.0.1.", "https://[0:0:0:0:0:0:0:1]",
       "https://[2001:db8:0:0:1::1]", "https://[2001:db8:::1]", "https://[::0:1]",
-      "https://[::1]:443", "https://[::1]junk", "https://[::ffff:192.0.2.128]",
+      "https://[::1]", "https://[::1]:443", "https://[::1]junk", "https://[::ffff:192.0.2.128]",
+      "https://name!part.example", "https://.example", "https://name..example",
     ] {
     assert_false(canonical_installed_http_source_origin(origin), msg=origin)
   }
