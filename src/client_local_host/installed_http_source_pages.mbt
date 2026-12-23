@@ -19,6 +19,14 @@ pub(all) enum InstalledHttpSourceMethod {
 }
 
 ///|
+pub(all) struct InstalledHttpSourceOperation {
+  name : String
+  path : String
+  verb : InstalledHttpSourceMethod
+  max_responses : Int32
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   site : @credential.InstalledCredentialSite
   origin : String
@@ -36,9 +44,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   bounds : InstalledHttpSourceReadBounds
   max_secret_bytes : Int32
   max_ca_bytes : Int32
-  operation : String
-  path : String
-  verb : InstalledHttpSourceMethod
+  operations : FixedArray[InstalledHttpSourceOperation]
   codec : (ClientInstalledOriginalSourceRead) -> Result[
     InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
     InstalledHttpSourceCodecIssue,

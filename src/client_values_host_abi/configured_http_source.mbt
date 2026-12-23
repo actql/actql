@@ -41,13 +41,13 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
 fn configured_http_source_transport(
   physical : @installed_host.NativeLocalHttpSourcePhysical,
   prepare : JsPrepareInstalledHttpSource,
-) -> (@credential_resource.NativeCredentialScope) -> @installed_host.NativeLocalHttpSourceTransport[
+) -> () -> @installed_host.NativeLocalHttpSourceTransport[
   @js_http.JsOriginalHttpIssue,
 ] {
   let max_response = physical.max_response_bytes
   let quantum = Int32::min(4096, max_response)
   let reads = (max_response - 1) / quantum + 2
-  scope => {
+  () => {
     let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
     let close = retry_site_physical_close(() => {
       @js_async.Promise::from_async(() => {
@@ -57,30 +57,32 @@ fn configured_http_source_transport(
         }
       })
     })
-    let exchange = original_credential_http_exchange(
-      (request, verb, names, values, body) => {
-        prepare(
-          physical.ca,
-          max_response,
-          physical.max_secret_bytes,
-          request.max_request_bytes,
-          physical.origin,
-          request.url,
-          request.credential,
-          request.expires_at_milliseconds.to_double(),
-          verb,
-          names,
-          values,
-          body,
-          scope,
-          request.grant_cid,
-        )
-      },
-      transport => pending.val = Some(transport),
-      max_response,
-      quantum,
-      reads,
-    )
+    let exchange = scope => {
+      original_credential_http_exchange(
+        (request, verb, names, values, body) => {
+          prepare(
+            physical.ca,
+            max_response,
+            physical.max_secret_bytes,
+            request.max_request_bytes,
+            physical.origin,
+            request.url,
+            request.credential,
+            request.expires_at_milliseconds.to_double(),
+            verb,
+            names,
+            values,
+            body,
+            scope,
+            request.grant_cid,
+          )
+        },
+        transport => pending.val = Some(transport),
+        max_response,
+        quantum,
+        reads,
+      )
+    }
     @installed_host.NativeLocalHttpSourceTransport::{
       exchange,
       close: () => pending.val is None || close(),

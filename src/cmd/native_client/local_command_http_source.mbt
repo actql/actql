@@ -52,15 +52,16 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         Err(RefusedBeforeAcquisition(_)) => return Err(CustodyLost)
       }
       cleanup.retain(() => client.close_checked() is Ok(_))
+      let exchange = @raw_resource.native_credential_http_exchange(
+        client,
+        physical.max_secret_bytes,
+        adopted_ca=physical.ca,
+        direct_origin=true,
+      )
       let transport : @local_host.NativeLocalHttpSourceTransport[
         @http.NativeHttpIssue,
       ] = {
-        exchange: @raw_resource.native_credential_http_exchange(
-          client,
-          physical.max_secret_bytes,
-          adopted_ca=physical.ca,
-          direct_origin=true,
-        ),
+        exchange: _ => exchange,
         close: () => true,
         failure: issue => {
           match issue {
@@ -78,7 +79,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           Ok(())
         },
       }
-      Ok(_ => transport)
+      Ok(() => transport)
     },
     sources=ports,
   )

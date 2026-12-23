@@ -227,9 +227,14 @@ pub fn admit_calendar_source_definition(
           bounds: list.bounds,
           max_secret_bytes: profile.max_secret_bytes,
           max_ca_bytes: profile.max_ca_bytes,
-          operation: route.operation,
-          path: route.path,
-          verb: Get,
+          operations: [
+            {
+              name: route.operation,
+              path: route.path,
+              verb: Get,
+              max_responses: list.bounds.max_responses,
+            },
+          ],
           codec: selected => list.codec(selected),
         }
       })

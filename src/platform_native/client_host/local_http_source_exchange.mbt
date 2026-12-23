@@ -21,7 +21,9 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
 
 ///|
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
-  exchange : @credential_resource.NativeLocalCredentialExchange[Issue]
+  exchange : (@credential_resource.NativeCredentialScope) -> @credential_resource.NativeLocalCredentialExchange[
+    Issue,
+  ]
   close : () -> Bool
   wait : async (Int64) -> Result[Unit, Issue] noraise
   failure : (Issue) -> NativeLocalHttpPhysicalFailure
@@ -43,9 +45,7 @@ pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   let original = Ref(None)
   async fn(http, ordinal, enter, meter) noraise {
     if original.val is None {
-      guard ordinal == 0 && (request.live)() else {
-        return Err(InvalidSourceRequest)
-      }
+      guard (request.live)() else { return Err(InvalidSourceRequest) }
       let (grant, retain) = match issuer.prepare(scope, max_requests) {
         Ok(value) => value
         Err(issue) => return Err(Grant(issue))

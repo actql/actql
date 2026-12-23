@@ -6,6 +6,12 @@ pub struct NativeLocalHttpSourceOriginal {
 }
 
 ///|
+priv struct NativeLocalHttpSourceOperation {
+  request : @credential_resource.NativeCredentialOperation
+  max_responses : Int32
+}
+
+///|
 /// The connector supplies its checked request and page projection. A trusted
 /// physical installer supplies only the adopted key, Journal and transport.
 pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
@@ -13,9 +19,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   runtime : NativeLocalPackagedRuntime,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   credential_material : @credential_resource.NativeCredentialMaterial,
-  transport : (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
-    PhysicalIssue,
-  ],
+  transport : () -> NativeLocalHttpSourceTransport[PhysicalIssue],
   yield_turn : async () -> Bool noraise,
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   guard runtime.manifest() is Ok(manifest) &&
@@ -26,24 +30,46 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     return Err(CustodyLost)
   }
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
-  let (verb, max_request_bytes) = match self.definition.verb {
-    Get => (@http.NativeHttpMethod::Get, 0)
-    JsonPost(bytes) if bytes > 0 &&
-      bytes <= @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
-      (@http.NativeHttpMethod::Post, bytes)
-    JsonPost(_) => return Err(HttpSourceConfiguration(Limits))
+  let operations : Array[NativeLocalHttpSourceOperation] = []
+  let names : Map[String, Bool] = Map([])
+  guard !self.definition.operations.is_empty() else {
+    return Err(HttpSourceConfiguration(Profile))
   }
-  let operation : @credential_resource.NativeCredentialOperation = {
-    resource_origin: self.definition.origin,
-    operation: self.definition.operation,
-    path: self.definition.path,
-    verb,
-    max_request_bytes,
-    request_headers: Some(headers),
-    response_headers: @connector_io.credential_response_header_names([
-      "retry-after",
-    ]),
-    credential: credential_material,
+  let response_headers = @connector_io.credential_response_header_names([
+    "retry-after",
+  ])
+  for declared in self.definition.operations {
+    guard !declared.name.is_empty() &&
+      declared.name.length() <= 512 &&
+      names.get(declared.name) is None &&
+      !declared.path.contains("?") &&
+      @connector_io.credential_request_target(declared.path) is Some(_) else {
+      return Err(HttpSourceConfiguration(Profile))
+    }
+    let (verb, max_request_bytes) = match declared.verb {
+      Get => (@http.NativeHttpMethod::Get, 0)
+      JsonPost(bytes) if bytes > 0 &&
+        bytes <= @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
+        (@http.NativeHttpMethod::Post, bytes)
+      JsonPost(_) => return Err(HttpSourceConfiguration(Limits))
+    }
+    guard declared.max_responses > 0 else {
+      return Err(HttpSourceConfiguration(Limits))
+    }
+    names[declared.name] = true
+    operations.push({
+      request: {
+        resource_origin: self.definition.origin,
+        operation: declared.name,
+        path: declared.path,
+        verb,
+        max_request_bytes,
+        request_headers: Some(headers),
+        response_headers,
+        credential: credential_material,
+      },
+      max_responses: declared.max_responses,
+    })
   }
   Ok(
     prepare_native_local_http_site_source(
@@ -55,22 +81,31 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           Err(issue) =>
             return Err(Some(installed_http_source_codec_failure(issue)))
         }
-        let scope = self.read_scope(
-          input,
-          runtime_bundle_cid,
-          operation.operation,
-        )
-        let physical = transport(scope)
+        let physical = transport()
+        let exchanges = Map([])
+        for operation in operations {
+          let scope = self.read_scope(
+            input,
+            runtime_bundle_cid,
+            operation.request.operation,
+          )
+          exchanges[operation.request.operation] = prepare_native_local_http_source_exchange(
+            issuer,
+            operation.request,
+            scope,
+            operation.max_responses,
+            input,
+            (physical.exchange)(scope),
+          )
+        }
         Ok({
           codec,
-          exchange: prepare_native_local_http_source_exchange(
-            issuer,
-            operation,
-            scope,
-            self.definition.bounds.max_responses,
-            input,
-            physical.exchange,
-          ),
+          exchange: async fn(request, ordinal, enter, charge) noraise {
+            guard exchanges.get(request.operation) is Some(exchange) else {
+              return Err(InvalidSourceRequest)
+            }
+            exchange(request, ordinal, enter, charge)
+          },
           close: physical.close,
           wait: delay => (physical.wait)(delay).map_err(issue => Wait(issue)),
           codec_failure: installed_http_source_codec_failure,
@@ -118,7 +153,7 @@ fn NativeLocalHttpSourceOriginal::read_scope(
     run_invocation_cid: invocation,
     task_attempt: 1,
     dispatch_request_cid: digest([
-      "actql-row-source-acquisition-dispatch/0.1", invocation,
+      "actql-row-source-acquisition-dispatch/0.1", invocation, operation,
     ]),
   }
 }

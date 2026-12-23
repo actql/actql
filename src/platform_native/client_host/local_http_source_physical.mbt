@@ -186,9 +186,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   credential_material : @credential_resource.NativeCredentialMaterial,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
-      Issue,
-    ],
+    () -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   primitives : @filesystem.LocalRootPrimitives?,
@@ -240,9 +238,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
-      Issue,
-    ],
+    () -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   sources~ : Array[NativeLocalSiteSources],
