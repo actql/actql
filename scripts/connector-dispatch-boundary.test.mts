@@ -76,17 +76,34 @@ test('comments and generic words are ignored without losing quoted identifiers',
   assert.deepEqual(violations.get('packages/shared/ok.py')?.map(hit => hit.token), ['gmail']);
 });
 
-test('connector implementation, registration, generated files and exact assembly entries are exempt', t => {
+test('connector implementation, registration and exact assembly entries are exempt', t => {
   const {root, write} = fixture(t);
   write('src/connectors/gmail/driver.mbt', 'let name = "gmail"');
   write('src/connectors_builtin_node/register.mbt', 'let name = "gmail"');
-  write('adapters/shared/strategy.generated.mjs', 'const name = "gmail"');
   write('src/cmd/native_client/moon.pkg', 'import { "actql/actql/connectors/gmail/host" }');
   write('src/cmd/native_client/dispatch.mbt', 'let name = "gmail"');
   write('src/connectors_builtin_extra/dispatch.mbt', 'let name = "gmail"');
   write('packages/connectors/dispatch.mts', 'const name = "gmail";');
   assert.deepEqual([...collectConnectorDispatchBoundary(root).violations.keys()],
     ['packages/connectors/dispatch.mts', 'src/cmd/native_client/dispatch.mbt', 'src/connectors_builtin_extra/dispatch.mbt']);
+});
+
+test('only owned generator outputs are exempt from connector checks', t => {
+  const {root, write} = fixture(t);
+  const moonInfoHeader = "// Generated using `moon info`, DON'T EDIT IT";
+  const descriptor = 'import { "actql/actql/connectors/gmail/host" }';
+  write('src/shared/moon.pkg', '');
+  write('src/shared/pkg.generated.mbti', `${moonInfoHeader}\n${descriptor}`);
+  write('packages/client-wire/client-host.generated.js', 'export const name = "gmail";');
+  write('src/orphan/pkg.generated.mbti', `${moonInfoHeader}\n${descriptor}`);
+  write('src/shared/private.mbti', descriptor);
+  write('adapters/new-common/reader.generated.mts', 'import "../connectors/hubspot/host/reader.mjs";');
+  assert.deepEqual([...collectConnectorDispatchBoundary(root).violations].map(([path, hits]) => [path, hits[0].kind]), [
+    ['adapters/new-common/reader.generated.mts', 'dependency'],
+    ['src/orphan/pkg.generated.mbti', 'dependency'],
+    ['src/shared/private.mbti', 'dependency'],
+  ]);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /reader\.generated\.mts: expected 0, found 1/u);
 });
 
 test('common production imports cannot borrow fixture custody', t => {

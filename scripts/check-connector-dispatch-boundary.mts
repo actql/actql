@@ -18,12 +18,19 @@ const assemblyEntries = new Set([
   'src/cmd/native_remote_application_site/moon.pkg',
   'src/cmd/native_remote_resident_site/moon.pkg',
 ]);
+// These outputs mirror connector names from their existing generators.
+// Other generated files can be scanned without a dispatch exemption.
+const generatedOutputs = new Set([
+  'packages/client-wire/client-host.generated.js', // generate-client-host-wire
+  'packages/client-wire/policy.generated.js', // CI compares with the client_wire_policy compiler artifact
+  'src/workers_conformance/host.generated.mbt', // workers-fixtures
+]);
 const dependencyOnly = new Set(['local', 'mock', 'calendar']);
 const providerNames = ['anthropic', 'gemini', 'openai'];
 const baselineFile = 'scripts/connector-dispatch-baseline.json';
 const jsSource = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
-const otherSource = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$|\.(?:mbt|pyi?|sh|c|cc|cpp|cxx|h|hh|hpp|inc|json|toml|ya?ml)$/u;
-const generated = /\.generated\.|\.mbti$/u;
+const otherSource = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$|\.(?:mbti?|pyi?|sh|c|cc|cpp|cxx|h|hh|hpp|inc|json|toml|ya?ml)$/u;
+const moonInfoHeader = "// Generated using `moon info`, DON'T EDIT IT";
 
 export const isConnectorTestFixture = (path: string) => /(?:^|\/)fixtures\//u.test(path) ||
   /(?:\.|-)fixture\.(?:mjs|mts|cts|tsx?)$/u.test(path);
@@ -104,7 +111,7 @@ function scanConnectorDispatch(source: string, names: ReadonlySet<string>, words
     return result;
   }
   const quoted = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/u;
-  const manifest = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$/u.test(path);
+  const manifest = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$|\.mbti$/u.test(path);
   const moon = manifest || path.endsWith('.mbt');
   const comments = /\.(?:pyi?|sh|toml|ya?ml)$/u.test(path) ? /#[^\n]*/u : /\/\/[^\n]*|\/\*[\s\S]*?\*\//u;
   const tokens = [quoted.source, comments.source, '[A-Za-z_][A-Za-z0-9_]*', '\\n'];
@@ -131,19 +138,26 @@ export function collectConnectorDispatchBoundary(root: string) {
   }
   const words = wordPattern(names);
   // The Git inventory includes new source files while excluding ignored emit and build output.
-  const paths = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...sourceRoots],
-    {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).split('\0');
+  const paths = new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...sourceRoots],
+    {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).split('\0'));
   let inspected = 0;
   const violations = new Map<string, Violation[]>();
-  for (const path of [...new Set(paths)].sort()) {
-    if ((!jsSource.test(path) && !otherSource.test(path)) || generated.test(path) || assemblyEntries.has(path)) continue;
+  for (const path of [...paths].sort()) {
+    if ((!jsSource.test(path) && !otherSource.test(path)) || generatedOutputs.has(path) || assemblyEntries.has(path)) continue;
     const [surface, area] = path.split('/');
     const scope = `${surface}/${area}`;
     if (connectorRoots.includes(scope) || registrationRoots.has(scope)) continue;
     const file = join(root, path);
     if (!lstatSync(file, {throwIfNoEntry: false})?.isFile()) continue;
+    const source = readFileSync(file, 'utf8');
+    const directory = posix.dirname(path);
+    // check-moonbit-api owns moon info output in src packages.
+    if (path === `${directory}/pkg.generated.mbti` &&
+        (directory === 'src' || directory.startsWith('src/')) &&
+        (paths.has(`${directory}/moon.pkg`) || paths.has(`${directory}/moon.pkg.json`)) &&
+        source.split(/\r?\n/u, 1)[0] === moonInfoHeader) continue;
     inspected++;
-    const matches = scanConnectorDispatch(readFileSync(file, 'utf8'), names, words, path);
+    const matches = scanConnectorDispatch(source, names, words, path);
     if (matches.length > 0) violations.set(path, matches);
   }
   return {inspected, violations};
