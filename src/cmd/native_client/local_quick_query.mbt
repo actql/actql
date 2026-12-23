@@ -95,6 +95,9 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   let explain = operation == "explain"
   let saved_explain = explain && optional(child, "run") is Some(_)
   let cancellation = operation == "cancel" || operation == "lookup-cancellation"
+  let checkpoint_action = operation == "approve" ||
+    operation == "reject" ||
+    operation == "reconcile"
   let simple_command = checking ||
     (explain && !saved_explain) ||
     operation == "new-submission" ||
@@ -115,6 +118,9 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     @env.current_dir().unwrap_or_else(() => stop("LocalDocumentRootUnavailable"))
   })
   let source_path = parent + "/source"
+  if first && checkpoint_action {
+    stop("LocalOriginalCheckpointUnavailable")
+  }
   if first && !retained_command {
     self.stage_fresh_sdk_product(location, source_path)
   }
@@ -129,6 +135,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     self.prepare_publication_entrance(parent)
   }
   if status ||
+    checkpoint_action ||
     (
       !retained_command &&
       !simple_command &&
@@ -289,6 +296,32 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       Err(issue) => stop(local_common_status_failure(issue, primary.val))
     }
     return self.read_selected_status(configuration, runtime, input_root, child)
+  }
+  if checkpoint_action {
+    return command_preparation_result(
+      self.read_command((_, capture) => {
+        try {
+          let (adopted, settings) = sdk_settings(capture)
+          let configuration = sdk_configuration(capture, adopted, settings)
+          let model_resume = Ref(None)
+          let reply = if operation == "reconcile" {
+            self.reconcile_saved_file_by_ref(
+              capture, configuration, input_root, child, model_resume,
+            )
+          } else {
+            self.answer_checkpoint_by_id_in_original_read(
+              capture, configuration, operation, child, model_resume,
+            )
+          }
+          if model_resume.val is Some(_) {
+            stop("LocalModelAuthorizationOriginalNotSelected")
+          }
+          Ok(reply)
+        } catch {
+          ClientStop(message) => Err(message)
+        }
+      }),
+    )
   }
   self.present_command((host, capture) => {
     let (adopted, settings) = sdk_settings(capture)

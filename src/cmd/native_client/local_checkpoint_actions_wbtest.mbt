@@ -39,6 +39,7 @@ test "public Checkpoint flags select only original inspection before resolution 
     assert_true(child.flags.get("json").unwrap_or(false))
     assert_eq(optional(child, "signer"), Some("reviewer"))
     assert_true(local_checkpoint_action_selected(parsed, operation))
+    assert_true(local_sdk_product_command_requested(parsed))
     assert_true(local_command_preparation_selected(parsed))
     assert_true(
       local_command_preparation_operation_selected(parsed, operation, false),
@@ -60,6 +61,10 @@ test "public Checkpoint flags select only original inspection before resolution 
     _ => true
   }
   assert_true(refused)
+  let reconcile = command().parse(argv=[
+    "--mode", "local", "reconcile", "--ref-file", "original-run.json", "--json",
+  ])
+  assert_true(local_sdk_product_command_requested(reconcile))
 }
 
 ///|
