@@ -72,7 +72,8 @@ fn classify_read_stop(
     Allowance(RepeatedCursor) => "GitHubCursorCycle"
     Exchange(_) => "GitHubReadInterrupted"
     Observation(_) => "GitHubObservationNotAdmitted"
-    Page(_) | DuplicateKey | NestedFollowups => "GitHubPageNotAdmitted"
+    Page(_) | DuplicateKey | NestedFollowups | VerificationMismatch =>
+      "GitHubPageNotAdmitted"
   }
 }
 

@@ -111,6 +111,7 @@ pub(all) struct InstalledHttpSourceTypedPage {
 ///|
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  Verified
   ObservationAfter(Int64)
   Followups(@reader.ReadFollowups)
   Rows(InstalledHttpSourcePage)
@@ -368,6 +369,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       .bind(projected => {
         match projected {
           Observation => Ok(@reader.Observation)
+          Verified => Ok(@reader.Verified)
           ObservationAfter(0L) => Ok(@reader.Observation)
           ObservationAfter(delay) if delay > 0L && delay < remaining_ms =>
             Ok(@reader.RetryAfter(delay))
@@ -494,7 +496,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: Allowance(RepeatedCursor), .. }) => Err(RepeatedCursor)
     Err({ issue: PageLimit, .. }) => Err(PageLimit)
     Err({ issue: DuplicateKey, .. }) => Err(DuplicateKey)
-    Err({ issue: NestedFollowups, .. }) => Err(ForeignResponse)
+    Err({ issue: NestedFollowups | VerificationMismatch, .. }) =>
+      Err(ForeignResponse)
     Err({ issue: Allowance(RequestLimit) | RateLimited(_), .. }) =>
       Err(RequestLimit)
   }

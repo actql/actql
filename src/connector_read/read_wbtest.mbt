@@ -13,6 +13,75 @@ fn fixture_request(after : String?) -> @http.Request {
 }
 
 ///|
+async test "final row receipt is consumed before a metadata verification at the row limit" {
+  let events : Array[String] = []
+  let verify = { ..fixture_request(None), operation: "verify", }
+  let declared : ReadDeclaration[Unit, Unit, String, Unit] = {
+    next: _ => Ok(Some(fixture_request(None))),
+    accept: (receipt, _, _, _) => {
+      if receipt.use_cid == "rows" {
+        Ok(Rows((), 1, Verify(verify), receipt.use_cid))
+      } else {
+        Ok(Verified)
+      }
+    },
+    inspect: _ => Ok(()),
+    exhausted: _ => false,
+    keys: _ => None,
+  }
+  let custody : ReadCustody[Unit, Unit, String] = {
+    current: () => Ok(()),
+    consume: (_, _, _) => {
+      events.push("consume rows")
+      Ok(())
+    },
+    observe: (_, _) => {
+      events.push("consume verification")
+      Ok(())
+    },
+  }
+  let exchange : async (@http.Request, Int32) -> Result[
+    (@http.Receipt, Unit),
+    String,
+  ] noraise = (request, _) => {
+    events.push(request.operation)
+    Ok(
+      (
+        @http.Receipt::{
+          response: { accepted: true, status: 200, headers: [], body: b"", },
+          use_cid: if request.operation == "read" {
+            "rows"
+          } else {
+            "metadata"
+          },
+        },
+        (),
+      ),
+    )
+  }
+  let accepted = read_with_evidence(
+    declared,
+    { max_requests: 2, max_rows: 1L, },
+    exchange,
+    custody,
+    max_pages=Some(1),
+  ).unwrap()
+  assert_eq(events, ["read", "consume rows", "verify", "consume verification"])
+  assert_eq(accepted.length(), 1)
+  assert_eq(accepted[0].use_cid, "rows")
+  events.clear()
+  let bounded = read_with_evidence(
+    declared,
+    { max_requests: 1, max_rows: 1L, },
+    exchange,
+    custody,
+    max_pages=Some(1),
+  )
+  assert_true(bounded is Err({ issue: Allowance(RequestLimit), .. }))
+  assert_eq(events, ["read", "consume rows"])
+}
+
+///|
 async test "a quota stop keeps an accepted page and its unfetched position" {
   let calls = []
   let consumed = []

@@ -3344,6 +3344,7 @@ pub(all) struct InstalledHttpSourcePage {
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  Verified
   ObservationAfter(Int64)
   Followups(@connector_read.ReadFollowups)
   Rows(InstalledHttpSourcePage)
