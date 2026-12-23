@@ -62,7 +62,7 @@ test "public Checkpoint flags select only original inspection before resolution 
   }
   assert_true(refused)
   let reconcile = command().parse(argv=[
-    "--mode", "local", "reconcile", "--ref-file", "original-run.json", "--json",
+    "--mode", "local", "reconcile", "--ref-file", "original-run.json",
   ])
   assert_true(local_sdk_product_command_requested(reconcile))
 }
