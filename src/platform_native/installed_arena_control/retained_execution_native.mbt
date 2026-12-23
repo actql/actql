@@ -603,10 +603,34 @@ pub fn InstalledArenaHost::observe_domain_retained_execution_scope(
 }
 
 ///|
-/// The fixed cleanup consumer can inspect an already-closing original. A
-/// failed observation is never inactivity; normal current and Ledger borrowing
-/// remain unavailable, and the actual scope must agree with its active latch.
+/// The fixed cleanup consumer can inspect an already-closing original. It
+/// observes the physical scope without resuming ordinary Ledger use.
 pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(
+  self : InstalledArenaHost,
+  record : InstalledArenaRetainedExecution,
+) -> Result[@resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue] {
+  guard record.closing else {
+    return Err(Domain(@bootstrap.Bootstrap(@bootstrap.Closing)))
+  }
+  self.observe_retained_execution_cleanup_placement(record)
+}
+
+///|
+/// The Store can close after its Request has retired the logical region.
+/// Confirm that the exact physical frame has already left before the Store
+/// returns its own children. An unavailable frame supplies no confirmation.
+pub fn InstalledArenaHost::confirm_domain_retained_execution_returned(
+  self : InstalledArenaHost,
+  record : InstalledArenaRetainedExecution,
+) -> Result[Unit, InstalledArenaRetainedExecutionIssue] {
+  guard !record.active else {
+    return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
+  }
+  self.observe_retained_execution_cleanup_placement(record).map(_ => ())
+}
+
+///|
+fn InstalledArenaHost::observe_retained_execution_cleanup_placement(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
 ) -> Result[@resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue] {
@@ -614,10 +638,7 @@ pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !record.closing ||
-    record.closed ||
-    record.physical_retired ||
-    !record.owns_read {
+  if record.closed || record.physical_retired || !record.owns_read {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.Closing)))
   }
   let domain = record.domain

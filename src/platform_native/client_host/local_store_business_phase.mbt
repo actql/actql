@@ -256,10 +256,12 @@ pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
   definition_cid : String,
   drive : async () -> T noraise,
   stop~ : (() -> Unit)? = None,
+  publication_store? : @publication_store.Store,
 ) -> (T, Bool) noraise {
   let control : NativeLocalSourceControl = {
     key: { namespace_id, scope, definition_cid, },
     stop,
+    publication_store,
     reading: false,
     stop_requested: false,
   }
@@ -283,6 +285,7 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(
   entered_business~ : (Bool) -> Unit = _ => (),
   stop~ : (() -> Unit)? = None,
   finish_cancellation~ : (() -> Result[T?, Issue])? = None,
+  publication_store? : @publication_store.Store,
 ) -> Result[T, Issue] noraise {
   self.with_original_business_async(
     async fn() noraise {
@@ -292,6 +295,7 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(
         definition_cid,
         drive,
         stop~,
+        publication_store?,
       )
       guard stop_requested &&
         result is Err(_) &&
@@ -390,6 +394,25 @@ fn NativeLocalJournalCapture::signal_original_source_stop(
 /// returning the shared Journal Read and the exact idle Store route.
 pub fn NativeLocalStoreOperation::waiting_without_journal(self : Self) -> Bool {
   self.receiver.waiting_model_read is Some(_)
+}
+
+///|
+/// An independently executing Run may borrow the original writer lock while
+/// a Model Work has returned the shared Journal route. The Store verifies
+/// the exact database, authority, root identity and limits at the loan.
+pub fn NativeLocalJournalCapture::waiting_model_publication_store(
+  self : Self,
+) -> @publication_store.Store? {
+  guard self.read_operation.is_entered() &&
+    self.original_resources is Some(resources) else {
+    return None
+  }
+  for _, control in resources.waiting_model_controls {
+    if control.publication_store is Some(store) {
+      return Some(store)
+    }
+  }
+  None
 }
 
 ///|

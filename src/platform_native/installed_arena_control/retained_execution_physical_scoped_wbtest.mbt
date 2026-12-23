@@ -15,10 +15,14 @@ fn retained_cleanup_observation_foreign_controls(
   execution : InstalledArenaRetainedExecution,
 ) -> Unit raise {
   let copied = { ..execution, }
+  assert_true(host.confirm_domain_retained_execution_returned(copied) is Err(_))
   assert_true(
     host.observe_domain_retained_execution_cleanup_scope(copied) is Err(_),
   )
   let foreign = { ..host, }
+  assert_true(
+    foreign.confirm_domain_retained_execution_returned(execution) is Err(_),
+  )
   assert_true(
     foreign.observe_domain_retained_execution_cleanup_scope(execution) is Err(_),
   )
@@ -43,6 +47,9 @@ fn retained_execution_physical_work(
     .observe_domain_retained_execution_scope(execution)
     .retained_execution_value("scope normal entered"),
     @resources.RetainedReadEntered,
+  )
+  assert_true(
+    host.confirm_domain_retained_execution_returned(execution) is Err(_),
   )
   let ledger = host
     .borrow_domain_retained_execution_ledger(execution)
@@ -75,6 +82,7 @@ fn retained_execution_physical_work(
     .retained_execution_value("scope normal left"),
     @resources.RetainedReadUnentered,
   )
+  host.confirm_domain_retained_execution_returned(execution).unwrap()
   // Serial reentry has no new Ledger, delegation or zero-based usage reset.
   host
   .enter_domain_retained_execution(execution)

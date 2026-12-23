@@ -774,6 +774,7 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
+  writer_lender? : Store,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(root_primitives)
@@ -782,6 +783,7 @@ pub fn open_original_local_store_with_custody(
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
   ignore(entrance)
+  ignore(writer_lender)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 

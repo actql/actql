@@ -449,6 +449,7 @@ async fn InstalledLocalSubmission::run_original_model(
       }
     },
     issue => StoreOperation(issue),
+    publication_store=store,
     finish_cancellation=cancellation.map(stage => {
       () => {
         stage

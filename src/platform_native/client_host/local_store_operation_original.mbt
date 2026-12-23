@@ -96,6 +96,7 @@ priv struct NativeLocalStoreOperationReceiver {
 ///|
 priv struct NativeLocalSourceControl {
   key : NativeLocalSourceControlKey
+  publication_store : @publication_store.Store?
   stop : (() -> Unit)?
   mut reading : Bool
   mut stop_requested : Bool
@@ -772,9 +773,14 @@ fn NativeLocalStoreOperationReceiver::begin_cleanup(
         original.host.observe_domain_retained_execution_scope(execution) {
         Ok(scope) => Ok(scope)
         Err(_) =>
-          original.host.observe_domain_retained_execution_cleanup_scope(
-            execution,
-          )
+          match
+            original.host.confirm_domain_retained_execution_returned(execution) {
+            Ok(_) => Ok(@resources.RetainedReadUnentered)
+            Err(_) =>
+              original.host.observe_domain_retained_execution_cleanup_scope(
+                execution,
+              )
+          }
       }
       match business_scope {
         Ok(@resources.RetainedReadUnentered) => self.business_pending = false

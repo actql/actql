@@ -3231,6 +3231,7 @@ pub fn NativeLocalJournalCapture::submission_originals_in_original_read(Self) ->
 pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(Self, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
 pub async fn NativeLocalJournalCapture::wait_for_original_read_return(Self, () -> Bool) -> Unit
+pub fn NativeLocalJournalCapture::waiting_model_publication_store(Self) -> @publication_store.Store?
 pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, async () -> T) -> T
 pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
 pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue]
@@ -4426,8 +4427,8 @@ pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.Native
 pub fn NativeLocalStoreOperation::waiting_without_journal(Self) -> Bool
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit) -> Result[T, Issue] noraise
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
-pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(Self, String, String, String, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit, stop? : (() -> Unit)?, finish_cancellation? : (() -> Result[T?, Issue])?) -> Result[T, Issue] noraise
-pub async fn[T] NativeLocalStoreOperation::with_original_run_control(Self, String, String, String, async () -> T noraise, stop? : (() -> Unit)?) -> (T, Bool) noraise
+pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(Self, String, String, String, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit, stop? : (() -> Unit)?, finish_cancellation? : (() -> Result[T?, Issue])?, publication_store? : @publication_store.Store) -> Result[T, Issue] noraise
+pub async fn[T] NativeLocalStoreOperation::with_original_run_control(Self, String, String, String, async () -> T noraise, stop? : (() -> Unit)?, publication_store? : @publication_store.Store) -> (T, Bool) noraise
 pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(Self, (NativeLocalJournalCapture) -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(Self, (NativeLocalJournalCapture) -> Result[T, Issue], (NativeLocalJournalCapture) -> Result[Unit, NativeLocalStoreOperationIssue], () -> Unit) -> Result[(Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]), NativeLocalStoreOperationIssue]
 

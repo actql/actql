@@ -526,6 +526,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
       }
     },
     issue => ModelBusiness(issue),
+    publication_store=self.store,
     entered_business~,
   )
 }

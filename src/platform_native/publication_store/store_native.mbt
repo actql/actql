@@ -1,7 +1,8 @@
 ///|
 struct Store {
   root : @filesystem.Root
-  lock : @filesystem.Lock?
+  mut lock : @filesystem.Lock?
+  mut writer_loan : NativePublicationWriterLoan?
   database : @sqlite.Database
   operation_original : @sqlite.NativeStoreOperationOriginal?
   mut operation_body_active : Bool
@@ -41,6 +42,14 @@ struct Store {
   mut allocation_observer : ((String) -> Unit)?
   // Whitebox fault injection at fallible allocation preparation boundaries.
   allocation_failure : Ref[((String) -> NativePublicationStoreIssue?)?]
+}
+
+///|
+// This is one existing physical writer lock. The last of the admitted
+// Store originals returns it, regardless of their completion order.
+priv struct NativePublicationWriterLoan {
+  lock : @filesystem.Lock
+  mut stores : Int32
 }
 
 ///|
@@ -680,6 +689,7 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
+  writer_lender? : Store,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
@@ -695,6 +705,33 @@ pub fn open_original_local_store_with_custody(
     StandaloneJournal(_) if entrance is Some(_) || original is None =>
       return Err(RefusedBeforeAcquisition(InvalidConfiguration))
     _ => ()
+  }
+  let writer_loan : NativePublicationWriterLoan? = if writer_lender
+    is Some(owner) {
+    let loan = match owner.writer_loan {
+      Some(loan) => Some(loan)
+      None => owner.lock.map(lock => { lock, stores: 1, })
+    }
+    guard existing &&
+      entrance is None &&
+      original is Some(_) &&
+      journal is CombinedJournal((database, _, identity, _)) &&
+      physical_equal(database, owner.database) &&
+      owner.journal_identity == identity &&
+      owner.canonical_publication &&
+      owner.authority_cid == authority_cid &&
+      owner.capacity_bytes == capacity_bytes &&
+      owner.max_objects == max_objects &&
+      owner.max_record_bytes.to_int64() == max_record_bytes &&
+      !owner.closed &&
+      !owner.retiring &&
+      loan is Some(loan) &&
+      loan.stores < 2147483647 else {
+      return Err(RefusedBeforeAcquisition(StateCollision))
+    }
+    Some(loan)
+  } else {
+    None
   }
   if original is Some(scope) {
     match scope.enter_store() {
@@ -718,6 +755,7 @@ pub fn open_original_local_store_with_custody(
     diagnostic_ceiling~,
     operation_original=original,
     preserve_abandoned_results~,
+    writer_lender~,
     root_ownership~,
     entrance~,
     root_primitives?,
@@ -728,7 +766,16 @@ pub fn open_original_local_store_with_custody(
     failure.operation_original = Some(original)
   }
   match original.leave_store() {
-    Ok(_) => result
+    Ok(_) => {
+      if writer_lender is Some(lender) &&
+        writer_loan is Some(loan) &&
+        result is Ok(store) {
+        loan.stores += 1
+        lender.writer_loan = Some(loan)
+        store.writer_loan = Some(loan)
+      }
+      result
+    }
     Err(issue) => {
       let failure = match result {
         Ok(store) =>
@@ -1383,6 +1430,7 @@ fn open_store_owned_with_custody(
   operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
+  writer_lender~ : Store? = None,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
@@ -1427,6 +1475,14 @@ fn open_store_owned_with_custody(
       return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
     }
   }
+  if writer_lender is Some(owner) {
+    guard owner.root.private_ownership() is Ok(expected) &&
+      root_ownership == Some(expected) else {
+      return Err(
+        CleanupRequired(store_open_failure(StateCollision, root=Some(root))),
+      )
+    }
+  }
   if !combined {
     match admit_store_format(root, root_path, false, existing_only~) {
       Ok(_) => ()
@@ -1445,7 +1501,8 @@ fn open_store_owned_with_custody(
       }
     // Delivery still uses the original Journal and its deletion fence. This
     // scope leaves the writer's unpublished files and reservations to its owner.
-    None if combined && existing_only && preserve_abandoned_results => None
+    None if writer_lender is Some(_) ||
+      (combined && existing_only && preserve_abandoned_results) => None
     None => {
       let acquired = if combined {
         root.acquire_available_lock_with_custody(publication_store_lock_name)
@@ -1582,6 +1639,7 @@ fn open_store_owned_with_custody(
   Ok({
     root,
     lock,
+    writer_loan: None,
     database,
     operation_original,
     operation_body_active: false,
@@ -6723,7 +6781,9 @@ fn Store::reclaim_payload_in_scope(
 pub fn Store::recover(
   self : Store,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
-  if self.preserve_abandoned_results || self.deferred_publication_close {
+  if self.preserve_abandoned_results ||
+    self.deferred_publication_close ||
+    self.has_shared_writer_lock() {
     return Err(InvalidConfiguration)
   }
   self.with_write(
@@ -6748,12 +6808,8 @@ fn Store::recover_in_scope(
   if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
     return Err(CleanupPending)
   }
-  let pending = self.pending_writers.keys().to_array()
-  for key in pending {
-    match retry_pending_writer(store_write, self, key) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+  if self.return_pending_writers(store_write) is Err(issue) {
+    return Err(issue)
   }
   let mut reclaimed = match
     self.recover_result_staging(store_write, retain_other_seals~) {
@@ -6852,6 +6908,24 @@ fn Store::capacity_usage_in_scope(
     return Err(CleanupPending)
   }
   database(store_read.capacity_usage("publication_payload"))
+}
+
+///|
+fn Store::has_shared_writer_lock(self : Self) -> Bool {
+  self.writer_loan is Some(loan) && loan.stores > 1
+}
+
+///|
+fn Store::return_pending_writers(
+  self : Self,
+  store_write : @sqlite.NativeStoreWrite,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  for key in self.pending_writers.keys().to_array() {
+    if retry_pending_writer(store_write, self, key) is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -6999,6 +7073,11 @@ fn Store::close_in_scope(
       // write once under the Store's cleanup scope. If SQLite refuses, the
       // Host closes the same connection with its transaction still fenced.
       let _ = self.database.rollback_journal_write()
+    } else if self.has_shared_writer_lock() {
+      // Another live Store still owns its private staging under this lock.
+      if self.return_pending_writers(store_write) is Err(issue) {
+        return Err(issue)
+      }
     } else if !self.preserve_abandoned_results {
       match
         self.recover_in_scope(
@@ -7020,10 +7099,16 @@ fn Store::close_in_scope(
       Err(issue) => return Err(Database(issue))
     }
   }
-  if self.lock is Some(lock) {
-    match lock.close_checked() {
-      Ok(_) => ()
-      Err(issue) => return Err(Filesystem(issue))
+  if self.writer_loan is Some(loan) {
+    if loan.stores == 1 && loan.lock.close_checked() is Err(issue) {
+      return Err(Filesystem(issue))
+    }
+    loan.stores -= 1
+    self.writer_loan = None
+    self.lock = None
+  } else if self.lock is Some(lock) {
+    if lock.close_checked() is Err(issue) {
+      return Err(Filesystem(issue))
     }
   }
   match self.root.close() {

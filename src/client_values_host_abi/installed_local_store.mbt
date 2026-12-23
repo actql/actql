@@ -37,6 +37,11 @@ fn InstalledLocalStoreAccess::open(
       root.path == parent + "/" + installation.store_name else {
       return Err(Configuration)
     }
+    let writer_lender = if execution is Some(_) {
+      journal.waiting_model_publication_store()
+    } else {
+      None
+    }
     let routed = @installed_host.prepare_native_local_original_store_operation(
       journal,
       runtime,
@@ -71,6 +76,7 @@ fn InstalledLocalStoreAccess::open(
         preserve_abandoned_results=execution is None,
         root_ownership=Some({ device: root.device, inode: root.inode, }),
         root_primitives~,
+        writer_lender?,
       ) {
       Ok(store) => {
         self.store = Some(store)

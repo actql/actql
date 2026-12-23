@@ -26,7 +26,7 @@ pub const CANCELLABLE_SAVE_NAMESPACE : String = "client_cancellable_save"
 
 pub fn journal_publication_read_entry(@sqlite.Database, @sqlite.NativeStoreRead) -> NativePublicationReadEntry
 
-pub fn open_original_local_store_with_custody(NativePublicationStoreJournal, @sqlite.NativeStoreOperationOriginal?, String, String, Int64, Int64, Int64, existing? : Bool, preserve_abandoned_results? : Bool, diagnostic_ceiling? : Int32?, root_ownership? : @filesystem.NativeFileOwnership?, entrance? : NativePublicationStoreEntrance?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Store, NativePublicationStoreOpenError]
+pub fn open_original_local_store_with_custody(NativePublicationStoreJournal, @sqlite.NativeStoreOperationOriginal?, String, String, Int64, Int64, Int64, existing? : Bool, preserve_abandoned_results? : Bool, diagnostic_ceiling? : Int32?, root_ownership? : @filesystem.NativeFileOwnership?, entrance? : NativePublicationStoreEntrance?, writer_lender? : Store, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Store, NativePublicationStoreOpenError]
 
 pub fn open_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
 
