@@ -1967,7 +1967,7 @@ pub fn captured_supplied_task_input(
 /// must supply the concrete Host-owned output that matches the graph's opaque
 /// completed occurrence. This creates a use-site binding only; dispatch still
 /// requires Store pin, current authority and resource admission.
-/// With no configured read limits, charge the schema traversal to the Run.
+/// The admitted edge bounds schema traversal when the driver has no read limits.
 pub fn[T] captured_managed_task_input(
   run : CapturedDAG,
   task : Int32,
@@ -2023,12 +2023,6 @@ pub fn[T] captured_managed_task_input(
         )
         is Some(demand) else {
         let issue = RunIssue::Read(@execution.ProducerReadIssue::Limit)
-        fail_captured_task(run, task, issue)
-        return Err(issue)
-      }
-      let entries = @execution.producer_read_demand_entries(demand)
-      if @resources.charge_planning(run.ledger, entries) is Err(resource) {
-        let issue = RunIssue::Physical(resource)
         fail_captured_task(run, task, issue)
         return Err(issue)
       }

@@ -13,8 +13,8 @@ pub struct ProducerReadDemand {
 /// names. Every receiving field can scan every projection and producer column.
 /// After a checked projection resolves, its input spelling belongs to producer;
 /// the conservative bound covers both resolved references and candidate visits.
-/// Failure means invalid facts or real Int representation overflow, not a
-/// replacement resource allowance. The enclosing executor still charges work.
+/// Failure means invalid facts or a traversal outside the representable range.
+/// Managed input allocations remain subject to the selected Run capacity.
 pub fn producer_read_schema_demand(
   receiver : @schema.Schema,
   producer : @schema.Schema,
