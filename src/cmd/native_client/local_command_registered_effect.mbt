@@ -31,7 +31,11 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
         policy,
         run,
         () => @env.now().to_double(),
-        self.registered_create_transport(capture, runtime),
+        self.registered_create_transport(
+          capture,
+          runtime,
+          observation.operation,
+        ),
       )
       .map_err(local_saved_effect_answer_issue),
     )
@@ -65,6 +69,7 @@ fn LocalCommandPreparationOriginal::registered_create_transport(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   runtime : @local_host.NativeLocalPackagedRuntime,
+  operation : @local_host.NativeLocalStoreOperation,
 ) -> @local_host.NativeRegisteredCreateTransport[@http.NativeHttpIssue] {
   let returned = Ref(None)
   let close = () => {
@@ -88,10 +93,22 @@ fn LocalCommandPreparationOriginal::registered_create_transport(
         physical,
         sizing.secret_bytes,
         returned,
+        operation,
       )
     },
     unsent: @http.Closed,
-    return_transport: () => close(),
+    return_transport: () => {
+      returned.val is None ||
+      operation.with_original_work_read(
+        _ => {
+          let closed : Result[Bool, Unit] = Ok(close())
+          closed
+        },
+        _ => Ok(()),
+        () => (),
+      )
+      is Ok((Ok(true), Ok(_)))
+    },
   }
 }
 
@@ -103,6 +120,7 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
   physical : @local_host.NativeRegisteredCreateHttp,
   secret_bytes : Int32,
   returned : Ref[(() -> Bool)?],
+  operation : @local_host.NativeLocalStoreOperation,
 ) -> Result[
   @raw_resource.NativeLocalCredentialExchange[@http.NativeHttpIssue],
   @local_host.NativeLocalInitialHostAttestationIssue,
@@ -122,7 +140,13 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
     Ok(library) => library
     Err(_) => return Err(HostAttestationUnavailable)
   }
-  Ok(fn(request, current) {
+  fn perform(
+    request : @raw_resource.NativeLocalCredentialExchangeRequest,
+    current : () -> Bool,
+  ) -> Result[
+    @http.NativeHttpResponse,
+    @effect.EffectSendFailure[@http.NativeHttpIssue],
+  ] {
     guard returned.val is None else {
       return Err(@effect.DefinitelyNotSent(@http.Closed))
     }
@@ -157,5 +181,25 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
         Some(@utf8.encode(value))
       }),
     )(request, current)
+  }
+  Ok(fn(request, current) {
+    let entered = Ref(false)
+    let with_read = operation.with_original_work_read(
+      _ => {
+        let reply = perform(request, () => {
+          let admitted = current()
+          entered.val = entered.val || admitted
+          admitted
+        })
+        (Ok(reply) : Result[_, Unit])
+      },
+      _ => Ok(()),
+      () => (),
+    )
+    match with_read {
+      Ok((Ok(reply), Ok(_))) => reply
+      _ if entered.val => Err(@effect.PossiblySent(@http.Closed))
+      _ => Err(@effect.DefinitelyNotSent(@http.Closed))
+    }
   })
 }

@@ -47,7 +47,8 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     registered_create {
     None => None
     Some(plan) => {
-      guard self.original.runtime is Some(runtime) else {
+      guard self.original.runtime is Some(runtime) &&
+        business.operation is Some(operation) else {
         stop("LocalOriginalEffectContinuationUnavailable")
       }
       let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
@@ -58,7 +59,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
           plan,
           runtime,
           transport: self.original
-          .registered_create_transport(self.capture, runtime)
+          .registered_create_transport(self.capture, runtime, operation)
           .capture_transport(),
           close_key,
           diagnostic_ceiling: self.original.profile.diagnostic_ceiling,

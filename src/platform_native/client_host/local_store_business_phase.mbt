@@ -335,6 +335,13 @@ pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
     ignore(original.return_metadata(control_metadata))
     control.reading = false
   }
+  // A synchronous transport can already be borrowing the active Work's
+  // original Read. Its send gate uses that same Read for its observation.
+  if !receiver.borrowed_read &&
+    original.active_phase is Some(@arena.HostRead) &&
+    original.store_operation is None {
+    return Ok(observe(receiver.capture))
+  }
   let adoption = issue => {
     match issue {
       StoreOperationCapture(original) => original
