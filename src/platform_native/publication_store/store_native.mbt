@@ -715,18 +715,11 @@ pub fn open_original_local_store_with_custody(
     guard existing &&
       entrance is None &&
       original is Some(_) &&
-      journal is CombinedJournal((database, _, identity, _)) &&
+      journal is CombinedJournal((database, _, _, _)) &&
       physical_equal(database, owner.database) &&
-      owner.journal_identity == identity &&
-      owner.canonical_publication &&
-      owner.authority_cid == authority_cid &&
-      owner.capacity_bytes == capacity_bytes &&
-      owner.max_objects == max_objects &&
-      owner.max_record_bytes.to_int64() == max_record_bytes &&
       !owner.closed &&
       !owner.retiring &&
-      loan is Some(loan) &&
-      loan.stores < 2147483647 else {
+      loan is Some(loan) else {
       return Err(RefusedBeforeAcquisition(StateCollision))
     }
     Some(loan)

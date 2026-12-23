@@ -2209,3 +2209,30 @@ async test "a returned Model Read keeps its own metadata while another physical 
     assert_eq(original.metadata_retained(), opening)
   })
 }
+
+///|
+async test "a retained carrier route failure wakes a waiting Model without retiring the Store" {
+  run_saved_result_chunk_case("model-route-return-failure", async fn(fixture) {
+    let capture = fixture.evidence.capture
+    let resources = capture.original_resources.unwrap()
+    let operation = fixture.operation
+    assert_true(operation.journal_route_is_bound())
+    let waiting = @async.Semaphore::Semaphore(1, initial_value=0)
+    @async.with_task_group(group => {
+      let result = group.spawn(() => {
+        waiting.release()
+        capture.wait_for_model_journal_route(resources)
+      })
+      waiting.acquire()
+      operation.receiver.business_pending = true
+      assert_true(
+        operation.suspend_retained_carrier_journal()
+        is Err(StoreOperationUnavailable),
+      )
+      assert_true(result.wait() is Err(StoreOperationUnavailable))
+      assert_true(operation.journal_route_is_bound())
+      assert_true(operation.pending_scope() is Ok(true))
+    })
+    operation.receiver.business_pending = false
+  })
+}

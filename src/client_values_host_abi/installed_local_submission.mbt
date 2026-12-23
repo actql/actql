@@ -204,7 +204,9 @@ async fn InstalledLocalSubmission::close_after_physical_children(
     self.work_failure is Some(_) &&
     carrier is Some(operation) &&
     operation.journal_route_is_bound() {
-    ignore(operation.suspend_retained_carrier_journal())
+    if operation.suspend_retained_carrier_journal() is Err(issue) {
+      return Err(StoreOperation(issue))
+    }
   }
   closed
 }
@@ -2316,10 +2318,11 @@ async fn submit_installed_local(
       failure.retained_carrier_run_definition() is Some(_) {
       // Only the physical return is still pending. Keep the exact submission
       // owner for close and release the foreground submission slot for Reads.
-      slot.returning = true
-      if submission.publication_store.operation is Some(operation) {
-        ignore(operation.suspend_retained_carrier_journal())
+      if submission.publication_store.operation is Some(operation) &&
+        operation.suspend_retained_carrier_journal() is Err(issue) {
+        return Err(Submission(StoreOperation(issue)))
       }
+      slot.returning = true
       journal.notify_original_read_return()
       return reply
     }

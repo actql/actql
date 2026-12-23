@@ -75,6 +75,7 @@ priv struct NativeLocalStoreOperationReceiver {
   mut borrowed_read : Bool
   mut source_control : NativeLocalSourceControl?
   mut waiting_model_read : NativeLocalAsyncRead?
+  mut retained_route_return_issue : NativeLocalStoreOperationIssue?
   mut reading_saved_result_chunk : Bool
   mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
@@ -188,6 +189,7 @@ fn native_local_store_operation_receiver(
     borrowed_read: false,
     source_control: None,
     waiting_model_read: None,
+    retained_route_return_issue: None,
     reading_saved_result_chunk: false,
     observing_save_cancellation: false,
     return_acknowledged: false,

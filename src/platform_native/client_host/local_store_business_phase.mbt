@@ -399,7 +399,7 @@ pub fn NativeLocalStoreOperation::waiting_without_journal(self : Self) -> Bool {
 ///|
 /// An independently executing Run may borrow the original writer lock while
 /// a Model Work has returned the shared Journal route. The Store verifies
-/// the exact database, authority, root identity and limits at the loan.
+/// the exact database and physical root at the loan.
 pub fn NativeLocalJournalCapture::waiting_model_publication_store(
   self : Self,
 ) -> @publication_store.Store? {
@@ -434,6 +434,7 @@ fn NativeLocalStoreOperation::return_idle_pinned_journal_route(
     Err(issue) => Err(StoreOperationSqlite(issue))
     Ok(_) => {
       resources.combined_store_operation = None
+      receiver.retained_route_return_issue = None
       receiver.capture.notify_original_read_return()
       Ok(())
     }
@@ -473,10 +474,17 @@ fn NativeLocalStoreOperation::bind_idle_pinned_journal_route(
 pub fn NativeLocalStoreOperation::suspend_retained_carrier_journal(
   self : Self,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
-  guard !self.receiver.capture.original_read_is_entered() else {
-    return Err(StoreOperationUnavailable)
+  let receiver = self.receiver
+  let returned = if receiver.capture.original_read_is_entered() {
+    Err(StoreOperationUnavailable)
+  } else {
+    self.return_idle_pinned_journal_route()
   }
-  self.return_idle_pinned_journal_route()
+  if returned is Err(issue) && self.journal_route_is_bound() {
+    receiver.retained_route_return_issue = Some(issue)
+    receiver.capture.notify_original_read_return()
+  }
+  returned
 }
 
 ///|
@@ -532,6 +540,28 @@ fn NativeLocalStoreOperation::return_for_model_wait(
 }
 
 ///|
+/// A retained carrier can fail to return its route with the original scope
+/// still live. Wake the Model continuation with that failure so the same
+/// carrier can be retried by cleanup.
+async fn NativeLocalJournalCapture::wait_for_model_journal_route(
+  self : Self,
+  resources : NativeLocalJournalOriginalResources,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  while self.original_read_is_entered() ||
+        resources.combined_store_operation is Some(_) {
+    match resources.combined_store_operation {
+      Some(operation) =>
+        if operation.receiver.retained_route_return_issue is Some(issue) {
+          return Err(issue)
+        }
+      None => ()
+    }
+    self.read_returned.wait()
+  }
+  Ok(())
+}
+
+///|
 async fn NativeLocalStoreOperation::enter_after_model_wait(
   self : Self,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] noraise {
@@ -544,10 +574,14 @@ async fn NativeLocalStoreOperation::enter_after_model_wait(
     physical_equal(waiting, control) else {
     return Err(StoreOperationForeignOriginal)
   }
+  defer {
+    resources.waiting_model_controls.remove(control.key)
+    receiver.waiting_model_read = None
+  }
   @async.protect_from_cancel(async fn() {
-    capture.wait_for_original_read_return(() => {
-      resources.combined_store_operation is None
-    })
+    if capture.wait_for_model_journal_route(resources) is Err(issue) {
+      return Err(issue)
+    }
     match capture.enter_returned_async_model_read(read) {
       Err(issue) => return Err(StoreOperationCapture(issue))
       Ok(_) => ()
@@ -555,8 +589,6 @@ async fn NativeLocalStoreOperation::enter_after_model_wait(
     if self.bind_idle_pinned_journal_route() is Err(issue) {
       return Err(issue)
     }
-    resources.waiting_model_controls.remove(control.key)
-    receiver.waiting_model_read = None
     self.enter_business_from_original_read()
   }) catch {
     _ => Err(StoreOperationUnavailable)
