@@ -302,7 +302,7 @@ pub fn HubSpotSourceRead::codec(
               Some(after) => @reader.Position::Cursor(after)
               None => {
                 phase.val = FinalProperties
-                @reader.Position::Verify(properties)
+                @reader.Position::Verify(properties, FinishAfterVerification)
               }
             }
             @local.InstalledHttpSourceProjection::Rows({

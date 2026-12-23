@@ -20,7 +20,9 @@ async test "final row receipt is consumed before a metadata verification at the 
     next: _ => Ok(Some(fixture_request(None))),
     accept: (receipt, _, _, _) => {
       if receipt.use_cid == "rows" {
-        Ok(Rows((), 1, Verify(verify), receipt.use_cid))
+        Ok(
+          Rows((), 1, Verify(verify, FinishAfterVerification), receipt.use_cid),
+        )
       } else {
         Ok(Verified)
       }
@@ -79,6 +81,134 @@ async test "final row receipt is consumed before a metadata verification at the 
   )
   assert_true(bounded is Err({ issue: Allowance(RequestLimit), .. }))
   assert_eq(events, ["read", "consume rows"])
+}
+
+///|
+async test "each row page is verified before advancing or reporting the next page limit" {
+  let events : Array[String] = []
+  let verify = { ..fixture_request(None), operation: "verify", }
+  let declared : ReadDeclaration[Unit, Unit, String, Unit] = {
+    next: position => Ok(Some(fixture_request(position.cursor))),
+    accept: (receipt, _, position, _) => {
+      match receipt.use_cid {
+        "first" =>
+          Ok(
+            Rows(
+              (),
+              1,
+              Verify(verify, NextAfterVerification(Some("next"))),
+              receipt.use_cid,
+            ),
+          )
+        "second" =>
+          Ok(
+            Rows(
+              (),
+              if position.remaining_rows == 0L {
+                0
+              } else {
+                1
+              },
+              Verify(verify, FinishAfterVerification),
+              receipt.use_cid,
+            ),
+          )
+        _ => Ok(Verified)
+      }
+    },
+    inspect: _ => Ok(()),
+    exhausted: _ => false,
+    keys: _ => None,
+  }
+  let custody : ReadCustody[Unit, Unit, String] = {
+    current: () => Ok(()),
+    consume: (_, _, _) => {
+      events.push("consume rows")
+      Ok(())
+    },
+    observe: (_, _) => {
+      events.push("consume verification")
+      Ok(())
+    },
+  }
+  let exchange : async (@http.Request, Int32) -> Result[
+    (@http.Receipt, Unit),
+    String,
+  ] noraise = (request, _) => {
+    let name = if request.operation == "verify" {
+      "verify"
+    } else if request.body == b"next" {
+      "second"
+    } else {
+      "first"
+    }
+    events.push(name)
+    Ok(
+      (
+        {
+          response: { accepted: true, status: 200, headers: [], body: b"", },
+          use_cid: name,
+        },
+        (),
+      ),
+    )
+  }
+  let limits : @sequence.Limits = { max_requests: 4, max_rows: 2L, }
+  let accepted = read_with_evidence(
+    declared,
+    limits,
+    exchange,
+    custody,
+    max_pages=Some(2),
+  ).unwrap()
+  assert_eq(accepted.map(value => value.page), [1, 2])
+  assert_eq(events, [
+    "first", "consume rows", "verify", "consume verification", "second", "consume rows",
+    "verify", "consume verification",
+  ])
+  events.clear()
+  guard read_with_evidence(
+      declared,
+      limits,
+      exchange,
+      custody,
+      max_pages=Some(1),
+    )
+    is Err({ issue: PageLimit, accepted, unfetched, }) else {
+    fail("the next page must be refused after verification")
+  }
+  assert_eq(accepted.map(value => value.page), [1])
+  assert_eq(unfetched.page, 2)
+  assert_eq(unfetched.after, Some("next"))
+  assert_eq(events, ["first", "consume rows", "verify", "consume verification"])
+  events.clear()
+  let tail = read_with_evidence(
+    declared,
+    { ..limits, max_rows: 1L, },
+    exchange,
+    custody,
+    max_pages=Some(2),
+  ).unwrap()
+  assert_eq(tail.map(value => value.rows), [1, 0])
+  assert_eq(events, [
+    "first", "consume rows", "verify", "consume verification", "second", "consume rows",
+    "verify", "consume verification",
+  ])
+  events.clear()
+  guard read_with_evidence(
+      declared,
+      { ..limits, max_requests: 3, },
+      exchange,
+      custody,
+      max_pages=Some(2),
+    )
+    is Err({ issue: Allowance(RequestLimit), accepted, .. }) else {
+    fail("the final verification must spend a request")
+  }
+  assert_eq(accepted.map(value => value.rows), [1, 1])
+  assert_eq(events, [
+    "first", "consume rows", "verify", "consume verification", "second", "consume rows",
+  ])
 }
 
 ///|

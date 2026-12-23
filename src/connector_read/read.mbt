@@ -2,8 +2,16 @@
 pub(all) enum Position {
   Cursor(String)
   More
-  Verify(@http.Request)
+  Verify(@http.Request, VerificationContinuation)
   Done
+}
+
+///|
+// A successful verification either completes this read or opens its next page.
+pub(all) enum VerificationContinuation {
+  FinishAfterVerification
+  // Allow an empty next page to confirm exhaustion at the exact row limit.
+  NextAfterVerification(String?)
 }
 
 ///|
@@ -189,7 +197,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let keys = Set([])
   let child_keys = Set([])
   let mut followups : PendingReadFollowups? = None
-  let mut verification : @http.Request? = None
+  let mut verification : (@http.Request, VerificationContinuation)? = None
   let mut after = None
   let mut page = 1
   let mut last_quota = None
@@ -203,17 +211,30 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let cursor = position => {
     match position {
       Cursor(cursor) => Some(cursor)
-      More | Verify(_) | Done => None
+      Verify(_, NextAfterVerification(next)) => next
+      More | Verify(_, FinishAfterVerification) | Done => None
     }
   }
   let advance = position => {
     match position {
       Done => done = true
-      Verify(request) => verification = Some(request)
+      Verify(request, continuation) =>
+        verification = Some((request, continuation))
       More | Cursor(_) => {
         after = cursor(position)
         page += 1
       }
+    }
+  }
+  let next_page_refusal = allow_empty => {
+    if max_pages is Some(limit) && page >= limit {
+      Some(PageLimit)
+    } else if !allow_empty &&
+      max_pages is Some(_) &&
+      sequence.remaining_rows() == 0L {
+      Some(Allowance(RowLimit))
+    } else {
+      None
     }
   }
   let admit_page = (rows, position) => {
@@ -221,13 +242,8 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
       is Refused(issue) {
       return Err(stop(Allowance(issue)))
     }
-    if position is (More | Cursor(_)) {
-      if max_pages is Some(limit) && page >= limit {
-        return Err(stop(PageLimit))
-      }
-      if max_pages is Some(_) && sequence.remaining_rows() == 0L {
-        return Err(stop(Allowance(RowLimit)))
-      }
+    if position is (More | Cursor(_)) && next_page_refusal(false) is Some(issue) {
+      return Err(stop(issue))
     }
     Ok(())
   }
@@ -242,7 +258,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         }
         batch.requests[batch.index].request
       }
-      None if verification is Some(request) => {
+      None if verification is Some((request, _)) => {
         if (custody.current)() is Err(cause) {
           return Err(stop(Exchange(cause)))
         }
@@ -299,8 +315,18 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           Err(cause) => return Err(stop(Observation(cause)))
           Ok(_) => ()
         }
-        if observed is Ok(Verified) {
-          done = true
+        if observed is Ok(Verified) && verification is Some((_, continuation)) {
+          verification = None
+          match continuation {
+            FinishAfterVerification => advance(Done)
+            NextAfterVerification(next) => {
+              let refusal = next_page_refusal(true)
+              advance(next.map_or(More, value => Cursor(value)))
+              if refusal is Some(issue) {
+                return Err(stop(issue))
+              }
+            }
+          }
         }
       }
       Ok(Followups(_) | Rows(_, _, _, _)) if verification is Some(_) =>
@@ -336,7 +362,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         }
       }
       Ok(Rows(payload, rows, position, use_cid)) => {
-        if followups is Some(_) && position is Verify(_) {
+        if followups is Some(_) && position is Verify(_, _) {
           return Err(stop(VerificationMismatch))
         }
         // The listing owns the cursor and page position while a child's data
