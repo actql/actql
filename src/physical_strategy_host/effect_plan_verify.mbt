@@ -217,12 +217,13 @@ fn captured_effect_proposal_plan_current(
 }
 
 ///|
-/// Returns the checked row count for the measured Mapping projector.
-/// Command and create projectors keep their independently selected recipe.
+/// Returns the checked row count for a measured Mapping projector.
+/// Commands keep their independently selected recipe.
 pub fn captured_effect_proposal_plan_staged_rows(
   value : CapturedEffectProposalPlan,
 ) -> Int32? {
-  if value.terminal is None || value.command is Some(_) {
+  if (value.terminal is None && value.create_terminal is None) ||
+    value.command is Some(_) {
     return None
   }
   captured_any_result_borrow_row_count(value.input.borrow)

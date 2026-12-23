@@ -25,7 +25,7 @@ pub(all) struct NativeLocalEffectComputationInputs {
   captured : @strategy.CapturedEffectRunDAG
   proposals : NativeLocalEffectProposals
   preview : NativeLocalEffectPreview
-  execution : @local.LocalValuesExecution
+  execution : @local.LocalValuesExecution?
   prepared : @host.PreparedClientEffectComputation
   request : @host.ClientRequestIdentity
   plan : @local.ClientInstalledEffectManagedPlan
@@ -147,6 +147,9 @@ pub fn build_native_local_effect_computation(
         .require_native_local_effect_computation(report)
       held.outputs.push(output)
       continue
+    }
+    guard execution is Some(execution) else {
+      raise NativeLocalEffectComputationIssue::ResultUnavailable
     }
     let output = execution
       .prepare_captured_result_export(

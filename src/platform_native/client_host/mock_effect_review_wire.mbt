@@ -56,7 +56,11 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
   let saved = match models {
     [model] if physical_equal(model.capture, self) =>
       model.save_effect_review_in_original_read(
-        store, borrow_materials, connection, max_bytes,
+        store,
+        borrow_materials,
+        connection,
+        max_bytes,
+        https_write~,
       )
     [] => {
       guard direct() is Some(owner) else { return Err(Unavailable) }
@@ -81,6 +85,7 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
   borrow_materials : () -> NativeLocalEffectReviewMaterials,
   connection : String,
   max_bytes : Int32,
+  https_write~ : NativeLocalConfiguredHttpsWrite?,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
@@ -108,6 +113,7 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
     connection,
     max_bytes,
     model=Some(self),
+    https_write~,
   )
 }
 

@@ -499,27 +499,15 @@ pub fn prepare_native_local_direct_effect_proposals(
   // CREATE can assign a Result field to several targets. Only its proposal
   // uses the capture codec and the checked Mapping width. The Result schema,
   // its exported rows and their decode budget retain their original bounds.
-  let proposal_wire = match
-    (
+  let proposal_wire = if registered {
+    registered_effect_proposal_wire(
+      held.members[0].plan,
+      wire,
       create_codec,
-      if registered {
-        @strategy.captured_effect_create_proposal_assignment_count(
-          held.members[0].plan,
-        )
-      } else {
-        None
-      },
-    ) {
-    (Some(codec), Some(fields)) =>
-      @execution.RowWireLimits::{
-        ..wire,
-        max_columns: fields,
-        max_bytes: Int32::min(max_bytes, codec.max_input_bytes),
-        max_nodes: codec.max_nodes,
-        // The proposed state/value envelope adds one level to the row.
-        max_depth: Int32::min(codec.max_depth, wire.max_depth + 1),
-      }
-    _ => wire
+      max_bytes,
+    )
+  } else {
+    wire
   }
   let projection_workspace = if registered {
     let proposal = held.members[0].plan
@@ -1017,6 +1005,31 @@ pub fn prepare_native_local_direct_effect_proposals(
     .require_native_local_effect_proposal(report)
   }
   (held, observation, invocation, limits)
+}
+
+///|
+fn registered_effect_proposal_wire(
+  proposal : @strategy.CapturedEffectProposalPlan,
+  wire : @execution.RowWireLimits,
+  codec : @source.ParseLimits?,
+  max_bytes : Int32,
+) -> @execution.RowWireLimits {
+  match
+    (
+      codec,
+      @strategy.captured_effect_create_proposal_assignment_count(proposal),
+    ) {
+    (Some(codec), Some(fields)) =>
+      {
+        ..wire,
+        max_columns: fields,
+        max_bytes: Int32::min(max_bytes, codec.max_input_bytes),
+        max_nodes: codec.max_nodes,
+        // The proposed state/value envelope adds one level to the row.
+        max_depth: Int32::min(codec.max_depth, wire.max_depth + 1),
+      }
+    _ => wire
+  }
 }
 
 ///|

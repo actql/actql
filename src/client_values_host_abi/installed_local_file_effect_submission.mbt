@@ -125,8 +125,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         ),
       ]
     }
-    let create = if models.is_empty() &&
-      physical.site_request.has_create_transport() {
+    let create = if physical.site_request.has_create_transport() {
       require_installed_local_submission(
         journal
         .prepare_registered_create_in_original_read(
@@ -219,6 +218,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 assets,
                 work => self.effect_work = Some(work),
                 () => self.body = None,
+                model_work=Some(() => self.model.work.get(0)),
               )
             }
             (None, Some(files)) =>

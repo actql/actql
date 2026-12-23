@@ -120,7 +120,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     business.request_body is Some(@local_host.Effect(body)) &&
     business.effect_model is None &&
     business.request_run is None &&
-    first._retained_models.is_empty() else {
+    first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
   let query_contracts = if first._retained_sources.is_empty() {
@@ -147,6 +147,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         assets,
         work => business.effect_model = Some(work),
         () => business.request_body = None,
+        model_work=Some(() => business.model_work.get(0)),
       ) {
       Ok((_, run)) => business.request_run = Some(run)
       Err(Plan(issue)) => {

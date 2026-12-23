@@ -66,12 +66,20 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
+    let create_codec = @local.installed_effect_registered_capture_codec(
+      self._retained_plan,
+    )
+    let registered = create_codec is Some(_)
+    if registered && @strategy.captured_effect_inputs_count(inputs) != 1 {
+      refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+    }
     for entry in 0..<@strategy.captured_effect_inputs_count(inputs) {
       let plan = @strategy.prepare_captured_effect_proposal_plan(
           inputs,
           entry,
           wire.max_columns,
           limits.output_work,
+          create_max_fields=create_codec.map(codec => codec.max_nodes),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
         .require_native_local_effect_proposal(report)
@@ -85,39 +93,51 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       // Retain the original member capture before its fallible semantic
       // constructors. The existing capture recipe backs Artifact/Preview
       // metadata; this does not consume another Model or Source allowance.
-      let capture_operation = native_local_effect_capture_operation(
-          run,
-          self._retained_prepared,
-          self.first.request,
-          self._retained_plan,
-          entry,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-        .require_native_local_effect_proposal(report)
-      current.capture_operation = Some(capture_operation)
-      if entry == 0 {
-        guard self._retained_import_recipes.length() == 2 else {
-          refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-        }
-        // The first extent is staged. Retain its original before beginning
-        // input, then enter the constructor before any metadata callback.
-        @local.prepare_installed_effect_capture_recipe_extent(
-          "native.mock.file.capture",
-          self._retained_import_recipes[0],
-        )
-        .bind(input => {
-          @local.begin_installed_effect_operation_input(
-            capture_operation, input,
-          )
-        })
-        .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-        .require_native_local_effect_proposal(report)
+      if registered {
         held.construction = Some(
-          NativeLocalEffectCaptureConstruction::new(
-            capture_operation,
-            self._retained_import_recipes[0],
+          NativeLocalEffectCaptureConstruction::registered(
+            run,
+            self._retained_prepared,
+            self.first.request,
+            self._retained_plan,
+            inputs,
           ),
         )
+      } else {
+        let capture_operation = native_local_effect_capture_operation(
+            run,
+            self._retained_prepared,
+            self.first.request,
+            self._retained_plan,
+            entry,
+          )
+          .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+          .require_native_local_effect_proposal(report)
+        current.capture_operation = Some(capture_operation)
+        if entry == 0 {
+          guard self._retained_import_recipes.length() == 2 else {
+            refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+          }
+          // The first extent is staged. Retain its original before beginning
+          // input, then enter the constructor before any metadata callback.
+          @local.prepare_installed_effect_capture_recipe_extent(
+            "native.mock.file.capture",
+            self._retained_import_recipes[0],
+          )
+          .bind(input => {
+            @local.begin_installed_effect_operation_input(
+              capture_operation, input,
+            )
+          })
+          .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+          .require_native_local_effect_proposal(report)
+          held.construction = Some(
+            NativeLocalEffectCaptureConstruction::new(
+              capture_operation,
+              self._retained_import_recipes[0],
+            ),
+          )
+        }
       }
       if entry == 0 && self.lookup is Some(lookup) {
         // The SAME completed lookup retains actual typed requests. Its key
@@ -163,7 +183,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         held.materials = Some(self.first.materials)
         self.prepare_model_effect_source_imports(held, report)
         let construction = held.construction.unwrap()
-        let measured = staged_rows is Some(_) && held.imports is Some(_)
+        let measured = staged_rows is Some(_) &&
+          (held.imports is Some(_) || registered)
+        if registered && !measured {
+          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+        }
         held.measured_model_capture = measured
         if measured {
           construction
@@ -237,7 +261,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         // This proposal path has its own export, row, dependency and Manifest
         // quotes below. Keep the measured Model originals on this operation;
         // its Preview and recovery envelope is used when Preview begins.
-        if measured && !held.uses_measured_model_proposal() {
+        if measured && !registered && !held.uses_measured_model_proposal() {
           let capture = self._retained_import_recipes[1].copy()
           capture[1] = @execution.execution_capacity(0L, 0L).unwrap()
           if !construction.finish(report, capture) {
@@ -395,7 +419,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         },
       )
       let measure_proposal_rows = staged_rows is Some(_) &&
-        held.imports is Some(_)
+        (held.imports is Some(_) || registered)
+      let proposal_wire = registered_effect_proposal_wire(
+        plan, wire, create_codec, max_capture_bytes,
+      )
       let before_metadata = if measure_proposal_rows {
         let construction = held.construction.unwrap()
         guard construction.prepare_proposal_export(
@@ -445,17 +472,23 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       current.stream = Some(stream)
-      let construction = if entry == 0 && held.imports is Some(_) {
+      let construction = if entry == 0 &&
+        (held.imports is Some(_) || registered) {
         held.construction
       } else {
         None
       }
       let projection_workspace = if measure_proposal_rows {
-        @strategy.captured_effect_proposal_plan_field_only_count(plan)
+        let fields = if registered {
+          @strategy.captured_effect_create_proposal_assignment_count(plan)
+        } else {
+          @strategy.captured_effect_proposal_plan_field_only_count(plan)
+        }
+        fields
         .bind(fields => {
           @local.installed_effect_capture_field_projection_workspace(
             fields,
-            wire.max_depth,
+            proposal_wire.max_depth,
           )
         })
         .map(@execution.execution_capacity_execution_bytes)
@@ -465,7 +498,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       // Unknown projectors still need the original fixed scratch alongside
       // the observed export. Field-only projections reserve at their actual
       // entry, after the decoder returns its row and before the first pair.
-      let fixed_workspace = if measure_proposal_rows &&
+      let fixed_workspace = if !registered &&
+        measure_proposal_rows &&
         projection_workspace is None {
         let fixed = self._retained_import_recipes[1][0]
         @execution.execution_capacity_execution_bytes(fixed) -
@@ -538,11 +572,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             plan,
             row,
             row_index,
-            wire.max_columns,
+            proposal_wire.max_columns,
             limits.output_work,
-            wire.max_bytes,
-            wire.max_nodes,
-            wire.max_depth,
+            proposal_wire.max_bytes,
+            proposal_wire.max_nodes,
+            proposal_wire.max_depth,
             before_encode~,
           )
           .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))

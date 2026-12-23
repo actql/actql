@@ -105,7 +105,7 @@ async function initializeAdoptedEffectOperator(t: TestContext, root: string) {
 // The retained Model Run and the Effect use one installed Journal. The Model
 // seed must perform its own original HTTPS invocation under that same adoption.
 async function addRetainedModel(t: TestContext, source: string, artifactDirectory: string,
-  runtimeSha256: string, principal: string, connection: string) {
+  runtimeSha256: string, principal: string, connection: string, dataPolicy?: string) {
   const provider = 'models/packed', model = 'packed-risk-model';
   const providerToken = 'fixture-model-token';
   const path = '/v1/chat/completions';
@@ -128,7 +128,8 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
   const prompt = {version: 'actql-model-prompt/0.1', payload: {
     format: 'actql.openai_chat_prompt/0.1', instructions: 'Classify urgency.'}};
   const configured = await configureModelTask({project: source, endpoint: peer.origin + path,
-    certPath: peer.caPath, dataPolicy: await readFile(join(artifactDirectory, 'data', 'result-policy.json'), 'utf8'),
+    certPath: peer.caPath,
+    dataPolicy: dataPolicy ?? await readFile(join(artifactDirectory, 'data', 'result-policy.json'), 'utf8'),
     runtimeSha256, selection: {prefix: 'model', taskId: task.task_id, model, token: providerToken,
       provider, apiMode: 'chat-completions'}, itemCount: 1, projectRegistry: false,
     originalTask: {task: {...task, prompt_template_cid: contentCid(prompt), data_handling: {
@@ -145,9 +146,9 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, fileInput = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, fileInput}: {faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
-    fileInput?: boolean;
+    fileInput?: 'rows' | 'model';
     adoptedTransport?: 'local' | 'https'} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
@@ -176,10 +177,10 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     assert.equal(artifact.sourceSha, native.sourceSha);
     assert.equal(artifact.localRuntime.sha256, native.localRuntime.sha256);
   }
-  // Both Runs keep their Results and Effect evidence in the same Store.
+  // The Model and Effect retain separate evidence in the same Store.
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
-    ...(twoMappings ? {storeObjects: 16} : {})});
+    ...(twoMappings || fileInput === 'model' ? {storeObjects: 16} : {})});
   const files = fileInput ? nativeJoinedFileInput() : undefined;
   const filePayload = join(hostRoot, 'source-data.json');
   if (files !== undefined) {
@@ -188,6 +189,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     const {accounts, usage} = payload;
     accounts.rows[0]!.id = 'I_7';
     usage.rows[0]!.id = 'I_7';
+    if (fileInput === 'model') accounts.rows[0]!.notes = 'urgent';
     await writeFile(filePayload, canonicalJson(files.payload), {mode: 0o600});
     await writeFile(join(source, 'source-installation.json'), canonicalJson({
       version: 'actql-config/0.1', native: {source: {
@@ -197,12 +199,15 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     }), {mode: 0o600});
     const readPath = join(source, 'read-installation.json');
     const read = JSON.parse(await readFile(readPath, 'utf8'));
-    read.native.result_read.data_policy_cids = [contentCid({...files.effectivePolicy(),
+    const policy = files.effectivePolicy();
+    read.native.result_read.data_policy_cids = [contentCid(fileInput === 'model' ? policy : {...policy,
       classification: 'internal', unknown_provenance: false})];
     await writeFile(readPath, canonicalJson(read));
   }
-  const model = existingCombined ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
-    adoptedPrincipal, adoptedConnection) : undefined;
+  const model = existingCombined || fileInput === 'model'
+    ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
+        adoptedPrincipal, adoptedConnection, files === undefined ? undefined : canonicalJson(files.effectivePolicy()))
+    : undefined;
   const sitePath = join(source, 'github-site.json');
   const issuerFile = 'effect-issuer.json';
   const site = {
@@ -338,7 +343,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory: hostRoot,
     configurationDirectory: source, initializeSigning: true});
   let original: RunReference | undefined;
-  if (model !== undefined) {
+  if (model !== undefined && existingCombined) {
     const priorHost = await openHost();
     const client = await priorHost.as('owner-token');
     const execution = await client.start(modelProgram, {submissionRef: client.newSubmission({nonce: 'existing-combined-result'})});
@@ -374,7 +379,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
   return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
-    alterEffectInput, original, observeJournal,
+    alterEffectInput, original, observeJournal, model,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
@@ -1431,7 +1436,7 @@ for (const [name, rows, bodies] of [
 
 for (const adoptedTransport of ['local', 'https'] as const) {
   test(`a declared File feeds the registered GitHub comment in the same Run over ${adoptedTransport}`, async t => {
-    const setup = await installation(t, {adoptedTransport, fileInput: true});
+    const setup = await installation(t, {adoptedTransport, fileInput: 'rows'});
     const fixture = nativeJoinedFileInput();
     const program = JSON.stringify({version: 'actql/0.1', id: 'file-to-comment',
       stages: [{...fixture.source, effects: {comment: {create: {
@@ -1461,5 +1466,68 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(saved.runId, completed.run_id);
     assert.deepEqual(saved.rows, expected);
     assert.equal(setup.api.seen().length, requestCount);
+  });
+
+  test(`a Model Result feeds the registered GitHub comment in the same Run over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adoptedTransport, fileInput: 'model'});
+    assert.ok(setup.model);
+    const {source} = nativeJoinedFileInput();
+    const notes = {property: {value: {field: 'value'}, name: 'risk'}};
+    const program = JSON.stringify({
+      version: 'actql/0.1',
+      id: 'file-model-to-comment',
+      stages: [
+        {id: 'accounts', inputs: {source: source.inputs.account},
+          steps: [{select: ['id', 'notes'], as: 'selected'}],
+          results: {rows: {from: 'selected', fields: ['id', 'notes']}}},
+        {id: 'usage', inputs: {source: source.inputs.usage},
+          steps: [{select: ['id', 'active_users', 'trend'], as: 'selected'}],
+          results: {rows: {from: 'selected', fields: ['id', 'active_users', 'trend']}}},
+        {id: 'model',
+          inputs: {account: {result: {stage: 'accounts', result: 'rows'}},
+            usage: {result: {stage: 'usage', result: 'rows'}}},
+          steps: [
+            source.steps[0],
+            {from: 'joined', assert_rows: {unique_by: ['id']}, as: 'unique'},
+            {infer: {contract: 'model-task:packed-risk.v1', key: 'id',
+              input: {text: {field: 'notes'}}}, as: 'inferred'},
+            {filter: {eq: [notes, {literal: 'high'}]}},
+            {derive: {notes}},
+            {select: ['id', 'notes'], as: 'selected'},
+          ],
+          results: {rows: {from: 'selected', fields: ['id', 'notes']}},
+          effects: {comment: {create: {
+            target: setup.mapping.target, mapping: setup.mapping.mappingRef, from: {result: 'rows'},
+          }}}},
+      ],
+      results: {answer: {from: {stage: 'model', result: 'rows'}}},
+    });
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    const client = await host.as('owner-token');
+    const submissionRef = client.newSubmission({nonce: 'model-to-comment'});
+    const run = await client.startSource(program, {format: 'json', submissionRef});
+    const waiting = await waitFor(async () => {
+      const state = await run.status();
+      return state.status === 'running' ? undefined : state;
+    });
+    const preview = requireGithubCommentPreview(waiting);
+    assert.equal(setup.model.calls(), 1);
+    assert.deepEqual(commentSends(setup.api), []);
+    await resolveAdoptedComment(setup, host, run, preview, adoptedTransport, 'approved');
+    const completed = await appliedCommentState(setup, run);
+    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+    assert.equal(completed.run_id, preview.runId);
+    const rows = [{id: 'I_7', notes: 'high'}];
+    assert.deepEqual(await run.result('answer').all(), rows);
+    assert.deepEqual(commentSends(setup.api).map(receipt => [receipt.variables.subjectId,
+      logicalCommentBody(receipt.variables.body)]), [['I_7', 'high']]);
+    await host.close();
+    const beforeColdRead = setup.api.seen().length;
+    const saved = await setup.coldSaved(run.ref, true);
+    assert.notEqual(saved.pid, process.pid);
+    assert.equal(saved.runId, completed.run_id);
+    assert.deepEqual(saved.rows, rows);
+    assert.equal(setup.api.seen().length, beforeColdRead);
+    assert.equal(setup.model.calls(), 1);
   });
 }

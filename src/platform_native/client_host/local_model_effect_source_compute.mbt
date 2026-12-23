@@ -24,14 +24,18 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_source_results(
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Array[@compute_local.ManagedProviderInput] raise Error {
   let limits = self.first._retained_models[0]._retained_limits
-  for index, captured in self.acquisition.captured_inputs {
+  for index in 0..<self.acquisition.captured_inputs.length() {
+    let (task, sequence) = @local.prepared_installed_effect_source_sequence(
+      plan, index,
+    ).unwrap_or_else(() => {
+      refuse_model_effect_input("LocalOriginalModelSourceComputeUnavailable")
+    })
+    // Several Source inputs can feed one producer, for example the two
+    // originals of a JOIN. Only that producer's completed Result feeds INFER.
+    if held.roots.iter().any(root => root.task == task) {
+      continue
+    }
     let (root, child) = ports.with_request(journal, () => {
-      let source = @rows.row_captured_input_source(captured).unwrap()
-      let (task, sequence) = @local.prepared_installed_effect_source_sequence(
-        plan, index,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourceComputeUnavailable")
-      })
       let execution = {
         ..limits.input,
         max_work: limits.input.max_work - held.root_work.to_int(),
@@ -107,6 +111,24 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_source_results(
             is Some(@pipeline_typing.Step(previous)) &&
             previous < step {
             continue
+          }
+          guard self.acquisition.captured_inputs
+            .iter()
+            .find_first(captured => {
+              @rows.row_captured_input_source(captured)
+              .bind(@execution_query.captured_source_original_input_read)
+              .map(read => {
+                @execution.supplied_relation_read_matches_operation_input(
+                  read, owner, step, port,
+                )
+              })
+              .unwrap_or(false)
+            })
+            is Some(original) &&
+            @rows.row_captured_input_source(original) is Some(source) else {
+            refuse_model_effect_input(
+              "LocalOriginalModelSourceComputeUnavailable",
+            )
           }
           let bound = @execution_query.bind_captured_source_operation(
             source, owner, step, port,

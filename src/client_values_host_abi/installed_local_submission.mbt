@@ -484,7 +484,14 @@ fn InstalledLocalSubmission::prepare(
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
       let infer_count = @host.prepared_client_effect_infer_count(effect)
-      let registered = infer_count == Some(0) &&
+      let registered = (
+          infer_count == Some(0) ||
+          (
+            infer_count == Some(1) &&
+            file_sources is Some(_) &&
+            (model_http || journal.sdk_mock_project_selected())
+          )
+        ) &&
         owner.retained
         .map(original => original.has_operator_http_effect())
         .unwrap_or(false)

@@ -61,6 +61,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_model_effect_host(
     // These are borrowed aliases, not another execution/cleanup Owner.
     self.effect_capture = Some(captured)
     self.effect_host = Some(host)
+    let graph_run = @strategy.captured_effect_run_dag(captured)
+    if @strategy.next_captured_task(graph_run) is None {
+      // The Model may already have completed the Effect's receiving task.
+      // Its held output remains the producer, with the same current check.
+      let current = () => {
+        @infer.output(held) is Some(_) &&
+        @local.check_installed_effect_managed_run(
+          run,
+          self._retained_prepared,
+          self.first.request,
+        )
+        is Ok(_)
+      }
+      guard current() &&
+        @strategy.bind_captured_effect_input_current(graph_run, current) else {
+        raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+      }
+      return
+    }
     // Opening the configured Host retains the completed Model boundary; it
     // does not execute the remaining checked WHERE/Result tasks. Drive only
     // this original Host's existing ready-task dispatcher before Result pins.

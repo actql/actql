@@ -425,10 +425,11 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   }
   let http = if http_installations is Some(configured) &&
     @run_host.prepared_client_effect_infer_count(prepared) != Some(0) {
-    guard self.original.project is Some(project) &&
-      project.mock_declarations is Some(file) &&
-      file.models.is_empty() &&
-      self.original.runtime is Some(runtime) else {
+    let declared = self.original.project.bind(project => {
+      project.mock_declarations
+    })
+    guard self.original.runtime is Some(runtime) &&
+      declared.map(file => file.models.is_empty()).unwrap_or(registered_mapping) else {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
     let occurrence = self.original.with_business_request(self.capture, () => {

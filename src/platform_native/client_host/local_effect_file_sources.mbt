@@ -202,6 +202,10 @@ pub fn prepare_native_local_registered_effect_plan(
   assets : @host.ClientLocalProductAssets,
   operations : FixedArray[@local.ClientInstalledEffectOperationDemand],
   files~ : Array[LocalProjectMockEffectSourceInput] = [],
+  model~ : @local.ClientInstalledEffectModelDemand? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
+    @compute_local.ManagedProvider,
+  ] = native_local_request_provider_factory(),
 ) -> Result[
   @local.ClientInstalledEffectManagedPlan,
   @local.ClientInstalledManagedRunIssue,
@@ -231,7 +235,8 @@ pub fn prepare_native_local_registered_effect_plan(
     Some(assets.fragment),
     assets.ordered,
     Array::from_fixed_array(operations),
-    provider_factory=native_local_request_provider_factory(),
+    provider_factory~,
+    model~,
     runtime_admission=true,
   )
 }
@@ -251,10 +256,26 @@ pub fn[I] NativeRegisteredCreatePlan::adopt_work(
   assets : @host.ClientLocalProductAssets,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
+  model_work~ : (() -> NativeClientMockModelWork?)? = None,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] {
+  let model = if first._retained_models.is_empty() {
+    None
+  } else {
+    Some(first.prepare_effect_model_plan(model_work)) catch {
+      NativeLocalFileEffectPlanIssue::ModelDemand(
+        ExecutionCapacity
+        | PublicationCapacity,
+      ) => return Err(Plan(InsufficientCapacity))
+      _ => return Err(Plan(Unsupported))
+    }
+  }
+  let provider_factory = match model {
+    Some(selected) => _ => [selected.provider]
+    None => native_local_request_provider_factory()
+  }
   prepare_native_local_registered_effect_plan(
     sources,
     first.materials.prepared,
@@ -264,9 +285,18 @@ pub fn[I] NativeRegisteredCreatePlan::adopt_work(
     assets,
     [self.demand],
     files=first._retained_sources,
+    provider_factory~,
+    model=model.map(selected => selected.demand),
   )
   .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
   .bind(plan => {
+    if first._retained_models is [{ provider: HttpModel(_), .. }] {
+      for index, source in first._retained_sources {
+        if !native_http_effect_whole_source_matches(plan, index, source) {
+          return Err(Plan(Unsupported))
+        }
+      }
+    }
     first.adopt_effect_work_in_original_read(
       parent,
       input,

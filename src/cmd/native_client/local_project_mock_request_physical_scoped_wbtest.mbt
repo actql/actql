@@ -4536,7 +4536,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
     captured,
     proposals,
     preview,
-    execution,
+    Some(execution),
     limits,
     max_bytes,
     report,

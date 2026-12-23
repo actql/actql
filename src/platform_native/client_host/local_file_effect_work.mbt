@@ -215,7 +215,7 @@ pub fn NativeLocalFileEffectWork::build_computation(
   captured : @strategy.CapturedEffectRunDAG,
   proposals : NativeLocalEffectProposals,
   preview : NativeLocalEffectPreview,
-  execution : @local.LocalValuesExecution,
+  execution : @local.LocalValuesExecution?,
   limits : @host.PublicationOutputExportLimits,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,

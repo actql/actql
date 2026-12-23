@@ -24,9 +24,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
   }
   let limits = self.first._retained_models[0]._retained_limits
   let wire = limits.identity.wire
-  guard self._retained_import_recipes.length() == 2 else {
-    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-  }
   let construction = held.construction.unwrap_or_else(() => {
     refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
   })

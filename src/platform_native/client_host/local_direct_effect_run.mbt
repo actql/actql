@@ -160,7 +160,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     } else {
       self.run_model_in_original_read(
         journal, run, policy, submission, installation, installations, record_bytes,
-        model, ports, retain_start,
+        model, ports, retain_start, registered,
       )
     }
     let review = match self.source_review {
@@ -311,6 +311,38 @@ fn native_http_effect_whole_source_matches(
 }
 
 ///|
+priv struct NativeLocalEffectModelPlan {
+  demand : @local.ClientInstalledEffectModelDemand
+  provider : @compute_local.ManagedProvider
+}
+
+///|
+fn NativeLocalEffectCompilation::prepare_effect_model_plan(
+  self : Self,
+  model_work : (() -> NativeClientMockModelWork?)?,
+) -> NativeLocalEffectModelPlan raise NativeLocalFileEffectPlanIssue {
+  guard self._retained_models is [selected] && model_work is Some(borrow_model) else {
+    raise NativeLocalFileEffectPlanIssue::ModelUnavailable
+  }
+  let demand = match self.prepare_file_model_demand() {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalFileEffectPlanIssue::ModelDemand(issue)
+  }
+  let provider = @infer.composed_local_provider(
+    selected.graph.occurrence,
+    selected._retained_limits,
+    inputs => {
+      guard inputs.is_empty() && borrow_model() is Some(work) else {
+        return Err(@infer.InvalidAdvance)
+      }
+      work.borrow_opened_original_model().map_err(_ => @infer.InvalidAdvance)
+    },
+    _ => @connector.ComputeUnsupported,
+  )
+  { demand, provider, }
+}
+
+///|
 /// Prepare and adopt the checked Plan in its existing Request scope. Retain
 /// the same Work before returning the borrowed body or entering the DAG.
 pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
@@ -343,35 +375,16 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         query_contracts~,
       )
     [selected] => {
-      guard model_work is Some(borrow_model) else {
-        raise NativeLocalFileEffectPlanIssue::ModelUnavailable
-      }
+      let model = self.prepare_effect_model_plan(model_work)
       let limits = selected._retained_limits
-      let model = match self.prepare_file_model_demand() {
-        Ok(demand) => demand
-        Err(issue) => raise NativeLocalFileEffectPlanIssue::ModelDemand(issue)
-      }
-      let provider = @infer.composed_local_provider(
-        selected.graph.occurrence,
-        limits,
-        inputs => {
-          guard inputs.is_empty() && borrow_model() is Some(work) else {
-            return Err(@infer.InvalidAdvance)
-          }
-          work
-          .borrow_opened_original_model()
-          .map_err(_ => @infer.InvalidAdvance)
-        },
-        _ => @connector.ComputeUnsupported,
-      )
       let plan = self.prepare_file_plan(
         installations,
         contracts,
         limits.identity.wire,
         max_bytes,
         capture_recipes,
-        model=Some(model),
-        provider_factory=_ => [provider],
+        model=Some(model.demand),
+        provider_factory=_ => [model.provider],
       )
       if selected.provider is HttpModel(_) {
         for index, source in self._retained_sources {
@@ -527,6 +540,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     NativeLocalStoreOperation,
     @publication_store.Store,
   ) -> Unit,
+  registered : NativeLocalRegisteredEffectPorts?,
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let (principal, connection) = policy.subjects()
   let first = self.first
@@ -543,6 +557,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     submission,
     record_bytes,
     ports.open_store,
+    registered_plan=registered.map(_ => self._retained_plan),
   )
   let https_write = policy.configured_https_write().map(pair => pair.1)
   if selected.provider is HttpModel(installed) {
@@ -636,7 +651,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   )
   self.finish_model_effect_in_original_read(
     journal, run, policy, operation, store, installation, models, installations,
-    record_bytes, ports,
+    record_bytes, ports, registered,
   )
   accepted
 }
@@ -799,6 +814,118 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       (execution, proposals, observation, invocation, limits)
     },
   )
+  let (registered_targets, create_capture) = self.observe_effect_targets_in_original_read(
+    journal,
+    run,
+    policy,
+    operation,
+    installation.namespace_id,
+    installations,
+    captured,
+    proposals,
+    invocation,
+    ports,
+    authorize,
+    progress,
+    registered,
+  )
+  let retention = match
+    policy.retention_dependency_bodies_in_original_read(journal, request) {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+  }
+  let preview = self.prepare_file_effect_review_outputs_in_original_read(
+    journal,
+    run,
+    {
+      captured,
+      proposals,
+      materials: self.first.materials,
+      execution: Some(execution),
+      limits,
+    },
+    installations,
+    installation.store_authority_cid,
+    max_bytes,
+    () => (observation, invocation, [], direct.observations, None),
+    preview => {
+      self.bind_direct_dependencies(
+        run,
+        direct,
+        proposals,
+        preview,
+        retention,
+        installation.store_authority_cid,
+        max_bytes,
+        ports.report_proposal,
+        values_installation=installation.source_free,
+      )
+    },
+    ports,
+    registered_targets~,
+  )
+  self.require_effect_review_authority(
+    journal,
+    operation,
+    policy,
+    installation.namespace_id,
+    preview,
+    installations,
+    registered_targets,
+  )
+  let connector_recovery = self.seal_effect_connector_recovery_in_original_read(
+    journal,
+    operation,
+    installation.namespace_id,
+    proposals,
+    preview,
+    create_capture,
+    ports,
+    progress,
+    registered,
+  )
+  match
+    self.save_review_in_original_read(
+      journal,
+      store,
+      installation,
+      [],
+      principal,
+      connection,
+      ports.clock,
+      Some(current),
+      max_bytes,
+      https_write~,
+      connector_recovery~,
+    ) {
+    Ok(_) => accepted
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)
+  }
+}
+
+///|
+async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  policy : NativeLocalRunPolicyBinding,
+  operation : NativeLocalStoreOperation,
+  namespace_id : String,
+  installations : Array[LocalProjectMockWriteInstallation],
+  captured : @strategy.CapturedEffectRunDAG,
+  proposals : NativeLocalEffectProposals,
+  invocation : @publication.PublicationContract,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  authorize : (String, String) -> Unit raise Error,
+  progress : () -> Unit raise Error,
+  registered : NativeLocalRegisteredEffectPorts?,
+) -> (
+  Array[NativeLocalRegisteredEffectPreviewTarget]?,
+  NativeRegisteredCreateCapture?,
+) raise Error {
+  let request = self.first.request
+  let (principal, connection) = policy.subjects()
+  let https_write = policy.configured_https_write().map(pair => pair.1)
   let create_capture : Ref[NativeRegisteredCreateCapture?] = Ref(None)
   let registered_targets = match registered {
     Some(physical) => {
@@ -872,7 +999,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       }
       let target = match
         operation.with_original_controlled_work(
-          installation.namespace_id,
+          namespace_id,
           @host.client_request_authority_scope_cid(request),
           @publication.publication_contract_identity(self.first.definition),
           async fn() noraise {
@@ -973,51 +1100,30 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       None
     }
   }
-  let retention = match
-    policy.retention_dependency_bodies_in_original_read(journal, request) {
-    Ok(value) => value
-    Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
-  }
-  let preview = self.prepare_file_effect_review_outputs_in_original_read(
-    journal,
-    run,
-    { captured, proposals, materials: self.first.materials, execution, limits, },
-    installations,
-    installation.store_authority_cid,
-    max_bytes,
-    () => (observation, invocation, [], direct.observations, None),
-    preview => {
-      self.bind_direct_dependencies(
-        run,
-        direct,
-        proposals,
-        preview,
-        retention,
-        installation.store_authority_cid,
-        max_bytes,
-        ports.report_proposal,
-        values_installation=installation.source_free,
-      )
-    },
-    ports,
-    registered_targets~,
-  )
-  self.require_effect_review_authority(
-    journal,
-    operation,
-    policy,
-    installation.namespace_id,
-    preview,
-    installations,
-    registered_targets,
-  )
-  let connector_recovery = match registered {
+  (registered_targets, create_capture.val)
+}
+
+///|
+async fn[ScopeIssue] NativeLocalFileEffectWork::seal_effect_connector_recovery_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  namespace_id : String,
+  proposals : NativeLocalEffectProposals,
+  preview : NativeLocalEffectPreview,
+  create_capture : NativeRegisteredCreateCapture?,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  progress : () -> Unit raise Error,
+  registered : NativeLocalRegisteredEffectPorts?,
+) -> Array[@mock_review.EffectConnectorRecovery] raise Error {
+  let request = self.first.request
+  match registered {
     None => []
     Some(physical) => {
       let keys = FixedArray::from_array(preview._retained_keys[0])
       let recovery = match physical.target {
         InstalledCreate(_) => {
-          guard create_capture.val is Some(capture) else {
+          guard create_capture is Some(capture) else {
             raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
           }
           ports.with_request(journal, () => {
@@ -1029,7 +1135,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         TransitionalEffect(legacy) =>
           match
             operation.with_original_controlled_work(
-              installation.namespace_id,
+              namespace_id,
               @host.client_request_authority_scope_cid(request),
               @publication.publication_contract_identity(self.first.definition),
               async fn() noraise {
@@ -1076,23 +1182,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       }
       [recovery]
     }
-  }
-  match
-    self.save_review_in_original_read(
-      journal,
-      store,
-      installation,
-      [],
-      principal,
-      connection,
-      ports.clock,
-      Some(current),
-      max_bytes,
-      https_write~,
-      connector_recovery~,
-    ) {
-    Ok(_) => accepted
-    Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)
   }
 }
 

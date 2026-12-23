@@ -3,7 +3,7 @@ priv struct NativeLocalFileEffectReviewInputs {
   captured : @strategy.CapturedEffectRunDAG
   proposals : NativeLocalEffectProposals
   materials : @host.ClientEffectRunMaterials
-  execution : @local.LocalValuesExecution
+  execution : @local.LocalValuesExecution?
   limits : @host.PublicationOutputExportLimits
 }
 
@@ -94,10 +94,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  registered : NativeLocalRegisteredEffectPorts?,
 ) -> Unit raise Error {
   guard self.proposals is Some(proposals) &&
     self.effect_capture is Some(captured) &&
-    self.suffix is Some(execution) &&
     proposals.materials is Some(materials) &&
     models is [work] &&
     self.targets.is_empty() else {
@@ -106,16 +106,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   let request = self.first.request
   let (principal, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
-  observe_native_local_file_effect_targets(
+  guard proposals.publication_context is Some((_, invocation, _)) else {
+    raise NativeLocalEffectPreviewIssue::Stage(ModelObservation, None)
+  }
+  let progress = fn() raise Error {
+    if work.require_effect_read_progress_in_original_read() is Err(issue) {
+      raise NativeLocalFileEffectModelIssue::Step(
+        "LocalEffectTargetObservationDenied", issue,
+      )
+    }
+  }
+  let (registered_targets, create_capture) = self.observe_effect_targets_in_original_read(
+    journal,
     run,
-    self._retained_prepared,
-    request,
-    self._retained_plan,
-    proposals.inputs,
-    proposals.members.length(),
-    index => proposals.members[index].rows,
+    policy,
+    operation,
+    installation.namespace_id,
     installations,
-    self.targets,
+    captured,
+    proposals,
+    invocation,
+    ports,
     fn(target_connection, resource) raise Error {
       if work.require_source_in_original_read(
           connection,
@@ -129,16 +140,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
         )
       }
     },
-    fn() raise Error {
-      if work.require_effect_read_progress_in_original_read() is Err(issue) {
-        raise NativeLocalFileEffectModelIssue::Step(
-          "LocalEffectTargetObservationDenied", issue,
-        )
-      }
-    },
-    task => ports.with_request(journal, task),
-    ports.report_target,
-    root_primitives?=ports.root_primitives,
+    progress,
+    registered,
   )
   let retention = match
     policy.retention_dependency_bodies_in_original_read(journal, request) {
@@ -153,7 +156,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       captured,
       proposals,
       materials,
-      execution,
+      execution: self.suffix,
       limits: model_effect_publication_limits(limits),
     },
     installations,
@@ -183,6 +186,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       )
     },
     ports,
+    registered_targets~,
   )
   self.require_effect_review_authority(
     journal,
@@ -191,7 +195,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     installation.namespace_id,
     preview,
     installations,
-    None,
+    registered_targets,
+  )
+  let connector_recovery = self.seal_effect_connector_recovery_in_original_read(
+    journal,
+    operation,
+    installation.namespace_id,
+    proposals,
+    preview,
+    create_capture,
+    ports,
+    progress,
+    registered,
   )
   match
     self.save_review_in_original_read(
@@ -205,6 +220,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       None,
       max_bytes,
       https_write~,
+      connector_recovery~,
     ) {
     Ok(_) => ()
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)

@@ -50,8 +50,11 @@ fn NativeLocalFileEffectWork::prepare_model_effect_direct_result_export(
   index : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> @strategy.CapturedEffectLocalResultExport raise Error {
-  guard self.suffix is Some(_) &&
-    self.effect_capture is Some(_) &&
+  guard self.effect_capture is Some(captured) &&
+    @strategy.captured_effect_inputs_match_captured_run(
+      held.inputs,
+      @strategy.captured_effect_run_dag(captured),
+    ) &&
     held.construction is Some(_) else {
     refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
   }
