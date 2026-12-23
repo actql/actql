@@ -2806,6 +2806,12 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
+      - name: Stage the SDK bridge for the source fixture
+        run: |
+          output="$RUNNER_TEMP/client-observation.generated.mjs"
+          tar -xOf "$ACTQL_PACKED_CLIENT_PACKAGES/actql-sdk-0.0.0-development.tgz" \
+            package/internal/client-observation.generated.mjs > "$output"
+          node scripts/build-sdk-package.mjs --stage "$output"
       - name: Stage the Native adopter for the installed HTTPS Host fixture
         uses: ./.github/actions/stage-linux-local-runtime
         with:
