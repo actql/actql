@@ -114,7 +114,7 @@
   "packages/client-wire/index.test.mts": 1,
   "packages/local-node/http-host.mts": 17,
   "packages/local-node/index.d.ts": 4,
-  "packages/local-node/package.json": 2,
+  "packages/local-node/package.json": 1,
   "packages/local-node/shared-local-host.mts": 19,
   "packages/local-node/staged-adapters.d.ts": 437,
   "packages/native-cli/lib/project-template.mts": 40,
