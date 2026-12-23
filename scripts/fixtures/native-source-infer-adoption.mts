@@ -38,6 +38,10 @@ const heldProvider = options.includes('--hold-provider');
 const itemOption = options.find(option => option.startsWith('--model-items='));
 const itemCount = itemOption === undefined ? undefined : Number(itemOption.slice('--model-items='.length));
 if (itemCount !== undefined) assert(Number.isSafeInteger(itemCount) && itemCount > 0);
+const retainedRunsOption = options.find(option => option.startsWith('--retained-model-runs='));
+const retainedRuns = retainedRunsOption === undefined ? 1 : Number(retainedRunsOption.slice('--retained-model-runs='.length));
+assert(Number.isSafeInteger(retainedRuns) && retainedRuns > 0 &&
+  (retainedRunsOption === undefined || acquiredDatabase === undefined));
 const secondModelScope = options.includes('--second-model-scope');
 const filePolicy = declaredFile ? nativeFileModelEffectPolicy() : undefined;
 const capacity = inputLimit
@@ -59,8 +63,8 @@ const source = acquired !== undefined
   }, resolve('node_modules/@actql/local-node'))).configurationDirectory
   : await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
-    // Use the Model fixture's object allowance for the saved evidence and Result.
-    storeObjects: 32, cancellation: options.includes('--allow-run-cancellation'),
+    // Reserve the existing Model evidence and Result allowance per retained Run.
+    storeObjects: 32 * retainedRuns, cancellation: options.includes('--allow-run-cancellation'),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
   });

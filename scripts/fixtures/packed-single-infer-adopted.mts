@@ -61,6 +61,7 @@ async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   await httpsCut.release.promise;
 }
 const metadataPoll = mode === 'metadata-poll';
+const metadataRuns = 26;
 const concurrentAdmission = mode === 'concurrent-admission';
 const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
 const concurrentReplay = mode === 'concurrent-admission-replay' || mode === 'concurrent-carrier-replay';
@@ -181,6 +182,7 @@ try {
       '--result-answer', ...(approval || decisionMode && mode !== 'decision-allow' ? ['--delegate-model'] : []),
       ...(database === undefined ? [] : ['--acquired-duckdb=' + database]),
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
+      ...(metadataPoll ? [`--retained-model-runs=${metadataRuns}`] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
@@ -446,7 +448,7 @@ async function exercise(client: Client) {
           assert.deepEqual(await execution.result('answer').all({signal: observation}), rows);
         };
         await observeResult(completed.run, expectedRows);
-        const runs = 26;
+        const runs = metadataRuns;
         const definitions = new Set([run.ref.runDefinitionCid]);
         for (let index = 1; index < runs; index++) {
           const id = `retained-model-read-${index}`;
