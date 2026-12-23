@@ -229,17 +229,24 @@ pub fn compile_native_local_effect(
     } else {
       None
     }
-    guard @host.client_effect_allowed_infer_run_with_policy_body(
-        allowed,
-        values.map(original => original.result_policy_cid),
-        values.map(original => original.result_policy_wire),
-        65536,
-        8192,
-        64,
-      )
-      is Ok(original) else {
-      return Err(ModelWorkUnavailable)
+    let compiled = match values {
+      None => @host.client_effect_allowed_infer_run(allowed)
+      Some(original) => {
+        let wire = original.result_policy_wire
+        // The selected policy is the canonical ASCII document already admitted
+        // at installation. Its actual bytes also bound the node count and depth.
+        let bytes = wire.length()
+        @host.client_effect_allowed_infer_run_with_policy_body(
+          allowed,
+          Some(original.result_policy_cid),
+          Some(wire),
+          bytes,
+          bytes,
+          bytes,
+        )
+      }
     }
+    guard compiled is Ok(original) else { return Err(ModelWorkUnavailable) }
     Some(original)
   }
   guard @host.bind_prepared_client_effect_original_materials(
