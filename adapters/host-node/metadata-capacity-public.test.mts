@@ -62,6 +62,19 @@ test('metadata quote normal and empty result controls retain their semantics', a
     assert.deepEqual(await db.sql('SELECT x FROM UNNEST([1, 2]) AS x').all(), [{x: 1}, {x: 2}]);
     assert.deepEqual(await db.sql('SELECT x FROM UNNEST([1, 2]) AS x WHERE FALSE').all(), []);
     assert.deepEqual(await db.sql('SELECT 7 AS x').all(), [{x: 7}]);
+    // Keep the same public Host and its normal capacity across submit, wait,
+    // delivery, and fresh observation of each distinct durable Run.
+    for (let index = 0; index < 26; index++) {
+      const submissionRef = db.newSubmission({nonce: 'metadata-reuse-' + index});
+      const run = await db.startSource(`SELECT ${index} AS x`, {
+        format: 'sql', readOnly: true, submissionRef, signal: AbortSignal.timeout(20000),
+      });
+      assert.equal((await run.wait({signal: AbortSignal.timeout(20000)})).status, 'succeeded');
+      assert.deepEqual(await run.result('main').all(), [{x: index}]);
+      const observed = await db.lookupSubmission(submissionRef);
+      assert.equal(observed.kind, 'ready');
+      assert.deepEqual(observed.admission.ref, run.ref);
+    }
   } finally {
     await db?.close();
   }
