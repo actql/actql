@@ -245,6 +245,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             runtime.assets,
             supplied,
             model_installed=model_compilation is Some(_),
+            site=http_ports is Some(_),
             project_listing=self.file.has_project_listings(),
           ) {
           Ok(value) => value
