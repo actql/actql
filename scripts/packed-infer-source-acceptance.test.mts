@@ -56,8 +56,13 @@ function expectedCommands(selection: Selection, inputFieldsOnly: boolean) {
     ...selection.terminalFailureCases.flatMap(name => [
       [transport, 'terminal-failure', name], [transport, 'terminal-reread', name],
     ]),
-    ...(inputFieldsOnly ? [] : ['success', 'file-reread', 'cancel', 'cancel-reread']
-      .map(phase => [transport, phase, 'file-minimal'])),
+    ...(inputFieldsOnly ? [] : [
+      ...['success', 'file-reread', 'cancel', 'cancel-reread'].map(phase => [transport, phase, 'file-minimal']),
+      ...(transport === 'local' ? [
+        ['local', 'settled-cancel', 'file-minimal'],
+        ['local', 'settled-cancel-reread', 'file-minimal'],
+      ] : []),
+    ]),
     ...selection.captureCases.flatMap(name => [
       [transport, 'capture', name], [transport, 'replay', name],
     ]),
@@ -73,6 +78,7 @@ function expectedProviderCalls(selection: Selection, inputFieldsOnly: boolean) {
       `${transport}:terminal-failure:provider-error`, `${transport}:terminal-failure:token-budget`,
       `${transport}:terminal-failure:file-token-budget`,
       `${transport}:success:file-minimal`, `${transport}:cancel:file-minimal`,
+      ...(transport === 'local' ? ['local:settled-cancel:file-minimal'] : []),
     ]),
     ...selection.captureCases.map(name => `${transport}:capture:${name}`),
   ]);
@@ -123,8 +129,8 @@ for (const inputFieldsOnly of [false, true]) {
     const f = await fixture(t, inputFieldsOnly);
     await exercisePackedInferSource(f.options);
     assert.deepEqual(f.calls, f.commands);
-    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 110);
-    assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 60);
+    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 112);
+    assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 61);
     assert.deepEqual(await f.provenance(), {
       sourceSha, commonConnectionSha, ...f.selection,
     });
@@ -195,15 +201,15 @@ test('Source INFER retains the public implicit main Result for success and refus
   assert.equal(selected?.init?.value, 'main', 'pin the authored public contract, not observed Run output');
   const reads = nodes.filter(node => node.type === 'CallExpression' &&
     node.callee.type === 'MemberExpression' && node.callee.property.name === 'result');
-  // Values success, refusal and replay use eight reads. File success and cold
-  // reopen use two, and the terminal proof cases actively refuse one read.
-  assert.equal(reads.length, 11);
+  // The settled File cancellation adds one Result refusal assertion shared
+  // by the live and cold processes.
+  assert.equal(reads.length, 12);
   for (const call of reads) assert.equal(call.arguments[0]?.name, 'resultName');
   const availability = nodes.filter(node => node.type === 'MemberExpression' &&
     node.object.type === 'MemberExpression' && node.object.property.name === 'result_availability');
-  // Values refusals check three fields. File success and acknowledged stop
-  // each check availability on the same implicit Result.
-  assert.equal(availability.length, 5);
+  // File success and both cancellation cases check availability on the same
+  // implicit Result, along with the existing Values refusals.
+  assert.equal(availability.length, 6);
   for (const field of availability) {
     assert.equal(field.computed, true);
     assert.equal(field.property.name, 'resultName');

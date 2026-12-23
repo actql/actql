@@ -6,6 +6,7 @@ import type {AddressInfo} from 'node:net';
 import {join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {ClientError, connect} from '@actql/node';
+import type {Execution, RunState} from '@actql/sdk';
 import {program as originalModelProgram} from './installed-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
@@ -18,14 +19,17 @@ const resultName = 'main';
 const [transport, phase, caseName = 'minimal'] = process.argv.slice(2);
 assert.ok(['local', 'remote'].includes(transport));
 assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal',
-  'terminal-failure', 'terminal-reread', 'file-reread', 'cancel', 'cancel-reread'].includes(phase));
+  'terminal-failure', 'terminal-reread', 'file-reread', 'cancel', 'cancel-reread',
+  'settled-cancel', 'settled-cancel-reread'].includes(phase));
 const terminalFailure = phase === 'terminal-failure' || phase === 'terminal-reread';
 const inputLimit = terminalFailure && caseName === 'host-infer-items';
 const tokenBudget = terminalFailure && ['token-budget', 'file-token-budget'].includes(caseName);
 const declaredFile = caseName === 'file-minimal' || caseName === 'file-token-budget';
-const cancellation = phase === 'cancel' || phase === 'cancel-reread';
+const settledCancellation = phase === 'settled-cancel' || phase === 'settled-cancel-reread';
+const cancellation = settledCancellation || phase === 'cancel' || phase === 'cancel-reread';
+if (settledCancellation) assert.ok(transport === 'local' && declaredFile);
 const originalPhase = phase === 'replay' ? 'capture' : terminalFailure ? 'terminal-failure' :
-  phase === 'file-reread' ? 'success' : cancellation ? 'cancel' : phase;
+  phase === 'file-reread' ? 'success' : settledCancellation ? 'settled-cancel' : cancellation ? 'cancel' : phase;
 const fixture: typeof sourceCases[keyof typeof sourceCases] & {
   inputWire?: string;
   noResponse?: boolean;
@@ -46,7 +50,7 @@ const requestId = `packed-infer-source-${transport}-${caseName}-${originalPhase}
 const tls = {cert: readFileSync('remote.crt'), key: readFileSync('remote.key')};
 const model = 'packed-risk-model';
 const endpointFile = join(root, 'model-peer.json');
-const replay = ['replay', 'terminal-reread', 'file-reread', 'cancel-reread'].includes(phase);
+const replay = ['replay', 'terminal-reread', 'file-reread', 'cancel-reread', 'settled-cancel-reread'].includes(phase);
 const peerEntered = Promise.withResolvers<void>();
 const releasePeer = Promise.withResolvers<void>();
 const peerRetired = Promise.withResolvers<void>();
@@ -84,7 +88,7 @@ const peer = createServer(tls, async (request, response) => {
       response.once('close', peerRetired.resolve);
       peerEntered.resolve();
       await releasePeer.promise;
-      return;
+      if (!settledCancellation) return;
     }
     if (fixture.noResponse) {
       response.writeHead(503, {'content-type': 'text/plain'}).end('Controlled provider unavailable');
@@ -326,6 +330,17 @@ try {
   if (peerFailure !== undefined) throw peerFailure;
 }
 
+async function assertSettledFileCancellation(run: Execution, state: RunState, signal: AbortSignal) {
+  assert.equal(state.status, 'cancelled');
+  assert.equal(state.control?.cancellation_requested, true);
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  assert.equal(state.result_availability?.[resultName]?.reason, 'not_published');
+  await assert.rejects(run.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+  console.log(JSON.stringify({transport, phase, caseName, runId: state.run_id,
+    physicalStop: state.control?.physical_stop, resultAvailable: state.result_available, pid: process.pid}));
+}
+
 async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof connect>>) {
   const signal = AbortSignal.timeout(15_000);
   const savedFile = join(root, 'file-model-run.json');
@@ -339,7 +354,11 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
     assert.equal(observed.status, terminal.status);
     assert.equal(observed.revision, terminal.revision);
     assert.equal(observed.result_available, terminal.result_available);
-    if (cancellation) {
+    if (settledCancellation) {
+      assert.equal(fileWithheld, true);
+      assert.deepEqual(observed.control, terminal.control);
+      await assertSettledFileCancellation(run, observed, signal);
+    } else if (cancellation) {
       assert.deepEqual(observed.control, terminal.control);
       assert.deepEqual(await run.reconcile({signal}), terminal);
       assert.deepEqual(await run.status({signal}), terminal);
@@ -348,6 +367,14 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
       assert.deepEqual(await run.result(resultName).all({signal}), fixture.rows);
     }
   } else if (cancellation) {
+    const committed = settledCancellation ? Promise.withResolvers<{runId: string; attemptCid: string}>() : undefined;
+    let settlementObserved = false;
+    if (committed) stopAfterCommittedModelSettlement({
+      stop(_boundary, {attemptCid}, runId) {
+        settlementObserved = true;
+        committed.resolve({runId, attemptCid});
+      },
+    });
     const submitted = client.startSource(source, {format: 'aql-text', requestId, signal});
     const outcome = submitted.then(run => ({run}), error => ({error}));
     try {
@@ -360,25 +387,51 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
       const run = await client.attach(lookup.ref, {signal});
       const active = await run.status({signal});
       assert.equal(active.status, 'running');
-      const cancelled = await client.cancelRequest(requestId, {signal});
-      assert.equal(cancelled.kind, 'accepted');
-      assert.deepEqual(cancelled.ref, run.ref);
-      const pending = await run.status({signal});
-      assert.equal(pending.control?.cancellation_requested, true);
-      assert.equal(pending.control?.physical_stop, 'unknown');
-      assert(pending.control && active.control);
-      assert.ok(pending.control.revision > active.control.revision);
-      releasePeer.resolve();
-      await peerRetired.promise;
-      await outcome;
-      const terminal = await run.status({signal});
-      assert.equal(terminal.control?.cancellation_requested, true);
-      assert.equal(terminal.status, 'needs_reconciliation');
-      assert.deepEqual(terminal.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
-      assert.equal(terminal.control?.physical_stop, 'confirmed');
-      assert.equal(terminal.control.revision, pending.control.revision + 1);
-      assert.equal(terminal.result_available, false);
-      assert.equal(terminal.result_availability?.[resultName]?.reason, 'not_published');
+      let terminal: RunState;
+      if (committed) {
+        // Register the cancellation before releasing the real Provider reply.
+        // The existing SQLite hook resolves only after its settlement COMMIT.
+        const cancel = committed.promise.then(async ({runId, attemptCid}) => {
+          assert.equal(runId, active.run_id);
+          assert.equal(calls, 1);
+          console.log(JSON.stringify({phase, boundary: 'infer_model_settlement_committed', runId, attemptCid}));
+          const cancelled = await client.cancelRequest(requestId, {signal});
+          assert.equal(cancelled.kind, 'accepted');
+          assert.deepEqual(cancelled.ref, run.ref);
+        });
+        releasePeer.resolve();
+        await Promise.race([cancel, outcome.then(early => {
+          if ('error' in early) throw early.error;
+          assert(settlementObserved, 'Model submission returned before the settlement was acknowledged');
+          return cancel;
+        })]);
+        const completed = await outcome;
+        if ('error' in completed) throw completed.error;
+        assert.deepEqual(completed.run.ref, run.ref);
+        terminal = await run.wait({until: 'terminal', signal});
+        assert.equal(terminal.run_id, active.run_id);
+        await assertSettledFileCancellation(run, terminal, signal);
+      } else {
+        const cancelled = await client.cancelRequest(requestId, {signal});
+        assert.equal(cancelled.kind, 'accepted');
+        assert.deepEqual(cancelled.ref, run.ref);
+        const pending = await run.status({signal});
+        assert.equal(pending.control?.cancellation_requested, true);
+        assert.equal(pending.control?.physical_stop, 'unknown');
+        assert(pending.control && active.control);
+        assert.ok(pending.control.revision > active.control.revision);
+        releasePeer.resolve();
+        await peerRetired.promise;
+        await outcome;
+        terminal = await run.status({signal});
+        assert.equal(terminal.control?.cancellation_requested, true);
+        assert.equal(terminal.status, 'needs_reconciliation');
+        assert.deepEqual(terminal.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+        assert.equal(terminal.control?.physical_stop, 'confirmed');
+        assert.equal(terminal.control.revision, pending.control.revision + 1);
+        assert.equal(terminal.result_available, false);
+        assert.equal(terminal.result_availability?.[resultName]?.reason, 'not_published');
+      }
       writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
     } finally {
       releasePeer.resolve();

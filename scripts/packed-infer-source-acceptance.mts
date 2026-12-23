@@ -55,7 +55,9 @@ export async function exercisePackedInferSource({root, directory, run, environme
       }
     }
     if (!inputFieldsOnly) {
-      for (const phase of ['success', 'file-reread', 'cancel', 'cancel-reread']) {
+      const filePhases = ['success', 'file-reread', 'cancel', 'cancel-reread'];
+      if (transport === 'local') filePhases.push('settled-cancel', 'settled-cancel-reread');
+      for (const phase of filePhases) {
         console.log(run(process.execPath,
           ['packed-infer-source.mjs', transport, phase, 'file-minimal'],
           root, environment, 120_000).trimEnd());
@@ -79,7 +81,10 @@ export async function exercisePackedInferSource({root, directory, run, environme
       Array.from({length: sourceCases[name].calls}, () => `${transport}:success:${name}`)),
     ...terminalFailureCases.filter(name => name !== 'host-infer-items')
       .map(name => `${transport}:terminal-failure:${name}`),
-    ...(inputFieldsOnly ? [] : [`${transport}:success:file-minimal`, `${transport}:cancel:file-minimal`]),
+    ...(inputFieldsOnly ? [] : [
+      `${transport}:success:file-minimal`, `${transport}:cancel:file-minimal`,
+      ...(transport === 'local' ? ['local:settled-cancel:file-minimal'] : []),
+    ]),
     ...captureCases.map(name => `${transport}:capture:${name}`),
   ]);
   assert.deepEqual(calls, expectedCalls,
