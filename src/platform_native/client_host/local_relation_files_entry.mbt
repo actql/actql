@@ -106,6 +106,33 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
 }
 
 ///|
+/// Native physical sends may already be borrowing this exact Source Read.
+/// Check metadata within that flight without reentering the physical port.
+fn NativeLocalSiteReadRequest::metadata_current(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  metadata : NativeLocalSiteReadMetadata,
+) -> Bool {
+  let check = authorized => authorized() && (self.current)()
+  guard self.read_scope is Some(scope) &&
+    physical_equal(scope.access.base.operation.receiver.capture, journal) else {
+    return false
+  }
+  match scope.phase {
+    SourceExecution =>
+      self.with_original_read(journal, check, metadata=Some(metadata))
+      is Ok(true)
+    OriginalReadBorrowed =>
+      scope.access.base.in_original_read(
+        (_, authorized) => Ok(check(authorized)),
+        source=scope.access.source,
+        metadata=Some(metadata),
+      )
+      is Ok(true)
+  }
+}
+
+///|
 /// Physical operation for the selected slot on the original Read and Ledger.
 pub type NativeLocalSiteRead = async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
 

@@ -57,15 +57,10 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   let original = Ref(None)
   let issuer_grant = Ref(None)
   let current = () => {
-    if metadata is None {
-      return (request.current)()
+    match metadata {
+      None => (request.current)()
+      Some(original) => request.metadata_current(journal, original)
     }
-    request.with_original_read(
-      journal,
-      authorized => authorized() && (request.current)(),
-      metadata~,
-    )
-    is Ok(true)
   }
   let exchange = async fn(http, ordinal, enter, meter) noraise {
     if original.val is None {
