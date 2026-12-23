@@ -6,6 +6,7 @@
     "responseHeaders": [],
     "assets": ["src/connectors/hubspot/read-requests.json"]
   },
+  "portableReadRequestsPackage": "catalog",
   "acquisition": {
     "moonbit": {
       "profileVersion": "actql-installed-hubspot-source/0.1"

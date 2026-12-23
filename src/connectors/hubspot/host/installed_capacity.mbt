@@ -1,8 +1,8 @@
 ///|
 /// The installed reader and decoder prices are the existing HubSpot prices.
 pub struct HubSpotReaderSizing {
-  priv reader : Array[Int32]
-  priv protocol : Array[Int32]
+  priv reader : @local.InstalledJsonSourceReaderLimits
+  priv protocol : @catalog.SourceReadConstructionLimits
   priv target_bytes : Int32
   priv columns : Int32
   priv secret_bytes : Int32
@@ -16,42 +16,38 @@ pub fn hubspot_reader_sizing(
   let metadata = profile.metadata_limits
   let page = profile.page_limits
   {
-    reader: [
-      metadata.max_bytes,
-      routes.transfer_bytes.to_int(),
-      metadata.max_nodes,
-      metadata.max_depth,
-      page.max_rows,
-      profile.max_rows,
-      profile.max_requests,
-      page.max_rows,
-      page.max_cursor_units,
-      metadata.max_bytes,
-      routes.target_bytes,
-      page.max_value_nodes,
-      page.max_value_text_bytes,
-      profile.wire_bytes,
-      profile.wire_nodes,
-      profile.wire_depth,
-    ],
-    protocol: [
-      metadata.max_bytes,
-      metadata.max_nodes,
-      metadata.max_depth,
-      metadata.max_properties,
-      metadata.max_name_units,
-      profile.max_pages,
-      profile.max_rows,
-      profile.max_requests,
-      page.max_rows,
-      page.max_columns,
-      page.max_cursor_units,
-      page.max_value_nodes,
-      page.max_value_text_bytes,
-      profile.wire_bytes,
-      profile.wire_nodes,
-      profile.wire_depth,
-    ],
+    reader: {
+      response_bytes: metadata.max_bytes,
+      total_response_bytes: routes.transfer_bytes,
+      response_nodes: metadata.max_nodes,
+      response_depth: metadata.max_depth,
+      page_rows: page.max_rows,
+      max_rows: profile.max_rows,
+      quoted_responses: profile.max_requests,
+      page_size: page.max_rows,
+      cursor_bytes: page.max_cursor_units.to_int64(),
+      identity_bytes: metadata.max_bytes,
+      target_bytes: routes.target_bytes,
+      value_nodes: page.max_value_nodes,
+      value_text_bytes: page.max_value_text_bytes,
+      wire_bytes: profile.wire_bytes,
+      wire_nodes: profile.wire_nodes,
+      wire_depth: profile.wire_depth,
+    },
+    protocol: {
+      metadata,
+      max_pages: profile.max_pages,
+      max_rows: profile.max_rows,
+      max_requests: profile.max_requests,
+      page_rows: page.max_rows,
+      columns: page.max_columns,
+      cursor_units: page.max_cursor_units,
+      value_nodes: page.max_value_nodes,
+      value_text_bytes: page.max_value_text_bytes,
+      wire_bytes: profile.wire_bytes,
+      wire_nodes: profile.wire_nodes,
+      wire_depth: profile.wire_depth,
+    },
     target_bytes: routes.target_bytes,
     columns: routes.columns,
     secret_bytes: profile.secret_bytes,
@@ -65,8 +61,7 @@ fn HubSpotReaderSizing::response_capacity(
   bytes : Int64,
   geometry : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
-  @local.installed_native_source_reader_capacity(
-    self.reader,
+  self.reader.native_capacity(
     self.columns,
     self.secret_bytes,
     @catalog.source_read_observed_construction_capacity(

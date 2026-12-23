@@ -31,11 +31,27 @@ pub fn source_read_sequence_bounds(
 }
 
 ///|
+pub(all) struct SourceReadConstructionLimits {
+  metadata : PropertyLimits
+  max_pages : Int32
+  max_rows : Int32
+  max_requests : Int32
+  page_rows : Int32
+  columns : Int32
+  cursor_units : Int32
+  value_nodes : Int32
+  value_text_bytes : Int32
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
+}
+
+///|
 /// HubSpot's original metadata/page sequence only. The shared Reader quotes
 /// physical originals, Credential and RowRun controls separately. No provider
 /// opaque value or authority is accepted by this quantity projection.
 pub fn source_read_construction_capacity(
-  limits : Array[Int32],
+  limits : SourceReadConstructionLimits,
   target_units : Int32,
   received : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
@@ -47,7 +63,7 @@ pub fn source_read_construction_capacity(
 /// values never cross provider/Common runtimes. Empty means original full
 /// fallback, including a deferred preparation failure, not permission.
 pub fn source_read_observed_construction_capacity(
-  limits : Array[Int32],
+  limits : SourceReadConstructionLimits,
   target_units : Int32,
   received : Array[Int32],
   data : Array[Int32],
@@ -111,28 +127,38 @@ fn property_response_staging_capacity() -> @execution.ExecutionCapacity? {
 
 ///|
 fn source_read_capacity_with_geometry(
-  limits : Array[Int32],
+  limits : SourceReadConstructionLimits,
   target_units : Int32,
   received : Array[Int32],
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {
-  // response/nodes/depth/properties/name/pages/rows/requests/pageRows/columns/
-  // cursor/valueNodes/valueText/rowsWire/rowsNodes/rowsDepth.
-  if limits.length() != 16 || target_units < 1 {
+  let metadata = limits.metadata
+  if target_units < 1 ||
+    metadata.max_bytes < 1 ||
+    metadata.max_nodes < 1 ||
+    metadata.max_depth < 1 ||
+    metadata.max_properties < 1 ||
+    metadata.max_name_units < 1 ||
+    limits.max_pages < 1 ||
+    limits.max_rows < 1 ||
+    limits.max_requests < 1 ||
+    limits.page_rows < 1 ||
+    limits.columns < 1 ||
+    limits.cursor_units < 1 ||
+    limits.value_nodes < 1 ||
+    limits.value_text_bytes < 1 ||
+    limits.wire_bytes < 1 ||
+    limits.wire_nodes < 1 ||
+    limits.wire_depth < 1 {
     return None
   }
-  for limit in limits {
-    if limit < 1 {
-      return None
-    }
-  }
-  if received.length() > limits[7] ||
-    limits[5] > limits[7] ||
-    limits[8] > limits[6] {
+  if received.length() > limits.max_requests ||
+    limits.max_pages > limits.max_requests ||
+    limits.page_rows > limits.max_rows {
     return None
   }
   for bytes in received {
-    if bytes < 0 || bytes > limits[0] {
+    if bytes < 0 || bytes > metadata.max_bytes {
       return None
     }
   }
@@ -140,12 +166,12 @@ fn source_read_capacity_with_geometry(
   // decoding one charged body, its full extent bounds every possible new id
   // and cursor; keep every prior/failed prefix until original retirement.
   let possible_pages = Int32::max(0, received.length() - 2).to_int64()
-  let pages = Int64::min(limits[5].to_int64(), possible_pages)
+  let pages = Int64::min(limits.max_pages.to_int64(), possible_pages)
   let rows = Int64::min(
-    limits[6].to_int64(),
-    possible_pages * limits[8].to_int64(),
+    limits.max_rows.to_int64(),
+    possible_pages * limits.page_rows.to_int64(),
   )
-  let columns = limits[9].to_int64()
+  let columns = limits.columns.to_int64()
   // Original callbacks and receivers, returned request/projection records,
   // bounded input copies and both cross-page duplicate-tracking Sets. Catalog,
   // Site and installed property names are borrowed from the original Source.
@@ -179,7 +205,7 @@ fn source_read_capacity_with_geometry(
   ]
   let mut metadata_capacity = @execution.execution_capacity(0L, 0L).unwrap()
   for index, bytes in received {
-    if bytes < 0 || bytes > limits[0] {
+    if bytes < 0 || bytes > metadata.max_bytes {
       return None
     }
     // The selected protocol always receives Account then Properties before
@@ -191,16 +217,16 @@ fn source_read_capacity_with_geometry(
           bytes,
           0,
           11,
-          limits[0],
-          limits[1],
-          limits[2],
+          metadata.max_bytes,
+          metadata.max_nodes,
+          metadata.max_depth,
         )
       } else {
         match geometry {
-          None => source_property_recheck_construction_capacity(limits, bytes)
+          None => source_property_recheck_construction_capacity(metadata, bytes)
           Some(_) =>
             source_property_recheck_capacity_with_geometry(
-              limits, bytes, geometry,
+              metadata, bytes, geometry,
             )
         }
       }
@@ -214,7 +240,7 @@ fn source_read_capacity_with_geometry(
       metadata_capacity = combined
       continue
     }
-    let n = Int32::min(bytes, limits[1])
+    let n = Int32::min(bytes, metadata.max_nodes)
     // Empty/malformed bodies still retain their constructor controls. Bounds
     // cover both the normalizing Catalog and preserving Account/page paths.
     let b = Int32::max(1, bytes)
@@ -240,22 +266,26 @@ fn source_read_capacity_with_geometry(
       initialization_decoded_construction(
         b,
         Int32::max(1, n),
-        Int32::min(Int32::max(1, n), limits[2]),
+        Int32::min(Int32::max(1, n), metadata.max_depth),
         true,
       )
       is Some(parsed) &&
-      initialization_writer_units(limits[13], limits[14], limits[15])
+      initialization_writer_units(
+        limits.wire_bytes,
+        limits.wire_nodes,
+        limits.wire_depth,
+      )
       is Some(writer) &&
       @shape.collection_construction_extent({
-        records: 32L + 8L * limits[11].to_int64(),
-        record_references: 64L + 16L * limits[11].to_int64(),
-        record_words: 32L + 8L * limits[11].to_int64(),
-        reference_arrays: 8L + 2L * limits[8].to_int64(),
-        reference_items: 32L + 8L * limits[11].to_int64(),
+        records: 32L + 8L * limits.value_nodes.to_int64(),
+        record_references: 64L + 16L * limits.value_nodes.to_int64(),
+        record_words: 32L + 8L * limits.value_nodes.to_int64(),
+        reference_arrays: 8L + 2L * limits.page_rows.to_int64(),
+        reference_items: 32L + 8L * limits.value_nodes.to_int64(),
         scalar_arrays: 4L,
         scalar_items: 4L * b.to_int64(),
         maps: 4L,
-        map_entries: n.to_int64() + limits[3].to_int64(),
+        map_entries: n.to_int64() + metadata.max_properties.to_int64(),
       })
       is Some(values) else {
       return None
@@ -264,9 +294,9 @@ fn source_read_capacity_with_geometry(
     // coexist. Do not count delimiters as post-parse facts or retire a failed
     // prefix merely because the next response succeeded.
     guard @source.json_construction_extent(
-        limits[13],
-        limits[14],
-        limits[15],
+        limits.wire_bytes,
+        limits.wire_nodes,
+        limits.wire_depth,
         normalize_keys=false,
       )
       is Some(host_rows) else {
@@ -278,9 +308,9 @@ fn source_read_capacity_with_geometry(
       scalar_words: host_rows.scalar_words + 16L,
       owned_utf16_units: host_rows.owned_utf16_units +
       4L * b.to_int64() +
-      8L * limits[13].to_int64() +
-      4L * limits[12].to_int64() +
-      6L * limits[4].to_int64() +
+      8L * limits.wire_bytes.to_int64() +
+      4L * limits.value_text_bytes.to_int64() +
+      6L * metadata.max_name_units.to_int64() +
       2048L,
       owned_wire_bytes: b.to_int64(),
     }
@@ -312,7 +342,7 @@ fn source_read_capacity_with_geometry(
 // initialization. This path only rechecks the original: no ObjectSchemaWire,
 // row ValueNode forest, row-wire writer or Host row JSON.parse is constructed.
 fn source_property_recheck_construction_capacity(
-  limits : Array[Int32],
+  limits : PropertyLimits,
   bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   source_property_recheck_capacity_with_geometry(limits, bytes, None)
@@ -320,20 +350,14 @@ fn source_property_recheck_construction_capacity(
 
 ///|
 fn source_property_recheck_capacity_with_geometry(
-  limits : Array[Int32],
+  limits : PropertyLimits,
   bytes : Int32,
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {
   property_observation_construction_capacity(
     bytes,
-    limits[4],
-    {
-      max_bytes: limits[0],
-      max_nodes: limits[1],
-      max_depth: limits[2],
-      max_properties: limits[3],
-      max_name_units: limits[4],
-    },
+    limits.max_name_units,
+    limits,
     geometry,
   )
 }

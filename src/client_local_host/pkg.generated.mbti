@@ -3439,6 +3439,7 @@ pub(all) struct InstalledJsonSourceReaderLimits {
   wire_nodes : Int32
   wire_depth : Int32
 }
+pub fn InstalledJsonSourceReaderLimits::native_capacity(Self, Int32, Int32, @execution_relation.ExecutionCapacity?, received? : (Int64, Int32)?, max_query_bytes? : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub struct InstalledJsonSourceReaderPolicy {
   limits : InstalledJsonSourceReaderLimits

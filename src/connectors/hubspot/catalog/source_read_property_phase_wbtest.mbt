@@ -14,9 +14,11 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
     "\"}}"
   })
   let body = @utf8.encode("{\"results\":[" + properties.join(",") + "]}")
-  assert_true(body.length() > 320000 && body.length() < profile[0])
+  assert_true(
+    body.length() > 320000 && body.length() < profile.metadata.max_bytes,
+  )
   let quote = source_property_recheck_construction_capacity(
-    profile,
+    profile.metadata,
     body.length(),
   ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(quote)
@@ -39,27 +41,21 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
     Err(_) =>
       fail("Sequential metadata constructor exceeds fixed component residual")
   }
-  let limits : PropertyLimits = {
-    max_bytes: profile[0],
-    max_nodes: profile[1],
-    max_depth: profile[2],
-    max_properties: profile[3],
-    max_name_units: profile[4],
-  }
+  let limits = profile.metadata
   let original = project_properties(body, "companies", limits).unwrap()
-  recheck_property_catalog(original, original, profile[3]).unwrap()
+  recheck_property_catalog(original, original, profile.metadata.max_properties).unwrap()
   assert_eq(property_names(original).length(), 16)
   @resources.settle_capacity(ledger, reservation).unwrap()
   // Preserve BOTH constructor envelopes, rather than dropping parser scratch.
-  let n = Int32::min(body.length(), profile[1])
+  let n = Int32::min(body.length(), profile.metadata.max_nodes)
   let parsed = initialization_decoded_construction(
     body.length(),
     n,
-    profile[2],
+    profile.metadata.max_depth,
     true,
   ).unwrap()
   let projection = initialization_collection_units(
-    property_projection_construction_extent(n, profile[3]).unwrap(),
+    property_projection_construction_extent(n, profile.metadata.max_properties).unwrap(),
   )
   assert_true(
     retained >= @execution.preparation_representation_cost(parsed).unwrap(),
@@ -108,13 +104,13 @@ test "HubSpot property parser phase remains funded at full response bound" {
   // At the full response bound the parser phase dominates. Always subtracting
   // scratch would underfund that phase, even though the enum body fits.
   let largest = source_property_recheck_construction_capacity(
-    profile,
-    profile[0],
+    profile.metadata,
+    profile.metadata.max_bytes,
   ).unwrap()
   let largest_parser = initialization_decoded_construction(
-    profile[0],
-    profile[1],
-    profile[2],
+    profile.metadata.max_bytes,
+    profile.metadata.max_nodes,
+    profile.metadata.max_depth,
     true,
   ).unwrap()
   assert_true(
@@ -122,6 +118,7 @@ test "HubSpot property parser phase remains funded at full response bound" {
     @execution.preparation_representation_cost(largest_parser).unwrap(),
   )
   assert_true(
-    source_property_recheck_construction_capacity(profile, 0) is Some(_),
+    source_property_recheck_construction_capacity(profile.metadata, 0)
+    is Some(_),
   )
 }

@@ -113,6 +113,11 @@ the original path. Repeated keys or cursors, schema drift and exhausted limits
 refuse completion. The final property verification is a separately authorized
 and accounted request after the last accepted page.
 
+The existing Node Effect setup still decodes its own Source profile and
+metadata in `installed-hubspot-effect-materials.mjs`. The HubSpot write
+migration should make that setup borrow the adopted MoonBit originals and
+remove the duplicate decoding.
+
 See the [installed Source and Effect boundaries](../../../adapters/connectors/hubspot/host/README.md).
 
 The [execution Mapping projection](catalog/execution-mapping.md) derives the existing

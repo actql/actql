@@ -1,9 +1,25 @@
 ///|
-fn response_metadata_profile() -> Array[Int32] {
-  [
-    524288, 65536, 32, 256, 6003, 2, 4, 6, 2, 256, 128, 16384, 65536, 262144, 16384,
-    32,
-  ]
+fn response_metadata_profile() -> SourceReadConstructionLimits {
+  {
+    metadata: {
+      max_bytes: 524288,
+      max_nodes: 65536,
+      max_depth: 32,
+      max_properties: 256,
+      max_name_units: 6003,
+    },
+    max_pages: 2,
+    max_rows: 4,
+    max_requests: 6,
+    page_rows: 2,
+    columns: 256,
+    cursor_units: 128,
+    value_nodes: 16384,
+    value_text_bytes: 65536,
+    wire_bytes: 262144,
+    wire_nodes: 16384,
+    wire_depth: 32,
+  }
 }
 
 ///|
@@ -39,9 +55,9 @@ test "HubSpot response metadata prefixes fund only their actual constructors" {
   }
   assert_eq(
     project_account_identity(account, {
-      max_input_bytes: profile[0],
-      max_nodes: profile[1],
-      max_depth: profile[2],
+      max_input_bytes: profile.metadata.max_bytes,
+      max_nodes: profile.metadata.max_nodes,
+      max_depth: profile.metadata.max_depth,
     }).unwrap().portal_id,
     41,
   )
@@ -55,7 +71,9 @@ test "HubSpot response metadata prefixes fund only their actual constructors" {
     "\"}"
   })
   let body = @utf8.encode("{\"results\":[" + properties.join(",") + "]}")
-  assert_true(body.length() > 300000 && body.length() < profile[0])
+  assert_true(
+    body.length() > 300000 && body.length() < profile.metadata.max_bytes,
+  )
   let prefix = [account.length(), body.length()]
   let metadata = source_read_construction_capacity(profile, 37264, prefix).unwrap()
   let metadata_bytes = @execution.execution_capacity_execution_bytes(metadata)
@@ -68,22 +86,18 @@ test "HubSpot response metadata prefixes fund only their actual constructors" {
     @execution.execution_capacity_retained_bytes(metadata),
     metadata_bytes,
   ).unwrap()
-  let original = project_properties(body, "companies", {
-    max_bytes: profile[0],
-    max_nodes: profile[1],
-    max_depth: profile[2],
-    max_properties: profile[3],
-    max_name_units: profile[4],
-  }).unwrap()
-  recheck_property_catalog(original, original, profile[3]).unwrap()
+  let original = project_properties(body, "companies", profile.metadata).unwrap()
+  recheck_property_catalog(original, original, profile.metadata.max_properties).unwrap()
   assert_eq(property_names(original).length(), 245)
   @resources.settle_capacity(metadata_ledger, metadata_capacity).unwrap()
-  let wider_rows = profile.copy()
-  wider_rows[11] = 32768
-  wider_rows[12] = 131072
-  wider_rows[13] = 524288
-  wider_rows[14] = 32768
-  wider_rows[15] = 64
+  let wider_rows = {
+    ..profile,
+    value_nodes: 32768,
+    value_text_bytes: 131072,
+    wire_bytes: 524288,
+    wire_nodes: 32768,
+    wire_depth: 64,
+  }
   let unchanged = source_read_construction_capacity(wider_rows, 37264, prefix).unwrap()
   assert_eq(
     @execution.execution_capacity_retained_bytes(unchanged),
@@ -125,6 +139,9 @@ test "HubSpot response metadata prefixes fund only their actual constructors" {
   )
   assert_true(source_read_construction_capacity(profile, 37264, [-1]) is None)
   assert_true(
-    source_read_construction_capacity(profile, 37264, [profile[0] + 1]) is None,
+    source_read_construction_capacity(profile, 37264, [
+      profile.metadata.max_bytes + 1,
+    ])
+    is None,
   )
 }

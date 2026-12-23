@@ -124,9 +124,13 @@ const portableData = !withInstallations ? [] : (selection ?? []).flatMap(entry =
 const declaredReads = buildInputs === undefined ? installations.flatMap(entry => {
   const input = `src/connectors/${entry.name}/read-requests.json`;
   if (!entry.assets.includes(input)) return [];
-  if (entry.providerBundle === undefined) throw new Error(`Missing provider package: ${input}`);
-  const portable = entry.name === 'hubspot';
-  const requestPackage = portable ? 'connectors/hubspot/catalog' : entry.providerBundle;
+  const portablePackage = selection?.find(selected => selected.name === entry.name)?.portableReadRequestsPackage;
+  const portable = portablePackage !== undefined;
+  const requestPackage = portable ? join('connectors', entry.name, portablePackage) : entry.providerBundle;
+  if (requestPackage === undefined || !lstatSync(join(sourceRoot, requestPackage, 'moon.pkg'),
+      {throwIfNoEntry: false})?.isFile()) {
+    throw new Error(`Missing read request package: ${input}`);
+  }
   return [{input: join(root, input), portable,
     output: join(sourceRoot, requestPackage, 'read_requests.generated.mbt')}];
 }) : [];

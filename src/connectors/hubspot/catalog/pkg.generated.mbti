@@ -177,9 +177,9 @@ pub fn require_unique_property(PropertyCatalog, String) -> Result[Unit, Property
 
 pub fn retire_property_response_source(Result[PropertyResponseSource, PropertyIssue]) -> Unit
 
-pub fn source_read_construction_capacity(Array[Int32], Int32, Array[Int32]) -> @execution_relation.ExecutionCapacity?
+pub fn source_read_construction_capacity(SourceReadConstructionLimits, Int32, Array[Int32]) -> @execution_relation.ExecutionCapacity?
 
-pub fn source_read_observed_construction_capacity(Array[Int32], Int32, Array[Int32], Array[Int32]) -> @execution_relation.ExecutionCapacity?
+pub fn source_read_observed_construction_capacity(SourceReadConstructionLimits, Int32, Array[Int32], Array[Int32]) -> @execution_relation.ExecutionCapacity?
 
 pub fn source_read_sequence_bounds(Int32, Int32, Int32, Int32, Int32, Int64) -> (Int32, Int32)?
 
@@ -435,6 +435,21 @@ pub(all) enum RecordWriteResponseIssue {
 pub struct RecordWriteResult {
   id : String
   created : Bool
+}
+
+pub(all) struct SourceReadConstructionLimits {
+  metadata : PropertyLimits
+  max_pages : Int32
+  max_rows : Int32
+  max_requests : Int32
+  page_rows : Int32
+  columns : Int32
+  cursor_units : Int32
+  value_nodes : Int32
+  value_text_bytes : Int32
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
 }
 
 pub struct WriteBody {
