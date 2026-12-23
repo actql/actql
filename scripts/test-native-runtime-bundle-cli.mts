@@ -316,10 +316,10 @@ try {
     (await run('drain', '--bundle-cid', first.cid)).state,
     ['4', '2', '0'],
   );
-  assert.deepEqual(
-    (await run('reclaim', '--bundle-cid', first.cid)).state,
-    ['5', '3', '0'],
-  );
+  assert.equal(await run('active'), null);
+  const reclaimedFirst = await run('reclaim', '--bundle-cid', first.cid);
+  assert.deepEqual(reclaimedFirst.state, ['5', '3', '0']);
+  assert.deepEqual(await run('reclaim', '--bundle-cid', first.cid), reclaimedFirst);
   assert.deepEqual(await run('capacity'), {
     reserved_bytes: '0',
     reserved_objects: '0',

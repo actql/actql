@@ -864,17 +864,7 @@ preimage, and accepted key scope; the adapter reports only key decoding and
 signature verification observations. The configured library path is an
 explicit native deployment dependency rather than a hidden Node fallback.
 
-The initial filesystem adapter accepts a pre-positioned component and a signed
-canonical bundle envelope. `runtime-bundle-cli.mjs` exposes `install`,
-`activate`, `drain`, `rollback`, `verify`, `inspect`, `active`, `list`,
-`recover`, and `reclaim`. Its configuration names the Site-local Store,
-target triple, and configured issuer public keys. The adapter copies through a
-bounded buffer, verifies the component digest before adoption, and makes the
-Site-local active revision durable in SQLite. These filesystem and SQLite
-operations are environment-specific; canonical identity and every lifecycle
-transition remain MoonBit decisions.
-
-The native distribution exposes the same lifecycle through the
+The native distribution exposes the lifecycle through its
 `actql-native-runtime-bundle` MoonBit executable. It loads explicitly selected
 SQLite and OpenSSL libraries, reads authority and envelope inputs through
 generation-pinned files, and streams a component in bounded chunks. Each
