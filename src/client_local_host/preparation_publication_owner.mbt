@@ -11,7 +11,6 @@ struct ClientProgramPublication {
   row_bound : Int32?
   snapshot_prequoted : Bool
   sealed_replay : Bool
-  meter_materialized_data : Bool
   mut replay_workspace : Int64
   mut replay_row_bytes : Int32
   mut retained_quote : Int64
@@ -82,6 +81,7 @@ pub fn reserve_program_publication(
   // initial phase reserves the same controls and leaves the row quote to the
   // exact Result, before the replay descriptor and its read windows are made.
   let mut snapshot_prequoted = !sealed_replay &&
+    !plan.runtime_admission &&
     (plan.scalar_demand is Some(_) || plan.value_node_demand is Some(_))
   let (inventory, rows, text) = match plan.scalar_demand {
     Some(demand) => {
@@ -258,7 +258,6 @@ pub fn reserve_program_publication(
     row_bound: Some(rows),
     snapshot_prequoted,
     sealed_replay,
-    meter_materialized_data: plan.meters_materialized_data,
     replay_workspace: 0L,
     replay_row_bytes: 0,
     retained_quote: total_r,

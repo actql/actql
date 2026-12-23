@@ -160,9 +160,6 @@ pub fn[I] prepare_native_local_file_request_module(
       assets,
       false,
       dispatch_materials~,
-      meter_materialized_data=sources.all(source => {
-        source.physical is FileRow(_, _, _)
-      }),
     )
     Ok(Query(sources))
   } catch {
@@ -379,7 +376,6 @@ fn[I] prepare_native_installed_capture_module(
   assets : @host.ClientLocalProductAssets,
   whole : Bool,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
-  meter_materialized_data~ : Bool = false,
 ) -> Unit raise LocalFilePreparationStop {
   @local.prepare_request_installed_capture_inventory(
     parent,
@@ -395,7 +391,6 @@ fn[I] prepare_native_installed_capture_module(
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
     dispatch_materials~,
-    meter_materialized_data~,
   ) catch {
     issue => raise FilePreparationStop(Capture(whole, issue))
   }
@@ -475,9 +470,6 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       assets,
       true,
       dispatch_materials~,
-      meter_materialized_data=sources.all(source => {
-        source.physical is FileInput(_, _, _, None)
-      }),
     )
     Ok(WholeSet(sources))
   } catch {

@@ -529,6 +529,13 @@ fn begin_input_row_run(
       return Err(Source(issue))
     }
   }
+  let retention = if preparation.projected_document {
+    // The projected reader funds its actual retained cells before append.
+    // Keep the original selected work ceiling for decode and validation.
+    { ..limits.retention, max_work: 2147483647, }
+  } else {
+    limits.retention
+  }
   match
     new_row_source_read(
       preparation.owner,
@@ -538,7 +545,7 @@ fn begin_input_row_run(
       preparation.view.fields,
       page,
       max_rows,
-      limits.retention,
+      retention,
       reference_issuer,
       listing,
       None,

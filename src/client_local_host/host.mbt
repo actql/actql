@@ -621,7 +621,7 @@ fn prepare_client_local_configuration(
       100,
       work_policy~,
       with_duckdb~,
-      meter_input_transfers=capacity_plan.meters_materialized_data,
+      meter_input_transfers=capacity_plan.runtime_admission,
       managed_providers=providers,
       inputs=Some((capacity_plan.imports, Some(0L))),
       metadata=Some(capacity_plan.metadata),

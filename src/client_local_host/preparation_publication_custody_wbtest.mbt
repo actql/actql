@@ -71,7 +71,6 @@ fn publication_custody_fixture_originals(
     row_bound: None,
     snapshot_prequoted: true,
     sealed_replay: false,
-    meter_materialized_data: false,
     replay_workspace: 0L,
     replay_row_bytes: 0,
     retained_quote: 1000000L,

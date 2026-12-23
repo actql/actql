@@ -58,7 +58,14 @@ fn begin_input_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
     Ok(value) => value
     Err(_) => return Err(InvalidState)
   }
-  let admitted = @execution.captured_usage(rows).work
+  let admitted = if run.input_progress
+    is Some({ projected_retained: Some(_), .. }) {
+    // The original decoder already bounded its work; retained text and
+    // nodes are funded separately. Validation spends its actual work below.
+    0
+  } else {
+    @execution.captured_usage(rows).work
+  }
   if admitted > original.limits.retention.max_work {
     return Err(Source(InvalidPage))
   }

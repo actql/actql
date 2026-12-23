@@ -37,7 +37,6 @@ pub fn[I] prepare_request_installed_capture_inventory(
   construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
   current~ : () -> Unit = () => (),
   dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
-  meter_materialized_data~ : Bool = false,
 ) -> Unit raise ClientRequestCapturePlanIssue {
   prepare_request_installed_capture_module(
     owner,
@@ -61,7 +60,6 @@ pub fn[I] prepare_request_installed_capture_inventory(
           query_time=invocation.map(parts => parts.0),
           invocation~,
           runtime_admission=true,
-          meter_materialized_data~,
         )
       })
     },

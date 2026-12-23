@@ -127,3 +127,18 @@ fn client_local_source_free_max_work(selected : Int32?) -> Int32? {
     None
   }
 }
+
+///|
+/// The value counters here are representation bounds. Materializing owners
+/// fund actual nodes, text, and row storage on their original reservation.
+/// Keep execution work on the separate task budget.
+fn materialized_local_value_limits(
+  original : @execution.ValueLimits,
+) -> @execution.ValueLimits {
+  {
+    ..original,
+    max_nodes: 2147483647,
+    max_text_bytes: 2147483647,
+    max_work: 2147483647,
+  }
+}

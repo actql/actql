@@ -67,7 +67,7 @@ fn reserve_program_snapshot_original(
       @execution.managed_result_occurrence_port(occurrence),
     )
     match replay_window {
-      Some((row_bytes, chunk_bytes)) if value.meter_materialized_data => {
+      Some((row_bytes, chunk_bytes)) => {
         // The sealed store replays the original writer one row at a time.
         // This path only retains its descriptor and bounded replay window;
         // the full document decoder and admission tree are never built.

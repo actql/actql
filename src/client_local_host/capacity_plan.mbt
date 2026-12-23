@@ -14,7 +14,7 @@ priv struct ClientLocalCapacityPlan {
   sequences : Array[@execution.GeneratedSequence]
   admitted_rows : Int32
   meters_inner_join : Bool
-  meters_materialized_data : Bool
+  runtime_admission : Bool
   resource_policy : ClientLocalResourcePolicy
   dispatch_entries : Int32
   dispatch_name_bytes : Int32
@@ -47,7 +47,7 @@ fn client_local_capacity_plan(
   content~ : ClientInstalledEffectContentPreparation? = None,
   source_free_max_work~ : Int32? = None,
   meter_unbounded_inner_join~ : Bool = false,
-  meter_materialized_data~ : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> ClientLocalCapacityPlan {
   let ordinary_inventory = if scalar_values {
     client_local_schema_proof_inventory(sequences, graph~, graph_offset~)
@@ -149,6 +149,8 @@ fn client_local_capacity_plan(
       },
     },
   }
+  // A checked literal width still configures the per-row decoder and frame.
+  // The owned path does not use this quote to cap cumulative data.
   let leaf_text_wire = if scalar_demand is None {
     value_node_demand.bind(demand => {
       match client_local_original_values_text_bound(sequences, demand) {
@@ -162,7 +164,9 @@ fn client_local_capacity_plan(
           )
           is Some(value) &&
           value.0 <= values.max_work => Some(value)
-        None if content is None && demand.original.flat_json_leaves => {
+        None if !runtime_admission &&
+          content is None &&
+          demand.original.flat_json_leaves => {
           // This same closed JSON-leaf schema has no opaque reference wire.
           // ValueBudget charges every UTF-8 text/name byte against max_work;
           // that original counter already bounds cumulative Text. Reuse its
@@ -195,7 +199,7 @@ fn client_local_capacity_plan(
                 original,
                 values.max_text_bytes,
               )
-            None if meter_materialized_data => None
+            None if runtime_admission => None
             None =>
               client_local_decimal_text_bound(
                 sequences,
@@ -261,32 +265,6 @@ fn client_local_capacity_plan(
     Some((_, wire, _)) =>
       { ..measurement, max_bytes: Int32::max(measurement.max_bytes, wire), }
     None => measurement
-  }
-  // The materializing constructor funds checked rows before retaining them.
-  // Its logical work counter already charges each text byte. Physical
-  // measurement only scans the admitted cells with bounded scratch.
-  let meter_unproved_extent = meter_materialized_data &&
-    scalar_demand is None &&
-    leaf_text_wire is None
-  let (values, execution) = if meter_unproved_extent {
-    let values = {
-      ..values,
-      // A value node also spends one unit of the existing logical work.
-      // Use a checked structural bound when available.
-      max_nodes: value_node_demand
-      .map(demand => demand.nodes)
-      .unwrap_or(values.max_work),
-      max_text_bytes: values.max_work,
-    }
-    (
-      values,
-      {
-        ..execution,
-        rows: { ..execution.rows, input_values: values, output_values: values, },
-      },
-    )
-  } else {
-    (values, execution)
   }
   let original_imports = client_local_import_limits_for_rows(max_rows, values)
   let original_exports = client_local_export_limits(max_rows, values)
@@ -447,30 +425,32 @@ fn client_local_capacity_plan(
       ),
     )
   }
-  let measurement = if meter_unproved_extent {
-    let bytes = client_local_execution_byte_ceiling().to_int()
-    // A serialized node occupies at least one byte. Measurement streams
-    // bytes and nodes through the same bounded cursor.
-    { ..measurement, max_bytes: bytes, max_nodes: bytes, }
-  } else {
-    measurement
-  }
-  // These transport counters bound the format during actual import/export.
-  // They are independent of the single-row decoder and batch window above.
-  let (imports, exports) = if meter_unproved_extent {
+  let (values, execution, measurement, imports, exports) = if runtime_admission {
+    let values = materialized_local_value_limits(values)
     let bytes = client_local_retained_byte_ceiling().to_int()
+    let transport = content_wire
+      .map(cap => Int32::min(cap, bytes))
+      .unwrap_or(bytes)
     (
+      values,
+      {
+        ..execution,
+        rows: { ..execution.rows, input_values: values, output_values: values, },
+      },
+      { ..measurement, max_bytes: bytes, max_nodes: bytes, },
       {
         ..imports,
-        wire: { ..imports.wire, max_bytes: bytes, max_nodes: bytes, },
+        values,
+        wire: { ..imports.wire, max_bytes: transport, max_nodes: bytes, },
       },
       {
         ..exports,
-        wire: { ..exports.wire, max_bytes: bytes, max_nodes: bytes, },
+        values,
+        wire: { ..exports.wire, max_bytes: transport, max_nodes: bytes, },
       },
     )
   } else {
-    (imports, exports)
+    (values, execution, measurement, imports, exports)
   }
   let result_envelope = match graph {
     Some(original) => client_local_result_envelope(original, max_rows)
@@ -512,7 +492,7 @@ fn client_local_capacity_plan(
         sequences: sequences.copy(),
         admitted_rows,
         meters_inner_join,
-        meters_materialized_data: meter_materialized_data,
+        runtime_admission,
         resource_policy: client_local_resource_policy(),
         dispatch_entries: dispatch_bounds.0,
         dispatch_name_bytes: dispatch_bounds.1,
@@ -549,7 +529,11 @@ fn client_local_capacity_plan(
     Some((extra, result_workspace)) => {
       // One outer row array, plus the two nodes of the logical Relation wrapper.
       // The metadata admission ceilings remain independent and unchanged.
-      let wire_nodes = values.max_nodes + 3
+      let wire_nodes = if runtime_admission {
+        imports.wire.max_nodes
+      } else {
+        values.max_nodes + 3
+      }
       let wire_bytes = match inventory {
         Some(proof) =>
           client_local_scalar_wire_byte_bound(
@@ -563,7 +547,7 @@ fn client_local_capacity_plan(
         sequences: sequences.copy(),
         admitted_rows,
         meters_inner_join,
-        meters_materialized_data: meter_materialized_data,
+        runtime_admission,
         resource_policy: client_local_resource_policy(),
         dispatch_entries: dispatch_bounds.0,
         dispatch_name_bytes: dispatch_bounds.1,
@@ -579,21 +563,29 @@ fn client_local_capacity_plan(
         execution,
         measurement,
         max_value_bytes,
-        imports: {
-          ..imports,
-          wire: {
-            ..imports.wire,
-            max_nodes: wire_nodes,
-            max_bytes: wire_bytes,
-          },
+        imports: if runtime_admission {
+          imports
+        } else {
+          {
+            ..imports,
+            wire: {
+              ..imports.wire,
+              max_nodes: wire_nodes,
+              max_bytes: wire_bytes,
+            },
+          }
         },
-        exports: {
-          ..exports,
-          wire: {
-            ..exports.wire,
-            max_nodes: wire_nodes,
-            max_bytes: wire_bytes,
-          },
+        exports: if runtime_admission {
+          exports
+        } else {
+          {
+            ..exports,
+            wire: {
+              ..exports.wire,
+              max_nodes: wire_nodes,
+              max_bytes: wire_bytes,
+            },
+          }
         },
         metadata: {
           ..metadata,
@@ -701,6 +693,7 @@ fn client_local_capacity_plan_matches(
     Some(demand.value_nodes) &&
     (
       plan.value_node_demand is Some(_) ||
+      plan.runtime_admission ||
       demand.value_nodes == plan.values.max_nodes
     )) {
     return false
@@ -709,11 +702,12 @@ fn client_local_capacity_plan_matches(
     !(plan.demand_inventory is Some(original) &&
     physical_equal(original, demand.original) &&
     demand.rows == plan.execution.rows.max_rows &&
-    demand.nodes == plan.values.max_nodes &&
+    (plan.runtime_admission || demand.nodes == plan.values.max_nodes) &&
     client_local_inventory_nodes(original, demand.rows) == Some(demand.nodes)) {
     return false
   }
-  if plan.value_node_demand is Some({ text_bound: Some(bytes), .. }) &&
+  if !plan.runtime_admission &&
+    plan.value_node_demand is Some({ text_bound: Some(bytes), .. }) &&
     (
       plan.scalar_demand is Some(_) ||
       bytes < 0 ||
@@ -726,8 +720,8 @@ fn client_local_capacity_plan_matches(
   if plan.value_node_demand is None &&
     plan.scalar_demand is None &&
     plan.values.max_nodes !=
-    (if plan.meters_materialized_data {
-      plan.values.max_work
+    (if plan.runtime_admission {
+      materialized_local_value_limits(plan.values).max_nodes
     } else {
       client_local_general_value_nodes()
     }) {

@@ -2300,20 +2300,19 @@ fn collection_request_publication_case(
     samples.push(@resources.ledger_usage(parent.ledger))
   }
   assert_eq(
-    plan.capacity_plan.values.max_work,
+    plan.capacity_plan.execution.max_work,
     source_free_max_work.unwrap_or(20000000),
   )
   assert_eq(
     plan.capacity_plan.execution.rows.output_values.max_work,
     plan.capacity_plan.values.max_work,
   )
-  assert_eq(
-    plan.capacity_plan.execution.max_work,
-    plan.capacity_plan.values.max_work,
+  assert_true(
+    plan.capacity_plan.values.max_work > plan.capacity_plan.execution.max_work,
   )
   assert_eq(
     parent.program_source_free_max_work,
-    Some(plan.capacity_plan.values.max_work),
+    Some(plan.capacity_plan.execution.max_work),
   )
   if !simple {
     let actual_requirements = @execution.generated_sequence_requirements(
@@ -2325,7 +2324,7 @@ fn collection_request_publication_case(
     ).unwrap()
     assert_eq(
       actual_fragment.logical.max_work,
-      plan.capacity_plan.values.max_work.to_int64(),
+      plan.capacity_plan.execution.max_work.to_int64(),
     )
   }
   println(

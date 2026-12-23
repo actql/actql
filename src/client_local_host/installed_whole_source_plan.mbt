@@ -239,10 +239,12 @@ pub fn installed_projected_file_input_policy(
   window : @row_source_host.RowPageLimits,
 ) -> @row_source_host.RowInputLimits {
   let (values, _, _) = client_local_execution_limits()
-  let work = values.max_work
+  let rows = client_local_materialized_row_ceiling(
+    client_local_resource_policy(),
+  ).unwrap()
   let bytes = client_local_retained_byte_ceiling().to_int()
   let original = installed_row_input_policy(
-    work,
+    rows,
     bytes,
     window.max_nodes,
     window.max_depth,
@@ -250,7 +252,11 @@ pub fn installed_projected_file_input_policy(
   )
   {
     ..original,
-    retention: { ..values, max_nodes: work, max_text_bytes: work, },
+    retention: {
+      ..materialized_local_value_limits(values),
+      // Parsing and identity have their own existing work budget.
+      max_work: values.max_work,
+    },
     wire: { ..original.wire, max_bytes: bytes, max_nodes: bytes, },
   }
 }
@@ -1072,7 +1078,6 @@ pub fn prepare_installed_managed_whole_sources_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
-  meter_materialized_data~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if sources.is_empty() {
     return Err(Unsupported)
@@ -1092,7 +1097,6 @@ pub fn prepare_installed_managed_whole_sources_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
-    meter_materialized_data~,
     whole_sources=sources,
   )
 }
@@ -1115,7 +1119,6 @@ fn prepare_installed_managed_whole_sources_plan_at_query_time(
     @local.ManagedProvider,
   ],
   runtime_admission~ : Bool = false,
-  meter_materialized_data~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   guard invocation is Some((original, original_request, compiled, definition)) &&
     physical_equal(original_request, request) else {
@@ -1142,7 +1145,6 @@ fn prepare_installed_managed_whole_sources_plan_at_query_time(
     retained_output~,
     provider_factory~,
     runtime_admission~,
-    meter_materialized_data~,
   )
 }
 
