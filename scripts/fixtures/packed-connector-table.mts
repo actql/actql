@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {registerHooks} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {connect} from '@actql/node';
-import {createInstalledConnectorTable} from '@actql/local-node';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {runInstalledConnectorTableAcceptance} from './installed-connector-table-acceptance.mjs';
 
-assert.throws(() => createRequire(import.meta.url).resolve('@duckdb/node-api'),
-  {code: 'MODULE_NOT_FOUND'});
-const result = await runInstalledConnectorTableAcceptance({connect,
-  createInstalledConnectorTable, openInstalledRemoteHttpHost,
-  directory: join(process.cwd(), 'connector-table-hosts'),
-  program: await readFile(new URL('./values.json', import.meta.url), 'utf8')});
-console.log('PACKED_CONNECTOR_TABLE', JSON.stringify(result));
+const duckdbLoads: string[] = [];
+const hook = registerHooks({resolve(specifier, context, next) {
+  if (specifier.startsWith('@duckdb/')) duckdbLoads.push(specifier);
+  return next(specifier, context);
+}});
+try {
+  const [{connect}, {createInstalledConnectorTable}, {openInstalledRemoteHttpHost}] = await Promise.all([
+    import('@actql/node'), import('@actql/local-node'), import('@actql/local-node/http-host'),
+  ]);
+  const result = await runInstalledConnectorTableAcceptance({connect,
+    createInstalledConnectorTable, openInstalledRemoteHttpHost,
+    directory: join(process.cwd(), 'connector-table-hosts'),
+    program: await readFile(new URL('./values.json', import.meta.url), 'utf8')});
+  assert.deepEqual(duckdbLoads, [], 'connector-table startup must leave DuckDB unloaded');
+  console.log('PACKED_CONNECTOR_TABLE', JSON.stringify(result));
+} finally {
+  hook.deregister();
+}
