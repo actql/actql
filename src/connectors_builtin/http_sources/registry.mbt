@@ -44,6 +44,13 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       },
     ),
     (
+      @kintone.kintone_source_profile_version,
+      {
+        selected_files: Some(@kintone.kintone_source_selected_files),
+        admit: @kintone.admit_kintone_source_definition,
+      },
+    ),
+    (
       @notion.notion_source_profile_version,
       installed_inline_http_source(@notion.admit_notion_source_definition),
     ),

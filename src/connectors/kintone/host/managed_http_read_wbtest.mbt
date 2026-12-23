@@ -35,56 +35,6 @@ test "Kintone sets the exact ordinary and guest HTTP targets before transport" {
 }
 
 ///|
-async test "Kintone checks the final Form before completing and never replays a page" {
-  for drift in [false, true] {
-    let read = ManagedHttpRead::new(1, 16)
-    let events : Array[String] = []
-    let forms = Ref(0)
-    let ports : ManagedHttpReadPorts[String] = {
-      observe_form: enter => {
-        enter()
-        guard read.response() is Some((Form, _)) else {
-          return Err("form phase")
-        }
-        forms.val += 1
-        events.push("form")
-        if drift && forms.val == 2 {
-          Err("form drift")
-        } else {
-          Ok(())
-        }
-      },
-      consume_page: enter => {
-        enter()
-        guard read.response() is Some((Page, 16)) else {
-          return Err("page phase")
-        }
-        read.record_capacity(17)
-        events.push("page")
-        Ok(())
-      },
-      after_response: () => Ok(()),
-      complete: () => {
-        events.push("complete")
-        Ok(true)
-      },
-    }
-    let run = drive_managed_http_read(read, ports)
-    if drift {
-      assert_true(run is Err(Port("form drift")))
-      assert_eq(events, ["form", "page", "form"])
-    } else {
-      assert_true(run is Ok(_))
-      assert_eq(events, ["form", "page", "form", "complete"])
-    }
-    assert_true(drive_managed_http_read(read, ports) is Err(AlreadyStarted))
-    assert_true(read.retire())
-    assert_false(read.retire())
-    assert_true(read.response() is None)
-  }
-}
-
-///|
 async test "Kintone Form HTTP budget reuses an issued grant and refuses an extra use" {
   let caps : Array[Int32] = []
   let uses : FormHttpUses[Int32] = FormHttpUses::new(3)

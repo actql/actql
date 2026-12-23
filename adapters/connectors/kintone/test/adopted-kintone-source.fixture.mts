@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {dirname, join} from 'node:path';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {pathToFileURL} from 'node:url';
+import test, {type TestContext} from 'node:test';
+import {promisify} from 'node:util';
+import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
+import {originalForm, record} from './kintone-records.fixture.mjs';
+
+const consumer = process.env.ACTQL_TEST_KINTONE_CONSUMER;
+const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+assert(consumer && binary);
+const resolveInstalled = createRequire(join(consumer, 'package.json')).resolve;
+const local = new URL('.', pathToFileURL(resolveInstalled('@actql/local-node')));
+const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resolveInstalled('@actql/node')).href);
+const invoke = promisify(execFile);
+const runtime = dirname(dirname(binary));
+const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+const [nativeArtifact, sdkArtifact] = await Promise.all([
+  readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
+  readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
+]);
+assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
+assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
+const connection = 'kintone:kintone';
+const token = 'kintone-test-api-token';
+const tokenEnvironment = 'ACTQL_KINTONE_FIXTURE_TOKEN';
+const sql = 'SELECT `$id`, Subject, Tags, RecordNumber FROM kintone.inquiries |> RESULT records';
+const fields = ['$id', 'Subject', 'Tags', 'RecordNumber'] as const;
+const contracts = {
+  $id: {type: 'string', nullable: false},
+  Subject: {type: 'string', nullable: false},
+  Tags: {type: 'array', nullable: false, items: {type: 'string', nullable: false}},
+  RecordNumber: {type: 'string', nullable: false},
+};
+const schema = canonicalJson(contracts);
+const columns = fields.map(name => ({name, contract: contracts[name]}));
+const ids = ['9007199254740992', '9007199254740993', '9007199254740994'];
+const expected = ids.map((id, index) => ({
+  $id: id, Subject: '東京\r\nnext', Tags: ['red', '東京', 'red'], RecordNumber: 'APP-' + (index + 7),
+}));
+const extra = record('9007199254740995', 'APP-10');
+
+async function environment() {
+  const [moon, publication, runtimeResult, base]: [
+    typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
+    typeof import('../../../host-node/installed-row-source-environment.mjs'),
+    typeof import('../../../host-common/runtime-result.mjs'), string,
+  ] = await Promise.all([
+    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
+    import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href),
+    import(new URL('adapters/host-common/runtime-result.mjs', local).href),
+    readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
+  ]);
+  const declaration = runtimeResult.checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
+    'kintone', 'kintone', 'kintone/0.1', JSON.stringify({views: [{
+      resource: 'inquiries', resource_kind: 'relation', schema_wire: schema,
+      schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
+      facts_wire: '{"relation_keys":{"candidate_keys":[["$id"]]}}',
+    }]}), undefined));
+  return publication.rowSourceCheckEnvironment(base.trimEnd(),
+    JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration))).wire;
+}
+
+type ReadCase = 'exact' | 'form-denied' | 'records-denied' | 'form-drift' | 'duplicate-id' |
+  'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'resolver-changed' | 'lost-page' |
+  'provider-denied';
+
+async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdRecords?: () => Promise<void>) {
+  const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
+    prefix: 'adopted-kintone-', label: 'Adopted Kintone Source'});
+  const env = await environment();
+  const snapshots = JSON.parse(env).schema_snapshots as {
+    source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
+  }[];
+  const selected = snapshots.find(snapshot => snapshot.source_ref === 'connector://kintone/inquiries#records');
+  assert(selected);
+  const prefix = guest ? '/k/guest/5/v1/' : '/k/v1/';
+  const form = prefix + 'app/form/fields.json', records = prefix + 'records.json';
+  let pageCount = 0, formCount = 0;
+  const provider = await openHttpsExchangeFixture(t, {
+    faults: scenario === 'lost-page' ? [{kind: 'lose-reply', method: 'POST', pathname: records}]
+      : scenario === 'provider-denied' ? [{kind: 'reply', method: 'POST', pathname: records,
+        reply: {status: 403, body: {code: 'CB_NO02', message: 'Permission denied.'}}}] : [],
+    routes: [
+      {method: 'POST', pathname: form, handle(request) {
+        assert.equal(request.authorized, true);
+        assert.equal(request.headers['x-http-method-override'], 'GET');
+        assert.deepEqual(JSON.parse(request.body), {app: '12'});
+        const drift = ++formCount === 2 && scenario === 'form-drift';
+        return {body: drift ? {...originalForm, revision: '8'} : originalForm};
+      }},
+      {method: 'POST', pathname: records, async handle(request) {
+        assert.equal(request.authorized, true);
+        assert.equal(request.headers['x-http-method-override'], 'GET');
+        const parameters = JSON.parse(request.body);
+        assert.equal(parameters.app, '12');
+        assert.deepEqual(parameters.fields, ['$id', '$revision', 'RecordNumber', 'Subject', 'Tags']);
+        pageCount++;
+        assert.equal(parameters.query, pageCount === 1 ? 'order by $id asc limit 2'
+          : (pageCount === 2 ? '$id > 9007199254740993' : '$id > 9007199254740995') + ' order by $id asc limit 2');
+        await holdRecords?.();
+        const raw = pageCount === 1
+          ? scenario === 'form-drift' ? [record(ids[0])] : [record(ids[0]), record(ids[1], 'APP-8')]
+          : pageCount === 2 ? scenario === 'duplicate-id' ? [record(ids[1])]
+            : scenario === 'row-limit-empty' ? []
+            : scenario === 'last-page-full' ? [record(ids[2]), extra] : [record(ids[2], 'APP-9')]
+          : [];
+        return {body: {records: raw, totalCount: '999999'}};
+      }},
+    ],
+  });
+  const directory = join(scratch.path, 'host'), configuration = join(directory, 'source');
+  const credentialPrivateKeyPath = join(scratch.path, 'authority.key');
+  await writeFile(credentialPrivateKeyPath, generateKeyPairSync('ed25519').privateKey.export(
+    {format: 'pem', type: 'pkcs8'}), {mode: 0o600, flag: 'wx'});
+  const metadataFile = 'kintone-original.json', siteFile = 'kintone-site.json';
+  const resources = ['form', 'inquiries'].filter(resource => scenario !== (resource === 'form' ? 'form-denied' : 'records-denied'));
+  const profile = {
+    version: 'actql-installed-kintone-source/0.1', connectorId: 'kintone', appId: '12',
+    resource: 'inquiries', formResource: 'form', fieldCodes: fields.slice(1),
+    metadataPath: join(configuration, metadataFile), siteProfilePath: join(configuration, siteFile),
+    accountConfigurationWire: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'fixture', entries: resources.map(resource => ({
+        ...residentSourceFixturePermission(resource + '-read', resource, 'read'),
+        principal: {any_of: ['operator']}, connection: {any_of: [connection]},
+      }))}),
+    queryAliases: [{name: 'kintone.inquiries', sourceRef: selected.source_ref,
+      sourceViewContractCid: selected.source_view_contract_cid, schemaContractCid: selected.carrier_schema_contract_cid}],
+    limits: {maxResponseBytes: 8192, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
+      maxColumns: 8, maxCells: 64, maxTableRows: 16, maxValueNodes: 1000, maxValueDepth: 16,
+      maxValueTextBytes: 8192, maxContractPairs: 100, maxRequestBytes: 4096,
+      maxRequests: scenario === 'last-request' ? 4 : 5, maxPages: 2,
+      perPage: 2, maxSecretBytes: 128,
+      maxRows: scenario === 'row-limit-empty' || scenario === 'row-limit-extra' ? 2 : scenario === 'last-page-full' ? 4 : 3,
+      maxDeclarationBytes: 200000, maxDeclarationNodes: 20000},
+  };
+  const account = await adoptHttpsSiteForTest({directory, artifactDirectory: runtime, environment: env, profile, siteFile,
+    realization: 'row-source-acquired', sourceConnection: connection, resources, results: ['records'],
+    cancellation: holdRecords !== undefined,
+    site: {version: 'actql-installed-kintone-site/0.1', apiOrigin: provider.origin,
+      credentialAuthorityId: 'kintone-fixture', credentialKeyId: 'key', credentialPrivateKeyPath,
+      tokenEnvironment, caPath: provider.caPath, environment: 'test',
+      journalRoot: join(scratch.path, 'credential-journal'), namespaceId: 'kintone-fixture',
+      siteGeneration: 1, siteKey: 'kintone-test', ...(guest ? {guestSpaceId: '5'} : {})},
+    sourceInOperatorConfig: true,
+    async prepareOperator(source) {
+      const path = join(source, 'config.json');
+      const config = JSON.parse(await readFile(path, 'utf8'));
+      config.native.local.installation_files.push(metadataFile);
+      config.native.local.installation_files.sort();
+      await Promise.all([
+        writeFile(path, canonicalJson(config)),
+        writeFile(join(source, metadataFile), JSON.stringify({version: 'actql-kintone-record-metadata/0.1',
+          connectorId: 'kintone', appId: '12', apiOrigin: provider.origin,
+          formBody: Buffer.from(JSON.stringify(originalForm)).toString('base64')}), {flag: 'wx'}),
+      ]);
+    },
+  });
+  assert.deepEqual(provider.seen(), []);
+  const observed = () => provider.seen().map(request => {
+    assert.deepEqual(request.credentialHeaderNames, ['x-cybozu-api-token']);
+    return request.pathname;
+  });
+  return {scratch, directory, configuration, account, observed, form, records};
+}
+
+async function openSdk(directory: string, changeToken = false) {
+  let resolutions = 0;
+  return connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, resolveSourceSecret: async () =>
+      ++resolutions > 1 && changeToken ? 'foreign-app-token' : token}});
+}
+
+async function openHttpsSdk(t: TestContext, fixture: Awaited<ReturnType<typeof adopt>>) {
+  const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
+    await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
+  const tls = await fixtureCertificates(fixture.scratch.path);
+  const previous = getCACertificates('default');
+  const bearer = 'kintone-fixture-host-access';
+  const host = await openInstalledRemoteHttpHost({directory: fixture.directory,
+    authenticate: header => header === 'Bearer ' + bearer ? 'operator' : undefined,
+    authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
+      currentAccount: principal => principal === 'operator' ? fixture.account : undefined},
+    resolveSourceSecret: async () => token});
+  const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    try {
+      if (server.listening) {
+        server.closeAllConnections();
+        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      }
+      await host.close();
+      stopped = true;
+    } finally {
+      setDefaultCACertificates(previous);
+    }
+  };
+  t.after(stop);
+  setDefaultCACertificates([...previous, tls.ca.toString('utf8')]);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const endpoint = 'https://127.0.0.1:' + (server.address() as AddressInfo).port + '/';
+  const client = await connect({mode: 'remote', endpoint, token: bearer, durability: 'durable'});
+  return {client, stop};
+}
+
+function native(configuration: string, ...args: string[]) {
+  return invoke(process.execPath, [cli,
+    '--mode', 'local', '--config-root', configuration, '--config-file', 'config.json', ...args],
+  {cwd: configuration, timeout: 30000, env: {...process.env, [tokenEnvironment]: token}});
+}
+
+for (const {scenario, transport} of [
+  {scenario: 'exact', transport: 'Local'},
+  {scenario: 'exact', transport: 'HTTPS'},
+  {scenario: 'row-limit-empty', transport: 'Local'},
+] as const) {
+  test(`Adopted Kintone ${transport} publishes ${scenario} rows and reads the same Run in a separate process`, async t => {
+    const fixture = await adopt(t, scenario, scenario === 'row-limit-empty');
+    const {directory, configuration, observed, form, records} = fixture;
+    const opened = transport === 'Local'
+      ? {client: await openSdk(directory), stop: undefined} : await openHttpsSdk(t, fixture);
+    const {client, stop} = opened;
+    try {
+      const before = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'});
+      assert(before.outcome === 'completed', JSON.stringify(before));
+      assert.equal(before.report.verdict, 'verified');
+      assert.deepEqual(observed(), []);
+      const submission = client.newSubmission({nonce: 'kintone-adopted-sdk'});
+      const execution = await client.startSource(sql, {format: 'sql', submissionRef: submission});
+      const status = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
+      assert.equal(status.status, 'succeeded', JSON.stringify(status));
+      const result = execution.result('records');
+      const wanted = scenario === 'exact' ? expected : expected.slice(0, 2);
+      assert.deepEqual((await result.describe()).columns, columns);
+      assert.deepEqual(await result.all(), wanted);
+      assert.deepEqual(await result.all(), wanted);
+      assert.deepEqual(observed(), [form, records, form, records, form]);
+      const repeated = await client.startSource(sql, {format: 'sql', submissionRef: submission});
+      assert.deepEqual(repeated.ref, execution.ref);
+      await Promise.all([
+        writeFile(join(configuration, 'sdk-run.json'), JSON.stringify(execution.ref), {flag: 'wx'}),
+        writeFile(join(configuration, 'sdk-submission.json'), JSON.stringify(submission), {flag: 'wx'}),
+      ]);
+    } finally {
+      try {await client.close();} finally {await stop?.();}
+    }
+    const running = native(configuration, 'read', '--ref-file', 'sdk-run.json', '--submission-ref-file', 'sdk-submission.json',
+      '--result-name', 'records', '--attempt-id', 'kintone-sdk-cold-read', '--purpose', 'inspection',
+      '--format', 'jsonl', '--max-output-bytes', '65536');
+    assert.notEqual(running.child.pid, process.pid);
+    const cold = await running;
+    assert.deepEqual(cold.stdout.trimEnd().split('\n').map(line => JSON.parse(line)),
+      scenario === 'exact' ? expected : expected.slice(0, 2));
+    assert.deepEqual(observed(), [form, records, form, records, form]);
+    fixture.scratch.passed();
+  });
+}
+
+const rejected = [
+  {scenario: 'form-denied', forms: 0, pages: 0},
+  {scenario: 'records-denied', forms: 0, pages: 0},
+  {scenario: 'form-drift', forms: 2, pages: 1, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE'},
+  {scenario: 'duplicate-id', forms: 2, pages: 2, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE'},
+  {scenario: 'last-request', forms: 2, pages: 2, code: 'ACTQL_E_EXECUTION_LIMIT'},
+  {scenario: 'last-page-full', forms: 3, pages: 2, code: 'ACTQL_E_EXECUTION_LIMIT'},
+  {scenario: 'row-limit-extra', forms: 2, pages: 2, code: 'ACTQL_E_SOURCE_ROW_LIMIT'},
+  {scenario: 'resolver-changed', forms: 1, pages: 0},
+  {scenario: 'lost-page', forms: 1, pages: 1, code: 'ACTQL_E_SOURCE_READ_UNAVAILABLE'},
+  {scenario: 'provider-denied', forms: 1, pages: 1, code: 'ACTQL_E_SOURCE_HTTP_REJECTED'},
+] as const;
+
+for (const refusal of rejected) {
+  const {scenario, forms, pages} = refusal;
+  test(`Adopted Kintone refuses ${scenario} and stops the original read`, async t => {
+    const {scratch, directory, observed, form, records} = await adopt(t, scenario);
+    const client = await openSdk(directory, scenario === 'resolver-changed');
+    try {
+      const submissionRef = client.newSubmission({nonce: 'kintone-adopted-refusal'});
+      const execution = await client.startSource(sql, {format: 'sql', submissionRef});
+      const status = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
+      assert.equal(status.status, 'failed', JSON.stringify(status));
+      assert.equal(status.result_available, false);
+      assert.equal(status.control?.physical_stop, 'confirmed');
+      if ('code' in refusal) assert.equal(status.terminal_error?.code, refusal.code);
+      assert.equal(observed().filter(path => path === form).length, forms);
+      assert.equal(observed().filter(path => path === records).length, pages);
+      await assert.rejects(execution.result('records').all(), {code: 'ResultUnavailable'});
+      const repeated = await client.startSource(sql, {format: 'sql', submissionRef});
+      assert.deepEqual(repeated.ref, execution.ref);
+      assert.deepEqual(await repeated.status(), status);
+      assert.equal(observed().length, forms + pages);
+    } finally {
+      await client.close();
+    }
+    scratch.passed();
+  });
+}
+
+test('Adopted Kintone cancels the held original Records page without publishing or requesting another page', async t => {
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const fixture = await adopt(t, 'exact', false, async () => {
+    entered.resolve();
+    await release.promise;
+  });
+  const {directory, observed, form, records, scratch} = fixture;
+  const client = await openSdk(directory);
+  const signal = AbortSignal.timeout(30000);
+  const submissionRef = client.newSubmission({nonce: 'kintone-adopted-cancel'});
+  const submitted = client.startSource(sql, {format: 'sql', submissionRef, signal});
+  try {
+    await Promise.race([entered.promise, submitted.then(() => entered.promise),
+      new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
+    const accepted = await client.lookupSubmission(submissionRef, {signal});
+    assert.equal(accepted.kind, 'ready');
+    const run = await client.attach(accepted.admission.ref, {signal});
+    const active = await run.status({signal});
+    assert.equal(active.status, 'running');
+    assert.notEqual(active.control?.physical_stop, 'confirmed');
+    assert.deepEqual(observed(), [form, records]);
+    assert.equal((await run.cancel({signal})).kind, 'accepted');
+    const terminal = await run.wait({until: 'terminal', signal});
+    assert.equal(terminal.status, 'cancelled', JSON.stringify(terminal));
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.deepEqual((await submitted).ref, run.ref);
+    await assert.rejects(run.result('records').all(), {code: 'ResultUnavailable'});
+    assert.deepEqual(observed(), [form, records]);
+  } finally {
+    release.resolve();
+    await Promise.allSettled([submitted]);
+    await client.close();
+  }
+  scratch.passed();
+});
+
+test('Adopted Kintone Native Whole source publishes the same rows for cold SDK reads', async t => {
+  const fixture = await adopt(t, 'exact');
+  const {configuration, directory, observed, form, records} = fixture;
+  const request = 'kintone-adopted-cli';
+  const submission = await native(configuration, 'new-submission', '--request-id', request);
+  const program = {version: 'actql/0.1', id: request,
+    stages: [{id: 'read', inputs: {remote: {connector: 'kintone', resource: 'inquiries'}},
+      steps: [{select: fields, as: 'selected'}],
+      results: {records: {from: 'selected', fields}}}],
+    results: {records: {from: {stage: 'read', result: 'records'}}}};
+  await Promise.all([
+    writeFile(join(configuration, 'cli-submission.json'), submission.stdout, {flag: 'wx'}),
+    writeFile(join(configuration, 'kintone.json'), JSON.stringify(program), {flag: 'wx'}),
+  ]);
+  const started = native(configuration, 'run', '--program-file', 'kintone.json', '--format', 'aql-json',
+    '--json', '--submission-ref-file', 'cli-submission.json', '--request-id', request,
+    '--operation-attempt-id', 'kintone-cli-read');
+  assert.notEqual(started.child.pid, process.pid);
+  await started;
+  const original = JSON.parse((await native(configuration, 'lookup-submission',
+    '--submission-ref-file', 'cli-submission.json')).stdout);
+  assert.equal(original.phase, 'ready');
+  assert.deepEqual(observed(), [form, records, form, records, form]);
+  const client = await openSdk(directory);
+  try {
+    const cold = await client.attach(original.ref);
+    assert.deepEqual(cold.ref, original.ref);
+    assert.equal((await cold.status()).status, 'succeeded');
+    assert.deepEqual(await cold.result('records').all(), expected);
+    assert.deepEqual(observed(), [form, records, form, records, form]);
+  } finally {
+    await client.close();
+  }
+  fixture.scratch.passed();
+});

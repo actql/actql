@@ -6,7 +6,7 @@ import {closeHttpsCredentialBinding} from '../../../site-node/https-credential-r
 import {KINTONE_RECORD_DELETE_OPERATION, KintoneDeleteFailure,
   projectKintoneDeleteObservation} from '../site/kintone-record-delete.mjs';
 import {deleteFixture} from './kintone-record-delete.fixture.mjs';
-import {originalForm, record} from './installed-kintone.fixture.mjs';
+import {originalForm, record} from './kintone-records.fixture.mjs';
 
 const firstTarget = record('9007199254740992');
 const secondTarget = record('9007199254740993');

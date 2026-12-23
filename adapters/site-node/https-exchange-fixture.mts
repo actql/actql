@@ -21,6 +21,7 @@ export type Exchange = Readonly<{
   query: Readonly<Record<string, string>>;
   headers: Readonly<IncomingHttpHeaders>;
   authorized: boolean;
+  credentialHeaderNames: readonly string[];
   body: string;
 }>;
 type Match = {method?: string; pathname?: string | RegExp; bodyIncludes?: string};
@@ -92,8 +93,10 @@ export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | u
     request.once('end', () => {
       const url = new URL(request.url!, 'https://fixture.invalid');
       const headers: IncomingHttpHeaders = {};
+      const credentialHeaderNames: string[] = [];
       for (const [name, value] of Object.entries(request.headers)) {
         if (!credentialHeaders.has(name)) headers[name] = value;
+        else if (typeof value === 'string') credentialHeaderNames.push(name);
       }
       const exchange = Object.freeze({
         method: request.method, path: request.url, pathname: url.pathname,
@@ -101,7 +104,8 @@ export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | u
         headers: Object.freeze(headers),
         authorized: ['authorization', 'x-cybozu-api-token',
           'x-cybozu-authorization'].some(name =>
-          typeof request.headers[name] === 'string'),
+          credentialHeaderNames.includes(name)),
+        credentialHeaderNames: Object.freeze(credentialHeaderNames.sort()),
         body: Buffer.concat(chunks).toString('utf8'),
       });
       seen.push(exchange);

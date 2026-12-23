@@ -14,14 +14,14 @@ import {installedRowEffectUnit, retainInstalledRowEffectAdapter, validateInstall
   from '../../../host-node/installed-row-effect.mjs';
 import {assertUpdateTargetSelectionMembersCurrent} from '../../../host-node/update-target-original-shape.mjs';
 import {installedKintoneSourceIdentityParts, installedKintoneSiteBinding, prepareInstalledKintoneMaterials}
-  from './installed-kintone-source.mjs';
+  from './kintone-effect-source-materials.mjs';
 import {captureKintoneEffectConstruction} from './kintone-effect-plan.mjs';
 import {bindInstalledDeclaredUpdatePlan, composeInstalledTargetMutationRecipe} from '../../../host-node/installed-effect-plan.mjs';
 import {kintoneDeleteDriver, kintoneUpdateDriver, KINTONE_UPDATE_TARGET_VERSION} from './kintone-update-driver.mjs';
 import {KINTONE_TARGET_READ_OPERATION} from '../site/kintone-record-delete.mjs';
 
 import type {createInstalledRowEffect} from '../../../host-node/installed-row-effect.mjs';
-import type {KintoneMaterialsConstruction} from './installed-kintone-source.mjs';
+import type {KintoneMaterialsConstruction} from './kintone-effect-source-materials.mjs';
 
 type Unit = ReturnType<typeof installedRowEffectUnit>;
 type MaterialOptions = Parameters<typeof prepareInstalledKintoneMaterials>[1];

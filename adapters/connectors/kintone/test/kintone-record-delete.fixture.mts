@@ -14,7 +14,7 @@ import {openHttpsExchangeFixture, type Exchange} from '../../../site-node/https-
 import {KINTONE_FORM_READ_OPERATION} from '../site/kintone-record-read.mjs';
 import {sendRawKintoneDelete, KINTONE_TARGET_READ_OPERATION, KINTONE_RECORD_DELETE_OPERATION} from '../site/kintone-record-delete.mjs';
 import {accountedKintoneResponses} from './kintone-accounted-response.fixture.mjs';
-import {originalForm, record} from './installed-kintone.fixture.mjs';
+import {originalForm, record} from './kintone-records.fixture.mjs';
 
 import type {TestContext} from 'node:test';
 import type {sendMappedKintoneDelete} from '../site/kintone-delete-execution.mjs';

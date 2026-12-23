@@ -12,7 +12,7 @@ import {createKintoneDeleteRequestAdapter} from '../host/kintone-delete-request.
 import {sendMappedKintoneDelete, projectMappedKintoneDeleteOutcome} from '../site/kintone-delete-execution.mjs';
 import {projectKintoneDeleteObservation} from '../site/kintone-record-delete.mjs';
 import {deleteFixture} from './kintone-record-delete.fixture.mjs';
-import {originalForm} from './installed-kintone.fixture.mjs';
+import {originalForm} from './kintone-records.fixture.mjs';
 type OutcomeOptions = Parameters<typeof projectMappedKintoneDeleteOutcome>[0];
 type SendOptions = Parameters<typeof sendMappedKintoneDelete>[0];
 type Runtime = typeof runtime & OutcomeOptions['moon'] & SendOptions['moon'] & {

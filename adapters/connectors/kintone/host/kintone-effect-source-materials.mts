@@ -1,5 +1,4 @@
-// The installation supplies original Form DATA and vendor I/O. Existing
-// Account/Credential Site/Row Source owners keep authority, capture and cleanup.
+// Kintone Effect borrows the adopted Form, declaration and Site identity.
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
@@ -7,14 +6,7 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
 
-import {KINTONE_FORM_READ_OPERATION, KINTONE_RECORD_READ_OPERATION} from '../site/kintone-record-read.mjs';
-import {createKintoneManagedSequence, kintoneManagedSequencePorts} from '../site/kintone-managed-sequence.mjs';
-import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
-import {invocationScopeFields} from '../../../host-common/owned-invocation-context.mjs';
 
-import type {KintoneManagedInput} from '../site/kintone-managed-sequence.mjs';
-import type {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
-import type {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
 
 type Limits = Readonly<Record<(typeof limitKeys)[number], number>>;
 export type KintoneInstalledSource = Readonly<{
@@ -27,7 +19,6 @@ type Site = Readonly<Record<Exclude<(typeof siteKeys)[number], 'siteGeneration'>
 type Metadata = Readonly<{version: string; connectorId: string; appId: string; apiOrigin: string; formBody: string}>;
 type ReadJson = (path: string) => unknown;
 type Readers = Readonly<{readJson: ReadJson; readOriginalBytes?(path: string): unknown}>;
-type Managed = Parameters<typeof createKintoneManagedSequence>[0];
 type Native = import('../site/kintone-record-read.mjs').KintoneFormAndPageRuntime & Readonly<{
   clientProgramKintoneReadDeclarationConstructionCapacity(bodyBytes: number, encodedUnits: number, fields: number,
     fieldUnits: number, appUnits: number, resourceUnits: number, connectorUnits: number, revisionUnits: number,
@@ -40,9 +31,6 @@ type Native = import('../site/kintone-record-read.mjs').KintoneFormAndPageRuntim
   clientProgramKintoneDeclareRecords(form: unknown, prior: unknown, fields: readonly string[], connector: string,
     revision: string, resource: string, values: unknown, declaration: unknown): unknown;
   clientProgramKintoneRecordDeclaration(original: unknown): unknown;
-  clientProgramKintoneHttpTarget(operation: string, guestSpaceId: string | undefined): Readonly<{path: string}>;
-  clientProgramKintoneOpenFormHttpOccurrences(): unknown;
-  clientProgramKintoneTakeSourceFormIndex(occurrences: unknown, maxRequests: number): number;
 }>;
 type Declared = Readonly<{views: readonly Readonly<{fields: readonly string[]}>[]}>;
 type NativeDeclaration = Readonly<{original: unknown; metadataCid: string}>;
@@ -53,26 +41,6 @@ export type KintoneMaterialsConstruction = Readonly<{
     NativeDeclaration & Readonly<{declared: Declared}>;
 }>;
 type MaterialOptions = Readonly<{moon: Native; construction?: KintoneMaterialsConstruction; runtimePorts?: readonly string[]}>;
-type Reader = ReturnType<typeof createInstalledCredentialSourceReader>;
-type RowSource = Awaited<ReturnType<typeof createInstalledRowSource>>;
-type Authorization = Readonly<{context: Readonly<{contextCid: string}>; authorize(kind: 'acquisition',
-  resource: Readonly<{connection: string; resource: string; operation: 'read'}>,
-  context: Readonly<{subjectCid: string; signal: AbortSignal}>): unknown}>;
-type Grant = Readonly<Record<string, unknown>>;
-type OpenedSite = Readonly<{authorization: Authorization;
-  site: Readonly<{credential: Readonly<{control: unknown}>; issueReadGrant(input: Readonly<Record<string, unknown>>): Grant}>}>;
-type Implementation = Readonly<{capacity: unknown; runAcquisitionLimits: unknown}>;
-type Construction = KintoneMaterialsConstruction & Readonly<{
-  openRowSite(options: Readonly<Record<string, unknown>>): PromiseLike<OpenedSite>;
-  createRowSource(options: Readonly<Record<string, unknown>>): RowSource | PromiseLike<RowSource>;
-  sourceReaderImplementation(options: Readonly<Record<string, unknown>>): Implementation;
-  createSourceReader(options: Readonly<{implementation: Implementation;
-    prepareReadSequence(input: KintoneManagedInput): ReturnType<ReturnType<typeof createKintoneManagedSequence>>}>): Reader;
-}>;
-type LoadOptions = Readonly<{moon: Native; runtimeBundleCid: string; resolveSecret?: unknown;
-  installation?: Readonly<{responseHeaders?: readonly string[]}>; construction?: Construction}>;
-type Scope = Readonly<{runInvocationCid: string; dispatchRequestCid: string}>;
-
 export const INSTALLED_KINTONE_SOURCE_VERSION = 'actql-installed-kintone-source/0.1';
 export const INSTALLED_KINTONE_SITE_VERSION = 'actql-installed-kintone-site/0.1';
 const registration = 'kintone', revision = 'kintone/0.1';
@@ -181,8 +149,7 @@ export async function installedKintoneSourceIdentityParts(profile: Readonly<Reco
       caSha256: createHash('sha256').update(ca).digest('hex')})}];
 }
 
-// The same initialization owner prepares original Form/declaration DATA for
-// Source and Effect. No Site, credential resolution or physical read is opened.
+// Prepare the original Form and declaration for an installed Effect.
 export async function prepareInstalledKintoneMaterials(profile: unknown, {moon, construction, runtimePorts = []}: MaterialOptions) {
   if (construction === undefined || typeof construction.prepareNativeDeclaration !== 'function' ||
       construction.configurationReader === undefined || !Array.isArray(runtimePorts) ||
@@ -234,123 +201,4 @@ export async function prepareInstalledKintoneMaterials(profile: unknown, {moon, 
 export function installedKintoneSiteBinding({contextCid, runtimeBundleCid, metadataCid, site}:
   Readonly<{contextCid: string; runtimeBundleCid: string; metadataCid: string; site: Site}>) {
   return cid({version: 'actql-installed-kintone-binding/0.1', contextCid, runtimeBundleCid, metadataCid, site});
-}
-
-export async function loadInstalledKintoneSource(profile: unknown, {moon, runtimeBundleCid, resolveSecret, installation, construction}: LoadOptions) {
-  if (construction === undefined || typeof construction.prepareNativeDeclaration !== 'function' ||
-      typeof construction.openRowSite !== 'function' || typeof construction.createRowSource !== 'function' ||
-      typeof construction.sourceReaderImplementation !== 'function' || typeof construction.createSourceReader !== 'function' ||
-      construction.configurationReader === undefined) fail('KintoneSourceConstructionUnavailable');
-  const {installed, siteProfile, metadata, original, declared, metadataCid,
-    formLimits, valueLimits, pageLimits} = await prepareInstalledKintoneMaterials(profile, {moon, construction,
-      runtimePorts: [...kintoneManagedSequencePorts,
-        'clientProgramKintoneManagedSourceReaderCapacity', 'clientProgramKintoneManagedResponseCapacity',
-        'clientProgramKintoneHttpTarget', 'clientProgramKintoneOpenFormHttpOccurrences',
-        'clientProgramKintoneTakeSourceFormIndex']});
-  const {limits} = installed;
-  const readers = construction.configurationReader;
-  const connection = `kintone:${installed.connectorId}`;
-  const target = (resource: string, fields: readonly string[]) => Object.freeze({version: 'actql-installed-kintone-target/0.1',
-    apiOrigin: siteProfile.apiOrigin, appId: installed.appId,
-    ...(siteProfile.guestSpaceId === undefined ? {} : {guestSpaceId: siteProfile.guestSpaceId}),
-    resource, metadataCid, fields: Object.freeze([...fields])});
-  const admitsApprovalTarget = (binding: Readonly<{fields?: unknown}> | null | undefined, resource: string) => resource === installed.resource &&
-    Array.isArray(binding?.fields) && new Set(binding.fields).size === binding.fields.length &&
-    binding.fields.every(field => declared.views[0].fields.includes(field)) &&
-    canonical(binding) === canonical(target(resource, binding.fields));
-  // All original operator limits remain independent: record pages, aggregate
-  // physical responses (including Form), rows and native value budgets.
-  // The aggregate is represented by the existing Int port; never clamp it.
-  const totalBytes = BigInt(limits.maxRequests) * BigInt(limits.maxResponseBytes);
-  if (totalBytes > 2147483647n) fail('KintoneManagedAggregateUnavailable');
-  const pathUnits = moon.clientProgramKintoneHttpTarget(KINTONE_FORM_READ_OPERATION, siteProfile.guestSpaceId).path.length;
-  if (!positive(pathUnits)) fail('KintoneManagedAggregateUnavailable');
-  const columnCount = declared.views[0].fields.length;
-  const readerLimits = Object.freeze({maxResponseBytes: limits.maxResponseBytes,
-    maxTotalResponseBytes: Number(totalBytes), maxNodes: limits.maxNodes, maxDepth: limits.maxDepth,
-    maxRows: limits.perPage, maxTotalRows: limits.maxRows, maxPages: limits.maxRequests,
-    pageSize: limits.perPage, maxCursorBytes: limits.maxResponseBytes,
-    maxIdentityBytes: limits.maxResponseBytes, maxTargetBytes: pathUnits,
-    maxValueNodes: limits.maxValueNodes, maxValueTextBytes: limits.maxValueTextBytes,
-    maxRowsWireBytes: limits.maxResponseBytes, maxRowsWireNodes: limits.maxValueNodes,
-    maxRowsWireDepth: limits.maxValueDepth, maxSecretBytes: limits.maxSecretBytes});
-  const capacityMethod = Object.getOwnPropertyDescriptor(moon, 'clientProgramKintoneManagedSourceReaderCapacity');
-  const responseMethod = Object.getOwnPropertyDescriptor(moon, 'clientProgramKintoneManagedResponseCapacity');
-  if (!capacityMethod || !Object.hasOwn(capacityMethod, 'value') || typeof capacityMethod.value !== 'function' ||
-      !responseMethod || !Object.hasOwn(responseMethod, 'value') || typeof responseMethod.value !== 'function') {
-    fail('KintoneOriginalReadUnavailable');
-  }
-  const capacity = Reflect.apply(capacityMethod.value, moon, [
-    installedJsonSourceReaderLimitNames.map(name => readerLimits[name]), limits.maxSecretBytes,
-    original, pageLimits, valueLimits, limits.maxContractPairs, limits.perPage, limits.maxRequestBytes,
-    siteProfile.apiOrigin, installed.resource, siteProfile.guestSpaceId ?? '']);
-  if (capacity === undefined || capacity === null) fail('KintoneManagedCapacityUnavailable');
-  const sequence = Object.freeze({operation: KINTONE_RECORD_READ_OPERATION, maxUses: limits.maxPages,
-    children: Object.freeze([Object.freeze({operation: KINTONE_FORM_READ_OPERATION,
-      resource: installed.formResource, maxUses: limits.maxRequests})])});
-  const implementation = construction.sourceReaderImplementation({limits: readerLimits, columnCount,
-    readSequenceConstruction: Object.freeze({capacity, originalLimits: limits, sequence,
-      maxRequestBytes: limits.maxRequestBytes})});
-  if (siteProfile.caPath !== undefined && typeof readers.readOriginalBytes !== 'function') fail('KintoneSourceConstructionUnavailable');
-  const ca = siteProfile.caPath === undefined ? undefined : await readers.readOriginalBytes!(siteProfile.caPath);
-  const {site, authorization} = await construction.openRowSite({
-    profile: Object.freeze({...siteProfile, resourceOrigin: siteProfile.apiOrigin}),
-    accountConfiguration: installed.accountConfigurationWire, connection, ca, admitsApprovalTarget,
-    runAcquisitionLimits: implementation.runAcquisitionLimits, secretPresentation: 'kintone-api-token',
-    responseHeaders: installation?.responseHeaders ?? [], resolveSecret: resolveSecret ?? (async () => {
-      const secret = process.env[siteProfile.tokenEnvironment];
-      if (!text(secret)) fail('RemoteCredentialSecretUnavailable');
-      return secret;
-    })});
-  const authorize = authorization.authorize, issueGrant = site.issueReadGrant;
-  const providerReader = construction.createSourceReader({implementation,
-    prepareReadSequence(input) {
-      if (input.resource !== installed.resource || input.responseBorrow === undefined ||
-          input.originalAuthorization === undefined) fail('ForeignKintoneReadPreparation');
-      const scope = invocationScopeFields(input.originalAuthorization.scope, site.credential.control) as Scope;
-      let formGrant: Grant | undefined, signal: AbortSignal | undefined;
-      const formUses = moon.clientProgramKintoneOpenFormHttpOccurrences();
-      // Capture one original callback per reader. The generic separate-resource
-      // binding retains this SAME callback and surrounds it with root current.
-      const verifyCurrent = async () => {
-        if (signal === undefined) fail('KintoneFormCurrentUnavailable');
-        signal.throwIfAborted();
-        const decision = await Reflect.apply(authorize, authorization, ['acquisition',
-          {connection, resource: installed.formResource, operation: 'read'},
-          {subjectCid: cid({binding: target(input.resource, input.columns), operation: KINTONE_FORM_READ_OPERATION}), signal}]) as Readonly<{action?: unknown}> | undefined;
-        signal.throwIfAborted();
-        if (decision?.action !== 'dispatch') fail('KintoneFormReadDenied');
-        return decision;
-      };
-      const authorizeForm: Managed['authorizeForm'] = async (selected, selectedSignal) => {
-        if (selected !== input || signal !== undefined && signal !== selectedSignal) fail('ForeignKintoneReadPreparation');
-        signal = selectedSignal;
-        const index = moon.clientProgramKintoneTakeSourceFormIndex(formUses, limits.maxRequests);
-        const decision = await verifyCurrent();
-        if (formGrant === undefined) {
-          formGrant = Reflect.apply(issueGrant, site, [{operation: KINTONE_FORM_READ_OPERATION,
-            decision, resource: installed.formResource, runInvocationCid: scope.runInvocationCid,
-            dispatchRequestCid: scope.dispatchRequestCid, maxUses: limits.maxRequests}]);
-        }
-        return Object.freeze({originalAuthorization: formGrant,
-          authorization: Object.freeze({...formGrant, useId: `${scope.runInvocationCid}-form-${index}`}),
-          verifyCurrent});
-      };
-      // This callback runs only after the normal generic owner has reserved
-      // the complete selected capacity and bound the SAME response borrow.
-      return createKintoneManagedSequence({moon, original,
-        bounds: Object.freeze({form: formLimits, page: pageLimits, values: valueLimits}),
-        limits, guestSpaceId: siteProfile.guestSpaceId, authorizeForm, baseCapacity: capacity,
-        capacityForResponse(read: unknown, kind: 'form' | 'page', bytes: number, previous: unknown) {
-          return Reflect.apply(responseMethod.value, moon, [read, previous, bytes,
-            kind === 'form', formLimits]);
-        }})(input);
-    }});
-  if (providerReader.capacity !== implementation.capacity) fail('KintoneManagedImplementationMismatch');
-  return await construction.createRowSource({readOperation: KINTONE_RECORD_READ_OPERATION,
-    physicalTarget: target, providerReader,
-    bindingCid: installedKintoneSiteBinding({contextCid: authorization.context.contextCid,
-      runtimeBundleCid, metadataCid, site: siteProfile}),
-    limits: {maxPages: limits.maxRequests, maxPageBytes: limits.maxResponseBytes,
-      maxPageRows: limits.perPage, maxCaptureRows: limits.maxRows}});
 }

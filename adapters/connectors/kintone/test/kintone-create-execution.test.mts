@@ -5,7 +5,7 @@ import {runtimeIsError} from '../../../host-common/compiler-binding.generated.mj
 import {prepareMappedKintoneCreate, sendMappedKintoneCreate} from '../site/kintone-create-execution.mjs';
 import {projectKintoneWriteObservation} from '../site/kintone-record-write.mjs';
 import {writeFixture} from './kintone-record-write.fixture.mjs';
-import {originalForm as readForm} from './installed-kintone.fixture.mjs';
+import {originalForm as readForm} from './kintone-records.fixture.mjs';
 
 const formDocument = {...readForm, properties: {...readForm.properties,
   Subject: {...readForm.properties.Subject, expression: '', required: true},
