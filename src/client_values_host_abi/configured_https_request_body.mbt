@@ -50,8 +50,7 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   while true {
     self.https_body_turn.acquire()
     guard self.journal is Some(journal) else { return }
-    if !(lane is Submit) ||
-      (!journal.original_read_is_entered() && available()) {
+    if !(lane is Submit) || (!journal.original_read_is_entered() && available()) {
       return
     }
     // An independent operation keeps its existing immediate admission
