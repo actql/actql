@@ -35,7 +35,6 @@ import {inferTaskRunAdmission, inferTaskPublicationPlan} from
 import {inferPublicationExecution} from
   '../adapters/host-node/infer-result-publication.mjs';
 
-import type {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
 import type {TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
 
@@ -178,7 +177,6 @@ type RuntimePorts = Parameters<typeof installModelProviders>[0] &
   Parameters<typeof createModelRawTransportPersistence>[0]['moon'] &
   Parameters<typeof admitInstalledModelProviderBinding>[0] &
   Parameters<typeof openNodeInferOperation>[0]['moon'] &
-  Parameters<typeof installNodeModelContinuation>[0]['moon'] &
   Parameters<typeof openNodeInferCaptureCustody>[0]['moon'] &
   Parameters<typeof openFundedClientPreparation>[0]['moon'] &
   Parameters<typeof fundedAuthoringContextOriginalFixture>[0] &

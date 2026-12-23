@@ -8,22 +8,6 @@ priv struct NodeModelRunEvidenceLeaf {
 }
 
 ///|
-fn node_model_run_evidence_leaf(
-  first : @publication_host.ClientLocalNodeModelJournalOriginal,
-  role : String,
-  slot : Int32,
-  cid : String,
-  wire : String,
-  bytes : Int32,
-) -> NodeModelRunEvidenceLeaf? {
-  guard @publication_host.client_model_run_evidence_address(first, role, slot)
-    is Some(key) else {
-    return None
-  }
-  node_model_evidence_leaf(key, role, cid, wire, bytes)
-}
-
-///|
 fn node_model_evidence_leaf(
   key : String,
   role : String,
@@ -37,40 +21,6 @@ fn node_model_evidence_leaf(
   }
   let working = 4L * bytes.to_int64() + 2L * extent.to_int64() + 512L
   Some({ key, aad, wire, extent, working, })
-}
-
-///|
-fn retain_node_model_run_evidence(
-  journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeModelJournalOriginal,
-  run : ClientNodeModelInputRun,
-  storage : ClientNodeModelEvidenceStorage,
-  originals : Array[NodeModelRunEvidenceLeaf],
-) -> Result[Unit, @node_journal.HostError] {
-  let unavailable = node_publication_coded_error("ModelRunEvidenceUnavailable")
-  let run_key = @publication_host.client_model_captured_input_run_key(first)
-  retain_node_model_evidence_files(
-    journal,
-    run.current,
-    run.max_reservations,
-    storage,
-    unavailable,
-    rows => {
-      let reader = rows.record_reader()
-      guard client_bind_node_publication_read(reader, run.fund_body, None).point(
-          run_key.namespace_name,
-          run_key.key,
-          @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-        )
-        is Ok(Some(row)) &&
-        @publication_host.client_model_claim_matches_run(first, row, value => {
-          client_fund_node_run_journal_decode(value, run.fund_run)
-        }) else {
-        return None
-      }
-      Some(originals)
-    },
-  )
 }
 
 ///|
@@ -174,80 +124,4 @@ fn retain_node_model_evidence_files(
     OutcomeUnknown(_, Some(cause)) => Err(cause)
     OutcomeUnknown(_, None) => Err(unavailable)
   }
-}
-
-///|
-#export_name("clientRetainNodeModelSourceEvidence")
-pub fn client_retain_node_model_source_evidence(
-  journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeModelJournalOriginal,
-  run : ClientNodeModelInputRun,
-  storage : ClientNodeModelEvidenceStorage,
-  original : FixedArray[@publication.RunEvidenceValue],
-) -> Result[Unit, @node_journal.HostError] {
-  if original.is_empty() {
-    return Ok(())
-  }
-  let leaves = Array(capacity=original.length())
-  for slot, evidence in original {
-    guard @publication.run_evidence_value_name(evidence) == "source_evidence" &&
-      @publication.run_evidence_value_wire_usage(evidence)
-      is Some((bytes, _, _)) &&
-      node_model_run_evidence_leaf(
-        first,
-        "source_evidence",
-        slot,
-        @publication.run_evidence_value_identity(evidence),
-        @publication.run_evidence_value_json(evidence),
-        bytes,
-      )
-      is Some(leaf) &&
-      leaf.extent <= storage.max_record_bytes else {
-      return Err(node_publication_coded_error("ModelRunEvidenceUnavailable"))
-    }
-    leaves.push(leaf)
-  }
-  retain_node_model_run_evidence(journal, first, run, storage, leaves)
-}
-
-///|
-#export_name("clientRetainNodeModelCompletionEvidence")
-pub fn client_retain_node_model_completion_evidence(
-  journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeModelJournalOriginal,
-  run : ClientNodeModelInputRun,
-  storage : ClientNodeModelEvidenceStorage,
-  observation : @publication.RunEvidenceValue,
-  invocation : @publication.PublicationContract,
-) -> Result[Unit, @node_journal.HostError] {
-  guard @publication.run_evidence_value_name(observation) == "observation_set" &&
-    @publication.publication_contract_name(invocation) == "run_invocation" &&
-    @publication.run_evidence_value_wire_usage(observation)
-    is Some((observation_bytes, _, _)) &&
-    @publication.publication_contract_wire_usage(invocation)
-    is Some((invocation_bytes, _, _)) &&
-    node_model_run_evidence_leaf(
-      first,
-      "observation_set",
-      -1,
-      @publication.run_evidence_value_identity(observation),
-      @publication.run_evidence_value_json(observation),
-      observation_bytes,
-    )
-    is Some(observed) &&
-    node_model_run_evidence_leaf(
-      first,
-      "run_invocation",
-      -1,
-      @publication.publication_contract_identity(invocation),
-      @publication.publication_contract_json(invocation),
-      invocation_bytes,
-    )
-    is Some(invoked) &&
-    observed.extent.max(invoked.extent) <= storage.max_record_bytes else {
-    return Err(node_publication_coded_error("ModelRunEvidenceUnavailable"))
-  }
-  retain_node_model_run_evidence(journal, first, run, storage, [
-    observed, invoked,
-  ])
 }

@@ -12,16 +12,6 @@ pub fn client_program_bind_infer_model_entry_persistence(
 }
 
 ///|
-#export_name("clientProgramBeginInferCallEntryPersistence")
-pub fn client_program_begin_infer_call_entry_persistence(
-  entry : @model.ModelCallEntry,
-  prepared : @model.ModelPreparedCallSet,
-  start_save : (() -> Unit, () -> Unit) -> Unit,
-) -> @model.ModelCallEntryPersistence? {
-  @model.begin_model_call_entry_persistence(entry, prepared, start_save)
-}
-
-///|
 pub(all) struct ClientNodeModelJournalRun {
   compiled : @publication_host.ClientCompiledRun
   request : @publication_host.ClientRequestIdentity

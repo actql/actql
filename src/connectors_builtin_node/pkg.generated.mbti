@@ -354,8 +354,6 @@ pub fn client_create_node_infer_original_read_cleanup(Bool) -> NodeInferOriginal
 
 pub fn client_create_node_keyed_inventory_batch() -> NodeKeyedInventoryBatch
 
-pub fn client_create_node_model_continuation_cleanup() -> NodeModelContinuationCleanup
-
 pub fn client_create_node_retained_source_approval_check(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, () -> Int64, (String, String) -> Bool, ((@sqlite_scope.SqliteRecordLoan) -> Bool) -> Bool) -> (String, String) -> Bool
 
 pub fn client_create_node_retained_target_approvals() -> ClientNodeRetainedTargetApprovals
@@ -1407,8 +1405,6 @@ pub fn client_program_begin_effect_command_key_workspace(ClientEffectCommandWork
 pub fn client_program_begin_effect_local_command_key_workspace(ClientEffectCommandWorkspace, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedRetainedOutput[Int32]) -> Result[ClientEffectManagedInputImport, ClientEffectCommandWorkspaceIssue]
 
 pub fn client_program_begin_host_initialization_preparation(@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientHostInitializationPreparation[ClientLocalPreparationInputOriginal], @client_local_host.ClientHostInitializationIssue]
-
-pub fn client_program_begin_infer_call_entry_persistence(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (() -> Unit, () -> Unit) -> Unit) -> @model_execution.ModelCallEntryPersistence?
 
 pub fn client_program_begin_infer_original_model_invalidation(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]) -> Result[@physical_resources.OriginalResourceInvalidationRequest[@run_publication_host.ClientModelReadOrigin], @client_infer_host.Issue]
 
@@ -6868,8 +6864,6 @@ pub fn client_read_node_model_resume_authorization(@journal.Journal, ClientNodeC
 
 pub fn client_read_node_model_resume_inputs(@journal.Journal, ClientNodeApprovedModelInput, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> Result[ClientNodeModelResumeInputs, ClientNodeEffectResolutionIssue]
 
-pub fn client_read_node_model_scopes(@journal.Journal, String, (Int64) -> Bool) -> Result[FixedArray[@model_execution.ModelScopeIndexLocation], @journal.HostError]
-
 pub fn client_read_node_model_settlement_raw_holding(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage) -> Result[ClientNodeModelRawHolding?, @journal.HostError]
 
 pub fn client_read_node_original_model_state(ClientNodeModelEvidenceFiles, ClientNodeOriginalModelStatePoint, Bytes, (Int64) -> Bool, () -> Unit) -> Result[ClientNodeOriginalModelStateSaved, @journal.HostError]
@@ -7057,10 +7051,6 @@ pub fn client_retain_node_local_file_effect_run(Bool, NodeEffectResumePrepared, 
 pub fn client_retain_node_mock_effect_run(@effect.MockEffectRunOwner, @effect.MockEffectValue, () -> Unit, () -> Unit, (@effect.MockEffectValue, @effect.MockEffectValue, @effect.MockEffectValue) -> @effect.MockEffectValue) -> Unit
 
 pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, @model_execution.ModelPreparedCallSet, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
-
-pub fn client_retain_node_model_completion_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Result[Unit, @journal.HostError]
-
-pub fn client_retain_node_model_source_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, FixedArray[@run_publication.RunEvidenceValue]) -> Result[Unit, @journal.HostError]
 
 pub fn client_retain_node_original_model_state(ClientNodeModelEvidenceFiles, ClientNodeOriginalModelStatePoint, Bytes, Bytes, Int64, (Int64) -> Bool, () -> Unit) -> @run_publication_host.ClientJournalCommitObservation[@run_publication_host.ClientJournalOriginalDataStamp, @journal.HostError, @journal.HostError, @journal.HostError]
 
@@ -11164,37 +11154,7 @@ pub(all) struct NodeModelCaptureModulePorts {
   evidence : () -> NodeModelCaptureInstallationValue
 }
 
-pub struct NodeModelContinuationCleanup {
-  // private fields
-}
-pub fn NodeModelContinuationCleanup::cleanup_node_model_continuation(Self, NodeModelContinuationCleanupPorts) -> Bool
-pub fn NodeModelContinuationCleanup::model_continuation_cleanup_pending(Self, NodeModelContinuationCleanupPorts) -> Bool
-
-pub(all) struct NodeModelContinuationCleanupPorts {
-  mark_unavailable : () -> Unit
-  owner_available : () -> Bool
-  token_available : () -> Bool
-  gate_opening : () -> Bool
-  original_save_pending : () -> Bool
-  original_dispatch_pending : () -> Bool
-  raw_originals_pending : () -> Bool
-  raw_read : () -> NodeModelRawReadCleanup
-  forget_raw_read : () -> Unit
-  notify : () -> Unit
-  gate : () -> NodeInferCleanupChild
-  operation_pending : () -> Bool
-  has_saved_cut : () -> Bool
-  has_invalidation : () -> Bool
-  has_cut_match : () -> Bool
-  has_cut_document : () -> Bool
-  retire_saved_cut : () -> Unit
-  release_originals : () -> Unit
-}
-
 type NodeModelPreparationValue
-
-#external
-pub type NodeModelRawReadCleanup
 
 #external
 pub type NodeModelRawResponsePort
