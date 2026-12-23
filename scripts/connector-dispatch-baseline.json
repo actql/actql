@@ -208,7 +208,6 @@
   "src/client_local_host/installed_source_reader_capacity_wbtest.mbt": 6,
   "src/client_local_host/installed_whole_source_plan.mbt": 8,
   "src/client_local_host/installed_whole_source_plan_js_wbtest.mbt": 1,
-  "src/client_local_host/installed_whole_source_result_js_wbtest.mbt": 6,
   "src/client_local_host/joined_row_shared_source_chain_wbtest.mbt": 1,
   "src/client_local_host/listing_capture_capacity.mbt": 1,
   "src/client_local_host/managed_import_data_chain_wbtest.mbt": 1,
