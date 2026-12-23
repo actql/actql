@@ -98,18 +98,12 @@ pub fn CalendarInstalledList::prepare(
 ///|
 pub fn CalendarInstalledList::codec(
   self : Self,
-  selected : @local.ClientInstalledOriginalSourceRead,
+  selection : @local.InstalledHttpSourceReadSelection,
 ) -> Result[
   @local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue],
   @local.InstalledHttpSourceCodecIssue,
 ] {
-  let names = match selected {
-    OriginalQueryRead(_, _, acquisition, _) =>
-      @rows.row_acquisition_columns(acquisition)
-    OriginalWholeRead(_, _, acquisition, _) =>
-      @rows.row_input_acquisition_columns(acquisition)
-    SourceOccurrenceMismatch => return Err(InvalidResponse)
-  }
+  guard selection.columns() is Some(names) else { return Err(InvalidResponse) }
   let columns = @catalog.calendar_list_column_names()
   guard @list.select_columns(columns[:], names[:]) is Ok(_) else {
     return Err(InvalidResponse)
@@ -222,7 +216,7 @@ pub fn admit_calendar_source_definition(
               response_headers: [],
             },
           ],
-          codec: selection => list.codec(selection.selected),
+          codec: selection => list.codec(selection),
         }
       })
     })

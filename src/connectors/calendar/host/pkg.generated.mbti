@@ -31,7 +31,7 @@ pub struct CalendarInstalledList {
   config : CalendarListReadLimits
   target_bytes : Int32
 }
-pub fn CalendarInstalledList::codec(Self, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn CalendarInstalledList::codec(Self, @client_local_host.InstalledHttpSourceReadSelection) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
 pub fn CalendarInstalledList::prepare(CalendarSourceProfile, @client_local_host.InstalledHttpSourceSite) -> Result[Self, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub(all) struct CalendarListPageRequest {

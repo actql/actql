@@ -3,18 +3,12 @@ fn gmail_read_codec(
   read : GmailReadProfile,
   path : String,
   wire : GmailSourceProjectionLimits,
-  selected : @local.ClientInstalledOriginalSourceRead,
+  selection : @local.InstalledHttpSourceReadSelection,
 ) -> Result[
   @local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue],
   @local.InstalledHttpSourceCodecIssue,
 ] {
-  let names = match selected {
-    OriginalQueryRead(_, _, acquisition, _) =>
-      @rows.row_acquisition_columns(acquisition)
-    OriginalWholeRead(_, _, acquisition, _) =>
-      @rows.row_input_acquisition_columns(acquisition)
-    SourceOccurrenceMismatch => return Err(InvalidResponse)
-  }
+  guard selection.columns() is Some(names) else { return Err(InvalidResponse) }
   let columns = match read {
     Labels(_) => @catalog.gmail_label_list_column_names()
     Threads(_) => @catalog.gmail_thread_column_names()
@@ -256,6 +250,6 @@ pub fn admit_gmail_source_definition(
     max_secret_bytes: profile.max_secret_bytes,
     max_ca_bytes: profile.max_ca_bytes,
     operations,
-    codec: selection => gmail_read_codec(read, path, wire, selection.selected),
+    codec: selection => gmail_read_codec(read, path, wire, selection),
   })
 }

@@ -219,6 +219,18 @@ pub fn installed_json_source_reader_profile(
 }
 
 ///|
+pub fn installed_http_source_positive_int(
+  fields : @decode.ObjectView,
+  name : String,
+) -> Int32? {
+  guard @decode.required(fields, name).bind(@decode.int32) is Ok(value) &&
+    value > 0 else {
+    return None
+  }
+  Some(value)
+}
+
+///|
 pub(all) struct InstalledHttpSourceFollowupSizing {
   max_children_per_page : Int32
   max_body_bytes : Int32

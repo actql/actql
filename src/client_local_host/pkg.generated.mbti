@@ -884,6 +884,8 @@ pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionC
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
+pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> Int32?
+
 pub fn installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_json_cursor_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
@@ -3362,6 +3364,7 @@ pub(all) struct InstalledHttpSourceReadSelection {
   source : String
   invocation_cid : String
 }
+pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
 
 pub struct InstalledHttpSourceReaderPlan {
   capacity : @execution_relation.ExecutionCapacity

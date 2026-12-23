@@ -44,6 +44,17 @@ pub(all) struct InstalledHttpSourceReadSelection {
 }
 
 ///|
+pub fn InstalledHttpSourceReadSelection::columns(self : Self) -> Array[String]? {
+  match self.selected {
+    OriginalQueryRead(_, _, acquisition, _) =>
+      Some(@row_source_host.row_acquisition_columns(acquisition))
+    OriginalWholeRead(_, _, acquisition, _) =>
+      Some(@row_source_host.row_input_acquisition_columns(acquisition))
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
 pub(all) struct InstalledHttpSourceSelectedFile {
   wire : String
   cursor : @decode.Cursor
