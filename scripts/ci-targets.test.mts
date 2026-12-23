@@ -1676,7 +1676,7 @@ test('Draft excludes compiler API and full specification work while Ready runs b
   // Cheap tests may be added, reordered or regrouped without changing this contract.
   for (const [name, command] of [
     ['preflight', 'scripts/check-moonbit-api.mjs'],
-    ['spec', 'scripts/connector-dispatch-boundary.test.mjs'],
+    ['spec', 'scripts/check-query-evidence-fixtures.mjs'],
   ]) {
     const selected = jobs[name].steps.filter(step => stepCalls(step, command));
     assert.equal(selected.length, 1, name);
@@ -1696,6 +1696,19 @@ test('Draft excludes compiler API and full specification work while Ready runs b
   }
   for (const name of ['lint', 'spec']) {
   }
+});
+
+test('connector dispatch checks run in every non-documentation preflight before MoonBit setup', () => {
+  const file = 'scripts/connector-dispatch-boundary.test.mjs';
+  const steps = jobs.preflight.steps;
+  const boundary = steps.filter(step => stepCalls(step, file));
+  assert.equal(boundary.length, 1);
+  assert.equal(boundary[0]['continue-on-error'], undefined);
+  assert(steps.indexOf(boundary[0]) < steps.findIndex(step => step.run?.includes('scripts/setup-moonbit.mts')));
+  for (const profile of ['full', 'maintenance', 'focused-tests', 'tooling', 'draft', 'draft-focused', 'documentation']) {
+    assert.equal(draftStepEnabled(boundary[0], profile), profile !== 'documentation', profile);
+  }
+  assert(!jobs.spec.steps.some(step => stepCalls(step, file)));
 });
 
 test('public jobs do not require an activation variable; private and unknown repositories stay excluded', () => {

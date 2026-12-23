@@ -195,6 +195,9 @@ jobs:
         run: python3 scripts/test_native_timings.py CommandCounterMap
       - name: Check specification metadata without updating it
         run: npm run check:metadata
+      - name: Check connector dispatch boundary
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: node --test scripts/connector-dispatch-boundary.test.mjs
       - name: Install pinned MoonBit
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |

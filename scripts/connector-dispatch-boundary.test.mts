@@ -1,151 +1,114 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {connectorDispatchViolations, checkConnectorDispatchBoundary, isConnectorTestFixture} from './check-connector-dispatch-boundary.mjs';
+import {dirname, join} from 'node:path';
+import test, {type TestContext} from 'node:test';
+import {checkConnectorDispatchBoundary, collectConnectorDispatchBoundary} from './check-connector-dispatch-boundary.mjs';
 
-const names = ['local', 'duckdb', 'mock', 'reference_compute'];
-test('native DATA keys remain distinct from registered connector keys and selector sentinels', () => {
-  const declaration = 'const data = Object.freeze({native: original.native});';
-  for (const path of ['adapters/host-node/host-journal-directory.mjs', 'adapters/host-common/unrelated.mjs']) {
-    assert.deepEqual(connectorDispatchViolations(declaration, names, path), []);
-    for (const dispatch of [
-      "if (provider === 'native') dispatch();",
-      'match placement { Native(value) => execute(value) }',
-      'const handlers = {local: execute};',
-      String.raw`registry.get('d\u0075ckdb')`,
-    ]) assert.ok(connectorDispatchViolations(declaration + '\n' + dispatch, names, path).length > 0);
-  }
-  // A real registration named native still has the same closed key rule.
-  assert.ok(connectorDispatchViolations('const handlers = {native: execute};',
-    [...names, 'native']).length > 0);
-});
-
-test('common implementation files reject concrete dispatch identities', () => {
-  assert.ok(checkConnectorDispatchBoundary(process.cwd(), true) > 0);
-});
-
-test('a transport mode literal is admitted once and only in its owner', () => {
-  const source = "if (!['local', 'remote'].includes(connection.mode)) fail('ForeignInstalledSourceProducer');";
-  const owner = 'adapters/host-node/ordinary-source-request-custody.mjs';
-  assert.deepEqual(connectorDispatchViolations(source, names, owner), []);
-  assert.equal(connectorDispatchViolations(source + "\nif (provider === 'local') dispatch();", names, owner).length, 1);
-  assert.equal(connectorDispatchViolations(source + "\nif (provider === 'duckdb') dispatch();", names, owner).length, 1);
-  assert.equal(connectorDispatchViolations(source + '\nconst handlers = {local: execute};', names, owner).length, 1);
-  for (const other of ['adapters/host-common/strategy.mjs', 'adapters/host-node/ordinary-source-managed.mjs']) {
-    assert.equal(connectorDispatchViolations(source, names, other).length, 1);
-  }
-});
-
-test('concrete comparisons variants and dispatch tables are rejected', () => {
-  for (const source of [
-    'if id == "duckdb" { run() }',
-    'if (id === "local") run();',
-    'switch (id) { case "duckdb": return run(); }',
-    'match implementation { Native(value) => execute(value); Local(value) => execute(value) }',
-    'enum Placement { Local; DuckDB }',
-    'const handlers = { duckdb: execute, local: evaluate };',
-    'new Map([["reference_compute", run]])',
-    'registry.get("duckdb")',
-    'registry.get("DuckDB")',
-    'if (placement === "native") execute();',
-    String.raw`if (id === "d\u0075ckdb") run();`,
-    String.raw`if (id === 'd\x75ckdb') run();`,
-    'switch (id) { case `duckdb`: run(); }',
-  ]) assert.ok(connectorDispatchViolations(source, names).length > 0, source);
-});
-
-test('opaque lookup identity checks and transported labels are allowed', () => {
-  for (const source of [
-    'const implementation = installed.get(registration); implementation.run(task);',
-    '@connector.capability_implementation(entries, registration)',
-    'if (expected === actual) return output;',
-    'return {label: description.name, reason: rejection};',
-    '// DuckDB Local Native "duckdb"\ninstalled.get(id);',
-    '/* case "duckdb": Local(value) */ installed.get(id);',
-  ]) assert.deepEqual(connectorDispatchViolations(source, names), [], source);
-});
-
-test('measurement Host labels are admitted once and only in their owners', () => {
-  const source = 'if value.host != "native" || value.concurrency != 1 { raise PolicyWireStop }';
-  for (const path of ['src/physical_strategy_host/operational_conditions.mbt',
-    'src/physical_strategy_host/operational_estimates.mbt']) {
-    assert.deepEqual(connectorDispatchViolations(source, names, path), []);
-    assert.equal(connectorDispatchViolations(source, names, 'src/physical_strategy/dispatch.mbt').length, 1);
-    assert.equal(connectorDispatchViolations(source + '\nif id == "native" { dispatch() }', names, path).length, 1);
-    assert.equal(connectorDispatchViolations(source + '\nmatch placement { Native(value) => execute(value) }', names, path).length, 1);
-  }
-});
-
-test('test workers are excluded but a common implementation cannot import their custody', () => {
-  assert.equal(isConnectorTestFixture('adapters/host-node/process.fixture.mjs'), true);
-  assert.equal(isConnectorTestFixture('adapters/host-node/fixtures/process.mjs'), true);
-  assert.equal(isConnectorTestFixture('adapters/host-node/finalizer-fixture.mjs'), true);
-  assert.equal(isConnectorTestFixture('adapters/host-node/fixture-owner.mjs'), false);
-  for (const suffix of ['mjs', 'mts', 'cts', 'ts', 'tsx']) {
-    assert.equal(isConnectorTestFixture(`adapters/host-node/process.fixture.${suffix}`), true);
-    assert.equal(isConnectorTestFixture(`adapters/host-node/process-fixture.${suffix}`), true);
-    assert.equal(isConnectorTestFixture(`adapters/host-node/fixture-owner.${suffix}`), false);
-  }
+function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-dispatch-boundary-'));
-  try {
-    for (const directory of ['src/connectors/local', 'src/connector_sdk',
-      'src/query_planning', 'src/physical_host', 'src/physical_host_dispatch', 'src/physical_strategy', 'src/physical_strategy_host',
-      'src/physical_resources', 'src/physical_cost', 'adapters/host-node/fixtures',
-      'adapters/host-common', 'scripts/templates']) mkdirSync(join(root, directory), {recursive: true});
-    writeFileSync(join(root, 'adapters/host-node/worker.fixture.mjs'), 'connect({mode: "local"})');
-    writeFileSync(join(root, 'adapters/host-node/fixtures/process.mjs'), 'connect({mode: "local"})');
-    const implementation = join(root, 'adapters/host-common/strategy.mjs');
-    writeFileSync(implementation, 'installed.get(registration)');
-    assert.equal(checkConnectorDispatchBoundary(root), 1);
-    for (const statement of [
-      "import {run} from '../host-node/worker.fixture.mjs';",
-      "import '../host-node/fixtures/process.mjs';",
-      "const run = await import('../host-node/worker.fixture.mjs');",
-      "import {finalizerCase} from '../host-node/finalizer-fixture.mjs';",
-    ]) {
-      writeFileSync(implementation, statement);
-      assert.throws(() => checkConnectorDispatchBoundary(root), /test fixture imported by common implementation/);
-    }
-  } finally {
-    rmSync(root, {recursive: true, force: true});
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  execFileSync('git', ['init', '--quiet', root]);
+  for (const directory of ['src/connectors/gmail', 'src/connectors/local', 'src/connectors/salesforce', 'adapters/connectors/hubspot']) {
+    mkdirSync(join(root, directory), {recursive: true});
   }
+  const write = (path: string, body: string) => {
+    const file = join(root, path);
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, body);
+  };
+  const baseline = (counts: Record<string, number>) => write('scripts/connector-dispatch-baseline.json', JSON.stringify(counts));
+  baseline({});
+  return {root, write, baseline};
+}
+
+test('tracked common code matches the connector dispatch baseline', t => {
+  const result = checkConnectorDispatchBoundary(process.cwd());
+  assert(result.inspected > 0);
+  t.diagnostic(`Checked ${result.inspected} common files; ${result.occurrences} occurrences in ${result.files} files match the baseline.`);
 });
 
-test('an observation scope default cannot hide concrete dispatch in the same owner', () => {
-  const path = 'adapters/host-common/observation.mjs';
-  const defaults = "const {deliver, scope = 'local', revision = 'metadata/0.1'} = options;";
-  assert.deepEqual(connectorDispatchViolations(defaults, names, path), []);
-  assert.equal(connectorDispatchViolations(defaults, names, 'adapters/host-common/strategy.mjs').length, 1);
-  assert.equal(connectorDispatchViolations(defaults + "if (scope === 'local') dispatch();", names, path).length, 1);
+test('MoonBit and TypeScript dependencies include test imports and generic connector names', t => {
+  const {root, write} = fixture(t);
+  write('src/shared/moon.pkg', 'import { "actql/actql/connectors/local/driver" } for "wbtest"');
+  write('adapters/shared/requests.test.mts', 'import type {Request} from "../connectors/hubspot/host/request.mjs";');
+  write('packages/sdk/shared.ts', 'type Request = import("@actql-connectors/gmail").Request;');
+  write('packages/sdk/async.cts', 'const driver = require("../../src/connectors/local/driver");');
+  const {violations} = collectConnectorDispatchBoundary(root);
+  assert.deepEqual([...violations].map(([path, hits]) => [path, hits[0].kind]), [
+    ['adapters/shared/requests.test.mts', 'dependency'], ['packages/sdk/async.cts', 'dependency'],
+    ['packages/sdk/shared.ts', 'dependency'], ['src/shared/moon.pkg', 'dependency'],
+  ]);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /src\/shared\/moon\.pkg: expected 0, found 1/u);
 });
 
-test('native filesystem property lookups are admitted once and only in their owners', () => {
-  const source = "const nativeRealpath = Object.getOwnPropertyDescriptor(realpathSync, 'native')?.value;";
-  for (const path of ['adapters/host-node/client-request-journal-facility.mjs',
-    'adapters/host-common/sqlite-format-inspection.mjs']) {
-    assert.deepEqual(connectorDispatchViolations(source, names, path), []);
-    assert.equal(connectorDispatchViolations(source.replace("'native'", "'local'"), names, path).length, 1);
-    assert.equal(connectorDispatchViolations(source + "\nif (provider === 'native') selectNative();", names, path).length, 1);
-  }
-  assert.equal(connectorDispatchViolations(source, names, 'adapters/host-node/client-request-journal.mjs').length, 1);
+test('new common directories check connector words in identifiers and strings', t => {
+  const {root, write} = fixture(t);
+  write('src/new/common.mbt', 'let sample = "salesforce"\npriv struct NativeHubSpotBinding { id : Int }\nlet action = "gmail:message:send"\n');
+  write('adapters/new/request.mts', 'const install_gmail_reader = String.raw`x:${"openai"}`; class Bridge { #hubspot = 0; }');
+  const {violations} = collectConnectorDispatchBoundary(root);
+  assert.deepEqual(violations.get('src/new/common.mbt')?.map(hit => [hit.line, hit.token]),
+    [[1, 'salesforce'], [2, 'HubSpot'], [3, 'gmail']]);
+  assert.deepEqual(violations.get('adapters/new/request.mts')?.map(hit => hit.token), ['gmail', 'openai', 'hubspot']);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /src\/new\/common\.mbt: expected 0, found 3/u);
 });
 
-test('an allowance that no longer matches its owner is reported', () => {
-  const root = mkdtempSync(join(tmpdir(), 'actql-dispatch-allowance-'));
-  try {
-    for (const directory of ['src/connectors/local', 'src/connector_sdk',
-      'src/query_planning', 'src/physical_host', 'src/physical_host_dispatch', 'src/physical_strategy', 'src/physical_strategy_host',
-      'src/physical_resources', 'src/physical_cost', 'adapters/host-node',
-      'adapters/host-common', 'scripts/templates']) mkdirSync(join(root, directory), {recursive: true});
-    const owner = join(root, 'adapters/host-common/observation.mjs');
-    writeFileSync(owner, "const {scope = 'local'} = options;");
-    assert.equal(checkConnectorDispatchBoundary(root), 1);
-    assert.throws(() => checkConnectorDispatchBoundary(root, true), /literal allowance for a file that is not inspected/);
-    writeFileSync(owner, 'const {scope} = options;');
-    assert.throws(() => checkConnectorDispatchBoundary(root), /unused literal allowance/);
-  } finally {
-    rmSync(root, {recursive: true, force: true});
-  }
+test('connector names are discovered from both implementation trees and provider names are included', t => {
+  const {root, write} = fixture(t);
+  write('adapters/connectors/future_source/reader.mts', 'export {};');
+  write('src/connectors/new_engine/moon.pkg', 'supported_targets = "js"');
+  write('src/shared/owner.mbt', 'let a = "future-source"\nlet b = NativeNewEngineLoader\nlet c = "anthropic:gemini:openai"\n');
+  assert.deepEqual(collectConnectorDispatchBoundary(root).violations.get('src/shared/owner.mbt')?.map(hit => hit.token),
+    ['future-source', 'NewEngine', 'anthropic', 'gemini', 'openai']);
+});
+
+test('comments and generic words are ignored without losing quoted identifiers', t => {
+  const {root, write} = fixture(t);
+  write('src/shared/ok.mbt', '// Gmail is only mentioned\n/* NativeHubSpotBinding */\nlet local = "mock calendar"\nlet notional = 1');
+  write('adapters/shared/ok.mts', '/* import x from "../connectors/hubspot/host/index.mjs" */\n// salesforce\nconst mode = "local";');
+  write('packages/shared/ok.py', '# Gemini is only mentioned\nlocal = "mock"');
+  assert.deepEqual(checkConnectorDispatchBoundary(root), {inspected: 3, files: 0, occurrences: 0});
+  write('src/shared/ok.mbt', '#|https://example.invalid/gmail:message:send\nlet name = "g\\u006dail"');
+  write('packages/shared/ok.py', '#| Gmail comment\nquota = budget // gmail');
+  const {violations} = collectConnectorDispatchBoundary(root);
+  assert.deepEqual(violations.get('src/shared/ok.mbt')?.map(hit => hit.token), ['gmail', 'gmail']);
+  assert.deepEqual(violations.get('packages/shared/ok.py')?.map(hit => hit.token), ['gmail']);
+});
+
+test('connector implementation, registration, generated files and exact assembly entries are exempt', t => {
+  const {root, write} = fixture(t);
+  write('src/connectors/gmail/driver.mbt', 'let name = "gmail"');
+  write('src/connectors_builtin_node/register.mbt', 'let name = "gmail"');
+  write('adapters/shared/strategy.generated.mjs', 'const name = "gmail"');
+  write('src/cmd/native_client/moon.pkg', 'import { "actql/actql/connectors/gmail/host" }');
+  write('src/cmd/native_client/dispatch.mbt', 'let name = "gmail"');
+  write('src/connectors_builtin_extra/dispatch.mbt', 'let name = "gmail"');
+  write('packages/connectors/dispatch.mts', 'const name = "gmail";');
+  assert.deepEqual([...collectConnectorDispatchBoundary(root).violations.keys()],
+    ['packages/connectors/dispatch.mts', 'src/cmd/native_client/dispatch.mbt', 'src/connectors_builtin_extra/dispatch.mbt']);
+});
+
+test('common production imports cannot borrow fixture custody', t => {
+  const {root, write} = fixture(t);
+  write('adapters/shared/worker-fixture.mts', 'export {};');
+  write('adapters/shared/entry.mts', 'const run = await import("./worker-fixture.mjs");');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /\(fixture dependency: "\.\/worker-fixture\.mjs"\)/u);
+});
+
+test('baseline rejects increases, decreases, removals and new violating files', t => {
+  const {root, write, baseline} = fixture(t);
+  const path = 'src/shared/existing.mbt';
+  baseline({[path]: 1});
+  write(path, 'let first = "gmail"');
+  assert.deepEqual(checkConnectorDispatchBoundary(root), {inspected: 1, files: 1, occurrences: 1});
+  write(path, 'let first = "gmail"\nlet second = "salesforce"');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 2/u);
+  write(path, 'let first = "local"');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 0/u);
+  rmSync(join(root, path));
+  assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 0/u);
+  write(path, 'let first = "gmail"');
+  write('packages/sdk/new.test.mts', 'const operation = "gmail:message:send"');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /new\.test\.mts: expected 0, found 1/u);
 });

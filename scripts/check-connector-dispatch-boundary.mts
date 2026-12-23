@@ -1,115 +1,172 @@
-// A source-level regression gate, complemented by dependency/API checks and
-// isolated builds. This is not a sandbox or proof against deliberately obfuscated
-// plugin code. Common dispatch must not encode concrete implementation IDs.
-import {readFileSync, readdirSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+// Keep concrete connector choices at their implementation and registration boundaries.
+import {execFileSync} from 'node:child_process';
+import {lstatSync, readFileSync, readdirSync} from 'node:fs';
+import {join, posix, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import ts from 'typescript';
 
-function literalValue(token: string) {
-  return token.slice(1, -1).replace(/\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))/gs,
-    (_whole: string, point: string | undefined, unit: string | undefined, byte: string | undefined, escaped: string) => point || unit || byte
-      ? String.fromCodePoint(parseInt((point ?? unit ?? byte)!, 16))
-      : (({n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '0': '\0'} as Readonly<Record<string, string>>)[escaped] ?? escaped));
-}
-
-function sourceTokens(source: string) {
-  const pattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[A-Za-z_][A-Za-z0-9_]*|[^\s]/g;
-  return [...source.matchAll(pattern)].filter(match =>
-    !match[0].startsWith('//') && !match[0].startsWith('/*'));
-}
-
-// Some common files use a word that is also a connector name for something
-// else: a transport mode, a Host label, an observation scope default or the
-// Node `realpathSync.native` property. Each owner may carry that many string
-// literals of that value; any further occurrence is reported. The allowance
-// names a file and a count, never the statement text, so unrelated edits to
-// those statements do not need a matching edit here.
-const literalAllowances = new Map<string, Readonly<Record<string, number>>>([
-  // Transport mode of an installed Source request.
-  ['adapters/host-node/ordinary-source-request-custody.mjs', {local: 1}],
-  // `realpathSync.native` property lookups.
-  ['adapters/host-node/client-request-journal-facility.mjs', {native: 1}],
-  ['adapters/host-common/sqlite-format-inspection.mjs', {native: 1}],
-  // Measurement conditions name the Host they were recorded on.
-  ['src/physical_strategy_host/operational_conditions.mbt', {native: 1}],
-  ['src/physical_strategy_host/operational_estimates.mbt', {native: 1}],
-  // Default observation scope.
-  ['adapters/host-common/observation.mjs', {local: 1}],
+const sourceRoots = ['src', 'adapters', 'packages'];
+const connectorRoots = ['src/connectors', 'adapters/connectors'];
+const registrationRoots = new Set([
+  'src/connectors_builtin', 'src/connectors_builtin_node', 'src/connectors_builtin_node_rela',
+  'src/connectors_workers_async', 'src/connectors_workers_async_bridge',
+  'adapters/connectors-builtin', 'adapters/connectors-builtin-rela',
+  'adapters/connectors-workers', 'adapters/connectors-workers-async',
 ]);
-
-function scanConnectorDispatch(source: string, connectorNames: readonly string[], relativePath: string) {
-  const registrationNames = new Set(connectorNames);
-  const names = new Set([...connectorNames, 'native']);
-  const variants = new Set(['Local', 'DuckDB', 'Native', ...connectorNames.map(name =>
-    name.split(/[_-]/).map(part => part[0].toUpperCase() + part.slice(1)).join(''))]);
-  const tokens = sourceTokens(source);
-  const remaining = {...literalAllowances.get(relativePath)};
-  const violations: {line: number; token: string}[] = [];
-  for (let index = 0; index < tokens.length; index++) {
-    const match = tokens[index];
-    const token = match[0];
-    const literal = /^["'`]/.test(token);
-    const value = literal ? literalValue(token).toLowerCase() : undefined;
-    if (value !== undefined && names.has(value) && (remaining[value] ?? 0) > 0) {
-      remaining[value] -= 1;
-      continue;
-    }
-    if ((value !== undefined && names.has(value)) ||
-        (!literal && variants.has(token)) ||
-        (!literal && registrationNames.has(token) && (tokens[index + 1]?.[0] === ':' || tokens[index - 1]?.[0] === '@'))) {
-      violations.push({line: source.slice(0, match.index).split('\n').length, token});
-    }
-  }
-  const unused = Object.entries(remaining).filter(([, count]) => count > 0).map(([value]) => value);
-  return {violations, unused};
-}
-
-export function connectorDispatchViolations(source: string, connectorNames: readonly string[], relativePath = '') {
-  return scanConnectorDispatch(source, connectorNames, relativePath).violations;
-}
+const assemblyEntries = new Set([
+  'src/cmd/native_client/moon.pkg',
+  'src/cmd/native_remote_application_site/moon.pkg',
+  'src/cmd/native_remote_resident_site/moon.pkg',
+]);
+const dependencyOnly = new Set(['local', 'mock', 'calendar']);
+const providerNames = ['anthropic', 'gemini', 'openai'];
+const baselineFile = 'scripts/connector-dispatch-baseline.json';
+const jsSource = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const otherSource = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$|\.(?:mbt|pyi?|sh|c|cc|cpp|cxx|h|hh|hpp|inc|json|toml|ya?ml)$/u;
+const generated = /\.generated\.|\.mbti$/u;
 
 export const isConnectorTestFixture = (path: string) => /(?:^|\/)fixtures\//u.test(path) ||
   /(?:\.|-)fixture\.(?:mjs|mts|cts|tsx?)$/u.test(path);
+const isTest = (path: string) => isConnectorTestFixture(path) ||
+  /(?:^|\/)(?:tests?|native_test)\/|\.(?:test|typecheck)\.|_(?:wb|bb)?test\.mbt$/u.test(path);
 
-// Synthetic test trees do not contain the allowance owners.
-export function checkConnectorDispatchBoundary(root: string, allowanceOwnersRequired = false) {
-  const connectors = readdirSync(join(root, 'src/connectors'), {withFileTypes: true})
-    .filter(entry => entry.isDirectory()).map(entry => entry.name);
-  const roots = ['src/connector_sdk', 'src/query_planning', 'src/physical_host', 'src/physical_host_dispatch',
-    'src/physical_strategy', 'src/physical_strategy_host', 'src/physical_resources', 'src/physical_cost', 'adapters/host-node',
-    'adapters/host-common',
-    'scripts/templates'];
-  const failures: {path: string; token: string; line?: number; reason?: string}[] = [];
-  let count = 0;
-  const inspected = new Set<string>();
-  function inspect(directory: string) {
-    for (const entry of readdirSync(join(root, directory), {withFileTypes: true})) {
-      if (isConnectorTestFixture(directory + '/' + entry.name + (entry.isDirectory() ? '/' : ''))) continue;
-      if (entry.isDirectory()) { inspect(directory + '/' + entry.name); continue; }
-      if (!entry.isFile() || !/\.(mbt|mjs)$/.test(entry.name) || /(?:_test|_wbtest|_bbtest|\.test)\./.test(entry.name)) continue;
-      const path = directory + '/' + entry.name;
-      count += 1;
-      const source = readFileSync(join(root, path), 'utf8');
-      // Test-only custody does not exempt an implementation that imports it.
-      for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)(['"])([^'"]+\.mjs)\1/gu)) {
-        if (isConnectorTestFixture(match[2])) failures.push({path, token: match[2], reason: 'test fixture imported by common implementation'});
+type Violation = {line: number; token: string; kind: 'dependency' | 'name' | 'fixture dependency'};
+
+function hasWordBoundary(text: string, index: number) {
+  const before = text[index - 1] ?? '', after = text[index] ?? '';
+  return !/[a-z]/iu.test(before) || !/[a-z]/iu.test(after) ||
+    (/[A-Z]/u.test(after) && (/[a-z]/u.test(before) || /[a-z]/u.test(text[index + 1] ?? '')));
+}
+
+function wordPattern(names: ReadonlySet<string>) {
+  const namesInCode = [...names].filter(name => !dependencyOnly.has(name))
+    .sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
+  const alternatives = namesInCode.map(name => name.split(/[_-]/u).map(part =>
+    part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('[_ -]*'));
+  return new RegExp(alternatives.join('|'), 'giu');
+}
+
+function connectorDependency(path: string, specifier: string, names: ReadonlySet<string>) {
+  const target = specifier.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), specifier)) : specifier;
+  const name = /(?:^|\/)(?:connectors|@actql-connectors)\/([^/]+)/u.exec(target)?.[1];
+  return name !== undefined && names.has(name.toLowerCase().replaceAll('-', '_'));
+}
+
+function isModuleSpecifier(node: ts.StringLiteralLike): boolean {
+  const parent = node.parent;
+  if ((ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) && parent.moduleSpecifier === node) return true;
+  if (ts.isExternalModuleReference(parent)) return parent.expression === node;
+  if (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) return parent.parent.argument === parent;
+  if (!ts.isCallExpression(parent) || parent.arguments[0] !== node) return false;
+  const callee = parent.expression;
+  return callee.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(callee) && callee.text === 'require') ||
+    (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) &&
+      callee.expression.text === 'require' && callee.name.text === 'resolve');
+}
+
+function literalValue(token: string) {
+  return token.replace(/\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))/gs,
+    (whole, point: string | undefined, unit: string | undefined, byte: string | undefined, escaped: string) => {
+      if (!point && !unit && !byte) {
+        return ({n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '0': '\0'} as Record<string, string>)[escaped] ?? escaped;
       }
-      const {violations, unused} = scanConnectorDispatch(source, connectors, path);
-      for (const violation of violations) failures.push({path, ...violation});
-      // An allowance that no longer matches a literal must be removed.
-      for (const token of unused) failures.push({path, token, reason: 'unused literal allowance'});
-      inspected.add(path);
+      const code = parseInt((point ?? unit ?? byte)!, 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    });
+}
+
+function scanConnectorDispatch(source: string, names: ReadonlySet<string>, words: RegExp, path: string): Violation[] {
+  const result: Violation[] = [];
+  const add = (text: string, line: number, module = false) => {
+    if (module && connectorDependency(path, text, names)) {
+      result.push({line, token: text, kind: 'dependency'});
+    } else if (module && jsSource.test(path) && !isTest(path) && isConnectorTestFixture(text)) {
+      result.push({line, token: text, kind: 'fixture dependency'});
+    } else {
+      for (const match of text.matchAll(words)) {
+        if (hasWordBoundary(text, match.index) && hasWordBoundary(text, match.index + match[0].length)) {
+          result.push({line, token: match[0], kind: 'name'});
+        }
+      }
+    }
+  };
+  if (jsSource.test(path)) {
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+    function visit(node: ts.Node) {
+      if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+        const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+        add(node.text, line, ts.isStringLiteralLike(node) && isModuleSpecifier(node));
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(file);
+    return result;
+  }
+  const quoted = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/u;
+  const manifest = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$/u.test(path);
+  const moon = manifest || path.endsWith('.mbt');
+  const comments = /\.(?:pyi?|sh|toml|ya?ml)$/u.test(path) ? /#[^\n]*/u : /\/\/[^\n]*|\/\*[\s\S]*?\*\//u;
+  const tokens = [quoted.source, comments.source, '[A-Za-z_][A-Za-z0-9_]*', '\\n'];
+  if (moon) tokens.push(/#\|[^\n]*/u.source);
+  const lexer = new RegExp(tokens.join('|'), 'gu');
+  let line = 1;
+  for (const [token] of source.matchAll(lexer)) {
+    if (moon && token.startsWith('#|')) add(token.slice(2), line);
+    else if (/^["']/u.test(token)) {
+      const quote = token.startsWith('"""') || token.startsWith("'''") ? 3 : 1;
+      add(literalValue(token.slice(quote, -quote)), line, manifest);
+    } else if (/^[A-Za-z_]/u.test(token)) add(token, line);
+    for (const _ of token.matchAll(/\n/gu)) line++;
+  }
+  return result;
+}
+
+export function collectConnectorDispatchBoundary(root: string) {
+  const names = new Set(providerNames);
+  for (const directory of connectorRoots) {
+    for (const entry of readdirSync(join(root, directory), {withFileTypes: true})) {
+      if (entry.isDirectory()) names.add(entry.name.toLowerCase().replaceAll('-', '_'));
     }
   }
-  for (const directory of roots) inspect(directory);
-  for (const path of literalAllowances.keys()) {
-    if (!inspected.has(path) && allowanceOwnersRequired) failures.push({path, token: '', reason: 'literal allowance for a file that is not inspected'});
+  const words = wordPattern(names);
+  // The Git inventory includes new source files while excluding ignored emit and build output.
+  const paths = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...sourceRoots],
+    {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).split('\0');
+  let inspected = 0;
+  const violations = new Map<string, Violation[]>();
+  for (const path of [...new Set(paths)].sort()) {
+    if ((!jsSource.test(path) && !otherSource.test(path)) || generated.test(path) || assemblyEntries.has(path)) continue;
+    const [surface, area] = path.split('/');
+    const scope = `${surface}/${area}`;
+    if (connectorRoots.includes(scope) || registrationRoots.has(scope)) continue;
+    const file = join(root, path);
+    if (!lstatSync(file, {throwIfNoEntry: false})?.isFile()) continue;
+    inspected++;
+    const matches = scanConnectorDispatch(readFileSync(file, 'utf8'), names, words, path);
+    if (matches.length > 0) violations.set(path, matches);
   }
-  if (failures.length) throw new Error('Concrete connector dispatch in common code: ' + JSON.stringify(failures));
-  return count;
+  return {inspected, violations};
+}
+
+export function checkConnectorDispatchBoundary(root: string) {
+  const baseline = JSON.parse(readFileSync(join(root, baselineFile), 'utf8')) as Record<string, number>;
+  const {inspected, violations} = collectConnectorDispatchBoundary(root);
+  const failures: string[] = [];
+  for (const path of [...new Set([...Object.keys(baseline), ...violations.keys()])].sort()) {
+    const matches = violations.get(path) ?? [];
+    const expected = Object.hasOwn(baseline, path) ? baseline[path] : 0;
+    if (matches.length === expected) continue;
+    const first = matches[0];
+    const detail = first ? `; first occurrence line ${first.line} (${first.kind}: ${JSON.stringify(first.token)})` : '';
+    failures.push(`${path}: expected ${expected}, found ${matches.length}${detail}`);
+  }
+  if (failures.length > 0) throw new Error('Connector dispatch boundary differs from its baseline:\n' + failures.join('\n'));
+  return {inspected, files: violations.size,
+    occurrences: [...violations.values()].reduce((sum, file) => sum + file.length, 0)};
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  console.log(`${checkConnectorDispatchBoundary(root, true)} common implementation files have no concrete dispatch IDs.`);
+  const {inspected, files, occurrences} = checkConnectorDispatchBoundary(fileURLToPath(new URL('../', import.meta.url)));
+  console.log(`Checked ${inspected} common files; the baseline matches ${occurrences} occurrences in ${files} files.`);
 }
