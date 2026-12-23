@@ -159,13 +159,15 @@ typedef struct {
   char *close_error;
 } actql_native_filesystem_reader;
 
+#define ACTQL_PRIVATE_PROJECTION_MAX_NAME 128
+
 struct actql_native_private_file_projection {
   actql_native_filesystem_root *root;
-  char *name;
   struct stat original;
   uint64_t original_root_device;
   uint64_t original_root_inode;
   bool ready;
+  char name[];
 };
 
 // Opaque transient facts of a package file on an existing Root. These are not
@@ -643,6 +645,10 @@ int32_t actql_native_filesystem_root_close(
       root->namespace_cleanup_error);
     return -1;
   }
+  // Acknowledged close ends this Root's use of its original pathname.
+  // The closed handle can still have aliases when its Read returns.
+  free(root->custody_path);
+  root->custody_path = NULL;
   root->close_result = 1;
   return 0;
 }
@@ -1460,12 +1466,23 @@ static bool actql_private_file_same_generation(
 
 static void actql_private_file_projection_finalize(void *value) {
   actql_native_private_file_projection *projection = value;
-  free(projection->name);
-  projection->name = NULL;
   if (projection->root != NULL) {
     moonbit_decref(projection->root);
     projection->root = NULL;
   }
+}
+
+static actql_native_private_file_projection *actql_private_file_projection_new(
+  actql_native_filesystem_root *root, size_t name_length
+) {
+  size_t size = sizeof(actql_native_private_file_projection) + name_length + 1;
+  actql_native_private_file_projection *projection = moonbit_make_external_object(
+    actql_private_file_projection_finalize, size
+  );
+  memset(projection, 0, size);
+  projection->root = root;
+  if (root != NULL) moonbit_incref(root);
+  return projection;
 }
 
 void *actql_native_filesystem_adopt_private_file_projection(
@@ -1473,16 +1490,13 @@ void *actql_native_filesystem_adopt_private_file_projection(
   moonbit_bytes_t name,
   int32_t length
 ) {
-  actql_native_private_file_projection *projection = moonbit_make_external_object(
-    actql_private_file_projection_finalize, sizeof(*projection)
-  );
-  memset(projection, 0, sizeof(*projection));
-  projection->root = root;
-  if (root != NULL) moonbit_incref(root);
-  projection->name = actql_copy_text(name, length);
-  if (projection->name == NULL || length <= 0 ||
-      !actql_valid_name(projection->name, (size_t)length) ||
-      !actql_native_filesystem_private_root_identity(root) ||
+  bool valid_name = length > 0 && length <= ACTQL_PRIVATE_PROJECTION_MAX_NAME &&
+    actql_valid_name((const char *)name, (size_t)length);
+  actql_native_private_file_projection *projection =
+    actql_private_file_projection_new(root, valid_name ? (size_t)length : 0);
+  if (!valid_name) return projection;
+  memcpy(projection->name, name, (size_t)length);
+  if (!actql_native_filesystem_private_root_identity(root) ||
       !actql_stat_regular_at(root, projection->name, &projection->original) ||
       projection->original.st_size <= 0 || projection->original.st_size > 8192 ||
       !actql_private_file_same_generation(
@@ -1544,7 +1558,8 @@ int actql_native_private_file_projection_open(
 // public identity or authorization is encoded. The Host must authenticate and
 // bind these original bytes through its existing private journal custody.
 #define ACTQL_PRIVATE_PROJECTION_PREFIX 106
-#define ACTQL_PRIVATE_PROJECTION_MAX 234
+#define ACTQL_PRIVATE_PROJECTION_MAX \
+  (ACTQL_PRIVATE_PROJECTION_PREFIX + ACTQL_PRIVATE_PROJECTION_MAX_NAME)
 #ifdef __APPLE__
 #define ACTQL_PRIVATE_PROJECTION_PLATFORM 1
 #elif defined(__linux__)
@@ -1603,7 +1618,7 @@ int32_t actql_native_filesystem_export_private_file_projection(
   if (projection == NULL || !projection->ready ||
       ACTQL_PRIVATE_PROJECTION_PLATFORM == 0) return 0;
   size_t name_length = strlen(projection->name);
-  if (name_length == 0 || name_length > 128 ||
+  if (name_length == 0 || name_length > ACTQL_PRIVATE_PROJECTION_MAX_NAME ||
       capacity < ACTQL_PRIVATE_PROJECTION_PREFIX + (int32_t)name_length) return 0;
   int descriptor = actql_native_private_file_projection_open(projection);
   if (descriptor < 0 || close(descriptor) != 0) return 0;
@@ -1624,23 +1639,19 @@ void *actql_native_filesystem_restore_private_file_projection(
   moonbit_bytes_t original,
   int32_t length
 ) {
-  actql_native_private_file_projection *projection = moonbit_make_external_object(
-    actql_private_file_projection_finalize, sizeof(*projection)
-  );
-  memset(projection, 0, sizeof(*projection));
-  projection->root = root;
-  if (root != NULL) moonbit_incref(root);
   if (length <= ACTQL_PRIVATE_PROJECTION_PREFIX ||
       length > ACTQL_PRIVATE_PROJECTION_MAX ||
       memcmp(original, "AQLPFP01", 8) != 0 ||
       ACTQL_PRIVATE_PROJECTION_PLATFORM == 0 ||
       original[8] != ACTQL_PRIVATE_PROJECTION_PLATFORM || original[9] == 0 ||
-      original[9] > 128 || length != ACTQL_PRIVATE_PROJECTION_PREFIX + original[9]) {
-    return projection;
+      original[9] > ACTQL_PRIVATE_PROJECTION_MAX_NAME ||
+      length != ACTQL_PRIVATE_PROJECTION_PREFIX + original[9] ||
+      !actql_valid_name((const char *)original + ACTQL_PRIVATE_PROJECTION_PREFIX, original[9])) {
+    return actql_private_file_projection_new(root, 0);
   }
-  projection->name = actql_copy_text(original + ACTQL_PRIVATE_PROJECTION_PREFIX, original[9]);
-  if (projection->name == NULL ||
-      !actql_valid_name(projection->name, original[9])) return projection;
+  actql_native_private_file_projection *projection =
+    actql_private_file_projection_new(root, original[9]);
+  memcpy(projection->name, original + ACTQL_PRIVATE_PROJECTION_PREFIX, original[9]);
   uint64_t fields[12];
   for (int index = 0; index < 12; index++) {
     fields[index] = actql_projection_get(original + 10 + index * 8);

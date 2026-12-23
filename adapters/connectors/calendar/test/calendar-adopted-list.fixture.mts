@@ -9,7 +9,7 @@ import {dirname, join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import type {Execution, RunReference, RunState} from '@actql/sdk';
+import type {Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
@@ -200,6 +200,7 @@ if (process.argv[2] === coldMode) {
     const nativeId = 'calendar-list-native';
     const submission = await native('new-submission', '--request-id', nativeId);
     assert.deepEqual(requests(), []);
+    const nativeSubmission: SubmissionReference = JSON.parse(submission.stdout);
     await writeFile(join(configuration, 'submission.json'), submission.stdout, {flag: 'wx'});
     await writeFile(join(configuration, 'list.json'), listProgram(nativeId), {flag: 'wx'});
     const validation = await native('check', 'list.json', '--format', 'aql-json', '--json');
@@ -215,7 +216,7 @@ if (process.argv[2] === coldMode) {
     const original = await native('lookup-submission', '--submission-ref-file', 'submission.json');
     const {ref}: {ref: RunReference} = JSON.parse(original.stdout);
     assert(ref);
-    const nativeState = await readNative(ref, 'native');
+    const nativeState = await readNative(ref, nativeSubmission, 'native');
     assert.deepEqual(requests(), expectedRequests);
 
     const childInput = join(configuration, 'cold.json');
@@ -232,6 +233,7 @@ if (process.argv[2] === coldMode) {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
     const sdkId = 'calendar-list-sdk';
     let sdkRef: RunReference;
+    let sdkSubmission: SubmissionReference;
     let sdkState: RunState;
     try {
       const validation = await client.check(JSON.parse(listProgram(sdkId)),
@@ -239,9 +241,8 @@ if (process.argv[2] === coldMode) {
       assert.equal(validation.outcome, 'completed');
       assert.equal(validation.report.verdict, 'verified');
       assert.deepEqual(requests(), expectedRequests);
-      const execution = await client.startSource(listProgram(sdkId), {
-        format: 'json', submissionRef: client.newSubmission({nonce: sdkId}),
-      });
+      sdkSubmission = client.newSubmission({nonce: sdkId});
+      const execution = await client.startSource(listProgram(sdkId), {format: 'json', submissionRef: sdkSubmission});
       sdkRef = execution.ref;
       assert.notDeepEqual(sdkRef, ref);
       sdkState = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
@@ -254,20 +255,29 @@ if (process.argv[2] === coldMode) {
     const allRequests = [...expectedRequests, ...expectedRequests];
     assert.deepEqual(requests(), allRequests);
 
-    const observed = await readNative(sdkRef, 'sdk');
+    const observed = await readNative(sdkRef, sdkSubmission, 'sdk');
     assert.equal(observed.run_id, sdkState.run_id);
     assert.deepEqual(requests(), allRequests, 'Cold Native adds zero HTTP requests');
     scratch.passed();
     scratch.close();
 
-    async function readNative(originalRef: RunReference, label: string) {
+    async function readNative(originalRef: RunReference, submissionRef: SubmissionReference, label: string) {
       const refFile = `${label}-run.json`;
+      const submissionFile = `${label}-submission.json`;
       await writeFile(join(configuration, refFile), JSON.stringify(originalRef), {flag: 'wx'});
-      const status = await native('status', '--ref-file', refFile);
-      const state: RunState = JSON.parse(status.stdout);
+      await writeFile(join(configuration, submissionFile), JSON.stringify(submissionRef), {flag: 'wx'});
+      const original = ['--ref-file', refFile, '--submission-ref-file', submissionFile];
+      const status = await native('status', ...original, '--json');
+      const saved: {kind: string; ref: RunReference; submissionRef: SubmissionReference; state: RunState} =
+        JSON.parse(status.stdout);
+      assert.equal(saved.kind, 'local_saved_run_state');
+      assert.deepEqual(saved.ref, originalRef);
+      assert.deepEqual(saved.submissionRef, submissionRef);
+      const {state} = saved;
       assertClean(state);
-      const delivery = native('read', '--ref-file', refFile, '--result-name', resultName,
-        '--attempt-id', `calendar-${label}-read`, '--format', 'jsonl');
+      const delivery = native('read', ...original, '--result-name', resultName,
+        '--attempt-id', `calendar-${label}-read`, '--purpose', 'inspection', '--format', 'jsonl',
+        '--max-output-bytes', '65536');
       assert(delivery.child.pid !== undefined);
       assert.notEqual(delivery.child.pid, process.pid);
       assert.deepEqual((await delivery).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
