@@ -40,7 +40,7 @@ test('adopted Local File cancellation retains the stopped original Run across pr
   const immediate = timers.setImmediate;
   const starts: RunReference[] = [];
   let held = false;
-  const mock = t.mock.method(timers, 'setImmediate', async <T>(value?: T, options?: Parameters<typeof immediate>[1]) => {
+  const mock = t.mock.method(timers, 'setImmediate', async <T,>(value?: T, options?: Parameters<typeof immediate>[1]) => {
     if (!held && starts.length === 1 && submitting.getStore()) {
       held = true;
       scheduled.resolve();
