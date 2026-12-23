@@ -159,10 +159,18 @@ test "installed submission refuses the original execution budget before retainin
   let wire = "{\"kind\":\"program\",\"input\":{\"values\":[" +
     values +
     "]},\"parameters\":null}"
-  assert_true(
-    reserve_request_installed_submission_intake(parent, input, wire)
-    is Err(Capacity(Resource(ExecutionLimit))),
-  )
+  match reserve_request_installed_submission_intake(parent, input, wire) {
+    Err(SnapshotCapacityExceeded(Resource(ExecutionLimit), evidence)) => {
+      assert_eq(evidence.phase, "request_snapshot")
+      assert_eq(evidence.dimension, "execution")
+      assert_eq(evidence.available_retention, limits.retained_bytes)
+      assert_eq(evidence.available_execution, limits.execution_bytes)
+      assert_true(evidence.required_retention <= evidence.available_retention)
+      assert_true(evidence.required_execution > evidence.available_execution)
+    }
+    _ =>
+      fail("the original execution budget did not return its snapshot evidence")
+  }
   assert_true(parent.submitted_intent is None)
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
   abort_request_preparation_after_cleanup(parent).unwrap()
