@@ -4,13 +4,25 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
   configuration : LocalCommandConfiguration,
   selected : @local_host.NativeLocalCheckpointSelection,
 ) -> String raise ClientStop {
-  command_preparation_result(self.prepare_run_observation_operation())
+  guard self.journal is Some(capture) &&
+    self.run_observation is Some(observation) &&
+    observation.saved_effect_answer is Some(saved) else {
+    stop("LocalCheckpointContinuationUnavailable")
+  }
+  // Return the answer's Read aliases. The next Read borrows the same Store
+  // and Journal, which remain owned by the command until dispatch returns.
+  command_preparation_result(
+    saved
+    .return_effect_children(
+      capture,
+      observation.store,
+      Some(observation.operation),
+    )
+    .map_err(local_saved_effect_answer_issue),
+  )
   self.present_command((_, capture) => {
-    guard self.host is Some(host) &&
-      self.runtime is Some(runtime) &&
+    guard self.runtime is Some(runtime) &&
       self.business is Some(business) &&
-      self.run_observation is Some(observation) &&
-      observation.saved_effect_answer is None &&
       configuration.settings.run_file is Some(run_file) else {
       stop("LocalCheckpointContinuationUnavailable")
     }
@@ -28,10 +40,6 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
     let (store, operation) = self.open_admitted_run_observation_store(
       capture, run,
     )
-    let saved = @local_host.NativeLocalSavedEffectAnswer::new(
-      host.prepare_local_request_scope(()),
-    )
-    observation.saved_effect_answer = Some(saved)
     let when = () => @env.now().to_double()
     let original = command_preparation_result(
       saved

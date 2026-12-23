@@ -158,13 +158,14 @@ fn LocalCommandBusinessPreparation::owns_file_effect_read(
   state : LocalNativeMockEffectPlan,
   run : @local_values.ClientInstalledManagedRun,
 ) -> Bool {
+  // The shared recorder may lend this Work's Compute scope back to its
+  // original Read. The physical receiver checks the scope for that loan.
   !self.original.closing &&
   !self.original.closed &&
   self.original.journal is Some(capture) &&
   physical_equal(capture, self.capture) &&
   self.original.business is Some(business) &&
   !business.request_retiring &&
-  !business.active &&
   business.effect_model is Some(current) &&
   physical_equal(current, state) &&
   business.request_run is Some(active) &&
