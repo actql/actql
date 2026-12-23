@@ -5,6 +5,7 @@ import {
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk",
+  "actql/actql/connectors/salesforce/catalog",
   "actql/actql/decode_core",
 }
 
@@ -43,6 +44,8 @@ pub struct InstalledPublishedMutationRegistration {
   has_profile : (@decode_core.Cursor) -> Bool
   references : (@decode_core.Cursor, Bytes) -> (String, String)?
   admit_target : (@connector_sdk.InstalledHttpEffectPublishedTargetInput) -> Result[@connector_sdk.InstalledHttpEffectMissingTarget?, @connector_sdk.InstalledHttpEffectDeclarationIssue]
+  catalog_connection : (@catalog.CatalogObservationBinding) -> String?
+  project_catalog : (@catalog.CatalogSync, @catalog.LocalCatalogObservationBinding, String, String, String, String, Int32) -> @catalog.CatalogObservation?
 }
 
 // Type aliases

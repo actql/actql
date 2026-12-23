@@ -24,6 +24,16 @@ pub struct InstalledPublishedMutationRegistration {
     @connector.InstalledHttpEffectMissingTarget?,
     @connector.InstalledHttpEffectDeclarationIssue,
   ]
+  catalog_connection : (@catalog.CatalogObservationBinding) -> String?
+  project_catalog : (
+    @catalog.CatalogSync,
+    @catalog.LocalCatalogObservationBinding,
+    String,
+    String,
+    String,
+    String,
+    Int32,
+  ) -> @catalog.CatalogObservation?
 }
 
 ///|
@@ -96,6 +106,8 @@ let installed_http_effect_registrations : Map[
       has_profile: @salesforce.salesforce_catalog_effect_profile,
       references: @salesforce.salesforce_effect_profile_references,
       admit_target: @salesforce.admit_installed_salesforce_effect_target,
+      catalog_connection: @salesforce.installed_effect_catalog_connection,
+      project_catalog: @salesforce.project_installed_effect_catalog,
     }),
   ),
   (

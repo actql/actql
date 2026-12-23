@@ -822,9 +822,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
           captured, proposals, proposal, artifact, invocation,
         )
       }
-      let describe_account = policy.registered_describe_account_in_original_read(
-        journal, request,
-      )
+      let describe_account = match physical.target {
+        TransitionalEffect(_) =>
+          policy.registered_describe_account_in_original_read(journal, request)
+        InstalledCreate(_) => None
+      }
       let input : NativeLocalRegisteredEffectTargetInput = {
         prepared: self._retained_prepared,
         request,
@@ -842,7 +844,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
           configuration,
           scope,
         ) => {
-          self.lend_registered_salesforce_describe(
+          self.lend_registered_effect_describe(
             policy, describe_account, invocation, capture_current, resource, target,
             mapping, account, configuration, scope,
           )
