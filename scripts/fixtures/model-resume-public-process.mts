@@ -17,7 +17,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
-import {cancelPausedModelRun} from './model-custody-fixture.mjs';
+import {cancelPausedModelRun, modelMetadataOnlyPrincipal, modelMetadataReadPermission} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
@@ -49,6 +49,7 @@ type FixtureArguments = {
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
   observeHost?: boolean;
+  modelMetadataPeer?: boolean;
   accountlessAnswer?: 'approved' | 'rejected';
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
@@ -377,6 +378,7 @@ let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
+let metadataAccount: Buffer | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
@@ -533,19 +535,28 @@ if (options.observation !== undefined) {
   telemetryContext = {context, manager, parent: trace.setSpanContext(ROOT_CONTEXT,
     options.observation.parent)};
 }
-async function assertSeparateReviewDisclosure(summary: CheckpointSummary) {
-  if (transport !== 'https') return;
-  const metadata = await connect({mode: 'remote', durability: 'durable',
-    endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`, token: 'fixture-metadata-only'});
+async function assertModelCheckpointAudience(summary: CheckpointSummary) {
+  const endpoint = `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`;
+  const peer = {mode: 'remote', durability: 'durable', endpoint, token: modelMetadataOnlyPrincipal} as const;
+  const connectionDenied = {code: 'ClientConnectionDenied', status: 403};
+  await assert.rejects(connect(peer), connectionDenied);
+  // The adopted peer borrows only its RunRead grant from the current Account.
+  const account = read<{entries: {entry_id: string}[]}>('host/source/account.json');
+  const entries = account.entries.filter(entry => entry.entry_id === modelMetadataReadPermission);
+  assert.equal(entries.length, 1);
+  metadataAccount = Buffer.from(JSON.stringify({...account, entries}));
   try {
-    const page = await metadata.checkpoints();
-    for (const item of page.items as readonly (CheckpointSummary & {reviewWire?: unknown; slotWires?: unknown; inputArtifactWire?: unknown})[]) {
-      assert.equal(item.reviewWire, undefined);
-      assert.equal(item.slotWires, undefined);
-      assert.equal(item.inputArtifactWire, undefined);
-    }
-    await assert.rejects(metadata.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
-  } finally { await metadata.close(); }
+    await using metadata = await connect(peer);
+    await assert.rejects(metadata.checkpoints(), connectionDenied);
+    assert.deepEqual((await metadata.checkpoints({checkpointId: summary.checkpointId})).items, []);
+    await assert.rejects(metadata.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied', status: 403});
+  } finally {
+    metadataAccount = undefined;
+  }
+  // The Owner's summary remains separate from the Review it can borrow.
+  for (const field of ['reviewWire', 'slotWires', 'inputArtifactWire'] as const) {
+    assert.equal((summary as CheckpointSummary & Partial<Record<typeof field, unknown>>)[field], undefined);
+  }
 }
 const deadline = wallClockNow() + 20_000;
 async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {}): Promise<NonNullable<T>> {
@@ -671,6 +682,7 @@ async function openAdoptedModelProvider() {
       `--base-environment=${runtime.environment}`,
       `--model-items=${count}`,
       ...(options.immediate ? [] : ['--delegate-model']),
+      ...(options.modelMetadataPeer ? ['--model-metadata-peer'] : []),
       ...(options.secondModelScope ? ['--second-model-scope'] : []),
       ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
       ...(successfulStopPeer === undefined ? [] : ['--hold-provider']),
@@ -689,12 +701,13 @@ const execute = async () => { try {
   const observation = telemetry?.connection ?? hostObservation;
   if (transport === 'https') {
     const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
-      header === 'Bearer fixture-metadata-only' ? 'fixture-metadata-only' : undefined;
+      header === `Bearer ${modelMetadataOnlyPrincipal}` ? modelMetadataOnlyPrincipal : undefined;
     let opening = true;
     host = await openInstalledRemoteHttpHost({directory: path('host'), authenticate, observation,
       authorization: {principal: owner, connection: 'cli',
         realization: acquired ? 'duckdb-acquired' : 'source-free-values',
         currentAccount(principal) {
+          if (principal === modelMetadataOnlyPrincipal) return metadataAccount;
           if (principal !== owner || (!opening && phase === 'missing-account-review')) return;
           if (stopAccount === 'withdrawn' || stopAccount === 'denied') {
             stopAccount = 'denied';
@@ -861,7 +874,6 @@ const execute = async () => { try {
     const refusal = (code: string, httpStatus: number) => transport === 'https' ? {code, status: httpStatus} : {code};
     await assert.rejects(client!.reviewCheckpoint(summary), refusal('CheckpointReviewUnavailable', 410));
     await assert.rejects(client!.reviewCheckpoint('sha256:' + 'f'.repeat(64)), refusal('CheckpointReviewDenied', 403));
-    await assertSeparateReviewDisclosure(summary);
     output({runId: state.run_id, status: state.status});
     return;
   }
@@ -1094,7 +1106,7 @@ const execute = async () => { try {
     }
     const review = JSON.parse(reviewWire);
     save(`${expectedKind}-summary.json`, summary);
-    await assertSeparateReviewDisclosure(summary);
+    if (options.modelMetadataPeer) await assertModelCheckpointAudience(summary);
     assert.equal(calls().length, options.expectedPriorCalls ?? 0);
     assert.equal(typeof (summary.subject as RunSubject).runId, 'string');
     assert.ok((summary.subject as RunSubject).runId.length > 0);
@@ -1269,8 +1281,6 @@ const execute = async () => { try {
       let rows;
       if (terminal.status === 'succeeded') rows = await run!.result('answer').all();
       else await assert.rejects(run!.result('answer').all());
-      if (existsSync(path('model_invocation-summary.json')))
-        await assertSeparateReviewDisclosure(read<CheckpointSummary>('model_invocation-summary.json'));
       const otherRows = options.secondModelScope && terminal.status === 'succeeded'
         ? await run!.result('other').all() : undefined;
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,

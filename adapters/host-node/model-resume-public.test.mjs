@@ -99,6 +99,14 @@ const assertSends = (f, expected) => {
   assert.deepEqual(f.lines('provider-calls.jsonl').map(value => value.text), expected);
 };
 
+test('public Model HTTPS keeps a waiting Model Checkpoint private from an adopted metadata peer', async t => {
+  const f = await fixture(t, {transport: 'https', modelMetadataPeer: true});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.summary.kind, 'model_invocation');
+  assertSends(f, []);
+});
+
 for (const decision of ['approved', 'rejected']) {
   test(`public Model https: a signed ${decision} answer commits after reopening without an Account`, async t => {
     const f = await fixture(t, {transport: 'https', accountlessAnswer: decision});

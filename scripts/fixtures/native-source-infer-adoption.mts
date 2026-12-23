@@ -6,6 +6,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
+import {modelMetadataOnlyPrincipal, modelMetadataReadPermission} from './model-custody-fixture.mjs';
 import {configuration} from './installed-infer-fixture.mjs';
 import {configuration as acquiredConfiguration, configureAcquiredInferSource,
   instructions as acquiredInstructions, sourceRef as acquiredSourceRef} from './installed-acquired-infer-fixture.mjs';
@@ -112,6 +113,14 @@ if (filePolicy !== undefined) {
   await writeFile(join(source, 'read-installation.json'), canonicalText(readInstallation));
 }
 const permit = residentSourceFixturePermission;
+if (options.includes('--model-metadata-peer')) {
+  assert.equal(mode, 'remote');
+  config.native.local.effect_review_readers = [
+    ...(config.native.local.effect_review_readers ?? []), modelMetadataOnlyPrincipal,
+  ];
+  account.entries.push({...permit(modelMetadataReadPermission, 'run', 'read'),
+    principal: {any_of: [modelMetadataOnlyPrincipal]}});
+}
 account.entries.push(permit('model-issuer', 'credential/' + authorization.issuer, 'issue'),
   permit('model-resolve', 'run', 'resolve'),
   {...permit('model-attest', 'key/' + authorization.hostKey, 'sign'), principal: {any_of: [authorization.attester]}});

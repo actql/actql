@@ -8,6 +8,9 @@ import {DatabaseSync} from 'node:sqlite';
 import type {Client} from '@actql/node';
 import {cid} from './installed-infer-fixture.mjs';
 
+export const modelMetadataOnlyPrincipal = 'fixture-metadata-only';
+export const modelMetadataReadPermission = 'model-metadata-read';
+
 export async function cancelPausedModelRun(
   run: Pick<Awaited<ReturnType<Client['attach']>>, 'cancel'>,
   deadline: number,
