@@ -1,32 +1,102 @@
 ///|
-extern "js" fn local_mixed_values_document(
+fn local_mixed_values_document(
   left_rows : Int32,
   right_rows : Int32,
   wide_text : Bool,
-) -> String =
-  #| (leftCount, rightCount, wideText) => {
-  #|   const number = {type: 'number', nullable: false};
-  #|   const leftSchema = {id: number, label: {type: 'string', nullable: false},
-  #|     money: {type: 'decimal', nullable: false, precision: 8, scale: 2},
-  #|     occurred: {type: 'timestamp', nullable: false}};
-  #|   const rightSchema = {id: number, optional: {type: 'number', nullable: true}};
-  #|   const left = {as: 'l', values: {schema: leftSchema,
-  #|     rows: Array.from({length: leftCount}, (_, id) => ({
-  #|       id, label: wideText ? '東京'.repeat(45) : '東京',
-  #|       money: '9.25', occurred: '2026-12-23T00:04:09.000Z',
-  #|     }))}};
-  #|   const right = {as: 'r', values: {schema: rightSchema,
-  #|     rows: Array.from({length: rightCount}, (_, id) => ({id, optional: id % 2 ? id : null}))}};
-  #|   const select = {a: 'left.id', b: 'right.id', c: 'left.label',
-  #|     d: 'left.money', e: 'left.occurred', f: 'right.optional'};
-  #|   for (let i = 6; i < 20; i++) select[String.fromCharCode(97 + i)] =
-  #|     i === 6 ? 'left.label' : i % 2 ? 'left.id' : 'right.id';
-  #|   return JSON.stringify({version: 'actql/0.1', id: 'mixed-materialization',
-  #|     stages: [{id: 'main', inputs: {}, steps: [left, right,
-  #|       {as: 'product', from: 'l', cross_join: {with: 'r', select}}],
-  #|       results: {rows: {from: 'product', fields: Object.keys(select)}}}],
-  #|     results: {answer: {from: {stage: 'main', result: 'rows'}}}});
-  #| }
+) -> String {
+  let number : Json = { "type": "number", "nullable": false }
+  let label = if wide_text { "東京".repeat(45) } else { "東京" }
+  let left : Json = {
+    "as": "l",
+    "values": {
+      "schema": {
+        "id": number,
+        "label": { "type": "string", "nullable": false },
+        "money": {
+          "type": "decimal",
+          "nullable": false,
+          "precision": 8,
+          "scale": 2,
+        },
+        "occurred": { "type": "timestamp", "nullable": false },
+      },
+      "rows": Json::array(
+        Array::makei(left_rows, id => {
+          "id": Json::number(id.to_double()),
+          "label": Json::string(label),
+          "money": "9.25",
+          "occurred": "2026-12-23T00:04:09.000Z",
+        }),
+      ),
+    },
+  }
+  let right : Json = {
+    "as": "r",
+    "values": {
+      "schema": {
+        "id": number,
+        "optional": { "type": "number", "nullable": true },
+      },
+      "rows": Json::array(
+        Array::makei(right_rows, id => {
+          let value = Json::number(id.to_double())
+          {
+            "id": value,
+            "optional": if id % 2 == 0 {
+              Json::null()
+            } else {
+              value
+            },
+          }
+        }),
+      ),
+    },
+  }
+  let select : Map[String, Json] = {
+    "a": "left.id",
+    "b": "right.id",
+    "c": "left.label",
+    "d": "left.money",
+    "e": "left.occurred",
+    "f": "right.optional",
+  }
+  let fields : Array[Json] = ["a", "b", "c", "d", "e", "f"]
+  for index in 6..<20 {
+    let name = (97 + index).unsafe_to_char().to_string()
+    fields.push(Json::string(name))
+    select[name] = if index == 6 {
+      "left.label"
+    } else if index % 2 == 1 {
+      "left.id"
+    } else {
+      "right.id"
+    }
+  }
+  let document : Json = {
+    "version": "actql/0.1",
+    "id": "mixed-materialization",
+    "stages": [
+      {
+        "id": "main",
+        "inputs": {},
+        "steps": [
+          left,
+          right,
+          {
+            "as": "product",
+            "from": "l",
+            "cross_join": { "with": "r", "select": Json::object(select) },
+          },
+        ],
+        "results": {
+          "rows": { "from": "product", "fields": Json::array(fields) },
+        },
+      },
+    ],
+    "results": { "answer": { "from": { "stage": "main", "result": "rows" } } },
+  }
+  document.stringify()
+}
 
 ///|
 test "mixed Values cross the old aggregate limits on their original Local ledger" {

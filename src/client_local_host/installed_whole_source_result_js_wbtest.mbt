@@ -16,12 +16,16 @@ fn whole_source_result_publication_fixture(
   projected_file~ : Bool = false,
 ) -> Unit raise {
   let declaration = if numeric_case {
-    installed_usage_table_declaration()
+    installed_usage_table_declaration(
+      connector="warehouse",
+      fixture="fixture",
+      revision="fixture/0.1",
+    )
   } else {
     pure_provider_declaration()
   }
   let document = if numeric_case {
-    "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM snowflake.usage_30d"
+    "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d"
   } else if producer_result {
     (
       #|{"version":"actql/0.1","id":"whole-source-plan","stages":[{"id":"read","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"derive":{"copy":"id"},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","copy"]}}},{"id":"final","inputs":{"prior":{"result":{"stage":"read","result":"out"}}},"steps":[{"from":"prior","select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"final","result":"out"}}}}
@@ -63,7 +67,7 @@ fn whole_source_result_publication_fixture(
       ),
       "aliases": [
         {
-          "name": "snowflake.usage_30d",
+          "name": "warehouse.usage_30d",
           "sourceRef": Json::string(view.source_ref),
           "sourceViewContractCid": Json::string(view.view_cid),
           "schemaContractCid": Json::string(view.carrier_schema_cid),
@@ -464,8 +468,8 @@ fn whole_source_result_publication_fixture(
         acquisition,
         prepared_contract,
         body,
-        ["snowflake", "usage_30d", "rows"],
-        Some(["snowflake", "usage_30d", "key"]),
+        ["warehouse", "usage_30d", "rows"],
+        Some(["warehouse", "usage_30d", "key"]),
         projection_window,
       ).unwrap(),
       2,
@@ -488,8 +492,8 @@ fn whole_source_result_publication_fixture(
       document,
       declaration,
       "usage_30d",
-      ["snowflake", "usage_30d", "rows"],
-      Some(["snowflake", "usage_30d", "key"]),
+      ["warehouse", "usage_30d", "rows"],
+      Some(["warehouse", "usage_30d", "key"]),
       "account_id",
       [],
     ).unwrap()
@@ -1471,4 +1475,4 @@ test "Native original CASE16 AVG8 retains original finite bounds under resolved 
 
 ///|
 // Exact authored mock/data.json from the tracked churn-risk-mock template.
-let whole_native_numeric_source_document : String = "{\n  \"salesforce\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"snowflake\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"
+let whole_native_numeric_source_document : String = "{\n  \"salesforce\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"warehouse\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"
