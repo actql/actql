@@ -884,6 +884,8 @@ pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionC
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
+pub fn installed_http_source_environment_secret(@decode_core.ObjectView, String) -> Result[InstalledHttpSourceSecret?, InstalledHttpSourceInstallationIssue]
+
 pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> Int32?
 
 pub fn installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -3272,7 +3274,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   origin : String
   ca_path : String?
   public_key_path : String?
-  secret_path : String?
+  secret : InstalledHttpSourceSecret
   connection : String
   registration : String
   revision : String
@@ -3396,6 +3398,12 @@ pub(all) enum InstalledHttpSourceRoute {
   SelectedExactPath(Map[String, String])
 }
 
+pub(all) enum InstalledHttpSourceSecret {
+  File(String)
+  Environment(String)
+  Resolver
+}
+
 pub(all) struct InstalledHttpSourceSelectedFile {
   wire : String
   cursor : @decode_core.Cursor
@@ -3408,6 +3416,7 @@ pub struct InstalledHttpSourceSite {
   public_key_path : String?
   secret_path : String?
 }
+pub fn InstalledHttpSourceSite::secret(Self) -> InstalledHttpSourceSecret
 
 pub(all) struct InstalledHttpSourceTypedPage {
   columns : Array[String]

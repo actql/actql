@@ -2907,6 +2907,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLoc
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   credential_material : @credential_resource.NativeCredentialMaterial
+  credential_environment : String?
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32

@@ -15,6 +15,7 @@ pub type JsPrepareInstalledHttpSource = (
   String,
   @credential_resource.NativeCredentialScope,
   String,
+  String?,
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
 ///|
@@ -79,6 +80,7 @@ fn configured_http_source_transport(
             body,
             scope,
             request.grant_cid,
+            physical.credential_environment,
           )
         },
         transport => pending.val = Some(transport),

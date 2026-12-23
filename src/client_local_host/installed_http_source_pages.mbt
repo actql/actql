@@ -88,12 +88,19 @@ pub(all) struct InstalledHttpSourceAdoption {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceSecret {
+  File(String)
+  Environment(String)
+  Resolver
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   site : @credential.InstalledCredentialSite
   origin : String
   ca_path : String?
   public_key_path : String?
-  secret_path : String?
+  secret : InstalledHttpSourceSecret
   connection : String
   registration : String
   revision : String

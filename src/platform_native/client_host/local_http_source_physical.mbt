@@ -187,6 +187,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(self : Self) -> Bool {
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   credential_material : @credential_resource.NativeCredentialMaterial
+  credential_environment : String?
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -200,6 +201,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   original : NativeLocalHttpSourceOriginal,
   crypto : @crypto.Library,
   credential_material : @credential_resource.NativeCredentialMaterial,
+  credential_environment : String?,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
     () -> NativeLocalHttpSourceTransport[Issue],
@@ -232,6 +234,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   prepare({
     origin: definition.origin,
     credential_material,
+    credential_environment,
     ca,
     max_response_bytes: definition.bounds.page.max_bytes,
     max_secret_bytes: definition.max_secret_bytes,
@@ -269,16 +272,19 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for original in originals {
-    let credential : @credential_resource.NativeCredentialMaterial = match
-      original.physical_configuration().secret_path {
-      Some(path) => SecretFile(path)
-      None if host_resolver => HostResolver
-      None => return Err(InvalidInput)
+    let (credential, environment) : (
+      @credential_resource.NativeCredentialMaterial,
+      String?,
+    ) = match original.physical_configuration().secret {
+      File(path) => (SecretFile(path), None)
+      Environment(name) => (HostResolver, Some(name))
+      Resolver if host_resolver => (HostResolver, None)
+      Resolver => return Err(InvalidInput)
     }
     match
       self.assemble_source(
-        journal, runtime, original, crypto, credential, diagnostic_ceiling, prepare,
-        primitives,
+        journal, runtime, original, crypto, credential, environment, diagnostic_ceiling,
+        prepare, primitives,
       ) {
       Ok(source) => sources.push(source)
       Err(issue) => return Err(issue)

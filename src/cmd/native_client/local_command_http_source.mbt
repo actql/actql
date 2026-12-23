@@ -32,13 +32,24 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     physical => {
       // The Library is loaned from the installed Runtime. Each Source owns
       // this Client until its original transport and request both return.
-      guard physical.credential_material is SecretFile(path) else {
-        return Err(InvalidInput)
+      let authentication : @http.NativeHttpAuthentication = match
+        physical.credential_material {
+        SecretFile(path) => Bearer(path)
+        HostResolver => RequestBearer
       }
+      let resolve_secret = physical.credential_environment.map(name => {
+        () => {
+          guard @env.get_env_var(name) is Some(value) &&
+            @scalar.admit_utf8_length(value, physical.max_secret_bytes) is Ok(_) else {
+            return None
+          }
+          Some(@utf8.encode(value))
+        }
+      })
       let client = match
         library.create_authenticated_client_with_custody(
           "",
-          Bearer(path),
+          authentication,
           physical.max_response_bytes.to_int64(),
           5000,
           30000,
@@ -57,6 +68,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         physical.max_secret_bytes,
         adopted_ca=physical.ca,
         direct_origin=true,
+        resolve_secret~,
       )
       let transport : @local_host.NativeLocalHttpSourceTransport[
         @http.NativeHttpIssue,

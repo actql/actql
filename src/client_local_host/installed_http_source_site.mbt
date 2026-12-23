@@ -70,3 +70,41 @@ pub fn admit_installed_http_source_site_with_fields(
   }
   Ok({ origin, credential, ca_path, public_key_path, secret_path, })
 }
+
+///|
+pub fn InstalledHttpSourceSite::secret(
+  self : Self,
+) -> InstalledHttpSourceSecret {
+  match self.secret_path {
+    Some(path) => File(path)
+    None => Resolver
+  }
+}
+
+///|
+pub fn installed_http_source_environment_secret(
+  fields : @decode.ObjectView,
+  name : String,
+) -> Result[InstalledHttpSourceSecret?, InstalledHttpSourceInstallationIssue] {
+  match @decode.field(fields, name) {
+    Missing => Ok(None)
+    ExplicitNull => Err(Site)
+    Present(value) => {
+      guard @decode.text(value) is Ok(environment) &&
+        !environment.is_empty() &&
+        environment.length() <= 64 &&
+        environment[0].to_int().to_char() is Some(first) &&
+        (first == '_' || (first >= 'A' && first <= 'Z')) &&
+        environment
+        .iter()
+        .all(character => {
+          character == '_' ||
+          (character >= 'A' && character <= 'Z') ||
+          (character >= '0' && character <= '9')
+        }) else {
+        return Err(Site)
+      }
+      Ok(Some(Environment(environment)))
+    }
+  }
+}

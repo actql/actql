@@ -79,7 +79,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
   credential: SourceCredentialMaterial, expiresAt: number, verb: string,
   names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
-  body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
+  body: string, scope: SourceScope, grantCid: string, credentialEnvironment?: string): Promise<PreparedSourceTransport> {
   if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
       names.length !== values.length || expiresAt <= Date.now()) {
     throw new TypeError('InvalidInstalledSourceHttp');
@@ -106,13 +106,16 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   }, controller, async (selection, expires) => {
     let token: unknown;
     if (selection.$tag === 1) {
-      if (typeof resolveSecret !== 'function') throw new TypeError('SourceCredentialUnavailable');
-      token = await resolveSecret(Object.freeze({
-        grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
-        environment: scope.environment, operation: scope.operation,
-        resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
-        siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
-      }), controller.signal);
+      if (typeof resolveSecret === 'function') {
+        token = await resolveSecret(Object.freeze({
+          grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
+          environment: scope.environment, operation: scope.operation,
+          resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
+          siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
+        }), controller.signal);
+      } else if (credentialEnvironment !== undefined) {
+        token = process.env[credentialEnvironment];
+      }
     } else {
       const bytes = await files.read(selection._0, maxSecretBytes);
       try {token = bytes.toString('latin1').replace(/[\r\n]+$/u, '');} finally {bytes.fill(0);}
