@@ -55,13 +55,14 @@ function fixture(t: TestContext) {
 test('real declared providers supply runtime, adapter and static asset inventory', () => {
   const inputs = localNodePackageInputs(repository);
   assert.deepEqual(inputs.providerBundles.map(entry => entry.name),
-    ['calendar', 'gcs', 'github', 'gmail', 'hubspot', 'notion', 'salesforce', 'sheets', 'slack']);
+    ['calendar', 'gcs', 'github', 'hubspot', 'notion', 'salesforce', 'sheets', 'slack']);
   for (const provider of inputs.providerBundles) {
     assert.ok(inputs.runtimePackages.includes(provider.package!));
     assert.ok(inputs.runtimeFiles.includes(provider.file));
   }
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/installed-github-source.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/github-effect-ports.mjs'));
+  assert.ok(!inputs.adapterEntries.some(path => path.startsWith('adapters/connectors/gmail/')));
   assert.ok(!inputs.adapterEntries.includes('adapters/connectors/local/host/installed-local-table.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/sheets/host/installed-sheets.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/snowflake/host/installed-snowflake-source.mjs'));
