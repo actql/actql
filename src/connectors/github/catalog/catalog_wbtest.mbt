@@ -81,3 +81,21 @@ test "GitHub timestamps become the same instant in ActQL spelling" {
     assert_eq(canonical_timestamp(invalid), None)
   }
 }
+
+///|
+test "the original logical comment preserves Unicode text and the installed write resource" {
+  let body = "decomposed e\u{301}\r\nnext 🛰"
+  let comment = admit_logical_comment(
+    "https://api.example", "issue_comments", "I_1", body,
+  ).unwrap()
+  assert_eq(comment.body, body)
+  assert_eq(comment.subject_id, "I_1")
+  assert_true(
+    admit_logical_comment("https://api.example", "issues", "I_1", body)
+    is Err(ForeignResource),
+  )
+  assert_true(
+    admit_logical_comment("https://api.example", "issue_comments", "", body)
+    is Err(InvalidRequest),
+  )
+}

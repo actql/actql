@@ -21,9 +21,6 @@ extern "js" fn CommentRowInput::read_fields(
   #|}
 
 ///|
-extern "js" fn valid_comment_text(text : String) -> Bool = "value => typeof value === 'string' && value.isWellFormed()"
-
-///|
 extern "js" fn comment_logical_output(
   version : String,
   origin : String,
@@ -47,19 +44,19 @@ pub fn github_logical_comment_request(
   row : CommentRowInput,
 ) -> LogicalCommentRequest {
   let original = Ref(None)
-  guard resource == "issue_comments" &&
-    row.read_fields((subject, body) => original.val = Some((subject, body))) &&
+  guard row.read_fields((subject, body) => original.val = Some((subject, body))) &&
     original.val is Some((subject, body)) else {
     return refuse_logical_comment("GitHubCommentValueRefused")
   }
-  guard valid_comment_text(origin) &&
-    origin.has_prefix("https://") &&
-    valid_comment_text(subject) &&
-    !subject.is_empty() &&
-    valid_comment_text(body) else {
-    return refuse_logical_comment("InvalidGitHubCommentRequest")
+  match @catalog.admit_logical_comment(origin, resource, subject, body) {
+    Ok(comment) =>
+      comment_logical_output(
+        @catalog.comment_request_version,
+        comment.origin,
+        comment.subject_id,
+        comment.body,
+      )
+    Err(ForeignResource) => refuse_logical_comment("GitHubCommentValueRefused")
+    Err(InvalidRequest) => refuse_logical_comment("InvalidGitHubCommentRequest")
   }
-  comment_logical_output(
-    @catalog.comment_request_version, origin, subject, body,
-  )
 }

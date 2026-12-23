@@ -13,6 +13,8 @@ pub let add_comment_mutation : String
 
 pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue]
 
+pub fn admit_logical_comment(String, String, String, String) -> Result[LogicalComment, LogicalCommentIssue]
+
 pub fn admit_original_marked_comment_request(Bytes, PageLimits, String, String, String, String, String) -> Result[Unit, GraphqlResponseIssue]
 
 pub let api_version : String
@@ -461,6 +463,17 @@ pub(all) struct IssueRow {
   created_at : String
   updated_at : String
   closed_at : String?
+}
+
+pub struct LogicalComment {
+  origin : String
+  subject_id : String
+  body : String
+}
+
+pub(all) enum LogicalCommentIssue {
+  ForeignResource
+  InvalidRequest
 }
 
 #derive(Eq, @debug.Debug)
