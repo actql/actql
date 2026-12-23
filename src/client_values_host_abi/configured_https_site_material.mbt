@@ -178,6 +178,7 @@ fn borrow_effect_check_context(
   retain : (InstalledEffectMappingBorrow) -> Unit,
   read_visibility~ : ((String, String) -> Bool)? = None,
   checking~ : Bool = false,
+  observe_creates~ : ((Array[String]) -> Unit)? = None,
 ) -> Result[@installed_host.NativeLocalAdoptedRequestEnvironment, String] {
   let visible = match read_visibility {
     Some(visible) => visible
@@ -185,7 +186,9 @@ fn borrow_effect_check_context(
   }
   let context = match
     journal.registered_effect_request_environment_in_original_read(
-      context, visible,
+      context,
+      visible,
+      observe_creates~,
     ) {
     Ok(context) => context
     Err(_) => return Err("ClientHostFailure")

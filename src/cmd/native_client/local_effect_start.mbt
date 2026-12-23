@@ -303,24 +303,30 @@ async fn local_effect_prepare_start_with_clocks(
 }
 
 ///|
-fn local_command_registered_effect_environment(
+fn local_command_registered_effect_check(
   capture : @local_host.NativeLocalJournalCapture?,
   settings : LocalHostSettings,
   environment : @checked.CheckEnvironment,
-) -> @checked.CheckEnvironment raise ClientStop {
-  guard capture is Some(original) else { return environment }
+  observing~ : Bool = false,
+) -> @local_host.NativeLocalRegisteredEffectCheck raise ClientStop {
+  guard capture is Some(original) else {
+    return @local_host.NativeLocalRegisteredEffectCheck::without_creates(
+      environment,
+    )
+  }
   local_host_result(
-    original.registered_effect_check_environment_in_original_read(environment, (
-      connection,
-      resource,
-    ) => {
-      original.authorize_in_original_read({
-        principal: settings.principal,
-        connection,
-        resource,
-        operation: "read",
-      })
-      is Ok(Allow(_))
-    }),
+    original.registered_effect_check_in_original_read(
+      environment,
+      (connection, resource) => {
+        original.authorize_in_original_read({
+          principal: settings.principal,
+          connection,
+          resource,
+          operation: "read",
+        })
+        is Ok(Allow(_))
+      },
+      observing~,
+    ),
   )
 }

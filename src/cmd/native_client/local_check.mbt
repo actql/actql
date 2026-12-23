@@ -11,6 +11,7 @@ priv struct LocalCheckContext {
   environment_name : String
   environment_body : Bytes
   environment : @checked.CheckEnvironment
+  create_mappings : Array[String]
   audience : String
   connection : String
 }
@@ -96,6 +97,12 @@ fn local_check_context(
   let key = crypto
     .random_bytes(32)
     .unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
+  let effect = local_command_registered_effect_check(
+    capture,
+    settings,
+    local_command_project_environment(environment, capture, settings),
+    observing=true,
+  )
   let context : LocalCheckContext = {
     host,
     capture,
@@ -105,11 +112,8 @@ fn local_check_context(
     configuration_body,
     environment_name,
     environment_body,
-    environment: local_command_registered_effect_environment(
-      capture,
-      settings,
-      local_command_project_environment(environment, capture, settings),
-    ),
+    environment: effect.environment,
+    create_mappings: effect.create_mappings,
     audience: settings.principal,
     connection: settings.connection,
   }
@@ -170,5 +174,6 @@ fn LocalCheckContext::observation(
       parameters: input.parameters,
     },
     publication_wire,
+    create_mappings=self.create_mappings,
   ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
 }

@@ -607,8 +607,14 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       const rows = [{node_id: 'I_7', comment: `mapped comment ${index}`}];
       const host = await open();
       const commentField = index === 0 ? 'comment' : 'feedback';
-      const {execution, state} = await submitted({program: rows => githubCommentProgram(mapping, rows, {commentField})},
-        host, `mapping-${index}`, rows);
+      const program = githubCommentProgram(mapping, rows, {commentField});
+      const client = await host.as('owner-token');
+      const requestsBeforeCheck = setup.api.seen().length;
+      const checked = await client.check(JSON.parse(program), {kind: 'program', scope: 'bound_input'});
+      assert.equal(checked.outcome, 'completed', JSON.stringify(checked));
+      assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+      assert.equal(setup.api.seen().length, requestsBeforeCheck);
+      const {execution, state} = await submitted({program: () => program}, host, `mapping-${index}`, rows);
       const preview = requireGithubCommentPreview(state);
       assert.equal(commentSends(setup.api).length, index);
       await host.close();

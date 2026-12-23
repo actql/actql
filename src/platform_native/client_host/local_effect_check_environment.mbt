@@ -104,13 +104,27 @@ pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_installed_create(
 }
 
 ///|
+pub struct NativeLocalRegisteredEffectCheck {
+  environment : @checked.CheckEnvironment
+  create_mappings : Array[String]
+}
+
+///|
+pub fn NativeLocalRegisteredEffectCheck::without_creates(
+  environment : @checked.CheckEnvironment,
+) -> Self {
+  { environment, create_mappings: [], }
+}
+
+///|
 /// The shared installer constructs registered write declarations from the
 /// same adopted documents that will be selected again for planning and replay.
-pub fn NativeLocalJournalCapture::registered_effect_check_environment_in_original_read(
+pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
   visible : (String, String) -> Bool,
-) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  observing~ : Bool = false,
+) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue] {
   self
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
@@ -118,7 +132,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_environment_in_origina
       document.uses_installed_create()
     })
     if documents.is_empty() {
-      return Ok(environment)
+      return Ok(NativeLocalRegisteredEffectCheck::without_creates(environment))
     }
     self.with_current_adoption_material_in_original_read((host, _, operations) => {
       guard operations.reads.http_effect_original_funding() is Some(fund) else {
@@ -163,14 +177,40 @@ pub fn NativeLocalJournalCapture::registered_effect_check_environment_in_origina
         }
       }
       if declarations.is_empty() {
-        return Ok(environment)
+        return Ok(
+          NativeLocalRegisteredEffectCheck::without_creates(environment),
+        )
+      }
+      let create_mappings = if observing {
+        let mut count = 0L
+        for (_, mappings) in declarations {
+          count += mappings.length().to_int64()
+        }
+        guard @execution.preparation_array_representation(1L, count, false).bind(
+            @execution.preparation_representation_cost,
+          )
+          is Some(bytes) &&
+          fund(bytes, bytes) else {
+          return Err(ConfigurationLimit)
+        }
+        let cids = Array(capacity=count.to_int())
+        for (_, mappings) in declarations {
+          for mapping in mappings {
+            cids.push(mapping.mapping_cid)
+          }
+        }
+        cids
+      } else {
+        []
       }
       native_local_file_check_environment(
         environment,
         [],
         None,
         registered=declarations,
-      ).map_err(_ => CustodyLost)
+      )
+      .map(environment => { environment, create_mappings, })
+      .map_err(_ => CustodyLost)
     })
   })
 }
@@ -180,11 +220,18 @@ pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_origi
   self : Self,
   context : NativeLocalAdoptedRequestEnvironment,
   visible : (String, String) -> Bool,
+  observe_creates~ : ((Array[String]) -> Unit)? = None,
 ) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
   self
-  .registered_effect_check_environment_in_original_read(
+  .registered_effect_check_in_original_read(
     context.environment,
     visible,
+    observing=observe_creates is Some(_),
   )
-  .map(environment => { ..context, environment, })
+  .map(effect => {
+    if observe_creates is Some(observe) {
+      observe(effect.create_mappings)
+    }
+    { ..context, environment: effect.environment, }
+  })
 }
