@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
-import {setTimeout as sleep} from 'node:timers/promises';
+import {setImmediate as yieldImmediate, setTimeout as sleep} from 'node:timers/promises';
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
@@ -210,7 +210,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
     const lease = requireHostOperationReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient));
     const lifetime = new AbortController();
-    const yieldTurn = (signal = lifetime.signal) => sleep(0, true, {signal}).catch(() => false);
+    const yieldTurn = (signal = lifetime.signal) => yieldImmediate(true, {signal}).catch(() => false);
     let maxRowBytes: number;
     const port: Parameters<typeof connectInProcess>[1] = {
       async answerCheckpoint(summary, decision, signal) {
