@@ -389,13 +389,9 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_effect_send(JsEffectSendPorts) -> @js_async.Promise[JsEffectSendValue]
 
-pub fn client_drive_node_direct_effect_batch(ClientNodeDirectEffectPrepared, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, Bool, () -> Bool, () -> Unit, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
-
 pub fn client_drive_node_direct_model_recovery(ClientNodeCheckpointClock, Int32, (String, Int32) -> ClientNodeDirectModelRecoveryPage, (String) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
 pub fn client_drive_node_effect_capture_retirement(ClientNodeEffectCaptureRetirementSelection?, (ClientNodeEffectCaptureRetirementSelection) -> @js_async.Promise[NodeEffectCaptureRetirementFiles]) -> @js_async.Promise[NodeQueryValue]
-
-pub fn client_drive_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, () -> Int64, Bool, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
 
 pub fn client_drive_node_effect_retirement_holdings(FixedArray[String], Bool, (String) -> @js_async.Promise[Unit], (@journal.HostError) -> Unit) -> @js_async.Promise[Unit]
 
@@ -750,8 +746,6 @@ pub fn client_node_effect_dispatch_resume_claim_stale(ClientNodeEffectResolution
 pub fn client_node_effect_live_materials(@run_publication_host.ClientEffectJournalMaterials) -> ClientNodeEffectLiveMaterials
 
 pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
-
-pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
 
 pub fn client_node_effect_run_store(Bool, () -> @js_async.Promise[NodeEffectResumeReference], NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]
 
@@ -7197,8 +7191,6 @@ pub fn client_submitted_intent_transition(String, String) -> Bool
 
 pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent) -> String
 
-pub fn client_use_node_effect_batch_response(ClientNodeEffectBatchResponse, (FixedArray[@effect_application.EffectLedgerEntry], JsEffectSendValue) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool]
-
 pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
 
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
@@ -9541,11 +9533,6 @@ pub(all) struct ClientNodeEffectAnswerInput {
 }
 
 type ClientNodeEffectAwaitingCapture
-
-pub(all) enum ClientNodeEffectBatchResponse {
-  RecordedEffectBatch(FixedArray[@effect_application.EffectLedgerEntry], JsEffectSendValue)
-  RetainedEffectBatch(FixedArray[@effect_application.EffectRowAction])
-}
 
 pub(all) struct ClientNodeEffectCaptureLocator {
   holding_cid : String

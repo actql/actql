@@ -586,31 +586,6 @@ pub fn client_record_node_direct_effect_response(
 }
 
 ///|
-fn client_record_node_direct_effect_unknown(
-  prepared : ClientNodeDirectEffectPrepared,
-  dispatches : FixedArray[@effect.EffectLedgerEntry],
-  access : ClientNodeEffectJournalAccess,
-) -> Result[Unit, @node_journal.HostError] {
-  commit_direct_effect_record(
-    prepared,
-    _ => {
-      let plan : Result[
-        @publication_host.ClientDirectEffectLedgerPlan?,
-        @publication_host.ClientEffectDispatchWriteIssue[Unit],
-      ] = prepared.ledger.prepare_unknown(dispatches, (bytes, nodes, depth) => {
-        access.fund_output(bytes, nodes, depth)
-      })
-      plan
-      .map(next => ((), next))
-      .map_err(_ => {
-        node_effect_journal_error("ClientEffectUnknownOriginalUnavailable")
-      })
-    },
-    access,
-  )
-}
-
-///|
 #export_name("clientRecordNodeDirectEffectOutcomes")
 pub fn client_record_node_direct_effect_outcomes(
   prepared : ClientNodeDirectEffectPrepared,

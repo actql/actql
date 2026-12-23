@@ -9,7 +9,7 @@ import {createInstalledRowEffectFootprint, createInstalledRowEffectPreviewContex
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
 import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
-import {bindDirectJournalEffectRowDispatch, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
+import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
 import {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
@@ -17,7 +17,6 @@ import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild, createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
-import {snapshotEffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 
@@ -336,48 +335,6 @@ test('pre-write check selection captures original callback and refuses unfunded 
   const accessor={kinds:['create'],check:Object.freeze({resource:'forms',operation:'form-read',get beforeSend(){called++;return true;}}),checkRequest:original};
   assert.throws(()=>capture(accessor,recipe),{code:'InvalidInstalledEffectWriteCheck'});assert.equal(called,0);
   assert.equal(capture({kinds:['create'],check:Object.freeze({resource:'forms',operation:'form-read'}),checkRequest:original},undefined),undefined);
-});
-
-test('a failed original pre-write Form check retains the claim without entering send store or settlement',async()=>{
-  const selected={kind:'create',resource:'rows'},request={},entry={request,requestCid:cid('e')},primary=new Error('original Form changed'),events=[];
-  const claim={scope:'scope',locator:'locator',key:'key',basis:'basis',intentFingerprintCid:'row',canonicalRequestCid:entry.requestCid};
-  const owned={writeOperation:()=> 'create',checkRequest(){throw primary;},send(){assert.fail('Form drift cannot send');}};
-  const owner={installed:[{}],owned,managedPlanRecipe:{credentialOperations:[{phase:'write-check'},{phase:'write'}]},
-    beforeSendCheck:{resource:'forms',operation:'form-read',request:owned.checkRequest,receiver:owned},
-    site:{issueEffectGrant:()=>({grant:'write'}),issueReadGrant:()=>({grant:'read'})}};selected.mapping=owner.installed[0];
-  const prepared = {};
-  const journalDispatch = bindDirectJournalEffectRowDispatch({
-    async clientDriveNodeDirectEffectBatch(original, claims, _dispatchAccess, _recordAccess, _mockSource, cancellationRequested, observeUncertainCancellation, send) {
-      assert.strictEqual(original, prepared);
-      assert.strictEqual(claims[0], claim);
-      assert.equal(claims[0].canonicalRequestCid, entry.requestCid);
-      assert.equal(cancellationRequested(), false);
-      assert.equal(typeof observeUncertainCancellation, 'function');
-      events.push('claim', 'flight');
-      try {
-        await send();
-        assert.fail('No mutation response exists');
-      } finally {events.push('end');}
-    },
-    clientUseNodeEffectBatchResponse() {assert.fail('No mutation response exists');},
-    clientRecordNodeDirectEffectOutcomes() {assert.fail('No typed mutation outcome');},
-  }, prepared, {}, {}, false, () => false, () => assert.fail('Unexpected cancellation'),
-  () => assert.fail('No mutation outcome to confirm'));
-  const route=routeFixture({ownerOf:()=>owner,fail,guarded:()=>false,checkRows:async()=>{},resourceFields:()=>({}),
-    admitCapability:()=>({identity:'capability'}),routeOf:()=>({}),commitDecisions:()=>new Map(),
-    admitCommittedRow:(_member,_decision,admitOriginal)=>admitOriginal(),scopeKey:()=> 'scope',
-    admitRow:()=>claim,
-    installedEffectWriteOperation(driver,member,updateWriteSlot){
-      assert.strictEqual(driver,owned);assert.strictEqual(member,selected);assert.equal(updateWriteSlot,undefined);
-      return driver.writeOperation(member);
-    },
-    readDecision:async()=>({action:'dispatch'})})({
-      members:[selected],entries:[[entry]],previewRows:[[]],dispatches:['dispatch'],dispatchIndexes:[[0]],subjectCid:'subject',runInvocationCid:'run',
-      applyPreview:{},assertCurrent(){},physicalOperations(facts){assert.equal(facts.phase,'write-check');events.push('check');return facts.invoke({});}});
-  const current=await route.current({preflight:{observedRows:[]}});
-  const dispatch=route.bindDispatchThrough(journalDispatch)({members:[{claims:[claim]}],subjectCid:'subject'});
-  await assert.rejects(dispatch({memberIndex:0,rowIndex:0,claim,currentPreflight:current}),error=>error===primary);
-  assert.deepEqual(events,['claim','flight','check','end']);assert.equal(route.retire(),true);
 });
 
 test('CREATE inventory consumes the original checked proposal wire before any lossy JS number encoding',()=>{
@@ -819,92 +776,6 @@ test('cold reconstruction selects each actual saved member input before that sam
   for (const child of f.children) await child.prepared.release();
   assert.equal(f.finalRetire(), true);
   assert.deepEqual(f.events.slice(-2), ['retire-0', 'retire-1']);
-});
-
-test('combined dispatch keeps the original claim and response across the provider await', async () => {
-  const callerClaim = {scope: {}, locator: {}, key: {}, basis: {},
-    intentFingerprintCid: cid('4'), canonicalRequestCid: cid('5')};
-  const claim = snapshotEffectDispatchClaim(callerClaim);
-  const original = {...callerClaim};
-  const frame = sameControlFrame();
-  const prepared = {}, preview = {}, ownDispatch = {};
-  const dispatchAccess = {}, recordAccess = {};
-  const bytes = Buffer.from('{}');
-  const physical = {observation: {useCid: cid('6'), statusCode: 200, body: bytes}};
-  const projected = {kind: 'typed-success-response', outcome: {state: 'applied'}};
-  const ok = value => ({$tag: 1, _0: value});
-  let unblock, entered;
-  const blocked = new Promise(resolve => {unblock = resolve;});
-  const started = new Promise(resolve => {entered = resolve;});
-  const dispatch = bindDirectJournalEffectRowDispatch({
-    clientNodeEffectProjectionIsTerminal: commonMoon.clientNodeEffectProjectionIsTerminal,
-    async clientDriveNodeDirectEffectBatch(current, claims, write, record, mockSource, cancellationRequested, observeUncertainCancellation, send) {
-      assert.strictEqual(current, prepared);
-      assert.strictEqual(write, dispatchAccess);
-      assert.strictEqual(record, recordAccess);
-      assert.equal(mockSource, false);
-      assert.equal(cancellationRequested(), false);
-      assert.equal(typeof observeUncertainCancellation, 'function');
-      assert.deepEqual(claims, [claim]);
-      assert.strictEqual(claims[0], claim);
-      assert.ok(Object.isFrozen(claim));
-      frame.events.push('claim');
-      assert.strictEqual(await send(), physical);
-      for (const field of Object.keys(original)) assert.strictEqual(claim[field], original[field]);
-      frame.events.push('stored response');
-      return ok(physical);
-    },
-    clientUseNodeEffectBatchResponse(response, record) {
-      assert.strictEqual(response, physical);
-      return record([ownDispatch], response);
-    },
-    clientRecordNodeDirectEffectOutcomes(current, savedPreview, rows, use, status, body, access) {
-      assert.strictEqual(current, prepared);
-      assert.strictEqual(savedPreview, preview);
-      assert.strictEqual(access, recordAccess);
-      assert.strictEqual(body, bytes);
-      assert.deepEqual([use, status], [physical.observation.useCid, 200]);
-      assert.deepEqual(rows, [{dispatch: ownDispatch, locator: original.locator, key: original.key,
-        member_index: 0, row_index: 0, outcome_wire: '{"state":"applied"}'}]);
-      frame.events.push('settled');
-      return ok([ownDispatch]);
-    },
-  }, prepared, dispatchAccess, recordAccess, false, () => false,
-  () => assert.fail('Unexpected cancellation'), entries => {
-    assert.deepEqual(entries, [ownDispatch]);
-    frame.events.push('recorded');
-  });
-  const provider = {
-    project(response) {
-      assert.strictEqual(this, provider);
-      assert.strictEqual(response, physical);
-      assert.equal(frame.active(), true);
-      frame.events.push('project');
-      return projected;
-    },
-  };
-  const flight = dispatch({claim, requestCid: claim.canonicalRequestCid, memberIndex: 0, rowIndex: 0, preview,
-    async send() {
-      frame.events.push('send');
-      entered();
-      await blocked;
-      return physical;
-    },
-    project: response => ({projected: frame.work(provider, provider.project, [response])}),
-  });
-  // A failing pre-send assertion must also settle the test's entry wait.
-  try {
-    await Promise.race([started, flight]);
-    callerClaim.scope = {};
-    callerClaim.basis = {};
-    callerClaim.canonicalRequestCid = cid('7');
-    assert.deepEqual(frame.events, ['claim', 'send']);
-  } finally {
-    unblock();
-  }
-  assert.deepEqual(await flight, {claimed: true});
-  assert.deepEqual(frame.events, ['claim', 'send', 'stored response', 'begin', 'project', 'complete', 'settled', 'recorded']);
-  assert.equal(frame.work.retire(), true);
 });
 
 test('Node target refresh reads A before taking a single current decision for B', async () => {
