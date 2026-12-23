@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './effect-cleanup-composition.test.mjs';
-import './effect-authorization-cleanup.test.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 
 // A write driver is checked when the installed row Effect is created: a

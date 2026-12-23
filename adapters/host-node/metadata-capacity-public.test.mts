@@ -56,9 +56,8 @@ test('metadata quote normal and empty result controls retain their semantics', a
     prefix: 'actql-metadata-controls-', label: 'metadata quote normal controls'});
   const stateDir = join(scratch.path, 'state');
   await adoptNativeLocalForTest({directory: stateDir});
-  let db;
+  const db = await open({stateDir});
   try {
-    db = await open({stateDir});
     assert.deepEqual(await db.sql('SELECT x FROM UNNEST([1, 2]) AS x').all(), [{x: 1}, {x: 2}]);
     assert.deepEqual(await db.sql('SELECT x FROM UNNEST([1, 2]) AS x WHERE FALSE').all(), []);
     assert.deepEqual(await db.sql('SELECT 7 AS x').all(), [{x: 7}]);
@@ -76,7 +75,7 @@ test('metadata quote normal and empty result controls retain their semantics', a
       assert.deepEqual(observed.admission.ref, run.ref);
     }
   } finally {
-    await db?.close();
+    await db.close();
   }
   scratch.passed();
 });
