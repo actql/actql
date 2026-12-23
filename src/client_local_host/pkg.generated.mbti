@@ -3257,6 +3257,7 @@ pub(all) struct InstalledHttpSourceAdoption {
 
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@connector_io.Request, Issue]
+  response_capacity : ((@connector_io.Request, @connector_io.Response) -> Result[@execution_relation.ExecutionCapacity, Issue])?
   consume : (@connector_io.Request, @connector_io.Response, Int64) -> Result[InstalledHttpSourceProjection, Issue]
 }
 

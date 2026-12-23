@@ -4,6 +4,8 @@ priv enum HttpSourceStopFixture {
   BeforeReceipt
   AfterReceipt
   AfterObservation
+  AfterFundedObservation
+  CapacityRefused
   AfterDelayedObservation
   ExpiredObservation
 }
@@ -21,6 +23,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       BeforeReceipt,
       AfterReceipt,
       AfterObservation,
+      AfterFundedObservation,
+      CapacityRefused,
       AfterDelayedObservation,
       ExpiredObservation,
     ] {
@@ -53,6 +57,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     let sent = []
     let delays : Array[Int64] = []
     let decoded = Ref(0)
+    let quoted = Ref(0)
     let close_requests = Ref(0)
     let before = @resources.ledger_usage(ledger)
     let captured = capture_installed_http_source(
@@ -80,10 +85,30 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             max_response_bytes: 128,
           })
         },
+        response_capacity: if scenario
+          is (AfterFundedObservation | CapacityRefused) {
+          Some((_, response) => {
+            quoted.val += 1
+            guard response.body == b"page" &&
+              @resources.ledger_usage(ledger).transferred_bytes ==
+              before.transferred_bytes + 4L else {
+              return Err("response quote had no transfer charge")
+            }
+            Ok(
+              if scenario is CapacityRefused {
+                @execution.execution_capacity(2147483648L, 2147483648L).unwrap()
+              } else {
+                provider
+              },
+            )
+          })
+        } else {
+          None
+        },
         consume: (_, _, _) => {
           decoded.val += 1
           match scenario {
-            AfterObservation => Ok(Observation)
+            AfterObservation | AfterFundedObservation => Ok(Observation)
             AfterDelayedObservation => Ok(ObservationAfter(12L))
             ExpiredObservation => Ok(ObservationAfter(98L))
             _ => Err("unexpected disclosure")
@@ -130,6 +155,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       () => true,
     )
     match captured {
+      Err(Row(Physical(RetentionLimit | ExecutionLimit))) if scenario
+        is CapacityRefused => ()
       Err(SourceNotCurrent) if scenario is (AfterReceipt | ExpiredObservation) =>
         ()
       Err(Exchange("physical failure")) if !(scenario
@@ -140,7 +167,16 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       Err(Read(ForeignOriginal)) => fail("foreign Source original")
       _ => fail("unexpected Source stop")
     }
-    if scenario is (AfterObservation | AfterDelayedObservation) {
+    assert_eq(
+      quoted.val,
+      if scenario is (AfterFundedObservation | CapacityRefused) {
+        1
+      } else {
+        0
+      },
+    )
+    if scenario
+      is (AfterObservation | AfterFundedObservation | AfterDelayedObservation) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
       assert_eq(decoded.val, 1)
     } else {

@@ -176,6 +176,11 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 ///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@http.Request, Issue]
+  // Price this response from the charged body before projecting it into rows.
+  response_capacity : ((@http.Request, @http.Response) -> Result[
+    @execution.ExecutionCapacity,
+    Issue,
+  ])?
   consume : (@http.Request, @http.Response, Int64) -> Result[
     InstalledHttpSourceProjection,
     Issue,
@@ -377,6 +382,17 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           )
           is RetryAfter(delay) {
           return Ok(RetryAfter(delay))
+        }
+      }
+      if codec.response_capacity is Some(quote) {
+        let required = match quote(evidence.request, receipt.response) {
+          Ok(capacity) => capacity
+          Err(issue) => return Err(Codec(issue))
+        }
+        match
+          @row_source_host.grow_row_run_response_capacity(borrow, required) {
+          Ok(_) => ()
+          Err(issue) => return Err(Row(issue))
         }
       }
       (codec.consume)(

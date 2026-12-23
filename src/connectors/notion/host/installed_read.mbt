@@ -33,6 +33,7 @@ fn notion_user_list_codec(
         max_response_bytes: profile.response.max_bytes,
       })
     },
+    response_capacity: None,
     consume: (_, response, _) => {
       guard @http.accepted_credential_http_status(
         response.accepted,
