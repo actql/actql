@@ -9,14 +9,16 @@ pub fn client_installed_local_cancellation(
     return Err("ClientConnectionDenied")
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
-    lease.original
-    .with_installed_cancellation_read((journal, retain_review) => {
+    let reply = lease.original.with_installed_cancellation_read((
+      journal,
+      retain_review,
+    ) => {
       journal.retained_adopted_cancellation_in_original_read(
         request,
         retain_review~,
       )
     })
-    .map_err(installed_retained_cancellation_issue)
+    installed_retained_cancellation_reply(request, reply)
   })
 }
 
@@ -33,8 +35,10 @@ pub fn client_installed_configured_https_cancellation(
     return Err("ClientConnectionDenied")
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
-    original
-    .with_installed_cancellation_read((journal, retain_review) => {
+    let reply = original.with_installed_cancellation_read((
+      journal,
+      retain_review,
+    ) => {
       journal.retained_configured_https_cancellation_in_original_read(
         principal,
         current_account,
@@ -42,13 +46,33 @@ pub fn client_installed_configured_https_cancellation(
         retain_review~,
       )
     })
-    .map_err(issue => {
-      match issue {
-        Journal(AuthorizationDenied) => "ClientCancellationDenied"
-        _ => installed_retained_cancellation_issue(issue)
-      }
-    })
+    installed_retained_cancellation_reply(request, reply)
   })
+}
+
+///|
+fn installed_retained_cancellation_reply(
+  request : @installed_host.NativeRetainedCancellationRequest,
+  reply : Result[String, @installed_host.NativeLocalAdoptionIssue],
+) -> Result[String, String] {
+  match reply {
+    Err(Journal(AuthorizationDenied)) => {
+      if request.attempt_id is Some(attempt) &&
+        @host.client_cancellation_authorization_refusal_wire(
+          request.namespace_id,
+          request.scope,
+          request.definition_cid,
+          request.cancel_id,
+          request.expected_revision,
+          attempt,
+        )
+        is Some(wire) {
+        return Ok(wire)
+      }
+      Err("ClientCancellationDenied")
+    }
+    other => other.map_err(installed_retained_cancellation_issue)
+  }
 }
 
 ///|

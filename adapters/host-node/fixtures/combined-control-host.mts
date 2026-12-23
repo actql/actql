@@ -24,6 +24,7 @@ export function controlScratch(t: TestContext) {
 export async function openCombinedControl(t: TestContext, mode: 'local' | 'remote', original?: {
   scratch: Awaited<ReturnType<typeof controlScratch>>; accountFile: string; realization: string;
   observe?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe'];
+  currentAccount?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['currentAccount'];
 }) {
   const scratch = original?.scratch ?? await controlScratch(t);
   const directory = join(scratch.path, 'host');
@@ -58,7 +59,7 @@ export async function openCombinedControl(t: TestContext, mode: 'local' | 'remot
   host = await openInstalledRemoteHttpHost({directory,
     authorization: {principal: sitePrincipal, connection: siteConnection,
       realization: original?.realization ?? 'source-free-values',
-      currentAccount: principal => principal === sitePrincipal ? account : undefined,
+      currentAccount: original?.currentAccount ?? (principal => principal === sitePrincipal ? account : undefined),
       observe: original?.observe},
     authenticate: header => {
       if (header === 'Bearer combined-control') return sitePrincipal;
