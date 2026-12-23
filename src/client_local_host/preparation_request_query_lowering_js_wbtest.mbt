@@ -23,6 +23,38 @@ fn request_query_publication_fixture(
 }
 
 ///|
+test "Request lowering retains the source-free star refusal without a Program" {
+  let (environment, publication) = request_query_publication_fixture()
+  let input = [1]
+  let parent = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  reserve_request_snapshot(parent, input, 100L, 100L).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT *", @frontend.Sql) |> ignore
+  assert_true(
+    (Ok(
+      lower_request_published_query(
+        parent,
+        input,
+        publication,
+        environment,
+        None,
+        public_primary=true,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
+    is Err(Publication(Frontend(QueryLowering(UnsupportedSourceFreeStar)))),
+  )
+  assert_true(
+    parent.phase == QueryLoweringFailed && parent.held_program is None,
+  )
+  abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
 test "Request original Query lowers once and hands the same Program and Catalog to the checker" {
   let (environment, publication) = request_query_publication_fixture()
   for

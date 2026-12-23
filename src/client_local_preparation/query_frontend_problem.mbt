@@ -17,6 +17,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         CommandTargetBinding(_) => "source_unresolved"
         UnknownRelation | UnresolvedRelation(_) => "source_unresolved"
         UnsupportedProjection
+        | UnsupportedSourceFreeStar
         | UnsupportedGrouping
         | UnsupportedAggregate
         | UnsupportedHaving
@@ -127,6 +128,11 @@ fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String 
 pub fn client_query_frontend_submission_problem(
   issue : @frontend.Issue,
 ) -> (String, String)? {
+  if issue is QueryLowering(UnsupportedSourceFreeStar) {
+    return Some(
+      (@host.client_authored_source_free_star_problem, "implementation_limit"),
+    )
+  }
   if client_query_order_problem(issue) is Some(problem) {
     return Some(problem)
   }

@@ -235,6 +235,10 @@ pub let client_authored_field_presence_problem : String = "ClientAuthoredFieldPr
 pub let client_authored_query_input_problem : String = "ClientAuthoredQueryInputInvalid"
 
 ///|
+/// Source-free star lowering is decided before any installed Source is resolved.
+pub let client_authored_source_free_star_problem : String = "ClientAuthoredSourceFreeStarLimit"
+
+///|
 /// An authored envelope rejected before a Program or any Source was selected.
 pub let client_authored_program_structure_problem : String = "ClientAuthoredProgramStructureInvalid"
 
@@ -275,6 +279,13 @@ pub fn client_submission_problem_view(
   classification : String,
   report_admitted~ : Bool = false,
 ) -> (String, String) {
+  if code == client_authored_source_free_star_problem {
+    return if classification == "implementation_limit" {
+      ("ClientProgramImplementationLimit", classification)
+    } else {
+      ("ClientProgramRejected", "operation_failed")
+    }
+  }
   for
     (stored, public_code, required_classification) in authored_query_refusal_codes {
     if code == stored {

@@ -11,7 +11,7 @@ fn source_free_input(
   // Values witness through the identity-projection optimization.
   if @query.operation_at(query, 0) is Some(Select(projections, _)) &&
     projections.any(projection => projection.star is Some(_)) {
-    raise Abort(UnsupportedProjection)
+    raise Abort(UnsupportedSourceFreeStar)
   }
   let document = @query.query_document(query)
   let generated = @origin.range(document, 0, 0, kind=Generated).unwrap()

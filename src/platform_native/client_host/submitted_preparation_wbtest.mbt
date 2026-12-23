@@ -20,6 +20,34 @@ fn submitted_prepare(
 }
 
 ///|
+test "Native source-free star keeps its authored implementation limit on readback" {
+  let intent = @host.prepare_client_submitted_intent(
+    "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT *\"},\"parameters\":null}",
+    65536, 8192, 64,
+  ).unwrap()
+  guard submitted_prepare(intent)
+    is Err(
+      Preparation(Frontend(QueryLowering(UnsupportedSourceFreeStar) as cause)),
+    ) else {
+    fail("source-free star did not retain its authored lowering cause")
+  }
+  let (code, classification) = @local_input.client_query_frontend_submission_problem(
+    cause,
+  ).unwrap()
+  assert_eq(code, @host.client_authored_source_free_star_problem)
+  assert_eq(
+    @host.client_submission_problem_view(code, classification),
+    ("ClientProgramImplementationLimit", "implementation_limit"),
+  )
+  assert_eq(
+    @host.client_submission_problem_view(
+      "ClientProgramImplementationLimit", classification,
+    ),
+    ("ClientProgramRejected", "operation_failed"),
+  )
+}
+
+///|
 test "Native original-intent preparation reports its finite envelope budget separately" {
   // A valid original unchecked envelope may exceed this physical profile.
   // No frontend rejection or replacement Program is used to hide that limit.

@@ -2828,6 +2828,7 @@ fn check_frontend_issue(
       findings.push(Violation("query_invalid"))
     QueryLowering(
       UnsupportedProjection
+      | UnsupportedSourceFreeStar
       | UnsupportedGrouping
       | UnsupportedAggregate
       | UnsupportedHaving

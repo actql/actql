@@ -114,6 +114,8 @@ pub(all) enum Issue {
   // snapshot is neither a completed Program nor checking/execution authority.
   BindingPreparationSource(BindingPreparationIssue, @builder.Source)
   Admission(@program.SyntaxError)
+  // The authored star has no visible input columns to expand.
+  UnsupportedSourceFreeStar
 }
 
 ///|
