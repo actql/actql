@@ -2,7 +2,7 @@
 // Configuration, capacity and captured-handle inspection remain dependency-free.
 async function requireDuckDBDependency() {
   try {
-    // TypeScript emit also runs on hosts that have not installed this optional SDK.
+    // TypeScript emit also runs on dependency-isolated test hosts.
     await import('@duckdb/node-api' as string);
   } catch (cause) {
     if ((cause as {code?: unknown} | null | undefined)?.code !== 'ERR_MODULE_NOT_FOUND' ||
@@ -10,8 +10,8 @@ async function requireDuckDBDependency() {
       throw cause;
     }
     throw Object.assign(new Error(
-      'DuckDBDependencyUnavailable: install @duckdb/node-api@2.0.1-r.1 ' +
-      'to use the selected DuckDB installation', {cause}),
+      'DuckDBDependencyUnavailable: reinstall the standard Node package ' +
+      'to restore its DuckDB runtime', {cause}),
     {code: 'DuckDBDependencyUnavailable'});
   }
 }

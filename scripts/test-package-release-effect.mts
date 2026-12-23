@@ -11,6 +11,8 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {verifyPackageRelease} from './package-release.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
+import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {effectObservationPrograms} from './fixtures/installed-effect-inventory-acceptance.mjs';
 
 type ProcessReceipt = {
@@ -33,8 +35,14 @@ const runtimeSourceDelta = execFileSync('git', ['--no-replace-objects', 'diff', 
   '--', 'src', 'adapters', 'spec', 'packages', 'moon.mod', 'moon.lock', 'toolchain.json', 'package-lock.json'], {cwd: repository, encoding: 'utf8'}).trim();
 assert.equal(runtimeSourceDelta, '', 'Retained RC requires unchanged installed runtime/package inputs');
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-release-effect-', label: 'Run-scoped installed approval'});
-const registry = await openReleaseTestRegistry([{directory, manifest}]);
 const root = scratch.path, records: ProcessReceipt[] = [], fixtureDigests: Record<string, string> = {};
+const cache = join(root, 'transport-cache');
+await preparePackedClientInstallCache(cache);
+const localTransport = manifest.packages.find(item => item.name === '@actql/local-node')?.dependencies.undici;
+const external = await stageOrdinaryParityTransport(root, localTransport, cache, repository);
+const registry = await openReleaseTestRegistry([{directory, manifest}, {
+  directory: external.directory, manifest: {packages: [external.transport, ...external.duckdb]},
+}]);
 await writeFile(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
 await writeFile(join(root, 'npmrc'), `registry=${registry.url}\n@actql:registry=${registry.url}\n`);
 await writeFile(join(root, 'npmrc-global'), '');
@@ -57,6 +65,7 @@ async function run(command: string, args: string[]) {
 }
 try {
   await run('npm', ['install', '--no-audit', '--no-fund', `@actql/node@${manifest.cohort.packageVersion}`]);
+  await verifyInstalledOrdinaryParityTransport(root, registry, external);
   for (const path of ['scripts/fixtures/installed-effect-inventory-acceptance.mjs',
     'scripts/fixtures/packed-effect-inventory.mjs',
     'adapters/site-node/https-exchange-fixture.mjs', 'adapters/connectors/github/test/github-graphql.fixture.mjs']) {

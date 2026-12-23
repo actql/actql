@@ -5,8 +5,29 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {lockedClientTransport, verifyLockedClientTransportArchive} from './prepare-packed-client-install-cache.mjs';
+import {lockedClientDuckDB, lockedClientTransport, verifyLockedClientTransportArchive} from './prepare-packed-client-install-cache.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
+
+test('ordinary Local release admits the same pinned DuckDB closure on each supported producer', async () => {
+  const original = async (path: string) => JSON.parse(await readFile(new URL('../' + path, import.meta.url), 'utf8'));
+  const [local, adapter, lock] = await Promise.all([
+    original('packages/local-node/package.json'),
+    original('adapters/connectors/duckdb/node/package.json'),
+    original('package-lock.json'),
+  ]);
+  const version = local.dependencies['@duckdb/node-api'];
+  assert.equal(version, adapter.dependencies['@duckdb/node-api']);
+  assert.equal(local.peerDependencies?.['@duckdb/node-api'], undefined);
+  assert.deepEqual(lockedClientDuckDB(local, lock, 'darwin', 'arm64').map(({name}) => name), [
+    '@duckdb/node-api', '@duckdb/node-bindings', 'detect-libc', '@duckdb/node-bindings-darwin-arm64',
+  ]);
+  assert.deepEqual(lockedClientDuckDB(local, lock, 'linux', 'x64').map(({name}) => name), [
+    '@duckdb/node-api', '@duckdb/node-bindings', 'detect-libc', '@duckdb/node-bindings-linux-x64',
+    '@duckdb/node-bindings-linux-x64-musl',
+  ]);
+  assert.throws(() => lockedClientDuckDB({dependencies: {'@duckdb/node-api': '^' + version}}, lock),
+    /exact Local DuckDB dependency/u);
+});
 
 test('release test registry closes its listening server successfully', async () => {
   const registry = await openReleaseTestRegistry([]);

@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {machineCid} from './actql-spec-family.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
-import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
+import {packedClientPackage} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {assertRemoteBrowserDependencyBoundary} from './installed-interface-correspondence.mjs';
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
@@ -110,7 +110,7 @@ const local = join(root, 'actql-local-node-0.0.0-development.tgz');
 await writeFile(join(root, 'package.json'),
   '{"private":true,"type":"module"}\n');
 run('npm', ['install', '--ignore-scripts', '--no-save',
-  wire, sdk, local, node, await pinnedDuckDBPackage(repository)],
+  wire, sdk, local, node],
   root);
 assert.deepEqual((await readdir(join(root, 'node_modules', '@actql'))).sort(),
   ['client-wire', 'local-node', 'node', 'sdk']);

@@ -23,7 +23,6 @@ type BuildOptions = InputOptions & {destination?: string; check?: boolean; compi
   producerPackageRoot?: string; nativeInputs?: string; nativeInputsSha256?: string};
 // Unchecked manifests remain subject to the original closed export checks.
 type PackageManifest = {name: string; dependencies?: Record<string, unknown>;
-  peerDependencies?: Record<string, unknown>;
   exports?: Record<string, string | {default?: unknown}>};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -48,9 +47,9 @@ function declaredLocalNodePackageImport(inputs: ExternalInputs) {
     const match = /^(@[a-z0-9_-]+\/[a-z0-9_-]+)(\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)?$/u.exec(specifier);
     if (!match || match[2]?.split('/').some(part => part === '.' || part === '..')) return false;
     const [, name, suffix = ''] = match;
-    // Keep the existing self interface and optional native peer entrances.
+    // Keep the existing self interface and the standard native transport entrances.
     if (name === '@duckdb/node-api') return originalSource === undefined &&
-      Object.hasOwn(local.peerDependencies ?? {}, name) && ['', '/package.json'].includes(suffix);
+      Object.hasOwn(local.dependencies ?? {}, name) && ['', '/package.json'].includes(suffix);
     const self = name === local.name;
     if (self ? suffix !== '/connector-installation'
       : !Object.hasOwn(local.dependencies ?? {}, name) || !name.startsWith('@actql/')) return false;

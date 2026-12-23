@@ -85,7 +85,8 @@ source-free Values. Duplicate profile versions within one role are rejected.
 Different tables may select different implementations of the same profile
 schema. HTTP Hosts sharing the same open root must use the same table handle.
 Separate roots can use different tables. Omitting the option preserves the
-generated default installation and lazy optional DuckDB behavior.
+generated default installation. The standard package supplies DuckDB and
+loads its native driver only when an operation selects it.
 
 This table snapshots loader references and metadata, not executable file or
 closure contents. It does not issue durable Connector Set identity, retain old
@@ -103,15 +104,9 @@ the same Client's close continues the original cleanup without reopening
 providers. After confirmed release, the same directory can be reopened in the
 same process under current installation checks.
 
-Source-free Local Values execution does not install or load DuckDB. DuckDB is
-an optional peer dependency. Before explicitly selecting a DuckDB Source or
-Compute installation, install the pinned native package in the consuming app:
-
-```sh
-npm install @duckdb/node-api@2.0.1-r.1
-```
-
-A selected DuckDB installation without that dependency rejects with
+The standard Node package installs the pinned DuckDB driver. Source-free Local
+Values leave it unloaded. If the selected DuckDB operation cannot resolve its
+driver because the installation is incomplete, it rejects with
 `DuckDBDependencyUnavailable`. The Host never installs dependencies at runtime
 or falls back to another execution method when the selected provider is missing.
 

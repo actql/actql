@@ -136,7 +136,7 @@ export async function runReleaseReadmeAcceptance(args: Args) {
       const pin = manifest.packages.find(item => item.name === '@actql/local-node')?.dependencies.undici;
       if (pin !== undefined) transport = await stageOrdinaryParityTransport(root, pin, process.env.ACTQL_TEST_NPM_CACHE, repository);
       registry = await openReleaseTestRegistry([{directory, manifest},
-        ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport]}}] : [])]);
+        ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport, ...transport.duckdb]}}] : [])]);
     }
     const env = releaseReadmeEnvironment(process.env, root, process.execPath, registry?.url ?? publicNpmRegistry);
     assert(env.HOME && env.TMPDIR && env.npm_config_userconfig && env.npm_config_globalconfig);

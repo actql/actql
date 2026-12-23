@@ -83,9 +83,9 @@ test('real declared providers supply runtime, adapter and static asset inventory
   assert.ok(inputs.dataFiles.includes('src/connectors/github/source-views.json'));
   assert.ok(inputs.dataFiles.includes('src/connectors/github/writes.json'));
   assert.equal(new Set(inputs.runtimeFiles).size, inputs.runtimeFiles.length);
-  const packageManifest = JSON.parse(readFileSync(join(repository, 'packages/local-node/package.json')) as unknown as string) as {peerDependenciesMeta: Record<string, {optional: boolean}>; dependencies: Record<string, unknown>};
-  assert.equal(packageManifest.peerDependenciesMeta['@duckdb/node-api'].optional, true);
-  assert.equal(packageManifest.dependencies['@duckdb/node-api'], undefined);
+  const packageManifest = JSON.parse(readFileSync(join(repository, 'packages/local-node/package.json')) as unknown as string) as {peerDependencies?: Record<string, string>; dependencies: Record<string, unknown>};
+  assert.equal(packageManifest.peerDependencies?.['@duckdb/node-api'], undefined);
+  assert.equal(packageManifest.dependencies['@duckdb/node-api'], '2.0.1-r.1');
 });
 
 test('a physical Host installation needs no artificial MoonBit provider bundle', t => {

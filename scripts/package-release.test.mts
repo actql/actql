@@ -38,20 +38,17 @@ test('Explorer is a separate exact closure and internal peers receive the releas
     peerDependencies: {react: 'file:../../react'}} as unknown as PackageMetadata, 'explorer', explorer));
 });
 
-test('public metadata keeps the exact standard closure and optional peer capability', () => {
+test('public metadata keeps the exact standard closure including DuckDB', () => {
   const original = {name: '@actql/local-node', version: '0.0.0-development', private: true,
     exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
-    dependencies: {'@actql/sdk': '0.0.0-development'},
-    peerDependencies: {'@duckdb/node-api': '2.0.1-r.1'},
-    peerDependenciesMeta: {'@duckdb/node-api': {optional: true}},
+    dependencies: {'@actql/sdk': '0.0.0-development', '@duckdb/node-api': '2.0.1-r.1'},
     scripts: {prepack: 'must-not-run-in-a-consumer'}, files: ['index.mjs', 'index.d.ts']};
   const metadata = releasePackageMetadata(original, 'local-node', cohort);
   assert.equal(metadata.private, false);
   assert.equal(metadata.version, '0.0.2');
-  assert.deepEqual(metadata.dependencies, {'@actql/sdk': '0.0.2'});
+  assert.deepEqual(metadata.dependencies, {'@actql/sdk': '0.0.2', '@duckdb/node-api': '2.0.1-r.1'});
   assert.deepEqual(metadata.exports, original.exports);
-  assert.deepEqual(metadata.peerDependencies, original.peerDependencies);
-  assert.deepEqual(metadata.peerDependenciesMeta, original.peerDependenciesMeta);
+  assert.equal(metadata.peerDependencies, undefined);
   assert.equal(metadata.scripts, undefined);
   assert.equal(original.private, true);
 });

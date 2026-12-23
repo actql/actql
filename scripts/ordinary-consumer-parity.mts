@@ -102,7 +102,7 @@ const selectedTransport = localDependencies?.undici === undefined ? undefined
 const registry = await openReleaseTestRegistry([
   {directory: stage.node.directory, manifest: registryNodePackages},
   {directory: stage.native.directory, manifest: nativePackages},
-  ...(selectedTransport ? [{directory: selectedTransport.directory, manifest: {packages: [selectedTransport.transport]}}] : []),
+  ...(selectedTransport ? [{directory: selectedTransport.directory, manifest: {packages: [selectedTransport.transport, ...selectedTransport.duckdb]}}] : []),
 ]);
 const commands: Command[] = [];
 let workloads: Awaited<ReturnType<typeof observeOrdinaryWorkloads>> | undefined;

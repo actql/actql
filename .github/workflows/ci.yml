@@ -2319,12 +2319,12 @@ jobs:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-read-opening.mjs
-      - name: Test distribution test-packed-local-without-duckdb
+      - name: Test distribution test-packed-local-standard
         if: ${{ !cancelled() && steps.packed-sdk-source.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/test-packed-local-without-duckdb.mjs
+        run: node scripts/test-packed-local-standard.mjs
       - name: Test distribution test-node-client-package
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:

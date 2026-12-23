@@ -24,7 +24,7 @@ test('Local package has no retired Table worker and retains its transport depend
   const manifest = JSON.parse(readFileSync(join(root, 'packages/local-node/package.json'), 'utf8')) as {
     dependencies: Readonly<Record<string, string>>;
   };
-  assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@actql/client-wire', '@actql/sdk', 'undici']);
+  assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@actql/client-wire', '@actql/sdk', '@duckdb/node-api', 'undici']);
   lockedClientTransport(manifest, JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')));
   const installed = readFileSync(join(root, 'packages/local-node', installedAdapter), 'utf8');
   assert.match(installed, /from '@actql\/sdk\/host-port'/u);

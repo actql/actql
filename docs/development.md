@@ -833,9 +833,8 @@ uses normal prepack, and checks all registered provider bundles in an external
 consumer, including GitHub Source/Effect startup without provider I/O.
 
 Distribution resolution adds no external package resolver or another
-execution/authorization owner. The Host's
-built-in DuckDB JS bridge remains available without installing its optional
-native transport; selecting an acquired DuckDB source still requires that peer.
+execution/authorization owner. The standard Node package installs the pinned DuckDB transport as a dependency.
+Local startup and Runs with no selected DuckDB operation leave that transport unloaded.
 
 ### Connector role selection
 
@@ -952,8 +951,8 @@ the ordinary `adapters/connectors-builtin/installations.generated.mjs` path.
 The adapter graph stays within verified module roots. External helper modules
 stay beneath their registration's adapter directory; declared assets stay in
 its source directory. Supported external imports are Node built-ins and the
-existing ActQL package boundaries; the Host's optional DuckDB package remains
-optional. Unsupported dependency shapes are explicit build-profile limits.
+existing ActQL package boundaries and the standard DuckDB dependency.
+Unsupported dependency shapes are explicit build-profile limits.
 
 Authored Node installation adapters reuse
 `@actql/local-node/connector-installation`, a direct export of the common row,

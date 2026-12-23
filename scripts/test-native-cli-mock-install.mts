@@ -232,8 +232,8 @@ export async function openNativeMockInstallRegistry(root: string,
 
   const cache = join(root, 'transport-cache');
   await preparePackedClientInstallCache(cache);
-  const {directory, transport} = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
-  return openReleaseTestRegistry([...cohorts, {directory, manifest: {packages: [transport]}}]);
+  const {directory, transport, duckdb} = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
+  return openReleaseTestRegistry([...cohorts, {directory, manifest: {packages: [transport, ...duckdb]}}]);
 }
 
 export async function runNativeCliMockInstall(input: string, {measureResources = false, diagnoseSyscalls = false,

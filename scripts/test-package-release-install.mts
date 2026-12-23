@@ -58,7 +58,7 @@ if (!isPublic && transportVersion !== undefined) {
   transport = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
 }
 const registry = isPublic ? null : await openReleaseTestRegistry([{directory, manifest: {packages: nodeItems}},
-  ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport]}}] : [])]);
+  ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport, ...transport.duckdb]}}] : [])]);
 const registryUrl = registry?.url ?? publicNpmRegistry;
 let environment: NodeJS.ProcessEnv;
 async function run(command: string, args: readonly string[], cwd: string) {
@@ -140,7 +140,7 @@ async function installNodeAndSdk() {
   await copyFile(join(repository, 'adapters/host-node/fixtures/query-amount-environment.json'),
     join(local, 'source-environment.json'));
   await copyFile(join(repository, 'spec/local-check-environment.json'), join(local, 'base-environment.json'));
-  await copyFile(join(repository, 'scripts/fixtures/packed-local-without-duckdb.mjs'), join(local, 'acceptance.mjs'));
+  await copyFile(join(repository, 'scripts/fixtures/packed-local-standard.mjs'), join(local, 'acceptance.mjs'));
   results.push(await run(process.execPath, ['acceptance.mjs', 'initial'], local));
   results.push(await run(process.execPath, ['acceptance.mjs', 'restart'], local));
   // Preserve the current explicit pre-Run deferral refusal across restart.

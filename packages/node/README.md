@@ -82,5 +82,6 @@ location. Closing or asynchronous disposal uses the same awaited Client cleanup.
 Short `sql`/`aql` calls return a native ResultPromise and preserve one request ID
 across all awaits. For immediate low-level source admission use `startSource`;
 Program `start` is unchanged. These entries preserve the installed language and
-connector capabilities; `open` does not load or install an unselected DuckDB
-adapter. See the SDK README for Result selection, read limits and recovery.
+connector capabilities. Installing `@actql/node` installs its pinned DuckDB
+dependency. `open()` leaves the native DuckDB driver unloaded until an operation
+selects it. See the SDK README for Result selection, read limits and recovery.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -9,18 +10,18 @@ import {packedClientPackage, packedNpmCache} from './packed-client-packages.mjs'
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {prepareShortQueryInstallations, stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {inspectInstalledConnectorBins} from './installed-connector-bin.mjs';
-import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
+import {lockedClientDuckDB, lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 
 type InstalledManifest = NonNullable<Parameters<typeof inspectInstalledConnectorBins>[1]> & {
-  dependencies: Record<string, unknown>; peerDependencies: Record<string, unknown>;
-  peerDependenciesMeta: Record<string, {optional?: boolean}>};
+  dependencies: Record<string, string>; peerDependencies?: Record<string, unknown>;
+  peerDependenciesMeta?: Record<string, {optional?: boolean}>};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const names = ['client-wire', 'sdk', 'local-node', 'node'];
 const scratch = await createOwnedScratch({parent: tmpdir(),
-  prefix: 'actql-packed-no-duckdb-', label: 'packed Local without DuckDB',
+  prefix: 'actql-packed-local-', label: 'standard packed Local',
   digests: () => names.map(name => `actql-${name}-0.0.0-development.tgz`)});
 const root = scratch.path;
 const environment: NodeJS.ProcessEnv = {...process.env, npm_config_cache: packedNpmCache(root)};
@@ -39,12 +40,10 @@ for (const name of names) {
       join(repository, 'packages', name))});
 }
 await writeFile(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
-// Ordinary npm installation: optional peers must not be downloaded implicitly.
+// Install only the ordinary ActQL tarballs. npm supplies the declared external closure.
 console.log(run('npm', ['install', '--ignore-scripts', '--no-save', '--no-audit',
   '--no-fund', ...names.map(name => join(root, `actql-${name}-0.0.0-development.tgz`))]));
 const modules = await realpath(join(root, 'node_modules'));
-assert.deepEqual((await readdir(modules)).filter(name =>
-  name !== '.package-lock.json').sort(), ['.bin', '@actql', 'undici']);
 const local = join(modules, '@actql/local-node');
 const manifest = JSON.parse(await readFile(join(local, 'package.json'), 'utf8')) as InstalledManifest;
 const rootLock = JSON.parse(await readFile(join(repository, 'package-lock.json'), 'utf8'));
@@ -54,15 +53,32 @@ const installedLock = JSON.parse(await readFile(join(modules, '.package-lock.jso
 assert.equal(installedTransport.name, 'undici');
 assert.equal(installedTransport.version, manifest.dependencies.undici);
 assert.equal(installedLock.packages['node_modules/undici'].integrity, transport.integrity);
-assert(!Object.keys(installedLock.packages).some(name => /(?:^|\/)node_modules\/@duckdb\//u.test(name)));
+const duckdb = lockedClientDuckDB(manifest, rootLock);
+for (const dependency of duckdb) {
+  const installed = installedLock.packages[`node_modules/${dependency.name}`];
+  assert.equal(installed?.version, dependency.version);
+  assert.equal(installed?.integrity, dependency.integrity);
+}
+assert.deepEqual((await readdir(modules)).filter(name =>
+  name !== '.package-lock.json').sort(), ['.bin', '@actql', '@duckdb', 'detect-libc', 'undici']);
 assert.equal((await inspectInstalledConnectorBins(modules, manifest)).length, 1);
-assert.equal(manifest.dependencies['@duckdb/node-api'], undefined);
-assert.equal(manifest.peerDependencies['@duckdb/node-api'], '2.0.1-r.1');
-assert.equal(manifest.peerDependenciesMeta['@duckdb/node-api'].optional, true);
+assert.equal(manifest.peerDependencies?.['@duckdb/node-api'], undefined);
+assert.equal(manifest.peerDependenciesMeta?.['@duckdb/node-api'], undefined);
+// No consumer install argument names DuckDB. The native transport must still run.
+const require = createRequire(join(local, 'package.json'));
+const {DuckDBInstance} = require('@duckdb/node-api') as typeof import('@duckdb/node-api');
+const instance = await DuckDBInstance.create(':memory:');
+const connection = await instance.connect();
+try {
+  assert.deepEqual((await connection.runAndReadAll('SELECT 7 AS id')).getRowObjects(), [{id: 7}]);
+} finally {
+  connection.closeSync();
+  instance.closeSync();
+}
 auditPackedPackages(root, names);
 await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(root, 'values.json'));
 // Test connector selection through the same Native-adopted installations as
-// the production runtime, using this consumer without optional DuckDB peers.
+// the production runtime. Unselected DuckDB stays unloaded in the consumer.
 const {writeFiniteValuesOperatorFixture} = await import('./test-native-local-source-result.mjs');
 const {adoptNativeLocalForTest} = await import('./fixtures/native-local-adoption.mjs');
 const runtime = join(local, '_build/local-runtime');
@@ -84,7 +100,7 @@ console.log(connectorOutput.trimEnd());
 await copyFile(join(repository, 'adapters/host-node/fixtures/query-amount-environment.json'),
   join(root, 'source-environment.json'));
 await copyFile(join(repository, 'spec/local-check-environment.json'), join(root, 'base-environment.json'));
-await copyFile(join(repository, 'scripts/fixtures/packed-local-without-duckdb.mjs'),
+await copyFile(join(repository, 'scripts/fixtures/packed-local-standard.mjs'),
   join(root, 'acceptance.mjs'));
 const mockTemplate = projectTemplateFiles('churn-risk-mock');
 const mockInferProject = join(root, 'source-infer-mock');

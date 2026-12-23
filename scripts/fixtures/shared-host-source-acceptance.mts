@@ -5,7 +5,7 @@ import {readFile, writeFile, mkdir, lstat, access} from 'node:fs/promises';
 import {execFile, spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
-import {join, relative, resolve} from 'node:path';
+import {basename, join, relative, resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createInstalledFamilyScenario} from './external-rest/fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs';
@@ -18,7 +18,7 @@ import {inventory, nodePackages, verifyPackageRelease} from '../package-release.
 import {normalNpmPackJsonArgs, parseNpmPackJson} from '../packed-client-packages.mjs';
 import {fileURLToPath} from 'node:url';
 import {checkoutState, CLIENT_PACKAGES, packedClientPackage} from '../packed-client-packages.mjs';
-import {verifyLockedClientTransportArchive} from '../prepare-packed-client-install-cache.mjs';
+import {verifyLockedClientDuckDBArchives, verifyLockedClientTransportArchive} from '../prepare-packed-client-install-cache.mjs';
 import {verifyNativeCliRelease} from '../native-cli-release.mjs';
 import {admitInstalledNativeRemoteHttp, verifyNativeStandaloneInstallation} from '../release-native-install.mjs';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
@@ -43,7 +43,7 @@ type OwnerCrash = {
 type Save = (name: string, value: unknown) => Promise<void>;
 type PackedConnector = {name: string; filename: string; integrity: string};
 type CaseInputs = {outputRoot: string; nativeDirectory: string; sdkDirectory?: string; scenario: string;
- transportArchive?: string};
+ transportArchive?: string; duckdbArchives?: readonly string[]};
 type InstalledInventory = Awaited<ReturnType<typeof inventory>>;
 type InstalledComparison = {
  native: {name: string; files: InstalledInventory}[];
@@ -146,11 +146,12 @@ export async function originalNodeInputs(revision: string, output: string, sdkDi
 }
 
 export async function runSharedHostSourceAcceptance({outputRoot, nativeDirectory, sdkDirectory, scenario,
- transportArchive}: Partial<CaseInputs> = {}) {
+ transportArchive, duckdbArchives}: Partial<CaseInputs> = {}) {
  const scenarios=sdkDirectory===undefined?sharedHostSourceScenarios:fixedSharedHostSourceScenarios;
  assert(scenarios.includes(scenario!), 'Unsupported shared Source acceptance scenario');
  if (sdkDirectory===undefined) assert(transportArchive, 'Normal Client packages require the locked Local transport archive');
  const transport=transportArchive===undefined?undefined:await verifyLockedClientTransportArchive(transportArchive);
+ const duckdb=transport===undefined?[]:await verifyLockedClientDuckDBArchives(duckdbArchives??[]);
  const fixed=checkoutState(source);assert.equal(fixed.clean,true);
  const native=await verifyNativeCliRelease(nativeDirectory!);assert.equal(native.sourceSha,fixed.revision);
  const output=outputRoot!;await mkdir(output);
@@ -159,7 +160,7 @@ export async function runSharedHostSourceAcceptance({outputRoot, nativeDirectory
  const nodeInstallLabel=sdkDirectory===undefined?'normal-five':'fixed-node-release';
  const normalComparison={packages};
  const normalManifestSha256=hash(await readFile(normalManifestPath));
- await save('original-software-inputs.json',{source:fixed.revision,normalManifestPath,normalManifestSha256,nativeDirectory,transport});
+ await save('original-software-inputs.json',{source:fixed.revision,normalManifestPath,normalManifestSha256,nativeDirectory,transport,duckdb});
  const consumer=join(output,'consumer');await assert.rejects(lstat(consumer),{code:'ENOENT'});
  const originalProvider=externalRestProvider({mode:'paged'}),cleanupRelease=Promise.withResolvers<void>();
  const markerPaths={first:join(output,'page-first-entered.json'),second:join(output,'page-second-entered.json')};
@@ -200,21 +201,25 @@ export async function runSharedHostSourceAcceptance({outputRoot, nativeDirectory
   await save('fixture-paths.json',{paths:family.paths,origin:family.resourceHttps.origin});
   // Author validation resolves the same installed public package from its
   // consumer ancestor. Establish and verify it before invoking the author CLI.
-  // This fresh offline cache cannot resolve the parent's loopback metadata.
-  // Install the verified Local transport tar alongside the normal tarballs.
+  // The offline child cannot resolve the parent's loopback registry. Install
+  // the same verified external archives alongside the normal Client tarballs.
   await mkdir(consumer);await writeFile(join(consumer,'package.json'),'{"private":true,"type":"module"}\n');
   const offlineInstall=['install','--offline','--ignore-scripts','--no-audit','--no-fund'];
+  const archives=[...(transportArchive===undefined?[]:[transportArchive]),...(duckdbArchives??[])];
   const verifyInstalledTransport=async()=>{
    if (transport===undefined || transportArchive===undefined) return;
    const lock=await read<{packages:Record<string,{version:string;resolved:string;integrity:string}>}>(join(consumer,'package-lock.json'));
-   const installed=lock.packages['node_modules/undici'];
-   assert(installed, 'Installed Node lock is missing the Local transport');
-   assert.equal(installed.version,transport.version);
-   assert.equal(installed.integrity,transport.integrity);
-   assert.equal(installed.resolved,`file:${relative(consumer,transportArchive)}`);
+   for (const dependency of [transport,...duckdb]) {
+    const archive=archives.find(path=>basename(path)===dependency.file);
+    assert(archive, `Missing verified archive for ${dependency.name}`);
+    const installed=lock.packages[`node_modules/${dependency.name}`];
+    assert(installed, `Installed Node lock is missing ${dependency.name}`);
+    assert.equal(installed.version,dependency.version);
+    assert.equal(installed.integrity,dependency.integrity);
+    assert.equal(installed.resolved,`file:${relative(consumer,archive)}`);
+   }
   };
-  await run(`install-${nodeInstallLabel}`,'npm',[...offlineInstall,...nodeTarballs,
-   ...(transportArchive===undefined?[]:[transportArchive])],consumer);
+  await run(`install-${nodeInstallLabel}`,'npm',[...offlineInstall,...nodeTarballs,...archives],consumer);
   await verifyInstalledTransport();
   const authorFramework=await verifyNodeBenchmarkPackages(normalComparison,normalManifestPath,consumer);
   await save(`author-installed-${nodeInstallLabel}.json`,authorFramework);

@@ -1,6 +1,6 @@
 # Private DuckDB transport
 
-This optional Node transport pins `@duckdb/node-api` to `2.0.1-r.1`. It is an
+The standard Node transport pins `@duckdb/node-api` to `2.0.1-r.1`. It is an
 internal building block, not a Program SQL API or a standalone ActQL Host.
 The [execution boundary](../../docs/design/duckdb-relation-execution.md) separates
 MoonBit semantic matching and validation from Node native resource management.

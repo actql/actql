@@ -10,7 +10,7 @@ import {buildNativeCliArtifact} from './native-cli-artifact.mjs';
 import {prepareNativeCliRelease, verifyNativeCliRelease} from './native-cli-release.mjs';
 import {checkoutState, CLIENT_PACKAGES, packedClientPackage} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
-import {stageLockedClientTransport} from './prepare-packed-client-install-cache.mjs';
+import {stageLockedClientDuckDB, stageLockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {publicConsumerEnvironment, releaseConsumerDestination} from './release-public-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
@@ -92,10 +92,11 @@ export async function acceptInstalledNativeCli(directory: string) {
   const transportDirectory = join(root, 'registry-transport');
   await mkdir(transportDirectory, {mode: 0o700});
   const transport = await stageLockedClientTransport(transportCache, transportDirectory);
+  const duckdb = await stageLockedClientDuckDB(transportCache, transportDirectory);
   const env = publicConsumerEnvironment(process.env, consumer);
   await mkdir(env.HOME); await mkdir(env.TMPDIR);
   const records: CommandRecord[] = [], registry = await openReleaseTestRegistry([{directory, manifest}, {
-    directory: transportDirectory, manifest: {packages: [transport]},
+    directory: transportDirectory, manifest: {packages: [transport, ...duckdb]},
   }]);
   const save = (body: unknown) => writeFile(join(directory, 'installed-ci.json'), `${JSON.stringify(body, null, 2)}\n`);
   const run = async (command: string, args: string[], options: CommandOptions = {}) => {
@@ -224,7 +225,8 @@ export async function acceptInstalledNativeCli(directory: string) {
       const outputRoot = join(root, `shared-source-${scenario}`);
       const input = join(root, `shared-source-${scenario}.json`);
       await writeFile(input, JSON.stringify({outputRoot, nativeDirectory: directory, scenario,
-        transportArchive: join(transportDirectory, transport.file)}) + '\n', {flag: 'wx'});
+        transportArchive: join(transportDirectory, transport.file),
+        duckdbArchives: duckdb.map(dependency => join(transportDirectory, dependency.file))}) + '\n', {flag: 'wx'});
       // Same existing normal producer and bounded runner; no additional Common
       // supplier, Host implementation or publication lane is added here.
       await run(process.execPath, [join(repository, 'scripts/fixtures/shared-host-source-acceptance.mjs'), input],

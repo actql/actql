@@ -75,7 +75,7 @@ if (transportVersion !== undefined) {
   transport = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
 }
 const registry = await openReleaseTestRegistry([{directory: cliDirectory, manifest: cli}, {directory: sdkDirectory, manifest: sdk},
-  ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport]}}] : [])]);
+  ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport, ...transport.duckdb]}}] : [])]);
 const prefix = join(root, 'global'), consumer = join(root, 'host'), records: (CommandRecord | SharedCommand)[] = [];
 await mkdir(consumer); await mkdir(prefix);
 await writeFile(join(root, 'npmrc'), `registry=${registry.url}\n@actql:registry=${registry.url}\n`);
@@ -202,8 +202,12 @@ try {
     sourceControl = [];
     for (const scenario of fixedSharedHostSourceScenarios) {
       const outputRoot = join(root, `shared-source-${scenario}`);
+      const selected = transport;
+      assert(selected);
       sourceControl.push(await runSharedHostSourceAcceptance({
         outputRoot, nativeDirectory: cliDirectory, sdkDirectory, scenario,
+        transportArchive: join(selected.directory, selected.transport.file),
+        duckdbArchives: selected.duckdb.map(dependency => join(selected.directory, dependency.file)),
       }));
     }
   } else {

@@ -272,6 +272,8 @@ test('installed acceptance preserves undefined and primitive command rejections 
       const transportDirectory = '/owned-scratch/registry-transport';
       const transport = Object.freeze({name: 'undici', version: '7.30.0',
         file: 'undici-7.30.0.tgz', integrity: 'fixture-verified-root-lock'});
+      const duckdb = Object.freeze({name: '@duckdb/node-api', version: '2.0.1-r.1',
+        file: 'duckdb-node-api-2.0.1-r.1.tgz', integrity: 'fixture-verified-duckdb-lock'});
       const ports = {
         assert, repository: '/owned-source', checkoutState: () => sourceState,
         requireNativeCliCiInputs: (environment: NodeJS.ProcessEnv, value: {clean: boolean}) => requireNativeCliCiInputs(environment, value, 'linux', 'x64'),
@@ -287,12 +289,19 @@ test('installed acceptance preserves undefined and primitive command rejections 
           staged++;
           return transport;
         },
+        stageLockedClientDuckDB: async (originalCache: string, directory: string) => {
+          assert.equal(originalCache, cache);
+          assert.equal(directory, transportDirectory);
+          assert.equal(registryOpened, 0);
+          staged++;
+          return [duckdb];
+        },
         publicConsumerEnvironment: () => ({HOME: '/owned-home', TMPDIR: '/owned-tmp',
           npm_config_userconfig: '/owned-userconfig', npm_config_globalconfig: '/owned-globalconfig'}),
-        openReleaseTestRegistry: async (cohorts: {manifest: {packages?: (typeof transport)[]}}[]) => {
-          assert.equal(staged, 1);
+        openReleaseTestRegistry: async (cohorts: {manifest: {packages?: (typeof transport | typeof duckdb)[]}}[]) => {
+          assert.equal(staged, 2);
           assert.deepEqual(cohorts, [{directory: '/owned-release', manifest},
-            {directory: transportDirectory, manifest: {packages: [transport]}}]);
+            {directory: transportDirectory, manifest: {packages: [transport, duckdb]}}]);
           assert.equal(cohorts[1].manifest.packages![0], transport);
           registryOpened++;
           return {url: 'https://fixture-registry/', requested: [],
@@ -310,7 +319,7 @@ test('installed acceptance preserves undefined and primitive command rejections 
         assert.equal(outcome.reason.errors.length, 2);
         assert.equal(outcome.reason.errors[0], primary); assert.equal(outcome.reason.errors[1], cleanup);
       } else assert.equal(outcome.reason, primary);
-      assert.equal(staged, 1); assert.equal(registryOpened, 1);
+      assert.equal(staged, 2); assert.equal(registryOpened, 1);
       assert.equal(commands, 1); assert.equal(closed, 1); assert.equal(passed, 0);
       assert.deepEqual(reports.map(value => value.status), ['failed']);
     }

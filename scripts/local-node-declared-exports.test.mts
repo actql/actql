@@ -93,7 +93,7 @@ test('rewritten Core imports refuse missing dependency export or contradictory t
   }
 });
 
-test('package checks retain exact self optional-peer and undeclared run-host-core boundaries', async t => {
+test('package checks retain exact self, DuckDB and undeclared run-host-core boundaries', async t => {
   const f = fixture(t);
   for (const specifier of ['@actql/sdk/host-port', '@actql/client-wire',
     '@actql/local-node/connector-installation', '@duckdb/node-api', '@duckdb/node-api/package.json']) {
@@ -106,7 +106,7 @@ test('package checks retain exact self optional-peer and undeclared run-host-cor
     await assert.rejects(f.graph(specifier, 'provider'), /UndeclaredLocalNodeDependency/);
   }
   await assert.rejects(f.graph('../../packages/run-host-core/index.mjs'), /UndeclaredLocalNodeDependency/);
-  f.update('local-node', value => { delete value.peerDependencies['@duckdb/node-api']; });
+  f.update('local-node', value => { delete value.dependencies['@duckdb/node-api']; });
   await assert.rejects(f.graph('@duckdb/node-api'), /UndeclaredLocalNodeDependency/);
 });
 

@@ -197,8 +197,8 @@ export async function packedClientPackage({repository, name, destination,
   return undefined;
 }
 
-// Acquired-source consumers opt into the same exact native transport pin as
-// the source adapter. Source-free package consumers leave this peer absent.
+// Standalone transport consumers use the source adapter pin. The ordinary
+// Local package acquires the same version through its required dependency.
 export async function pinnedDuckDBPackage(repository: string) {
   const manifest = JSON.parse(await readFile(join(repository,
     'adapters/connectors/duckdb/node/package.json'), 'utf8')) as {dependencies?: Record<string, unknown>};

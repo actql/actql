@@ -90,7 +90,7 @@ test('an aborted settle observation never substitutes a settled default', async 
 });
 
 test('both external consumer preparations await shared short-query staging', async () => {
-  for (const path of ['test-package-release-install.mjs', 'test-packed-local-without-duckdb.mjs']) {
+  for (const path of ['test-package-release-install.mjs', 'test-packed-local-standard.mjs']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /\bawait\s+stageShortQueryFixtures\s*\(/u);
   }
