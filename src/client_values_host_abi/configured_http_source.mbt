@@ -21,7 +21,7 @@ pub type JsPrepareInstalledHttpSource = (
   String,
   @client.InstalledHttpSourceSecret,
   JsInstalledSourceCredentialHeader,
-  ((Bytes) -> Bool)?,
+  (Bytes) -> Bool,
   Double,
   String,
   FixedArray[String],
@@ -57,7 +57,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
 fn configured_http_source_transport(
   physical : @installed_host.NativeLocalHttpSourcePhysical,
   prepare : JsPrepareInstalledHttpSource,
-) -> () -> @installed_host.NativeLocalHttpSourceTransport[
+) -> ((Bytes) -> Bool) -> @installed_host.NativeLocalHttpSourceTransport[
   @js_http.JsOriginalHttpIssue,
 ] {
   let max_response = physical.max_response_bytes
@@ -65,8 +65,7 @@ fn configured_http_source_transport(
   let reads = (max_response - 1) / quantum + 2
   let (name, prefix) = physical.authentication.header()
   let credential_header = js_installed_source_credential_header(name, prefix)
-  () => {
-    let check_credential = physical.secret.acquisition_check()
+  check_credential => {
     let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
     let close = retry_site_physical_close(() => {
       @js_async.Promise::from_async(() => {

@@ -129,22 +129,3 @@ test "installed HTTP Source Site selects a single credential original" {
     assert_true(read(fields) is Err(Site))
   }
 }
-
-///|
-test "an acquisition keeps its first resolved credential across operations" {
-  let policy = InstalledHttpSourceSecret::AcquisitionEnvironment("SOURCE_TOKEN")
-  let original = policy.acquisition_check().unwrap()
-  assert_true(original(b"first-token"))
-  assert_true(original(b"first-token"))
-  assert_false(original(b"second-token"))
-  assert_false(original(b"first-token"))
-  assert_true(policy.acquisition_check().unwrap()(b"second-token"))
-  assert_true(
-    InstalledHttpSourceSecret::Environment("SOURCE_TOKEN").acquisition_check()
-    is None,
-  )
-  let base = @execution.execution_capacity(100L, 200L).unwrap()
-  let capacity = policy.source_capacity(base, 64).unwrap()
-  assert_true(@execution.execution_capacity_retained_bytes(capacity) > 100L)
-  assert_true(@execution.execution_capacity_execution_bytes(capacity) > 200L)
-}

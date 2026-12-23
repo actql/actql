@@ -37,8 +37,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         String?,
       ) = match physical.secret {
         File(path) => (Bearer(path), None)
-        Environment(name) | AcquisitionEnvironment(name) =>
-          (RequestBearer, Some(name))
+        Environment(name) => (RequestBearer, Some(name))
         Resolver => return Err(InvalidInput)
       }
       let client = match
@@ -58,13 +57,9 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         Err(RefusedBeforeAcquisition(_)) => return Err(CustodyLost)
       }
       cleanup.retain(() => client.close_checked() is Ok(_))
-      Ok(() => {
+      Ok(check_credential => {
         let resolve_secret = environment.map(name => {
-          local_http_environment_bearer(
-            name,
-            physical.max_secret_bytes,
-            check=physical.secret.acquisition_check(),
-          )
+          local_http_environment_bearer(name, physical.max_secret_bytes)
         })
         let exchange = @raw_resource.native_credential_http_exchange(
           client,
@@ -73,6 +68,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           direct_origin=true,
           resolve_secret~,
           authentication=physical.authentication,
+          check_secret=Some(check_credential),
         )
         @local_host.NativeLocalHttpSourceTransport::{
           exchange: (_, source) => {
@@ -125,18 +121,12 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
 fn local_http_environment_bearer(
   name : String,
   maximum_bytes : Int32,
-  check~ : ((Bytes) -> Bool)? = None,
 ) -> () -> Bytes? {
   () => {
     guard @env.get_env_var(name) is Some(value) &&
       @scalar.admit_utf8_length(value, maximum_bytes) is Ok(_) else {
       return None
     }
-    let bytes = @utf8.encode(value)
-    if check is Some(current) && !current(bytes) {
-      None
-    } else {
-      Some(bytes)
-    }
+    Some(@utf8.encode(value))
   }
 }

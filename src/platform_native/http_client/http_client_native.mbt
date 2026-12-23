@@ -243,7 +243,7 @@ extern "C" fn client_request_adopted_mtls_ffi(
 ) -> Int32 = "actql_native_http_client_request_adopted_mtls"
 
 ///|
-#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, before_send, ca)
+#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, credential_state, before_send, ca)
 extern "C" fn client_request_with_bearer_ffi(
   client : Client,
   verb : Bytes,
@@ -270,6 +270,9 @@ extern "C" fn client_request_with_bearer_ffi(
   credential_line : Bytes,
   credential_name_length : Int32,
   credential_line_length : Int32,
+  check_credential : Bool,
+  credential_state : (Bytes) -> Bool,
+  admit_credential : FuncRef[((Bytes) -> Bool, Bytes) -> Bool],
   before_send : () -> Bool,
   authorize : FuncRef[(() -> Bool) -> Bool],
 ) -> Int32 = "actql_native_http_client_request_with_bearer"
@@ -1029,7 +1032,8 @@ pub fn Client::request_with_bearer(
   before_send~ : () -> Bool = () => true,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
-  authentication~ : @io.RestAuth = Bearer,
+  authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
+  check_secret~ : ((Bytes) -> Bool)? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -1090,6 +1094,9 @@ pub fn Client::request_with_bearer(
       credential_line,
       credential_name.length(),
       credential_line.length(),
+      check_secret is Some(_),
+      check_secret.unwrap_or(_ => true),
+      fn(check, bytes) { check(bytes) },
       before_send,
       fn(check) { check() },
     ) {

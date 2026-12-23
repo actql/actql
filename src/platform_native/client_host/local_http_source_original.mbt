@@ -3,6 +3,7 @@ pub struct NativeLocalHttpSourceOriginal {
   principal : String
   definition : @local.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
+  credential_capacity : @execution.ExecutionCapacity
 }
 
 ///|
@@ -24,7 +25,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   runtime : NativeLocalPackagedRuntime,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   credential_material : @credential_resource.NativeCredentialMaterial,
-  transport : () -> NativeLocalHttpSourceTransport[PhysicalIssue],
+  transport : ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[PhysicalIssue],
   yield_turn : async () -> Bool noraise,
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   guard runtime.manifest() is Ok(manifest) &&
@@ -35,6 +36,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
   let operations : Array[NativeLocalHttpSourceOperation] = []
   let names : Set[String] = Set([])
+  let (credential_header, _) = self.definition.authentication.header()
   guard !self.definition.operations.is_empty() else {
     return Err(HttpSourceConfiguration(Profile))
   }
@@ -62,7 +64,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     if declared.retry is RetryAfter && !response_names.contains("retry-after") {
       response_names.push("retry-after")
     }
-    guard @connector_io.credential_request_headers(declared.request_headers)
+    guard !declared.request_headers.any(header => header.0 == credential_header) &&
+      @connector_io.credential_request_headers(declared.request_headers)
       is Ok(headers) &&
       @connector_io.credential_response_header_names(response_names)
       is Some(response_headers) else {
@@ -119,7 +122,24 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           }
           routes.push((operation, path, route))
         }
-        let physical = transport()
+        let codec = {
+          ..codec,
+          response_capacity: codec.response_capacity.map(quote => {
+            (request, response) => {
+              quote(request, response).bind(capacity => {
+                match
+                  add_http_source_credential_capacity(
+                    capacity,
+                    self.credential_capacity,
+                  ) {
+                  Some(required) => Ok(required)
+                  None => Err(@local.ResponseCapacity)
+                }
+              })
+            }
+          }),
+        }
+        let physical = transport(native_local_http_source_credential_check())
         let exchanges = Map([])
         for selected_route in routes {
           let (operation, path, route) = selected_route
@@ -401,14 +421,26 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Some(Err(issue)) => return Err(Configuration(issue))
     None => return Err(ConfigurationLimit)
   }
+  guard native_local_http_source_credential_capacity(
+      definition.max_secret_bytes,
+    )
+    is Some(credential_capacity) &&
+    add_http_source_credential_capacity(
+      definition.capacity,
+      credential_capacity,
+    )
+    is Some(provider) else {
+    return Err(HttpSourceConfiguration(Limits))
+  }
   Ok({
     principal: document.principal,
     definition,
+    credential_capacity,
     describe: {
       connection: definition.connection,
       account: Some(account),
       declaration: definition.declaration,
-      provider: Some(definition.capacity),
+      provider: Some(provider),
       listing_report: None,
       input_limits: definition.input_limits,
       transfer_bytes: definition.bounds.transfer_bytes,

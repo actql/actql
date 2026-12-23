@@ -153,7 +153,8 @@ pub fn Client::request_with_bearer(
   before_send~ : () -> Bool = () => true,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
-  authentication~ : @io.RestAuth = Bearer,
+  authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
+  check_secret~ : ((Bytes) -> Bool)? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   ignore(request_target)
   ignore(response_headers)
@@ -162,6 +163,7 @@ pub fn Client::request_with_bearer(
   ignore(adopted_ca)
   ignore(direct_origin)
   ignore(authentication)
+  ignore(check_secret)
   Err(UnsupportedTarget)
 }
 

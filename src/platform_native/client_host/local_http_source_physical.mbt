@@ -203,7 +203,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   credential_material : @credential_resource.NativeCredentialMaterial,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    () -> NativeLocalHttpSourceTransport[Issue],
+    ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   primitives : @filesystem.LocalRootPrimitives?,
@@ -263,7 +263,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    () -> NativeLocalHttpSourceTransport[Issue],
+    ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   sources~ : Array[NativeLocalSiteSources],
@@ -274,7 +274,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
     let credential : @credential_resource.NativeCredentialMaterial = match
       original.physical_configuration().secret {
       File(path) => SecretFile(path)
-      Environment(_) | AcquisitionEnvironment(_) => HostResolver
+      Environment(_) => HostResolver
       Resolver if host_resolver => HostResolver
       Resolver => return Err(InvalidInput)
     }

@@ -9,8 +9,8 @@ pub fn credential_http_authorization_headers(
     return []
   }
   let selection : @http.RestAuth = match presentation {
-    "bearer" => Bearer
-    "kintone-api-token" => KintoneApiToken
+    "bearer" => @http.rest_bearer_auth()
+    "kintone-api-token" => @http.rest_auth("x-cybozu-api-token", "").unwrap()
     _ => abort("invalid admitted credential presentation")
   }
   let (name, prefix) = selection.header()
@@ -20,6 +20,5 @@ pub fn credential_http_authorization_headers(
 ///|
 #export_name("credentialHttpBearerPrefix")
 pub fn credential_http_bearer_prefix() -> String {
-  let auth : @http.RestAuth = Bearer
-  auth.header().1
+  @http.rest_bearer_auth().header().1
 }
