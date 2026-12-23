@@ -11,6 +11,7 @@ import {canonicalJson, observeInstalledAccount, sourceReadAccountConfiguration} 
 import {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {finiteValuesOperatorAccount} from '../../scripts/test-native-local-source-result.mjs';
 
 type ConnectionAuthorization = Parameters<typeof createLocalReadConnectionAuthorization>[0];
 type ReadOutcome = NonNullable<Parameters<typeof sourceReadAccountConfiguration>[0]['outcome']>;
@@ -237,68 +238,34 @@ test('Sheets public fixture admits only owner Run and answer reads while keeping
   }
 });
 
-const checkpointWrapper = readFileSync(new URL('../../scripts/test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
-const checkpointWrapperAst = parse(checkpointWrapper, {ecmaVersion: 'latest', sourceType: 'module'});
-function checkpointHostFixture(): string {
-  const recipes = [...fixtureNodes(checkpointWrapperAst)].flatMap(node => {
-    if (node.type !== 'AwaitExpression' || node.argument.type !== 'CallExpression' ||
-        !hasName(node.argument.callee, 'writeFile')) return [];
-    const [destination, template] = node.argument.arguments;
-    return destination?.type === 'CallExpression' &&
-      destination.arguments.some(arg => arg.type === 'Literal' && arg.value === 'remote-host.mjs') &&
-      template?.type === 'TemplateLiteral' ? [template] : [];
-  });
-  assert.equal(recipes.length, 1, 'Select the actual installed Host actor');
-  const [template] = recipes;
-  const head = template.quasis[0].value.cooked;
-  assert(typeof head === 'string');
-  if (template.expressions.length === 0) return head;
-  assert.equal(template.expressions.length, 1);
-  const expression = template.expressions[0];
-  assert.equal(expression.type, 'CallExpression');
-  assert.equal(expression.optional, false);
-  assert.equal(expression.callee.type, 'MemberExpression');
-  assert.equal(expression.callee.computed, false);
-  assert(hasName(expression.callee.object, 'JSON'));
-  assert(hasName(expression.callee.property, 'stringify'));
-  assert.equal(expression.arguments.length, 1);
-  assert.equal(expression.arguments[0].type, 'Identifier');
-  assert.equal(expression.arguments[0].name, 'hostCapacityPolicy');
-  const policy = JSON.parse(readFileSync(new URL('../../spec/local-check-environment.json',
-    import.meta.url), 'utf8')).host_policy_profile.capacity;
-  const tail = template.quasis[1].value.cooked;
-  assert(typeof tail === 'string');
-  return head + JSON.stringify(policy) + tail;
-}
-
 test('packed Checkpoint fixture separates owner observation from business authorization', async () => {
-  const hostSource = checkpointHostFixture();
-  const hostAst = parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declaration = hostAst.body.flatMap(node => node.type === 'VariableDeclaration'
-    ? node.declarations : []).find(node => hasName(node.id, 'configuration'));
-  assert.ok(declaration?.init);
-  const configuration = new Function('outcome', 'canonical', 'userInfo',
-    `return (${hostSource.slice(declaration.init.start, declaration.init.end)});`);
+  // Vary the compute grant in the adopted fixture's Account.
+  const configuration = finiteValuesOperatorAccount(undefined, false, 'answer');
+  const principalId = 'operator';
+  const siteKey = 'cli';
+  const realizations = ['duckdb-acquired', 'source-free-values'];
+  assert.equal(configuration.entries.filter(entry => entry.entry_id === 'compute-write').length, 1);
   const moon = await loadExecutionAuthorizationRuntime();
   const scope = {namespaceId: 'fixture-namespace', authorityScopeCid: 'fixture-scope'};
-  for (const outcome of ['allow', 'deny', 'delegate', 'missing']) {
-    const wire = configuration(outcome, canonicalJson, () => ({username: 'fixture-owner'}));
-    const authorization = wire === undefined ? {} : {accountConfiguration: wire};
+  for (const outcome of ['allow', 'deny', 'delegate', 'missing'] as const) {
+    const wire = outcome === 'missing' ? undefined : canonicalJson({...configuration,
+      entries: configuration.entries.map(entry => entry.entry_id === 'compute-write'
+        ? {...entry, outcome, resource: {any_of: realizations}} : entry),
+    });
+    const authorization = {siteKey, ...(wire === undefined ? {} : {accountConfiguration: wire})};
     const account = observeInstalledAccount(moon, authorization);
     if (wire !== undefined) {
       assert.equal(JSON.parse(moon.executionAuthorizationAccountJson(account)).state, 'admitted');
     }
-    const authority = createLocalReadAuthorizations({moon, principalId: 'fixture-owner', ...scope,
-      authorization});
-    const facts = {principalId: 'fixture-owner', indexKey: scope};
+    const authority = createLocalReadAuthorizations({moon, principalId, ...scope, authorization});
+    const facts = {principalId, indexKey: scope};
     assert.equal(await authority.run(facts), outcome !== 'missing', outcome);
     assert.equal(await authority.result({...facts, resultName: 'answer'}), outcome !== 'missing', outcome);
     assert.equal(await authority.result({...facts, resultName: 'unrelated'}), false);
     assert.equal(await authority.run({...facts, principalId: 'reviewer-principal'}), false);
     if (wire !== undefined) {
-      for (const resource of ['duckdb-acquired', 'source-free-values']) {
-        const decision = moon.executionAuthorizationEvaluate(account, 'fixture-owner',
-          'actql-remote-host', resource, 'write');
+      for (const resource of realizations) {
+        const decision = moon.executionAuthorizationEvaluate(account, principalId, siteKey, resource, 'write');
         assert.equal(JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome, outcome);
       }
     }
