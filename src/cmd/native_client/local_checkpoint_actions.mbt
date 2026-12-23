@@ -55,8 +55,7 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
   if self.project is None {
     // Without a Project, the independently adopted Host must supply the
     // selected registered Effect and its original Account and signer.
-    guard configuration.adopted_sdk() is Some(_) &&
-      settings.effect_http_installation is Some(_) &&
+    guard settings.effect_http_installation is Some(_) &&
       selected.checkpoint_kind() == @checkpoint.EffectSet else {
       stop("LocalCheckpointContinuationUnavailable")
     }
@@ -268,6 +267,14 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
       )
       |> ignore
       Some(adopted.policy)
+    }
+    None if self.project is None && settings.effect_http_installation is Some(_) => {
+      let policy = local_registered_checkpoint_policy(capture, configuration)
+      local_host_result(
+        capture.bind_adopted_sdk_runtime_in_original_read(runtime, policy),
+      )
+      |> ignore
+      Some(policy)
     }
     None => {
       local_host_result(

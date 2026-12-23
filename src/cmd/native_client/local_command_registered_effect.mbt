@@ -6,8 +6,7 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
 ) -> String raise ClientStop {
   command_preparation_result(self.prepare_run_observation_operation())
   self.present_command((_, capture) => {
-    guard configuration.adopted_sdk() is Some(adopted) &&
-      self.host is Some(host) &&
+    guard self.host is Some(host) &&
       self.runtime is Some(runtime) &&
       self.business is Some(business) &&
       self.run_observation is Some(observation) &&
@@ -15,7 +14,7 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
       configuration.settings.run_file is Some(run_file) else {
       stop("LocalCheckpointContinuationUnavailable")
     }
-    let policy = adopted.policy
+    let policy = local_registered_checkpoint_policy(capture, configuration)
     local_host_result(
       capture.bind_adopted_sdk_runtime_in_original_read(runtime, policy),
     )
@@ -65,6 +64,18 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
     )
     PresentedCommand(state.wire())
   })
+}
+
+///|
+fn local_registered_checkpoint_policy(
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+) -> @local_host.NativeLocalRunPolicyBinding raise ClientStop {
+  match configuration.adopted_sdk() {
+    Some(adopted) => adopted.policy
+    None =>
+      local_host_result(capture.bind_adopted_sdk_run_policy_in_original_read())
+  }
 }
 
 ///|
