@@ -67,7 +67,7 @@ test "returned Source uses the recorded cancellation after the original start" {
   let observe = current_binding => {
     journal.transaction_with_reads(
       () => {
-        journal.observe_returned_source(
+        journal.observe_returned_run(
           start,
           reference,
           current_binding,
@@ -178,7 +178,7 @@ test "Source failure waits for the same physical close before retrying its termi
   let observe = () => {
     journal.transaction_with_reads(
       () => {
-        journal.observe_returned_source(
+        journal.observe_returned_run(
           start,
           reference,
           binding,
