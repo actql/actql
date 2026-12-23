@@ -22,8 +22,19 @@ const temporary = (t: TestContext) => {
 };
 function fixture(t: TestContext) {
   const root = temporary(t);
+  const host = join(root,'src/platform_native/client_host');
+  mkdirSync(host,{recursive:true});
+  writeFileSync(join(host,'moon.pkg'),`
+    import { "actql/actql/connectors_builtin/http_sources" }
+    #cfg(target="js")
+    import { "actql/actql/connectors_builtin/transport_registry" @transport }
+    import { "actql/actql/connectors_builtin/test_registry" } for "wbtest"
+  `);
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
+    'src/connectors_builtin/transport_registry/moon.pkg','src/connectors_builtin/transport_registry/dispatch.mbt',
+    'src/connectors_builtin/transport_registry/dispatch_test.mbt',
+    'src/connectors_builtin/test_registry/moon.pkg','src/connectors_builtin/test_registry/registry.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client-program-dependencies.json','src/connectors_builtin_node/client-execution-dependencies.json',
     ...connectorAdditionNativeSourcePaths]) {
@@ -118,6 +129,7 @@ test('connector isolation preserves the actual common Client declaration package
   const inputs = copyConnectorAdditionHostSource(repository,destination);
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
+    'src/connectors_builtin/http_effects/moon.pkg','src/connectors_builtin/http_effects/registry.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client_infer_bridge.mbt','src/connectors_builtin_node/client_model_generation_config.mbt',
     'src/connectors_builtin_node/client_infer_original_composed.mbt',
@@ -178,6 +190,10 @@ test('connector source copy retains other-owner generated production data but ex
   for (const name of ['bridge.generated.mbt','sample_test.mbt','sample_wbtest.mbt','moon.pkg','pkg.generated.mbti','unrelated.log']) {
     assert.equal(existsSync(join(destination,'src/connectors_builtin_node',name)),false,name);
   }
+  assert(existsSync(join(destination,'src/connectors_builtin/transport_registry/moon.pkg')));
+  assert(existsSync(join(destination,'src/connectors_builtin/transport_registry/dispatch.mbt')));
+  assert.equal(existsSync(join(destination,'src/connectors_builtin/transport_registry/dispatch_test.mbt')),false);
+  assert.equal(existsSync(join(destination,'src/connectors_builtin/test_registry')),false);
   assert.equal(lstatSync(join(destination,'src/connectors_builtin_node/plain.mbt')).mode & 0o777,0o640);
   assertConnectorAdditionHostSource(destination,inputs);
 });

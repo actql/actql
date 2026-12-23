@@ -5,6 +5,7 @@ import {copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync} from 'nod
 import {dirname, join} from 'node:path';
 import {createHash} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
+import {productionPackageImports} from './source-dependency-closure.mjs';
 
 // Repository-local includes of the SQLite and Host bootstrap stubs, including
 // the platform arms of the allocator source that bootstrap includes directly.
@@ -24,23 +25,34 @@ export const connectorAdditionNativeSourcePaths = Object.freeze([
 
 const originalPaths = Object.freeze([
   'src/connectors_builtin/local_carrier_dispatch.mbt',
-  'src/connectors_builtin/http_sources/moon.pkg',
-  'src/connectors_builtin/http_sources/registry.mbt',
   'src/connectors_builtin_node/local_carrier_bridge.mbt',
   'src/connectors_builtin_node/authorization_bridge.mbt',
 ]);
 type OriginalInput = Readonly<{path: string; mode: number; digest: string}>;
 const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 
+function productionMoonSources(root: string, packagePath: string) {
+  return readdirSync(join(root,packagePath))
+    .filter(name => name.endsWith('.mbt') && !/_(?:wb)?test\.mbt$/u.test(name))
+    .sort().map(name => packagePath+'/'+name);
+}
+
 export function copyConnectorAdditionHostSource(root: string, destination: string) {
   const nodePackage = 'src/connectors_builtin_node';
   // Preserve the owning package's complete production source unit. Only the
   // assembly-owned bridge is regenerated here; other generated DATA is input.
   // Moon still owns target selection and checks every retained declaration.
-  const nodeSources = readdirSync(join(root,nodePackage)).filter(name =>
-    name.endsWith('.mbt') && !/_(?:wb)?test\.mbt$/u.test(name) &&
-    name !== 'bridge.generated.mbt').sort().map(name => nodePackage+'/'+name);
-  const paths = [...new Set([...originalPaths, ...connectorAdditionNativeSourcePaths, ...nodeSources,
+  const nodeSources = productionMoonSources(root,nodePackage)
+    .filter(path => path !== nodePackage+'/bridge.generated.mbt');
+  // The isolate omits the aggregate assembly. Keep its leaf registries that
+  // the common Host actually imports so they survive both assembly passes.
+  const hostManifest = readFileSync(join(root,'src/platform_native/client_host/moon.pkg'),'utf8');
+  const registrySources = productionPackageImports(hostManifest)
+    .filter(name => name.startsWith('connectors_builtin/')).flatMap(name => {
+      const packagePath = 'src/'+name;
+      return [packagePath+'/moon.pkg', ...productionMoonSources(root,packagePath)];
+    });
+  const paths = [...new Set([...originalPaths, ...connectorAdditionNativeSourcePaths, ...registrySources, ...nodeSources,
     nodePackage+'/client-program-dependencies.json',
     nodePackage+'/client-execution-dependencies.json'])];
   const inputs = paths.map(path => {
