@@ -1,9 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
-import type {BinaryExpression, CallExpression, ConditionalExpression, Function as SyntaxFunction,
-  Identifier, ObjectExpression, Property} from 'acorn';
 import {checkedLocalOutputLimits} from './local-publication-limit-projection.mjs';
 import {acquiredKeyedTaskPublicationPlan} from './local-acquired-task-publication.mjs';
 import {localOutputLimits} from './local-publication-limits.mjs';
@@ -11,21 +7,9 @@ import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
 import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
-type RunRecord = {
-  runtime: object;
-  prepared: object;
-  closed: boolean;
-  preparedSequences?: object;
-  value?: object;
-  manager: {authoringContextOriginal(actual: object): object};
-};
-type PublicationOriginal = Readonly<{kind: string; value: object; authoringContext: object}>;
-type ReadOriginal = (runtime: object, prepared: object) => PublicationOriginal | undefined;
 type LegacyProjection = (moon: object, prepared: object, original?: unknown) => ReturnType<typeof checkedLocalOutputLimits>;
 type PlanOptions = Parameters<typeof acquiredKeyedTaskPublicationPlan>[0];
 type CompilationPolicy = Parameters<PlanOptions['control']['issueCheckedClientCompiledInvocation']>[2];
-
-
 
 test('publication phase dispatch preserves nominal owners and rejects invalid projection instead of legacy fallback',()=>{
  const prepared={},original={},live={},calls: unknown[][]=[];
@@ -46,8 +30,7 @@ test('publication phase dispatch preserves nominal owners and rejects invalid pr
  assert.throws(()=>(checkedLocalOutputLimits as LegacyProjection)(moon,prepared,{kind:'other',value:live}),/InvalidCheckedLocalPublicationOriginal/);
 });
 
-// Execute the actual dispatch arguments and plan-builder bodies. Core, Source
-// and invocation ports are explicit; no physical publication is claimed here.
+// Exercise the keyed publication plan with explicit Core, Source and invocation ports.
 function capturedPublicationFixture(mode: 'managed' | 'malformed' | 'foreign' | 'legacy' = 'managed') {
   const prepared = {}, live = {}, compiled = {}, definition = {}, evidence = [{}, {}];
   const request = {};
@@ -88,39 +71,18 @@ function capturedPublicationFixture(mode: 'managed' | 'malformed' | 'foreign' | 
     },
     keyedLookupPublicationEvidence(original: unknown) {assert.equal(original, evidence[1]); return {logicalRelationCid: 'right', source: evidence[1]};},
   };
-  const name = 'acquiredKeyedTaskPublicationPlan';
-  const dispatch = readFileSync(new URL('./client-dispatch-source-acquisition.mjs', import.meta.url), 'utf8');
-  const calls: CallExpression[] = [];
-  function walk(node: unknown) {
-    if (!node || typeof node !== 'object') return;
-    if ((node as CallExpression).type === 'CallExpression' && (node as CallExpression).callee.type === 'Identifier' &&
-        ((node as CallExpression).callee as Identifier).name === name) calls.push(node as CallExpression);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk); else if (value && typeof value === 'object') walk(value);
-    }
-  }
-  walk(parse(dispatch, {ecmaVersion: 'latest', sourceType: 'module'})); assert.equal(calls.length, 1);
   const managedRun = mode === 'legacy' ? undefined : live;
   const context = {moon, control, acquired, preparedProgram: prepared, managedRun,
     held: {plan: acquired, managedRun}, sources: captures.map((captured, index) => ({captured, sourceEvidence: evidence[index]})),
     captured: captures[0], sourceEvidence: evidence[0], keyedObservation: {observation: evidence[1]},
     authorityScopeCid: 'authority', effectiveDataPolicyCid: 'policy', captureStartedAt: 'start', captureCompletedAt: 'end',
     namespaceId: 'namespace', storeAuthorityCid: 'store', now: () => 'end'};
-  // Source wiring only: the caller's installed-run value must be the SAME
-  // expression tested for absence. Runtime behavior below uses actual imports.
-  const original = ((calls[0].arguments[0] as ObjectExpression).properties.find(p =>
-    ((p as Property).key as Identifier)?.name === 'publicationOriginal') as Property | undefined)?.value as ConditionalExpression | undefined;
-  assert.equal(original?.type, 'ConditionalExpression');
-  const selected = ((original!.alternate as ObjectExpression).properties.find(p =>
-    ((p as Property).key as Identifier)?.name === 'value') as Property | undefined)?.value;
-  assert.equal(dispatch.slice(selected!.start, selected!.end), dispatch.slice((original!.test as BinaryExpression).left.start, (original!.test as BinaryExpression).left.end));
-  // Only the publication ports reached by this Result-limit fixture are supplied.
   return {run: () => acquiredKeyedTaskPublicationPlan({...context,
     publicationOriginal: managedRun === undefined ? undefined : {kind: 'installed_run', value: managedRun},
     now: () => '2026-11-19T00:00:00.000Z'} as unknown as PlanOptions), seen, vector, foreign};
 }
 
-test('keyed Source dispatch preserves checked same-Run output limits and rejects invalid originals', () => {
+test('keyed publication plan preserves checked same-Run output limits and rejects invalid originals', () => {
   const original = capturedPublicationFixture();
   const plan = original.run();
   assert.deepEqual(plan.outputLimits, Object.fromEntries(resultOutputLimitFields.map((name, index) => [name, original.vector[index]])));

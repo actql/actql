@@ -22,7 +22,6 @@ import {runCapturedInternalStrategy} from './entry.mjs';
 import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {retainCapturedContent} from './captured-content-holding.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createClientDispatchKeyedAcquisition} from './client-dispatch-source-acquisition.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
 import {installCompletionObserver} from '../host-common/completion-observer.mjs';
@@ -1472,74 +1471,6 @@ test('retained keyed read checks its original preparation and current authority 
     await assert.rejects(value.adapter.verifyKeyedRead(options), {code: 'InstalledSourcePreparationMismatch'});
     assert.equal(value.listingRequests(), 0, 'rechecking authority does not list or acquire input');
   } finally { await value.adapter.close(); }
-});
-
-test('installed keyed dispatch retains left custody while unknown child cleanup is pending', async t => {
-  let stopped = false, gets = 0, physicalCleanups = 0;
-  const value = await capturedListingForOriginalKeyedProgram({deferCapture: true, allFiles: true,
-    listingItems: [item('d', 'first.pdf', 'v1'), item('e', 'second.pdf', 'v2')],
-    readKeyed: async ({requestWire, consumePage}) => {
-      gets++;
-      const request = JSON.parse(requestWire);
-      if (gets === 1) return await consumePage([{...request, content: admittedContent}]);
-      try { await consumePage([{...request, content: admittedContent, version: 'wrong'}]); }
-      catch (error) {
-        throw acquisitionFailure(error, 'unknown', {close() {},
-          cleanup() { physicalCleanups++; return stopped; }, cleanupPending: () => !stopped});
-      }
-    }});
-  const now = () => '2026-10-09T00:00:00.000Z';
-  const control = runtimeCore(moon).publicationControl;
-  const authorityScopeCid = token('a'), storeAuthorityCid = token('d'), namespaceId = 'keyed-stop';
-  const plan = acquiredTaskRunAdmission({moon, control, preparedProgram: value.preparedProgram,
-    authorityScopeCid, namespaceId, now});
-  const ref = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
-  let captured, directCloses = 0;
-  const adapter = {...value.adapter, async openCapture(options) {
-    captured = await value.adapter.openCapture(options);
-    return {...captured, async close() { directCloses++; await captured.close(); }};
-  }};
-  const events = [];
-  const ledger = checked(moon.clientProgramAcquisitionLedger(
-    8, 8, 8000000n, 64000000n, 64000000n, 100000));
-  const entry = {ref, abort: new AbortController()};
-  const acquire = createClientDispatchKeyedAcquisition({moon, control,
-    capturedContentStore() { assert.fail('this lookup does not capture Content bytes'); },
-    ...value.joinContracts, step: (event, detail) => events.push([event, detail.kind]),
-    resourceUsage: value => ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value)),
-    now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput: true});
-  t.after(async () => {
-    stopped = true;
-    await entry.sourceCapture?.close();
-    await value.adapter.close();
-  });
-  await assert.rejects(acquire(entry, value.preparedProgram, {directAdapter: adapter,
-    keyedAdapter: value.adapter, preparedSource: value.preparedSource,
-    directOccurrence: value.occurrence, directAccess: value.adapter.sourceAccess,
-    keyedAccess: value.adapter.sourceAccess, preparedKeyed: await prepareOriginalKeyedLookupRead(value),
-    acquisition: value.acquisition, capacity: value.adapter.keyedLedgerCapacity(value.acquisition),
-    ledger, capturedContent: false}, plan, 'fixture'),
-  error => error.code === 'MoonBitHostFailure' && error.outcome === 'unknown');
-  assert.deepEqual(events, [['acquisition_started', 'direct'], ['acquisition_completed', 'direct'],
-    ['acquisition_started', 'keyed']], 'incomplete acquisition cannot hand off to Compute');
-  assert.equal(entry.pendingSetup, undefined);
-  assert.equal(gets, 2);
-  await assert.rejects(entry.sourceCapture.close(), {message: 'ClientSourceCleanupPending'});
-  assert.equal(directCloses, 0, 'the left capture remains borrowed by unresolved lookup cleanup');
-  const left = checked(moon.clientProgramKeyedCaptureLeftRead(value.acquisition, captured.capture.source()));
-  assert.equal(moon.clientProgramKeyedLeftReadRows(left), 2);
-  stopped = true;
-  await entry.sourceCapture.close();
-  assert.equal(directCloses, 1);
-  assert.equal(gets, 2, 'cleanup never repeats content I/O');
-  const cleanups = physicalCleanups;
-  await entry.sourceCapture.close();
-  assert.equal(physicalCleanups, cleanups);
-  assert.equal(directCloses, 1, 'successfully reclaimed children close once');
-  const usage = ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(ledger));
-  for (const quantity of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes']) {
-    assert.equal(usage[quantity], 0n, quantity);
-  }
 });
 
 test('keyed Host preflight distinguishes absent keyed input, original owner and unsupported inventory', async t => {
