@@ -13,6 +13,7 @@ fn whole_source_result_publication_fixture(
   native_identity~ : Bool = false,
   native_retention~ : Bool = false,
   producer_result~ : Bool = false,
+  projected_file~ : Bool = false,
 ) -> Unit raise {
   let declaration = if numeric_case {
     installed_usage_table_declaration()
@@ -166,12 +167,26 @@ fn whole_source_result_publication_fixture(
     1,
   )
   let transport_bytes = if native_identity { 1048576L } else { 4096L }
+  let projection_window : @row_source_host.RowPageLimits = {
+    max_bytes: 4096,
+    max_nodes: 28,
+    max_depth: 32,
+    max_rows: 24,
+  }
   let source = prepare_installed_whole_source_capacity(
     prepared,
     original,
     declaration,
     contracts,
-    if native_identity {
+    if projected_file {
+      installed_row_input_policy(
+        128,
+        projection_window.max_bytes,
+        projection_window.max_nodes,
+        projection_window.max_depth,
+        projection_window.max_rows,
+      )
+    } else if native_identity {
       // The actual Native mock File profile, through its existing policy.
       installed_row_input_policy(100, 1048576, 4096, 32, 100)
     } else {
@@ -203,6 +218,7 @@ fn whole_source_result_publication_fixture(
       }
     },
     Some(provider),
+    projected_document=projected_file,
   ).unwrap()
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
@@ -426,7 +442,41 @@ fn whole_source_result_publication_fixture(
     },
   )
   let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
-  if numeric_case {
+  if projected_file {
+    // The ordinary decoder cannot hold all the document's nodes in this
+    // window. The selected rows still enter the exact same typed input.
+    assert_true(
+      @row_source_host.admit_relation_document(
+        body, projection_window, 10000000,
+      )
+      is Err(_),
+    )
+    let prepared_contract = @row_source_host.prepare_relation_document_contract(
+      declaration,
+      "usage_30d",
+      "account_id",
+      { ..projection_window, max_nodes: 4096, },
+    ).unwrap()
+    assert_eq(
+      @row_source_host.accept_charged_projected_relation_input(
+        run,
+        charge,
+        acquisition,
+        prepared_contract,
+        body,
+        ["snowflake", "usage_30d", "rows"],
+        Some(["snowflake", "usage_30d", "key"]),
+        projection_window,
+      ).unwrap(),
+      2,
+    )
+    @row_source_host.finish_row_run(run).unwrap()
+    assert_true(
+      @row_source_host.retire_row_run_response_workspace(responses) is Err(_),
+    )
+    stopped.val = true
+    @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+  } else if numeric_case {
     // Same original complete-file projection/typed int64 conversion as the
     // Native file reader, before the charged whole-input Row acceptance.
     let document = @row_source_host.admit_relation_document(
@@ -516,7 +566,11 @@ fn whole_source_result_publication_fixture(
             bounds.wire,
             bounds.wire,
           ).unwrap(),
-          bounds.wire.max_bytes,
+          if projected_file {
+            0
+          } else {
+            bounds.wire.max_bytes
+          },
         ) {
         Ok(scan) => scan
         Err(@query.Export(@execution.Admission(@execution.CaptureLimit))) =>
@@ -1220,9 +1274,11 @@ fn whole_source_result_publication_fixture(
   assert_true(
     installed_managed_publication_limits(owner, prepared, 100000) is Some(_),
   )
-  assert_true(retire_installed_source_read(read) is Err(_))
-  assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
-  stopped.val = true
+  if !projected_file {
+    assert_true(retire_installed_source_read(read) is Err(_))
+    assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
+    stopped.val = true
+  }
   let mut retired = false
   for _ in 0..<10000 {
     if retire_installed_source_read(read) is Ok(_) {
@@ -1384,6 +1440,19 @@ test "Native original CASE16 AVG8 incremental Source identity reaches publicatio
     native_execution=true,
     numeric_case=true,
     native_identity=true,
+  )
+}
+
+///|
+test "declared File projection returns its original response workspace before Whole validation" {
+  whole_source_result_publication_fixture(
+    false,
+    selected_result=true,
+    native_geometry=true,
+    native_execution=true,
+    numeric_case=true,
+    native_identity=true,
+    projected_file=true,
   )
 }
 

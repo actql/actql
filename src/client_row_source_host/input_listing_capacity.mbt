@@ -226,17 +226,13 @@ fn grow_row_input_capacity(
     Ok(value) => value
     Err(issue) => return Err(Physical(issue))
   }
-  match
-    @resources.grow_execution_reservation_capacity(
-      physical.ledger,
-      physical.reservation,
-      Int64::max(old_r, retained),
-      Int64::max(old_e, execution),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  Ok(())
+  grow_row_run_memory(
+    run,
+    physical.ledger,
+    physical.reservation,
+    Int64::max(old_r, retained),
+    Int64::max(old_e, execution),
+  )
 }
 
 ///|

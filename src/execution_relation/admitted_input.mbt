@@ -157,18 +157,23 @@ fn advance_admitted_buffer_reclamation_counted(
 pub fn append_admitted_input(
   input : AdmittedInput,
   supplied : Array[@admitted.CheckedValue],
+  fund~ : ((Int64) -> Bool)? = None,
 ) -> Result[Unit, CaptureIssue] {
-  append_admitted_buffer(input.buffer, supplied)
+  append_admitted_buffer(input.buffer, supplied, fund~)
 }
 
 ///|
 fn append_admitted_buffer(
   input : AdmittedRowBuffer,
   supplied : Array[@admitted.CheckedValue],
+  fund~ : ((Int64) -> Bool)? = None,
 ) -> Result[Unit, CaptureIssue] {
-  append_admitted_buffer_cells(input, supplied.length(), column => {
-    supplied.get(column)
-  })
+  append_admitted_buffer_cells(
+    input,
+    supplied.length(),
+    column => supplied.get(column),
+    fund~,
+  )
 }
 
 ///|
@@ -176,6 +181,7 @@ fn append_admitted_buffer_cells(
   input : AdmittedRowBuffer,
   width : Int32,
   read : (Int32) -> @admitted.CheckedValue?,
+  fund~ : ((Int64) -> Bool)? = None,
 ) -> Result[Unit, CaptureIssue] {
   if !input.open || input.reading {
     return Err(ClosedCapture)
@@ -185,7 +191,7 @@ fn append_admitted_buffer_cells(
     return Err(ConditionalInputRequiresPresence)
   }
   input.reading = true
-  let result = append_admitted_row(input, width, read)
+  let result = append_admitted_row(input, width, read, fund~)
   input.reading = false
   if result is Err(_) {
     revoke_admitted_buffer(input)
@@ -240,6 +246,7 @@ fn append_admitted_row(
   input : AdmittedRowBuffer,
   supplied_width : Int32,
   read : (Int32) -> @admitted.CheckedValue?,
+  fund~ : ((Int64) -> Bool)? = None,
 ) -> Result[Unit, CaptureIssue] {
   let width = @schema.field_count(input.schema)
   if supplied_width != width {
@@ -273,6 +280,13 @@ fn append_admitted_row(
   // A retired row must not request more funding before its commit is refused.
   if !input.open {
     return Err(ClosedCapture)
+  }
+  if fund is Some(reserve) {
+    guard measured_output_retention_bytes(budget, budget.nodes, budget.text)
+      is Some(bytes) &&
+      reserve(bytes) else {
+      return Err(CaptureLimit)
+    }
   }
   if !fund_output_retention(budget, budget.nodes, budget.text) || !input.open {
     return Err(CaptureLimit)

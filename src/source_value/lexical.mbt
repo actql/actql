@@ -125,6 +125,7 @@ fn JsonString::advance(
     }
     if end > start {
       let count = end - start
+      self.require_projection_bytes(count, path)
       if cursor.output is Some(output) {
         output.write_view(source[start:end])
       }

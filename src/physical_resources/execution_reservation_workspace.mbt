@@ -7,6 +7,7 @@ pub fn grow_execution_reservation_capacity(
   reservation : Reservation,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, LedgerIssue] {
   if retained < 0L || execution < 0L {
     return Err(InvalidCharge)
@@ -16,7 +17,11 @@ pub fn grow_execution_reservation_capacity(
     Ok(_) => ()
   }
   grow_execution_reservation_capacity_current(
-    ledger, reservation, retained, execution,
+    ledger,
+    reservation,
+    retained,
+    execution,
+    refusal?,
   )
 }
 
@@ -28,6 +33,7 @@ fn grow_execution_reservation_capacity_current(
   reservation : Reservation,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, LedgerIssue] {
   match reservation_check_current(ledger, reservation) {
     Err(issue) => return Err(issue)
@@ -45,7 +51,13 @@ fn grow_execution_reservation_capacity_current(
     ) {
     return Err(InvalidCharge)
   }
-  resize_reservation_bytes_current(ledger, reservation, retained, execution)
+  resize_reservation_bytes_current(
+    ledger,
+    reservation,
+    retained,
+    execution,
+    refusal?,
+  )
 }
 
 ///|

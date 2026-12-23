@@ -160,6 +160,9 @@ pub fn[I] prepare_native_local_file_request_module(
       assets,
       false,
       dispatch_materials~,
+      meter_materialized_data=sources.all(source => {
+        source.physical is FileRow(_, _, _)
+      }),
     )
     Ok(Query(sources))
   } catch {
@@ -376,6 +379,7 @@ fn[I] prepare_native_installed_capture_module(
   assets : @host.ClientLocalProductAssets,
   whole : Bool,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
+  meter_materialized_data~ : Bool = false,
 ) -> Unit raise LocalFilePreparationStop {
   @local.prepare_request_installed_capture_inventory(
     parent,
@@ -391,6 +395,7 @@ fn[I] prepare_native_installed_capture_module(
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
     dispatch_materials~,
+    meter_materialized_data~,
   ) catch {
     issue => raise FilePreparationStop(Capture(whole, issue))
   }
@@ -445,7 +450,13 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
         Ok(
           native_local_whole_file_inputs(
-            prepared, sources, contracts, direct, originals, site,
+            prepared,
+            sources,
+            contracts,
+            direct,
+            originals,
+            site,
+            project_file_documents=true,
           ),
         ) catch {
           FilePreparationStop(issue) => Err(issue)
@@ -464,6 +475,9 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       assets,
       true,
       dispatch_materials~,
+      meter_materialized_data=sources.all(source => {
+        source.physical is FileInput(_, _, _, None)
+      }),
     )
     Ok(WholeSet(sources))
   } catch {
@@ -482,6 +496,7 @@ fn native_local_whole_file_inputs(
   originals : Array[@sourceviews.SourceAcquisition],
   site : NativeLocalSiteSources?,
   serialization~ : @host.ClientSerializationPlanGraph? = None,
+  project_file_documents~ : Bool = false,
 ) -> (
   Array[NativeRelationFileWholeSource],
   Array[@local.ClientInstalledWholeSourceCapacity],
@@ -509,6 +524,7 @@ fn native_local_whole_file_inputs(
       listing_report,
       transfer_bytes,
       execution_bytes,
+      projected_document,
     ) = if site is Some(site) {
       guard @planning.source_acquisition_evidence_facts(source) is Some(facts) &&
         (site.describe)(facts.source_ref) is Some(profile) else {
@@ -540,6 +556,7 @@ fn native_local_whole_file_inputs(
         profile.listing_report,
         profile.transfer_bytes,
         profile.execution_bytes,
+        false,
       )
     } else {
       guard declared_files is Some(file_sources) else {
@@ -578,13 +595,20 @@ fn native_local_whole_file_inputs(
       }
       let page = file_limits.page
       let bytes = page.max_bytes.to_int64()
-      let limits = @local.installed_row_input_policy(
-        page.max_rows,
-        page.max_bytes,
-        page.max_nodes,
-        page.max_depth,
-        page.max_rows,
-      )
+      let projected_document = project_file_documents &&
+        listing is None &&
+        !provider.has_ordered_key()
+      let limits = if projected_document {
+        @local.installed_projected_file_input_policy(page)
+      } else {
+        @local.installed_row_input_policy(
+          page.max_rows,
+          page.max_bytes,
+          page.max_nodes,
+          page.max_depth,
+          page.max_rows,
+        )
+      }
       (
         declaration._retained_declaration,
         FileInput(provider, selection, file_limits, listing),
@@ -593,8 +617,13 @@ fn native_local_whole_file_inputs(
           listing.map(value => value.capacity()).unwrap_or(provider.capacity()),
         ),
         None,
+        if projected_document {
+          0L
+        } else {
+          bytes
+        },
         bytes,
-        bytes,
+        projected_document,
       )
     }
     let capacity = match
@@ -607,6 +636,7 @@ fn native_local_whole_file_inputs(
         provider_capacity,
         listing_report~,
         serialization~,
+        projected_document~,
       ) {
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(WholeCapacity(issue))

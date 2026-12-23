@@ -2,6 +2,7 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  FileCapacity(@resources.PublicationByteRefusal)
   DuckDB(@source_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
@@ -22,6 +23,17 @@ pub enum NativeLocalSourceReadFailure {
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    FileCapacity(refusal) => {
+      let dimension = if refusal.dimension is RetentionLimit {
+        "retained_bytes"
+      } else {
+        "execution_bytes"
+      }
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "Declared File capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
+      )
+    }
     DuckDB(TransportFailure(Observed(Some("Rows")))) =>
       (
         "ACTQL_E_SOURCE_ROW_LIMIT", "The DuckDB Source read exceeded its row limit",

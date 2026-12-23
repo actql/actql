@@ -232,6 +232,30 @@ pub fn installed_row_input_policy(
 }
 
 ///|
+/// A declared relation document uses the legacy page geometry as its live
+/// decoder window. Complete input is bounded by the ordinary work and memory
+/// budgets, and its original RowRun funds actual growth while receiving it.
+pub fn installed_projected_file_input_policy(
+  window : @row_source_host.RowPageLimits,
+) -> @row_source_host.RowInputLimits {
+  let (values, _, _) = client_local_execution_limits()
+  let work = values.max_work
+  let bytes = client_local_retained_byte_ceiling().to_int()
+  let original = installed_row_input_policy(
+    work,
+    bytes,
+    window.max_nodes,
+    window.max_depth,
+    window.max_rows,
+  )
+  {
+    ..original,
+    retention: { ..values, max_nodes: work, max_text_bytes: work, },
+    wire: { ..original.wire, max_bytes: bytes, max_nodes: bytes, },
+  }
+}
+
+///|
 /// Bound complete input by the trusted Source installation's selected page
 /// envelope. The Host's output-artifact ceiling is a different semantic scope.
 /// These are maximum DATA sizes, not initial demand or a Resource grant: every
@@ -282,6 +306,7 @@ pub fn prepare_installed_whole_source_capacity(
   provider : @execution.ExecutionCapacity?,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
   listing_report~ : @execution.ExecutionCapacity? = None,
+  projected_document~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   prepare_installed_whole_source_capacity_original(
     prepared,
@@ -292,6 +317,7 @@ pub fn prepare_installed_whole_source_capacity(
     provider,
     serialization~,
     listing_report~,
+    projected_document~,
   )
 }
 
@@ -344,6 +370,7 @@ fn prepare_installed_whole_source_capacity_original(
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
   input_only~ : Bool = false,
   listing_report~ : @execution.ExecutionCapacity? = None,
+  projected_document~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   let stage = @sourceviews.declaration(
       @sourceviews.mode_input(@sourceviews.source_acquisition_mode(original)),
@@ -460,6 +487,7 @@ fn prepare_installed_whole_source_capacity_original(
           declaration,
           limits,
           listing_policy=policy,
+          projected_document~,
         )
       Catalog(registration) =>
         @row_source_host.prepare_catalog_row_input_acquisition(
@@ -1044,6 +1072,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  meter_materialized_data~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if sources.is_empty() {
     return Err(Unsupported)
@@ -1063,6 +1092,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
+    meter_materialized_data~,
     whole_sources=sources,
   )
 }
@@ -1085,6 +1115,7 @@ fn prepare_installed_managed_whole_sources_plan_at_query_time(
     @local.ManagedProvider,
   ],
   runtime_admission~ : Bool = false,
+  meter_materialized_data~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   guard invocation is Some((original, original_request, compiled, definition)) &&
     physical_equal(original_request, request) else {
@@ -1111,6 +1142,7 @@ fn prepare_installed_managed_whole_sources_plan_at_query_time(
     retained_output~,
     provider_factory~,
     runtime_admission~,
+    meter_materialized_data~,
   )
 }
 

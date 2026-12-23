@@ -175,7 +175,7 @@ pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int32, Array[Pr
 
 pub fn anchor_completed_output_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> CompletedOutput?
 
-pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue]) -> Result[Unit, CaptureIssue]
+pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue], fund? : ((Int64) -> Bool)?) -> Result[Unit, CaptureIssue]
 
 pub fn append_admitted_input_presence(AdmittedInput, AdmittedRelationRow) -> Result[Unit, CaptureIssue]
 
@@ -418,6 +418,8 @@ pub fn capture_supplied_source_input(RegisteredRelationContracts, @lowering_rela
 pub fn capture_values(@lowering_relation.BoundPrepared, Int32, max_rows~ : Int32, ValueLimits) -> Result[CapturedRows, CaptureIssue]
 
 pub fn captured_cell(CapturedRows, Int32, Int32) -> @value_admission.Value?
+
+pub fn captured_input_validation_key_width(CapturedRows) -> Int32
 
 pub fn captured_origin(CapturedRows) -> CaptureOrigin
 

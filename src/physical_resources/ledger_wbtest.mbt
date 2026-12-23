@@ -415,3 +415,34 @@ test "observed transfers extend their original allowance without a second attemp
   assert_eq(ledger_usage(ledger).transferred_bytes, 7L)
   assert_eq(ledger_usage(ledger).live_reservations, 0)
 }
+
+///|
+test "execution growth reports the original byte refusal without spending capacity" {
+  let ledger = create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 4L,
+    execution_bytes: 8L,
+  }).unwrap()
+  let reservation = reserve_attempt(ledger, 0L, 2L, 4L).unwrap()
+  let report : Ref[PublicationByteRefusal?] = Ref(None)
+  let before = ledger_usage(ledger)
+  assert_eq(
+    grow_execution_reservation_capacity(
+      ledger,
+      reservation,
+      5L,
+      4L,
+      refusal=report,
+    ),
+    Err(RetentionLimit),
+  )
+  assert_eq(
+    report.val,
+    Some({ dimension: RetentionLimit, requested: 3L, available: 2L, limit: 4L, }),
+  )
+  assert_eq(ledger_usage(ledger), before)
+  settle_reservation(ledger, reservation).unwrap()
+}

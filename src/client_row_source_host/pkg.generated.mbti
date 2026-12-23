@@ -31,6 +31,8 @@ pub const MOCK_SEED_REVISION_BYTES : Int32 = 72
 
 pub fn abort_row_run(RowRun) -> Unit
 
+pub fn accept_charged_projected_relation_input(RowRun, RowPageCharge, RowInputAcquisition, RelationDocumentPreparedContract, Bytes, Array[String], Array[String]?, RowPageLimits) -> Result[Int32, RowHostIssue]
+
 pub fn accept_charged_relation_document(RowRun, RowPageCharge, RowAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
 
 pub fn accept_charged_relation_input_document(RowRun, RowPageCharge, RowInputAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
@@ -329,7 +331,7 @@ pub fn prepare_row_file_create_mapping(RowDeclaration, String, String, Array[Row
 
 pub fn prepare_row_file_upsert_mapping(RowDeclaration, String, String, Array[RowMappingSource]) -> Result[RowMapping, RowMappingIssue]
 
-pub fn prepare_row_input_acquisition(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @execution_relation.RegisteredRelationContracts, RowDeclaration, RowInputLimits, listing_policy? : @capacity_policy.Policy?) -> Result[RowInputAcquisition, RowHostIssue]
+pub fn prepare_row_input_acquisition(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @execution_relation.RegisteredRelationContracts, RowDeclaration, RowInputLimits, listing_policy? : @capacity_policy.Policy?, projected_document? : Bool) -> Result[RowInputAcquisition, RowHostIssue]
 
 pub fn prepare_row_mapping(RowDeclaration, String, String, Array[RowMappingSource]) -> Result[RowMapping, RowMappingIssue]
 
@@ -570,6 +572,8 @@ pub fn row_input_companion_original(RowInputCompanion, RowSourceCapture) -> @exe
 pub fn row_input_ordered_output_context(RowInputAcquisition, Int32) -> Result[@execution_relation.CompletionPreparation, RowHostIssue]
 
 pub fn row_input_program(RowInputAcquisition) -> @pipeline_check_context.ProgramSourceIdentity
+
+pub fn row_input_projected_document_limits(RowInputAcquisition) -> RowInputLimits?
 
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
@@ -957,6 +961,7 @@ pub(all) enum RowHostIssue {
   Consumer(@execution_query.CapturedSourceIssue)
   SourceEvidence(RowSourceEvidenceIssue)
   Physical(@physical_resources.LedgerIssue)
+  PhysicalCapacity(@physical_resources.PublicationByteRefusal)
   Residual(@connector_sdk.FixedComputeIssue)
   ResidualWork(@local.ManagedProviderWorkIssue)
   InputValidationWork(@bounded_execution.Issue)

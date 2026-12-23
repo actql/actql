@@ -1,0 +1,274 @@
+///|
+/// Admit the original declared document into this Whole input. The preserving
+/// parser supplies each selected item once; the enclosing grammar and declared
+/// key must finish before this page can complete. No partial rows escape.
+pub fn accept_charged_projected_relation_input(
+  run : RowRun,
+  charge : RowPageCharge,
+  acquisition : RowInputAcquisition,
+  prepared : RelationDocumentPreparedContract,
+  bytes : Bytes,
+  items_path : Array[String],
+  key_path : Array[String]?,
+  window : RowPageLimits,
+) -> Result[Int32, RowHostIssue] {
+  guard !run.closed &&
+    run.attempt.state is Reading(read) &&
+    run.attempt.preparation is InputPreparation(original) &&
+    physical_equal(original, acquisition.preparation) &&
+    original.projected_document &&
+    physical_equal(read.schema, original.schema) &&
+    row_declaration_view(prepared.declaration, original.facts.source_ref)
+    is Some(view) &&
+    physical_equal(view, original.view) &&
+    prepared.resource == view.resource &&
+    run.input_progress is Some(progress) &&
+    progress.projected_retained is None &&
+    read.pages == 0L &&
+    read.listing is None &&
+    read.keyed is None &&
+    charge.received_bytes == bytes.length().to_int64() else {
+    return Err(InvalidState)
+  }
+  match consume_row_page_charge(run, charge) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let work = Ref(original.limits.retention.max_work)
+  let error : Ref[RowHostIssue?] = Ref(None)
+  let result = try {
+    let parser = @source.start_json_array_projection(
+      bytes,
+      {
+        max_input_bytes: read.page_limits.max_bytes,
+        max_nodes: bytes.length(),
+        max_depth: window.max_depth,
+      },
+      items_path,
+      window.max_nodes,
+      window.max_bytes,
+    ).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
+    progress.parser = Some(parser)
+    let identity = prepared.identity_index
+    let columns = prepared.columns
+    let (indices, _) = relation_document_columns(
+      read,
+      columns,
+      prepared.schema,
+      work,
+    )
+    let identities : Map[RelationTargetIdentity, Int32] = Map([])
+    let construction : RelationDocumentProjectionConstruction = {
+      original: prepared.contract,
+      items_path_depth: items_path.length(),
+      key_path_depth: key_path.map(path => path.length()),
+      writable_fields: 0,
+    }
+    let mut widest = 0
+    let mut largest = 0
+    let mut workspace = 0L
+    let decode : @decode.Limits = {
+      max_nodes: window.max_nodes,
+      max_depth: window.max_depth,
+      max_string_bytes: window.max_bytes,
+      max_total_string_bytes: window.max_bytes,
+    }
+    let values : @admitted.Limits = {
+      max_nodes: window.max_nodes,
+      max_depth: window.max_depth,
+      max_text_bytes: window.max_bytes,
+    }
+    let root = while true {
+      let step = @source.advance_json_parse(parser, 1024).unwrap_or_else(() => {
+        raise RelationDocumentStop(InvalidPage)
+      })
+      match step {
+        JsonParseComplete(parsed, ..) => {
+          progress.parser = None
+          break parsed.node
+        }
+        JsonParseFailed(_, ..) => raise RelationDocumentStop(InvalidPage)
+        // The parser consumes the charged source bytes with a bounded live
+        // window. Charge the semantic nodes on delivery, not grammar turns.
+        JsonParseContinue(..) => ()
+      }
+      if @source.take_json_projected_array_item(parser) is Some(item) {
+        if !row_input_read_current(run, read) ||
+          item.span.end_byte - item.span.start_byte > window.max_bytes ||
+          read.rows >= original.limits.max_rows.to_int64() {
+          raise RelationDocumentStop(InvalidPage)
+        }
+        let cursor = @decode.admit(item, decode).unwrap_or_else(() => {
+          raise RelationDocumentStop(InvalidPage)
+        })
+        let nodes = @decode.admission_usage(cursor).nodes
+        relation_document_work(work, nodes)
+        let row_bytes = item.span.end_byte - item.span.start_byte
+        let new_rows = read.rows + 1L
+        if row_bytes > widest || nodes > largest {
+          widest = Int32::max(widest, row_bytes)
+          largest = Int32::max(largest, nodes)
+          guard relation_document_projection_construction_inventory(
+              construction,
+              {
+                ..window,
+                max_bytes: widest,
+                max_nodes: Int32::max(largest, columns.length()),
+                max_rows: 1,
+              },
+            ).bind(@execution.preparation_representation_cost)
+            is Some(needed) else {
+            raise RelationDocumentStop(InvalidPage)
+          }
+          workspace = needed
+          let prior = progress.projected_retained
+            .map(value => value.0)
+            .unwrap_or(0L)
+          match
+            fund_projected_relation_input_row(
+              run, read, acquisition, prior, largest, new_rows, workspace,
+            ) {
+            Ok(_) => ()
+            Err(issue) => {
+              error.val = Some(issue)
+              raise RelationDocumentStop(InvalidPage)
+            }
+          }
+        }
+        let row = relation_document_row(
+          cursor,
+          read.schema,
+          columns,
+          bytes,
+          values,
+          work,
+        )
+        let key = relation_target_identity_part(row[identity], work)
+        if identities.contains(key) {
+          raise RelationDocumentStop(InvalidPage)
+        }
+        // The original descriptor equality was established once, above.
+        // Decode against the exact destination contracts and keep their proof.
+        let selected = indices.map(index => row[index])
+        let appended = @execution.append_admitted_input(
+          read.input,
+          selected,
+          fund=Some(bytes => {
+            match
+              fund_projected_relation_input_row(
+                run, read, acquisition, bytes, nodes, new_rows, workspace,
+              ) {
+              Ok(_) => true
+              Err(issue) => {
+                error.val = Some(issue)
+                false
+              }
+            }
+          }),
+        )
+        match appended {
+          Err(issue) => raise RelationDocumentStop(Capture(issue))
+          Ok(_) => ()
+        }
+        identities.set(key, read.rows.to_int())
+        read.rows = new_rows
+      }
+    } nobreak {
+      raise RelationDocumentStop(InvalidPage)
+    }
+    let envelope = @decode.admit(root, decode).unwrap_or_else(() => {
+      raise RelationDocumentStop(InvalidPage)
+    })
+    guard @decode.array_length(relation_document_path(envelope, items_path)) ==
+      Some(0) else {
+      raise RelationDocumentStop(InvalidPage)
+    }
+    if key_path is Some(path) {
+      let keys = @decode.elements(relation_document_path(envelope, path)).unwrap_or_else(() => {
+          raise RelationDocumentStop(InvalidPage)
+        },
+      )
+      if !relation_target_identity_matches_path(
+          identity,
+          None,
+          columns,
+          keys,
+          work,
+        ) {
+        raise RelationDocumentStop(InvalidInputSchema)
+      }
+    }
+    if progress.projected_retained is None {
+      progress.projected_retained = Some((0L, 0))
+    }
+    // A decoded field can borrow an original UTF-16 slice. Keep the backing
+    // charged after the parser and physical Bytes leave the reader.
+    progress.projected_backing_bytes = if read.rows > 0L {
+      bytes.length().to_int64() * 2L
+    } else {
+      0L
+    }
+    read.pages += 1L
+    Ok(read.rows.to_int())
+  } catch {
+    RelationDocumentStop(issue) => {
+      cancel_row_input_progress(run)
+      abort_row_run(run)
+      Err(error.val.unwrap_or(Source(issue)))
+    }
+  }
+  result
+}
+
+///|
+fn fund_projected_relation_input_row(
+  run : RowRun,
+  read : RowSourceRead,
+  acquisition : RowInputAcquisition,
+  retained : Int64,
+  nodes : Int32,
+  count : Int64,
+  workspace : Int64,
+) -> Result[Unit, RowHostIssue] {
+  guard run.input_progress is Some(progress) &&
+    row_input_read_current(run, read) &&
+    @shape.collection_construction_extent({
+      // An owned identity variant and a map entry for each inspected item.
+      records: count,
+      record_references: count,
+      record_words: count,
+      reference_arrays: 0L,
+      reference_items: 0L,
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 1L,
+      map_entries: count,
+    })
+    is Some(keys) &&
+    @execution.preparation_representation_cost({
+      record_headers: keys.record_headers,
+      reference_slots: keys.reference_slots,
+      scalar_words: keys.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(index_bytes) &&
+    @execution.checked_preparation_add_product(retained, index_bytes, 1L)
+    is Some(overlap) &&
+    @execution.checked_preparation_add_product(overlap, workspace, 1L)
+    is Some(overlap) &&
+    row_input_projection_capacity(acquisition.preparation, overlap)
+    is Some(capacity) else {
+    return Err(Physical(InvalidLimits))
+  }
+  match grow_row_input_capacity(run, acquisition, capacity) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if !row_input_read_current(run, read) {
+    return Err(InvalidState)
+  }
+  let largest = progress.projected_retained.map(prior => prior.1).unwrap_or(0)
+  progress.projected_retained = Some((retained, Int32::max(largest, nodes)))
+  Ok(())
+}

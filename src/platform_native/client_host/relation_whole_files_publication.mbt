@@ -244,7 +244,12 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         },
         values.max_work,
         slots,
-        wire.max_bytes,
+        if !model_source_binding &&
+          @rows.row_input_projected_document_limits(acquisition) is Some(_) {
+          0
+        } else {
+          wire.max_bytes
+        },
       ) {
       Err(issue) => return Err(CaptureIdentity(issue))
       Ok(value) => value

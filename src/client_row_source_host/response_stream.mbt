@@ -81,7 +81,12 @@ fn extend_row_run_page_charge_bytes(
     return Err(Physical(InvalidCharge))
   }
   match
-    @resources.charge_transfer(physical.ledger, physical.reservation, bytes) {
+    @resources.charge_transfer(
+      physical.ledger,
+      physical.reservation,
+      bytes,
+      grow=row_run_projected_document(run),
+    ) {
     Ok(_) => ()
     Err(issue) => {
       abort_row_run(run)

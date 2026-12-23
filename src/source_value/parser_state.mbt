@@ -16,6 +16,7 @@ priv struct Parser {
   path : Array[PathSegment]
   mut offset : Int32
   mut byte_offset : Int32
+  mut projected_byte_end : Int32
   mut line : Int32
   mut column : Int32
   mut nodes : Int32
@@ -50,6 +51,7 @@ fn Parser::make(
     } else {
       0
     },
+    projected_byte_end: 2147483647,
     line: 1,
     column: 1,
     nodes: 0,
@@ -167,6 +169,7 @@ fn Parser::advance_scalar(
   }
   let first = self.source[self.offset].to_int()
   if first >= 0xd800 && first <= 0xdbff {
+    self.require_projection_bytes(4, path)
     let low = self.source[self.offset + 1].to_int()
     let scalar = 0x10000 + ((first - 0xd800) << 10) + low - 0xdc00
     self.offset += 2
@@ -174,8 +177,10 @@ fn Parser::advance_scalar(
     self.column += 1
     return scalar
   }
+  let width = utf8_width(first)
+  self.require_projection_bytes(width, path)
   self.offset += 1
-  self.byte_offset += utf8_width(first)
+  self.byte_offset += width
   if first == 0x0a {
     if self.offset < 2 || self.source[self.offset - 2].to_int() != 0x0d {
       self.line += 1
@@ -188,6 +193,17 @@ fn Parser::advance_scalar(
     self.column += 1
   }
   first
+}
+
+///|
+fn Parser::require_projection_bytes(
+  self : Parser,
+  count : Int32,
+  path : Array[PathSegment],
+) -> Unit raise ParseAbort {
+  if count > self.projected_byte_end - self.byte_offset {
+    self.fail(InputLimit, path)
+  }
 }
 
 ///|

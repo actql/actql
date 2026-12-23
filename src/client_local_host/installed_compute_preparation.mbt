@@ -37,6 +37,7 @@ fn prepare_installed_compute_preparation(
     @local.ManagedProvider,
   ],
   runtime_admission~ : Bool = false,
+  meter_materialized_data~ : Bool = false,
   physical_graph~ : @strategy.CheckedDAG? = None,
   whole_sources~ : Array[
     (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
@@ -103,6 +104,7 @@ fn prepare_installed_compute_preparation(
         scalar_values=true,
         graph=Some(graph),
         graph_offset=first,
+        meter_materialized_data=runtime_admission && meter_materialized_data,
       )
       let inputs = Array::make(tail.length(), 0)
       for task in first..<sequences.length() {

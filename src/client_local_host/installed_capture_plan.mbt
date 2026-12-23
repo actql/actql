@@ -49,6 +49,7 @@ pub fn prepare_installed_managed_capture_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  meter_materialized_data~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -65,6 +66,7 @@ pub fn prepare_installed_managed_capture_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
+    meter_materialized_data~,
   )
 }
 
@@ -89,6 +91,7 @@ fn prepare_installed_managed_capture_plan_owned(
   model~ : @publication_host.ClientInferPlanGraph? = None,
   model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
   runtime_admission~ : Bool = false,
+  meter_materialized_data~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
@@ -216,6 +219,7 @@ fn prepare_installed_managed_capture_plan_owned(
       retained_output,
       provider_factory,
       runtime_admission~,
+      meter_materialized_data=meter_materialized_data && !model_purpose,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
     ) {

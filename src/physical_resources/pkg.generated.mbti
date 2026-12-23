@@ -287,7 +287,7 @@ pub fn[P, C, R] grow_backed_in_process_child_window(BackedExecutionLiveProjectio
 
 pub fn grow_capacity_reservation(Ledger, CapacityReservation, Int64, Int64) -> Result[Unit, LedgerIssue]
 
-pub fn grow_execution_reservation_capacity(Ledger, Reservation, Int64, Int64) -> Result[Unit, LedgerIssue]
+pub fn grow_execution_reservation_capacity(Ledger, Reservation, Int64, Int64, refusal? : @ref.Ref[PublicationByteRefusal?]) -> Result[Unit, LedgerIssue]
 
 pub fn[T] grow_funded_read_consumer_capacity(FundedReadConsumer[T], T, Int64, Int64) -> Result[Unit, OriginalReadIssue]
 

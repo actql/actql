@@ -32,6 +32,7 @@ fn source_dependency_usage_fixture() -> (ClientKeyedLookupInput, () -> Bool) rai
 ///|
 fn source_dependency_scanned_identity(
   lookup : ClientKeyedLookupInput,
+  body_limit~ : Int32 = 1000000,
 ) -> (@query.CapturedInputSource, @query.CapturedSourceRelationIdentity) raise {
   guard lookup.left.composed is Some(original) && original.sources is [source] else {
     fail("original Source")
@@ -62,7 +63,7 @@ fn source_dependency_scanned_identity(
     { max_fields: 10, max_bytes: 1000000, max_nodes: 10000, max_depth: 20, },
     1000000,
     100000,
-    1000000,
+    body_limit,
   ).unwrap()
   defer @query.cancel_captured_source_cell_identity(scan) |> ignore
   let first = @query.captured_source_cell_identity_next_capacity(scan).unwrap()
@@ -91,6 +92,25 @@ fn source_dependency_scanned_identity(
   }
   assert_true(finished)
   (source, @query.finish_captured_source_cell_identity(scan).unwrap())
+}
+
+///|
+test "ordinary Source identity retains no dependency body and matches the retained identity" {
+  let (lookup, cleanup) = source_dependency_usage_fixture()
+  defer assert_true(cleanup())
+  let (source, plain) = source_dependency_scanned_identity(lookup, body_limit=0)
+  let (_, retained) = source_dependency_scanned_identity(lookup)
+  assert_true(
+    @query.captured_source_relation_dependency_usage(plain, source) is None,
+  )
+  assert_eq(
+    @query.captured_source_relation_logical_cid(plain),
+    @query.captured_source_relation_logical_cid(retained),
+  )
+  assert_eq(
+    @query.captured_source_relation_schema_cid(plain),
+    @query.captured_source_relation_schema_cid(retained),
+  )
 }
 
 ///|
