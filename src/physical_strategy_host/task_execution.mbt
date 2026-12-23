@@ -1030,6 +1030,7 @@ pub fn charge_task_execution_transfer(
   run : CapturedDAG,
   execution : TaskExecution,
   bytes : Int64,
+  grow~ : Bool = false,
 ) -> Result[Unit, @resources.LedgerIssue] {
   if !task_execution_matches(run, execution) {
     return Err(ForeignOwner)
@@ -1037,7 +1038,7 @@ pub fn charge_task_execution_transfer(
   if execution.disposed || execution.execution_settled {
     return Err(ClosedReservation)
   }
-  @resources.charge_transfer(run.ledger, execution.reservation, bytes)
+  @resources.charge_transfer(run.ledger, execution.reservation, bytes, grow~)
 }
 
 ///|

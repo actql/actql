@@ -339,6 +339,8 @@ pub fn bounded_unpivot_cleanup_pending(BoundedUnpivotExecution) -> Bool
 
 pub fn bounded_values_cleanup_pending(BoundedValuesExecution) -> Bool
 
+pub fn bounded_values_literal_output_inventory(@lowering_relation.PreparedNode, @relation_schema.Schema) -> (Int64, Int64)?
+
 pub fn cancel_admitted_input(AdmittedInput) -> Bool
 
 pub fn cancel_admitted_output(AdmittedOutput) -> Bool

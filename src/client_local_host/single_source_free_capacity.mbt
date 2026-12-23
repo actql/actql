@@ -224,6 +224,7 @@ fn prepare_local_requirements_result(
     @publication_host.prepared_client_values_max_rows(prepared),
     scalar_values=first == 0,
     source_free_max_work~,
+    meter_materialized_data=runtime_admission && first == 0,
     meter_unbounded_inner_join=runtime_admission &&
       first == 0 &&
       @publication_host.prepared_client_meters_inner_join(prepared),

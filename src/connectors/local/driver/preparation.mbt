@@ -25,6 +25,7 @@ struct LocalDispatchPreparation {
   retained_bytes : Int64?
   transfer_bytes : Int64?
   work_policy : LocalWorkPolicy
+  meter_input_transfers : Bool
 }
 
 ///|
@@ -35,14 +36,14 @@ let local_dispatch_work_policy_field_capacity : @execution.ExecutionCapacity = {
   let retained = @execution.preparation_representation_cost({
     record_headers: 0L,
     reference_slots: 0L,
-    scalar_words: 2L,
+    scalar_words: 3L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
   let execution = @execution.preparation_representation_cost({
     record_headers: 0L,
     reference_slots: 0L,
-    scalar_words: 4L,
+    scalar_words: 6L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
@@ -104,6 +105,7 @@ pub fn prepare_local_dispatch_plan(
   metadata~ : LocalManagedMetadataLimits? = None,
   output~ : (@local.LocalExportLimits, Int64?)? = None,
   work_policy~ : LocalWorkPolicy = Unspecified,
+  meter_input_transfers~ : Bool = false,
 ) -> Result[LocalDispatchPreparation, LocalDispatchIssue] {
   let selected_metadata = match inputs {
     Some((limits, milliseconds)) =>
@@ -211,6 +213,7 @@ pub fn prepare_local_dispatch_plan(
     retained_bytes: None,
     transfer_bytes: None,
     work_policy,
+    meter_input_transfers,
   }
   Ok(
     local_dispatch_preparation_policies(
@@ -326,7 +329,11 @@ fn local_dispatch_preparation_policies(
         metadata_bytes,
         imported,
         exported,
-        inputs.map(value => value.0.wire.max_bytes.to_int64()).unwrap_or(0L),
+        if original.meter_input_transfers {
+          0L
+        } else {
+          inputs.map(value => value.0.wire.max_bytes.to_int64()).unwrap_or(0L)
+        },
         ports,
         startup is Some(_) || inputs is Some(_) || output is Some(_),
       )

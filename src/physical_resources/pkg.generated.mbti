@@ -131,7 +131,7 @@ pub fn charge_planning(Ledger, Int32) -> Result[Unit, LedgerIssue]
 
 pub fn charge_preparation_io(PreparationIo, Int64) -> Result[Unit, PreparationCapacityIssue]
 
-pub fn charge_transfer(Ledger, Reservation, Int64) -> Result[Unit, LedgerIssue]
+pub fn charge_transfer(Ledger, Reservation, Int64, grow? : Bool) -> Result[Unit, LedgerIssue]
 
 pub fn[P, C] check_backed_execution_delegation_current(BackedExecutionRegion[P, C], P, C, BackedExecutionDelegation[P, C]) -> Result[Unit, BackedExecutionIssue]
 

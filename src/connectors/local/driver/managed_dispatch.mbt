@@ -1161,7 +1161,11 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       .map(full => start.retained_bytes < full.retained_bytes)
       .unwrap_or(false),
       capacity: {
-        transfer_bytes: count * imports.wire.max_bytes.to_int64(),
+        transfer_bytes: if installed.preparation.meter_input_transfers {
+          0L
+        } else {
+          count * imports.wire.max_bytes.to_int64()
+        },
         retained_bytes: retained_with_metadata,
         // The checked output view, independent copy and imported input may
         // overlap until the copy commits and every bridge is closed.
@@ -1613,7 +1617,16 @@ pub fn[T] start_local_managed_dispatch(
     Ok(value) => value
     Err(issue) => return Err(Configuration(issue))
   }
-  let transfer_limit = if canonical_managed_rows {
+  let meter_transfer = setup.installation.preparation.meter_input_transfers
+  let charge_transfer = fn(execution, bytes) {
+    @strategy.charge_task_execution_transfer(
+      setup.run,
+      execution,
+      bytes,
+      grow=meter_transfer,
+    )
+  }
+  let transfer_limit = if canonical_managed_rows && !meter_transfer {
     local_managed_canonical_transfer_quote(setup)
   } else {
     None
@@ -2035,12 +2048,7 @@ pub fn[T] start_local_managed_dispatch(
               (Some(value), bytes)
             }
           }
-          match
-            @strategy.charge_task_execution_transfer(
-              setup.run,
-              execution,
-              bytes,
-            ) {
+          match charge_transfer(execution, bytes) {
             Err(issue) => return Err(Execution(Physical(issue)))
             Ok(_) => ()
           }
@@ -2216,10 +2224,9 @@ pub fn[T] start_local_managed_dispatch(
         Ok(())
       },
       charge: bytes => {
-        @strategy.charge_task_execution_transfer(setup.run, execution, bytes).map_err(issue => {
-            Execution(Physical(issue))
-          },
-        )
+        charge_transfer(execution, bytes).map_err(issue => {
+          Execution(Physical(issue))
+        })
       },
       append: row => {
         with_local_managed_import_mutation(import_mutating, fn() {

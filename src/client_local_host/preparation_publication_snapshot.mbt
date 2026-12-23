@@ -66,32 +66,54 @@ fn reserve_program_snapshot_original(
     let schema = @results.port_schema(
       @execution.managed_result_occurrence_port(occurrence),
     )
-    let capacity = completed_snapshot_capacity_estimate(
-      schema,
-      bytes,
-      nodes,
-      rows,
-      depth,
-      sealed_replay=value.sealed_replay,
-    )
-    let replay_capacity = match replay_window {
-      None => Some(0L)
-      Some((row_bytes, chunk_bytes)) =>
-        sealed_snapshot_replay_workspace(
-          schema, bytes, nodes, rows, depth, row_bytes, chunk_bytes,
-        )
-    }
-    match (capacity, replay_capacity) {
-      (Some(capacity), Some(workspace)) => {
-        let (retained, temporary) = capacity.for_reservation()
+    match replay_window {
+      Some((row_bytes, chunk_bytes)) if value.meter_materialized_data => {
+        // The sealed store replays the original writer one row at a time.
+        // This path only retains its descriptor and bounded replay window;
+        // the full document decoder and admission tree are never built.
+        guard sealed_snapshot_descriptor_layout(
+            @schema.field_count(schema).to_int64(),
+          ).bind(snapshot_retained_capacity)
+          is Some(retained) &&
+          sealed_snapshot_replay_workspace(
+            schema, bytes, nodes, rows, depth, row_bytes, chunk_bytes,
+          )
+          is Some(workspace) else {
+          value.snapshot_starting = false
+          return Err(Policy)
+        }
         replay_workspace = workspace
-        reserve_publication_constructor(
-          value,
-          retained,
-          Int64::max(temporary, workspace),
-        )
+        reserve_publication_constructor(value, retained, workspace)
       }
-      _ => Err(Policy)
+      _ => {
+        let capacity = completed_snapshot_capacity_estimate(
+          schema,
+          bytes,
+          nodes,
+          rows,
+          depth,
+          sealed_replay=value.sealed_replay,
+        )
+        let replay_capacity = match replay_window {
+          None => Some(0L)
+          Some((row_bytes, chunk_bytes)) =>
+            sealed_snapshot_replay_workspace(
+              schema, bytes, nodes, rows, depth, row_bytes, chunk_bytes,
+            )
+        }
+        match (capacity, replay_capacity) {
+          (Some(capacity), Some(workspace)) => {
+            let (retained, temporary) = capacity.for_reservation()
+            replay_workspace = workspace
+            reserve_publication_constructor(
+              value,
+              retained,
+              Int64::max(temporary, workspace),
+            )
+          }
+          _ => Err(Policy)
+        }
+      }
     }
   }
   match reservation {

@@ -384,3 +384,34 @@ test "completed output preserves observed quantities and refunds undispatched qu
   )
   assert_eq(ledger_usage(ledger), before)
 }
+
+///|
+test "observed transfers extend their original allowance without a second attempt" {
+  let ledger = create_ledger({
+    planning_work: 0,
+    attempts: 2,
+    holdings: 0,
+    transfer_bytes: 9L,
+    retained_bytes: 0L,
+    execution_bytes: 0L,
+  }).unwrap()
+  let observed = reserve_attempt(ledger, 0L, 0L, 0L).unwrap()
+  let held = reserve_attempt(ledger, 3L, 0L, 0L).unwrap()
+  assert_true(charge_transfer(ledger, observed, 4L) is Err(TransferLimit))
+  assert_true(charge_transfer(ledger, observed, 4L, grow=true) is Ok(_))
+  assert_true(charge_transfer(ledger, observed, 2L, grow=true) is Ok(_))
+  let full = ledger_usage(ledger)
+  assert_eq(full.attempts, 1)
+  assert_eq(full.transferred_bytes, 6L)
+  assert_eq(full.reserved_transfer_bytes, 3L)
+  assert_true(
+    charge_transfer(ledger, observed, 1L, grow=true) is Err(TransferLimit),
+  )
+  assert_eq(ledger_usage(ledger), full)
+  settle_reservation(ledger, held).unwrap()
+  assert_true(charge_transfer(ledger, observed, 1L, grow=true) is Ok(_))
+  settle_reservation(ledger, observed).unwrap()
+  assert_eq(ledger_usage(ledger).attempts, 1)
+  assert_eq(ledger_usage(ledger).transferred_bytes, 7L)
+  assert_eq(ledger_usage(ledger).live_reservations, 0)
+}

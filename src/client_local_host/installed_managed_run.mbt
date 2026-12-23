@@ -461,6 +461,10 @@ fn source_free_installed_managed_preparation_owned(
     scalar_values=true,
     graph=Some(graph),
     meter_unbounded_inner_join~,
+    meter_materialized_data=owner is Pure(_) &&
+      !mock_model &&
+      model is None &&
+      model_graphs is None,
     content~,
     source_free_max_work~,
   )

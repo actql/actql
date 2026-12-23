@@ -344,6 +344,11 @@ fn original_values_publication_capacity_failure(
   match issue {
     Prepare(Work(Export(Export(Output(Admission(CaptureLimit)))))) =>
       Some("Result publication exceeded the captured output capacity.")
+    Prepare(
+      Publication(
+        Prepare(Output(_, Preparation(PublicationCapacityExceeded(refusal)))),
+      ),
+    ) => @local.publication_capacity_failure(refusal).map(problem => problem.1)
     Prepare(Publication(Prepare(Output(_, ResultByteLimit(refusal))))) =>
       Some(
         "Result publication exceeded its byte limit of \{refusal.limit}; requested \{refusal.requested} with \{refusal.available} available.",

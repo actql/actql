@@ -11,6 +11,7 @@ struct ClientProgramPublication {
   row_bound : Int32?
   snapshot_prequoted : Bool
   sealed_replay : Bool
+  meter_materialized_data : Bool
   mut replay_workspace : Int64
   mut replay_row_bytes : Int32
   mut retained_quote : Int64
@@ -257,6 +258,7 @@ pub fn reserve_program_publication(
     row_bound: Some(rows),
     snapshot_prequoted,
     sealed_replay,
+    meter_materialized_data: plan.meters_materialized_data,
     replay_workspace: 0L,
     replay_row_bytes: 0,
     retained_quote: total_r,

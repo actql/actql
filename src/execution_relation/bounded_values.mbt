@@ -398,8 +398,8 @@ pub fn start_bounded_values(
     Err(issue) => return Err(Capture(issue))
   }
   let output = match
-    prepare_bounded_admitted_output(
-      owner,
+    prepare_bounded_sequence_admitted_output(
+      generated,
       @pipeline.Step(step),
       max_rows,
       output_values,
@@ -437,7 +437,7 @@ pub fn start_bounded_values(
       max_text_bytes: output_values.max_text_bytes,
     },
     control: { remaining: max_work, max_frames, },
-    workspace: row_workspace(max_entries),
+    workspace: working_row_workspace(generated, max_entries),
     output: Some(output),
     rows,
     live,
