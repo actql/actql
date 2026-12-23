@@ -37,7 +37,15 @@ export async function openReleaseTestRegistry(cohorts: readonly RegistryCohort[]
   });
   await new Promise<void>((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  return {url, requested, close: () => new Promise<void>((resolve, reject) => {
+  return {url, requested, packageLibc(name: string) {
+    const artifact = artifacts.find(value => value.item.name === name);
+    assert(artifact, `Unknown registry package: ${name}`);
+    const libc = artifact.metadata.libc;
+    if (libc === undefined) return undefined;
+    assert(Array.isArray(libc) && libc.length > 0 && libc.every(value => typeof value === 'string'),
+      `Invalid registry package libc declaration: ${name}`);
+    return libc as readonly string[];
+  }, close: () => new Promise<void>((resolve, reject) => {
     server.close(error => error ? reject(error) : resolve());
   })};
 }

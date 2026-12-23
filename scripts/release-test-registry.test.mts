@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {promisify} from 'node:util';
+import {verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
+import {inventory} from './package-inventory.mjs';
 import {lockedClientDuckDB, lockedClientTransport, verifyLockedClientTransportArchive} from './prepare-packed-client-install-cache.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 
@@ -77,3 +80,57 @@ test('release transport refuses bytes that differ from the root npm lock', async
   await writeFile(archive, 'Replacement bytes under the locked tarball name');
   await assert.rejects(verifyLockedClientTransportArchive(archive), /does not match the root npm lock/u);
 });
+
+for (const libc of ['glibc', 'musl'] as const) {
+  test(`ordinary Linux parity retains both lock entries and requires the ${libc} DuckDB archive`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-release-registry-libc-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const transportName = 'undici', bindings = '@duckdb/node-bindings', version = '1.0.0';
+    const gnuName = `${bindings}-linux-x64`, muslName = `${gnuName}-musl`;
+    const packages = [];
+    for (const [name, metadata] of [
+      [transportName, {}],
+      [bindings, {optionalDependencies: {[gnuName]: version, [muslName]: version}}],
+      [gnuName, {os: ['linux'], cpu: ['x64'], libc: ['glibc']}],
+      [muslName, {os: ['linux'], cpu: ['x64'], libc: ['musl']}],
+    ] as const) {
+      const label = name.replace(/^@/u, '').replace('/', '-');
+      const source = join(directory, label), file = `${label}.tgz`;
+      await mkdir(join(source, 'package'), {recursive: true});
+      await writeFile(join(source, 'package/package.json'), JSON.stringify({name, version, ...metadata}));
+      const archive = join(directory, file);
+      execFileSync('tar', ['-czf', archive, '-C', source, 'package'], {env: {...process.env, COPYFILE_DISABLE: '1'}});
+      const body = await readFile(archive);
+      packages.push({name, version, file, integrity: 'sha512-' + createHash('sha512').update(body).digest('base64')});
+    }
+    const registry = await openReleaseTestRegistry([{directory, manifest: {packages}}]);
+    try {
+      const root = join(directory, 'consumer');
+      await mkdir(root);
+      await writeFile(join(root, 'package.json'), JSON.stringify({name: 'parity-fixture', version,
+        dependencies: {[transportName]: version, [bindings]: version}}));
+      await promisify(execFile)('npm', ['install', '--os=linux', '--cpu=x64', `--libc=${libc}`, '--ignore-scripts',
+        '--no-fund', '--no-audit', '--cache', join(directory, 'cache'), '--registry', registry.url], {cwd: root});
+      const [transport, ...duckdb] = packages;
+      const bytes = await readFile(join(directory, transport.file));
+      const selected = {transport, duckdb, directory, metadata: {name: transportName, version},
+        evidence: {...transport, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+          files: await inventory(join(directory, transportName, 'package'))}};
+      const active = packages.find(item => item.name === (libc === 'glibc' ? gnuName : muslName))!;
+      const inactive = packages.find(item => item.name === (libc === 'glibc' ? muslName : gnuName))!;
+      assert.ok(registry.requested.includes(`archives/${active.file}`));
+      assert.ok(!registry.requested.includes(`archives/${inactive.file}`));
+      await verifyInstalledOrdinaryParityTransport(root, registry, selected, libc);
+      await assert.rejects(verifyInstalledOrdinaryParityTransport(root, {
+        ...registry, requested: registry.requested.filter(path => path !== `archives/${active.file}`),
+      }, selected, libc), /Missing original ordinary parity dependency request/u);
+
+      const lockPath = join(root, 'package-lock.json');
+      const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+      lock.packages[`node_modules/${inactive.name}`].integrity = 'foreign';
+      await writeFile(lockPath, JSON.stringify(lock));
+      await assert.rejects(verifyInstalledOrdinaryParityTransport(root, registry, selected, libc),
+        /Installed ordinary parity dependency differs from the original registry archive/u);
+    } finally {await registry.close();}
+  });
+}
