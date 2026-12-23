@@ -203,7 +203,8 @@ if (process.argv[2] === coldMode) {
     await writeFile(join(configuration, 'submission.json'), submission.stdout, {flag: 'wx'});
     await writeFile(join(configuration, 'list.json'), listProgram(nativeId), {flag: 'wx'});
     const validation = await native('check', 'list.json', '--format', 'aql-json', '--json');
-    assert.equal(JSON.parse(validation.stdout).report.verdict, 'verified');
+    const nativeCheck = JSON.parse(validation.stdout).report;
+    assert.equal(nativeCheck.verdict, 'verified', JSON.stringify(nativeCheck));
     assert.deepEqual(requests(), []);
     const started = native('run', '--program-file', 'list.json', '--format', 'aql-json', '--json',
       '--submission-ref-file', 'submission.json', '--request-id', nativeId,
