@@ -19,7 +19,7 @@ import {KINTONE_FORM_READ_OPERATION} from '../site/kintone-record-read.mjs';
 import {KINTONE_TARGET_READ_OPERATION} from '../site/kintone-record-delete.mjs';
 import {sendRawKintoneWrite, KINTONE_RECORD_CREATE_OPERATION, KINTONE_RECORD_UPDATE_OPERATION} from '../site/kintone-record-write.mjs';
 import {accountedKintoneResponses} from './kintone-accounted-response.fixture.mjs';
-import {originalForm as readForm, record} from './installed-kintone.fixture.mjs';
+import {originalForm as readForm, record} from './kintone-records.fixture.mjs';
 import type {TestContext} from 'node:test';
 import type * as CommonExports from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import type {prepareMappedKintoneCreate, sendMappedKintoneCreate} from '../site/kintone-create-execution.mjs';

@@ -3933,12 +3933,6 @@ pub fn client_program_keyed_source_response_encoding(@run_publication_host.Clien
 
 pub fn client_program_kintone_accept_read_page(@actql/actql/connectors/kintone/host.RecordRead, Bytes) -> Result[Int32, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
-pub fn client_program_kintone_adopt_managed_borrow(@actql/actql/connectors/kintone/host.RecordDeclaration, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, Int32, Int32) -> Result[@actql/actql/connectors/kintone/host.ManagedRecordRead, @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_adopt_managed_query(@actql/actql/connectors/kintone/host.RecordDeclaration, @client_row_source_host.RowAcquisition, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, Int32, Int32) -> Result[@actql/actql/connectors/kintone/host.ManagedRecordRead, @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_adopt_managed_whole(@actql/actql/connectors/kintone/host.RecordDeclaration, @client_row_source_host.RowInputAcquisition, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, Int32, Int32) -> Result[@actql/actql/connectors/kintone/host.ManagedRecordRead, @actql/actql/connectors/kintone/host.RecordReadIssue]
-
 pub fn client_program_kintone_bind_read_cleanup(@actql/actql/connectors/kintone/host.RecordRead, () -> Bool) -> Result[Unit, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
 pub fn client_program_kintone_borrow_read(@actql/actql/connectors/kintone/host.PreparedRecordRead, @client_row_source_host.RowRun, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, Int32) -> Result[@actql/actql/connectors/kintone/host.RecordRead, @actql/actql/connectors/kintone/host.RecordReadIssue]
@@ -4179,40 +4173,6 @@ pub fn client_program_kintone_lookup_response(@actql/actql/connectors/kintone/ca
 
 pub fn client_program_kintone_lookup_uses_request(@actql/actql/connectors/kintone/catalog.RecordLookupObservation, @actql/actql/connectors/kintone/catalog.RecordLookupRequest) -> Bool
 
-pub fn client_program_kintone_managed_columns(@actql/actql/connectors/kintone/host.ManagedRecordRead) -> Array[String]
-
-pub fn client_program_kintone_managed_columns__js(@actql/actql/connectors/kintone/host.ManagedRecordRead) -> FixedArray[String]
-
-pub fn client_program_kintone_managed_complete(@actql/actql/connectors/kintone/host.ManagedRecordRead) -> Bool
-
-pub fn client_program_kintone_managed_form_request(@actql/actql/connectors/kintone/host.ManagedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_managed_http_capacity(KintoneManagedHttpSource, Double, (JsKintoneHttpValue, String, Double, JsKintoneHttpValue) -> JsKintoneHttpValue) -> JsKintoneHttpValue
-
-pub fn client_program_kintone_managed_http_columns(KintoneManagedHttpSource) -> JsKintoneHttpValue
-
-pub fn client_program_kintone_managed_http_request(KintoneManagedHttpSource, Bool, (JsKintoneHttpValue) -> String) -> JsKintoneHttpValue
-
-pub fn client_program_kintone_managed_page_request(@actql/actql/connectors/kintone/host.ManagedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_managed_project_page(@actql/actql/connectors/kintone/host.ManagedRecordRead, Bytes) -> Result[Array[Array[@value_admission.CheckedValue]], @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_managed_project_page__js(@actql/actql/connectors/kintone/host.ManagedRecordRead, Bytes) -> Result[FixedArray[FixedArray[@value_admission.CheckedValue]], @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_managed_query_matches(@actql/actql/connectors/kintone/host.ManagedRecordRead, @client_row_source_host.RowAcquisition) -> Bool
-
-pub fn client_program_kintone_managed_recheck_form(@actql/actql/connectors/kintone/host.ManagedRecordRead, Bytes, @actql/actql/connectors/kintone/catalog.FormFieldLimits) -> Result[Unit, @actql/actql/connectors/kintone/host.RecordReadIssue]
-
-pub fn client_program_kintone_managed_response_capacity(@actql/actql/connectors/kintone/host.ManagedRecordRead, @execution_relation.ExecutionCapacity, Int32, Bool, @actql/actql/connectors/kintone/catalog.FormFieldLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_kintone_managed_retire(@actql/actql/connectors/kintone/host.ManagedRecordRead) -> Unit
-
-pub fn client_program_kintone_managed_source_reader_capacity(Array[Int32], Int32, @actql/actql/connectors/kintone/host.RecordDeclaration, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, Int32, Int32, Int32, String, String, String) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_kintone_managed_source_reader_capacity__js(FixedArray[Int32], Int32, @actql/actql/connectors/kintone/host.RecordDeclaration, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, Int32, Int32, Int32, String, String, String) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_kintone_managed_whole_matches(@actql/actql/connectors/kintone/host.ManagedRecordRead, @client_row_source_host.RowInputAcquisition) -> Bool
-
 pub fn client_program_kintone_metadata_identity_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_kintone_mutation_limits(Int32, Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.RecordMutationLimits
@@ -4265,8 +4225,6 @@ pub fn client_program_kintone_prepare_update_proposal(@actql/actql/connectors/ki
 
 pub fn client_program_kintone_project_form(Bytes, String, @actql/actql/connectors/kintone/catalog.FormFieldLimits) -> Result[@actql/actql/connectors/kintone/catalog.FormFieldCatalog, @actql/actql/connectors/kintone/catalog.FormFieldIssue]
 
-pub fn client_program_kintone_project_managed_http_read(KintoneManagedHttpSource, () -> Double, (JsKintoneHttpValue) -> JsKintoneHttpValue) -> JsKintoneHttpValue
-
 pub fn client_program_kintone_project_record_page(Bytes, @actql/actql/connectors/kintone/catalog.FormFieldCatalog, Array[String], @actql/actql/connectors/kintone/catalog.RecordPageLimits) -> Result[@actql/actql/connectors/kintone/catalog.OriginalRecordPage, @actql/actql/connectors/kintone/catalog.RecordPageIssue]
 
 pub fn client_program_kintone_project_record_page__js(Bytes, @actql/actql/connectors/kintone/catalog.FormFieldCatalog, FixedArray[String], @actql/actql/connectors/kintone/catalog.RecordPageLimits) -> Result[@actql/actql/connectors/kintone/catalog.OriginalRecordPage, @actql/actql/connectors/kintone/catalog.RecordPageIssue]
@@ -4293,8 +4251,6 @@ pub fn client_program_kintone_require_bounded_http_read(Double, () -> JsKintoneH
 
 pub fn client_program_kintone_require_http_scope(String, String, String?, String?, String?, String) -> Unit
 
-pub fn client_program_kintone_require_managed_http_read(KintoneManagedHttpSource) -> Unit
-
 pub fn client_program_kintone_restore_create_execution_proposal(@actql/actql/connectors/kintone/host.RecordCreateMapping, Bytes, String, Int32, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordCreateRequest, @actql/actql/connectors/kintone/host.RecordCreateExecutionIssue]
 
 pub fn client_program_kintone_restore_key_upsert_execution(@actql/actql/connectors/kintone/host.RecordKeyUpsertMapping, String, Bytes, Bytes, String, String, Int32, @actql/actql/connectors/kintone/catalog.RecordLookupLimits, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[(@actql/actql/connectors/kintone/host.RecordKeyUpsertProposal, @actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/catalog.RecordKeyUpsertRequest), @actql/actql/connectors/kintone/host.RecordKeyUpsertExecutionIssue]
@@ -4303,11 +4259,7 @@ pub fn client_program_kintone_restore_update_execution(@actql/actql/connectors/k
 
 pub fn client_program_kintone_retire_read(@actql/actql/connectors/kintone/host.RecordRead) -> Result[Unit, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
-pub fn client_program_kintone_run_managed_http_read(KintoneManagedHttpSource, (() -> Unit) -> @js_async.Promise[Unit], (() -> Unit) -> @js_async.Promise[Unit], () -> Unit, (JsKintoneHttpValue) -> Bool) -> @js_async.Promise[JsKintoneHttpValue]
-
 pub fn client_program_kintone_take_form_http_use(@actql/actql/connectors/kintone/host.FormHttpUses[JsKintoneHttpValue], @actql/actql/connectors/kintone/host.FormHttpOccurrences, String, Int32, (Int32) -> @js_async.Promise[JsKintoneHttpValue]) -> @js_async.Promise[JsKintoneHttpValue]
-
-pub fn client_program_kintone_take_source_form_index(@actql/actql/connectors/kintone/host.FormHttpOccurrences, Int32) -> Int32
 
 pub fn client_program_kintone_update_add_construction_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
@@ -4700,8 +4652,6 @@ pub fn client_program_open_installed_managed_source_free_composed_infer_host(@cl
 pub fn client_program_open_installed_managed_source_free_composed_infer_host__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, FixedArray[@local.ManagedProvider]) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_open_installed_managed_source_free_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_open_kintone_managed_http_read(Int32, JsKintoneHttpValue, JsKintoneHttpValue, JsKintoneHttpValue, String?) -> KintoneManagedHttpSource
 
 pub fn client_program_open_local_effect_host_at_query_time(@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger?, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Array[@local.ManagedProvider]) -> ClientLocalEffectHost?
 
@@ -5852,8 +5802,6 @@ pub fn client_program_retire_installed_effect_capture_recovery(@client_local_hos
 pub fn client_program_retire_installed_effect_captured_consumers(@client_local_host.ClientInstalledManagedRun) -> Result[Bool, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_retire_installed_source_material(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, (ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment)], ClientLocalPreparationInputOriginal) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
-
-pub fn client_program_retire_kintone_managed_http_read(KintoneManagedHttpSource, (JsKintoneHttpValue) -> Unit) -> Bool
 
 pub fn client_program_retire_mock_answers(@model.ModelMockAnswers, @check_environment.PublicModelTaskDeclaration) -> Result[Unit, @model.ModelMockAnswerIssue]
 
@@ -10558,10 +10506,6 @@ pub type JsSourcePageObservation
 
 #external
 pub type JsSourcePageOutcome
-
-pub struct KintoneManagedHttpSource {
-  // private fields
-}
 
 type NativeJsonValue
 

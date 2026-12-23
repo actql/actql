@@ -6,7 +6,7 @@ import {credentialInvocationBindingKeys} from '../../../host-common/credential-s
 import {closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {projectKintoneWriteObservation, KintoneWriteFailure} from '../site/kintone-record-write.mjs';
 import {writeFixture} from './kintone-record-write.fixture.mjs';
-import {originalForm, record} from './installed-kintone.fixture.mjs';
+import {originalForm, record} from './kintone-records.fixture.mjs';
 
 for (const kind of ['create', 'update'] as const) {
   const reads = kind === 'create' ? 1 : 2;

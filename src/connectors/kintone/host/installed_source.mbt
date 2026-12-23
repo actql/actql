@@ -81,7 +81,9 @@ fn kintone_source_operation(
     verb: JsonPost(profile.max_request_bytes),
     max_responses,
     retry: NoRetry,
-    request_headers: [("x-http-method-override", "GET")],
+    request_headers: target.method_override
+    .map(value => [("x-http-method-override", value)])
+    .unwrap_or([]),
     response_headers: [],
   }
 }
@@ -97,7 +99,7 @@ pub fn admit_kintone_source_definition(
     Ok(profile) => profile
     Err(issue) => return Err(issue)
   }
-  let (site, guest) = match kintone_source_read_site(adoption.site) {
+  let (site, secret, guest) = match kintone_source_read_site(adoption.site) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -114,6 +116,8 @@ pub fn admit_kintone_source_definition(
       profile.page.max_rows,
       profile.max_request_bytes,
     )
+    is Some(base_capacity) &&
+    secret.source_capacity(base_capacity, profile.max_secret_bytes)
     is Some(capacity) else {
     return Err(Limits)
   }
@@ -131,7 +135,7 @@ pub fn admit_kintone_source_definition(
     origin: site.origin,
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
-    secret: site.secret,
+    secret,
     authentication: KintoneApiToken,
     connection: "kintone:" + profile.connector_id,
     registration: "kintone",

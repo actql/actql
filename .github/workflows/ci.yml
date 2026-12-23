@@ -400,7 +400,7 @@ jobs:
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |
           node scripts/stage-node-runtime.mjs connectors_builtin_node connectors_builtin_node_rela connectors/gcs/host_node platform_node/sqlite_scope
-          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-file-listing.test.mjs adapters/connectors/gcs/test/gcs-object-rowrun.test.mjs adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs adapters/connectors/kintone/test/installed-kintone-managed-loader.test.mjs adapters/connectors/kintone/test/kintone-managed-sequence.test.mjs
+          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-file-listing.test.mjs adapters/connectors/gcs/test/gcs-object-rowrun.test.mjs adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- \
             adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs \
             adapters/connectors/gcs/test/gcs-effective-preview.test.mjs \
@@ -1067,13 +1067,12 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
-      - name: Test adopted Kintone and Slack Named Results
+      - name: Test adopted Slack Named Results
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' && steps.host-native-local.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: >-
           node --test --test-concurrency=1
-          adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs
           adapters/connectors/slack/test/adopted-slack-messages.test.mjs
       - name: Test adopted Snowflake Named Result and key-pair Source
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
@@ -1411,6 +1410,12 @@ jobs:
           export ACTQL_TEST_HUBSPOT_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_HUBSPOT_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test --test-concurrency=1 adapters/connectors/hubspot/test/adopted-hubspot-source.fixture.mjs
+      - name: Exercise installed Kintone Source Runs through the CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_KINTONE_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_KINTONE_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test --test-concurrency=1 adapters/connectors/kintone/test/adopted-kintone-source.fixture.mjs
       - name: Exercise installed Notion Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

@@ -54,7 +54,9 @@ test "installed Kintone adopts the same Form, guest routes, and independent read
   let definition = admit_kintone_source_definition(adoption).unwrap()
   assert_eq(definition.declaration.views[0].fields, ["$id", "Subject"])
   assert_true(definition.authentication is KintoneApiToken)
-  assert_true(definition.secret is Environment("ACTQL_KINTONE_TOKEN"))
+  assert_true(
+    definition.secret is AcquisitionEnvironment("ACTQL_KINTONE_TOKEN"),
+  )
   let form = definition.operations[0]
   let records = definition.operations[1]
   assert_true(
@@ -78,6 +80,38 @@ test "installed Kintone adopts the same Form, guest routes, and independent read
   assert_eq(definition.bounds.transfer_bytes, 40960L)
   assert_eq(funded.length(), 1)
   assert_true(funded[0].0 > 0L && funded[0].1 > 0L)
+}
+
+///|
+test "installed Kintone retains the credential check in its original source capacity" {
+  let adoption = installed_kintone_adoption("12", (_, _) => true)
+  let profile = kintone_source_read_profile(adoption.profile).unwrap()
+  let original = kintone_source_declaration(
+    adoption, profile, "https://kintone.invalid",
+  ).unwrap()
+  let base = managed_record_construction_capacity(
+    original,
+    profile.page,
+    profile.values,
+    profile.max_contract_pairs,
+    profile.page.max_rows,
+    profile.max_request_bytes,
+  ).unwrap()
+  let definition = admit_kintone_source_definition(adoption).unwrap()
+  let charged = definition.secret
+    .source_capacity(base, profile.max_secret_bytes)
+    .unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(
+    definition.capacity,
+  )
+  let execution = @execution.execution_capacity_execution_bytes(
+    definition.capacity,
+  )
+  assert_true(retained > @execution.execution_capacity_retained_bytes(base))
+  assert_true(execution >= retained)
+  assert_true(execution < 536870912L)
+  assert_eq(retained, @execution.execution_capacity_retained_bytes(charged))
+  assert_eq(execution, @execution.execution_capacity_execution_bytes(charged))
 }
 
 ///|

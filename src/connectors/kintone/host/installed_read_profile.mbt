@@ -174,7 +174,7 @@ pub fn kintone_source_selected_files(
 fn kintone_source_read_site(
   cursor : @decode.Cursor,
 ) -> Result[
-  (@local.InstalledHttpSourceSite, String?),
+  (@local.InstalledHttpSourceSite, @local.InstalledHttpSourceSecret, String?),
   @local.InstalledHttpSourceInstallationIssue,
 ] {
   let site = match
@@ -186,14 +186,15 @@ fn kintone_source_read_site(
     Ok(site) => site
     Err(issue) => return Err(issue)
   }
-  guard site.secret is Environment(_) else { return Err(Site) }
+  guard site.secret is Environment(name) else { return Err(Site) }
+  let secret = @local.InstalledHttpSourceSecret::AcquisitionEnvironment(name)
   match @decode.lookup_original_field(cursor, "guestSpaceId") {
-    None => Ok((site, None))
+    None => Ok((site, secret, None))
     Some(original) => {
       guard @decode.text(original) is Ok(id) && kintone_positive_identifier(id) else {
         return Err(Site)
       }
-      Ok((site, Some(id)))
+      Ok((site, secret, Some(id)))
     }
   }
 }
