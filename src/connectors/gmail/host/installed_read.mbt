@@ -209,6 +209,8 @@ pub fn admit_gmail_source_definition(
           route: ExactPath,
           verb: Get,
           max_responses: 1,
+          request_headers: [("accept", "application/json")],
+          response_headers: [],
         },
       ]
     Threads(_) =>
@@ -219,6 +221,8 @@ pub fn admit_gmail_source_definition(
           route: ExactPath,
           verb: Get,
           max_responses: profile.max_pages,
+          request_headers: [("accept", "application/json")],
+          response_headers: [],
         },
         {
           name: thread_read_operation,
@@ -226,6 +230,8 @@ pub fn admit_gmail_source_definition(
           route: ChildPath,
           verb: Get,
           max_responses: profile.max_rows,
+          request_headers: [("accept", "application/json")],
+          response_headers: [],
         },
       ]
   }

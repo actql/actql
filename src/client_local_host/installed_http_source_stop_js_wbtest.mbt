@@ -4,6 +4,8 @@ priv enum HttpSourceStopFixture {
   BeforeReceipt
   AfterReceipt
   AfterObservation
+  AfterDelayedObservation
+  ExpiredObservation
 }
 
 ///|
@@ -14,7 +16,14 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     1,
     3,
   ).unwrap()
-  for scenario in [BeforeReceipt, AfterReceipt, AfterObservation] {
+  for
+    scenario in [
+      BeforeReceipt,
+      AfterReceipt,
+      AfterObservation,
+      AfterDelayedObservation,
+      ExpiredObservation,
+    ] {
     let plan = effect_operation_source_plan_fixture(
       whole_inputs=true,
       provider=Some(provider),
@@ -42,6 +51,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     let current = Ref(true)
     let can_stop = Ref(false)
     let sent = []
+    let delays : Array[Int64] = []
     let decoded = Ref(0)
     let close_requests = Ref(0)
     let before = @resources.ledger_usage(ledger)
@@ -72,10 +82,11 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         },
         consume: (_, _, _) => {
           decoded.val += 1
-          if scenario is AfterObservation {
-            Ok(Observation)
-          } else {
-            Err("unexpected disclosure")
+          match scenario {
+            AfterObservation => Ok(Observation)
+            AfterDelayedObservation => Ok(ObservationAfter(12L))
+            ExpiredObservation => Ok(ObservationAfter(98L))
+            _ => Err("unexpected disclosure")
           }
         },
       },
@@ -112,25 +123,38 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         can_stop.val
       },
       () => current.val,
-      _ => Err("unexpected wait"),
+      delay => {
+        delays.push(delay)
+        Ok(())
+      },
       () => true,
     )
     match captured {
-      Err(SourceNotCurrent) if scenario is AfterReceipt => ()
-      Err(Exchange("physical failure")) if !(scenario is AfterReceipt) => ()
+      Err(SourceNotCurrent) if scenario is (AfterReceipt | ExpiredObservation) =>
+        ()
+      Err(Exchange("physical failure")) if !(scenario
+        is (AfterReceipt | ExpiredObservation)) => ()
       Err(Exchange(issue) | Codec(issue)) => fail(issue)
       Err(Row(Physical(issue))) | Err(Read(Acquisition(Physical(issue)))) =>
         fail(@debug.to_string(issue))
       Err(Read(ForeignOriginal)) => fail("foreign Source original")
       _ => fail("unexpected Source stop")
     }
-    if scenario is AfterObservation {
+    if scenario is (AfterObservation | AfterDelayedObservation) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
       assert_eq(decoded.val, 1)
     } else {
       assert_eq(sent, [(0, "/read")])
-      assert_eq(decoded.val, 0)
+      assert_eq(decoded.val, if scenario is ExpiredObservation { 1 } else { 0 })
     }
+    assert_eq(
+      delays,
+      if scenario is AfterDelayedObservation {
+        [12L]
+      } else {
+        []
+      },
+    )
     let run = read.run.unwrap()
     let spent = @resources.ledger_usage(ledger)
     assert_eq(spent.attempts, before.attempts + 1)

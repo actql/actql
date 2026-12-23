@@ -214,6 +214,8 @@ pub fn admit_calendar_source_definition(
               route: ExactPath,
               verb: Get,
               max_responses: list.bounds.max_responses,
+              request_headers: [("accept", "application/json")],
+              response_headers: [],
             },
           ],
           codec: selected => list.codec(selected),

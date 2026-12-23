@@ -25,6 +25,8 @@ pub(all) struct InstalledHttpSourceOperation {
   route : @http.CredentialReadRoute
   verb : InstalledHttpSourceMethod
   max_responses : Int32
+  request_headers : Array[(String, String)]
+  response_headers : Array[String]
 }
 
 ///|
@@ -63,6 +65,7 @@ pub(all) struct InstalledHttpSourcePage {
 ///|
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  ObservationAfter(Int64)
   Followups(@reader.ReadFollowups)
   Rows(InstalledHttpSourcePage)
 }
@@ -274,13 +277,13 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     keys: page => Some(page.row_keys),
     accept: (receipt, evidence, position, remaining) => {
       let observed = evidence.observation
+      let remaining_ms = if observed.observed_at_ms >= 0L &&
+        observed.authorised_until_ms > observed.observed_at_ms {
+        observed.authorised_until_ms - observed.observed_at_ms
+      } else {
+        0L
+      }
       if observed.retry_after is Some(header) {
-        let remaining_ms = if observed.observed_at_ms >= 0L &&
-          observed.authorised_until_ms > observed.observed_at_ms {
-          observed.authorised_until_ms - observed.observed_at_ms
-        } else {
-          0L
-        }
         if @http.choose_http_retry(
             ReadOnly,
             Received(receipt.response.status),
@@ -304,19 +307,25 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         position.remaining_rows,
       )
       .map_err(issue => Codec(issue))
-      .map(projected => {
+      .bind(projected => {
         match projected {
-          Observation => @reader.Observation
-          Followups(next) => @reader.Followups(next)
+          Observation => Ok(@reader.Observation)
+          ObservationAfter(0L) => Ok(@reader.Observation)
+          ObservationAfter(delay) if delay > 0L && delay < remaining_ms =>
+            Ok(@reader.RetryAfter(delay))
+          ObservationAfter(_) => Err(SourceNotCurrent)
+          Followups(next) => Ok(@reader.Followups(next))
           Rows(page) =>
-            @reader.Rows(
-              page,
-              page.row_count,
-              match page.next_cursor {
-                Some(cursor) => Cursor(cursor)
-                None => Done
-              },
-              receipt.use_cid,
+            Ok(
+              @reader.Rows(
+                page,
+                page.row_count,
+                match page.next_cursor {
+                  Some(cursor) => Cursor(cursor)
+                  None => Done
+                },
+                receipt.use_cid,
+              ),
             )
         }
       })

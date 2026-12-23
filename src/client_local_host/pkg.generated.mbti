@@ -3317,6 +3317,8 @@ pub(all) struct InstalledHttpSourceOperation {
   route : @connector_io.CredentialReadRoute
   verb : InstalledHttpSourceMethod
   max_responses : Int32
+  request_headers : Array[(String, String)]
+  response_headers : Array[String]
 }
 
 pub(all) struct InstalledHttpSourcePage {
@@ -3328,6 +3330,7 @@ pub(all) struct InstalledHttpSourcePage {
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  ObservationAfter(Int64)
   Followups(@connector_read.ReadFollowups)
   Rows(InstalledHttpSourcePage)
 }

@@ -26,9 +26,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   guard runtime.manifest() is Ok(manifest) &&
     issuer.authority.issuer_authority == self.definition.site.issuer &&
-    issuer.authority.key_id == self.definition.site.signing_key &&
-    @connector_io.credential_request_headers([("accept", "application/json")])
-    is Ok(headers) else {
+    issuer.authority.key_id == self.definition.site.signing_key else {
     return Err(CustodyLost)
   }
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
@@ -37,9 +35,6 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   guard !self.definition.operations.is_empty() else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  let response_headers = @connector_io.credential_response_header_names([
-    "retry-after",
-  ])
   for declared in self.definition.operations {
     guard !declared.name.is_empty() &&
       declared.name.length() <= 512 &&
@@ -58,6 +53,16 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     guard declared.max_responses > 0 else {
       return Err(HttpSourceConfiguration(Limits))
     }
+    let response_names = declared.response_headers.copy()
+    if !response_names.contains("retry-after") {
+      response_names.push("retry-after")
+    }
+    guard @connector_io.credential_request_headers(declared.request_headers)
+      is Ok(headers) &&
+      @connector_io.credential_response_header_names(response_names)
+      is Some(response_headers) else {
+      return Err(HttpSourceConfiguration(Profile))
+    }
     names.insert(declared.name)
     operations.push({
       request: {
@@ -67,7 +72,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         verb,
         max_request_bytes,
         request_headers: Some(headers),
-        response_headers,
+        response_headers: Some(response_headers),
         credential: credential_material,
       },
       route: declared.route,
