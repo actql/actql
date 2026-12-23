@@ -167,7 +167,7 @@ test('adopted HTTPS Run status preserves a real retained-budget failure and requ
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
     assert.equal(failed.control?.physical_stop, 'confirmed');
     assert.equal(failed.result_available, false);
-    assert.equal(failed.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.equal(failed.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
     const budget = /dimension=retained_bytes; requested_delta=(\d+); remaining=(\d+); policy=(\d+); unit=logical_bytes;/u
       .exec(failed.terminal_error?.message ?? '');
     assert.ok(budget, JSON.stringify(failed.terminal_error));
