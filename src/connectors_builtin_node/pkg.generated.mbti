@@ -4634,8 +4634,6 @@ pub fn client_program_model_provider_defaults_resolution_capacities__js(@run_pub
 
 pub fn client_program_model_provider_defaults_retained_capacity(@run_publication_host.ClientModelProviderDefaults) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_model_raw_original_retained_capacity(@run_publication.CapturedEffectDependencyBody, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, @run_publication.PublicationContractIssue]
-
 pub fn client_program_model_raw_selection_originals(@run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody) -> Array[(String, String, String)]
 
 pub fn client_program_model_raw_selection_originals__js(@run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody) -> FixedArray[(String, String, String)]
@@ -4697,12 +4695,6 @@ pub fn client_program_normalize_mock_task(@check_environment.PublicModelTaskDecl
 pub fn client_program_normalize_project_model_task(@run_publication_host.ClientProjectModelTaskSelection, @run_publication_host.ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, @run_publication_host.ClientModelProviderDefaults, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
 pub fn client_program_normalized_public_model_task_materials(@check_environment.NormalizedPublicModelTask) -> (String, String, String, String)
-
-pub fn client_program_normalized_public_model_task_no_retry_materials(@check_environment.NormalizedPublicModelTask, Int64, Int64, Int64, Int64, Int64, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
-
-pub fn client_program_normalized_public_model_task_provider_data(@check_environment.NormalizedPublicModelTask, Int32, Int32, Int32, Int32) -> Result[(String, String, String), @check_environment.ModelTaskIssue]
-
-pub fn client_program_normalized_public_model_task_response_profile(@check_environment.NormalizedPublicModelTask, @check_environment.ModelResponseProfile, Int32, Int32, Int32, Int32) -> Result[(String, String), @check_environment.ModelTaskIssue]
 
 pub fn client_program_normalized_public_model_task_schema_cids(@check_environment.NormalizedPublicModelTask) -> (String, String)
 
@@ -5063,8 +5055,6 @@ pub fn client_program_prepare_local_query_requirement(@run_publication_host.Prep
 pub fn client_program_prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
 
 pub fn client_program_prepare_logical_observation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@client_local_host.ClientLogicalObservation, @client_local_host.ClientLogicalObservationIssue]
-
-pub fn client_program_prepare_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
 
 pub fn client_program_prepare_multi_captured_effect_acquisition_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@actql/actql/connectors/duckdb/host.CaptureConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
@@ -6261,8 +6251,6 @@ pub fn client_program_same_saved_run_explanation_original(String, String?, Strin
 pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
 
 pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowSourceStreamIssue]
-
-pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 
 pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 

@@ -117,37 +117,6 @@ pub fn client_program_normalized_public_model_task_schema_cids(
 }
 
 ///|
-/// Candidate DATA only, read from the same normalized Task original.
-#export_name("clientProgramNormalizedPublicModelTaskProviderData")
-pub fn client_program_normalized_public_model_task_provider_data(
-  value : @check_environment.NormalizedPublicModelTask,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-) -> Result[(String, String, String), @check_environment.ModelTaskIssue] {
-  @check_environment.normalized_public_model_task_provider_data(
-    value, max_bytes, max_nodes, max_depth, max_work,
-  )
-}
-
-///|
-/// Physical profile DATA for the original Task; not an installation or grant.
-#export_name("clientProgramNormalizedPublicModelTaskResponseProfile")
-pub fn client_program_normalized_public_model_task_response_profile(
-  value : @check_environment.NormalizedPublicModelTask,
-  template : @check_environment.ModelResponseProfile,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-) -> Result[(String, String), @check_environment.ModelTaskIssue] {
-  @check_environment.normalized_public_model_task_response_profile(
-    value, template, max_bytes, max_nodes, max_depth, max_work,
-  )
-}
-
-///|
 /// Canonical outer-Environment DATA only. The installed Host retains every
 /// normalized Task original and uses its ordinary full checker afterward.
 pub fn client_program_project_public_model_task_environment(
