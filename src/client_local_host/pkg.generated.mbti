@@ -1132,6 +1132,8 @@ pub fn installed_whole_source_capacity_bytes(ClientInstalledWholeSourceCapacity)
 
 pub fn installed_whole_source_capture_capacity(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @execution_relation.ExecutionCapacity?, listing_report? : Bool) -> ClientInstalledWholeSourceCapacity?
 
+pub fn installed_whole_source_dependency_body_limit(ClientInstalledWholeSourceCapacity) -> Int32
+
 pub fn installed_whole_source_original(ClientInstalledWholeSourceCapacity) -> @sourceview_resolution.SourceAcquisition
 
 pub fn installed_whole_source_read_capacity_matches(ClientInstalledSourceRead, ClientInstalledWholeSourceCapacity, @client_row_source_host.RowInputAcquisition, @execution_relation.ExecutionCapacity) -> Bool

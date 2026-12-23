@@ -197,6 +197,9 @@ fn select_installed_source_input_graph(
 }
 
 ///|
+const INSTALLED_ROW_WIRE_BYTES = 1000000
+
+///|
 /// The existing installed Row input profile, shared by Pure and Effect
 /// constructors. Source row/page policy is retained exactly as configured;
 /// this DATA neither admits resources nor grants a physical read.
@@ -224,7 +227,7 @@ pub fn installed_row_input_policy(
     wire: {
       max_columns: 100,
       max_order_work: 100000,
-      max_bytes: 1000000,
+      max_bytes: INSTALLED_ROW_WIRE_BYTES,
       max_nodes: 100000,
       max_depth: 100,
     },
@@ -535,6 +538,21 @@ pub fn installed_whole_source_acquisition(
   value : ClientInstalledWholeSourceCapacity,
 ) -> @row_source_host.RowInputAcquisition {
   value.acquisition
+}
+
+///|
+/// Borrow the existing dependency-body policy from this Whole acquisition.
+/// Projected File widens the input scan, while Model retains its original
+/// complete dependency-body ceiling.
+pub fn installed_whole_source_dependency_body_limit(
+  value : ClientInstalledWholeSourceCapacity,
+) -> Int32 {
+  if @row_source_host.row_input_projected_document_limits(value.acquisition)
+    is Some(_) {
+    INSTALLED_ROW_WIRE_BYTES
+  } else {
+    @row_source_host.row_input_acquisition_limits(value.acquisition).wire.max_bytes
+  }
 }
 
 ///|

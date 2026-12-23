@@ -248,7 +248,9 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
           @rows.row_input_projected_document_limits(acquisition) is Some(_) {
           0
         } else {
-          wire.max_bytes
+          @local.installed_whole_source_dependency_body_limit(
+            sources[index].capacity,
+          )
         },
       ) {
       Err(issue) => return Err(CaptureIdentity(issue))

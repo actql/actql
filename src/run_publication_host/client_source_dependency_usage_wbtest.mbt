@@ -33,7 +33,10 @@ fn source_dependency_usage_fixture() -> (ClientKeyedLookupInput, () -> Bool) rai
 fn source_dependency_scanned_identity(
   lookup : ClientKeyedLookupInput,
   body_limit~ : Int32 = 1000000,
-) -> (@query.CapturedInputSource, @query.CapturedSourceRelationIdentity) raise {
+) -> (
+  @query.CapturedInputSource,
+  Result[@query.CapturedSourceRelationIdentity, @query.CapturedSourceIssue],
+) raise {
   guard lookup.left.composed is Some(original) && original.sources is [source] else {
     fail("original Source")
   }
@@ -91,7 +94,7 @@ fn source_dependency_scanned_identity(
     }
   }
   assert_true(finished)
-  (source, @query.finish_captured_source_cell_identity(scan).unwrap())
+  (source, @query.finish_captured_source_cell_identity(scan))
 }
 
 ///|
@@ -99,7 +102,9 @@ test "ordinary Source identity retains no dependency body and matches the retain
   let (lookup, cleanup) = source_dependency_usage_fixture()
   defer assert_true(cleanup())
   let (source, plain) = source_dependency_scanned_identity(lookup, body_limit=0)
+  let plain = plain.unwrap()
   let (_, retained) = source_dependency_scanned_identity(lookup)
+  let retained = retained.unwrap()
   assert_true(
     @query.captured_source_relation_dependency_usage(plain, source) is None,
   )
@@ -118,6 +123,7 @@ test "Source encoder facts retain exact UTF8 and node dimensions on the original
   let (lookup, cleanup) = source_dependency_usage_fixture()
   defer assert_true(cleanup())
   let (source, identity) = source_dependency_scanned_identity(lookup)
+  let identity = identity.unwrap()
   let (body, schema) = @query.captured_source_relation_dependency_bodies(
     identity, source,
   ).unwrap()
@@ -136,6 +142,14 @@ test "Source encoder facts retain exact UTF8 and node dimensions on the original
   assert_true(
     usage.logical_nodes > @query.captured_source_relation_row_count(identity),
   )
+  let limit = usage.logical_bytes + usage.schema_bytes
+  let (_, exact) = source_dependency_scanned_identity(lookup, body_limit=limit)
+  assert_true(exact is Ok(_))
+  let (_, short) = source_dependency_scanned_identity(
+    lookup,
+    body_limit=limit - 1,
+  )
+  assert_true(short is Err(@query.DependencyBodyLimit))
   // Clearing the one original retained-body owner also retires its facts.
   @query.clear_captured_source_relation_dependency_bodies(identity)
   assert_true(
@@ -152,7 +166,9 @@ test "equal Source CIDs never transfer encoder facts and stopped originals canno
   let (other, other_cleanup) = source_dependency_usage_fixture()
   defer assert_true(other_cleanup())
   let (source, identity) = source_dependency_scanned_identity(lookup)
+  let identity = identity.unwrap()
   let (foreign, other_identity) = source_dependency_scanned_identity(other)
+  let other_identity = other_identity.unwrap()
   assert_eq(
     @query.captured_source_relation_logical_cid(identity),
     @query.captured_source_relation_logical_cid(other_identity),

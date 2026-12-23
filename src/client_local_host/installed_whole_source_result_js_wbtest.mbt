@@ -224,6 +224,21 @@ fn whole_source_result_publication_fixture(
     Some(provider),
     projected_document=projected_file,
   ).unwrap()
+  let input_limits = @row_source_host.row_input_acquisition_limits(
+    installed_whole_source_acquisition(source),
+  )
+  if projected_file {
+    assert_eq(
+      input_limits.wire.max_bytes,
+      client_local_retained_byte_ceiling().to_int(),
+    )
+    assert_eq(installed_whole_source_dependency_body_limit(source), 1000000)
+  } else {
+    assert_eq(
+      installed_whole_source_dependency_body_limit(source),
+      input_limits.wire.max_bytes,
+    )
+  }
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
     request,
@@ -574,7 +589,7 @@ fn whole_source_result_publication_fixture(
           if projected_file {
             0
           } else {
-            bounds.wire.max_bytes
+            installed_whole_source_dependency_body_limit(source)
           },
         ) {
         Ok(scan) => scan
