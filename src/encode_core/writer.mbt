@@ -1068,6 +1068,11 @@ pub fn start_ordered_key(
 ///|
 fn finish_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   ascii(w, "\":")
+  complete_ordered_key(w, name)
+}
+
+///|
+fn complete_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   let frame = ordered_object_key_frame(w)
   frame.previous = name
   frame.fields += 1
@@ -1150,6 +1155,44 @@ pub fn cancel_ordered_key(cursor : OrderedKeyEmitCursor) -> Unit {
     cursor.done = true
     cancel_writer(cursor.writer)
   }
+}
+
+///|
+/// One ordered field's exact short ASCII spelling, including its separator.
+struct PreparedOrderedAsciiKey {
+  name : String
+  fragment : String
+}
+
+///|
+pub fn prepare_ordered_ascii_key(name : String) -> PreparedOrderedAsciiKey? {
+  if name.length() > 64 {
+    return None
+  }
+  for unit in name {
+    if unit < ' ' || unit > '~' || unit == '"' || unit == '\\' {
+      return None
+    }
+  }
+  Some({ name, fragment: ",\"" + name + "\":", })
+}
+
+///|
+pub fn ordered_prepared_ascii_key(
+  w : Writer,
+  key : PreparedOrderedAsciiKey,
+) -> Unit raise EncodeFailure {
+  if construction_work_active(w) || w.output is MeasureRowOutput(_, _) {
+    ordered_key(w, key.name)
+    return
+  }
+  let frame = enter_ordered_key(w, key.name)
+  if frame.fields > 0 && key.name.lexical_compare(frame.previous) <= 0 {
+    fail(w, InvalidStructure)
+  }
+  let start = if frame.fields == 0 { 1 } else { 0 }
+  ascii_span(w, key.fragment, start, key.fragment.length())
+  complete_ordered_key(w, key.name)
 }
 
 ///|

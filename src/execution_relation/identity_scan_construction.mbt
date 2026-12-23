@@ -141,11 +141,14 @@ pub fn completed_result_export_retained_metadata_capacity(
   let columns = stream.rows.columns.map(columns => columns.capacity().to_int64())
   let cells = stream.order.columns.length().to_int64()
   let order_slots = stream.order.columns.capacity().to_int64()
+  let keys = stream.ascii_keys.capacity().to_int64()
   // Empty arrays: five on the completed Result-view preparation, six
   // replacements for the moved measurement arrays, and two closed writers'
-  // frame arrays. Order has reference slots; the projected columns have
-  // scalar backing. The receipt already owns both shared name arrays.
-  guard @shape.reference_array_retained_extent(14L, order_slots) is Some(refs) &&
+  // frame arrays. The order and prepared keys have reference slots. The
+  // projected columns have scalar backing. Key entries own their Option,
+  // key record and fragment. They borrow the original name.
+  guard @shape.reference_array_retained_extent(15L, order_slots + keys)
+    is Some(refs) &&
     @shape.reference_array_retained_extent(
       if columns is Some(_) {
         1L
@@ -166,19 +169,22 @@ pub fn completed_result_export_retained_metadata_capacity(
     24L +
     refs.record_headers +
     scalars.record_headers +
-    cells,
+    cells +
+    3L * keys,
     reference_slots: received.reference_slots +
     73L +
     refs.reference_slots +
     scalars.reference_slots +
-    cells,
+    cells +
+    3L * keys +
+    1L,
     scalar_words: received.scalar_words +
     80L +
     refs.scalar_words +
     scalars.scalar_words +
     columns.unwrap_or(0L) +
     cells,
-    owned_utf16_units: received.owned_utf16_units,
+    owned_utf16_units: received.owned_utf16_units + 68L * keys,
     owned_wire_bytes: received.owned_wire_bytes,
   })
 }
@@ -245,6 +251,7 @@ fn completed_export_metadata_next_inventory(
   let width = rows.names.capacity().to_int64()
   let order = value.order_cursor.columns.capacity().to_int64()
   let names = value.names.capacity().to_int64()
+  let keys = value.ascii_keys.capacity().to_int64() + 1L
   let scalar_slots = value.column_rows.capacity().to_int64() +
     value.column_bytes.capacity().to_int64() +
     value.column_nodes.capacity().to_int64() +
@@ -254,12 +261,13 @@ fn completed_export_metadata_next_inventory(
   guard @shape.collection_construction_extent({
       // Scan/preparation/rows/order, comparator/text charge, both workspaces,
       // ValueBudget and fixed option/transition/receipt carriers. Column tuples
-      // retain their original names; no string/value body is copied here.
-      records: 28L + order + 1L,
-      record_references: 64L + order + 1L,
+      // retain their original names. One temporary String holds the prefix
+      // and name while the next prepared key adds the closing quote and colon.
+      records: 28L + order + 2L + 3L * keys,
+      record_references: 65L + order + 2L + 3L * keys,
       record_words: 65L + order + 1L,
-      reference_arrays: 3L,
-      reference_items: width + order + names + 3L,
+      reference_arrays: 4L,
+      reference_items: width + order + names + 3L + keys,
       scalar_arrays: 6L,
       scalar_items: scalar_slots + 6L,
       maps: 0L,
@@ -271,7 +279,9 @@ fn completed_export_metadata_next_inventory(
   let mut h = arrays.record_headers
   let mut r = arrays.reference_slots
   let mut w = arrays.scalar_words
-  let mut t = 0L
+  // Each final fragment has up to 64 name units and four delimiter units.
+  // Only this construction step also holds the 66-unit prefix and name.
+  let mut t = 68L * keys + 66L
   let mut b = 0L
   if value.schema_cursor is Some(cursor) {
     guard relation_schema_identity_next_inventory(cursor) is Some(schema) else {
@@ -359,12 +369,13 @@ fn identity_scan_next_capacity(
     return None
   }
   let width = stream.order.columns.capacity().to_int64()
+  let keys = stream.ascii_keys.capacity().to_int64()
   guard @shape.collection_construction_extent({
-      records: width,
-      record_references: width,
+      records: width + 3L * keys,
+      record_references: width + 3L * keys + 1L,
       record_words: width,
-      reference_arrays: 3L,
-      reference_items: 3L * width,
+      reference_arrays: 4L,
+      reference_items: 3L * width + keys,
       scalar_arrays: 6L,
       scalar_items: 6L * width,
       maps: 0L,
@@ -386,7 +397,7 @@ fn identity_scan_next_capacity(
     buffered.scalar_words +
     hash.scalar_words +
     arrays.scalar_words
-  let mut t = buffered.owned_utf16_units + hash.owned_utf16_units
+  let mut t = buffered.owned_utf16_units + hash.owned_utf16_units + 68L * keys
   let b = buffered.owned_wire_bytes + hash.owned_wire_bytes
   if stream.schema is Some(schema) {
     h += 4L
@@ -584,6 +595,7 @@ pub fn completed_result_export_open_metadata_capacity(
     return None
   }
   let order = stream.order.columns
+  let keys = stream.ascii_keys.capacity().to_int64()
   let scalars = stream.column_rows.capacity().to_int64() +
     stream.column_bytes.capacity().to_int64() +
     stream.column_nodes.capacity().to_int64() +
@@ -591,9 +603,10 @@ pub fn completed_result_export_open_metadata_capacity(
     stream.column_null_rows.capacity().to_int64() +
     stream.column_admitted_depths.capacity().to_int64()
   let columns = stream.rows.columns.map(columns => columns.capacity().to_int64())
-  // Five empty view Arrays, one order Array and two separate name Arrays.
+  // Five empty view Arrays, the order and prepared keys, and two name Arrays.
   guard @shape.reference_array_retained_extent(
-      8L,
+      9L,
+      keys +
       order.capacity().to_int64() +
       stream.rows.names.capacity().to_int64() +
       schema.field_names.capacity().to_int64(),
@@ -614,11 +627,14 @@ pub fn completed_result_export_open_metadata_capacity(
     record_headers: 26L +
     refs.record_headers +
     scalar_arrays.record_headers +
-    entries,
+    entries +
+    3L * keys,
     reference_slots: 75L +
     refs.reference_slots +
     scalar_arrays.reference_slots +
-    entries,
+    entries +
+    3L * keys +
+    1L,
     scalar_words: 85L +
     refs.scalar_words +
     scalar_arrays.scalar_words +
@@ -626,7 +642,8 @@ pub fn completed_result_export_open_metadata_capacity(
     scalars +
     columns.unwrap_or(0L),
     owned_utf16_units: schema.cid.length().to_int64() +
-    schema.wire.length().to_int64(),
+    schema.wire.length().to_int64() +
+    68L * keys,
     owned_wire_bytes: 0L,
   }).bind(bytes => execution_capacity(0L, bytes))
 }

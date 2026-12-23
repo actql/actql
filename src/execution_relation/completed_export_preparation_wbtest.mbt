@@ -1,5 +1,6 @@
 ///|
 test "completed export metadata owns incremental arrays with independent exact bounds" {
+  let slots = completed_export_preparation_workspace_slots(2).unwrap()
   for quantum in [1, 7, 64] {
     let source = export_fixture(capture_fixture())
     let cursor = start_completed_output_export(
@@ -8,7 +9,7 @@ test "completed export metadata owns incremental arrays with independent exact b
       stream_value_limits(),
       { ..row_wire_limits(), max_columns: 2, max_order_work: 5, },
       64,
-      32,
+      slots,
     ).unwrap()
     assert_eq(cursor.rows.unwrap().names, ["s", "n"])
     assert_true(cursor.names.is_empty() && cursor.column_rows.is_empty())
@@ -28,9 +29,9 @@ test "completed export metadata owns incremental arrays with independent exact b
       }
     }
     // Sixteen order frames, two column initializations, the end check and
-    // constant writer initialization. Slots: 16 fixed + 2*(1 order + 7 metadata).
+    // constant writer initialization.
     assert_eq(steps, 20)
-    assert_eq(cursor.workspace.peak, 32)
+    assert_eq(cursor.workspace.peak, slots)
     let stream = finish_completed_output_export_preparation(cursor).unwrap()
     assert_true(cursor.closed && cursor.rows is None && cursor.names.is_empty())
     assert_eq(cursor.workspace.live, 0)
@@ -58,7 +59,8 @@ test "completed export metadata owns incremental arrays with independent exact b
 
 ///|
 test "completed export metadata one-short refuses the typed capacity or order cause" {
-  for (slots, order_work) in [(31, 5), (32, 4)] {
+  let slots = completed_export_preparation_workspace_slots(2).unwrap()
+  for (budget, order_work) in [(slots - 1, 5), (slots, 4)] {
     let source = export_fixture(capture_fixture())
     let cursor = start_completed_output_export(
       source,
@@ -66,12 +68,12 @@ test "completed export metadata one-short refuses the typed capacity or order ca
       stream_value_limits(),
       { ..row_wire_limits(), max_columns: 2, max_order_work: order_work, },
       64,
-      slots,
+      budget,
     ).unwrap()
     let mut refused = false
     for _ in 0..<100 {
       match advance_completed_output_export_preparation(cursor, 1) {
-        Err(Admission(CaptureLimit)) if slots == 31 => {
+        Err(Admission(CaptureLimit)) if budget < slots => {
           refused = true
           break
         }
@@ -93,6 +95,7 @@ test "completed export metadata one-short refuses the typed capacity or order ca
 
 ///|
 test "failed metadata poll preserves order and column work before reclaiming its workspace" {
+  let slots = completed_export_preparation_workspace_slots(2).unwrap()
   let source = export_fixture(capture_fixture())
   let cursor = start_completed_output_export(
     source,
@@ -100,7 +103,7 @@ test "failed metadata poll preserves order and column work before reclaiming its
     stream_value_limits(),
     { ..row_wire_limits(), max_columns: 2, max_order_work: 5, },
     64,
-    31,
+    slots - 1,
   ).unwrap()
   assert_true(
     advance_completed_output_export_preparation(cursor, 64)
@@ -116,6 +119,7 @@ test "failed metadata poll preserves order and column work before reclaiming its
 
 ///|
 test "completed export metadata cancellation retires preparation not producer" {
+  let slots = completed_export_preparation_workspace_slots(2).unwrap()
   for ticks in [1, 8, 16, 18, 19] {
     let source = export_fixture(capture_fixture())
     let cursor = start_completed_output_export(
@@ -124,7 +128,7 @@ test "completed export metadata cancellation retires preparation not producer" {
       stream_value_limits(),
       row_wire_limits(),
       64,
-      32,
+      slots,
     ).unwrap()
     for _ in 0..<ticks {
       advance_completed_output_export_preparation(cursor, 1).unwrap() |> ignore
@@ -145,6 +149,7 @@ test "completed export metadata cancellation retires preparation not producer" {
 
 ///|
 test "completed export metadata preserves zero rows and rechecks source before transfer" {
+  let slots = completed_export_preparation_workspace_slots(2).unwrap()
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"n\":{\"type\":\"number\",\"nullable\":false},\"s\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[]},\"as\":\"v\"},{\"select\":[\"s\",\"n\"]}]",
   )
@@ -155,7 +160,7 @@ test "completed export metadata preserves zero rows and rechecks source before t
     { max_nodes: 0, max_text_bytes: 0, max_depth: 0, max_work: 0, },
     row_wire_limits(),
     64,
-    32,
+    slots,
   ).unwrap()
   for _ in 0..<30 {
     if advance_completed_output_export_preparation(cursor, 1).unwrap().0 {
@@ -179,7 +184,7 @@ test "completed export metadata preserves zero rows and rechecks source before t
     stream_value_limits(),
     row_wire_limits(),
     64,
-    32,
+    slots,
   ).unwrap()
   for _ in 0..<30 {
     if advance_completed_output_export_preparation(pending, 1).unwrap().0 {

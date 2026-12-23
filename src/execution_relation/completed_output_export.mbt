@@ -6,6 +6,7 @@ struct CompletedOutputExport {
   mut source : CompletedOutput?
   rows : CompletedExportRows
   order : RowWireOrder
+  ascii_keys : Array[@encode.PreparedOrderedAsciiKey?]
   schema : RelationSchemaIdentity?
   writer : @encode.Writer
   logical_writer : @encode.Writer?

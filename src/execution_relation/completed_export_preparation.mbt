@@ -15,6 +15,7 @@ struct CompletedOutputExportPreparation {
   mut schema_identity : RelationSchemaIdentity?
   max_batch_bytes : Int32
   mut order : RowWireOrder?
+  mut ascii_keys : Array[@encode.PreparedOrderedAsciiKey?]
   mut names : Array[String]
   mut column_rows : Array[Int32]
   mut column_bytes : Array[Int32]
@@ -37,7 +38,7 @@ pub fn completed_export_preparation_workspace_slots(
   if max_columns < 0 {
     None
   } else {
-    Some(Int64::min(2147483647L, 16L + 8L * max_columns.to_int64()).to_int())
+    Some(Int64::min(2147483647L, 16L + 9L * max_columns.to_int64()).to_int())
   }
 }
 
@@ -136,6 +137,7 @@ fn start_completed_export_rows_metadata(
     schema_identity: None,
     max_batch_bytes,
     order: None,
+    ascii_keys: [],
     names: [],
     column_rows: [],
     column_bytes: [],
@@ -169,6 +171,7 @@ pub fn cancel_completed_output_export_preparation(
   value.schema_identity = None
   cancel_row_wire_order(value.order_cursor) |> ignore
   value.order = None
+  value.ascii_keys = []
   value.names = []
   value.column_rows = []
   value.column_bytes = []
@@ -224,6 +227,7 @@ fn complete_export_metadata(
       source: Some(source),
       rows: { ..rows, names: value.names, },
       order: value.order.unwrap(),
+      ascii_keys: value.ascii_keys,
       schema: schema_identity,
       writer,
       logical_writer,
@@ -354,10 +358,12 @@ fn advance_completed_export_metadata_owned(
         if value.column == rows.names.length() {
           value.phase = 2
         } else {
-          if !reserve_slots(value.workspace, 7) {
+          if !reserve_slots(value.workspace, 8) {
             return Err(Admission(CaptureLimit))
           }
-          value.names.push(rows.names[value.column])
+          let name = rows.names[value.column]
+          value.names.push(name)
+          value.ascii_keys.push(@encode.prepare_ordered_ascii_key(name))
           value.column_rows.push(0)
           value.column_bytes.push(0)
           value.column_nodes.push(0)
@@ -450,6 +456,7 @@ fn finish_completed_export_metadata_owned(
   value.schema_cursor = None
   value.schema_identity = None
   value.order = None
+  value.ascii_keys = []
   value.names = []
   value.column_rows = []
   value.column_bytes = []

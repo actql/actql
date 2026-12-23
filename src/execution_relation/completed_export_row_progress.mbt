@@ -6,7 +6,7 @@ priv enum CompletedExportRowPhase {
   MeasureShortName
   MeasureName(SteppedValueMeasure)
   MeasureCell(SteppedValueMeasure)
-  MeasureNumber
+  MeasureNumber(Double)
   MeasureScalar(Int32, Bool)
   MeasureWire(SteppedRuntimeWire, @encode.Writer)
   BeginPayload
@@ -80,7 +80,7 @@ fn close_completed_export_row(cursor : CompletedExportRowProgress) -> Unit {
   match cursor.phase {
     MeasureName(measure) | MeasureCell(measure) =>
       clear_stepped_measure(measure)
-    MeasureShortName | MeasureNumber => release_slots(cursor.workspace, 1)
+    MeasureShortName | MeasureNumber(_) => release_slots(cursor.workspace, 1)
     MeasureWire(wire, writer) => {
       close_stepped_runtime_wire(wire)
       @encode.cancel_writer(writer)
@@ -152,9 +152,30 @@ fn completed_export_scalar_wire_bytes(value : Value) -> Int32? {
   match value {
     Null => Some(4)
     Boolean(value) => Some(if value { 4 } else { 5 })
-    Number(value) => @encode.canonical_small_integer_byte_count(value)
+    Number(_) => None
     Text(_) | Captured(_) => None
   }
+}
+
+///|
+// Keep the existing measurement poll and workspace admission without
+// constructing a scalar wire writer.
+fn start_completed_export_scalar_measurement(
+  cursor : CompletedExportRowProgress,
+  bytes : Int32,
+  is_null : Bool,
+) -> CompletedExportIssue? {
+  if !reserve_slots(cursor.workspace, 2) {
+    return Some(Admission(CaptureLimit))
+  }
+  cursor.phase = if is_null {
+    null_scalar_measurement
+  } else if short_scalar_measurements.get(bytes - 1) is Some(phase) {
+    phase
+  } else {
+    MeasureScalar(bytes, false)
+  }
+  None
 }
 
 ///|
@@ -164,19 +185,11 @@ fn start_completed_export_cell_measurement(
 ) -> CompletedExportIssue? {
   let cell = completed_export_progress_cell(stream, cursor)
   if completed_export_scalar_wire_bytes(cell) is Some(bytes) {
-    // Keep the existing measurement poll and workspace admission without
-    // constructing a scalar wire writer.
-    if !reserve_slots(cursor.workspace, 2) {
-      return Some(Admission(CaptureLimit))
-    }
-    cursor.phase = if cell is Null {
-      null_scalar_measurement
-    } else if short_scalar_measurements.get(bytes - 1) is Some(phase) {
-      phase
-    } else {
-      MeasureScalar(bytes, false)
-    }
-    return None
+    return start_completed_export_scalar_measurement(
+      cursor,
+      bytes,
+      cell is Null,
+    )
   }
   let writer = @encode.measuring_writer(
     stream.measurement_max_bytes,
@@ -216,12 +229,12 @@ fn start_completed_export_value_admission(
     return None
   }
   let cell = completed_export_progress_cell(stream, cursor)
-  if cell is Number(_) {
+  if cell is Number(number) {
     // Keep the workspace admission and defer the node charge to the same step.
     if !reserve_slots(cursor.workspace, 1) {
       return Some(Admission(CaptureLimit))
     }
-    cursor.phase = MeasureNumber
+    cursor.phase = MeasureNumber(number)
   } else {
     guard start_stepped_measure_result(cell, cursor.workspace) is Some(measure) else {
       return Some(Admission(CaptureLimit))
@@ -357,12 +370,15 @@ fn advance_completed_export_row_frame(
             }
           }
         }
-      MeasureNumber => {
+      MeasureNumber(number) => {
         release_slots(cursor.workspace, 1)
         // The reserved slot has been released even if this step rejects.
         cursor.phase = MeasureColumn
         if !charge_node(stream.budget, 2) {
           return Some(Admission(CaptureLimit))
+        }
+        if @encode.canonical_small_integer_byte_count(number) is Some(bytes) {
+          return start_completed_export_scalar_measurement(cursor, bytes, false)
         }
         return start_completed_export_cell_measurement(stream, cursor)
       }
@@ -447,7 +463,11 @@ fn advance_completed_export_row_frame(
               logical,
             )
           } else {
-            @encode.ordered_key(writer, name)
+            if stream.ascii_keys[column] is Some(key) {
+              @encode.ordered_prepared_ascii_key(writer, key)
+            } else {
+              @encode.ordered_key(writer, name)
+            }
             return start_completed_export_cell_wire(
               stream, cursor, writer, logical,
             )

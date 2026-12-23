@@ -136,6 +136,10 @@ pub fn observed_writer_usage(Writer) -> (Int32, Int32, Int32)
 
 pub fn ordered_key(Writer, String) -> Unit raise EncodeFailure
 
+pub fn ordered_prepared_ascii_key(Writer, PreparedOrderedAsciiKey) -> Unit raise EncodeFailure
+
+pub fn prepare_ordered_ascii_key(String) -> PreparedOrderedAsciiKey?
+
 pub fn quoted_string_construction_extent(String) -> (Int64, Int64)?
 
 pub fn[T] sort_construction_fields(Array[(String, T)], Writer) -> Unit raise EncodeFailure
@@ -235,6 +239,8 @@ pub(all) struct OutputByteRefusal {
   available : Int32
   limit : Int32
 }
+
+type PreparedOrderedAsciiKey
 
 type StringEmitCursor
 
