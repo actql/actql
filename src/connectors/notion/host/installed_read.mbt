@@ -191,8 +191,8 @@ fn prepare_notion_source(
     operations: [
       {
         name: route.operation,
-        path: route.path,
-        route: ExactPath,
+        route: FixedPath(route.path, ExactPath),
+        metadata_resource: None,
         verb: Get,
         max_responses: profile.max_pages,
         retry: RetryAfter,

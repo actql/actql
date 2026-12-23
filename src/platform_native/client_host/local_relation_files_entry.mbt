@@ -57,6 +57,13 @@ pub struct NativeLocalSiteReadScope {
 }
 
 ///|
+pub struct NativeLocalSiteReadMetadata {
+  connection : String
+  resource : String
+  account : @authorization.AdmittedAccountConfiguration?
+}
+
+///|
 pub(all) struct NativeLocalSiteReadRequest {
   source : String
   occurrence : NativeLocalSiteReadOccurrence
@@ -78,6 +85,7 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : (() -> Bool) -> T,
+  metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.read_scope is Some(scope) &&
     scope.phase is SourceExecution &&
@@ -93,6 +101,7 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
       Ok(operation(authorized))
     },
     source=scope.access.source,
+    metadata~,
   )
 }
 

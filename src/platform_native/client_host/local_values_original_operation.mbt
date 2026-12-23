@@ -77,6 +77,7 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
     NativeClientValuesWorkIssue,
   ],
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
+  metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.operation.receiver.domain is StoreBusinessDomain(execution) else {
     return Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
@@ -143,7 +144,14 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
       return Err(CustodyLost)
     }
     let direct_current = () => {
-      self.work_allowed_in_original_read(source, captured, host, material)
+      self.work_allowed_in_original_read(source, captured, host, material) &&
+      metadata
+      .map(original => {
+        self.metadata_read_allowed_in_original_read(
+          original, captured, host, material,
+        )
+      })
+      .unwrap_or(true)
     }
 
     // The existing Journal operations invoke current before their read or
@@ -193,6 +201,38 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
   match result {
     Err(issue) => Err(self.retain(issue))
     Ok(value) => Ok(value)
+  }
+}
+
+///|
+fn NativeLocalValuesOriginalAccess::metadata_read_allowed_in_original_read(
+  self : Self,
+  metadata : NativeLocalSiteReadMetadata,
+  capture : NativeLocalJournalCapture,
+  host : NativeLocalHostConnection,
+  material : NativeLocalAdoptionMaterial,
+) -> Bool {
+  let tuple : @authorization.AccessTuple = {
+    principal: self.principal,
+    connection: metadata.connection,
+    resource: metadata.resource,
+    operation: "read",
+  }
+  guard metadata.account is Some(account) &&
+    capture.evaluate_read_account(account, tuple) is @authorization.Allow(_) else {
+    return false
+  }
+  match self.configured_https {
+    Some(authority) => {
+      guard physical_equal(authority.host, host) &&
+        authority.configured_https_write_account() is Some(current) else {
+        return false
+      }
+      capture.evaluate_read_account(current, tuple) is @authorization.Allow(_)
+    }
+    None =>
+      capture.operation_account(host, material, tuple)
+      is Ok(@authorization.Allow(_))
   }
 }
 

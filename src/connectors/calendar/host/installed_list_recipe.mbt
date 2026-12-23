@@ -207,8 +207,8 @@ pub fn admit_calendar_source_definition(
           operations: [
             {
               name: route.operation,
-              path: route.path,
-              route: ExactPath,
+              route: FixedPath(route.path, ExactPath),
+              metadata_resource: None,
               verb: Get,
               max_responses: list.bounds.max_responses,
               retry: RetryAfter,

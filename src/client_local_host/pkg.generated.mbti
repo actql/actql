@@ -3326,8 +3326,8 @@ pub(all) struct InstalledHttpSourceObservation {
 
 pub(all) struct InstalledHttpSourceOperation {
   name : String
-  path : String
-  route : @connector_io.CredentialReadRoute
+  route : InstalledHttpSourceRoute
+  metadata_resource : String?
   verb : InstalledHttpSourceMethod
   max_responses : Int32
   retry : InstalledHttpSourceRetry
@@ -3366,6 +3366,7 @@ pub(all) struct InstalledHttpSourceReadSelection {
   invocation_cid : String
 }
 pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
+pub fn InstalledHttpSourceReadSelection::target_resource(Self) -> String?
 
 pub struct InstalledHttpSourceReaderPlan {
   capacity : @execution_relation.ExecutionCapacity
@@ -3387,6 +3388,11 @@ pub(all) struct InstalledHttpSourceReaderSizing {
 pub(all) enum InstalledHttpSourceRetry {
   RetryAfter
   NoRetry
+}
+
+pub(all) enum InstalledHttpSourceRoute {
+  FixedPath(String, @connector_io.CredentialReadRoute)
+  SelectedExactPath(Map[String, String])
 }
 
 pub(all) struct InstalledHttpSourceSelectedFile {

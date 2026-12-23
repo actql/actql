@@ -25,10 +25,16 @@ pub(all) enum InstalledHttpSourceRetry {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceRoute {
+  FixedPath(String, @http.CredentialReadRoute)
+  SelectedExactPath(Map[String, String])
+}
+
+///|
 pub(all) struct InstalledHttpSourceOperation {
   name : String
-  path : String
-  route : @http.CredentialReadRoute
+  route : InstalledHttpSourceRoute
+  metadata_resource : String?
   verb : InstalledHttpSourceMethod
   max_responses : Int32
   retry : InstalledHttpSourceRetry
@@ -50,6 +56,19 @@ pub fn InstalledHttpSourceReadSelection::columns(self : Self) -> Array[String]? 
       Some(@row_source_host.row_acquisition_columns(acquisition))
     OriginalWholeRead(_, _, acquisition, _) =>
       Some(@row_source_host.row_input_acquisition_columns(acquisition))
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
+pub fn InstalledHttpSourceReadSelection::target_resource(
+  self : Self,
+) -> String? {
+  match self.selected {
+    OriginalQueryRead(_, _, acquisition, _) =>
+      Some(@row_source_host.row_query_acquisition_target_resource(acquisition))
+    OriginalWholeRead(_, _, acquisition, _) =>
+      Some(@row_source_host.row_input_acquisition_target_resource(acquisition))
     SourceOccurrenceMismatch => None
   }
 }

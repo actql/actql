@@ -51,25 +51,41 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   max_requests : Int32,
   retry : @local.InstalledHttpSourceRetry,
   request : NativeLocalSiteReadRequest,
+  metadata~ : NativeLocalSiteReadMetadata? = None,
   physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
 ) -> NativeLocalHttpSourceOperationExchange[PhysicalIssue] {
   let original = Ref(None)
   let issuer_grant = Ref(None)
+  let current = () => {
+    if metadata is None {
+      return (request.current)()
+    }
+    request.with_original_read(
+      journal,
+      authorized => authorized() && (request.current)(),
+      metadata~,
+    )
+    is Ok(true)
+  }
   let exchange = async fn(http, ordinal, enter, meter) noraise {
     if original.val is None {
       guard (request.live)() else { return Err(InvalidSourceRequest) }
       // The adopted key belongs to the original Read. Return that loan
       // before resuming the same Source execution and sending its request.
       let prepare = () => issuer.prepare(scope, max_requests)
-      let prepared = if request.read_scope is Some(_) {
+      let prepared = if request.read_scope is Some(_) || metadata is Some(_) {
         match
-          request.with_original_read(journal, authorized => {
-            if authorized() {
-              prepare()
-            } else {
-              Err(@credential_resource.AccessDenied)
-            }
-          }) {
+          request.with_original_read(
+            journal,
+            authorized => {
+              if authorized() {
+                prepare()
+              } else {
+                Err(@credential_resource.AccessDenied)
+              }
+            },
+            metadata~,
+          ) {
           Ok(result) => result
           Err(issue) => return Err(ReadScope(issue))
         }
@@ -84,7 +100,7 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
       let service = @credential_resource.install_native_remote_credential_exchange_service(
         issuer.database,
         [operation],
-        _ => (request.current)(),
+        _ => current(),
         (claimed, use_id, _) => {
           if !physical_equal(claimed, grant) {
             return Err(AccessDenied)

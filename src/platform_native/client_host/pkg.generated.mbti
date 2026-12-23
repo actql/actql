@@ -4303,6 +4303,12 @@ pub(all) struct NativeLocalSiteProfile {
   execution_bytes : Int64
 }
 
+pub struct NativeLocalSiteReadMetadata {
+  connection : String
+  resource : String
+  account : @execution_authorization.AdmittedAccountConfiguration?
+}
+
 pub(all) enum NativeLocalSiteReadOccurrence {
   QuerySourceRead(@run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledPendingSourceSlot)
   EffectSourceRead(@run_publication_host.PreparedClientEffectComputation, Int32, (Int32, Int32, Int32), @query_planning.QueryRequirement)
@@ -4328,7 +4334,7 @@ pub(all) struct NativeLocalSiteReadRequest {
   read_scope : NativeLocalSiteReadScope?
   retain_returned_credential : ((@credential_resource.NativeReturnedSourceReadGrant) -> Unit)?
 }
-pub fn[T] NativeLocalSiteReadRequest::with_original_read(Self, NativeLocalJournalCapture, (() -> Bool) -> T) -> Result[T, NativeClientValuesWorkIssue]
+pub fn[T] NativeLocalSiteReadRequest::with_original_read(Self, NativeLocalJournalCapture, (() -> Bool) -> T, metadata? : NativeLocalSiteReadMetadata?) -> Result[T, NativeClientValuesWorkIssue]
 
 pub struct NativeLocalSiteReadScope {
   // private fields
