@@ -43,7 +43,9 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
 });
 
 test('selected DuckDB reports an incomplete standard Node installation', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-missing-'));
+  // The distribution job's TMPDIR is in the checkout, where Node resolves the
+  // installed driver through an ancestor node_modules.
+  const directory = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'actql-duckdb-missing-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   await copyFile(new URL('../connectors/duckdb/node/native-runtime.mjs', import.meta.url),
     join(directory, 'native-runtime.mjs'));
