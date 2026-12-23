@@ -105,6 +105,8 @@ fn relation_initial_open_adoption_issue(
     InvalidInput => "InvalidInput"
     ConfigurationLimit => "ConfigurationLimit"
     Configuration(reason) => "Configuration: " + @debug.to_string(reason)
+    HttpSourceConfiguration(reason) =>
+      @client.local_http_source_configuration_code(reason)
     AccountChangedInPlace => "AccountChangedInPlace"
     ForeignAccount => "ForeignAccount"
     UninstalledBootstrapProfile => "UninstalledBootstrapProfile"

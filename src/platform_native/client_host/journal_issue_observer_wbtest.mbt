@@ -16,6 +16,7 @@ fn test_observe_adoption(
     InvalidInput => emit(100)
     ConfigurationLimit => emit(101)
     Configuration(_) => emit(102)
+    HttpSourceConfiguration(_) => emit(134)
     ForeignAccount => emit(103)
     UninstalledBootstrapProfile => emit(104)
     LegacyHostRootFormat => emit(132)
