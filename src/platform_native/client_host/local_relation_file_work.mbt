@@ -596,7 +596,9 @@ fn NativeClientRelationFileWork::close_placed_file_producers(
   self : Self,
 ) -> Bool {
   if self.placed_producer_closers is Some(held) {
-    if !close_managed_file_site_children(held) {
+    // The execution has returned the dependent Transfers. Each remaining
+    // producer can now return its own dispatch independently.
+    if !close_managed_file_children(held) {
       return false
     }
     self.placed_producer_closers = None

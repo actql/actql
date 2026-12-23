@@ -43,19 +43,8 @@ fn retire_managed_relation_file_ports(
 }
 
 ///|
-fn close_managed_file_site_children(held : Array[() -> Bool]) -> Bool {
-  while held.last() is Some(close) {
-    if !close() {
-      return false
-    }
-    ignore(held.pop())
-  }
-  true
-}
-
-///|
-// Source operations register in acquisition order. Other ports can use their
-// own ordered retirement, including the placed producer and its receiver.
+// Each child owns an independent release. Return them in reverse acquisition
+// order and keep each child whose release still needs acknowledgement.
 fn close_managed_file_children(held : Array[() -> Bool]) -> Bool {
   for index = held.length() - 1; index >= 0; index = index - 1 {
     if held[index]() {
