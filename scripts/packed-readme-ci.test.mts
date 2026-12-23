@@ -72,7 +72,7 @@ type InjectedRunnerPorts = Record<string, unknown> & {
   runProjectFileJoinConsumer?(input: RunnerReportInput): unknown;
   runReadmeCases?(input: RunnerReportInput & {cases?: ReportCase[]}): unknown;
   runControl?(input: RunnerSharedInput & {record: ReportCase}): unknown;
-  prepareHealthPackages?(options: {normalLifecycle?: boolean}): unknown;
+  prepareHealthPackages?(options: {normalLifecycle?: boolean; includeOptional?: boolean}): unknown;
   verifyNodeBenchmarkPackages?(manifest: unknown, manifestPath: string, actual: unknown): unknown;
   mockWorkflowMetrics?(input: {prepared: RunnerPreparation; template: string; variant: string; onMetric(metric: {samples: {completed: boolean; verified: boolean}[]}): unknown}): unknown;
   command?: Command; execute?: Command; isAbsolute?(value: string): boolean;
@@ -1141,11 +1141,13 @@ test('required normal install enables lifecycle explicitly and preserves origina
     'resolve', 'dirname', 'verifyNodeBenchmarkPackages', `return (${source.slice(node.start, node.end)});`)(
     assert, mkdir, join, async () => ({isDirectory: () => false}), readFile, writeFile, names,
     (value: unknown) => value, dirname, async () => {verified++;});
-  for (const mode of [undefined, false, true, 'install-failed']) {
+  for (const mode of [undefined, false, true, 'install-failed', 'platform-bindings']) {
     const directory = join(root, 'install-' + String(mode)); await mkdir(directory);
     const primary = new Error('Original lifecycle failure'), calls: unknown[] = [], before = verified;
+    const includeOptional = mode === 'platform-bindings';
+    const normalLifecycle = mode === true || mode === 'install-failed' || includeOptional;
     const execute = () => prepare({repository, root: directory, source: {sha: manifest.sourceSha, dirty: false},
-      retained, ...(mode === undefined ? {} : {normalLifecycle: mode === 'install-failed' ? true : mode}),
+      retained, ...(mode === undefined ? {} : {normalLifecycle, includeOptional}),
       async command(command: string, args: readonly string[], options: CommandOptions) {
         calls.push({command, args, options});
         if (mode === 'install-failed') throw primary;
@@ -1155,9 +1157,12 @@ test('required normal install enables lifecycle explicitly and preserves origina
       assert.equal(verified, before, 'Never qualify a failed lifecycle install');
     } else {await execute(); assert.equal(verified, before + 1);}
     assert.equal(calls.length, 1); assert.equal((calls[0] as CommandRecord).command, 'npm');
-    assert.deepEqual((calls[0] as CommandRecord).args.slice(0, 3), ['install', '--offline',
-      mode === true || mode === 'install-failed' ? '--ignore-scripts=false' : '--ignore-scripts']);
-    assert.equal((calls[0] as CommandRecord).args.filter((arg: string) => arg.startsWith('--ignore-scripts')).length, 1);
+    const args = (calls[0] as CommandRecord).args;
+    assert.deepEqual(args.slice(0, 3), ['install', '--offline',
+      normalLifecycle ? '--ignore-scripts=false' : '--ignore-scripts']);
+    assert.equal(args.filter(arg => arg.startsWith('--ignore-scripts')).length, 1);
+    assert.equal(args.includes('--include=optional'), includeOptional);
+    assert.equal(args.includes('--omit=optional'), !includeOptional);
     assert.equal((calls[0] as CommandRecord).options.name, 'install-node');
   }
 });
@@ -1174,7 +1179,11 @@ test('failed shared package preparation records every dependent as unexecuted an
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
     nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
-    prepareHealthPackages: async options => {assert.equal(options.normalLifecycle, true); throw failure;},
+    prepareHealthPackages: async options => {
+      assert.equal(options.normalLifecycle, true);
+      assert.equal(options.includeOptional, true);
+      throw failure;
+    },
     runCollectionConsumer: async () => assert.fail('No collection with failed shared input'),
     runProjectFileJoinConsumer: async () => assert.fail('No Project JOIN with failed shared input'),
     runReadmeCases: async () => assert.fail('No README with failed shared input'),

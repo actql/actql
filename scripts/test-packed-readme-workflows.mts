@@ -682,7 +682,9 @@ export async function runPackedReadmeWorkflows(root: string) {
   let prepared: Prepared | undefined;
   const failures: unknown[] = [], cleanup: unknown[] = [];
   try {
-    prepared = await prepareHealthPackages({repository, root, source, retained, command, normalLifecycle: true});
+    // Acquired serialization uses the bundled DuckDB driver's platform package.
+    prepared = await prepareHealthPackages({repository, root, source, retained, command,
+      normalLifecycle: true, includeOptional: true});
     report.manifest = prepared.manifest;
     try {
       await runCollectionConsumer({prepared, root, repository, command, report, cleanup});

@@ -51,7 +51,7 @@ type RetainedSource = {revision: string; tarballs: Record<string, string>};
 type PackOptions = {repository: string; root: string; source: Source; retained?: string;
   command: (command: string, args: readonly string[], options: CommandOptions) =>
     Pick<CommandResult, 'stdout'> | Promise<Pick<CommandResult, 'stdout'>>;
-  normalLifecycle?: boolean; optionalProvider?: string};
+  normalLifecycle?: boolean; optionalProvider?: string; includeOptional?: boolean};
 type Prepared = Awaited<ReturnType<typeof prepareHealthPackages>>;
 type InstalledRow = Awaited<ReturnType<typeof installedModulesPayloadInventory>>[number];
 type PackagingMetadata = {name: string; version: string};
@@ -149,7 +149,7 @@ export async function execute(command: string, args: readonly string[],
 }
 
 export async function prepareHealthPackages({repository, root, source, retained, command, normalLifecycle = false,
-  optionalProvider}: PackOptions) {
+  optionalProvider, includeOptional = false}: PackOptions) {
   assert.equal(typeof normalLifecycle, 'boolean');
   const destination = join(root, 'packages'); await mkdir(destination);
   let manifest: Manifest & Partial<RetainedSource>;
@@ -224,7 +224,7 @@ export async function prepareHealthPackages({repository, root, source, retained,
   await command('npm', ['install', ...(optionalProvider === undefined ? ['--offline'] : []),
     ...(process.env.ACTQL_TEST_NPM_CACHE ? ['--cache', packedNpmCache(root)] : []),
     normalLifecycle ? '--ignore-scripts=false' : '--ignore-scripts',
-    '--no-audit', '--no-fund', '--no-save', '--omit=optional',
+    '--no-audit', '--no-fund', '--no-save', includeOptional ? '--include=optional' : '--omit=optional',
     ...manifest.packages.map(row => {
       assert.equal(row.file, row.file.split('/').at(-1)); return resolve(dirname(retained!), row.file);
     })], {cwd: consumer, name: 'install-node'});
