@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
@@ -15,18 +16,70 @@ export function stopAfterCommittedEffectApproval(directory: string, runDefinitio
   DatabaseSync.prototype.exec = function (sql) {
     const result = execute.call(this, sql);
     if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
-    const row = this.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
-      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
-    if (typeof row?.wire !== 'string') return result;
-    const {checkpoint} = JSON.parse(row.wire);
-    if (typeof checkpoint !== 'string') return result;
-    const saved = JSON.parse(checkpoint);
+    const saved = readEffectCheckpoint(this, runDefinitionCid);
+    if (saved === undefined) return result;
     if (saved.resolution_cid == null) return result;
     assert.match(saved.resolution_cid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(typeof saved.verified_wire, 'string');
     assert.deepEqual(JSON.parse(saved.resume_intent), {
       claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
     });
+    process.exit(committedEffectApprovalExit);
+  };
+}
+
+function readEffectCheckpoint(database: DatabaseSync, runDefinitionCid: string) {
+  const row = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
+    AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
+  if (typeof row?.wire !== 'string') return undefined;
+  const {checkpoint} = JSON.parse(row.wire);
+  return typeof checkpoint === 'string' ? JSON.parse(checkpoint) : undefined;
+}
+
+function readEffectReceipts(database: DatabaseSync, runDefinitionCid: string) {
+  return database.prepare(`SELECT receipt.record_key, receipt.revision, receipt.body
+    FROM actql_records AS receipt
+    JOIN actql_records AS entry ON entry.namespace = 'client_effect_ledger_entries'
+      AND json_extract(CAST(entry.body AS TEXT), '$.self_cid') = json_extract(CAST(receipt.body AS TEXT), '$.dispatch_entry_cid')
+    JOIN actql_records AS run ON run.namespace = 'client_runs'
+      AND run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
+    WHERE receipt.namespace = 'client_effect_row_receipt'
+      AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+    ORDER BY receipt.record_key`).all(runDefinitionCid);
+}
+
+export function readCommittedEffectReceipts(directory: string, runDefinitionCid: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    return readEffectReceipts(database, runDefinitionCid);
+  } finally {
+    database.close();
+  }
+}
+
+// Stop the disposable process after the first row's typed receipt reaches
+// the original Journal. The next process receives the exact lease expiry.
+export function stopAfterCommittedEffectReceipt(directory: string, runDefinitionCid: string, leaseMark: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const execute = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = execute.call(this, sql);
+    if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
+    const receipts = readEffectReceipts(this, runDefinitionCid);
+    if (receipts.length === 0) return result;
+    assert.equal(receipts.length, 1);
+    const outcome = JSON.parse(Buffer.from(receipts[0]!.body as Uint8Array).toString('utf8'));
+    assert.equal(outcome.typed_outcome.state, 'applied');
+    const checkpoint = readEffectCheckpoint(this, runDefinitionCid);
+    assert.ok(checkpoint);
+    const {resume_intent: intent} = checkpoint;
+    const resume = JSON.parse(intent);
+    assert.equal(resume.state, 'claimed');
+    const expiry = Number(resume.lease_expires_ms);
+    assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+    writeFileSync(leaseMark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
   };
 }

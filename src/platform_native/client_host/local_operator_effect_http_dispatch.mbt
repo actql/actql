@@ -1066,9 +1066,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
       guard receipts.length() < rows.length() &&
         receipts.all(terminal => terminal.head.has_definite_receipt()) &&
         self.saved_effect_application_subject() is Some(read) &&
-        self.same_saved_effect_application_record(read) &&
-        @publication.effect_preview_member_kind(read.original.preview, 0)
-        is Some("update" | "upsert") else {
+        self.same_saved_effect_application_record(read) else {
         return Err(CustodyLost)
       }
       return self.registered_effect_failure_successor_in_original_read(

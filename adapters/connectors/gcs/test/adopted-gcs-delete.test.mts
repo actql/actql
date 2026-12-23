@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readCommittedEffectReceipts} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, readFile, realpath, rm, mkdtemp, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -57,8 +58,12 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
   return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref};
 }
 
-async function provider(t: TestContext, lost: boolean) {
+const nextName = 'in/z.csv';
+const nextPath = '/storage/v1/b/bucket/o/in%2Fz.csv';
+
+async function provider(t: TestContext, lost: boolean, twoObjects = false) {
   let applied = false;
+  let nextGeneration = '20';
   const exchange = await openHttpsExchangeFixture(t, {
     additionalDnsName: providerHostname,
     routes: [
@@ -74,12 +79,17 @@ async function provider(t: TestContext, lost: boolean) {
         applied = true;
         return {status: 204};
       }},
+      ...(twoObjects ? [{method: 'GET' as const, pathname: nextPath, handle() {
+        return {status: 200,
+          body: JSON.stringify({bucket: 'bucket', name: nextName, generation: nextGeneration, metageneration: '1', size: '8'}),
+          headers: {'content-encoding': 'identity', 'x-goog-generation': nextGeneration, 'x-goog-metageneration': '1'}};
+      }}] : []),
     ],
     faults: lost ? [{method: 'DELETE', pathname: path, kind: 'apply-then-lose-reply'}] : [],
   });
   const socket = {origin: exchange.origin, ca: exchange.ca};
   t.after(redirectProviderSocket(socket, t.mock));
-  return {socket, seen: exchange.seen, applied: () => applied};
+  return {socket, seen: exchange.seen, applied: () => applied, replaceNext: () => { nextGeneration = '21'; }};
 }
 
 async function installation(t: TestContext) {
@@ -190,16 +200,16 @@ async function installation(t: TestContext) {
   return {directory, hostInput, mappingRef, openLocal, openHttps, secretUses: () => secretUses};
 }
 
-function deleteProgram(mapping: string) {
+function deleteProgram(mapping: string, rows = [{name}]) {
   return {version: 'actql/0.1', id: 'gcs-public-delete', stages: [{id: 'objects', inputs: {},
-    steps: [{values: {schema: {name: {type: 'string', nullable: false}}, rows: [{name}]}, as: 'selected'}],
+    steps: [{values: {schema: {name: {type: 'string', nullable: false}}, rows}, as: 'selected'}],
     results: {rows: {from: 'selected', fields: ['name']}},
     effects: {remove: {delete: {target, mapping, from: {result: 'rows'}, id: 'name'}}}}],
   results: {answer: {from: {stage: 'objects', result: 'rows'}}}};
 }
 
-async function holdDelete(client: Client, mapping: string) {
-  const document = JSON.stringify(deleteProgram(mapping));
+async function holdDelete(client: Client, mapping: string, rows?: {name: string}[]) {
+  const document = JSON.stringify(deleteProgram(mapping, rows));
   const execution = await client.startSource(document, {format: 'json', submissionRef: client.newSubmission({nonce: 'gcs-delete'})});
   const deadline = AbortSignal.timeout(15_000);
   let held = await execution.status();
@@ -329,3 +339,36 @@ for (const interruptedBy of ['local', 'https'] as const) {
     assert.equal(new Set([interruptedPid, recoveredPid, coldPid]).size, 3);
   });
 }
+
+
+test('adopted GCS DELETE retains its first receipt when the next object is replaced', async t => {
+  const installed = await installation(t);
+  const physical = await provider(t, false, true);
+  const local = await installed.openLocal();
+  const rows = [{name}, {name: nextName}];
+  const {execution, held} = await holdDelete(local, installed.mappingRef, rows);
+  assert.deepEqual(physical.seen().map(({method, path}) => [method, path]), [['GET', path], ['GET', nextPath]]);
+  await local.close();
+
+  const leaseMark = join(installed.hostInput.operatorHome, 'first-delete-receipt.lease-expiry');
+  const input = {host: installed.hostInput, provider: physical.socket, ref: execution.ref, held, rows};
+  const stopped = await deleteInNewProcess({...input, transport: 'local', step: 'cut', afterReceipt: true, leaseMark});
+  const receipts = () => readCommittedEffectReceipts(installed.directory, execution.ref.runDefinitionCid);
+  const prior = receipts();
+  assert.equal(prior.length, 1);
+  assert.equal(physical.applied(), true);
+  assert.deepEqual(physical.seen().filter(call => call.method === 'DELETE').map(call => call.path), [conditionalPath]);
+  physical.replaceNext();
+
+  const expiry = Number(await readFile(leaseMark, 'utf8'));
+  assert.ok(Number.isSafeInteger(expiry) && expiry > 0);
+  const now = expiry + 1;
+  const recovered = await deleteInNewProcess({...input, transport: 'https', step: 'recover', now, expected: 'failed'});
+  assert.deepEqual(physical.seen().filter(call => call.method === 'DELETE').map(call => call.path), [conditionalPath]);
+  assert.deepEqual(receipts(), prior);
+  const calls = physical.seen().length;
+  const cold = await deleteInNewProcess({...input, transport: 'local', step: 'cold', now, expected: 'failed'});
+  assert.equal(new Set([stopped, recovered, cold]).size, 3);
+  assert.equal(physical.seen().length, calls);
+  assert.deepEqual(receipts(), prior);
+});

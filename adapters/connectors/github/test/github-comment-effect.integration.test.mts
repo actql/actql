@@ -24,7 +24,7 @@ import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.
 import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
-import {committedEffectApprovalExit} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
+import {committedEffectApprovalExit, readCommittedEffectReceipts} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
@@ -460,7 +460,8 @@ async function approvedAndStopped(setup: Installation, first: Host, execution: E
     'the adopted fixture requires a persisted approval before the first physical send');
 }
 
-async function stopAtCommittedApproval(setup: Installation, execution: Execution, preview: CommentPreview) {
+async function stopAtEffectCommit(setup: Installation, execution: Execution, preview: CommentPreview,
+    receiptLeaseMark?: string) {
   assert.deepEqual(commentSends(setup.api), []);
   const child = forkEffectFixture();
   const closed = once(child, 'close');
@@ -470,16 +471,23 @@ async function stopAtCommittedApproval(setup: Installation, execution: Execution
       once(child, 'message').then(([message]) => message as {endpoint: string}),
       closed.then(exit => {throw new Error(`Approval Host stopped before listening: ${exit}`);}),
     ]);
-    child.send({...setup.coldInput(execution.ref, false), stopAtApproval: true});
+    child.send({...setup.coldInput(execution.ref, false), stopAtApproval: receiptLeaseMark === undefined,
+      receiptLeaseMark});
     const {endpoint} = await listening;
     reviewer = await connect({mode: 'remote', endpoint, token: 'owner-token', durability: 'durable'});
     const attached = await reviewer.attach(execution.ref);
     assert.deepEqual(requireGithubCommentPreview(await attached.status()), preview);
     const active = reviewer;
-    await assert.rejects(resolveAdoptedComment(setup, {as: async () => active}, execution, preview,
-      'https', 'approved'), {code: 'ResolutionUnknown'});
+    const resolution = resolveAdoptedComment(setup, {as: async () => active}, execution, preview, 'https', 'approved');
+    if (receiptLeaseMark === undefined) {
+      await assert.rejects(resolution, {code: 'ResolutionUnknown'});
+    } else {
+      await resolution.catch(error => {
+        assert.equal(error.code, 'ResolutionUnknown');
+      });
+    }
     assert.deepEqual(await closed, [committedEffectApprovalExit, null]);
-    assert.deepEqual(commentSends(setup.api), []);
+    if (receiptLeaseMark === undefined) assert.deepEqual(commentSends(setup.api), []);
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await closed;
@@ -608,7 +616,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     const preview = requireGithubCommentPreview(state);
     await host.close();
 
-    if (adoptedTransport === 'https') await stopAtCommittedApproval(setup, execution, preview);
+    if (adoptedTransport === 'https') await stopAtEffectCommit(setup, execution, preview);
     const reopened = await open();
     const original = await (await reopened.as('owner-token')).attach(execution.ref);
     assert.deepEqual(original.ref, execution.ref);
@@ -720,6 +728,51 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assertOneCommentAfterLostReply(setup, {subjectId: 'I_7', body: 'hello'});
   });
 }
+
+test('adopted GitHub CREATE retains its first receipt when the next Issue moves', async t => {
+  const setup = await installation(t);
+  setup.state.subjects.set('I_9', {type: 'Issue', repository: 'R_hello', number: 9});
+  const first = await setup.openHost();
+  const {execution, state} = await submitted(setup, first, 'partial-comment-moved', [
+    {node_id: 'I_7', comment: 'first comment'}, {node_id: 'I_9', comment: 'second comment'},
+  ]);
+  const preview = requireGithubCommentPreview(state);
+  assert.equal(subjectChecks(setup.api).length, 2);
+  await first.close();
+
+  const leaseMark = join(setup.hostRoot, 'comment-receipt.lease-expiry');
+  await stopAtEffectCommit(setup, execution, preview, leaseMark);
+  const receipts = () => readCommittedEffectReceipts(setup.hostRoot, execution.ref.runDefinitionCid);
+  const prior = receipts();
+  assert.equal(prior.length, 1);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) => variables.subjectId), ['I_7']);
+  setup.state.subjects.set('I_9', {type: 'Issue', repository: 'R_other', number: 9});
+
+  const expiry = Number(await readFile(leaseMark, 'utf8'));
+  assert.ok(Number.isSafeInteger(expiry) && expiry > 0);
+  t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+  const recovery = await setup.openHost();
+  const recoveredClient = await recovery.as('owner-token');
+  const recovered = await recoveredClient.attach(execution.ref);
+  const failed = await recovered.reconcile({signal: AbortSignal.timeout(15_000)});
+  assert.equal(failed.run_id, preview.runId);
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  assert.equal(failed.control?.physical_stop, 'confirmed');
+  await assert.rejects(recovered.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  await recoveredClient.close();
+  await recovery.close();
+  assert.deepEqual(commentSends(setup.api).map(({variables}) => variables.subjectId), ['I_7']);
+  assert.deepEqual(receipts(), prior);
+
+  const calls = setup.api.seen().length;
+  const saved = await setup.coldSaved(execution.ref, false);
+  assert.notEqual(saved.pid, process.pid);
+  assert.equal(saved.runId, preview.runId);
+  assert.equal(saved.status, 'failed');
+  assert.equal(saved.resultAvailable, false);
+  assert.equal(setup.api.seen().length, calls);
+  assert.deepEqual(receipts(), prior);
+});
 
 async function assertAppliedCommentHistory(setup: Installation, saved: ColdSavedReceipt, ref: RunReference) {
   assert.ok(saved.observations);

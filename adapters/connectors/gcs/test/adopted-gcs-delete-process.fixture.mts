@@ -11,6 +11,7 @@ import {mock, type TestContext} from 'node:test';
 import tls, {getCACertificates, setDefaultCACertificates, type ConnectionOptions} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import type {Client, RunReference, RunState} from '@actql/sdk';
+import {stopAfterCommittedEffectReceipt} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import type {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
@@ -24,7 +25,8 @@ export type GcsHost = Readonly<{directory: string; operatorHome: string; account
 type Transport = 'local' | 'https';
 type DeleteProcess = Readonly<{host: GcsHost; provider: ProviderSocket; transport: Transport; ref: RunReference;
   held: RunState; rows: readonly {name: string}[]}> &
-  ({step: 'cut'; leaseMark: string} | {step: 'recover' | 'cold'; now: number});
+  ({step: 'cut'; leaseMark: string; afterReceipt?: boolean} |
+    {step: 'recover' | 'cold'; now: number; expected?: 'failed' | 'succeeded'});
 type ResolveSecret = () => Promise<string>;
 
 export function redirectProviderSocket(socket: ProviderSocket, tracker: TestContext['mock']) {
@@ -166,24 +168,34 @@ async function runDeleteProcess(input: DeleteProcess) {
     if (input.step === 'cut') {
       assert.equal(before.status, 'waiting_checkpoint');
       assert.deepEqual(before.checkpoint, held.checkpoint);
-      stopAfterDeleteResponse(host.directory, ref, input.leaseMark);
+      if (input.afterReceipt) {
+        stopAfterCommittedEffectReceipt(host.directory, ref.runDefinitionCid, input.leaseMark);
+      } else {
+        stopAfterDeleteResponse(host.directory, ref, input.leaseMark);
+      }
       await approveDelete(host, client, ref, held);
       await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
-      assert.fail('GCS DELETE must stop after raw response COMMIT before receipt');
+      assert.fail('GCS DELETE must stop at the selected Effect COMMIT');
     }
+    const expected = input.expected ?? 'succeeded';
     if (input.step === 'recover') {
       assert.equal(before.status, 'resuming');
       await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     } else {
-      assert.equal(before.status, 'succeeded');
+      assert.equal(before.status, expected);
     }
     const settled = await run.reconcile({signal: AbortSignal.timeout(15_000)});
     assert.equal(settled.run_id, held.run_id);
-    assert.equal(settled.status, 'succeeded', JSON.stringify(settled));
-    assert.deepEqual(await run.result('answer').all(), rows);
-    assert.equal(secretUses, 0);
+    assert.equal(settled.status, expected, JSON.stringify(settled));
+    if (expected === 'failed') {
+      assert.equal(settled.control?.physical_stop, 'confirmed');
+      await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    } else {
+      assert.deepEqual(await run.result('answer').all(), rows);
+      assert.equal(secretUses, 0);
+    }
     const observed = await run.status();
-    assert.equal(observed.result_available, true);
+    assert.equal(observed.result_available, expected === 'succeeded');
     if (input.step === 'cold') {
       assert.equal(observed.revision, before.revision);
       assert.deepEqual(observed.control, before.control);
