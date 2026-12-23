@@ -253,6 +253,6 @@ pub fn admit_gmail_source_definition(
     max_secret_bytes: profile.max_secret_bytes,
     max_ca_bytes: profile.max_ca_bytes,
     operations,
-    codec: selected => gmail_read_codec(read, path, wire, selected),
+    codec: selection => gmail_read_codec(read, path, wire, selection.selected),
   })
 }

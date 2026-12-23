@@ -1,20 +1,47 @@
 ///|
-pub type InstalledHttpSourceAdmitter = (@decode.Cursor, @decode.Cursor) -> Result[
+type InlineHttpSourceAdmitter = (@decode.Cursor, @decode.Cursor) -> Result[
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ]
 
 ///|
-let installed_http_sources : Map[String, InstalledHttpSourceAdmitter] = Map([
-  (
-    @calendar.calendar_source_profile_version, @calendar.admit_calendar_source_definition,
-  ),
-  (@gmail.gmail_source_profile_version, @gmail.admit_gmail_source_definition),
-])
+pub(all) struct InstalledHttpSourceRegistration {
+  selected_files : (@decode.Cursor, @decode.Cursor) -> Result[
+    Array[String],
+    @local.InstalledHttpSourceInstallationIssue,
+  ]
+  admit : (@decode.Cursor, @decode.Cursor, Map[String, @decode.Cursor]) -> Result[
+    @local.InstalledHttpSourceDefinition,
+    @local.InstalledHttpSourceInstallationIssue,
+  ]
+}
 
 ///|
-pub fn installed_http_source_admitter(
+fn installed_inline_http_source(
+  admit : InlineHttpSourceAdmitter,
+) -> InstalledHttpSourceRegistration {
+  {
+    selected_files: (_, _) => Ok([]),
+    admit: (profile, site, _) => admit(profile, site),
+  }
+}
+
+///|
+let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map([
+    (
+      @calendar.calendar_source_profile_version,
+      installed_inline_http_source(@calendar.admit_calendar_source_definition),
+    ),
+    (
+      @gmail.gmail_source_profile_version,
+      installed_inline_http_source(@gmail.admit_gmail_source_definition),
+    ),
+  ],
+)
+
+///|
+pub fn installed_http_source_registration(
   version : String,
-) -> InstalledHttpSourceAdmitter? {
+) -> InstalledHttpSourceRegistration? {
   installed_http_sources.get(version)
 }

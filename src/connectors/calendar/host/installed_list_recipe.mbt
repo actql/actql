@@ -218,7 +218,7 @@ pub fn admit_calendar_source_definition(
               response_headers: [],
             },
           ],
-          codec: selected => list.codec(selected),
+          codec: selection => list.codec(selection.selected),
         }
       })
     })

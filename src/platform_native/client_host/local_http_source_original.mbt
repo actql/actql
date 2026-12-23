@@ -84,7 +84,13 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       self.describe,
       self.definition.bounds,
       (input, selected) => {
-        let codec = match (self.definition.codec)(selected) {
+        let invocation_cid = http_source_invocation_cid(input)
+        let codec = match
+          (self.definition.codec)({
+            selected,
+            source: input.source,
+            invocation_cid,
+          }) {
           Ok(value) => value
           Err(issue) =>
             return Err(Some(installed_http_source_codec_failure(issue)))
@@ -93,7 +99,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         let exchanges = Map([])
         for operation in operations {
           let scope = self.read_scope(
-            input,
+            invocation_cid,
             runtime_bundle_cid,
             operation.request.operation,
           )
@@ -136,27 +142,33 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
 }
 
 ///|
-fn NativeLocalHttpSourceOriginal::read_scope(
-  self : Self,
-  input : NativeLocalSiteReadRequest,
-  runtime_bundle_cid : String,
-  operation : String,
-) -> @credential_resource.NativeCredentialScope {
-  let digest = (parts : Array[String]) => {
-    "sha256:" +
-    @sha.hex(
-      @utf8.encode(
-        Json::array(parts.map(value => Json::string(value))).stringify(),
-      ),
-    )
-  }
-  let invocation = digest([
+fn http_source_invocation_cid(input : NativeLocalSiteReadRequest) -> String {
+  http_source_binding_cid([
     "actql-row-source-acquisition/0.1",
     @publication.publication_contract_identity(input.definition),
     @host.client_request_scope_cid(input.identity),
     input.source,
     input.occurrence.index().to_string(),
   ])
+}
+
+///|
+fn http_source_binding_cid(parts : Array[String]) -> String {
+  "sha256:" +
+  @sha.hex(
+    @utf8.encode(
+      Json::array(parts.map(value => Json::string(value))).stringify(),
+    ),
+  )
+}
+
+///|
+fn NativeLocalHttpSourceOriginal::read_scope(
+  self : Self,
+  invocation_cid : String,
+  runtime_bundle_cid : String,
+  operation : String,
+) -> @credential_resource.NativeCredentialScope {
   {
     principal: self.principal,
     namespace_id: self.definition.site.namespace_id,
@@ -168,10 +180,10 @@ fn NativeLocalHttpSourceOriginal::read_scope(
     connector_revision: self.definition.revision,
     resource_origin: self.definition.origin,
     operation,
-    run_invocation_cid: invocation,
+    run_invocation_cid: invocation_cid,
     task_attempt: 1,
-    dispatch_request_cid: digest([
-      "actql-row-source-acquisition-dispatch/0.1", invocation, operation,
+    dispatch_request_cid: http_source_binding_cid([
+      "actql-row-source-acquisition-dispatch/0.1", invocation_cid, operation,
     ]),
   }
 }
@@ -213,12 +225,44 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     _ => return Err(HttpSourceConfiguration(Site))
   }
   guard document.profile_version.bind(
-      @http_sources.installed_http_source_admitter,
+      @http_sources.installed_http_source_registration,
     )
-    is Some(admit) else {
+    is Some(registration) else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  let definition = match admit(profile_cursor, site_cursor) {
+  let files = match (registration.selected_files)(profile_cursor, site_cursor) {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
+  let selected_files = Map([])
+  let prefix = host.session.source_path + "/"
+  for path in files {
+    guard path.strip_prefix(prefix) is Some(name) &&
+      local_adoption_name(name.to_owned()) &&
+      !selected_files.contains(path) else {
+      return Err(HttpSourceConfiguration(Profile))
+    }
+    let bytes = match
+      self.selected_configuration_in_original_read(name.to_owned()) {
+      Ok(bytes) => bytes
+      Err(issue) => return Err(issue)
+    }
+    let wire = @utf8.decode(bytes) catch {
+      _ => return Err(HttpSourceConfiguration(Profile))
+    }
+    selected_files[path] = native_local_operator_settings_cursor(
+      fund,
+      wire,
+      max_input_bytes=65536,
+    ) catch {
+      NativeLocalOperatorSettingsIssue(
+        "LocalCommandPreparationLayoutUnavailable",
+      ) => return Err(ConfigurationLimit)
+      _ => return Err(HttpSourceConfiguration(Profile))
+    }
+  }
+  let definition = match
+    (registration.admit)(profile_cursor, site_cursor, selected_files) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
@@ -348,7 +392,7 @@ pub fn NativeLocalJournalCapture::bind_http_source_credential_in_original_read(
 pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
   self : Self,
 ) -> Bool {
-  self.profile_version.bind(@http_sources.installed_http_source_admitter)
+  self.profile_version.bind(@http_sources.installed_http_source_registration)
   is Some(_)
 }
 
