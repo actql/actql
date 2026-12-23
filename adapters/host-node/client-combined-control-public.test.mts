@@ -19,7 +19,7 @@ import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFix
   retainedValuesProgram, retainedValuesResultNames}
   from './fixtures/retained-values-program.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
-import {adoptNativeDuckDbQueryFixture} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
+import {adoptNativeDuckDbQueryFixture, adoptNativeDuckDbSources} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
@@ -168,27 +168,11 @@ const digits = Array.from({length: 10}, (_, value) => `SELECT ${value} AS n`).jo
 const crossJoin = 'FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f';
 const joinedId = 'a.n+10*b.n+100*c.n+1000*e.n+10000*f.n';
 const inputs = `${crossJoin} WHERE ${joinedId}<99999`;
-// Keep the Events input small while leaving several scheduler turns for HTTPS cancellation.
-const eventPasses = 8;
 const cancellationCases = [
   {operation: 'join', format: 'sql',
     source: `WITH d AS (${digits}) SELECT ${joinedId} AS id ${inputs}`},
   {operation: 'aggregate', format: 'sql',
     source: `WITH d AS (${digits}) SELECT COUNT(*) AS n ${inputs}`},
-  {operation: 'Events', format: 'json', source: JSON.stringify({
-    version: 'actql/0.1', id: 'local-compute-cancellation-events',
-    stages: [{id: 'event_stream', inputs: {}, steps: [
-      {as: 'rows', values: {
-        schema: {event_id: {type: 'number', nullable: false}, occurred_ms: {type: 'number', nullable: false}},
-        rows: Array.from({length: 64}, (_, index) => ({event_id: index, occurred_ms: index})),
-      }},
-      ...Array.from({length: eventPasses}, (_, index) => [
-        {from: index === 0 ? 'rows' : `event_rows_${index - 1}`, to_events: {id: 'event_id', time: 'occurred_ms'}, as: `events_${index}`},
-        {from: `events_${index}`, events: true, as: `event_rows_${index}`},
-      ]).flat(),
-    ], results: {r: {from: `event_rows_${eventPasses - 1}`, fields: ['event_id', 'occurred_ms']}}}],
-    results: {main: {from: {stage: 'event_stream', result: 'r'}}},
-  })},
 ] as const;
 
 for (const mode of ['local', 'remote'] as const) {
@@ -227,6 +211,96 @@ for (const mode of ['local', 'remote'] as const) {
       fixture.passed();
     });
   }
+
+  test(`${mode}: cancellation stops Local Events without publishing a Result`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    const database = join(scratch.path, 'events.duckdb');
+    const require = createRequire(join(packageDirectory, 'package.json'));
+    const {DuckDBInstance}: typeof import('@duckdb/node-api') = require('@duckdb/node-api');
+    const original = await DuckDBInstance.create(database, {storage_compatibility_version: 'v1.0.0'});
+    try {
+      const connection = await original.connect();
+      try {
+        await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+        await connection.run('INSERT INTO records VALUES (1, 10), (2, 20)');
+      } finally {connection.closeSync();}
+    } finally {original.closeSync();}
+    const accountFile = await adoptNativeDuckDbSources({directory, configuredHttps: mode === 'remote',
+      sources: [{database, schema: 'main', table: 'records', alias: 'control.records'}],
+      resultNames: ['main'], cancellation: true}, packageDirectory);
+    const starts: RunReference[] = [];
+    const fixture = await installed(t, mode, {scratch, accountFile, realization: 'duckdb-acquired',
+      observe(name, detail) {if (name === 'physical_start_reserved') starts.push(detail.ref);}});
+    const source = 'WITH source_rows AS (SELECT id, 0 AS occurred_ms FROM control.records) ' +
+      'FROM source_rows |> to_events(id: id, time: occurred_ms) |> events() ' +
+      '|> SELECT id, occurred_ms |> ORDER BY id |> RESULT main';
+    const controlSignal = AbortSignal.timeout(15_000);
+    const control = await fixture.client.startSource(source, {format: 'aql-text', signal: controlSignal});
+    assert.equal((await control.wait({signal: controlSignal})).status, 'succeeded');
+    assert.deepEqual(await control.result('main').all({signal: controlSignal}),
+      [{id: 1, occurred_ms: 0}, {id: 2, occurred_ms: 0}]);
+    assert.deepEqual(starts, [control.ref]);
+
+    // Hold the actual Source open's return to the Events plan. Cancellation
+    // can commit while the physical instance is owned, but its stop is pending.
+    const sourceOpened = Promise.withResolvers<void>(), returnSource = Promise.withResolvers<void>();
+    const physicalDatabase = join(directory, basename(database));
+    const create = DuckDBInstance.create;
+    let opens = 0, closes = 0;
+    t.mock.method(DuckDBInstance, 'create', async (...args: Parameters<typeof create>) => {
+      const instance = await create.apply(DuckDBInstance, args);
+      if (args[0] === physicalDatabase) {
+        opens++;
+        const close = instance.closeSync;
+        t.mock.method(instance, 'closeSync', () => {close.call(instance); closes++;});
+        sourceOpened.resolve();
+        await returnSource.promise;
+      }
+      return instance;
+    });
+    const signal = AbortSignal.timeout(15_000);
+    const submissionRef = fixture.client.newSubmission({nonce: 'local-compute-cancel-Events'});
+    const options = {format: 'aql-text', submissionRef, signal} as const;
+    const submission = fixture.client.startSource(source, options);
+    try {
+      await Promise.race([sourceOpened.promise, submission.then(() => {
+        assert.fail('The Events Run settled before the physical Source returned');
+      })]);
+      assert.equal(opens, 1);
+      assert.equal(starts.length, 2);
+      const ref = starts[1]!;
+      assert.notDeepEqual(ref, control.ref);
+      const run = await fixture.client.attach(ref, {signal});
+      const pending = await run.status({signal});
+      assert.equal(pending.status, 'running');
+      assert.equal(pending.control?.physical_stop, 'unknown');
+      assert.equal(pending.result_available, false);
+      assert.equal((await run.cancel({signal})).kind, 'accepted');
+      assert.equal((await run.status({signal})).control?.physical_stop, 'unknown');
+      assert.equal(closes, 0);
+
+      returnSource.resolve();
+      assert.deepEqual((await submission).ref, ref);
+      const done = await run.wait({signal});
+      assert.equal(done.status, 'cancelled');
+      assert.equal(done.control?.physical_stop, 'confirmed');
+      assert.equal(done.result_available, false);
+      assert.equal(closes, 1);
+
+      const replay = await fixture.client.startSource(source, options);
+      assert.deepEqual(replay.ref, ref);
+      assert.equal((await replay.status({signal})).status, 'cancelled');
+      await assert.rejects(replay.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.deepEqual(starts, [control.ref, ref]);
+      assert.equal(opens, 1);
+      assert.equal(closes, 1);
+      fixture.passed();
+    } finally {
+      returnSource.resolve();
+      await submission.catch(() => {});
+    }
+  });
 
   test(`${mode}: the original Result description outlives payload availability`, async t => {
     const wallClock = Date.now;
