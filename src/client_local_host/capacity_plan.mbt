@@ -152,7 +152,7 @@ fn client_local_capacity_plan(
   }
   // A checked literal width still configures the per-row decoder and frame.
   // The owned path does not use this quote to cap cumulative data.
-  let leaf_text_wire = if scalar_demand is None {
+  let proven_text_wire = if scalar_demand is None {
     value_node_demand.bind(demand => {
       match client_local_original_values_text_bound(sequences, demand) {
         Some(value) => Some(value)
@@ -165,25 +165,31 @@ fn client_local_capacity_plan(
           )
           is Some(value) &&
           value.0 <= values.max_work => Some(value)
-        None if !runtime_admission &&
-          content is None &&
-          demand.original.flat_json_leaves => {
-          // This same closed JSON-leaf schema has no opaque reference wire.
-          // ValueBudget charges every UTF-8 text/name byte against max_work;
-          // that original counter already bounds cumulative Text. Reuse its
-          // units, never Ledger planning work or an assumed expression value.
-          let text = values.max_work
-          client_local_json_leaf_wire_byte_bound(
-            demand.nodes,
-            1,
-            text.to_int64(),
-          ).map(wire => (text, wire, wire))
-        }
         None => None
       }
     })
   } else {
     None
+  }
+  // Reuse the finite work envelope when quoting a flat unproved Text
+  // relation. Measured allocation can still admit its actual Text.
+  let work_text_wire = if proven_text_wire is None &&
+    content is None &&
+    scalar_demand is None &&
+    metered_rows is None &&
+    value_node_demand is Some(demand) &&
+    demand.original.flat_json_leaves {
+    let text = values.max_work
+    client_local_json_leaf_wire_byte_bound(demand.nodes, 1, text.to_int64()).map(wire => {
+        (text, wire, wire)
+      },
+    )
+  } else {
+    None
+  }
+  let leaf_text_wire = match proven_text_wire {
+    Some(_) => proven_text_wire
+    None => work_text_wire
   }
   let value_node_demand = if scalar_demand is None &&
     value_node_demand is Some(original) {
@@ -425,36 +431,54 @@ fn client_local_capacity_plan(
       ),
     )
   }
-  let (values, imports, exports) = if runtime_admission {
-    let actual = materialized_local_value_limits(values)
-    // A whole closed-graph bound can still size transport references. A
-    // projected File's page window says nothing about the total rows.
-    let values = if metered_rows is None && value_node_demand is Some(demand) {
-      { ..actual, max_nodes: demand.nodes, }
+  // Keep the checked Plan and prepaid constructor's original value limits.
+  // The measured transport only widens dimensions lacking a proof over
+  // the entire relation. The projected File page is a quote for one window.
+  let (imports, exports) = if runtime_admission {
+    let actual = materialized_local_value_limits(
+      values,
+      max_work=source_free_max_work,
+    )
+    let max_nodes = if metered_rows is None && value_node_demand is Some(demand) {
+      demand.nodes
     } else {
-      actual
+      actual.max_nodes
     }
+    let max_text_bytes = if metered_rows is None && work_text_wire is None {
+      io_text.unwrap_or(actual.max_text_bytes)
+    } else {
+      actual.max_text_bytes
+    }
+    let actual = { ..actual, max_nodes, max_text_bytes, }
     let bytes = client_local_retained_byte_ceiling().to_int()
     let transport = content_wire
       .map(cap => Int32::min(cap, bytes))
       .unwrap_or(bytes)
+    let fixed_wire = metered_rows is None && proven_text_wire is Some(_)
     (
-      values,
       {
         ..imports,
         max_rows: metered_rows.unwrap_or(max_rows),
-        values,
-        wire: { ..imports.wire, max_bytes: transport, max_nodes: bytes, },
+        values: actual,
+        wire: if fixed_wire {
+          imports.wire
+        } else {
+          { ..imports.wire, max_bytes: transport, max_nodes: bytes, }
+        },
       },
       {
         ..exports,
         max_rows: metered_rows.unwrap_or(max_rows),
-        values,
-        wire: { ..exports.wire, max_bytes: transport, max_nodes: bytes, },
+        values: actual,
+        wire: if fixed_wire {
+          exports.wire
+        } else {
+          { ..exports.wire, max_bytes: transport, max_nodes: bytes, }
+        },
       },
     )
   } else {
-    (values, imports, exports)
+    (imports, exports)
   }
   let result_rows = exports.max_rows
   let result_envelope = match graph {
@@ -698,7 +722,6 @@ fn client_local_capacity_plan_matches(
     Some(demand.value_nodes) &&
     (
       plan.value_node_demand is Some(_) ||
-      plan.runtime_admission ||
       demand.value_nodes == plan.values.max_nodes
     )) {
     return false
@@ -707,12 +730,11 @@ fn client_local_capacity_plan_matches(
     !(plan.demand_inventory is Some(original) &&
     physical_equal(original, demand.original) &&
     demand.rows == plan.execution.rows.max_rows &&
-    (plan.runtime_admission || demand.nodes == plan.values.max_nodes) &&
+    demand.nodes == plan.values.max_nodes &&
     client_local_inventory_nodes(original, demand.rows) == Some(demand.nodes)) {
     return false
   }
-  if !plan.runtime_admission &&
-    plan.value_node_demand is Some({ text_bound: Some(bytes), .. }) &&
+  if plan.value_node_demand is Some({ text_bound: Some(bytes), .. }) &&
     (
       plan.scalar_demand is Some(_) ||
       bytes < 0 ||
@@ -724,12 +746,7 @@ fn client_local_capacity_plan_matches(
   }
   if plan.value_node_demand is None &&
     plan.scalar_demand is None &&
-    plan.values.max_nodes !=
-    (if plan.runtime_admission {
-      materialized_local_value_limits(plan.values).max_nodes
-    } else {
-      client_local_general_value_nodes()
-    }) {
+    plan.values.max_nodes != client_local_general_value_nodes() {
     return false
   }
   if plan.demand_inventory is Some({ closed_rows: Some(bound), .. }) &&

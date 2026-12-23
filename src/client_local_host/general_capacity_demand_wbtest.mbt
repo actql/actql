@@ -92,8 +92,13 @@ test "closed text UNION keeps its checked finite demand through installed prepar
   let retained_plan = original.capacity_plan
   assert_eq(retained_plan.execution.rows.max_rows, 4)
   assert_eq(retained_plan.execution.max_work, 20000000)
+  assert_eq(
+    retained_plan.values.max_text_bytes,
+    retained_plan.execution.max_work,
+  )
   assert_true(
-    retained_plan.values.max_text_bytes > retained_plan.execution.max_work,
+    retained_plan.imports.values.max_text_bytes >
+    retained_plan.values.max_text_bytes,
   )
   assert_eq(
     retained_plan.imports.wire.max_bytes,

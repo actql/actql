@@ -822,8 +822,18 @@ fn[I] prepare_request_program_module_body_owned(
     None => raise Preparation(Policy)
   }
   if captured is None {
-    if owner.program_source_free_max_work is Some(original) &&
-      original != selected_work {
+    // A retry can supply the default's numeric value explicitly. The
+    // cached Plan must retain the original value-admission work selection.
+    if (
+        owner.program_source_free_max_work is Some(original) &&
+        original != selected_work
+      ) ||
+      (
+        owner.program_source_free is Some(original) &&
+        original.capacity_plan.runtime_admission &&
+        original.capacity_plan.imports.values.max_work !=
+        client_local_materialized_work_limit(source_free_max_work)
+      ) {
       raise Preparation(ForeignOriginal)
     }
     owner.program_source_free_max_work = Some(selected_work)
@@ -899,7 +909,7 @@ fn[I] prepare_request_program_module_body_owned(
                   retained_output~,
                   provider_factory~,
                   query_time~,
-                  source_free_max_work=Some(selected_work),
+                  source_free_max_work~,
                   compilation_limits=runtime_compilation_limits,
                 ) {
                 Err(issue) => return Err(Installed(issue))
