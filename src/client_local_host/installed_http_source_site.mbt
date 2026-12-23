@@ -56,8 +56,7 @@ pub fn admit_installed_http_source_site_with_fields(
   guard @decode.closed_object(site, fields) is Ok(fields) &&
     text(fields, "version") == Some(version) &&
     text(fields, "apiOrigin") is Some(origin) &&
-    @credential.valid_origin(origin) &&
-    !origin.contains("\\") &&
+    canonical_installed_http_source_origin(origin) &&
     @credential.InstalledCredentialSite::admit(fields, path => {
       path.has_prefix("/")
     })

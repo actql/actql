@@ -79,3 +79,27 @@ test "installed HTTP Source Site only allows connector fields declared by the re
     is Err(Site),
   )
 }
+
+///|
+test "installed HTTP Source Site binds the same serialized HTTPS authority on both targets" {
+  for
+    origin in [
+      "https://service.example", "https://service.example:8443", "https://127.0.0.1:8443",
+      "https://[::1]", "https://[2001:db8::1:0:0:1]:8443", "https://[::ffff:c000:280]",
+      "https://xn--bcher-kva.example", "https://service.example.",
+    ] {
+    assert_true(canonical_installed_http_source_origin(origin), msg=origin)
+  }
+  for
+    origin in [
+      "http://service.example", "https://Service.example", "https://service.example:443",
+      "https://service.example:08443", "https://service.example:65536", "https://service.example/",
+      "https://service.example\\path", "https://user@service.example", "https://service.example?query",
+      "https://%73ervice.example", "https://bücher.example", "https://0x7f000001",
+      "https://127.1", "https://127.0.0.01", "https://127.0.0.1.", "https://[0:0:0:0:0:0:0:1]",
+      "https://[2001:db8:0:0:1::1]", "https://[2001:db8:::1]", "https://[::0:1]",
+      "https://[::1]:443", "https://[::1]junk", "https://[::ffff:192.0.2.128]",
+    ] {
+    assert_false(canonical_installed_http_source_origin(origin), msg=origin)
+  }
+}

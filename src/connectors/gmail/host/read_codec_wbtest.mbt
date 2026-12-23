@@ -157,5 +157,5 @@ test "Gmail labels use one exact mailbox response with original row keys" {
   }
   assert_eq(page.rows_wire, "[{\"name\":\"Inbox\"}]")
   assert_eq(page.row_keys, ["INBOX"])
-  assert_true(page.next_cursor is None)
+  assert_true(page.position is Done)
 }
