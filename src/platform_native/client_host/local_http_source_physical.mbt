@@ -102,25 +102,36 @@ fn NativeLocalHttpSourceCleanup::bind_key(
   journal : NativeLocalJournalCapture,
   original : NativeLocalHttpSourceOriginal,
   crypto : @crypto.Library,
-  public_pem : String,
   diagnostic_ceiling : Int32,
   primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[
   @credential_resource.NativeSourceReadCredentialIssuer,
   NativeLocalAdoptionIssue,
 ] {
-  let site = original.definition.site
+  match journal.check_current_in_original_read() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let configuration = original.physical_configuration()
+  let expected = match configuration.public_key_path {
+    None => None
+    Some(path) =>
+      match self.read_configured_file(journal, path, 8192, diagnostic_ceiling, primitives?) {
+        Ok(bytes) => Some(@utf8.decode(bytes)) catch { _ => return Err(InvalidInput) }
+        Err(issue) => return Err(issue)
+      }
+  }
   self
-  .open_named_file(site.signing_key_path, diagnostic_ceiling, true, primitives)
+  .open_named_file(configuration.site.signing_key_path, diagnostic_ceiling, true, primitives)
   .bind(pair => {
     pair.0
     .adopt_private_file_projection(pair.1)
     .map_err(issue => Filesystem(issue))
   })
   .bind(key => {
-    journal.bind_http_source_credential_in_original_read(
-      original, crypto, key, public_pem,
-    )
+    crypto.project_original_ed25519_public_spki(key, expected, close => self.retain(close))
+    .map_err(issue => NativeLocalAdoptionIssue::Crypto(issue))
+    .bind(pem => journal.bind_http_source_credential_in_original_read(original, crypto, key, pem))
   })
   .map(pair => {
     self.retain(pair.1)
@@ -137,7 +148,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(self : Self) -> Bool {
 /// Physical inputs selected from a single admitted Source original.
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
-  credential_material : String
+  credential_material : @credential_resource.NativeCredentialMaterial
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -150,8 +161,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   runtime : NativeLocalPackagedRuntime,
   original : NativeLocalHttpSourceOriginal,
   crypto : @crypto.Library,
-  public_pem : String,
-  credential_material : String,
+  credential_material : @credential_resource.NativeCredentialMaterial,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
     (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
@@ -167,7 +177,6 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
       journal,
       original,
       crypto,
-      public_pem,
       diagnostic_ceiling,
       primitives?,
     ) {
@@ -205,10 +214,9 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
 }
 
 ///|
-/// Assemble Sources in their adopted order. The installed SDK can suspend at
-/// its existing physical key projection; the CLI completes synchronously
-/// using the configured public files. Both continue through the same owner.
-pub fn[Issue, Reply] NativeLocalHttpSourceCleanup::assemble_sources(
+/// Assemble Sources in their adopted order using the same bounded original
+/// key, CA and issuer handling for both installed entries.
+pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
@@ -216,76 +224,25 @@ pub fn[Issue, Reply] NativeLocalHttpSourceCleanup::assemble_sources(
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
-      Issue,
-    ],
+    (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
-  finish : (Result[Unit, NativeLocalAdoptionIssue]) -> Reply,
   sources~ : Array[NativeLocalSiteSources],
-  resolver_material? : String,
-  project_public_key? : (
-    String,
-    (Result[String, NativeLocalAdoptionIssue]) -> Reply,
-  ) -> Reply,
+  host_resolver~ : Bool = false,
   primitives? : @filesystem.LocalRootPrimitives,
-) -> Reply {
-  fn advance(start : Int32) -> Reply {
-    for index in start..<originals.length() {
-      let original = originals[index]
-      let definition = original.physical_configuration()
-      let credential_material = match definition.secret_path {
-        Some(path) => path
-        None =>
-          match resolver_material {
-            Some(value) => value
-            None => return finish(Err(InvalidInput))
-          }
-      }
-      let assemble = pem => {
-        self.assemble_source(
-          journal, runtime, original, crypto, pem, credential_material, diagnostic_ceiling,
-          prepare, primitives,
-        )
-      }
-      match definition.public_key_path {
-        Some(path) => {
-          let result = self
-            .read_configured_file(
-              journal,
-              path,
-              8192,
-              diagnostic_ceiling,
-              primitives?,
-            )
-            .bind(value => {
-              Ok(@utf8.decode(value)) catch {
-                _ => Err(InvalidInput)
-              }
-            })
-            .bind(assemble)
-          match result {
-            Ok(source) => sources.push(source)
-            Err(issue) => return finish(Err(issue))
-          }
-        }
-        None => {
-          guard project_public_key is Some(project) else {
-            return finish(Err(InvalidInput))
-          }
-          return project(definition.site.signing_key_path, result => {
-            match result.bind(assemble) {
-              Ok(source) => {
-                sources.push(source)
-                advance(index + 1)
-              }
-              Err(issue) => finish(Err(issue))
-            }
-          })
-        }
-      }
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  for original in originals {
+    let credential : @credential_resource.NativeCredentialMaterial = match original.physical_configuration().secret_path {
+      Some(path) => SecretFile(path)
+      None if host_resolver => HostResolver
+      None => return Err(InvalidInput)
     }
-    finish(Ok(()))
+    match self.assemble_source(
+      journal, runtime, original, crypto, credential, diagnostic_ceiling, prepare, primitives,
+    ) {
+      Ok(source) => sources.push(source)
+      Err(issue) => return Err(issue)
+    }
   }
-  advance(0)
+  Ok(())
 }

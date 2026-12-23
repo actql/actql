@@ -31,10 +31,13 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     physical => {
       // The Library is loaned from the installed Runtime. Each Source owns
       // this Client until its original transport and request both return.
+      guard physical.credential_material is SecretFile(path) else {
+        return Err(InvalidInput)
+      }
       let client = match
         library.create_authenticated_client_with_custody(
           "",
-          Bearer(physical.credential_material),
+          Bearer(path),
           physical.max_response_bytes.to_int64(),
           5000,
           30000,
@@ -76,11 +79,6 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
       }
       Ok(_ => transport)
     },
-    result => {
-      result.map(_ => {
-        @local_host.combine_native_local_site_sources(ports, None)
-      })
-    },
     sources=ports,
-  )
+  ).map(_ => @local_host.combine_native_local_site_sources(ports, None))
 }

@@ -251,7 +251,7 @@ fn NativeRegisteredLinkedEffectRequests::matches(
   row.resource == self.resource &&
   row.authority == site.authority &&
   row.operation.resource_origin == site.origin &&
-  row.operation.secret_path == site.secret_path &&
+  row.operation.credential == SecretFile(site.secret_path) &&
   row.request.operation == row.operation.operation &&
   row.operation.verb is Post &&
   row.request.verb == "POST" &&

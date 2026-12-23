@@ -113,11 +113,17 @@ pub(all) struct NativeCredentialAuthorization {
   request : NativeCredentialRequest?
 }
 
+#derive(Eq)
+pub(all) enum NativeCredentialMaterial {
+  SecretFile(String)
+  HostResolver
+}
+
 pub(all) struct NativeCredentialOperation {
   resource_origin : String
   operation : String
   path : String
-  secret_path : String
+  credential : NativeCredentialMaterial
   verb : @http_client.NativeHttpMethod
   max_request_bytes : Int32
   request_headers : @connector_io.CredentialRequestHeaders?
@@ -198,7 +204,7 @@ pub(all) struct NativeLocalCredentialExchangeRequest {
   url : String
   path : String
   body : Bytes
-  secret_path : String
+  credential : NativeCredentialMaterial
   expires_at_milliseconds : Int64
   request_headers : @connector_io.CredentialRequestHeaders?
   response_headers : @connector_io.CredentialResponseHeaderNames?

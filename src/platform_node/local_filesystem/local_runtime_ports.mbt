@@ -9,6 +9,7 @@ pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives {
     verify_ed25519: Some(verify_node_ed25519),
     ed25519_public_key_raw32: Some(project_node_ed25519_public_key),
     sign_original_ed25519: Some(sign_node_original_ed25519),
+    project_original_ed25519: Some(project_node_original_ed25519),
     private_cipher: Some(node_private_cipher),
     random: count => {
       observe_local_io(() => @crypto.random_bytes(count)).map_err(_ => {

@@ -242,7 +242,7 @@ fn open_holder_effect_resume_installation(
           resource_origin: scope.resource_origin,
           operation: "salesforce:record:create",
           path: read(10),
-          secret_path: read(13),
+          credential: SecretFile(read(13)),
           verb: @http.Post,
           max_request_bytes: 65536,
           request_headers: None,

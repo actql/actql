@@ -45,3 +45,12 @@ pub fn OriginalKeySigningAttempt::close_checked(
 ) -> Result[Unit, NativeSignatureIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+fn Library::project_original_ed25519_raw32(
+  _self : Library,
+  _key : @filesystem.PrivateFileProjection,
+  _retain_pending : (() -> Bool) -> Unit,
+) -> Result[Bytes, NativeSignatureIssue] {
+  Err(UnsupportedTarget)
+}

@@ -1,4 +1,3 @@
-import {createPublicKey} from 'node:crypto';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
@@ -64,14 +63,11 @@ export function createInstalledSourcePhysicalFiles() {
         pending.delete(original);
       }
     },
-    async publicKey(path: string) {
-      const bytes = await read(path, 8192);
-      try {
-        return createPublicKey(bytes).export({format: 'pem', type: 'spki'}).toString();
-      } finally {bytes.fill(0);}
-    },
   });
 }
+
+// NativeCredentialMaterial is selected in the common Host.
+type SourceCredentialMaterial = Readonly<{$tag: 0; _0: string} | {$tag: 1}>;
 
 type PreparedSourceTransport = Pick<
   Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'> &
@@ -80,7 +76,7 @@ type PreparedSourceTransport = Pick<
 export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalledSourcePhysicalFiles>,
   resolveSecret?: unknown) {
   return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
-  maxSecretBytes: number, origin: string, url: string, secretPath: string, expiresAt: number, verb: string,
+  maxSecretBytes: number, origin: string, url: string, credential: SourceCredentialMaterial, expiresAt: number, verb: string,
   names: readonly string[], values: readonly string[], body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
   if (verb !== 'GET' || !url.startsWith(origin + '/') || names.length !== values.length || expiresAt <= Date.now()) {
     throw new TypeError('InvalidInstalledSourceHttp');
@@ -90,7 +86,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =
     standardOriginalModelAcquisitionLimits;
   const controller = new AbortController();
-  const prepare = bindOriginalUndiciCredentialPort({
+  const prepare = bindOriginalUndiciCredentialPort<SourceCredentialMaterial>({
     origin, path: url.slice(origin.length), endpoint: url, method: 'GET',
     certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
     requestLimits: {maxBytes: 1, maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, maxHeaders: 3},
@@ -103,9 +99,9 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     },
     transportTimeouts: {connectMs: 5000, headersMs: 30000, bodyMs: 30000,
       callMs: Math.max(1, Math.min(30000, expiresAt - Date.now()))},
-  }, controller, async (path, expires) => {
+  }, controller, async (selection, expires) => {
     let token: unknown;
-    if (path === 'resolve-source-secret') {
+    if (selection.$tag === 1) {
       if (typeof resolveSecret !== 'function') throw new TypeError('SourceCredentialUnavailable');
       token = await resolveSecret(Object.freeze({
         grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
@@ -114,7 +110,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
         siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
       }), controller.signal);
     } else {
-      const bytes = await files.read(path, maxSecretBytes);
+      const bytes = await files.read(selection._0, maxSecretBytes);
       try {token = bytes.toString('latin1').replace(/[\r\n]+$/u, '');} finally {bytes.fill(0);}
     }
     if (Date.now() >= expires) throw new TypeError('SourceCredentialExpired');
@@ -124,7 +120,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     return ['authorization', 'Bearer ' + token];
   });
   try {
-    return await prepare(url, secretPath, expiresAt, verb, [...names], [...values], body);
+    return await prepare(url, credential, expiresAt, verb, [...names], [...values], body);
   } catch (cause) {
     if (!(cause instanceof SourceCredentialClosePending)) throw cause;
     return Object.freeze({

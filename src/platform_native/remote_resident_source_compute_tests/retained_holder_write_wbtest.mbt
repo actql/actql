@@ -317,7 +317,7 @@ fn retained_holder_write_row(
         resource_origin: origin,
         operation: scope.operation,
         path: @catalog.single_write_request_path(request),
-        secret_path: secret,
+        credential: SecretFile(secret),
         verb: if create {
           @http.Post
         } else {

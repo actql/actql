@@ -52,8 +52,7 @@ export type InstalledSiteAbi = Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
     close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
-    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp,
-    sourcePublicKey: (path: string) => Promise<string>):
+    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }> & InstalledFileSiteAbi;
 
@@ -135,8 +134,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
         failure = {cause};
         return false;
       }
-    }, async (...args) => (await loadSourcePhysical()).prepare(...args),
-    async path => (await loadSourcePhysical()).files.publicKey(path));
+    }, async (...args) => (await loadSourcePhysical()).prepare(...args));
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

@@ -97,6 +97,36 @@ test "Node Local signs once from the restored private file and refuses its repla
       sign_node_original_ed25519(bytes, public_key, message)
     }),
   }).unwrap()
+  // RFC 8032 tests 1 and 2 are independent public identities.
+  let public_one = "-----BEGIN PUBLIC KEY-----\n" +
+    "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n" +
+    "-----END PUBLIC KEY-----\n"
+  let public_two = "-----BEGIN PUBLIC KEY-----\n" +
+    "MCowBQYDK2VwAyEAPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\n" +
+    "-----END PUBLIC KEY-----\n"
+  let pending = Ref(0)
+  let retain_pending = _ => pending.val += 1
+  assert_eq(
+    library.project_original_ed25519_public_spki(key, None, retain_pending),
+    Ok(public_one),
+  )
+  assert_eq(
+    library.project_original_ed25519_public_spki(
+      key,
+      Some(public_one),
+      retain_pending,
+    ),
+    Ok(public_one),
+  )
+  assert_true(
+    library.project_original_ed25519_public_spki(
+      key,
+      Some(public_two),
+      retain_pending,
+    )
+    is Err(InvalidPrivateKey(_)),
+  )
+  assert_eq(calls.val, 0)
   let signed = library
     .prepare_original_key_signing_attempt(key, raw, b"")
     .unwrap()
@@ -112,9 +142,14 @@ test "Node Local signs once from the restored private file and refuses its repla
     .unwrap()
   (primitives.unlink)(file).unwrap()
   install()
+  assert_true(
+    library.project_original_ed25519_public_spki(key, None, retain_pending)
+    is Err(Signing(_)),
+  )
   assert_true(replaced.sign_once() is Err(Signing(_)))
   assert_true(replaced.primary_issue() is Some(Signing(_)))
   assert_true(replaced.sign_once() is Err(Signing(_)))
+  assert_eq(pending.val, 0)
   assert_eq(calls.val, 1)
   assert_true(library.close_checked() is Err(CleanupPending))
   replaced.close_checked().unwrap()

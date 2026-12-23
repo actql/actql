@@ -96,7 +96,7 @@ test "registered saved Effect accounts one member read before the row operations
       resource_origin: "https://example.invalid",
       operation: "describe",
       path: "/describe",
-      secret_path: "test",
+      credential: SecretFile("test"),
       verb: Get,
       max_request_bytes: 0,
       request_headers: None,

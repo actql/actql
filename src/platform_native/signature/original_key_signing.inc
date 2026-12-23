@@ -9,13 +9,14 @@ typedef struct {
   moonbit_bytes_t message;
   int32_t message_length;
   unsigned char expected_public_key[32];
-  unsigned char signature[ACTQL_ED25519_SIGNATURE_BYTES];
+  unsigned char output[ACTQL_ED25519_SIGNATURE_BYTES];
   pid_t process;
   pthread_t thread;
   int descriptor;
   int primary_status;
   bool child_registered;
   bool attempted;
+  bool projecting_public_key;
   bool descriptor_close_consumed;
   bool descriptor_unconfirmed;
   bool closed;
@@ -50,7 +51,7 @@ static int32_t actql_original_key_signing_retire(
   if (original->closed) return 0;
   if (!actql_original_key_signing_close_descriptor(original)) return 1;
   original->closed = true;
-  memset(original->signature, 0, sizeof(original->signature));
+  memset(original->output, 0, sizeof(original->output));
   if (original->key) {moonbit_decref(original->key);original->key = NULL;}
   if (original->message) {moonbit_decref(original->message);original->message = NULL;}
   if (original->child_registered) {
@@ -75,12 +76,11 @@ static void actql_original_key_signing_finalize(void *value) {
   (void)actql_original_key_signing_retire(value, false);
 }
 
-MOONBIT_FFI_EXPORT
-void *actql_native_original_key_signing_prepare(
+static void *actql_original_key_operation_prepare(
   actql_native_signature_library *library,
   actql_native_private_file_projection *key,
   moonbit_bytes_t public_key, int32_t public_length,
-  moonbit_bytes_t message, int32_t message_length
+  moonbit_bytes_t message, int32_t message_length, bool projecting_public_key
 ) {
   actql_native_original_key_signing *original = moonbit_make_external_object(
     actql_original_key_signing_finalize, sizeof(*original));
@@ -89,22 +89,45 @@ void *actql_native_original_key_signing_prepare(
   original->thread = pthread_self();
   original->descriptor = -1;
   original->primary_status = 2;
-  if (!library || !key || !public_key || !message || public_length != 32 ||
-      message_length < 0 || message_length > 1048576 ||
+  if (!library || !key || (!projecting_public_key &&
+       (!public_key || !message || public_length != 32 ||
+        message_length < 0 || message_length > 1048576)) ||
       !actql_signature_library_available(library) ||
       library->pending_signatures == UINT32_MAX) return original;
   original->library = library;
   original->key = key;
   original->message = message;
   original->message_length = message_length;
-  memcpy(original->expected_public_key, public_key, 32);
+  original->projecting_public_key = projecting_public_key;
+  if (!projecting_public_key) {
+    memcpy(original->expected_public_key, public_key, 32);
+    moonbit_incref(message);
+  }
   moonbit_incref(library);
   moonbit_incref(key);
-  moonbit_incref(message);
   library->pending_signatures++;
   original->child_registered = true;
   original->primary_status = -1;
   return original;
+}
+
+MOONBIT_FFI_EXPORT
+void *actql_native_original_key_signing_prepare(
+  actql_native_signature_library *library,
+  actql_native_private_file_projection *key,
+  moonbit_bytes_t public_key, int32_t public_length,
+  moonbit_bytes_t message, int32_t message_length
+) {
+  return actql_original_key_operation_prepare(library, key, public_key, public_length,
+                                              message, message_length, false);
+}
+
+MOONBIT_FFI_EXPORT
+void *actql_native_original_key_public_project_prepare(
+  actql_native_signature_library *library,
+  actql_native_private_file_projection *key
+) {
+  return actql_original_key_operation_prepare(library, key, NULL, 0, NULL, 0, true);
 }
 
 MOONBIT_FFI_EXPORT
@@ -122,12 +145,11 @@ int32_t actql_native_original_key_signing_primary(
   return actql_original_key_signing_owner(original) ? original->primary_status : 10;
 }
 
-MOONBIT_FFI_EXPORT
-int32_t actql_native_original_key_signing_once(
-  actql_native_original_key_signing *original
+static int32_t actql_original_key_operate_once(
+  actql_native_original_key_signing *original, bool project_public_key
 ) {
   if (!actql_original_key_signing_owner(original) || original->closed ||
-      !original->child_registered) return 10;
+      !original->child_registered || original->projecting_public_key != project_public_key) return 10;
   if (original->attempted) return 8;
   // Spend before the first physical/current observation or fallible key work.
   original->attempted = true;
@@ -158,10 +180,11 @@ int32_t actql_native_original_key_signing_once(
   if (used != size || memchr(secret, 0, size) != NULL ||
       !actql_native_private_file_projection_matches(original->key, original->descriptor)) goto done;
   result = actql_signature_sign_material(library, secret, (int32_t)size,
-    original->message, original->message_length, original->expected_public_key,
-    original->signature);
-  // The native signer has no user callbacks, but another process can replace
-  // the private file. Such an attempt remains spent and returns no signature.
+    original->message, original->message_length,
+    project_public_key ? NULL : original->expected_public_key, original->output,
+    project_public_key ? original->output : NULL);
+  // Another process can replace the file during the physical operation.
+  // A changed original leaves this attempt spent and its output unavailable.
   if (!actql_native_private_file_projection_matches(original->key, original->descriptor) ||
       !actql_signature_library_available(library)) result = 6;
 done:
@@ -172,8 +195,22 @@ done:
   }
   original->primary_status = result;
   if (!actql_original_key_signing_close_descriptor(original)) return 9;
-  if (result != 0) memset(original->signature, 0, sizeof(original->signature));
+  if (result != 0) memset(original->output, 0, sizeof(original->output));
   return result;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t actql_native_original_key_signing_once(
+  actql_native_original_key_signing *original
+) {
+  return actql_original_key_operate_once(original, false);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t actql_native_original_key_public_project_once(
+  actql_native_original_key_signing *original
+) {
+  return actql_original_key_operate_once(original, true);
 }
 
 MOONBIT_FFI_EXPORT
@@ -184,7 +221,8 @@ int32_t actql_native_original_key_signing_copy(
       !original->attempted || original->primary_status != 0 ||
       original->descriptor_unconfirmed || original->descriptor >= 0 ||
       !original->child_registered || !actql_signature_library_available(original->library) ||
-      !output || length != ACTQL_ED25519_SIGNATURE_BYTES) return 0;
-  memcpy(output, original->signature, ACTQL_ED25519_SIGNATURE_BYTES);
+      !output || length != (original->projecting_public_key ? 32 :
+        ACTQL_ED25519_SIGNATURE_BYTES)) return 0;
+  memcpy(output, original->output, (size_t)length);
   return 1;
 }

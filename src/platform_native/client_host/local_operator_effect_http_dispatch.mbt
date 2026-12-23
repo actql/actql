@@ -837,7 +837,7 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
         Err(issue) => return Err(issue)
       }
       if selected.custody is LinkedSourceEffect(source) &&
-        read.operation.secret_path != source.original_site.secret_path {
+        read.operation.credential != SecretFile(source.original_site.secret_path) {
         return Err(HostAttestationJournal(AuthorizationDenied))
       }
       controlled.receiver.capture

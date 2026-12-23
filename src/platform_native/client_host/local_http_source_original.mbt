@@ -12,7 +12,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
-  credential_material : String,
+  credential_material : @credential_resource.NativeCredentialMaterial,
   transport : (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
     PhysicalIssue,
   ],
@@ -36,7 +36,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     response_headers: @connector_io.credential_response_header_names([
       "retry-after",
     ]),
-    secret_path: credential_material,
+    credential: credential_material,
   }
   Ok(
     prepare_native_local_http_site_source(

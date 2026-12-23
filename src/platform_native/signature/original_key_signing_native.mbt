@@ -37,6 +37,13 @@ extern "C" fn original_key_signing_prepare_ffi(
 ) -> OriginalKeySigningAttempt = "actql_native_original_key_signing_prepare"
 
 ///|
+#borrow(library, key)
+extern "C" fn original_key_public_project_prepare_ffi(
+  library : Library,
+  key : @filesystem.PrivateFileProjection,
+) -> OriginalKeySigningAttempt = "actql_native_original_key_public_project_prepare"
+
+///|
 #borrow(original)
 extern "C" fn original_key_signing_ready_ffi(
   original : OriginalKeySigningAttempt,
@@ -47,6 +54,12 @@ extern "C" fn original_key_signing_ready_ffi(
 extern "C" fn original_key_signing_once_ffi(
   original : OriginalKeySigningAttempt,
 ) -> Int32 = "actql_native_original_key_signing_once"
+
+///|
+#borrow(original)
+extern "C" fn original_key_public_project_once_ffi(
+  original : OriginalKeySigningAttempt,
+) -> Int32 = "actql_native_original_key_public_project_once"
 
 ///|
 #borrow(original)
@@ -107,12 +120,19 @@ pub fn Library::prepare_original_key_signing_attempt(
     preimage,
     preimage.length(),
   )
-  if original_key_signing_ready_ffi(original) {
-    Ok(original)
+  original.require_prepared()
+}
+
+///|
+fn OriginalKeySigningAttempt::require_prepared(
+  self : Self,
+) -> Result[Self, NativeSignatureIssue] {
+  if original_key_signing_ready_ffi(self) {
+    Ok(self)
   } else {
-    let issue = original.primary_issue().unwrap_or(InvalidInput)
+    let issue = self.primary_issue().unwrap_or(InvalidInput)
     // Refused construction has acquired no descriptor or private material.
-    let _ = original.close_checked()
+    let _ = self.close_checked()
     Err(issue)
   }
 }
@@ -173,4 +193,36 @@ pub fn OriginalKeySigningAttempt::close_checked(
     1 => Err(CleanupPending)
     _ => Err(InvalidInput)
   }
+}
+
+///|
+fn Library::project_original_ed25519_raw32(
+  self : Self,
+  key : @filesystem.PrivateFileProjection,
+  retain_pending : (() -> Bool) -> Unit,
+) -> Result[Bytes, NativeSignatureIssue] {
+  self
+  .require_current()
+  .bind(_ => {
+    original_key_public_project_prepare_ffi(self, key).require_prepared()
+  })
+  .bind(original => {
+    let projected = match original_key_public_project_once_ffi(original) {
+      0 => {
+        let output = Bytes::make(32, 0)
+        if original_key_signing_copy_ffi(original, output, output.length()) {
+          Ok(output)
+        } else {
+          Err(Verification("public key projection failed"))
+        }
+      }
+      status => Err(original_key_signing_issue(status))
+    }
+    if original.close_checked() is Ok(_) {
+      projected
+    } else {
+      retain_pending(() => original.close_checked() is Ok(_))
+      Err(CleanupPending)
+    }
+  })
 }

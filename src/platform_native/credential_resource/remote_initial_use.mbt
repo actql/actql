@@ -59,6 +59,7 @@ pub fn install_native_remote_credential_exchange_service(
     operations,
     authorize,
     fn() { @env.now().reinterpret_as_int64() },
+    host_resolver=client is None,
     claim_initial_remote_use=Some(claim_initial_use),
     retain_remote_use=Some(retain_use),
   )

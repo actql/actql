@@ -23,23 +23,28 @@ pub fn client_original_credential_http_exchange(
 ) -> @credential_resource.NativeLocalCredentialExchange[
   @js_http.JsOriginalHttpIssue,
 ] {
-  original_credential_http_exchange(
-    (original, verb, names, values, body) => {
-      prepare(
-        original.url,
-        original.secret_path,
-        original.expires_at_milliseconds.to_double(),
-        verb,
-        names,
-        values,
-        body,
-      )
-    },
-    retain_cleanup,
-    max_response_bytes,
-    chunk_extent,
-    max_reads,
-  )
+  (request, current) => {
+    guard request.credential is SecretFile(path) else {
+      return Err(@effect.DefinitelyNotSent(InvalidOriginalHttpRequest))
+    }
+    original_credential_http_exchange(
+      (original, verb, names, values, body) => {
+        prepare(
+          original.url,
+          path,
+          original.expires_at_milliseconds.to_double(),
+          verb,
+          names,
+          values,
+          body,
+        )
+      },
+      retain_cleanup,
+      max_response_bytes,
+      chunk_extent,
+      max_reads,
+    )(request, current)
+  }
 }
 
 ///|

@@ -25,6 +25,7 @@ pub(all) struct LocalCryptoPrimitives {
     Bytes,
     NativeSignatureIssue,
   ])?
+  project_original_ed25519 : ((Bytes) -> Result[Bytes, NativeSignatureIssue])?
   private_cipher : ((Bytes, Bytes, Bytes, Bool) -> Result[
     Bytes,
     NativePrivateEvidenceIssue,

@@ -48,7 +48,7 @@ test "Catalog installation selects the existing bodyless GET operation" {
   assert_eq(operation.resource_origin, "https://provider.example")
   assert_eq(operation.operation, "salesforce:catalog:describe")
   assert_eq(operation.path, "/services/data/v61.0/sobjects/Account/describe")
-  assert_eq(operation.secret_path, "/private/provider-token")
+  assert_true(operation.credential is SecretFile("/private/provider-token"))
   assert_true(operation.verb is @http.Get)
   assert_eq(operation.max_request_bytes, 0)
 }
@@ -170,7 +170,7 @@ fn holder_effect_catalog_operation(
     "/sobjects/" +
     resource +
     "/describe",
-    secret_path,
+    credential: SecretFile(secret_path),
     verb: @http.Get,
     max_request_bytes: 0,
     request_headers: None,

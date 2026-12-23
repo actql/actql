@@ -110,6 +110,7 @@ fn epoch_test_crypto() -> @crypto.Library {
     verify_ed25519: None,
     ed25519_public_key_raw32: None,
     sign_original_ed25519: None,
+    project_original_ed25519: None,
     private_cipher: None,
   }).unwrap()
 }

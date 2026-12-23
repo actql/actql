@@ -25,6 +25,7 @@ pub fn Library::hmac_sha256(Self, Bytes, Bytes) -> Result[Bytes, NativeSignature
 pub fn Library::open_private_evidence(Self, Bytes, String, String, Bytes) -> Result[Bytes, NativePrivateEvidenceIssue]
 pub fn Library::original_private_evidence_cipher(Self, Bytes, Bytes, Bytes, Bool) -> Result[Bytes, NativePrivateEvidenceIssue]
 pub fn Library::prepare_original_key_signing_attempt(Self, @filesystem.PrivateFileProjection, Bytes, Bytes) -> Result[OriginalKeySigningAttempt, NativeSignatureIssue]
+pub fn Library::project_original_ed25519_public_spki(Self, @filesystem.PrivateFileProjection, String?, (() -> Bool) -> Unit) -> Result[String, NativeSignatureIssue]
 pub fn Library::random_bytes(Self, Int32) -> Result[Bytes, NativeSignatureIssue]
 pub fn Library::require_current(Self) -> Result[Unit, NativeSignatureIssue]
 pub fn Library::seal_private_evidence(Self, Bytes, String, String, Bytes) -> Result[Bytes, NativePrivateEvidenceIssue]
@@ -39,6 +40,7 @@ pub(all) struct LocalCryptoPrimitives {
   verify_ed25519 : ((String, Bytes, Bytes) -> Result[Bool, NativeSignatureIssue])?
   ed25519_public_key_raw32 : ((String) -> Result[Bytes, NativeSignatureIssue])?
   sign_original_ed25519 : ((Bytes, Bytes, Bytes) -> Result[Bytes, NativeSignatureIssue])?
+  project_original_ed25519 : ((Bytes) -> Result[Bytes, NativeSignatureIssue])?
   private_cipher : ((Bytes, Bytes, Bytes, Bool) -> Result[Bytes, NativePrivateEvidenceIssue])?
 }
 

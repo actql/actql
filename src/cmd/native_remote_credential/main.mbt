@@ -231,7 +231,7 @@ fn execute_checked(matches : @argparse.Matches) -> String raise CommandStop {
           max_request_bytes: 0,
           request_headers: None,
           response_headers: None,
-          secret_path: checked(option(matches, "secret-file")),
+          credential: SecretFile(checked(option(matches, "secret-file"))),
         },
       ],
       _ => true,

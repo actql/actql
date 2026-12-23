@@ -638,14 +638,14 @@ export function bindOriginalUndiciRequestPort(fetch: unknown, endpoint: string,
 
 // The installed physical connector supplies its own credential resolution.
 // MoonBit checks original use authority after this port returns the transport.
-export function bindOriginalUndiciCredentialPort(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
+export function bindOriginalUndiciCredentialPort<Selection = string>(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
   {method: OriginalHttpMethod | 'DELETE'; origin: string; path: string},
-  controller: AbortController, borrowHeader: (selection: string, expiresAtMs: number) =>
+  controller: AbortController, borrowHeader: (selection: Selection, expiresAtMs: number) =>
     Promise<readonly [string, string]>) {
   // Only this credential port holds the transport selected for the Effect.
   const {responseLimits, origin, path} = options;
   const fetch = selectOriginalUndiciFetch(options, {origin, path});
-  return async (url: string, selection: string, expiresAtMs: number, method: string,
+  return async (url: string, selection: Selection, expiresAtMs: number, method: string,
     names: string[], values: string[], body: string) => {
     if (method === 'DELETE' && body !== '') throw issue('UndiciOriginalRequestMismatch');
     const headers = names.map((name, index) => [name, values[index]]);

@@ -14,6 +14,7 @@ test "managed Host crypto uses the original primitives and authenticates exact b
     verify_ed25519: None,
     ed25519_public_key_raw32: None,
     sign_original_ed25519: None,
+    project_original_ed25519: None,
     private_cipher: None,
   }).unwrap()
   assert_eq(library.random_bytes(32).unwrap().length(), 32)
@@ -84,6 +85,7 @@ test "managed Ed25519 verifies only the exact canonical signature and original p
       }
     }),
     sign_original_ed25519: None,
+    project_original_ed25519: None,
     private_cipher: None,
   }).unwrap()
   assert_eq(library.verify_ed25519(pem, b"", signature), Ok(true))

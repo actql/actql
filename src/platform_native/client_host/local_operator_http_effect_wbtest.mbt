@@ -462,7 +462,7 @@ async test "registered DELETE uses the exact Local credential, with refusal befo
         resource_origin: scope.resource_origin,
         operation: scope.operation,
         path,
-        secret_path: "installed-token",
+        credential: SecretFile("installed-token"),
         verb: @http.Delete,
         max_request_bytes: 0,
         request_headers: None,
@@ -481,7 +481,7 @@ async test "registered DELETE uses the exact Local credential, with refusal befo
       request.verb is @http.Delete &&
       request.body == b"" &&
       request.url == scope.resource_origin + path &&
-      request.secret_path == "installed-token" else {
+      request.credential is SecretFile("installed-token") else {
       return Err(@effect.DefinitelyNotSent("changed original"))
     }
     let bounded = request.bounded_http_request(128)

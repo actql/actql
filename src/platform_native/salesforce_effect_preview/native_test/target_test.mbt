@@ -175,7 +175,7 @@ fn target_service(
         max_request_bytes: 0,
         request_headers: None,
         response_headers: None,
-        secret_path: required_env("ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET"),
+        credential: SecretFile(required_env("ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET")),
       },
     ],
     authorize,

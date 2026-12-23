@@ -711,7 +711,7 @@ fn NativeLocalSalesforcePreparationBinding::original_installation(
         path: @catalog.local_target_read_request_path(target.request),
         // The real original basename is metadata only; the Local hook exclusively
         // opens the opaque file. Remote/Resume secret path semantics are unchanged.
-        secret_path: selection.credential_file,
+        credential: SecretFile(selection.credential_file),
         verb: @http.Get,
         max_request_bytes: 0,
         request_headers: None,

@@ -17,6 +17,22 @@ test "Native original private-key signing keeps its same physical child and spen
   let public_key = @base64.decode(
     "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
   )
+  // RFC 8032 tests 1 and 2 are independent public identities.
+  let public_one = "-----BEGIN PUBLIC KEY-----\n" +
+    "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n" +
+    "-----END PUBLIC KEY-----\n"
+  let public_two = "-----BEGIN PUBLIC KEY-----\n" +
+    "MCowBQYDK2VwAyEAPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\n" +
+    "-----END PUBLIC KEY-----\n"
+  let pending = Ref(0)
+  let retain_pending = _ => pending.val += 1
+  assert_eq(library.project_original_ed25519_public_spki(key, None, retain_pending), Ok(public_one))
+  assert_eq(library.project_original_ed25519_public_spki(key, Some(public_one), retain_pending), Ok(public_one))
+  assert_true(
+    library.project_original_ed25519_public_spki(key, Some(public_two), retain_pending)
+    is Err(InvalidPrivateKey(_)),
+  )
+  assert_eq(pending.val, 0)
   let original = library
     .prepare_original_key_signing_attempt(key, public_key, b"")
     .unwrap()

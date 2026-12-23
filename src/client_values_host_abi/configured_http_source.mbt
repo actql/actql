@@ -5,7 +5,7 @@ pub type JsPrepareInstalledHttpSource = (
   Int32,
   String,
   String,
-  String,
+  @credential_resource.NativeCredentialMaterial,
   Double,
   String,
   FixedArray[String],
@@ -16,17 +16,13 @@ pub type JsPrepareInstalledHttpSource = (
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
 ///|
-pub type JsPrepareSourcePublicKey = (String) -> @js_async.Promise[String]
-
-///|
-async fn InstalledLocalRuntime::bind_configured_http_sources(
+fn InstalledLocalRuntime::bind_configured_http_sources(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   originals : Array[@installed_host.NativeLocalHttpSourceOriginal],
   runtime : @installed_host.NativeLocalPackagedRuntime,
   prepare : JsPrepareInstalledHttpSource,
-  public_key_from_original : JsPrepareSourcePublicKey,
-) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] noraise {
+) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] {
   self.http_source_cleanup
   .assemble_sources(
     journal,
@@ -35,22 +31,10 @@ async fn InstalledLocalRuntime::bind_configured_http_sources(
     self.crypto,
     self.diagnostic_ceiling,
     physical => Ok(configured_http_source_transport(physical, prepare)),
-    result => @js_async.Promise::from_async(() => result),
     sources=self.http_sources,
-    resolver_material="resolve-source-secret",
-    project_public_key=(path, continue_) => {
-      @js_async.Promise::from_async(() => {
-        let pem = public_key_from_original(path).wait() catch {
-          _ => return continue_(Err(InvalidInput)).wait()
-        }
-        continue_(Ok(pem)).wait()
-      })
-    },
+    host_resolver=true,
     primitives=self.root_primitives,
   )
-  .wait() catch {
-    _ => Err(InvalidInput)
-  }
 }
 
 ///|
@@ -81,7 +65,7 @@ fn configured_http_source_transport(
           physical.max_secret_bytes,
           physical.origin,
           request.url,
-          request.secret_path,
+          request.credential,
           request.expires_at_milliseconds.to_double(),
           verb,
           names,

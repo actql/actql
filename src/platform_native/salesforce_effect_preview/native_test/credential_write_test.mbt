@@ -30,7 +30,9 @@ fn write_operation(
     resource_origin: target_scope().resource_origin,
     operation: "salesforce:record:update",
     path: @catalog.single_write_request_path(request),
-    secret_path: required_env("ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET"),
+    credential: SecretFile(
+      required_env("ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET"),
+    ),
     verb: @http.Patch,
     max_request_bytes: 1024,
     request_headers: None,
@@ -117,13 +119,16 @@ test "Native credential write uses exact checked bytes and does not resend after
     )
     is Err(@resource.AccessDenied),
   )
+  guard operation.credential is SecretFile(secret_path) else {
+    fail("expected file-backed credential")
+  }
   assert_true(
     client.request_bearer_file(
       @http.Patch,
       scope.resource_origin + operation.path,
       [{ name: "authorization", value: "Bearer foreign", }],
       body,
-      operation.secret_path,
+      secret_path,
       2000000000000L,
     )
     is Err(@http.InvalidRequest),
@@ -134,7 +139,7 @@ test "Native credential write uses exact checked bytes and does not resend after
       scope.resource_origin + operation.path,
       [],
       body,
-      operation.secret_path,
+      secret_path,
       1L,
     )
     is Err(@http.DeadlineExpired),

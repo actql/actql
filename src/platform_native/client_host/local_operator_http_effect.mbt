@@ -297,7 +297,7 @@ fn validate_registered_object_storage_profile(
     row.resource == "objects" &&
     row.connection == original.connection &&
     row.authority == original.authority &&
-    row.operation.secret_path == original.secret_path &&
+    row.operation.credential == SecretFile(original.secret_path) &&
     row.operation.resource_origin == original.resource_origin &&
     row.operation.operation == "gcs:object:delete" &&
     row.request.operation == row.operation.operation &&

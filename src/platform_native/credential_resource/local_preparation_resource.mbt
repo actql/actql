@@ -1,6 +1,6 @@
 ///|
 /// The existing private-root Owner issued this original installation material.
-/// The operation's legacy secret_path is not used by Local Preparation; the
+/// Local Preparation supplies credential bytes through the installed original; the
 /// physical hook opens only the retained projection below its original root.
 pub(all) struct NativeLocalPreparationCredentialInstallation {
   operation : NativeCredentialOperation

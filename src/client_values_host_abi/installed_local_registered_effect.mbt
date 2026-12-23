@@ -213,7 +213,7 @@ fn InstalledEffectHttpFields::native_operation(
         resource_origin: self.origin,
         operation: self.operation,
         path: self.path,
-        secret_path: self.secretPath,
+        credential: SecretFile(self.secretPath),
         verb,
         max_request_bytes: self.maxRequestBytes,
         request_headers: Some(headers),

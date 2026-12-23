@@ -39,11 +39,18 @@ pub(all) struct NativeCredentialScope {
 }
 
 ///|
+#derive(Eq)
+pub(all) enum NativeCredentialMaterial {
+  SecretFile(String)
+  HostResolver
+}
+
+///|
 pub(all) struct NativeCredentialOperation {
   resource_origin : String
   operation : String
   path : String
-  secret_path : String
+  credential : NativeCredentialMaterial
   verb : @http.NativeHttpMethod
   max_request_bytes : Int32
   request_headers : @io.CredentialRequestHeaders?
@@ -127,7 +134,7 @@ fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
 }
 
 ///|
-fn valid_operation(value : NativeCredentialOperation) -> Bool {
+fn valid_operation(value : NativeCredentialOperation, host_resolver~ : Bool = false) -> Bool {
   @io.valid_credential_request_bytes(
     connector_http_method(value.verb),
     0,
@@ -138,9 +145,10 @@ fn valid_operation(value : NativeCredentialOperation) -> Bool {
   !value.operation.is_empty() &&
   value.operation.length() <= 512 &&
   @io.credential_request_target(value.path) is Some(_) &&
-  !value.secret_path.is_empty() &&
-  value.secret_path.length() <= 4096 &&
-  !value.secret_path.contains("\u{0}")
+  (match value.credential {
+    SecretFile(path) => !path.is_empty() && path.length() <= 4096 && !path.contains("\u{0}")
+    HostResolver => host_resolver && value.verb is @http.Get
+  })
 }
 
 ///|
@@ -418,6 +426,7 @@ fn install_native_credential_resource_service_with_clock(
   operations : Array[NativeCredentialOperation],
   authorize : (NativeCredentialAuthorization) -> Bool,
   clock : () -> Int64,
+  host_resolver~ : Bool = false,
   authorize_local~ : ((NativeLocalCredentialAuthorization) -> Bool)? = None,
   authorize_preparation~ : ((NativeLocalPreparationCredentialAuthorization) -> Bool)? = None,
   preparation_installations~ : Array[
@@ -439,7 +448,7 @@ fn install_native_credential_resource_service_with_clock(
   }
   if operations.is_empty() ||
     operations.any(operation => {
-      !valid_operation(operation) ||
+      !valid_operation(operation, host_resolver~) ||
       (
         operation.verb == @http.Delete &&
         (client is Some(_) || authorize_local is None)
@@ -671,17 +680,21 @@ fn call_native_credential_resource_owned_scope(
         request_headers=operation.request_headers,
         response_headers=operation.response_headers,
       )
-    None =>
+    None => {
+      guard operation.credential is SecretFile(path) else {
+        return Err(InvalidConfiguration)
+      }
       client.request_bearer_file(
         verb,
         operation.resource_origin + operation.path,
         @http.native_credential_request_headers(operation.request_headers, verb),
         request.body,
-        operation.secret_path,
+        path,
         expires_at,
         request_target=Some(request_target),
         response_headers=operation.response_headers,
       )
+    }
   }
   match transport {
     Ok(response) =>

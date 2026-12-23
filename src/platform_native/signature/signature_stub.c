@@ -709,8 +709,8 @@ static int actql_signing_no_password(char *buffer, int size, int writing, void *
   return 0;
 }
 
-/* Resolve signing symbols only for signing. Existing verification, hashing
- * and Store users retain their original library-loading requirements. */
+/* Read the private key inside the existing library scope. Projection exports
+ * only its public component and does not load the signing operations. */
 static int actql_signature_sign_material(
   actql_native_signature_library *library,
   const unsigned char *private_key,
@@ -718,7 +718,8 @@ static int actql_signature_sign_material(
   const unsigned char *message,
   int32_t message_length,
   const unsigned char *expected_public_key,
-  unsigned char signature[ACTQL_ED25519_SIGNATURE_BYTES]
+  unsigned char signature[ACTQL_ED25519_SIGNATURE_BYTES],
+  unsigned char *projected_public_key
 ) {
   ACTQL_SIGNATURE_SCOPE(library, 2);
   if (!actql_signature_library_available(library) ||
@@ -730,9 +731,10 @@ static int actql_signature_sign_material(
   typedef int (*sign_fn)(EVP_MD_CTX *, unsigned char *, size_t *,
                          const unsigned char *, size_t);
   sign_fn sign = NULL;
-  if (!actql_load_symbol(library, (void **)&read_private, "PEM_read_bio_PrivateKey") ||
-      !actql_load_symbol(library, (void **)&sign_init, "EVP_DigestSignInit") ||
-      !actql_load_symbol(library, (void **)&sign, "EVP_DigestSign")) return 5;
+  if (!actql_load_symbol(library, (void **)&read_private, "PEM_read_bio_PrivateKey")) return 5;
+  if (projected_public_key == NULL &&
+      (!actql_load_symbol(library, (void **)&sign_init, "EVP_DigestSignInit") ||
+       !actql_load_symbol(library, (void **)&sign, "EVP_DigestSign"))) return 5;
   BIO *bio = library->bio_new_mem_buf(private_key, private_key_length);
   if (bio == NULL) return 5;
   EVP_PKEY *key = read_private(bio, NULL, actql_signing_no_password, NULL);
@@ -742,7 +744,7 @@ static int actql_signature_sign_material(
     library->evp_pkey_free(key);
     return 4;
   }
-  if (expected_public_key != NULL) {
+  if (expected_public_key != NULL || projected_public_key != NULL) {
     if (library->evp_pkey_get_raw_public_key == NULL &&
         !actql_load_symbol(library, (void **)&library->evp_pkey_get_raw_public_key,
           "EVP_PKEY_get_raw_public_key")) {
@@ -752,7 +754,14 @@ static int actql_signature_sign_material(
     unsigned char observed[32];
     size_t length = sizeof(observed);
     int ready = library->evp_pkey_get_raw_public_key(key, observed, &length);
-    bool matches = ready == 1 && length == sizeof(observed) &&
+    bool projected = ready == 1 && length == sizeof(observed);
+    if (projected_public_key != NULL) {
+      if (projected) memcpy(projected_public_key, observed, sizeof(observed));
+      memset(observed, 0, sizeof(observed));
+      library->evp_pkey_free(key);
+      return projected ? 0 : 5;
+    }
+    bool matches = projected &&
       memcmp(observed, expected_public_key, sizeof(observed)) == 0;
     memset(observed, 0, sizeof(observed));
     if (!matches) {
@@ -781,7 +790,7 @@ moonbit_bytes_t actql_native_signature_sign_ed25519(
 ) {
   unsigned char signature[ACTQL_ED25519_SIGNATURE_BYTES];
   int status = actql_signature_sign_material(library, private_key,
-    private_key_length, message, message_length, NULL, signature);
+    private_key_length, message, message_length, NULL, signature, NULL);
   moonbit_bytes_t result;
   if (status == 0) {
     result = moonbit_make_bytes_raw(1 + ACTQL_ED25519_SIGNATURE_BYTES);

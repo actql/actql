@@ -119,7 +119,7 @@ pub(all) struct NativeLocalCredentialExchangeRequest {
   url : String
   path : String
   body : Bytes
-  secret_path : String
+  credential : NativeCredentialMaterial
   expires_at_milliseconds : Int64
   request_headers : @io.CredentialRequestHeaders?
   response_headers : @io.CredentialResponseHeaderNames?
@@ -272,7 +272,7 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
     url: operation.resource_origin + operation.path,
     path: operation.path,
     body: Bytes::from_array(original.body.to_array()),
-    secret_path: operation.secret_path,
+    credential: operation.credential,
     expires_at_milliseconds: prepared.expires_at,
     request_headers: operation.request_headers,
     response_headers: operation.response_headers,
@@ -350,6 +350,9 @@ pub fn native_credential_http_exchange(
   direct_origin~ : Bool = false,
 ) -> NativeLocalCredentialExchange[@http.NativeHttpIssue] {
   (request, current) => {
+    guard request.credential is SecretFile(path) else {
+      return Err(@effect.DefinitelyNotSent(@http.InvalidRequest))
+    }
     let entered = Ref(false)
     let observed = client.request_bearer_file(
       request.verb,
@@ -359,7 +362,7 @@ pub fn native_credential_http_exchange(
         request.verb,
       ),
       request.body,
-      request.secret_path,
+      path,
       request.expires_at_milliseconds,
       request_target=@io.credential_request_target(request.path),
       response_headers=request.response_headers,

@@ -28,28 +28,51 @@ extern "js" fn sign_private_message(
   #| (key, message) => process.getBuiltinModule('node:crypto').sign(null, message, key)
 
 ///|
+fn decode_node_original_ed25519(
+  pem : Bytes,
+) -> Result[NodePrivateKey, @signature.NativeSignatureIssue] {
+  guard !pem.is_empty() && pem.length() <= 8192 else {
+    return Err(InvalidInput)
+  }
+  observe_local_io(() => open_private_pem(pem))
+  .map_err(_ => @signature.InvalidPrivateKey("private key decode rejected"))
+  .bind(key => {
+    if key.key_type() == "ed25519" {
+      Ok(key)
+    } else {
+      Err(UnsupportedKey("private key is not Ed25519"))
+    }
+  })
+}
+
+///|
+fn node_original_public_raw32(
+  key : NodePrivateKey,
+) -> Result[Bytes, @signature.NativeSignatureIssue] {
+  observe_local_io(() => key.public_key().spki_der())
+  .map_err(_ => @signature.Verification("public key projection failed"))
+  .bind(node_ed25519_public_der_raw32)
+}
+
+///|
+fn project_node_original_ed25519(
+  pem : Bytes,
+) -> Result[Bytes, @signature.NativeSignatureIssue] {
+  decode_node_original_ed25519(pem).bind(node_original_public_raw32)
+}
+
+///|
 /// This receives only the original file bytes borrowed by the signing attempt.
 fn sign_node_original_ed25519(
   pem : Bytes,
   expected_public_key : Bytes,
   message : Bytes,
 ) -> Result[Bytes, @signature.NativeSignatureIssue] {
-  guard !pem.is_empty() &&
-    pem.length() <= 8192 &&
-    expected_public_key.length() == 32 &&
-    message.length() <= 1048576 else {
+  guard expected_public_key.length() == 32 && message.length() <= 1048576 else {
     return Err(InvalidInput)
   }
-  observe_local_io(() => open_private_pem(pem))
-  .map_err(_ => @signature.InvalidPrivateKey("private key decode rejected"))
-  .bind(key => {
-    guard key.key_type() == "ed25519" else {
-      return Err(UnsupportedKey("private key is not Ed25519"))
-    }
-    observe_local_io(() => key.public_key().spki_der())
-    .map_err(_ => @signature.Verification("public key projection failed"))
-    .bind(node_ed25519_public_der_raw32)
-    .bind(public => {
+  decode_node_original_ed25519(pem).bind(key => {
+    node_original_public_raw32(key).bind(public => {
       guard timing_safe_equal(public, expected_public_key) else {
         return Err(
           InvalidPrivateKey("original private and public keys do not match"),
