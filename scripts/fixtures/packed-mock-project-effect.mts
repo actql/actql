@@ -73,32 +73,46 @@ async function startTemplate() {
 }
 
 function checkPreview(body: {
+  version: string;
+  review_projection_cid: string;
   effect_preview_cid: string;
-  executed: boolean;
-  model_derived: boolean;
-  effects: Array<{
-    effect_kind: string;
-    executed: boolean;
+  approval_claims: string[];
+  displayed_scope: {effects: Array<{
+    effect_id: string;
+    kind: string;
     target: string;
     count: number;
-    changes: Array<{
-      target_row_identity: string;
-      before: {value: {Churn_Risk__c: string; Risk_Reason__c: string | null}};
-      after: {value: {Churn_Risk__c: string; Risk_Reason__c: string}};
-    }>;
+  }>};
+  displayed_rows: Array<{
+    effect_id: string;
+    target_row_identity: string;
+    preview_strength: string;
+    target_guard: {state: string; version_cid: string};
+    before: {state: string; value: {Churn_Risk__c: string; Risk_Reason__c: string | null}};
+    after: {state: string; value: {Churn_Risk__c: string; Risk_Reason__c: string}};
+    intended_changes: {state: string; value: {Churn_Risk__c: string; Risk_Reason__c: string}};
   }>;
 }, checkpoint: CheckpointSummary) {
   assert.equal(checkpoint.requiredArtifact?.type, 'effect_set_preview');
+  assert.equal(body.version, 'actql-review-projection/0.1');
+  assert.equal(body.review_projection_cid, checkpoint.reviewProjectionCid);
   assert.equal(body.effect_preview_cid, checkpoint.requiredArtifact.cid);
-  assert.equal(body.executed, false);
-  assert.equal(body.model_derived, true);
-  assert.equal(body.effects.length, 1);
-  const [effect] = body.effects;
-  assert.equal(effect.executed, false);
-  assert.equal(effect.effect_kind, 'update');
+  assert.deepEqual(body.approval_claims, ['effect_scope_approved']);
+  assert.equal(body.displayed_scope.effects.length, 1);
+  const [effect] = body.displayed_scope.effects;
+  assert.equal(effect.kind, 'update');
   assert.equal(effect.target, 'connector://salesforce/Account');
   assert.equal(effect.count, 2);
-  assert.deepEqual(effect.changes.map(({target_row_identity: id, before, after}) => ({
+  for (const row of body.displayed_rows) {
+    assert.equal(row.effect_id, effect.effect_id);
+    assert.equal(row.preview_strength, 'full_diff');
+    assert.equal(row.target_guard.state, 'version');
+    assert.match(row.target_guard.version_cid, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(row.before.state, 'present');
+    assert.equal(row.after.state, 'present');
+    assert.deepEqual(row.intended_changes, row.after);
+  }
+  assert.deepEqual(body.displayed_rows.map(({target_row_identity: id, before, after}) => ({
     id, before: [before.value.Churn_Risk__c, before.value.Risk_Reason__c], after: after.value,
   })).sort((a, b) => a.id.localeCompare(b.id)), [
     {id: '001Acme', before: ['low', null],
