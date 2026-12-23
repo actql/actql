@@ -40,14 +40,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         Environment(name) =>
           (
             RequestBearer,
-            Some(() => {
-              guard @env.get_env_var(name) is Some(value) &&
-                @scalar.admit_utf8_length(value, physical.max_secret_bytes)
-                is Ok(_) else {
-                return None
-              }
-              Some(@utf8.encode(value))
-            }),
+            Some(local_http_environment_bearer(name, physical.max_secret_bytes)),
           )
         Resolver => return Err(InvalidInput)
       }
@@ -122,4 +115,18 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     sources=ports,
   )
   .map(_ => @local_host.combine_native_local_site_sources(ports, None))
+}
+
+///|
+fn local_http_environment_bearer(
+  name : String,
+  maximum_bytes : Int32,
+) -> () -> Bytes? {
+  () => {
+    guard @env.get_env_var(name) is Some(value) &&
+      @scalar.admit_utf8_length(value, maximum_bytes) is Ok(_) else {
+      return None
+    }
+    Some(@utf8.encode(value))
+  }
 }
