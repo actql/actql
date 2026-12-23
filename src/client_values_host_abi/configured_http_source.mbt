@@ -57,7 +57,7 @@ fn configured_http_source_transport(
         }
       })
     })
-    let exchange = scope => {
+    let exchange = (scope, _) => {
       original_credential_http_exchange(
         (request, verb, names, values, body) => {
           prepare(

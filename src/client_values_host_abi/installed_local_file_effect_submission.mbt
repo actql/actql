@@ -303,7 +303,7 @@ async fn InstalledLocalSubmission::run_file_effect(
               ledger,
               live: () => self.connection.is_open(),
               current,
-              in_original_read: None,
+              read_scope: None,
               retain_returned_credential: None,
             })
           },

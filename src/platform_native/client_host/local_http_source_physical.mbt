@@ -220,10 +220,17 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
     max_response_bytes: definition.bounds.page.max_bytes,
     max_secret_bytes: definition.max_secret_bytes,
   }).bind(transport => {
-    original.site_source(runtime, issuer, credential_material, transport, async fn() -> Bool noraise {
-      @async.sleep(0)
-      true
-    })
+    original.site_source(
+      journal,
+      runtime,
+      issuer,
+      credential_material,
+      transport,
+      async fn() -> Bool noraise {
+        @async.sleep(0)
+        true
+      },
+    )
   })
 }
 

@@ -504,22 +504,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     original : @local.ClientInstalledManagedRun,
     ledger : @resources.Ledger,
   ) noraise {
-    let in_original_read = (capture, inspect) => {
-      guard physical_equal(operation.receiver.capture, capture) else {
-        return false
-      }
-      access.base.in_original_read(
-        (_, authorized) => {
-          if authorized() && inspect() {
-            Ok(())
-          } else {
-            Err(AuthorizationDenied)
-          }
-        },
-        source=access.source,
-      )
-      is Ok(_)
-    }
+    let read_scope : NativeLocalSiteReadScope = { access, borrowed: false, }
     let requested = (source, current) => NativeLocalSiteReadRequest::{
       source,
       occurrence: QuerySourceRead(prepared, slot),
@@ -527,9 +512,18 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       definition,
       owner: original,
       ledger,
-      live: () => access.base.require_execution_scope() is Ok(_),
-      current,
-      in_original_read: Some(in_original_read),
+      live: () => {
+        read_scope.borrowed || access.base.require_execution_scope() is Ok(_)
+      },
+      current: () => {
+        if read_scope.borrowed {
+          guard start is FirstValuesStart(first) else { return false }
+          access.require_start_current(first, observe_fresh_run=true) is Ok(_)
+        } else {
+          current()
+        }
+      },
+      read_scope: Some(read_scope),
       retain_returned_credential: Some(grant => {
         returned_source_credentials.push(grant)
       }),

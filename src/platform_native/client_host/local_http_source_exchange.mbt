@@ -4,6 +4,7 @@ pub(all) enum NativeLocalHttpSourceExchangeIssue[PhysicalIssue] {
   Wait(PhysicalIssue)
   Charge(@rows.RowHostIssue)
   Grant(@credential_resource.NativeCredentialResourceIssue)
+  ReadScope(NativeClientValuesWorkIssue)
   Credential(
     @effect.EffectSendFailure[
       @credential_resource.NativeLocalCredentialExchangeIssue[PhysicalIssue],
@@ -21,9 +22,10 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
 
 ///|
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
-  exchange : (@credential_resource.NativeCredentialScope) -> @credential_resource.NativeLocalCredentialExchange[
-    Issue,
-  ]
+  exchange : (
+    @credential_resource.NativeCredentialScope,
+    NativeLocalSiteReadRequest,
+  ) -> @credential_resource.NativeLocalCredentialExchange[Issue]
   close : () -> Bool
   wait : async (Int64) -> Result[Unit, Issue] noraise
   failure : (Issue) -> NativeLocalHttpPhysicalFailure
@@ -41,6 +43,7 @@ priv struct NativeLocalHttpSourceOperationExchange[Issue] {
 /// Allocate one signed grant lazily, after the RowRun has admitted capacity
 /// for its first response. The same grant owns all pages and retry ordinals.
 fn[PhysicalIssue] prepare_native_local_http_source_exchange(
+  journal : NativeLocalJournalCapture,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   operation : @credential_resource.NativeCredentialOperation,
   scope : @credential_resource.NativeCredentialScope,
@@ -54,7 +57,25 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   let exchange = async fn(http, ordinal, enter, meter) noraise {
     if original.val is None {
       guard (request.live)() else { return Err(InvalidSourceRequest) }
-      let held = match issuer.prepare(scope, max_requests) {
+      // The adopted key belongs to the original Read. Return that loan
+      // before resuming the same Source execution and sending its request.
+      let prepare = () => issuer.prepare(scope, max_requests)
+      let prepared = if request.read_scope is Some(_) {
+        match
+          request.with_original_read(journal, authorized => {
+            if authorized() {
+              prepare()
+            } else {
+              Err(@credential_resource.AccessDenied)
+            }
+          }) {
+          Ok(result) => result
+          Err(issue) => return Err(ReadScope(issue))
+        }
+      } else {
+        prepare()
+      }
+      let held = match prepared {
         Ok(value) => value
         Err(issue) => return Err(Grant(issue))
       }
@@ -173,7 +194,8 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
     Charge(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
       HttpResponseLimit
     Charge(_) => HttpUnavailable
-    Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))
+    ReadScope(AuthorizationDenied)
+    | Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))
     | Credential(
       DefinitelyNotSent(
         CredentialExchangeOwner(
@@ -198,6 +220,6 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
         CredentialDenied => HttpCredentialDenied
         Unavailable => HttpUnavailable
       }
-    Grant(_) | Credential(_) => HttpUnavailable
+    ReadScope(_) | Grant(_) | Credential(_) => HttpUnavailable
   }
 }

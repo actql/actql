@@ -61,7 +61,28 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
       let transport : @local_host.NativeLocalHttpSourceTransport[
         @http.NativeHttpIssue,
       ] = {
-        exchange: _ => exchange,
+        exchange: (_, source) => {
+          fn(request, current) {
+            let entered = Ref(false)
+            match
+              source.with_original_read(capture, _ => {
+                exchange(request, () => {
+                  let admitted = current()
+                  entered.val = entered.val || admitted
+                  admitted
+                })
+              }) {
+              Ok(result) => result
+              Err(_) if entered.val =>
+                Err(
+                  @effect.PossiblySent(
+                    @http.Transport("Source Read return pending"),
+                  ),
+                )
+              Err(_) => Err(@effect.DefinitelyNotSent(@http.Closed))
+            }
+          }
+        },
         close: () => true,
         failure: issue => {
           match issue {

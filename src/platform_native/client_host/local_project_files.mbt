@@ -343,11 +343,11 @@ fn native_project_listing_sources(
         owner: managed,
         ledger,
         current,
-        in_original_read,
+        read_scope,
         ..
       } = input
       guard occurrence is QuerySourceRead(prepared, slot) &&
-        in_original_read is Some(in_original_read) &&
+        read_scope is Some(_) &&
         select(source) is Some(binding) &&
         current() else {
         return project_listing_refused()
@@ -416,7 +416,12 @@ fn native_project_listing_sources(
         borrow,
         stopped,
         current,
-        () => in_original_read(journal, project_current),
+        () => {
+          input.with_original_read(journal, authorized => {
+            authorized() && project_current()
+          })
+          is Ok(true)
+        },
       )
     },
     read_keyed: fn(_) { { capture: None, close: () => true, stopped: true, } },

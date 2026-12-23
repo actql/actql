@@ -45,6 +45,12 @@ pub fn NativeLocalSiteReadOccurrence::index(self : Self) -> Int32 {
 }
 
 ///|
+pub struct NativeLocalSiteReadScope {
+  priv access : NativeLocalRelationOriginalAccess
+  priv mut borrowed : Bool
+}
+
+///|
 pub(all) struct NativeLocalSiteReadRequest {
   source : String
   occurrence : NativeLocalSiteReadOccurrence
@@ -54,10 +60,34 @@ pub(all) struct NativeLocalSiteReadRequest {
   ledger : @resources.Ledger
   live : () -> Bool
   current : () -> Bool
-  in_original_read : ((NativeLocalJournalCapture, () -> Bool) -> Bool)?
+  read_scope : NativeLocalSiteReadScope?
   retain_returned_credential : ((
     @credential_resource.NativeReturnedSourceReadGrant,
   ) -> Unit)?
+}
+
+///|
+/// Lend only this Source Work's Read for a synchronous physical operation.
+pub fn[T] NativeLocalSiteReadRequest::with_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : (() -> Bool) -> T,
+) -> Result[T, NativeClientValuesWorkIssue] {
+  guard self.read_scope is Some(scope) &&
+    !scope.borrowed &&
+    physical_equal(scope.access.base.operation.receiver.capture, journal) else {
+    return Err(AuthorizationDenied)
+  }
+  scope.access.base.in_original_read(
+    (_, authorized) => {
+      scope.borrowed = true
+      defer {
+        scope.borrowed = false
+      }
+      Ok(operation(authorized))
+    },
+    source=scope.access.source,
+  )
 }
 
 ///|

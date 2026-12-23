@@ -348,7 +348,10 @@ pub fn native_credential_http_exchange(
   max_secret_bytes : Int32,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
-) -> NativeLocalCredentialExchange[@http.NativeHttpIssue] {
+) -> (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[
+  @http.NativeHttpResponse,
+  @effect.EffectSendFailure[@http.NativeHttpIssue],
+] {
   (request, current) => {
     guard request.credential is SecretFile(path) else {
       return Err(@effect.DefinitelyNotSent(@http.InvalidRequest))

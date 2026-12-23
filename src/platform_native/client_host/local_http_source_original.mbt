@@ -17,6 +17,7 @@ priv struct NativeLocalHttpSourceOperation {
 /// physical installer supplies only the adopted key, Journal and transport.
 pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   self : Self,
+  journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   credential_material : @credential_resource.NativeCredentialMaterial,
@@ -92,13 +93,14 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             operation.request.operation,
           )
           exchanges[operation.request.operation] = prepare_native_local_http_source_exchange(
+            journal,
             issuer,
             operation.request,
             scope,
             operation.route,
             operation.max_responses,
             input,
-            (physical.exchange)(scope),
+            (physical.exchange)(scope, input),
           )
         }
         Ok({
