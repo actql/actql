@@ -558,6 +558,11 @@ function publicBudgetFixture(data: BudgetDiagnostic, policy = data.kind === 'res
 }
 const publicBudgetRereadFixture = {sameHost: true, originalFailedRun: true, sameMessage: true, sameRevision: true, newSubmissions: 0};
 
+function originalBudgetInputFixture(document: string) {
+  return Object.freeze({input: Object.freeze({text: document, format: 'sql'}),
+    submissionRef: Object.freeze({nonce: 'original-submission'})});
+}
+
 async function collectionBudgetPorts() {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -598,28 +603,42 @@ test('collection boundary fixtures emit the complete original rows', () => {
 });
 
 test('normal budget evidence requires the original pre-send snapshot and exact exceeded Core quantities', async () => {
-  const {project} = await collectionBudgetPorts();
+  const {project, budgetProgram} = await collectionBudgetPorts();
+  const document = budgetProgram();
+  const input = originalBudgetInputFixture(document);
+  const receipt = {input};
+  const client = {async lookupSubmission(ref: unknown) {
+    assert.strictEqual(ref, input.submissionRef);
+    return {kind: 'unresolvable'};
+  }};
   const memory = {retainedBytes: 32768, executionBytes: 32768};
-  const outcome = {};
   const fact = {phase: 'request_snapshot', dimension: 'retention', requiredRetentionBytes: '131072',
     requiredExecutionBytes: '65536', availableRetentionBytes: '32768', availableExecutionBytes: '32768'};
-  assert.equal(project([fact], outcome, memory).verified, true);
-  assert.equal(project([{...fact, dimension: 'retention', requiredRetentionBytes: '9223372036854775807'}],
-    outcome, memory).requiredRetentionBytes, '9223372036854775807');
-  for (const [observed, publicOutcome] of [
-    [[], outcome], [[fact, fact], outcome], [[fact], undefined],
-    [[fact], {outcome: {kind: 'not_accepted'}}],
+  const verified = await project(client, document, [fact], receipt, memory);
+  assert.equal(verified.verified, true);
+  assert.equal(verified.outcome, 'before_admission');
+  assert.equal(verified.lookup, 'unresolvable');
+  const maximum = await project(client, document,
+    [{...fact, requiredRetentionBytes: '9223372036854775807'}], receipt, memory);
+  assert.equal(maximum.requiredRetentionBytes, '9223372036854775807');
+  for (const [observed, evidence] of [
+    [[], receipt], [[fact, fact], receipt], [[fact], undefined],
+    [[fact], {input: {input: input.input}}],
+    [[fact], {...receipt, outcome: {kind: 'not_accepted'}}],
     [[fact], {input: {original: true}}],
-    [[fact], {attempt: {kind: 'refused'}}],
-    [[{...fact, token: 'not-a-diagnostic-field'}], outcome],
-    [[{...fact, phase: 'initialization'}], outcome],
-    [[{...fact, phase: 'source_free_plan'}], outcome],
-    [[{...fact, requiredRetentionBytes: '32768'}], outcome],
-    [[{...fact, dimension: 'execution'}], outcome],
-    [[{...fact, availableExecutionBytes: '32769'}], outcome],
+    [[fact], {input: {...input, input: {text: 'SELECT 1', format: 'sql'}}}],
+    [[fact], {...receipt, attempt: {kind: 'refused'}}],
+    [[{...fact, token: 'not-a-diagnostic-field'}], receipt],
+    [[{...fact, phase: 'initialization'}], receipt],
+    [[{...fact, phase: 'source_free_plan'}], receipt],
+    [[{...fact, requiredRetentionBytes: '32768'}], receipt],
+    [[{...fact, dimension: 'execution'}], receipt],
+    [[{...fact, availableExecutionBytes: '32769'}], receipt],
     ...['-1', '+1', '01', '9223372036854775808', 703186240].map(value =>
-      [[{...fact, requiredExecutionBytes: value}], outcome]),
-  ]) assert.throws(() => project(observed, publicOutcome, memory));
+      [[{...fact, requiredExecutionBytes: value}], receipt]),
+  ]) await assert.rejects(() => project(client, document, observed, evidence, memory));
+  await assert.rejects(() => project({async lookupSubmission() {return {kind: 'ready'};}},
+    document, [fact], receipt, memory));
 });
 
 test('normal budget fixture submits once and keeps unrelated public failure as primary', async () => {
@@ -628,7 +647,8 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
     const report: CollectionReport = {cases: [], submits: 0}, observations: ObservationFile[] = [], saved: {path: string; value: unknown}[] = [];
     const primary = Object.assign(new Error('Actual public refusal'), {code: 'MoonBitHostFailure',
       capacity: {phase: 'request_snapshot'}}); // A lookalike error field is insufficient.
-    let submissions = 0;
+    const input = originalBudgetInputFixture(budgetProgram());
+    let submissions = 0, lookups = 0;
     const execute = () => run({assert, report, phase: 'budget', stateDir: '/fresh-own-budget',
       capacityObservations: observations, originalBudgetRefusal: project, oversizedRowProgram: budgetProgram,
       span: async (_name: string, action: () => unknown) => action(), save: async (path, value) => saved.push({path, value}),
@@ -643,13 +663,24 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
             {phase: 'request_snapshot', dimension: 'retention', requiredRetentionBytes: '131072',
               requiredExecutionBytes: '65536', availableRetentionBytes: '32768', availableExecutionBytes: '32768'});
           throw primary;
+        }, async lookupSubmission(ref: unknown) {
+          lookups++;
+          assert.strictEqual(ref, input.submissionRef);
+          return {kind: 'unresolvable'};
         }};
       },
       getSubmissionOutcome(value: unknown) {
         if (mode === 'unexpected-run') return {kind: 'ready'};
         assert.equal(value, primary); return mode === 'unrelated' ? {kind: 'not_accepted'} : undefined;
-      }, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined});
-    if (mode === 'exact') {await execute(); assert.equal(report.budgetRefusal!.verified, true);}
+      }, getSubmissionInput(value: unknown) {
+        assert.equal(value, primary);
+        return input;
+      }, getSubmissionAttempt: () => undefined});
+    if (mode === 'exact') {
+      await execute();
+      assert.equal(report.budgetRefusal!.verified, true);
+      assert.equal(report.budgetDisposition, 'before_admission');
+    }
     else if (mode === 'unexpected-run') {
       await assert.rejects(execute, {code: 'ERR_ASSERTION'});
       assert.deepEqual(saved.at(-1), {path: 'budget-unexpected-ref-before-close.json', value: {original: true}});
@@ -659,6 +690,7 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
       assert.equal(report.budgetRefusal, undefined); assert(report.budgetControlFailure);
     }
     assert.equal(submissions, 1); assert.equal(report.submits, 1);
+    assert.equal(lookups, mode === 'exact' ? 1 : 0);
     assert.deepEqual(saved[0], {path: 'budget-input-before-submit.json', value: {format: 'sql', document: budgetProgram()}});
   }
 });
@@ -666,18 +698,19 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
 test('normal budget parent refuses missing evidence pending close or wrong selected memory', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
   const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
-  for (const mode of ['exact', 'missing', 'outcome', 'memory', 'close', 'fd']) {
+  for (const mode of ['exact', 'missing', 'outcome', 'lookup', 'memory', 'close', 'fd']) {
     const actual = {phase: 'budget', pid: 12001, sourceFreeMaxWork: 30000000,
       requestMemory: {retainedBytes: 32768, executionBytes: 32768}, submits: 1,
       complete: true, firstClose: 'returned', aliveScopedFD: {before: 0, after: 0},
       cases: [{inputUtf8Bytes: 40017, expectedRefusal: 'request_snapshot', complete: true}],
-      budgetDisposition: 'pre_send_capture', budgetInputPublished: false,
+      budgetDisposition: 'before_admission',
       budgetInput: {utf8Bytes: 40017, utf16Units: 40017, arrayElements: 20000, original: 'budget-input-before-submit.json'},
-      budgetRefusal: {verified: true, phase: 'request_snapshot', outcome: 'pre_send_capture', classification: 'resource_limit',
+      budgetRefusal: {verified: true, phase: 'request_snapshot', outcome: 'before_admission', lookup: 'unresolvable', classification: 'resource_limit',
         dimension: 'retention', requiredRetentionBytes: '131072', requiredExecutionBytes: '65536',
         availableRetentionBytes: '32768', availableExecutionBytes: '32768'}};
     if (mode === 'missing') delete (actual as { budgetRefusal?: unknown }).budgetRefusal;
     if (mode === 'outcome') actual.budgetRefusal.outcome = 'unknown';
+    if (mode === 'lookup') actual.budgetRefusal.lookup = 'ready';
     if (mode === 'memory') actual.requestMemory.executionBytes = 1073741824;
     if (mode === 'close') actual.firstClose = 'pending';
     if (mode === 'fd') actual.aliveScopedFD.after = 1;
@@ -1716,7 +1749,8 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
   for (const phase of ['memory-recovery', 'work-recovery']) {
     const report: CollectionReport = {phase, cases: [], submits: 0}, observations: ObservationFile[] = [], work: unknown[] = [], events: string[] = [];
     const primary = new Error('Original snapshot refusal'), failedRef = {original: 'work-run'};
-    let opens = 0, starts = 0, selected!: CollectionOpen['installation'];
+    const memoryInput = originalBudgetInputFixture(memoryProgram());
+    let opens = 0, starts = 0, lookups = 0, selected!: CollectionOpen['installation'];
     const failedState = publicBudgetFixture({code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work', task: 3, controlWorkLimit: 100000}).terminal;
     const client = {async startSource(document: string, options: {format: string}) {
       assert.strictEqual(this, client); starts++;
@@ -1745,6 +1779,11 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
       assert.equal(starts, 3); assert.equal(document, 'SELECT 7 AS n'); events.push('later-small');
       return {ref: {original: 'new-small'}, async wait() {return {status: 'succeeded', next_action: {results: ['answer']}};},
         result(name: string) {assert.equal(name, 'answer'); return {async all() {return [{n: 7}];}};}};
+    }, async lookupSubmission(ref: unknown) {
+      lookups++;
+      assert.equal(starts, 2);
+      assert.strictEqual(ref, memoryInput.submissionRef);
+      return {kind: 'unresolvable'};
     }, async attach(ref: unknown) {
       if (ref === failedRef) return {async status() {return failedState;}};
       assert.equal(starts, 3); assert.deepEqual(ref, {original: 'previous-Saved'}); events.push('attach-prior');
@@ -1762,8 +1801,12 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
         assert.equal(selected.sourceFreeMaxWork, phase === 'work-recovery' ? 100000 : 30000000);
         const bytes = phase === 'memory-recovery' ? 268435456 : 1073741824;
         assert.deepEqual(selected.requestMemory, {retainedBytes: bytes, executionBytes: bytes}); return client;},
-      getSubmissionOutcome: () => undefined, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined});
+      getSubmissionOutcome: () => undefined, getSubmissionInput(value: unknown) {
+        assert.equal(value, primary);
+        return memoryInput;
+      }, getSubmissionAttempt: () => undefined});
     assert.strictEqual(original, client); assert.equal(opens, 1); assert.equal(starts, 3); assert.equal(report.submits, 3);
+    assert.equal(lookups, phase === 'memory-recovery' ? 1 : 0);
     assert.deepEqual(report.resourceRecovery, {complete: true, rows: [{n: 7}], submits: 1});
     assert.equal(report.previousSavedCreated, true);
     assert.deepEqual(report.previousSaved, {complete: true, rows: [{n: 41}], submits: 0});
@@ -1790,7 +1833,7 @@ test('normal resource parent rejects missing recovery wrong policies misclassifi
   for (const phase of ['memory-recovery', 'work-recovery']) for (const mode of [
     'exact', 'wrong-owner-limit', 'missing-recovery', 'wrong-rows', 'missing-prior', 'changed-prior', 'wrong-policy', 'wrong-kind', 'extra-submit', 'pending-close', 'open-fd', 'cleanup',
     ...(phase === 'work-recovery' ? ['missing-public', 'wrong-public-phase', 'wrong-public-dimension',
-      'wrong-public-policy', 'wrong-public-setting', 'wrong-public-message', 'wrong-public-quantities', 'missing-public-reread'] : [])]) {
+      'wrong-public-policy', 'wrong-public-setting', 'wrong-public-message', 'wrong-public-quantities', 'missing-public-reread'] : ['wrong-lookup'])]) {
     const bytes = phase === 'memory-recovery' ? 268435456 : 1073741824;
     const actual: BudgetOutput = {phase, pid: 12345, complete: true, firstClose: 'returned', cleanup: [],
       aliveScopedFD: {before: 0, after: 0}, submits: 3,
@@ -1799,7 +1842,7 @@ test('normal resource parent rejects missing recovery wrong policies misclassifi
       requestMemory: {retainedBytes: bytes, executionBytes: bytes},
       resourceRecovery: {complete: true, rows: [{n: 7}], submits: 1},
       cases: [{expectedRefusal: phase === 'memory-recovery' ? 'request_snapshot' : 'control_work', complete: true}],
-      memoryRefusal: {verified: true, phase: 'request_snapshot', classification: 'resource_limit', outcome: 'pre_send_capture',
+      memoryRefusal: {verified: true, phase: 'request_snapshot', classification: 'resource_limit', outcome: 'before_admission', lookup: 'unresolvable',
         dimension: 'retention', requiredRetentionBytes: '536870912', requiredExecutionBytes: '536870912',
         availableRetentionBytes: '268435456', availableExecutionBytes: '268435456'},
       workRefusal: {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work', task: 3, controlWorkLimit: 100000, verified: true}};
@@ -1816,6 +1859,7 @@ test('normal resource parent rejects missing recovery wrong policies misclassifi
     if (mode === 'wrong-public-quantities') actual.workRefusal.publicBudget!.quantities = {requested: '100001', remaining: '100000'};
     if (mode === 'missing-public-reread') delete actual.publicBudgetReread;
     if (mode === 'wrong-owner-limit') {(actual.workRefusal.controlWorkLimit!)--; actual.memoryRefusal.dimension = 'control_work';}
+    if (mode === 'wrong-lookup') actual.memoryRefusal.lookup = 'ready';
     if (mode === 'missing-recovery') delete (actual as { resourceRecovery?: unknown }).resourceRecovery;
     if (mode === 'wrong-rows') actual.resourceRecovery.rows = [{n: 8}];
     if (mode === 'missing-prior') delete (actual as { previousSaved?: unknown }).previousSaved;
