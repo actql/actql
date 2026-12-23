@@ -22,6 +22,7 @@ pub(all) enum InstalledHttpSourceMethod {
 pub(all) struct InstalledHttpSourceOperation {
   name : String
   path : String
+  route : @http.CredentialReadRoute
   verb : InstalledHttpSourceMethod
   max_responses : Int32
 }

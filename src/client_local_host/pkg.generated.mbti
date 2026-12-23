@@ -3304,6 +3304,7 @@ pub(all) struct InstalledHttpSourceObservation {
 pub(all) struct InstalledHttpSourceOperation {
   name : String
   path : String
+  route : @connector_io.CredentialReadRoute
   verb : InstalledHttpSourceMethod
   max_responses : Int32
 }

@@ -199,7 +199,7 @@ pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
   grant : @credential.RemoteCredentialGrant,
   use_id : String,
   scope : NativeCredentialScope,
-  target : @io.CredentialRequestTarget,
+  target : @io.CredentialReadTarget,
   body : Bytes,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],

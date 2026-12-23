@@ -8,6 +8,7 @@ pub struct NativeLocalHttpSourceOriginal {
 ///|
 priv struct NativeLocalHttpSourceOperation {
   request : @credential_resource.NativeCredentialOperation
+  route : @connector_io.CredentialReadRoute
   max_responses : Int32
 }
 
@@ -68,6 +69,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         response_headers,
         credential: credential_material,
       },
+      route: declared.route,
       max_responses: declared.max_responses,
     })
   }
@@ -93,6 +95,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             issuer,
             operation.request,
             scope,
+            operation.route,
             operation.max_responses,
             input,
             (physical.exchange)(scope),

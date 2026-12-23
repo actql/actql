@@ -95,7 +95,7 @@ pub(all) struct NativeCredentialUseStatus {
 priv enum NativeCredentialTargetSelection {
   InstalledPath
   FixedPath(String)
-  DeclaredReadTarget(@io.CredentialRequestTarget)
+  DeclaredReadTarget(@io.CredentialReadTarget)
 }
 
 ///|
@@ -758,14 +758,10 @@ fn prepare_native_credential_resource_owned_scope(
     DeclaredReadTarget(target) => {
       guard scope is RemoteScope(_) &&
         (verb is @http.Get || verb is @http.Post) &&
-        !configured.path.contains("?") &&
-        (
-          target.text() == configured.path ||
-          target.text().has_prefix(configured.path + "?")
-        ) else {
+        target.matches_path(configured.path) else {
         return Err(AccessDenied)
       }
-      { ..configured, path: target.text(), }
+      { ..configured, path: target.target.text(), }
     }
   }
   guard @io.client_credential_http_admission(
@@ -1322,7 +1318,7 @@ fn admit_owned_credential_use_record(
       @io.credential_request_target(path) is Some(_) => (cid, json)
     ([cid, json, path], Some(DeclaredReadTarget(expected))) if grant
       is RemoteGrant(_) &&
-      path == expected.text() => (cid, json)
+      path == expected.target.text() => (cid, json)
     _ => return Err(Journal(@sqlite.Collision))
   }
   let admitted_use = match

@@ -64,6 +64,48 @@ pub fn CredentialRequestTarget::text(self : CredentialRequestTarget) -> String {
 }
 
 ///|
+pub(all) enum CredentialReadRoute {
+  ExactPath
+  ChildPath
+}
+
+///|
+pub(all) struct CredentialReadTarget {
+  route : CredentialReadRoute
+  target : CredentialRequestTarget
+}
+
+///|
+pub fn CredentialReadTarget::matches_path(
+  self : Self,
+  installed : String,
+) -> Bool {
+  guard !installed.contains("?") else { return false }
+  let request = self.target.text()
+  match self.route {
+    ExactPath => request == installed || request.has_prefix(installed + "?")
+    ChildPath => {
+      let prefix = if installed.has_suffix("/") {
+        installed
+      } else {
+        installed + "/"
+      }
+      let path = request.split("?").next().unwrap().to_owned()
+      guard path.has_prefix(prefix) else { return false }
+      let segment = path.unsafe_substring(
+        start=prefix.length(),
+        end=path.length(),
+      )
+      let dots = segment.to_lower().replace_all(old="%2e", new=".")
+      !segment.is_empty() &&
+      !segment.contains("/") &&
+      dots != "." &&
+      dots != ".."
+    }
+  }
+}
+
+///|
 pub fn credential_request_target(target : String) -> CredentialRequestTarget? {
   if valid_credential_request_target(target) {
     Some({ text: target, })

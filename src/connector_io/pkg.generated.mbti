@@ -191,6 +191,17 @@ pub(all) struct CredentialObservedHeader {
   occurrences : Int32
 }
 
+pub(all) enum CredentialReadRoute {
+  ExactPath
+  ChildPath
+}
+
+pub(all) struct CredentialReadTarget {
+  route : CredentialReadRoute
+  target : CredentialRequestTarget
+}
+pub fn CredentialReadTarget::matches_path(Self, String) -> Bool
+
 type CredentialRequestHeaders
 pub fn CredentialRequestHeaders::entries(Self) -> Array[(String, String)]
 

@@ -61,7 +61,7 @@ fn claim_original_owned_credential_use(
   let use_cid = owned_credential_use_cid(credential_use)
   let target_suffix = match target {
     InstalledPath | FixedPath(_) => ""
-    DeclaredReadTarget(path) => "\n" + path.text()
+    DeclaredReadTarget(path) => "\n" + path.target.text()
   }
   let use_body = match owned_credential_use_json(credential_use) {
     Ok(value) => @utf8.encode(use_cid + "\n" + value + target_suffix)

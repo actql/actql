@@ -134,3 +134,27 @@ test "credential HTTP admission refuses an empty write for either physical body 
     is Err(InvalidOperation),
   )
 }
+
+///|
+test "declared read targets admit exact paths and one original encoded child" {
+  let child = path => {
+    let target = credential_request_target(path).unwrap()
+    CredentialReadTarget::{ route: ChildPath, target, }
+  }
+  let configured = "/records"
+  let encoded_target = "/records/t%2F%2B?cursor=original%2B"
+  assert_true(child(encoded_target).matches_path(configured))
+  assert_eq(child(encoded_target).target.text(), encoded_target)
+  for
+    other in [
+      "/records", "/records/", "/records-other/t", "/records/a/b", "/records/%2e.",
+      "/records/..",
+    ] {
+    assert_false(child(other).matches_path(configured))
+  }
+  let exact = { ..child("/records?cursor=next"), route: ExactPath, }
+  assert_true(exact.matches_path(configured))
+  assert_false(
+    { ..child(encoded_target), route: ExactPath, }.matches_path(configured),
+  )
+}

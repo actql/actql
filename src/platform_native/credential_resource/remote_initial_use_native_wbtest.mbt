@@ -295,7 +295,10 @@ async fn test_declared_http_read(verb : @http.NativeHttpMethod) -> Unit {
       grant,
       id,
       scope,
-      @io.credential_request_target(path).unwrap(),
+      {
+        route: ExactPath,
+        target: @io.credential_request_target(path).unwrap(),
+      },
       request_body,
       () => true,
       (request, current) => {
@@ -402,9 +405,10 @@ async fn test_declared_http_read(verb : @http.NativeHttpMethod) -> Unit {
       RemoteGrant(grant),
       "second",
       target=Some(
-        DeclaredReadTarget(
-          @io.credential_request_target("/records?cursor=c").unwrap(),
-        ),
+        DeclaredReadTarget({
+          route: ExactPath,
+          target: @io.credential_request_target("/records?cursor=c").unwrap(),
+        }),
       ),
     )
     is Err(Journal(@sqlite.Collision)),
