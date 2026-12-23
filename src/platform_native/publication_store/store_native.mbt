@@ -45,11 +45,17 @@ struct Store {
 }
 
 ///|
-// This is one existing physical writer lock. The last of the admitted
-// Store originals returns it, regardless of their completion order.
+// The last Store returns the original writer custody, regardless of the
+// order in which the borrowers finish.
 priv struct NativePublicationWriterLoan {
-  lock : @filesystem.Lock
+  custody : NativePublicationWriterCustody
   mut stores : Int32
+}
+
+///|
+priv enum NativePublicationWriterCustody {
+  AdvisoryWriter(@filesystem.Lock)
+  PinnedJournalWriter
 }
 
 ///|
@@ -710,7 +716,8 @@ pub fn open_original_local_store_with_custody(
     is Some(owner) {
     let loan = match owner.writer_loan {
       Some(loan) => Some(loan)
-      None => owner.lock.map(lock => { lock, stores: 1, })
+      None =>
+        owner.lock.map(lock => { custody: AdvisoryWriter(lock), stores: 1, })
     }
     guard existing &&
       entrance is None &&
@@ -1483,10 +1490,10 @@ fn open_store_owned_with_custody(
         return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
     }
   }
-  let lock = match entrance {
+  let (lock, writer_loan) = match entrance {
     Some(admitted) =>
       match admitted.take(root, root_path, root_ownership) {
-        Ok(lock) => Some(lock)
+        Ok(lock) => (Some(lock), None)
         Err(issue) =>
           return Err(
             CleanupRequired(store_open_failure(issue, root=Some(root))),
@@ -1495,7 +1502,7 @@ fn open_store_owned_with_custody(
     // Delivery still uses the original Journal and its deletion fence. This
     // scope leaves the writer's unpublished files and reservations to its owner.
     None if writer_lender is Some(_) ||
-      (combined && existing_only && preserve_abandoned_results) => None
+      (combined && existing_only && preserve_abandoned_results) => (None, None)
     None => {
       let acquired = if combined {
         root.acquire_available_lock_with_custody(publication_store_lock_name)
@@ -1505,7 +1512,14 @@ fn open_store_owned_with_custody(
         .map(lock => Some(lock))
       }
       match acquired {
-        Ok(value) => value
+        // The original Journal owns the writer where the advisory port is
+        // absent. Share that custody so one Store cannot recover another's
+        // still-live staging.
+        Ok(None) if journal is CombinedJournal((database, _, _, _)) &&
+          operation_original is Some(_) &&
+          database.uses_pinned_local_journal() =>
+          (None, Some({ custody: PinnedJournalWriter, stores: 1, }))
+        Ok(value) => (value, None)
         Err(failure) =>
           return Err(
             CleanupRequired(
@@ -1632,7 +1646,7 @@ fn open_store_owned_with_custody(
   Ok({
     root,
     lock,
-    writer_loan: None,
+    writer_loan,
     database,
     operation_original,
     operation_body_active: false,
@@ -6776,7 +6790,7 @@ pub fn Store::recover(
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
   if self.preserve_abandoned_results ||
     self.deferred_publication_close ||
-    self.has_shared_writer_lock() {
+    self.has_shared_writer_loan() {
     return Err(InvalidConfiguration)
   }
   self.with_write(
@@ -6904,7 +6918,7 @@ fn Store::capacity_usage_in_scope(
 }
 
 ///|
-fn Store::has_shared_writer_lock(self : Self) -> Bool {
+fn Store::has_shared_writer_loan(self : Self) -> Bool {
   self.writer_loan is Some(loan) && loan.stores > 1
 }
 
@@ -7066,8 +7080,8 @@ fn Store::close_in_scope(
       // write once under the Store's cleanup scope. If SQLite refuses, the
       // Host closes the same connection with its transaction still fenced.
       let _ = self.database.rollback_journal_write()
-    } else if self.has_shared_writer_lock() {
-      // Another live Store still owns its private staging under this lock.
+    } else if self.has_shared_writer_loan() {
+      // Another live Store still owns its private staging.
       if self.return_pending_writers(store_write) is Err(issue) {
         return Err(issue)
       }
@@ -7093,7 +7107,9 @@ fn Store::close_in_scope(
     }
   }
   if self.writer_loan is Some(loan) {
-    if loan.stores == 1 && loan.lock.close_checked() is Err(issue) {
+    if loan.stores == 1 &&
+      loan.custody is AdvisoryWriter(lock) &&
+      lock.close_checked() is Err(issue) {
       return Err(Filesystem(issue))
     }
     loan.stores -= 1
