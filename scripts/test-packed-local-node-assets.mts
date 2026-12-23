@@ -2,16 +2,13 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync, readdirSync} from 'node:fs';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
-import {join, relative} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {sdkRuntimePackage} from './build-sdk-package.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {initialControlPackage, initialControlPolicyModules, linkInitialControlReceiver}
   from './client-bridge-mirrors.mjs';
-import {runFocusedTests} from './test-execution.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const build = join(repository, '_build');
@@ -80,6 +77,8 @@ for (const path of [
   'host-node/effect-ledger-evidence.mjs', 'host-node/effect-physical-dispatch.mjs',
   'store-local/publication-store.mjs',
   'store-local/delivery-attempt-index.mjs',
+  'local-node/installed-project-mock.mjs', 'local-node/installed-mock-row-effect.mjs',
+  'local-node/fixture-file-source.mjs',
 ]) {
   assert.equal(existsSync('./node_modules/@actql/local-node/adapters/' + path), false, path);
 }
@@ -108,20 +107,5 @@ run(process.execPath, ['--input-type=module', '--eval', [
   "  {code: 'LocalIcebergUnsupported'});",
 ].join('\n')], project);
 console.log('packed Local project rejects Iceberg during connect');
-// Use the normal installation's public runtime entry and its original assets.
-// The declaration tests pass this one namespace to every nominal consumer.
-// These tests also import SDK source. Lend it the runtime from this same pack.
-for (const file of sdkRuntimePackage.files) {
-  await copyFile(join(root, 'node_modules/@actql/sdk', relative('packages/sdk', file)),
-    join(repository, file));
-}
-const installedCommon = createRequire(join(root, 'package.json'))
-  .resolve('@actql/local-node/runtime');
-assert.equal(runFocusedTests('node', [
-  'adapters/host-node/installed-project-mock.actual.test.mjs',
-], {cwd: repository, env: {...environment,
-  ACTQL_TEST_PROJECT_COMMON_RUNTIME: installedCommon},
-  timeout: 30000, requireAllPassed: true}), 0,
-  'packed installed Mock declaration tests failed');
 // The smoke closed its Hosts and ran to completion through spawnSync.
 scratch.passed();

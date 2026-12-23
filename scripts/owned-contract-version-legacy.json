@@ -1781,14 +1781,6 @@
       "reason": "Approved ordered File key decision in Connectors and portable Hosts section 8. This occurrence emits the closed Mapping only after checking the original published typed key. Scalar Mapping schema and canonical bytes stay original."
     },
     {
-      "path": "adapters/host-node/installed-project-mock.actual.test.mjs",
-      "token": "actql.mapping_contract/0.2",
-      "contextSha256": "24f76e2cf520c06777c5cbaef519038fe126ed47f050db461462d416d1b69e38",
-      "line": 195,
-      "count": 1,
-      "reason": "Approved ordered File key decision in Connectors and portable Hosts section 8. This exact occurrence describes, implements, or tests the closed tuple Mapping; the original scalar and collection-only Mapping bodies retain their initial version."
-    },
-    {
       "path": "adapters/host-node/installed-row-effect-construction.mts",
       "token": "actql.mapping_contract/0.2",
       "contextSha256": "cbf21575c3d1b33999b610e70da26ffa45f52407296f3787922f35df0e9041c6",

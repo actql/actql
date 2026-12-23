@@ -200,24 +200,6 @@ pub fn client_program_relation_target_version(
 }
 
 ///|
-#export_name("clientProgramRelationTargetText")
-pub fn client_program_relation_target_text(
-  row : @client_row_source_host.RelationTargetRow,
-  field : String,
-) -> String? {
-  @client_row_source_host.relation_target_text(row, field)
-}
-
-///|
-#export_name("clientProgramRelationTargetTextBytes")
-pub fn client_program_relation_target_text_bytes(
-  row : @client_row_source_host.RelationTargetRow,
-  field : String,
-) -> Bytes? {
-  @client_row_source_host.relation_target_text_bytes(row, field)
-}
-
-///|
 #export_name("clientProgramRelationPrepareTargetUpdate")
 pub fn client_program_relation_prepare_target_update(
   document : @client_row_source_host.RelationTargetDocument,
@@ -241,28 +223,6 @@ pub fn client_program_relation_prepare_target_delete(
 ) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
   @client_row_source_host.prepare_relation_target_delete(
     document, row, expected_version, max_work,
-  )
-}
-
-///|
-#export_name("clientProgramRelationPrepareInsertContract")
-pub fn client_program_relation_prepare_insert_contract(
-  declaration : @client_row_source_host.RowDeclaration,
-  resource : String,
-  primary_identity : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-) -> Result[
-  @client_row_source_host.RelationDocumentPreparedContract,
-  @client_row_source_host.RowMappingIssue,
-] {
-  @client_row_source_host.prepare_relation_document_contract(
-    declaration,
-    resource,
-    primary_identity,
-    { max_bytes, max_nodes, max_depth, max_rows, },
   )
 }
 
@@ -325,107 +285,6 @@ pub fn client_program_relation_insert_workspace_capacity(
     return Err(InvalidPage)
   }
   Ok(capacity)
-}
-
-///|
-/// Quote the additional ordered probe and optional insertion while the
-/// original document and its ordinary projection are funded separately.
-#export_name("clientProgramRelationOrderedMutationWorkspaceCapacity")
-pub fn client_program_relation_ordered_mutation_workspace_capacity(
-  prepared : @client_row_source_host.RelationDocumentPreparedKey?,
-  items_path_depth : Int32,
-  original_bytes : Int32,
-  key_utf16 : Int32,
-  mapped_utf16 : Int32?,
-) -> Result[
-  @execution.ExecutionCapacity,
-  @client_row_source_host.RowSourceIssue,
-] {
-  guard prepared is Some(key) &&
-    @client_row_source_host.relation_target_key_wire_workspace_inventory(
-      key, key_utf16,
-    )
-    is Some(probe) else {
-    return Err(InvalidPage)
-  }
-  let units = match mapped_utf16 {
-    None => probe
-    Some(mapped_utf16) => {
-      guard @client_row_source_host.relation_target_ordered_insert_workspace_inventory(
-          key, items_path_depth, original_bytes, mapped_utf16,
-        )
-        is Some(insert) &&
-        @execution.compose_preparation_representation([probe, insert])
-        is Some(combined) else {
-        return Err(InvalidPage)
-      }
-      combined
-    }
-  }
-  guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-    @execution.execution_capacity(0L, bytes) is Some(capacity) else {
-    return Err(InvalidPage)
-  }
-  Ok(capacity)
-}
-
-///|
-#export_name("clientProgramEffectFileCreateStorageKey")
-pub fn client_program_effect_file_create_storage_key(
-  run_definition_cid : String,
-  installation_cid : String,
-  effect_identity_cid : String,
-  content_cid : String,
-  occurrence : Int32,
-) -> Result[String, @publication.EffectRowOutcomeIssue] {
-  @publication.effect_file_create_storage_key(
-    run_definition_cid, installation_cid, effect_identity_cid, content_cid, occurrence,
-  )
-}
-
-///|
-#export_name("clientProgramRelationAcceptChargedDocument")
-pub fn client_program_relation_accept_charged_document(
-  run : @client_row_source_host.RowRun,
-  charge : @client_row_source_host.RowPageCharge,
-  acquisition : @client_row_source_host.RowAcquisition,
-  document : @client_row_source_host.RelationTargetDocument,
-  max_work : Int32,
-) -> Result[Int32, @client_row_source_host.RowHostIssue] {
-  @client_row_source_host.accept_charged_relation_document(
-    run, charge, acquisition, document, max_work,
-  )
-}
-
-///|
-#export_name("clientProgramRelationAcceptChargedInputDocument")
-pub fn client_program_relation_accept_charged_input_document(
-  run : @client_row_source_host.RowRun,
-  charge : @client_row_source_host.RowPageCharge,
-  acquisition : @client_row_source_host.RowInputAcquisition,
-  document : @client_row_source_host.RelationTargetDocument,
-  max_work : Int32,
-) -> Result[Int32, @client_row_source_host.RowHostIssue] {
-  @client_row_source_host.accept_charged_relation_input_document(
-    run, charge, acquisition, document, max_work,
-  )
-}
-
-///|
-#export_name("clientProgramRelationTargetRowCount")
-pub fn client_program_relation_target_row_count(
-  document : @client_row_source_host.RelationTargetDocument,
-) -> Int32? {
-  @client_row_source_host.relation_target_row_count(document)
-}
-
-///|
-#export_name("clientProgramRelationTargetRowIdentity")
-pub fn client_program_relation_target_row_identity(
-  document : @client_row_source_host.RelationTargetDocument,
-  index : Int32,
-) -> String? {
-  @client_row_source_host.relation_target_row_identity(document, index)
 }
 
 ///|
@@ -529,68 +388,6 @@ pub fn client_program_relation_admit_target_document__js(
     js_arg_9,
     js_arg_10,
     js_arg_11,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramRelationFindOrderedTarget")
-pub fn client_program_relation_find_ordered_target__js(
-  js_arg_0 : @client_row_source_host.RelationTargetDocument,
-  js_arg_1 : @client_row_source_host.RowDeclaration,
-  js_arg_2 : String,
-) -> Result[
-  FixedArray[@client_row_source_host.RelationTargetRow],
-  @client_row_source_host.RowSourceIssue,
-] {
-  let js_boundary_export_result = client_program_relation_find_ordered_target(
-    js_arg_0, js_arg_1, js_arg_2,
-  )
-  match js_boundary_export_result {
-    Ok(js_boundary_success_0) =>
-      Ok(FixedArray::from_array(js_boundary_success_0[:]))
-    Err(js_boundary_error_1) => Err(js_boundary_error_1)
-  }
-}
-
-///|
-#export_name("clientProgramRelationPrepareTargetInsert")
-pub fn client_program_relation_prepare_target_insert__js(
-  js_arg_0 : @client_row_source_host.RelationDocument,
-  js_arg_1 : @client_row_source_host.RelationDocumentPreparedContract,
-  js_arg_2 : FixedArray[String],
-  js_arg_3 : FixedArray[String],
-  js_arg_4 : String,
-  js_arg_5 : String,
-) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
-  let js_boundary_export_result = client_program_relation_prepare_target_insert(
-    js_arg_0,
-    js_arg_1,
-    Array::from_fixed_array(js_arg_2),
-    Array::from_fixed_array(js_arg_3),
-    js_arg_4,
-    js_arg_5,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramRelationPrepareOrderedTargetInsert")
-pub fn client_program_relation_prepare_ordered_target_insert__js(
-  js_arg_0 : @client_row_source_host.RelationDocument,
-  js_arg_1 : @client_row_source_host.RelationDocumentPreparedKey?,
-  js_arg_2 : FixedArray[String],
-  js_arg_3 : FixedArray[String],
-  js_arg_4 : String,
-  js_arg_5 : String,
-) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
-  let js_boundary_export_result = client_program_relation_prepare_ordered_target_insert(
-    js_arg_0,
-    js_arg_1,
-    Array::from_fixed_array(js_arg_2),
-    Array::from_fixed_array(js_arg_3),
-    js_arg_4,
-    js_arg_5,
   )
   js_boundary_export_result
 }

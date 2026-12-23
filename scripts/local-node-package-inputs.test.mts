@@ -208,7 +208,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
       [{path, source: join(repository, path)}]);
   }
   for (const name of ['request-preparation-adapter', 'installed-project-mock',
-    'installed-project-mock-answers', 'installed-mock-row-effect',
+    'installed-project-mock-answers', 'installed-mock-row-effect', 'fixture-file-source',
     'declared-project-catalog', 'declared-file-installation',
     'client-effect-compiler', 'client-run-attach']) {
     assert.ok(!graph.some(path => path.endsWith(`/${name}.mjs`)), name);

@@ -2131,8 +2131,8 @@ test('required accepted Compute parent rejects generic Unknown incomplete recove
 });
 
 // Independent literal physical rows, not product output or a product CID helper.
-// Relation rows use canonical field order; fixture-file-source binds that row CID
-// with the unchanged declared revision (docs/guides/mock-models.md).
+// The published file version binds the canonical row CID and the declared
+// revision (docs/guides/mock-models.md).
 function independentJoinedFixtureVersions() {
   const vectors = [
     {rowWire: "{\"content_utf8\":\"Acme renewal meeting: move the deal to Negotiation. Send revised pricing by Friday.\\n\",\"id\":\"file-acme-notes\",\"media_type\":\"text/plain\",\"name\":\"Acme Corp - Renewal\",\"version\":\"mock-revision-acme-1\"}",

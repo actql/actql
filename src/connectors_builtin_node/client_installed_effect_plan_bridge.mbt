@@ -1023,22 +1023,6 @@ pub fn client_program_installed_effect_managed_duckdb_capture(
 }
 
 ///|
-#export_name("clientProgramInstalledFileEffectConstructionCapacity")
-pub fn client_program_installed_file_effect_construction_capacity(
-  provider : @execution.ExecutionCapacity,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> Result[
-  @execution.ExecutionCapacity,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.installed_file_effect_constructor_capacity(
-    provider, bytes, nodes, depth,
-  )
-}
-
-///|
 pub fn client_program_installed_physical_write_recipe_capacities_with_request(
   body_bytes : Int32,
   body_nodes : Int32,

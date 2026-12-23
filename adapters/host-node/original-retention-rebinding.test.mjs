@@ -2,69 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {acquiredEffectPublicationPlan, acquiredMultiEffectPublicationPlan} from './local-values-plan.mjs';
 import {runtimePair} from '../host-common/compiler-binding.generated.mjs';
-import {openNominalInstalledMockSource} from './fixtures/nominal-installed-mock-source.fixture.mjs';
 import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore as clockRuntimeCore} from '../host-common/runtime-core.mjs';
 
 const {selectLocalNodePublicationClock, installedLocalExecutionContextCid} =
   clockRuntimeCore(clockRuntime).publicationControl;
 
-test('imported Mock profile forwards its same Host record and refuses retired current before hooks', async () => {
-  // Explicit typed Resource/Environment ports delimit this adapter component.
-  // They do not establish actual Ledger admission or semantic Core validation.
-  const ok = value => ({$tag: 1, _0: value});
-  const prepared = {}, request = {}, value = {};
-  const compiled = {}, runDefinition = {}, scope = {}, selection = {graph: {}};
-  let hooks = 0, failCurrent, mutateCurrent, managed;
-  const current = () => {hooks++;mutateCurrent?.();if (failCurrent !== undefined) throw failCurrent;};
-  const moon = {
-    clientProgramAcquisitionCount: () => 0,
-    clientProgramInstalledManagedRunCheck(actual, p, r) {
-      assert.strictEqual(actual, value);assert.strictEqual(p, prepared);assert.strictEqual(r, request);return ok();
-    },
-  };
-  const control = {}, plan = {compiled, runDefinition};
-  const source = await openNominalInstalledMockSource({moon, assertCurrent: current,
-    prepareManagedModelRun(p, r, model) {
-      assert.strictEqual(p, prepared);assert.strictEqual(r, request);
-      model.scope = scope;model.component = {bindOriginal() {}};model.budget = {};
-      managed = {runtime: moon, prepared, request, value, model, original: {}, closed: false};
-      return managed;
-    },
-  });
-  const {profile} = source;
-  assert.strictEqual(profile.prepareManagedMockModelRun(prepared, request, control, plan, selection), value);
-  const view = profile.modelPreparation(prepared, plan);
-  assert.strictEqual(view.managedPublication, managed);
-  assert.strictEqual(view.scope, scope);assert.strictEqual(view.selection, selection);
-  view.assertRuntimeCurrent();
-  const baseline = hooks;
-  managed.closed = true;
-  assert.throws(() => view.assertRuntimeCurrent(), {code: 'ForeignInstalledModelPreparation'});
-  assert.equal(hooks, baseline);
-  managed.closed = false;managed.failure = undefined;failCurrent = Error('LaterCurrentMustNotReplacePrimary');
-  let caught = false;
-  try {view.assertRuntimeCurrent();} catch (cause) {caught = true;assert.strictEqual(cause, undefined);}
-  assert.equal(caught, true);assert.equal(hooks, baseline);
-  delete managed.failure;failCurrent = undefined;
-  const originalScope = managed.model.scope;managed.model.scope = {};
-  assert.throws(() => view.assertRuntimeCurrent(), {code: 'ForeignInstalledModelPreparation'});
-  assert.equal(hooks, baseline);managed.model.scope = originalScope;
-  failCurrent = Error('OriginalMockInstallationChanged');
-  assert.throws(() => view.assertRuntimeCurrent(), error => error === failCurrent);
-  failCurrent = undefined;mutateCurrent = () => {managed.model.scope = {};};
-  assert.throws(() => view.assertRuntimeCurrent(), {code: 'ForeignInstalledModelPreparation'});
-  mutateCurrent = undefined;managed.model.scope = originalScope;managed.closed = true;
-  managed.model.scopeFinished = true;
-  // Simulate only the already checked Host payload-sever continuation. No
-  // physical/SDK/FD cleanup or close ACK is inferred from this component port.
-  Reflect.apply(managed.model.releaseAliases, managed.model, []);
-  assert.equal(managed.model.closed, true);assert.strictEqual(managed.model.scope, undefined);
-  const afterRelease = hooks;
-  assert.throws(() => view.assertRuntimeCurrent(), {code: 'ForeignInstalledModelPreparation'});
-  assert.equal(hooks, afterRelease);
-  await source.close();
-});
 test('actual terminal Content and INFER publication borrow the same managed record and preserve current after growth', async () => {
   const {serializationTaskPublicationPlan, inferTaskPublicationPlan} = await import('./local-values-plan.mjs');
   for (const kind of ['serialization', 'infer']) {

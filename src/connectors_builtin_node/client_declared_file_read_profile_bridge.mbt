@@ -256,36 +256,3 @@ pub fn client_program_row_source_bind_file_read_profile__js(
   )
   js_boundary_export_result
 }
-
-///|
-#export_name("clientProgramRowSourceFileReadProfileMatches")
-pub fn client_program_row_source_file_read_profile_matches__js(
-  js_arg_0 : @client_row_source_host.RowDeclaration,
-  js_arg_1 : String,
-  js_arg_2 : @client_row_source_host.RowDeclaration,
-  js_arg_3 : String,
-  js_arg_4 : String,
-  js_arg_5 : String,
-  js_arg_6 : String,
-  js_arg_7 : String,
-  js_arg_8 : String,
-  js_arg_9 : String?,
-  js_arg_10 : FixedArray[String],
-  js_arg_11 : FixedArray[String],
-) -> Bool {
-  let js_boundary_export_result = client_program_row_source_file_read_profile_matches(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    js_arg_4,
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    js_arg_8,
-    js_arg_9,
-    Array::from_fixed_array(js_arg_10),
-    Array::from_fixed_array(js_arg_11),
-  )
-  js_boundary_export_result
-}
