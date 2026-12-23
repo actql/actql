@@ -117,9 +117,7 @@ test "default standard Host search executes a four-task chain and six-task fork 
     let planning_work = @resources.ledger_admission_limits(
         @strategy.captured_dag_ledger(run),
       ).planning_work
-    let limits = @client_local_host.client_local_adaptive_search_limits(
-      planning_work,
-    )
+    let limits = @strategy.SearchLimits::from_planning_work(planning_work)
     @dbhost.configure_dispatch_estimates(
       host,
       Array::make(count, profile),

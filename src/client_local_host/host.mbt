@@ -558,22 +558,6 @@ priv enum ClientLocalManagedBoundaryProfile {
 }
 
 ///|
-/// The installed Local and Native Resident Hosts use the same default search
-/// bounds. These bounds govern candidate planning and strategy revisions.
-pub fn client_local_adaptive_search_limits(
-  planning_work : Int32,
-) -> @strategy.SearchLimits {
-  {
-    max_offers: 100,
-    max_strategies: 100,
-    max_work: 10000,
-    max_revisions: @strategy.search_revision_ceiling_from_planning_work(
-      planning_work,
-    ),
-  }
-}
-
-///|
 /// Pure selected Local module and immutable policies retained before a Run.
 /// The actual driver binds this original instead of reconstructing providers
 /// or selecting another module from equal numerical limits.
@@ -713,7 +697,7 @@ fn bind_client_local_configuration(
   let search = if first_compute == 1 ||
     first_compute == 2 ||
     (first_compute == 0 && !@strategy.graph_program_has_effects(graph)) {
-    Some(client_local_adaptive_search_limits(offer_work))
+    Some(@strategy.SearchLimits::from_planning_work(offer_work))
   } else {
     None
   }

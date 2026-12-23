@@ -1361,7 +1361,7 @@ async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Coho
   // Ordinary search is bounded by planning work, including in multi-stage DAGs.
   // The explicit four-revision refusal control is adopted separately.
   const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
-    {max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: null});
+    {max_offers: null, max_strategies: null, max_work: null, max_revisions: null});
   const starts: string[] = [];
   await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
     if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);

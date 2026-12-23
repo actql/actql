@@ -742,11 +742,10 @@ resource admission or actual candidate validation at dispatch.
 Before starting, the selected registration must still produce an eligible candidate
 bound to the task's exact completed `ProducerRead` through existing admission.
 
-Search bounds offer count, combination count and traversal work. Ordinary Local
-search also spends the Run's cumulative Planning Ledger before every accepted
-revision. An installed `max_revisions` can explicitly cap accepted search attempts,
-including unsuccessful or deferred searches. When it is omitted or null, the
-Planning Ledger determines when search stops. Missing tasks, invalid offers
+Ordinary search derives its offer, combination, traversal and revision ceilings
+from the Run's Planning Ledger. Each accepted search spends work from that same
+cumulative budget. A Site can explicitly constrain any of the four ceilings.
+Missing and null settings use the original planning budget. Missing tasks, invalid offers
 and statically excessive combination counts are rejected by charged preflight;
 they can be corrected without fabricated resource progress. An accepted search
 immediately revokes the previous dispatch permission. Failure cannot restore it

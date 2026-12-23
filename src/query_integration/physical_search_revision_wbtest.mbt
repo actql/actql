@@ -129,14 +129,10 @@ test "ordinary search passes ten revisions and stops at the original planning bu
   }).unwrap()
   let (run, _) = captured_graph_fixture(original_ledger=Some(ledger))
   let registry = search_registry()
-  @strategy.configure_strategy_search(run, {
-    max_offers: 6,
-    max_strategies: 8,
-    max_work: 1000,
-    max_revisions: @strategy.search_revision_ceiling_from_planning_work(
-      planning_work,
-    ),
-  }).unwrap()
+  @strategy.configure_strategy_search(
+    run,
+    @strategy.SearchLimits::from_planning_work(planning_work),
+  ).unwrap()
   let offers = search_offers(run, registry, [1, 2, 3], Some(20L))
   let single = [offers[0], offers[2], offers[4]]
   for next in 1..<=11 {
@@ -160,4 +156,74 @@ test "ordinary search passes ten revisions and stops at the original planning bu
   )
   assert_eq(@strategy.strategy_history_count(run), 11)
   assert_eq(@resources.ledger_usage(ledger).planning_work, planning_work)
+}
+
+///|
+test "ordinary search spends original work beyond the former candidate ceilings" {
+  let candidates = 1024
+  let definitions : Array[@connector.CapabilityDescription] = Array::makei(
+    candidates,
+    index => {
+      name: "candidate-" + index.to_string(),
+      acquisition: false,
+      fixed_compute: true,
+      effect: false,
+    },
+  )
+  let names = definitions.fold(
+    (total, definition) => total + definition.name.length(),
+    init=0,
+  )
+  let registry = @connector.prepare_capability_registry(
+    definitions, candidates, names,
+  ).unwrap()
+  let planning_work = 80000
+  let ordinary = @strategy.SearchLimits::from_planning_work(planning_work)
+  for
+    limits in [
+      ordinary,
+      { ..ordinary, max_offers: 100, },
+      { ..ordinary, max_strategies: 100, },
+      { ..ordinary, max_work: 10000, },
+    ] {
+    let ledger = @resources.create_ledger({
+      planning_work,
+      attempts: 32,
+      holdings: 10,
+      transfer_bytes: 300000L,
+      retained_bytes: 32000000L,
+      execution_bytes: 134217728L,
+    }).unwrap()
+    let (run, _) = captured_graph_fixture(original_ledger=Some(ledger))
+    @strategy.configure_strategy_search(run, limits).unwrap()
+    let offer = (task, index) => {
+      @strategy.prepare_task_offer(
+        run,
+        task,
+        @connector.capability_registration_at(registry, index).unwrap(),
+        1,
+        [{ work_slots: [0], milliseconds: Some(1L), }],
+        { transfer_bytes: 0L, retained_bytes: 100L, execution_bytes: 1000L, },
+        100,
+      ).unwrap()
+    }
+    let offers = Array::makei(candidates, index => offer(1, index))
+    offers.push(offer(2, 0))
+    offers.push(offer(3, 0))
+    let before = @resources.ledger_usage(ledger).planning_work
+    let decision = @strategy.revise_strategy(run, offers, registry, None)
+    if limits.max_offers == 100 {
+      assert_true(decision is Err(OfferLimit))
+    } else if limits.max_strategies == 100 {
+      assert_true(decision is Err(StrategyLimit))
+    } else if limits.max_work == 10000 {
+      assert_true(decision is Err(Ledger(PlanningLimit)))
+    } else {
+      assert_true(decision is Ok(Selected(_)))
+      assert_eq(@strategy.strategy_report_count(run), candidates)
+      assert_true(@strategy.strategy_report_complete(run))
+      let after = @resources.ledger_usage(ledger).planning_work
+      assert_true(after - before > 10000)
+    }
+  }
 }

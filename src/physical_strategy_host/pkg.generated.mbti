@@ -1143,8 +1143,6 @@ pub fn seal_task_numeric_reduction_slot(CapturedDAG, TaskExecution, Int32, Strin
 
 pub fn seal_task_numeric_reductions(CapturedDAG, TaskExecution) -> Bool
 
-pub fn search_revision_ceiling_from_planning_work(Int32) -> Int32
-
 pub fn select_captured_managed_registration(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration) -> Result[Unit, RunIssue]
 
 pub fn settle_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Result[Unit, @physical_resources.LedgerIssue]
@@ -1958,6 +1956,7 @@ pub(all) struct SearchLimits {
   max_work : Int32
   max_revisions : Int32
 }
+pub fn SearchLimits::from_planning_work(Int32) -> Self
 
 type SharedWorkEstimate
 

@@ -462,8 +462,6 @@ pub fn client_installed_model_recovery_materials_limits() -> @run_publication_ho
 
 pub fn client_keyed_local_join_capacity(ClientKeyedJoinPreparation) -> @execution_relation.ExecutionCapacity
 
-pub fn client_local_adaptive_search_limits(Int32) -> @physical_strategy_host.SearchLimits
-
 pub fn client_local_content_byte_completion(ClientLocalContentStep) -> @run_publication.ContentByteCompletion?
 
 pub fn client_local_content_generation_input(ClientLocalContentStep) -> (@run_publication_host.ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, @run_publication.ContentByteEncoder)?

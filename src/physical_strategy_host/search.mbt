@@ -7,13 +7,16 @@ pub(all) struct SearchLimits {
 }
 
 ///|
-/// Each accepted revision first charges at least one unit to the original
-/// Planning Ledger. Deriving the counter's ceiling from that Ledger lets work
-/// decide when ordinary search stops, while retaining explicit revision limits.
-pub fn search_revision_ceiling_from_planning_work(
-  planning_work : Int32,
-) -> Int32 {
-  Int32::max(1, planning_work)
+/// Each offer, strategy and accepted revision spends original planning work.
+/// Ordinary search uses the Run's planning capacity for each numeric ceiling.
+pub fn SearchLimits::from_planning_work(planning_work : Int32) -> Self {
+  let populated = Int32::max(1, planning_work)
+  {
+    max_offers: planning_work,
+    max_strategies: populated,
+    max_work: planning_work,
+    max_revisions: populated,
+  }
 }
 
 ///|

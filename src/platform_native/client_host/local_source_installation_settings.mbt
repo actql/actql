@@ -1029,17 +1029,20 @@ fn local_resident_source_installation(
   let search = source_object(source, "search", [
     "max_offers", "max_strategies", "max_work", "max_revisions",
   ])
+  let defaults = @strategy.SearchLimits::from_planning_work(
+    ledger.planning_work,
+  )
+  let limit = (field, fallback) => {
+    match @decode.field(search, field) {
+      Missing | ExplicitNull => fallback
+      Present(_) => source_count(search, field)
+    }
+  }
   let search : @strategy.SearchLimits = {
-    max_offers: source_count(search, "max_offers"),
-    max_strategies: source_count(search, "max_strategies"),
-    max_work: source_count(search, "max_work"),
-    max_revisions: match @decode.field(search, "max_revisions") {
-      Missing | ExplicitNull =>
-        @strategy.search_revision_ceiling_from_planning_work(
-          ledger.planning_work,
-        )
-      Present(_) => source_count(search, "max_revisions")
-    },
+    max_offers: limit("max_offers", defaults.max_offers),
+    max_strategies: limit("max_strategies", defaults.max_strategies),
+    max_work: limit("max_work", defaults.max_work),
+    max_revisions: limit("max_revisions", defaults.max_revisions),
   }
   let imports = source_object(source, "imports", [
     "max_rows", "max_cells", "max_parameters", "max_sql_bytes", "max_batch_rows",

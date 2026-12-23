@@ -258,7 +258,9 @@ export async function adoptTwoSourceFixture({directory, mode, fixture, installat
   const sources = [source('left', installation.databases.left), source('right', rightDatabase)] as const;
   // Preserve the Host capacity and let its Planning Ledger bound search.
   const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
-    capacity: installation.hostCapacityPolicy, searchLimits: {max_revisions: null}, resultNames, cancellation,
+    capacity: installation.hostCapacityPolicy,
+    searchLimits: {max_offers: null, max_strategies: null, max_work: null, max_revisions: null},
+    resultNames, cancellation,
     configuredHttps: mode === 'https', ...(delegatedSource === undefined ? {} : {delegatedSource})};
   execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
   return {

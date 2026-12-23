@@ -135,7 +135,7 @@ fn retained_consumer_configuration(
         output_rows_per_mille: Some(1000),
       },
     ],
-    search: @local_values.client_local_adaptive_search_limits(
+    search: @strategy.SearchLimits::from_planning_work(
       source.ledger.planning_work,
     ),
     imports: {

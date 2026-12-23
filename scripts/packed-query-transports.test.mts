@@ -191,7 +191,7 @@ test('public query adopts the same DuckDB source and original policies on both t
   for (const mode of ['local', 'remote']) await driver(mode, '/fixture/' + mode, grain);
   assert.deepEqual(adopted, ['local', 'remote'].map(mode => ({
     directory: '/fixture/' + mode, capacity, checkedEnvironment: environment,
-    searchLimits: {max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: 10},
+    searchLimits: {max_offers: null, max_strategies: null, max_work: null, max_revisions: null},
     sources: [{database: '/fixture/records.duckdb', schema: 'main', table: 'records', alias: 'records',
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     resultNames: ['selected', 'secondary', 'failed'], standardResultStore: true, configuredHttps: mode === 'remote',

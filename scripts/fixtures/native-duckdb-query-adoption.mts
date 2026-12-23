@@ -39,7 +39,7 @@ export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverse
   configuredHttps?: boolean;
   delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string; outcome?: 'delegate' | 'deny'}>;
   searchLimits?: Partial<{
-    max_offers: number; max_strategies: number; max_work: number; max_revisions: number | null;
+    max_offers: number | null; max_strategies: number | null; max_work: number | null; max_revisions: number | null;
   }>;
   environment?: NodeJS.ProcessEnv;
 };
