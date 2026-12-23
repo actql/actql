@@ -414,11 +414,13 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         environment: nativeEnvironment, run: runScenarioCommand});
       const headerRace = await runNativeSaveBeforeAllocationCancellationScenario({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand, headerRace: true});
+      const ordinaryHeaderRace = await runNativeSaveBeforeAllocationCancellationScenario({root, binary: installedNative,
+        environment: nativeEnvironment, run: runScenarioCommand, headerRace: true, ordinaryProject: true});
       console.log('Native released CLI cancelled during a live save and recovered after process loss:',
-        live, afterSeal, reopened, beforeAllocation, headerRace);
+        live, afterSeal, reopened, beforeAllocation, headerRace, ordinaryHeaderRace);
       const fileCurrentness = await runNativeFileCurrentnessScenarios({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand});
-      return {locked, live, afterSeal, reopened, beforeAllocation, headerRace, fileCurrentness};
+      return {locked, live, afterSeal, reopened, beforeAllocation, headerRace, ordinaryHeaderRace, fileCurrentness};
     });
     if (!sharedFileMock) {
       await observe('effect-review-expiry', async () => {

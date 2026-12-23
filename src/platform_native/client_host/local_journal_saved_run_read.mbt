@@ -220,11 +220,18 @@ fn NativeLocalJournalCapture::lookup_retained_sdk_run_for_operation(
       return Err(Journal(ForeignRun))
     }
     let (principal, connection) = policy.subjects()
-    let allowed = () => {
-      self.original_run_operation_allowed(
+    let authorize = () => {
+      self
+      .original_run_operation_allowed(
         host, material, principal, connection, scope, operation,
       )
-      is Ok(true)
+      .bind(allowed => {
+        if allowed {
+          Ok(())
+        } else {
+          Err(Journal(AuthorizationDenied))
+        }
+      })
     }
     let access = queries.access()
     let reads = Some(access)
@@ -234,24 +241,21 @@ fn NativeLocalJournalCapture::lookup_retained_sdk_run_for_operation(
       Err(issue) => return Err(Journal(issue))
     }
     let selected = queries.with_original_journal_snapshot(access, () => {
-      if !allowed() {
-        return Err(Journal(AuthorizationDenied))
-      }
-      host
-      .read_retained_run_reference_locked(
-        namespace_id, scope, definition_cid, reads,
-      )
-      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-      .bind(value => {
-        if allowed() {
-          Ok(value)
-        } else {
-          Err(Journal(AuthorizationDenied))
-        }
+      authorize().bind(_ => {
+        host
+        .read_retained_run_reference_locked(
+          namespace_id, scope, definition_cid, reads,
+        )
+        .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        .bind(value => authorize().map(_ => value))
       })
     })
-    if selected is Err(_) {
-      journal.invalidate_operation_record()
+    match selected {
+      Err(Journal(AuthorizationDenied)) =>
+        // A confirmed refusal ends this observation, not the suspended Work.
+        journal.invalidate_operation_observations()
+      Err(_) => journal.invalidate_operation_record()
+      Ok(_) => ()
     }
     selected
   })
@@ -301,9 +305,12 @@ fn NativeLocalJournalCapture::lookup_configured_https_reference_in_original_read
   definition_cid : String,
 ) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
   guard authority.configured_read_account is Some(_) &&
-    authority.belongs_to_original_read(self) &&
-    self.check_current_in_original_read() is Ok(_) else {
+    authority.belongs_to_original_read(self) else {
     return Err(Journal(AuthorizationDenied))
+  }
+  match self.check_current_in_original_read() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   guard scope == authority.scope else { return Err(Journal(ForeignRun)) }
   self.with_original_journal_queries((host, queries) => {
@@ -322,12 +329,15 @@ fn NativeLocalJournalCapture::lookup_configured_https_reference_in_original_read
       )
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
       .bind(selected => {
-        if authority.belongs_to_original_read(self) &&
-          self.check_current_in_original_read() is Ok(_) {
-          Ok(selected)
-        } else {
-          Err(Journal(AuthorizationDenied))
-        }
+        self
+        .check_current_in_original_read()
+        .bind(_ => {
+          if authority.belongs_to_original_read(self) {
+            Ok(selected)
+          } else {
+            Err(Journal(AuthorizationDenied))
+          }
+        })
       })
     })
   })

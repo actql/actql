@@ -401,13 +401,14 @@ fn local_project_read_execution_bindings(
     project.profile != Some("mock") {
     stop("LocalProjectBindingsUnavailable")
   }
-  let saved_decision_metadata_only = operation == "approve" ||
-    operation == "reject"
+  let saved_effect_metadata_only = operation == "approve" ||
+    operation == "reject" ||
+    operation == "reconcile"
   guard selected is Some(project) &&
     (
       local_project_execution_operation(operation) ||
       operation == "adopt" ||
-      saved_decision_metadata_only
+      saved_effect_metadata_only
     ) else {
     return Ok(selected)
   }
@@ -422,22 +423,22 @@ fn local_project_read_execution_bindings(
     metadata.connectors_file() is Some(_) &&
     metadata.mock_catalog_file() is Some(_) &&
     metadata.mock_data_file() is Some(_) &&
-    (saved_decision_metadata_only || metadata.model_tasks_file() is Some(_)) {
+    (saved_effect_metadata_only || metadata.model_tasks_file() is Some(_)) {
     return match
       local_project_read_mock_declarations(
         project,
         local_project_mock_task_limits(),
-        include_models=!saved_decision_metadata_only,
+        include_models=!saved_effect_metadata_only,
       ) {
       Ok(original) =>
         Ok(Some({ ..project, mock_declarations: Some(original), }))
       Err(original) => Err(original)
     }
   }
-  // Both decisions reverify the original Request policy with current
-  // declarations. Only approval can bind the write implementation;
-  // neither decision replaces the Saved Program, Task or Result.
-  if saved_decision_metadata_only {
+  // Saved Effect operations reverify the original Request policy with current
+  // declarations. Approval and reconciliation bind the write implementation
+  // for the same Saved Program, Task and Result.
+  if saved_effect_metadata_only {
     if project.profile == Some("mock") {
       stop("LocalProjectBindingsUnavailable")
     }

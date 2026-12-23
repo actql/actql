@@ -235,6 +235,13 @@ test "Original cancellation selects the same command Read without a business exe
     }
     let parsed = command().parse(argv=args[:], env=Map([]))
     assert_true(local_command_preparation_selected(parsed))
+    assert_true(local_sdk_product_command_requested(parsed))
+    let configured = ["--config-file", "operator.json"] + args
+    assert_false(
+      local_sdk_product_command_requested(
+        command().parse(argv=configured[:], env=Map([])),
+      ),
+    )
     assert_true(
       local_command_preparation_operation_selected(parsed, operation, false),
     )

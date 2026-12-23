@@ -554,7 +554,9 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
     env: {...process.env, ACTQL_TEST_GITHUB_TOKEN: await secret(),
       ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(artifactDirectory)},
   });
-  await approval;
+  const completedByCli = JSON.parse((await approval).stdout) as {run_id: string; status: string};
+  assert.equal(completedByCli.run_id, preview.runId);
+  assert.equal(completedByCli.status, 'succeeded');
   assert.deepEqual(commentSends(setup.api).map(({variables}) =>
     [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
   assert.equal(setup.state.comments.length, 1);

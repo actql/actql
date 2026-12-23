@@ -416,3 +416,35 @@ pub fn[E] client_cancellation_rejection_wire(
     _ => None
   }
 }
+
+///|
+/// Echo the attempted reference after a confirmed refusal before Run selection.
+/// The echoed reference does not attest that the supplied Run exists.
+pub fn client_cancellation_authorization_refusal_wire(
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  cancel_id : String,
+  expected_revision : Int32,
+  attempt_id : String,
+) -> String? {
+  guard valid_client_cancellation_text(namespace_id) &&
+    valid_client_request_cid(authority_scope_cid) &&
+    valid_client_request_cid(run_definition_cid) &&
+    valid_client_cancellation_text(cancel_id) &&
+    expected_revision >= 0 else {
+    return None
+  }
+  let reason : ClientCancellationJournalOperationIssue[Unit] = AuthorizationDenied
+  client_cancellation_rejection_wire(
+    {
+      namespace_id,
+      authority_scope_cid,
+      run_definition_cid,
+      cancel_id,
+      expected_revision,
+    },
+    attempt_id,
+    reason,
+  )
+}

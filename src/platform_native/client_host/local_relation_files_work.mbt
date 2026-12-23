@@ -1072,6 +1072,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       selected
     }
   })
+  let cancellation_requested = () => {
+    model_graphs is None &&
+    operation.receiver.source_control is Some({ stop_requested: true, .. })
+  }
   let failed_source = (
     failure : NativeLocalSourceReadFailure?,
     deterministic_compute : Bool,
@@ -1080,7 +1084,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       (
         acquisition_failure is Some(_) ||
         owner.placed_execution ||
-        deterministic_compute
+        deterministic_compute ||
+        cancellation_requested()
       ) else {
       return None
     }
@@ -1141,7 +1146,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         scope,
         fn(_) -> Result[Unit, Unit] { Ok(()) },
         () => 0.0,
-        yield_turn,
+        async fn() noraise { yield_turn() && !cancellation_requested() },
       )
       .map(value => value.0)
       .map_err(issue => issue.0)

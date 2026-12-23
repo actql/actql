@@ -23,6 +23,59 @@ priv enum LocalCommandCheckpointContinuation {
 }
 
 ///|
+// A registered Effect borrows the retained answer in the same Read. A Model
+// passes its acknowledged Checkpoint to a new Read after returning this one.
+async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
+  self : Self,
+  operation : String,
+  input_root : String,
+  child : @argparse.Matches,
+  select : (@local_host.NativeLocalJournalCapture) -> LocalCommandConfiguration raise ClientStop,
+) -> String raise ClientStop {
+  let model : Ref[
+    (LocalCommandConfiguration, @local_host.NativeLocalCheckpointSelection)?,
+  ] = Ref(None)
+  let reply = self.present_command((_, capture) => {
+    let configuration = select(capture)
+    let continuation = Ref(None)
+    let body = if operation == "reconcile" {
+      self.reconcile_saved_file_by_ref(
+        capture, configuration, input_root, child, continuation,
+      )
+    } else {
+      self.answer_checkpoint_by_id_in_original_read(
+        capture, configuration, operation, child, continuation,
+      )
+    }
+    match self.recover_command_observations(capture) {
+      Ok(_) => ()
+      Err(message) => stop(message)
+    }
+    match continuation.val {
+      Some(RunRegisteredEffect) =>
+        PresentedCommand(
+          self.continue_registered_effect_in_original_read(
+            capture, configuration,
+          ),
+        )
+      Some(ResumeModel(selected)) => {
+        model.val = Some((configuration, selected))
+        PresentedCommand(body)
+      }
+      None => PresentedCommand(body)
+    }
+  })
+  if model.val is Some((configuration, selected)) {
+    command_preparation_result(self.close_run_observation())
+    self.reply_outcome = None
+    return self.resume_original_model(
+      configuration, selected, input_root, operation, child,
+    )
+  }
+  reply
+}
+
+///|
 // The exact public selector reaches only the original Host-owned Checkpoint.
 // No caller-supplied body, resolution ID, key, Boolean or signature is accepted.
 fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(

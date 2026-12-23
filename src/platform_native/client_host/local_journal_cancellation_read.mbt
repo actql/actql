@@ -382,16 +382,21 @@ pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_orig
     @local.ClientLocalRunInstallationData,
   ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
-  guard current_account() is Some(account) &&
+  guard current_account() is Some(account) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  let authority = match
     self.admit_configured_https_operation_in_original_read(
       principal,
       account,
       CancelConfiguredHttps(current_account),
       "run",
       "cancel",
-    )
-    is Ok(authority) else {
-    return Err(Journal(AuthorizationDenied))
+    ) {
+    Ok(authority) => authority
+    Err(RunReadDenied) => return Err(Journal(AuthorizationDenied))
+    Err(RunReadScope(issue)) => return Err(issue)
+    Err(RunReadUnavailable) => return Err(OriginalResourceScopePending)
   }
   if request.attempt_id is None {
     return self.retained_public_cancellation_in_original_read(

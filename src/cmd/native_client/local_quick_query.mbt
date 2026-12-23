@@ -94,14 +94,20 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   let status = operation == "status"
   let explain = operation == "explain"
   let saved_explain = explain && optional(child, "run") is Some(_)
+  let cancellation = operation == "cancel" || operation == "lookup-cancellation"
+  let checkpoint_action = operation == "approve" ||
+    operation == "reject" ||
+    operation == "reconcile"
   let simple_command = checking ||
     (explain && !saved_explain) ||
     operation == "new-submission" ||
-    operation == "lookup-submission"
-  let observe_only = status ||
+    operation == "lookup-submission" ||
+    cancellation
+  let retained_command = status ||
     explain ||
     checking ||
-    operation == "lookup-submission"
+    operation == "lookup-submission" ||
+    cancellation
   if status {
     command_preparation_diagnostic.val = RunObservationFailed
   }
@@ -112,7 +118,10 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     @env.current_dir().unwrap_or_else(() => stop("LocalDocumentRootUnavailable"))
   })
   let source_path = parent + "/source"
-  if first && !observe_only {
+  if first && checkpoint_action {
+    stop("LocalOriginalCheckpointUnavailable")
+  }
+  if first && !retained_command {
     self.stage_fresh_sdk_product(location, source_path)
   }
   let roles = @run_host.client_local_product_sdk_settings()
@@ -120,14 +129,15 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     parent,
     source_path,
     roles,
-    first && !observe_only,
+    first && !retained_command,
   )
-  if !observe_only {
+  if !retained_command {
     self.prepare_publication_entrance(parent)
   }
   if status ||
+    checkpoint_action ||
     (
-      !observe_only &&
+      !retained_command &&
       !simple_command &&
       !quick_query &&
       !child.flags.get("json").unwrap_or(false)
@@ -222,6 +232,26 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
                   child,
                   capture=Some(capture),
                 )
+              "cancel" | "lookup-cancellation" =>
+                local_cancellation_operation(
+                  self,
+                  host,
+                  settings,
+                  crypto,
+                  input_root,
+                  child,
+                  capture,
+                  operation == "cancel",
+                  namespace_id => {
+                    // The writer may still own the publication directory.
+                    // Its adopted Store binding is held by the Journal.
+                    let store = adopted.run
+                    if store.namespace_id != namespace_id {
+                      return Err("LocalOriginalRunReferenceMismatch")
+                    }
+                    Ok((store.store_authority_cid, store.store_record_bytes))
+                  },
+                )
               "explain" =>
                 self.explain_original_request(
                   host,
@@ -267,6 +297,17 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       Err(issue) => stop(local_common_status_failure(issue, primary.val))
     }
     return self.read_selected_status(configuration, runtime, input_root, child)
+  }
+  if checkpoint_action {
+    return self.execute_original_checkpoint_command(
+      operation,
+      input_root,
+      child,
+      capture => {
+        let (adopted, settings) = sdk_settings(capture)
+        sdk_configuration(capture, adopted, settings)
+      },
+    )
   }
   self.present_command((host, capture) => {
     let (adopted, settings) = sdk_settings(capture)

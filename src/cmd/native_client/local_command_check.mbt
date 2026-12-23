@@ -993,42 +993,15 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     })
   }
   if operation == "approve" || operation == "reject" || operation == "reconcile" {
-    let pending_resume : Ref[LocalCommandCheckpointContinuation?] = Ref(None)
-    let reply = self.present_command((_, capture) => {
-      require_configuration(capture)
-      let body = if operation == "reconcile" {
-        self.reconcile_saved_file_by_ref(
-          capture, configuration, input_root, child, pending_resume,
-        )
-      } else {
-        self.answer_checkpoint_by_id_in_original_read(
-          capture, configuration, operation, child, pending_resume,
-        )
-      }
-      match self.recover_command_observations(capture) {
-        Ok(_) => ()
-        Err(message) => stop(message)
-      }
-      // The committed Effect answer retains the signing and Store originals
-      // from this Read. The asynchronous driver lends it for physical work.
-      if pending_resume.val is Some(RunRegisteredEffect) {
-        PresentedCommand(
-          self.continue_registered_effect_in_original_read(
-            capture, configuration,
-          ),
-        )
-      } else {
-        PresentedCommand(body)
-      }
-    })
-    if pending_resume.val is Some(ResumeModel(selected)) {
-      command_preparation_result(self.close_run_observation())
-      self.reply_outcome = None
-      return self.resume_original_model(
-        configuration, selected, input_root, operation, child,
-      )
-    }
-    return reply
+    return self.execute_original_checkpoint_command(
+      operation,
+      input_root,
+      child,
+      capture => {
+        require_configuration(capture)
+        configuration
+      },
+    )
   }
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
@@ -1168,9 +1141,17 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             crypto,
             input_root,
             child,
-            configuration,
             capture,
             operation == "cancel",
+            namespace_id => {
+              Ok(
+                self.open_cancellation_store(
+                  host, capture, configuration, namespace_id,
+                ),
+              ) catch {
+                ClientStop(message) => Err(message)
+              }
+            },
           )
         } else if operation == "explain" {
           if optional(child, "run") is Some(_) {

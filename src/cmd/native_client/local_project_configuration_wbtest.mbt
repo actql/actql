@@ -1535,16 +1535,18 @@ test "Native finite Store profile retains explicit and legacy object quotas" {
 ///|
 // Actual bounded Project declaration readers, with only the three original
 // metadata documents present. No Host, Run, Account, payload read or IO grant.
-test "Native checkpoint decisions select original metadata without reopening Model or Source payload" {
-  for operation in ["approve", "reject"] {
+test "Native saved Effect operations select original metadata without reopening Model or Source payload" {
+  for operation in ["approve", "reject", "reconcile"] {
     let directory = @env.get_env_var(
         "ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT",
       ).unwrap() +
       "/deal-review-approval"
-    let project = local_project_read_from(
-        command().parse(argv=[operation, "original-checkpoint"]),
-        directory,
-      )
+    let args = if operation == "reconcile" {
+      [operation, "--ref-file", "original-run.json"]
+    } else {
+      [operation, "original-checkpoint"]
+    }
+    let project = local_project_read_from(command().parse(argv=args), directory)
       .unwrap()
       .unwrap()
     let selected = local_project_read_execution_bindings(

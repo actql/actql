@@ -615,6 +615,8 @@ pub fn client_cancellation_attempt_rejection_kind(String) -> String?
 
 pub fn client_cancellation_attempt_wire(ClientCancellationJournalEncoding, String) -> String?
 
+pub fn client_cancellation_authorization_refusal_wire(String, String, String, String, Int32, String) -> String?
+
 pub fn client_cancellation_identity_relation(ClientCancellationIdentity, ClientCancellationIdentity) -> ClientCancellationIdentityRelation
 
 pub fn client_cancellation_intent_cid(ClientCancellationIdentity) -> String
