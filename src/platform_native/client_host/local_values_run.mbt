@@ -84,6 +84,7 @@ pub(all) enum NativeLocalValuesRunIssue {
   CancellationInstallation
   CancellationBinding(NativeLocalAdoptionIssue)
   Publisher(NativeLocalPublisherBindingIssue)
+  Authoring
   Publication(NativeLocalValuesExecutionPublicationIssue)
 }
 
@@ -108,7 +109,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
     Failure,
   ]
   before_publisher : (() -> Result[Unit, Failure])?
-  authoring : () -> Result[@publication.RunEvidenceValue, Failure]
+  authoring : @host.ClientAuthoringContextPreparation?
   retain : (NativeLocalValuesPublicationStage) -> Unit
   finish : (
     NativeClientSubmittedIntentRecord,
@@ -124,6 +125,32 @@ pub fn[Output, Failure] NativeLocalValuesRunPorts::publication_time(
 ) -> String {
   @values.epoch_milliseconds_timestamp((self.clock)().to_int64()).unwrap_or(
     self.issue_time,
+  )
+}
+
+///|
+pub fn[Output, Failure] NativeLocalValuesRunPorts::authoring_evidence(
+  self : NativeLocalValuesRunPorts[Output, Failure],
+  prepared : @host.PreparedClientProgram,
+) -> Result[@publication.RunEvidenceValue, Failure] {
+  native_local_run_authoring_evidence(prepared, self.authoring).map_err(_ => {
+    (self.refuse)(Authoring)
+  })
+}
+
+///|
+pub fn native_local_run_authoring_evidence(
+  prepared : @host.PreparedClientProgram,
+  original : @host.ClientAuthoringContextPreparation?,
+) -> Result[@publication.RunEvidenceValue, @host.ClientAuthoringContextIssue] {
+  guard original is Some(context) else { return Err(ForeignOriginal) }
+  let bounds = @host.client_standard_program_preparation_limits().checking.input.source
+  @host.prepared_client_authoring_context_evidence(
+    prepared,
+    context,
+    bounds.max_input_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
   )
 }
 
@@ -1104,7 +1131,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         store,
         publisher,
         physical,
-        ports.authoring,
+        () => ports.authoring_evidence(prepared),
         () => ports.publication_time(),
         ports.retain,
         issue => (ports.refuse)(Publication(issue)),
@@ -1112,7 +1139,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         observe_values_failure~,
       )
     Resident(entry, source) => {
-      let authoring = match (ports.authoring)() {
+      let authoring = match ports.authoring_evidence(prepared) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -1139,7 +1166,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       .map_err(issue => (ports.refuse)(Publication(issue)))
     }
     File(file) => {
-      let authoring = match (ports.authoring)() {
+      let authoring = match ports.authoring_evidence(prepared) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

@@ -575,36 +575,38 @@ fn InstalledLocalSubmission::original_model_execution(
               @installed_host.CompletedOriginalModelValues(_, _)
               | @installed_host.CompletedOriginalWholeModelFiles(_, _) as work,
             ) {
-            return (ports.authoring)().bind(authoring => {
-              publisher
-              .original_values_publication_intent(
-                selection.attempt,
-                ports.publication_time(),
-              )
-              .map_err(issue => Publisher(issue))
-              .bind(pair => {
-                journal
-                .publish_completed_original_model(
-                  operation,
-                  publisher,
-                  @installed_host.native_client_submitted_intent_reference(
-                    accepted,
-                  ),
-                  run,
-                  work,
-                  self.model.work,
-                  original.plan.graphs,
-                  selection.result_payload_bytes,
-                  authoring,
-                  pair.0,
-                  pair.1,
-                  ports.retain,
-                  issue => ModelWork(issue),
-                  issue => self.publication_issue(issue),
+            return ports
+              .authoring_evidence(prepared)
+              .bind(authoring => {
+                publisher
+                .original_values_publication_intent(
+                  selection.attempt,
+                  ports.publication_time(),
                 )
-                .bind(state => (ports.finish)(accepted, state, None))
+                .map_err(issue => Publisher(issue))
+                .bind(pair => {
+                  journal
+                  .publish_completed_original_model(
+                    operation,
+                    publisher,
+                    @installed_host.native_client_submitted_intent_reference(
+                      accepted,
+                    ),
+                    run,
+                    work,
+                    self.model.work,
+                    original.plan.graphs,
+                    selection.result_payload_bytes,
+                    authoring,
+                    pair.0,
+                    pair.1,
+                    ports.retain,
+                    issue => ModelWork(issue),
+                    issue => self.publication_issue(issue),
+                  )
+                  .bind(state => (ports.finish)(accepted, state, None))
+                })
               })
-            })
           }
           // Submit releases the original admission only after any deferred
           // terminal Write is confirmed by close_request.

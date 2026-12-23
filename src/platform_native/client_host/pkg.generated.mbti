@@ -443,6 +443,8 @@ pub fn native_local_result_delivery_preparation_capacity(Int32, Int32, Int32, In
 
 pub fn native_local_result_delivery_window_construction(Int32) -> (Int64, Int64, Int64)?
 
+pub fn native_local_run_authoring_evidence(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientAuthoringContextPreparation?) -> Result[@actql/actql/run_publication.RunEvidenceValue, @run_publication_host.ClientAuthoringContextIssue]
+
 pub fn native_local_sdk_adoption_input(String, String, @run_publication_host.ClientLocalProductSDKSettings) -> NativeLocalExistingAdoptionInput
 
 pub fn native_local_select_project_metadata(String, String?) -> Result[(@run_publication_host.ClientProjectConfiguration, String?, Bool), NativeLocalProjectSelectionIssue]
@@ -4583,6 +4585,7 @@ pub(all) enum NativeLocalValuesRunIssue {
   CancellationInstallation
   CancellationBinding(NativeLocalAdoptionIssue)
   Publisher(NativeLocalPublisherBindingIssue)
+  Authoring
   Publication(NativeLocalValuesExecutionPublicationIssue)
 }
 
@@ -4595,11 +4598,12 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   selection_current : (() -> Bool)?
   open_store : () -> Result[(NativeLocalStoreOperation, @publication_store.Store), Failure]
   before_publisher : (() -> Result[Unit, Failure])?
-  authoring : () -> Result[@actql/actql/run_publication.RunEvidenceValue, Failure]
+  authoring : @run_publication_host.ClientAuthoringContextPreparation?
   retain : (NativeLocalValuesPublicationStage) -> Unit
   finish : (NativeClientSubmittedIntentRecord, NativeClientSavedRunState, Failure?) -> Result[Output, Failure]
   refuse : (NativeLocalValuesRunIssue) -> Failure
 }
+pub fn[Output, Failure] NativeLocalValuesRunPorts::authoring_evidence(Self[Output, Failure], @run_publication_host.PreparedClientProgram) -> Result[@actql/actql/run_publication.RunEvidenceValue, Failure]
 pub fn[Output, Failure] NativeLocalValuesRunPorts::publication_time(Self[Output, Failure]) -> String
 
 pub(all) struct NativeLocalValuesRunSelection {
