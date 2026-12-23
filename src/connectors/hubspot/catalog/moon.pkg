@@ -1,6 +1,8 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connector_sdk" @connector,
+  "actql/actql/connector_io" @http,
   "actql/actql/execution_relation" @execution,
   "actql/actql/decode_shape" @shape,
   "actql/actql/source_value" @source,

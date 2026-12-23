@@ -27,10 +27,52 @@ pub struct InstalledPublishedMutationRegistration {
 }
 
 ///|
+pub struct InstalledLinkedMutationRegistration {
+  select_source : (@decode.Cursor) -> Result[
+    @connector.InstalledLinkedEffectSourceReference,
+    @connector.InstalledLinkedEffectConfigurationIssue,
+  ]
+  site_reference : (
+    @connector.InstalledLinkedEffectSourceReference,
+    @decode.Cursor,
+    Bytes,
+  ) -> Result[
+    @connector.InstalledLinkedEffectSiteReference,
+    @connector.InstalledLinkedEffectConfigurationIssue,
+  ]
+  original_site : (
+    @connector.InstalledLinkedEffectSourceReference,
+    @connector.InstalledLinkedEffectSiteReference,
+    @decode.Cursor,
+    @decode.Cursor,
+  ) -> Result[
+    @connector.InstalledLinkedEffectSite,
+    @connector.InstalledLinkedEffectConfigurationIssue,
+  ]
+  mapping : (@decode.Cursor, @decode.Cursor, @decode.Cursor, String, String) -> @connector.InstalledLinkedEffectMapping?
+  mapping_path : (@connector.InstalledLinkedEffectMapping) -> String
+  recovery_kind : String
+  recovery_rows : (@decode.Cursor, String, String, Int32) -> @decode.Cursor?
+  bind_row : (
+    @connector.InstalledLinkedEffectMapping,
+    @decode.Cursor,
+    @connector.InstalledLinkedEffectApprovedRow,
+  ) -> @connector.InstalledLinkedEffectBoundRow?
+  transports : (
+    String,
+    String,
+    String,
+    @http.CredentialRequestHeaders?,
+    @http.CredentialResponseHeaderNames?,
+  ) -> Bool
+}
+
+///|
 priv enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
   SavedMutation(@connector.InstalledHttpEffectSavedOriginalAdmitter)
   PublishedMutation(InstalledPublishedMutationRegistration)
+  LinkedMutation(InstalledLinkedMutationRegistration)
 }
 
 ///|
@@ -54,6 +96,20 @@ let installed_http_effect_registrations : Map[
       has_profile: @salesforce.salesforce_catalog_effect_profile,
       references: @salesforce.salesforce_effect_profile_references,
       admit_target: @salesforce.admit_installed_salesforce_effect_target,
+    }),
+  ),
+  (
+    "hubspot",
+    LinkedMutation({
+      select_source: @hubspot.installed_update_source_reference,
+      site_reference: @hubspot.read_installed_update_site_reference,
+      original_site: @hubspot.read_installed_update_site,
+      mapping: @hubspot.registered_update_mapping_original,
+      mapping_path: @hubspot.registered_update_mapping_path,
+      recovery_kind: @hubspot.registered_update_recovery_kind,
+      recovery_rows: @hubspot.registered_update_recovery_rows,
+      bind_row: @hubspot.bind_registered_update_request,
+      transports: @hubspot.registered_update_transport,
     }),
   ),
 ])
@@ -84,6 +140,16 @@ pub fn installed_published_effect_mutation(
 ) -> InstalledPublishedMutationRegistration? {
   match installed_http_effect_registrations.get(registration) {
     Some(PublishedMutation(mutation)) => Some(mutation)
+    _ => None
+  }
+}
+
+///|
+pub fn installed_linked_effect_mutation(
+  registration : String,
+) -> InstalledLinkedMutationRegistration? {
+  match installed_http_effect_registrations.get(registration) {
+    Some(LinkedMutation(mutation)) => Some(mutation)
     _ => None
   }
 }

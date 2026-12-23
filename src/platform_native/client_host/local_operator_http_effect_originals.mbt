@@ -166,8 +166,8 @@ pub struct NativeLocalLinkedEffectSource {
   priv issuer : NativeLocalCredentialIssuerSelection
   priv read_resources : (String, String)
   priv connector_id : String
-  priv portal : String
-  priv original_site : @hubspot.InstalledUpdateSiteOriginal
+  priv site_scope : String
+  priv original_site : @connector.InstalledLinkedEffectSite
 }
 
 ///|
@@ -196,19 +196,20 @@ fn NativeLocalLinkedEffectSource::check_issuer_subject(
 
 ///|
 fn linked_effect_configuration_issue(
-  issue : @hubspot.InstalledUpdateConfigurationIssue,
+  issue : @connector.InstalledLinkedEffectConfigurationIssue,
 ) -> NativeLocalAdoptionIssue {
   match issue {
     ForeignAccount => ForeignAccount
-    InvalidProfile | InvalidSource | InvalidSite | InvalidPublication =>
-      InvalidInput
+    InvalidConfiguration => InvalidInput
   }
 }
 
 ///|
 fn read_local_linked_effect_source(
   effect : NativeLocalHttpEffectFiles,
-  selected : @hubspot.InstalledUpdateSourceReference,
+  registration : String,
+  selected : @connector.InstalledLinkedEffectSourceReference,
+  mutation : @http_effects.InstalledLinkedMutationRegistration,
   settings : NativeLocalConfigurationSelection,
   source_path : String,
   account : Bytes,
@@ -239,7 +240,8 @@ fn read_local_linked_effect_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reference = match selected.read_site_reference(source_cursor, account) {
+  let reference = match
+    (mutation.site_reference)(selected, source_cursor, account) {
     Ok(value) => value
     Err(issue) => return Err(linked_effect_configuration_issue(issue))
   }
@@ -266,7 +268,7 @@ fn read_local_linked_effect_source(
     Err(issue) => return Err(issue)
   }
   let original = match
-    selected.read_site_original(reference, site_cursor, metadata) {
+    (mutation.original_site)(selected, reference, site_cursor, metadata) {
     Ok(value) => value
     Err(issue) => return Err(linked_effect_configuration_issue(issue))
   }
@@ -294,10 +296,10 @@ fn read_local_linked_effect_source(
   let retained_units = selected.source_path.length().to_int64() +
     reference.site_path.length().to_int64() +
     reference.metadata_path.length().to_int64() +
-    reference.account_resource.length().to_int64() +
-    reference.properties_resource.length().to_int64() +
+    reference.read_resources.0.length().to_int64() +
+    reference.read_resources.1.length().to_int64() +
     selected.connector_id.length().to_int64() +
-    reference.portal_id.length().to_int64() +
+    reference.scope.length().to_int64() +
     original.origin.length().to_int64() +
     original.authority.length().to_int64() +
     original.secret_path.length().to_int64() +
@@ -317,11 +319,11 @@ fn read_local_linked_effect_source(
     site_path: reference.site_path,
     publication_path: reference.metadata_path,
     selected: effect,
-    registration: selected.registration,
+    registration,
     issuer: credential_issuer,
-    read_resources: (reference.account_resource, reference.properties_resource),
+    read_resources: reference.read_resources,
     connector_id: selected.connector_id,
-    portal: reference.portal_id,
+    site_scope: reference.scope,
     original_site: original,
   }
   linked.check_issuer_subject(issuer_subject).map(_ => linked)
@@ -382,14 +384,16 @@ fn select_local_operator_http_effect_originals(
     Err(issue) => return Err(issue)
   }
   let registration = local_operator_http_effect_registration(cursor)
-  match @hubspot.select_registered_update_source(registration, cursor) {
-    Ok(Some(selected)) =>
-      return read_local_linked_effect_source(
-        effect, selected, settings, source_path, account, site, publication, fund,
-        issuer_subject,
-      ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
-    Ok(None) => ()
-    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+  if registration is Some(name) &&
+    @http_effects.installed_linked_effect_mutation(name) is Some(mutation) {
+    return (mutation.select_source)(cursor)
+      .map_err(linked_effect_configuration_issue)
+      .bind(selected => {
+        read_local_linked_effect_source(
+          effect, name, selected, mutation, settings, source_path, account, site,
+          publication, fund, issuer_subject,
+        ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
+      })
   }
   if registration.bind(@http_effects.installed_create_registration)
     is Some(create) {
@@ -550,9 +554,10 @@ fn loan_local_sdk_https_effects(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      if @hubspot.registered_update_has_linked_source(
-          local_operator_http_effect_registration(cursor),
-        ) {
+      if local_operator_http_effect_registration(cursor).bind(
+          @http_effects.installed_linked_effect_mutation,
+        )
+        is Some(_) {
         return Err(CustodyLost)
       }
       match local_sdk_https_effect_registration(cursor) {

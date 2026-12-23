@@ -4,7 +4,9 @@ import {
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/decode_core" @decode,
   "actql/actql/connector_sdk" @connector,
+  "actql/actql/connector_io" @http,
   "actql/actql/connectors/github/catalog" @github,
   "actql/actql/connectors/gcs/catalog" @gcs,
+  "actql/actql/connectors/hubspot/catalog" @hubspot,
   "actql/actql/connectors/salesforce/host" @salesforce,
 }

@@ -27,25 +27,30 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
     update_original_cursor(profile),
   ).unwrap()
   assert_eq(selected.source_path, "/install/source.json")
-  let nested = selected
-    .read_site_reference(update_original_cursor(source), b"{}")
-    .unwrap()
+  let nested = read_installed_update_site_reference(
+    selected,
+    update_original_cursor(source),
+    b"{}",
+  ).unwrap()
   assert_eq(nested.site_path, "/install/site.json")
   assert_eq(nested.metadata_path, "/install/metadata.json")
-  assert_eq(nested.account_resource, "identity")
-  assert_eq(nested.properties_resource, "schema")
-  let original = selected
-    .read_site_original(
-      nested,
-      update_original_cursor(site),
-      update_original_cursor(publication),
-    )
-    .unwrap()
+  assert_eq(nested.read_resources.0, "identity")
+  assert_eq(nested.read_resources.1, "schema")
+  let original = read_installed_update_site(
+    selected,
+    nested,
+    update_original_cursor(site),
+    update_original_cursor(publication),
+  ).unwrap()
   assert_eq(original.authority, "issuer")
   assert_eq(original.secret_path, "HUBSPOT_FIXTURE")
   assert_eq(original.origin, "https://hubspot.example")
   assert_true(
-    selected.read_site_reference(update_original_cursor(source), b"{ }")
+    read_installed_update_site_reference(
+      selected,
+      update_original_cursor(source),
+      b"{ }",
+    )
     is Err(ForeignAccount),
   )
   for
@@ -57,11 +62,12 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
       ("/install/metadata.json", "/install/site.json"),
     ] {
     assert_true(
-      selected.read_site_reference(
+      read_installed_update_site_reference(
+        selected,
         update_original_cursor(source.replace(old~, new=replacement)),
         b"{}",
       )
-      is Err(InvalidSource),
+      is Err(InvalidConfiguration),
     )
   }
   for
@@ -71,24 +77,21 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
       ("https://hubspot.example", "https://foreign.example"),
     ] {
     assert_true(
-      selected.read_site_original(
+      read_installed_update_site(
+        selected,
         nested,
         update_original_cursor(site),
         update_original_cursor(publication.replace(old~, new=replacement)),
       )
-      is Err(InvalidPublication),
+      is Err(InvalidConfiguration),
     )
   }
 }
 
 ///|
-test "HubSpot registration distinguishes a malformed UPDATE profile from a foreign registration" {
-  let malformed = update_original_cursor("{}")
+test "HubSpot refuses a malformed installed UPDATE profile" {
   assert_true(
-    select_registered_update_source(Some("gcs"), malformed) is Ok(None),
-  )
-  assert_true(
-    select_registered_update_source(Some("hubspot"), malformed)
-    is Err(InvalidProfile),
+    installed_update_source_reference(update_original_cursor("{}"))
+    is Err(InvalidConfiguration),
   )
 }
