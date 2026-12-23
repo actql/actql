@@ -15,6 +15,9 @@ import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+import {checkRetainedValues, checkRetainedValuesArithmeticFailure, retainedStructValuesFixture, retainedTextValuesProgram,
+  retainedValuesProgram, retainedValuesResultNames}
+  from './fixtures/retained-values-program.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 import {adoptNativeDuckDbQueryFixture} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -100,6 +103,49 @@ async function stoppedRun(run: Execution) {
     await delay(10, undefined, {signal});
   }
 }
+
+const orderedText = 'x'.repeat(1024) + '😀';
+const textExportRows = [{id: 1, s: 'a'.repeat(1024) + '😀'}, {id: 2, s: null}];
+const textOrderRows = [{id: 1, s: `${orderedText}b`}, {id: 2, s: `${orderedText}a`}];
+const snapshotRows = [{id: 1, note: `${'é'.repeat(257)}e\u0301\r\n😀`}, {id: 2, note: null}];
+const scalarRows = [{id: 3}, {id: 1}, {id: 2}];
+for (const {name, input, rows, maxNestedValueBytes} of [
+  {name: 'recursive Result schema', ...retainedStructValuesFixture(), maxNestedValueBytes: 4096},
+  {name: 'scalar Values', input: JSON.parse(retainedValuesProgram(scalarRows, 'true')), rows: scalarRows},
+  {name: 'Unicode and NULL',
+    input: retainedTextValuesProgram(textExportRows, {id: 'retained-row-file-progress'}), rows: textExportRows},
+  {name: 'ordered Unicode',
+    input: retainedTextValuesProgram(textOrderRows, {id: 'retained-result-order-progress', orderBy: {s: 'asc'}}),
+    rows: [...textOrderRows].reverse()},
+  {name: 'Captured Run with decomposed Unicode and CRLF',
+    input: retainedTextValuesProgram(snapshotRows, {
+      id: 'retained-captured-run-progress', field: 'note', orderBy: {id: 'desc'},
+    }), rows: [...snapshotRows].reverse()},
+  {name: 'publication validation',
+    input: retainedTextValuesProgram(snapshotRows, {
+      id: 'retained-publication-validation-progress', field: 'note', orderBy: {id: 'desc'},
+    }), rows: [...snapshotRows].reverse()},
+]) {
+  test(`adopted Local ${name} preserves three Named Results across independent Host opens`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(), maxNestedValueBytes});
+    await requireCombined(directory);
+    await checkRetainedValues(() => connectLocal({mode: 'local', owner: 'local', installation: {directory}}), input, rows);
+    scratch.passed();
+  });
+}
+
+test('adopted Local preserves the failed scalar filter Run without publishing or retrying a task', async t => {
+  const scratch = await controlScratch(t);
+  const directory = join(scratch.path, 'host');
+  await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort()});
+  await requireCombined(directory);
+  const input = JSON.parse(retainedValuesProgram(scalarRows, '1 / (id - id) > 0'));
+  await checkRetainedValuesArithmeticFailure(
+    () => connectLocal({mode: 'local', owner: 'local', installation: {directory}}), input);
+  scratch.passed();
+});
 
 const digits = Array.from({length: 10}, (_, value) => `SELECT ${value} AS n`).join(' UNION ALL ');
 const crossJoin = 'FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f';
