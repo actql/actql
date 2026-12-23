@@ -48,6 +48,7 @@ type WorkflowStep = {
 };
 type WorkflowJob = {if?: string; name?: string; needs?: string[]; steps: WorkflowStep[];
   outputs?: Record<string, string>; env?: NodeJS.ProcessEnv; 'runs-on'?: string | string[];
+  strategy?: {'fail-fast'?: boolean; matrix?: Record<string, string[]>};
   'timeout-minutes'?: number; 'continue-on-error'?: boolean};
 type HookFault = Error & {code?: string; cause?: unknown; primaryCode?: string};
 type SerializedEvent = Record<string, unknown>;
@@ -925,6 +926,21 @@ test('the original client check succeeds only when every producer and acceptance
     const candidate = {...results, 'phase2-source-run': {result}};
     assert.equal(run(script, {RESULTS: JSON.stringify(candidate), SOURCE_REQUIRED: 'true'}).status,
       result === 'success' ? 0 : 1);
+  }
+});
+
+test('Salesforce CI gives adopted acceptance and provider recovery independent deadlines', () => {
+  const job = jobs['client-salesforce'];
+  assert.equal(job.strategy?.['fail-fast'], false);
+  assert.deepEqual(job.strategy?.matrix?.scope, ['adopted', 'provider-recovery']);
+  for (const [scope, steps] of Object.entries({
+    adopted: ['Test Run budget diagnostic observation', 'Test adopted Salesforce Effect execution and cold recovery'],
+    'provider-recovery': ['Test Salesforce Site Catalog and bounded query acquisition',
+      'Test Effect cleanup and saved response recovery', 'Test saved GCS Effect response authorization',
+      'Retry the final directory sync for a retained shared Content payload'],
+  })) {
+    assert.deepEqual(job.steps.filter(step => step.if !== undefined &&
+      runInNewContext(step.if, {matrix: {scope}}, {timeout: 100})).map(step => step.name), steps);
   }
 });
 

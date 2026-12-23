@@ -2708,6 +2708,10 @@ jobs:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [adopted, provider-recovery]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -2731,12 +2735,14 @@ jobs:
           node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Run budget diagnostic observation
+        if: matrix.scope == 'adopted'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           node scripts/build-local-node-adapters.mjs
           node --test adapters/host-node/client-run-budget-observation.test.mjs
       - name: Test adopted Salesforce Effect execution and cold recovery
+        if: matrix.scope == 'adopted'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: >-
@@ -2749,14 +2755,17 @@ jobs:
           adapters/connectors/salesforce/test/adopted-salesforce-upsert.test.mjs
           adapters/host-node/adopted-host-fenced-close.test.mjs
       - name: Test Salesforce Site Catalog and bounded query acquisition
+        if: matrix.scope == 'provider-recovery'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: npm run check:salesforce-site
       - name: Test Effect cleanup and saved response recovery
+        if: matrix.scope == 'provider-recovery'
         run: >-
           node --test --test-concurrency=1
           adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mjs
       - name: Test saved GCS Effect response authorization
+        if: matrix.scope == 'provider-recovery'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
@@ -2765,6 +2774,7 @@ jobs:
             adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs \
             adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs
       - name: Retry the final directory sync for a retained shared Content payload
+        if: matrix.scope == 'provider-recovery'
         run: node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
