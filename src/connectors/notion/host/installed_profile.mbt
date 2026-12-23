@@ -49,37 +49,27 @@ fn read_notion_source_profile(
   guard @decode.closed_object(limits, keys) is Ok(limits) else {
     return Err(Limits)
   }
-  let values = []
-  for key in keys {
-    guard @decode.required(limits, key).bind(@decode.int32) is Ok(value) &&
-      value > 0 else {
-      return Err(Limits)
-    }
-    values.push(value)
-  }
-  guard values
-    is [
-      max_bytes,
-      total_response_bytes,
-      max_nodes,
-      max_depth,
-      max_page_rows,
-      max_rows,
-      max_pages,
-      page_size,
-      max_cursor_bytes,
-      max_identity_bytes,
-      target_bytes,
-      max_value_nodes,
-      max_value_text_bytes,
-      wire_bytes,
-      wire_nodes,
-      wire_depth,
-      declaration_bytes,
-      declaration_nodes,
-      secret_bytes,
-      ca_bytes,
-    ] &&
+  let positive = @local.installed_http_source_positive_int
+  guard positive(limits, "maxResponseBytes") is Some(max_bytes) &&
+    positive(limits, "maxTotalResponseBytes") is Some(total_response_bytes) &&
+    positive(limits, "maxNodes") is Some(max_nodes) &&
+    positive(limits, "maxDepth") is Some(max_depth) &&
+    positive(limits, "maxRows") is Some(max_page_rows) &&
+    positive(limits, "maxTotalRows") is Some(max_rows) &&
+    positive(limits, "maxPages") is Some(max_pages) &&
+    positive(limits, "pageSize") is Some(page_size) &&
+    positive(limits, "maxCursorBytes") is Some(max_cursor_bytes) &&
+    positive(limits, "maxIdentityBytes") is Some(max_identity_bytes) &&
+    positive(limits, "maxTargetBytes") is Some(target_bytes) &&
+    positive(limits, "maxValueNodes") is Some(max_value_nodes) &&
+    positive(limits, "maxValueTextBytes") is Some(max_value_text_bytes) &&
+    positive(limits, "maxRowsWireBytes") is Some(wire_bytes) &&
+    positive(limits, "maxRowsWireNodes") is Some(wire_nodes) &&
+    positive(limits, "maxRowsWireDepth") is Some(wire_depth) &&
+    positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
+    positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
+    positive(limits, "maxSecretBytes") is Some(secret_bytes) &&
+    positive(limits, "maxCaBytes") is Some(ca_bytes) &&
     page_size <= @catalog.notion_user_list_page_size_limit() else {
     return Err(Limits)
   }

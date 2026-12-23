@@ -201,14 +201,8 @@ fn prepare_notion_source(
       },
     ],
     codec: selection => {
-      let names = match selection.selected {
-        OriginalQueryRead(_, _, acquisition, _) =>
-          @rows.row_acquisition_columns(acquisition)
-        OriginalWholeRead(_, _, acquisition, _) =>
-          @rows.row_input_acquisition_columns(acquisition)
-        SourceOccurrenceMismatch => return Err(InvalidResponse)
-      }
-      guard @list.select_columns(columns[:], names[:]) is Ok(_) else {
+      guard selection.columns() is Some(names) &&
+        @list.select_columns(columns[:], names[:]) is Ok(_) else {
         return Err(InvalidResponse)
       }
       Ok(notion_user_list_codec(profile, names))
