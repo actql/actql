@@ -1,7 +1,6 @@
 ///|
-// Reverse physical children first, then their SAME Common RowRun parents.
-// Already closed siblings remain retained until every pending child confirms.
-fn close_managed_relation_file_sources(
+// Called once all physical children have acknowledged return.
+fn retire_managed_relation_file_rows(
   sources : Array[@row_file.NativeRelationFileCapture],
   reads : Array[@local.ClientInstalledSourceRead],
 ) -> Bool {
@@ -52,6 +51,18 @@ fn close_managed_file_site_children(held : Array[() -> Bool]) -> Bool {
     ignore(held.pop())
   }
   true
+}
+
+///|
+// Source operations register in acquisition order. Other ports can use their
+// own ordered retirement, including the placed producer and its receiver.
+fn close_managed_file_children(held : Array[() -> Bool]) -> Bool {
+  for index = held.length() - 1; index >= 0; index = index - 1 {
+    if held[index]() {
+      ignore(held.remove(index))
+    }
+  }
+  held.is_empty()
 }
 
 ///|
@@ -115,37 +126,27 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }) => Some(FixedArray::make(count, None))
     _ => None
   }
-  let mut site_reads : Array[() -> Bool]? = None
-  let retain_site_cleanup = close => {
-    if site_reads is Some(held) {
-      held.push(close)
-    } else {
-      site_reads = Some([close])
-    }
-  }
+  let physical_children : Array[() -> Bool] = []
+  let retain_physical_child = close => physical_children.push(close)
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
-  let close_site_reads = () => {
-    if site_reads is Some(held) {
-      if !close_managed_file_site_children(held) {
-        return false
-      }
-      site_reads = None
-    }
-    true
+  let close_physical_children = () => {
+    close_managed_file_children(physical_children)
   }
   let close_sources = () => {
+    if !close_physical_children() {
+      return false
+    }
     if pending.val is Some(failure) {
       if !(failure.retry_cleanup() is Ok(true)) {
         return false
       }
       pending.val = None
     }
-    close_site_reads() &&
-    close_managed_relation_file_sources(sources, reads) &&
+    retire_managed_relation_file_rows(sources, reads) &&
     close_recovered_whole_file_captures(restored)
   }
   let cleanup = () => {
-    close_site_reads() &&
+    close_physical_children() &&
     retire_managed_relation_file_ports(access, prepared) &&
     close_sources()
   }
@@ -456,6 +457,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       Ok(value) => value
     }
     sources.push(source)
+    retain_physical_child(() => source.close_transport_for_cleanup() is Ok(true))
     access
     .advance_file_acquisition(start, source, quantum, max_rounds)
     .bind(_ => source.capture().map_err(issue => RelationFile(issue)))
@@ -567,7 +569,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         return Err(@local.Fenced)
       }
       let observed = read(() => access.require_execution_current(first) is Ok(_))
-      retain_site_cleanup(observed.close)
+      retain_physical_child(observed.close)
       guard observed.capture is Some(capture) else {
         acquisition_failure = Some((Configuration, observed.failure))
         return Err(@local.Fenced)
@@ -661,7 +663,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           ledger,
           () => access.require_execution_current(first) is Ok(_),
         )
-        retain_site_cleanup(observed.close)
+        retain_physical_child(observed.close)
         guard observed.capture is Some(capture) else {
           return Err(
             relation_file_work_failure(
@@ -947,7 +949,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let retire = retire_producer
   let cleanup_ready = Some(() => {
     access.base.cleanup_entered() &&
-    close_site_reads() &&
+    close_physical_children() &&
     snapshots.map(ports => (ports.1)()).unwrap_or(true) &&
     retire.map(close => close()).unwrap_or(true)
   })
@@ -973,12 +975,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           )
           match read.acquire_cooperative() {
             Err((issue, close)) => {
-              retain_site_cleanup(close)
+              retain_physical_child(close)
               acquisition_failure = Some((Work(issue), None))
               Err(@local.Fenced)
             }
             Ok(opened) => {
-              retain_site_cleanup(() => opened.release_borrowed_capture(ledger))
+              retain_physical_child(() => {
+                opened.release_borrowed_capture(ledger)
+              })
               guard opened.original_capture(ledger)
                 is Ok((task, capture, holding)) &&
                 task == slot.task else {
@@ -1043,7 +1047,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             current(true) is Ok(_)
           },
           yield_turn,
-          retain_site_cleanup,
+          retain_physical_child,
         )
         result
         .bind(lookup => {

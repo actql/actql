@@ -126,6 +126,7 @@ pub fn NativeRelationFileCapture::advance_listing(Self, Int32, Int64) -> Result[
 pub fn NativeRelationFileCapture::bind_lookup_raw_retention(Self, @run_publication.PublicationContract) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::capture(Self) -> Result[@client_row_source_host.RowSourceCapture, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::close(Self) -> Result[Bool, NativeRelationFileIssue]
+pub fn NativeRelationFileCapture::close_transport_for_cleanup(Self) -> Result[Bool, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::close_with_input_cleanup(Self, Int32) -> Result[Bool, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::complete_keyed_content_page(Self, @client_row_source_host.RelationDocument, Bytes) -> Result[Unit, NativeRelationFileFailure]
 pub fn NativeRelationFileCapture::keyed_capture(Self) -> Result[@client_row_source_host.RowKeyedSourceCapture, NativeRelationFileIssue]

@@ -1758,9 +1758,9 @@ pub fn NativeRelationFileCapture::capture(
 }
 
 ///|
-/// Close the actual Reader/open-failure before its Root, then the original
-/// accounted RowRun. No failed close, cancellation or process exit is an ACK.
-pub fn NativeRelationFileCapture::close(
+/// Return the actual Reader and Root, retaining the original accounted RowRun.
+/// A managed File Work waits for all its physical children before retiring Rows.
+pub fn NativeRelationFileCapture::close_transport_for_cleanup(
   self : Self,
 ) -> Result[Bool, NativeRelationFileIssue] {
   if self.phase is Closed {
@@ -1828,6 +1828,22 @@ pub fn NativeRelationFileCapture::close(
     }
     self.observation = None
     self.transport_retired = true
+    Ok(true)
+  } catch {
+    FileCaptureStop(issue) => Err(issue)
+  }
+}
+
+///|
+/// Close the physical transport, then retire the original accounted RowRun.
+pub fn NativeRelationFileCapture::close(
+  self : Self,
+) -> Result[Bool, NativeRelationFileIssue] {
+  if self.phase is Closed {
+    return Ok(true)
+  }
+  try {
+    file_require(self.close_transport_for_cleanup()) |> ignore
     if self.target is Some(target) {
       if !@rows.discard_relation_target_document_original(target) {
         raise FileCaptureStop(ForeignOriginal)
