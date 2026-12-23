@@ -2,9 +2,11 @@
 package "actql/actql/connectors/kintone/host"
 
 import {
+  "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/connectors/kintone/catalog",
+  "actql/actql/decode_core",
   "actql/actql/decode_shape",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
@@ -16,6 +18,8 @@ import {
 
 // Values
 pub fn accept_record_read_page(RecordRead, Bytes) -> Result[Int32, RecordReadIssue]
+
+pub fn admit_kintone_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn adopt_managed_record_borrow(RecordDeclaration, @client_row_source_host.RowRunResponseBorrow, @catalog.RecordPageLimits, @catalog.RecordValueLimits, Int32, Int32) -> Result[ManagedRecordRead, RecordReadIssue]
 
@@ -40,6 +44,10 @@ pub fn kintone_http_route(String) -> KintoneHttpRoute?
 pub fn kintone_http_scope_matches(KintoneHttpTarget, String, String?, String?, String?) -> Bool
 
 pub fn kintone_http_target(KintoneHttpRoute, String?) -> KintoneHttpTarget
+
+pub let kintone_source_profile_version : String
+
+pub fn kintone_source_selected_files(@decode_core.Cursor) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn managed_record_column_count(RecordDeclaration) -> Int32
 
