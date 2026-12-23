@@ -2462,6 +2462,7 @@ pub(all) struct NativeLocalExistingAdoptionInput {
 }
 
 pub(all) enum NativeLocalFileEffectAdoptionIssue {
+  Plan(@client_local_host.ClientInstalledManagedRunIssue)
   Body(@physical_resources.PreparationCapacityIssue)
   ModelBounds
   ModelScope(@client_local_host.ClientInstalledManagedRunIssue)
@@ -3723,8 +3724,7 @@ pub(all) enum NativeLocalReadSink {
 }
 
 pub(all) struct NativeLocalRegisteredEffectPorts {
-  sources : Array[NativeLocalEffectSiteSource]
-  read_source : async (NativeLocalEffectSiteSource, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, @query_planning.QueryRequirement, () -> Bool) -> NativeLocalSiteReadOutcome noraise
+  source : NativeLocalRegisteredEffectSourcePorts?
   target : NativeLocalRegisteredEffectTarget
   stop : () -> Unit
 }
@@ -3745,6 +3745,11 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
   capability : String
   footprint : String
   rows : FixedArray[NativeLocalRegisteredEffectPreviewRow]
+}
+
+pub(all) struct NativeLocalRegisteredEffectSourcePorts {
+  sources : Array[NativeLocalEffectSiteSource]
+  read_source : async (NativeLocalEffectSiteSource, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, @query_planning.QueryRequirement, () -> Bool) -> NativeLocalSiteReadOutcome noraise
 }
 
 pub(all) enum NativeLocalRegisteredEffectTarget {
@@ -5007,7 +5012,7 @@ pub struct NativeRegisteredCreatePlan {
   demand : @client_local_host.ClientInstalledEffectOperationDemand
   mapping_cid : String
 }
-pub fn NativeRegisteredCreatePlan::managed_plan(Self, Array[NativeLocalEffectSiteSource], @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn[I] NativeRegisteredCreatePlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[NativeLocalEffectSiteSource], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 
 pub(all) struct NativeRegisteredCreateSubmission {
   plan : NativeRegisteredCreatePlan

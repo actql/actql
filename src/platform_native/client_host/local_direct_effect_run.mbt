@@ -75,7 +75,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
 }
 
 ///|
-pub(all) struct NativeLocalRegisteredEffectPorts {
+pub(all) struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
   read_source : async (
     NativeLocalEffectSiteSource,
@@ -87,6 +87,11 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
     @planning.QueryRequirement,
     () -> Bool,
   ) -> NativeLocalSiteReadOutcome noraise
+}
+
+///|
+pub(all) struct NativeLocalRegisteredEffectPorts {
+  source : NativeLocalRegisteredEffectSourcePorts?
   target : NativeLocalRegisteredEffectTarget
   stop : () -> Unit
 }
@@ -715,14 +720,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       ),
     )
   }
+  let source = registered.bind(physical => physical.source)
   let (started, completed) = if registered is Some(physical) &&
-    !physical.sources.is_empty() {
+    source is Some(site) {
     let started = (ports.clock)()
     self.capture_registered_sources(
       run,
       operation,
       installation.namespace_id,
-      physical,
+      site,
+      physical.stop,
       authorize,
       progress,
     )
@@ -745,15 +752,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   let (execution, proposals, observation, invocation, limits) = ports.with_request(
     journal,
     () => {
-      if registered is Some(physical) &&
-        (!physical.sources.is_empty() || direct.captures.is_empty()) {
+      if registered is Some(_) &&
+        (source is Some(_) || direct.captures.is_empty()) {
         guard operation.install_registered_effect_execution_decision_recorder(
           start,
           policy,
           store,
           @strategy.captured_effect_run_dag(captured),
           self.first.definition,
-          physical.sources,
+          source.map(site => site.sources).unwrap_or([]),
           current,
         ) else {
           raise NativeLocalDirectFileEffectIssue::Execution(Fenced)

@@ -53,13 +53,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
       self.original.http_sources.retain(() => close_key.close())
       Some({
-        sources: [],
-        read_source: (_, _, _, _, _, _, _, _) => {
-          capture: None,
-          close: () => true,
-          stopped: true,
-          failure: None,
-        },
+        source: None,
         target: InstalledCreate({
           plan,
           runtime,

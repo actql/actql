@@ -94,7 +94,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     }
     match adopted {
       Ok((_, run)) => business.request_run = Some(run)
-      Err(Body(_) | Adoption(_)) => stop("LocalOriginalEffectPlanUnavailable")
+      Err(Plan(_) | Body(_) | Adoption(_)) =>
+        stop("LocalOriginalEffectPlanUnavailable")
       Err(ModelBounds) => stop("LocalOriginalModelBoundsUnavailable")
       Err(ModelScope(_)) => stop("LocalOriginalModelScopeUnavailable")
     }
@@ -124,34 +125,26 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     stop("LocalOriginalEffectPlanUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    let plan = match
-      selected.managed_plan(
+    match
+      selected.adopt_work(
+        first,
+        parent,
+        input,
+        body,
         [],
-        first.materials.prepared,
-        first.request,
         None,
         self.installed_contracts,
         assets,
+        work => business.effect_model = Some(work),
+        () => business.request_body = None,
       ) {
-      Ok(plan) => plan
-      Err(issue) => {
+      Ok((_, run)) => business.request_run = Some(run)
+      Err(Plan(issue)) => {
         self.original.retain_primary(
           CommandBusinessEffectProposals(Managed(issue)),
         )
         stop("LocalOriginalEffectPlanUnavailable")
       }
-    }
-    match
-      first.adopt_effect_work_in_original_read(
-        parent,
-        input,
-        body,
-        plan,
-        [],
-        work => business.effect_model = Some(work),
-        () => business.request_body = None,
-      ) {
-      Ok((_, run)) => business.request_run = Some(run)
       Err(_) => stop("LocalOriginalEffectPlanUnavailable")
     }
     business.request_parent = None

@@ -224,20 +224,24 @@ async fn InstalledLocalSubmission::run_file_effect(
                 runtime.installed_assets() is Ok((assets, _)) else {
                 return Err(UnsupportedProfile)
               }
-              let plan = if create is Some(create) {
-                match
-                  create.managed_plan(
-                    site_sources, prepared, request, query_contracts, contracts,
-                    assets,
-                  ) {
-                  Ok(plan) => plan
-                  Err(issue) => return Err(Managed(issue))
-                }
+              if create is Some(create) {
+                create.adopt_work(
+                  first,
+                  parent,
+                  input,
+                  body,
+                  site_sources,
+                  query_contracts,
+                  contracts,
+                  assets,
+                  work => self.effect_work = Some(work),
+                  () => self.body = None,
+                )
               } else {
                 guard self.effect_mapping is Some(mapping) else {
                   return Err(UnsupportedProfile)
                 }
-                match
+                let plan = match
                   mapping.prepare_registered_plan(
                     prepared,
                     request,
@@ -258,16 +262,16 @@ async fn InstalledLocalSubmission::run_file_effect(
                   Some(Err(issue)) => return Err(Managed(issue))
                   None => return Err(UnsupportedProfile)
                 }
+                first.adopt_effect_work_in_original_read(
+                  parent,
+                  input,
+                  body,
+                  plan,
+                  [],
+                  work => self.effect_work = Some(work),
+                  () => self.body = None,
+                )
               }
-              first.adopt_effect_work_in_original_read(
-                parent,
-                input,
-                body,
-                plan,
-                [],
-                work => self.effect_work = Some(work),
-                () => self.body = None,
-              )
             }
           }
         } catch {
@@ -282,7 +286,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         .map_err(issue => {
           match issue {
             Body(cause) => RequestBody(cause)
-            ModelScope(cause) => Managed(cause)
+            Plan(cause) | ModelScope(cause) => Managed(cause)
             _ => PublicationUnavailable
           }
         })
@@ -356,43 +360,39 @@ async fn InstalledLocalSubmission::run_file_effect(
       (sources, registered_target) {
       (None, Some(target)) =>
         Some({
-          sources: site_sources,
-          read_source: async fn(
-            source,
-            prepared,
-            request,
-            index,
-            managed,
-            ledger,
-            requirement,
-            current,
-          ) noraise {
-            guard physical.site is Some(site) else {
-              return {
-                capture: None,
-                close: () => true,
-                stopped: true,
-                failure: None,
-              }
-            }
-            (site.read)({
-              source: source.source_ref,
-              occurrence: EffectSourceRead(
-                prepared,
-                index,
-                source.coordinates,
-                requirement,
-              ),
-              identity: request,
-              definition: first.definition,
-              owner: managed,
+          source: physical.site
+          .filter(_ => !site_sources.is_empty())
+          .map(site => {
+            sources: site_sources,
+            read_source: async fn(
+              source,
+              prepared,
+              request,
+              index,
+              managed,
               ledger,
-              live: () => self.connection.is_open(),
+              requirement,
               current,
-              read_scope: None,
-              retain_returned_credential: None,
-            })
-          },
+            ) noraise {
+              (site.read)({
+                source: source.source_ref,
+                occurrence: EffectSourceRead(
+                  prepared,
+                  index,
+                  source.coordinates,
+                  requirement,
+                ),
+                identity: request,
+                definition: first.definition,
+                owner: managed,
+                ledger,
+                live: () => self.connection.is_open(),
+                current,
+                read_scope: None,
+                retain_returned_credential: None,
+              })
+            },
+          }),
           target,
           stop: physical.site_stop.unwrap_or(() => ()),
         })

@@ -217,27 +217,45 @@ pub fn prepare_native_local_registered_effect_plan(
 }
 
 ///|
-pub fn NativeRegisteredCreatePlan::managed_plan(
+/// Build and adopt the installed Create's managed Work under the same
+/// Request. Both entry points retain the Work before returning its body.
+pub fn[I] NativeRegisteredCreatePlan::adopt_work(
   self : Self,
+  first : NativeLocalEffectCompilation,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
   sources : Array[NativeLocalEffectSiteSource],
-  prepared : @host.PreparedClientEffectComputation,
-  request : @host.ClientRequestIdentity,
   query_contracts : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
+  retain : (NativeLocalFileEffectWork) -> Unit,
+  body_returned : () -> Unit,
 ) -> Result[
-  @local.ClientInstalledEffectManagedPlan,
-  @local.ClientInstalledManagedRunIssue,
+  (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
+  NativeLocalFileEffectAdoptionIssue,
 ] {
   prepare_native_local_registered_effect_plan(
     sources,
-    prepared,
-    request,
+    first.materials.prepared,
+    first.request,
     query_contracts,
     contracts,
     assets,
     [self.demand],
   )
+  .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
+  .bind(plan => {
+    first.adopt_effect_work_in_original_read(
+      parent,
+      input,
+      body,
+      plan,
+      [],
+      retain,
+      body_returned,
+    )
+  })
 }
 
 ///|
@@ -469,7 +487,8 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
   namespace_id : String,
-  physical : NativeLocalRegisteredEffectPorts,
+  physical : NativeLocalRegisteredEffectSourcePorts,
+  stop : () -> Unit,
   authorize : (String, String) -> Unit raise Error,
   progress : () -> Unit raise Error,
 ) -> Unit raise Error {
@@ -530,7 +549,7 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
           Ok(obtained)
         },
         issue => NativeLocalDirectFileEffectIssue::Store(issue),
-        stop=Some(physical.stop),
+        stop=Some(stop),
       ) {
       Ok(value) => value
       Err(issue) => raise issue

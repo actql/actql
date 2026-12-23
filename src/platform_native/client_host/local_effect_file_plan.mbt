@@ -682,6 +682,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
 
 ///|
 pub(all) enum NativeLocalFileEffectAdoptionIssue {
+  Plan(@local.ClientInstalledManagedRunIssue)
   Body(@resources.PreparationCapacityIssue)
   ModelBounds
   ModelScope(@local.ClientInstalledManagedRunIssue)
