@@ -13,6 +13,8 @@ const allowedPaths = new Set([
   'adapters/connectors-builtin/strategy.generated.mjs',
   'adapters/connectors-workers-async/strategy.generated.mjs',
   'adapters/connectors-workers/strategy.generated.mjs',
+  // Existing component fixture relocated from the legacy Node host.
+  'adapters/connectors/hubspot/test/hubspot-effect-material-capacity.actual.test.mjs',
   'adapters/host-common/compiler-binding.generated.mjs',
   'adapters/host-common/credential-scope-fields.generated.mjs',
   'adapters/host-common/installation-preparation-fields.generated.mjs',

@@ -168,3 +168,85 @@ test "discarded HubSpot recipe keeps actual HTTP secret and live Reader carriers
     @execution.execution_capacity_execution_bytes(full),
   )
 }
+
+///|
+test "full HubSpot metadata quotes preserve the actual bounded parser and original response" {
+  let property_limits : @catalog.PropertyLimits = {
+    max_bytes: 524288,
+    max_nodes: 65536,
+    max_depth: 32,
+    max_properties: 256,
+    max_name_units: 6003,
+  }
+  let metadata = @catalog.effect_metadata_construction_capacity(
+    0, 9, property_limits,
+  ).unwrap()
+  let initial = hubspot_full_metadata_response_quote(metadata)
+  // Current shared HTTP retention owns two body views and only returned
+  // header pairs; completed parser dictionaries are not retained outputs.
+  let receive = @local.installed_effect_http_response_construction_capacity(
+    524288,
+    16384,
+    response_read_quantum=16384,
+  ).unwrap()
+  let secret = @local.installed_source_reader_policy()[0].to_int64()
+  // Independent Credential roles: three text/view headers, token/header
+  // strings and two encoded views. Use shared units, not a byte price or the
+  // composite value under test. Constructor-only secret wire remains in E.
+  let secret_retained = @execution.preparation_representation_cost({
+    record_headers: 3L,
+    reference_slots: 0L,
+    scalar_words: 0L,
+    owned_utf16_units: 3L * secret + 2L * 7L,
+    owned_wire_bytes: 2L * (secret + 7L),
+  }).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(initial),
+    @execution.execution_capacity_retained_bytes(receive) +
+    secret_retained +
+    @execution.execution_capacity_retained_bytes(metadata),
+  )
+  assert_eq(@execution.execution_capacity_execution_bytes(initial), 12333318L)
+  assert_eq(@execution.execution_capacity_retained_bytes(initial), 6169222L)
+  // Independent large input with two unknown-field layouts. No actual body,
+  // configuration, stopped Run or guessed geometry is used by this component.
+  let properties = Array::makei(245, index => {
+    "{\"name\":\"field_" +
+    index.to_string() +
+    "\",\"type\":\"string\",\"fieldType\":\"text\",\"description\":\"" +
+    String::make(1050, 'x') +
+    "\",\"shape\":[" +
+    Array::make(
+      if index % 2 == 0 {
+        11
+      } else {
+        12
+      },
+      "{\"a\":0,\"b\":0,\"c\":0,\"d\":0,\"e\":0}",
+    ).join(",") +
+    "]}"
+  })
+  let body = @utf8.encode("{\"results\":[" + properties.join(",") + "]}")
+  let path = "/crm/v3/properties/companies"
+  let prepared_source = @catalog.prepare_property_response_source(
+    body, path, "companies", property_limits,
+  )
+  let data = @catalog.property_response_source_geometry_data(prepared_source)
+  assert_eq(data.length(), 12)
+  let selected = hubspot_full_metadata_response_quote(
+    @catalog.effect_metadata_observed_construction_capacity(
+      body.length(),
+      9,
+      property_limits,
+      data,
+    ).unwrap(),
+  )
+  assert_eq(body.length(), 367632)
+  assert_eq(@execution.execution_capacity_retained_bytes(selected), 7043270L)
+  assert_eq(@execution.execution_capacity_execution_bytes(selected), 46606568L)
+  let catalog = @catalog.consume_property_response_source(
+    prepared_source, path, body,
+  ).unwrap()
+  @catalog.recheck_property_catalog(catalog, catalog, 256).unwrap()
+  @catalog.retire_property_response_source(prepared_source)
+}
