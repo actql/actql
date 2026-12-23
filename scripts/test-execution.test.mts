@@ -252,9 +252,9 @@ test('an empty required Node file cannot borrow passing cases from another file'
 test('filtered coverage follows newly registered tests without running their bodies', t => {
   const cwd = fixture(t), file = join(cwd, 'selected.mjs');
   const fixtureSource = `
-    import test, {after} from 'node:test';
+    import test, {after, mock} from 'node:test';
     import {writeFileSync} from 'node:fs';
-    const mustNotRun = () => { throw new Error('test body ran during discovery'); };
+    const mustNotRun = mock.fn(() => { throw new Error('test body ran during discovery'); });
     after(() => writeFileSync('cleaned', 'ok'));
     test.after(() => writeFileSync('also-cleaned', 'ok'));
     for (const name of ['keep Local', 'keep HTTPS', 'other suite']) test(name, mustNotRun);

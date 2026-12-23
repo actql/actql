@@ -55,14 +55,14 @@ export function registeredNodeTestNames(files: readonly string[],
     import {resolve} from 'node:path';
     import {pathToFileURL} from 'node:url';
     const module = 'data:text/javascript,' + encodeURIComponent(
-      "export const names = []; export const cleanups = [];" +
+      "export {mock} from 'node:test'; export const names = []; export const cleanups = [];" +
       "export function test(name) { names.push(name); }" +
       "export function after(fn) { cleanups.push(fn); }" +
       "Object.assign(test, {skip: test, todo: test, only: test, after}); export default test;"
     );
     const {names, cleanups} = await import(module);
     const hooks = registerHooks({resolve(specifier, context, nextResolve) {
-      return specifier === 'node:test' ? {url: module, shortCircuit: true}
+      return specifier === 'node:test' && context.parentURL !== module ? {url: module, shortCircuit: true}
         : nextResolve(specifier, context);
     }});
     try {

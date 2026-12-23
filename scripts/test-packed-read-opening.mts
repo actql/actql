@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {checkoutState, packClientPackages, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
-import {nodeTestArguments, assertAllTestsPassed} from './test-execution.mjs';
+import {nodeTestArguments, assertAllTestsPassed, registeredNodeTestNames} from './test-execution.mjs';
 import {packedFixtureSupport, packedReadOpeningFixtureInputs, rewritePackedFixtureSource}
   from './packed-fixture-support.mjs';
 
@@ -58,9 +58,20 @@ for (const path of support) {
   await writeFile(output, text);
 }
 environment.ACTQL_TEST_VALUES_HOST_ADOPTER = join(repository, 'adapters/host-node/fixtures/adopted-values-host.mjs');
+const httpsFile = 'client-read-opening-https.test.mjs';
+const httpsNames = registeredNodeTestNames([`adapters/host-node/${httpsFile}`], {cwd: root, env: environment});
+const damagedHttpsOriginal = /^https: a (?:foreign|missing) saved delivery /u;
+const httpsGroups = [
+  {name: 'opening-and-receipt-https', tests: httpsNames.filter(name => !damagedHttpsOriginal.test(name))},
+  {name: 'foreign-and-missing-originals-https', tests: httpsNames.filter(name => damagedHttpsOriginal.test(name))},
+].map(({name, tests}) => {
+  const names = tests.map(value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'));
+  // Use positive exact names. Node also matches the containing suite against a pattern.
+  return {name, file: httpsFile, pattern: `^(?:${names.join('|')})$`, expectedTests: tests.length};
+});
 const groups = [
   {name: 'opening-and-receipt-local', file: 'client-read-opening-local.test.mjs'},
-  {name: 'opening-and-receipt-https', file: 'client-read-opening-https.test.mjs'},
+  ...httpsGroups,
   {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs'},
   {name: 'lost-terminator', file: 'client-read-terminator.test.mjs'},
   {name: 'explicit-reordered-read', file: 'client-read-reorder.test.mjs'},
@@ -72,6 +83,7 @@ const cases: Record<string, number> = {};
 // completed group even if a later group fails; do not extend a test's timeout.
 for (const group of groups) {
   const args = nodeTestArguments(['--test-concurrency', '1',
+    ...(group.pattern === undefined ? [] : ['--test-name-pattern', group.pattern]),
     `adapters/host-node/${group.file}`]);
   const result = spawnSync(process.execPath, args, {cwd: root, env: environment, encoding: 'utf8', timeout: 120000});
   const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
@@ -80,6 +92,7 @@ for (const group of groups) {
   await writeFile(join(root, 'acceptance.log'), logs.join('\n'));
   console.log(output);
   const checked = assertAllTestsPassed('node', process.execPath, args, result);
+  if (group.expectedTests !== undefined) assert.equal(checked.counts!.passed, group.expectedTests, group.name);
   cases[group.name] = checked.counts!.passed;
 }
 const after = checkoutState(repository);
