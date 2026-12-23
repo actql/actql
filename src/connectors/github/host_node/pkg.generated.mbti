@@ -2,21 +2,13 @@
 package "actql/actql/connectors/github/host_node"
 
 import {
-  "actql/actql/client_row_source_host",
   "actql/actql/connector_read_node",
-  "actql/actql/connector_sdk",
   "actql/actql/connectors/github/read",
   "actql/actql/execution_relation",
-  "actql/actql/source_value",
   "moonbitlang/core/async/js_async",
-  "moonbitlang/core/debug",
 }
 
 // Values
-pub fn github_add_comment_request_construction_capacity() -> @execution_relation.ExecutionCapacity?
-
-pub fn github_add_comment_request_json(String, String) -> String
-
 pub fn github_api_version() -> String
 
 pub fn github_check_effect_profile(CommentProfileInput, (String) -> Bool) -> CommentProfileInput
@@ -25,37 +17,11 @@ pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> Stri
 
 pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[String]) -> String
 
-pub fn github_comment_binding_cids(String, String, String, Double, String, String, String, Double, String, String, String, String) -> FixedArray[String]
-
-pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, String, String, String, String, Double, String, String, String) -> String
-
-pub fn github_comment_confirmation_request_json(String) -> String
-
-pub fn github_comment_effect_outcome_json(Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String, Bool) -> String
-
-pub fn github_comment_exchange_json(String, Bool) -> String
-
-pub fn github_comment_request_cid(String, String) -> String?
-
-pub fn github_comment_subject_exchange_json(Bool, Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String, String, Double, String) -> String
-
-pub fn github_comment_subject_request_construction_capacity() -> @execution_relation.ExecutionCapacity?
-
-pub fn github_comment_subject_request_json(String) -> String
-
 pub fn github_declares_read_resource(String) -> Bool
 
 pub fn github_decode_installed_site(String, (String) -> Bool) -> String
 
-pub fn github_finalize_comment_request_json(String, String, String, String) -> String
-
-pub fn github_install_comment_effect(EffectInstallationPorts) -> @js_async.Promise[InstalledCommentEffect]
-
-pub fn github_logical_comment_request(String, String, CommentRowInput) -> LogicalCommentRequest
-
 pub fn github_open_source_reader(@connector_read_node.Input, @connector_read_node.Input, Double, Double, Bool) -> @connector_read_node.Preparation
-
-pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, FixedArray[String], FixedArray[String], String) -> String
 
 pub fn github_prepare_read(String, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool) -> @connector_read_node.Preparation
 
@@ -81,45 +47,13 @@ pub fn github_source_read_construction_capacity(Int32, Int32, Int32, Int32, Int3
 
 pub fn github_source_read_prefix_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
-
-pub fn installed_standard_create_confirmed_construction_profile__js() -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
-
-pub fn installed_standard_create_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
-
-pub fn installed_standard_create_construction_profile__js() -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
-
-pub fn installed_standard_create_http_limits() -> Array[Int32]
-
-pub fn installed_standard_create_http_limits__js() -> FixedArray[Int32]
-
-pub fn[T] project_comment_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, String, String) -> Result[@connector_sdk.EffectDeclaration[T], CommentEffectDeclarationIssue]
-
 // Errors
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) enum CommentEffectDeclarationIssue {
-  WriteSpec(@client_row_source_host.RowMappingIssue)
-  Installation(@connector_sdk.EffectDeclarationIssue)
-}
-
 #external
 pub type CommentProfileInput
 
-#external
-pub type CommentRowInput
-
 type DecodedPublication
-
-#external
-pub type EffectInstallationPorts
-
-#external
-pub type InstalledCommentEffect
-
-#external
-pub type LogicalCommentRequest
 
 #external
 pub type PublicationOutput

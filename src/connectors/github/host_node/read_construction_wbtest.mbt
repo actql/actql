@@ -1,4 +1,8 @@
 ///|
+extern "js" fn original_node_http_header_bound() -> Int32 =
+  #|() => process.getBuiltinModule('node:http').maxHeaderSize
+
+///|
 test "GitHub Source backs initial requests then grows only actual native response geometry" {
   let initial = github_source_read_construction_capacity(
     4000000,

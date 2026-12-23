@@ -75,7 +75,6 @@ export const installedConnectors = Object.freeze([
     implementationFiles: Object.freeze([
       Object.freeze({path: "adapters/connectors/github/host/github-effect-ports.mjs", href: new URL("../connectors/github/host/github-effect-ports.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/host/installed-github-source.mjs", href: new URL("../connectors/github/host/installed-github-source.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/github/site/github-comment-create.mjs", href: new URL("../connectors/github/site/github-comment-create.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/site/github-issue-graphql-read.mjs", href: new URL("../connectors/github/site/github-issue-graphql-read.mjs", import.meta.url).href}),
       Object.freeze({path: "src/connectors/github/source-views.json", href: new URL("../../src/connectors/github/source-views.json", import.meta.url).href}),
       Object.freeze({path: "src/connectors/github/writes.json", href: new URL("../../src/connectors/github/writes.json", import.meta.url).href}),

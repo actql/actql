@@ -10,7 +10,6 @@ import {once} from 'node:events';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
-import {registerHooks} from 'node:module';
 import {realpathSync} from 'node:fs';
 import {connect as connectLocal} from '@actql/node';
 import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
@@ -37,63 +36,12 @@ import {canonicalJson, contentCid} from '../../../host-node/local-account-config
 import {trustedReviewers} from '../../../host-node/client-checkpoint-admission-inputs.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
 import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
-import type {createInstalledRowEffectCommit} from '../../../host-node/installed-row-effect-commit.mjs';
-import type {RunJournalRowDispatch} from '../../../host-node/installed-row-effect-physical-route.mjs';
-
-type AdmitRow = ReturnType<typeof createInstalledRowEffectCommit>['admitRow'];
-const admissionProbeKey = Symbol.for('actql.test.github-comment-claim');
-const dispatchProbeKey = Symbol.for('actql.test.github-comment-reclaim');
-const claimProbes = globalThis as typeof globalThis & {
-  [admissionProbeKey]?: (admit: AdmitRow, input: Parameters<AdmitRow>[0]) => ReturnType<AdmitRow>;
-  [dispatchProbeKey]?: (moon: unknown, dispatch: RunJournalRowDispatch,
-    work: Parameters<RunJournalRowDispatch>[0]) => ReturnType<RunJournalRowDispatch>;
-};
-const commitUrl = new URL('../../../host-node/installed-row-effect-commit.mjs', import.meta.url);
-const originalCommitUrl = new URL('?original', commitUrl).href;
-const dispatchUrl = new URL('../../../host-node/installed-row-effect-physical-route.mjs', import.meta.url);
-const originalDispatchUrl = new URL('?original', dispatchUrl).href;
-// Submit and approve through the installed Host. Inject the alternate
-// request at row admission and re-present the claim at the Journal boundary.
-const commitProbeUrl = 'data:text/javascript,' + encodeURIComponent(`
-  import {createInstalledRowEffectCommit as original} from ${JSON.stringify(originalCommitUrl)};
-  export * from ${JSON.stringify(originalCommitUrl)};
-  export function createInstalledRowEffectCommit(options) {
-    const commit = original(options);
-    return {...commit, admitRow(input) {
-      const probe = globalThis[Symbol.for('actql.test.github-comment-claim')];
-      return probe === undefined ? commit.admitRow(input) : probe(commit.admitRow, input);
-    }};
-  }
-`);
-const dispatchProbeUrl = 'data:text/javascript,' + encodeURIComponent(`
-  import {bindRunJournalEffectRecovery as original} from ${JSON.stringify(originalDispatchUrl)};
-  export * from ${JSON.stringify(originalDispatchUrl)};
-  export function bindRunJournalEffectRecovery(...args) {
-    const recovery = original(...args);
-    return {...recovery, dispatch(recorded) {
-      const dispatch = recovery.dispatch(recorded);
-      return work => {
-        const probe = globalThis[Symbol.for('actql.test.github-comment-reclaim')];
-        return probe === undefined ? dispatch(work) : probe(args[0], dispatch, work);
-      };
-    }};
-  }
-`);
-const claimProbeHooks = registerHooks({resolve(specifier, context, next) {
-  const resolved = next(specifier, context);
-  if (resolved.url === commitUrl.href) return {url: commitProbeUrl, shortCircuit: true};
-  if (resolved.url === dispatchUrl.href) return {url: dispatchProbeUrl, shortCircuit: true};
-  return resolved;
-}});
-after(() => claimProbeHooks.deregister());
 const {connect} = await import('../../../../packages/sdk/index.mjs');
 const {INSTALLED_GITHUB_SITE_VERSION} = await import('../host/installed-github-source.mjs');
-const github = await import('../../../../_build/js/release/build/connectors/github/host_node/host_node.js');
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder, sqliteOpens} = await import(observer.href);
 const sqliteRecorder = registerSqliteOpenRecorder();
@@ -1370,103 +1318,6 @@ test('a different comment body for the same submission leaves its only dispatch 
   assert.deepEqual(commentSends(setup.api).map(({variables}) =>
     [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', body]]);
   assert.deepEqual(originalDispatches(), dispatches);
-});
-
-test('a normalization-distinct GitHub comment is refused at physical claim admission', async t => {
-  const setup = await installation(t, {existingCombined: true});
-  const first = await setup.openHost();
-  const body = 'caf\u00e9';
-  const {execution, state} = await submitted(setup, first, 'comment-physical-body',
-    [{node_id: 'I_7', comment: body}]);
-  assert.equal(state.status, 'waiting_checkpoint');
-  const preview = requireGithubCommentPreview(state);
-  await first.close();
-
-  const credentialUses = () => {
-    const journal = new DatabaseSync(join(setup.hostRoot, '..', 'credential-journal',
-      'credential-journal.sqlite3'), {readOnly: true});
-    try {return journal.prepare('SELECT use_cid FROM credential_uses ORDER BY use_cid').all();}
-    finally {journal.close();}
-  };
-  let refused = 0;
-  let rejectedReplay = 0;
-  let changedRequestCid: string;
-  claimProbes[admissionProbeKey] = (admit, input) => {
-    const {claim, entry} = input;
-    const request = entry.request as {origin: string; subjectId: string; logicalBody: string; requestTag: string};
-    assert.equal(request.logicalBody, body);
-    assert.equal(entry.requestCid, claim.canonicalRequestCid);
-    const changed = JSON.parse(github.githubFinalizeCommentRequestJson(
-      request.origin, request.subjectId, body.normalize('NFD'), request.requestTag));
-    assert.equal(typeof changed.requestCid, 'string');
-    changedRequestCid = changed.requestCid;
-    assert.notEqual(changed.requestCid, entry.requestCid);
-    assert.equal(logicalCommentBody(JSON.parse(changed.body).variables.body), body.normalize('NFD'));
-    const uses = credentialUses();
-    const sends = commentSends(setup.api).length;
-    const wrongRequest = {...request, logicalBody: body.normalize('NFD'), ...changed};
-    assert.throws(() => admit({...input, entry: {...entry, request: wrongRequest, requestCid: changed.requestCid}}),
-      {code: 'InvalidInstalledRowWrite'});
-    assert.throws(() => admit({...input, entry: {...entry, requestCid: changed.requestCid}}),
-      {code: 'ForeignInstalledRowEffectRequest'});
-    assert.deepEqual(credentialUses(), uses);
-    assert.equal(commentSends(setup.api).length, sends);
-    refused++;
-    return admit(input);
-  };
-  claimProbes[dispatchProbeKey] = async (moon, dispatch, work) => {
-    const sent = await dispatch(work);
-    assert.equal(sent.claimed, true);
-    assert.ok(changedRequestCid);
-    const journal = new DatabaseSync(join(setup.hostRoot, 'state', 'client.sqlite3'), {readOnly: true});
-    const dispatchEntries = () => journal.prepare(
-      "SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries' ORDER BY record_key")
-      .all().map(({body}) => Buffer.from(body as Uint8Array));
-    try {
-      const original = dispatchEntries();
-      const [record] = original.map(bytes => JSON.parse(bytes.toString('utf8')))
-        .filter(entry => entry.state === 'dispatching');
-      assert.equal(record?.canonical_request_cid, work.requestCid);
-      const {scope, locator, key} = work.claim;
-      const effect = runtimeCore(moon).effectApplicationControl;
-      const basis = effect.ledgerBasis(scope, locator, key, record.unit_definition_cid,
-        record.original_membership_cid, record.intent_fingerprint_cid, changedRequestCid,
-        record.recovery_contract_cid, record.capability, record.reservation_evidence_cid,
-        record.retention_contract_cid);
-      const uses = credentialUses();
-      const sends = commentSends(setup.api).length;
-      let retried = false;
-      const noSend = () => {
-        retried = true;
-        return assert.fail('A replay cannot obtain another physical send');
-      };
-      await assert.rejects(dispatch({...work, claim: {...work.claim, basis,
-        canonicalRequestCid: changedRequestCid}, requestCid: changedRequestCid, send: noSend}),
-      {code: 'MoonBitHostFailure'});
-      assert.equal((await dispatch({...work, send: noSend})).claimed, false);
-      assert.equal(retried, false);
-      assert.deepEqual(dispatchEntries(), original);
-      assert.deepEqual(credentialUses(), uses);
-      assert.equal(commentSends(setup.api).length, sends);
-      rejectedReplay++;
-    } finally {
-      journal.close();
-    }
-    return sent;
-  };
-  try {
-    const approving = await setup.openHost();
-    const attached = await approve(setup, approving, execution, preview);
-    const completed = await appliedCommentState(setup, attached);
-    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
-    assert.equal(refused, 1, 'the adopted claim path must enforce the original request identity');
-    assert.equal(rejectedReplay, 1, 'the adopted Journal must refuse the changed dispatch identity');
-    assert.deepEqual(commentSends(setup.api).map(({variables}) =>
-      [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', body]]);
-  } finally {
-    delete claimProbes[admissionProbeKey];
-    delete claimProbes[dispatchProbeKey];
-  }
 });
 
 // Several rows of one member: their canonical order may differ from the

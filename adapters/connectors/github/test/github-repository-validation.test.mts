@@ -65,15 +65,15 @@ test('GitHub actual scalar repository rule gates Source Effect and publication b
   const sourceProfile = {version: 'actql-installed-github-source/0.1', connectorId: 'github',
     siteProfilePath: path, publicationPath: join(root, 'MUST-NOT-READ-publication.json'),
     accountConfigurationWire: 'unused'};
-  const loadEffect = bindEffect(native as unknown as Parameters<typeof bindEffect>[0],
-    {registration: 'github', revision: 'github/0.1'}).load;
+  const publishEffect = bindEffect(native as unknown as Parameters<typeof bindEffect>[0],
+    {registration: 'github', revision: 'github/0.1'}).publish;
   const effectProfile = {...sourceProfile, version: 'actql-installed-github-effect/0.1',
     writes: [{resource: 'issues', sources: [{field: 'body', target: 'body', null_behavior: 'refuse'}]}]};
   const options = {providerMoon: provider, configurationReader, construction,
     baseEnvironmentWire: 'unused', ledgerRoot: join(root, 'MUST-NOT-OPEN-ledger'), resolveSecret: unreachable};
   for (const caller of [
     () => loadInstalledGitHubSource(sourceProfile, options as unknown as Parameters<typeof loadInstalledGitHubSource>[1]),
-    () => loadEffect(effectProfile as Parameters<typeof loadEffect>[0], options as unknown as Parameters<typeof loadEffect>[1]),
+    () => publishEffect(effectProfile as Parameters<typeof publishEffect>[0], options as unknown as Parameters<typeof publishEffect>[1]),
     () => publishInstalledGitHubSource(sourceProfile, options as unknown as Parameters<typeof publishInstalledGitHubSource>[1]),
   ]) {
     await writeFile(path, JSON.stringify({...site, repo: '..', caPath: join(root, 'MUST-NOT-READ-ca')}));
