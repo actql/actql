@@ -5,7 +5,7 @@ import * as moon from '../../../../_build/js/release/build/connectors/hubspot/ho
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
-import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
+import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-properties-operation.mjs';
 import {readHubSpotRecordTargets, HubSpotTargetReadFailure,
   HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
 import {accountFixture} from './hubspot-account.fixture.mjs';

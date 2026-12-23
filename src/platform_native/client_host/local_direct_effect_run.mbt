@@ -77,16 +77,8 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
 ///|
 pub(all) struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
-  read_source : async (
-    NativeLocalEffectSiteSource,
-    @host.PreparedClientEffectComputation,
-    @host.ClientRequestIdentity,
-    Int32,
-    @local.ClientInstalledManagedRun,
-    @resources.Ledger,
-    @planning.QueryRequirement,
-    () -> Bool,
-  ) -> NativeLocalSiteReadOutcome noraise
+  read_source : NativeLocalSiteRead
+  live : () -> Bool
 }
 
 ///|
@@ -753,6 +745,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     self.capture_registered_sources(
       run,
       operation,
+      start,
+      policy,
       installation.namespace_id,
       site,
       physical.stop,

@@ -323,13 +323,7 @@ test "Effect Catalog response funds only its real projection beside retained ori
   assert_true(body.length() > 300000 && body.length() < limits.max_bytes)
   let selected = effect_metadata_construction_capacity(body.length(), 9, limits).unwrap()
   let reference = source_property_recheck_construction_capacity(
-    [
-      limits.max_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-      limits.max_properties,
-      limits.max_name_units,
-    ],
+    limits,
     body.length(),
   ).unwrap()
   println(

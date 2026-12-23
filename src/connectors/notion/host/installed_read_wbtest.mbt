@@ -28,7 +28,7 @@ test "Notion admits bounded installed users and issues the original version and 
   let original = admit_notion_source_definition(input, site).unwrap()
   assert_eq(original.operations.length(), 1)
   assert_eq(original.operations[0].name, "notion:users:list")
-  assert_eq(original.operations[0].path, "/v1/users")
+  assert_true(original.operations[0].route is FixedPath("/v1/users", ExactPath))
   assert_eq(original.bounds.max_rows, 3)
   assert_eq(original.bounds.max_pages, 4)
   let codec = notion_user_list_codec(

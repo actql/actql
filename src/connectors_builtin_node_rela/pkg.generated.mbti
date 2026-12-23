@@ -1376,21 +1376,7 @@ pub fn client_program_hubspot_effect_recipe_capacities__js(FixedArray[(@executio
 
 pub fn client_program_hubspot_mapping_construction_capacity(Int32, Int32, Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_hubspot_metadata_identity_capacity(Int32, Int64, Int64) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
-
 pub fn client_program_hubspot_object_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_hubspot_read_sequence_bounds(Int32, Int32, Int32, Int32, Int32, Int64) -> Result[(Int32, Int32), @physical_resources.PreparationCapacityIssue]
-
-pub fn client_program_hubspot_read_target_capacity(Int32, Int64) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
-
-pub fn client_program_hubspot_source_reader_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Array[Int32]) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_hubspot_source_reader_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, FixedArray[Int32]) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_hubspot_source_reader_observed_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Array[Int32], Array[Int32]) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_hubspot_source_reader_observed_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, FixedArray[Int32], FixedArray[Int32]) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_identify_captured_effect_source_relation(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceRelationIdentity, @execution_query.CapturedSourceIssue]
 

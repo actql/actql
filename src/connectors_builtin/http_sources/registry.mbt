@@ -6,10 +6,10 @@ type InlineHttpSourceAdmitter = (@decode.Cursor, @decode.Cursor) -> Result[
 
 ///|
 pub(all) struct InstalledHttpSourceRegistration {
-  selected_files : (@decode.Cursor, @decode.Cursor) -> Result[
+  selected_files : ((@decode.Cursor) -> Result[
     Array[String],
     @local.InstalledHttpSourceInstallationIssue,
-  ]
+  ])?
   admit : (@local.InstalledHttpSourceAdoption) -> Result[
     @local.InstalledHttpSourceDefinition,
     @local.InstalledHttpSourceInstallationIssue,
@@ -21,7 +21,7 @@ fn installed_inline_http_source(
   admit : InlineHttpSourceAdmitter,
 ) -> InstalledHttpSourceRegistration {
   {
-    selected_files: (_, _) => Ok([]),
+    selected_files: None,
     admit: original => admit(original.profile, original.site),
   }
 }
@@ -35,6 +35,13 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
     (
       @gmail.gmail_source_profile_version,
       installed_inline_http_source(@gmail.admit_gmail_source_definition),
+    ),
+    (
+      @hubspot.hubspot_source_profile_version,
+      {
+        selected_files: Some(@hubspot.hubspot_source_selected_files),
+        admit: @hubspot.admit_hubspot_source_definition,
+      },
     ),
     (
       @notion.notion_source_profile_version,

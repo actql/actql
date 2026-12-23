@@ -2,12 +2,14 @@
 pub(all) enum Position {
   Cursor(String)
   More
+  Verify(@http.Request)
   Done
 }
 
 ///|
 pub(all) enum Page[Payload] {
   Observation
+  Verified
   RetryAfter(Int64)
   Followups(ReadFollowups)
   Rows(Payload, Int32, Position, String)
@@ -81,6 +83,7 @@ pub(all) enum ReadIssue[Issue, Quota, Cause] {
   PageLimit
   DuplicateKey
   NestedFollowups
+  VerificationMismatch
   Exchange(Cause)
   Observation(Cause)
   Page(Cause)
@@ -127,7 +130,8 @@ pub fn[Issue, Quota, Cause, Diagnostic] Stopped::report(
     | Allowance(_)
     | PageLimit
     | DuplicateKey
-    | NestedFollowups => None
+    | NestedFollowups
+    | VerificationMismatch => None
   }
   {
     diagnostic: describe(self.issue),
@@ -185,6 +189,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let keys = Set([])
   let child_keys = Set([])
   let mut followups : PendingReadFollowups? = None
+  let mut verification : @http.Request? = None
   let mut after = None
   let mut page = 1
   let mut last_quota = None
@@ -198,15 +203,17 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let cursor = position => {
     match position {
       Cursor(cursor) => Some(cursor)
-      More | Done => None
+      More | Verify(_) | Done => None
     }
   }
   let advance = position => {
-    if position is Done {
-      done = true
-    } else {
-      after = cursor(position)
-      page += 1
+    match position {
+      Done => done = true
+      Verify(request) => verification = Some(request)
+      More | Cursor(_) => {
+        after = cursor(position)
+        page += 1
+      }
     }
   }
   let admit_page = (rows, position) => {
@@ -214,7 +221,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
       is Refused(issue) {
       return Err(stop(Allowance(issue)))
     }
-    if !(position is Done) {
+    if position is (More | Cursor(_)) {
       if max_pages is Some(limit) && page >= limit {
         return Err(stop(PageLimit))
       }
@@ -234,6 +241,12 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           return Err(stop(Exchange(cause)))
         }
         batch.requests[batch.index].request
+      }
+      None if verification is Some(request) => {
+        if (custody.current)() is Err(cause) {
+          return Err(stop(Exchange(cause)))
+        }
+        request
       }
       None =>
         match (declared.next)(position()) {
@@ -268,7 +281,12 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
     match
       (declared.accept)(receipt, evidence, position(), spend.remaining_requests) {
       Err(issue) => return Err(stop(Provider(issue, last_quota)))
-      Ok(Observation | RetryAfter(_)) as observed => {
+      Ok(Verified) if verification is None =>
+        return Err(stop(VerificationMismatch))
+      Ok(Observation | RetryAfter(_) | Verified) as observed => {
+        if verification is Some(_) && observed is Ok(Observation) {
+          return Err(stop(VerificationMismatch))
+        }
         let delay = match observed {
           Ok(RetryAfter(delay)) => Some(delay)
           _ => None
@@ -281,7 +299,12 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           Err(cause) => return Err(stop(Observation(cause)))
           Ok(_) => ()
         }
+        if observed is Ok(Verified) {
+          done = true
+        }
       }
+      Ok(Followups(_) | Rows(_, _, _, _)) if verification is Some(_) =>
+        return Err(stop(VerificationMismatch))
       Ok(Followups(next)) => {
         guard followups is None else { return Err(stop(NestedFollowups)) }
         guard next.requests.length() <= spend.remaining_requests else {
@@ -313,6 +336,9 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         }
       }
       Ok(Rows(payload, rows, position, use_cid)) => {
+        if followups is Some(_) && position is Verify(_) {
+          return Err(stop(VerificationMismatch))
+        }
         // The listing owns the cursor and page position while a child's data
         // owns only the row allowance for its original response.
         let admitted = if followups is Some(_) {

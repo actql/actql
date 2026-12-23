@@ -47,7 +47,13 @@ test "Gmail staged Site admits the list limit and independent metadata limit" {
   assert_eq(definition.operations[1].max_responses, 2)
   assert_eq(definition.bounds.max_responses, 4)
   assert_eq(definition.bounds.transfer_bytes, 16384L)
-  assert_true(definition.operations[1].route is ChildPath)
+  assert_true(
+    definition.operations[1].route
+    is FixedPath(
+      "/gmail/v1/users/support%2Bbox%40example.test/threads",
+      ChildPath,
+    ),
+  )
 }
 
 ///|

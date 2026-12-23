@@ -170,13 +170,12 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
       secret_bytes,
       adopted_ca=ca,
       direct_origin=true,
-      resolve_secret=Some(() => {
-        guard @env.get_env_var(physical.credential_environment) is Some(value) &&
-          @scalar.admit_utf8_length(value, secret_bytes) is Ok(_) else {
-          return None
-        }
-        Some(@utf8.encode(value))
-      }),
+      resolve_secret=Some(
+        local_http_environment_bearer(
+          physical.credential_environment,
+          secret_bytes,
+        ),
+      ),
     )(request, current)
   }
   Ok(fn(request, current) {

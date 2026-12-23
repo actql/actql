@@ -6,16 +6,10 @@
     "responseHeaders": [],
     "assets": ["src/connectors/hubspot/read-requests.json"]
   },
+  "portableReadRequestsPackage": "catalog",
   "acquisition": {
-    "node": {
-      "profileVersion": "actql-installed-hubspot-source/0.1",
-      "effectCapture": "row",
-      "module": "adapters/connectors/hubspot/host/installed-hubspot-source.mjs",
-      "exports": {
-        "check": "checkInstalledHubSpotSourceProfile",
-        "identityParts": "installedHubSpotSourceIdentityParts",
-        "load": "loadInstalledHubSpotSource"
-      }
+    "moonbit": {
+      "profileVersion": "actql-installed-hubspot-source/0.1"
     }
   },
   "effect": {

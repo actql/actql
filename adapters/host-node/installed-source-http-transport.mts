@@ -66,8 +66,8 @@ export function createInstalledSourcePhysicalFiles() {
   });
 }
 
-// NativeCredentialMaterial is selected in the common Host.
-type SourceCredentialMaterial = Readonly<{$tag: 0; _0: string} | {$tag: 1}>;
+// InstalledHttpSourceSecret is selected in the adopted Source Site.
+type SourceCredentialMaterial = Readonly<{$tag: 0 | 1; _0: string} | {$tag: 2}>;
 
 type PreparedSourceTransport = Pick<
   Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'> &
@@ -105,14 +105,17 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       callMs: Math.max(1, Math.min(30000, expiresAt - Date.now()))},
   }, controller, async (selection, expires) => {
     let token: unknown;
-    if (selection.$tag === 1) {
-      if (typeof resolveSecret !== 'function') throw new TypeError('SourceCredentialUnavailable');
-      token = await resolveSecret(Object.freeze({
-        grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
-        environment: scope.environment, operation: scope.operation,
-        resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
-        siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
-      }), controller.signal);
+    if (selection.$tag !== 0) {
+      if (typeof resolveSecret === 'function') {
+        token = await resolveSecret(Object.freeze({
+          grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
+          environment: scope.environment, operation: scope.operation,
+          resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
+          siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
+        }), controller.signal);
+      } else if (selection.$tag === 1) {
+        token = process.env[selection._0];
+      }
     } else {
       const bytes = await files.read(selection._0, maxSecretBytes);
       try {token = bytes.toString('latin1').replace(/[\r\n]+$/u, '');} finally {bytes.fill(0);}

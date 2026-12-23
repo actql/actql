@@ -190,7 +190,7 @@ export function checkDeclaredList(input: string, output: string, name: string, w
 }
 
 // The caller supplies any admitted path segment and dynamic query values.
-export function checkDeclaredReadRequests(input: string, output: string, write: boolean) {
+export function checkDeclaredReadRequests(input: string, output: string, write: boolean, portable = false) {
   const original: unknown = JSON.parse(readFileSync(input, 'utf8'));
   const invalid = () => new Error(`InvalidDeclaredReadRequests: ${input}`);
   if (original === null || typeof original !== 'object' || Array.isArray(original) ||
@@ -229,18 +229,32 @@ export function checkDeclaredReadRequests(input: string, output: string, write: 
     const result = `(${returnTypes.join(', ')})`;
     const args = [...(hasSegment ? ['id : String'] : []),
       ...parameters.map(({optional}, index) => `parameter_${index} : String${optional ? '?' : ''}`)];
-    let definition = `fn ${name}_http_read(${args.join(', ')}) -> ${result} {`;
+    const declaration = portable ? 'pub fn' : 'fn';
+    let definition = `${declaration} ${name}_http_read(${args.join(', ')}) -> ${result} {`;
     if (definition.length > 80) {
       definition = args.length === 0
-        ? `fn ${name}_http_read() -> (\n${returnTypes.map(type => `  ${type},\n`).join('')}) {`
-        : `fn ${name}_http_read(\n${args.map(arg => `  ${arg},\n`).join('')}) -> ${result} {`;
+        ? `${declaration} ${name}_http_read() -> (\n${returnTypes.map(type => `  ${type},\n`).join('')}) {`
+        : `${declaration} ${name}_http_read(\n${args.map(arg => `  ${arg},\n`).join('')}) -> ${result} {`;
     }
     const path = hasSegment ? 'prefix + id + suffix' : 'prefix + suffix';
-    return [
-      '///|',
-      definition,
+    const literals = [
       `  let prefix = ${JSON.stringify(prefix)}`,
       `  let suffix = ${JSON.stringify(target)}`,
+    ];
+    const portablePath = portable ? [
+      '///|',
+      `pub fn ${name}_http_read_path(${hasSegment ? 'id : String' : ''}) -> String {`,
+      ...literals,
+      `  ${path}`,
+      '}',
+      '',
+    ] : [];
+    const requestPath = portable ? `${name}_http_read_path(${hasSegment ? 'id' : ''})` : path;
+    return [
+      ...portablePath,
+      '///|',
+      definition,
+      ...(portable ? [] : literals),
       ...pairs.map(([, value], index) => `  let value_${index} = ${JSON.stringify(value)}`),
       `  let query = [${pairs.map(([key], index) => `(${JSON.stringify(key)}, value_${index})`).join(', ')}]`,
       ...parameters.flatMap(({name, optional}, index) => optional ? [
@@ -248,7 +262,7 @@ export function checkDeclaredReadRequests(input: string, output: string, write: 
         `    query.push((${JSON.stringify(name)}, value))`,
         '  }',
       ] : [`  query.push((${JSON.stringify(name)}, parameter_${index}))`]),
-      `  (${methods[request.method]}, ${path}, query)`,
+      `  (${methods[request.method]}, ${requestPath}, query)`,
       '}',
     ].join('\n');
   });

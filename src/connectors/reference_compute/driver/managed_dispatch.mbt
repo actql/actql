@@ -172,8 +172,12 @@ fn[T] prepare_numeric_managed_dispatch_installed(
         run,
         task,
         output,
-        installed.limits.max_work,
-        installed.limits.max_name_bytes,
+        limits=Some(
+          @execution.producer_read_visit_limits(
+            installed.limits.max_work,
+            installed.limits.max_name_bytes,
+          ),
+        ),
         input_index=index,
       ) {
       Ok(value) => inputs.push(value)

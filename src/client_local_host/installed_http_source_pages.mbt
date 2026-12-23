@@ -25,10 +25,16 @@ pub(all) enum InstalledHttpSourceRetry {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceRoute {
+  FixedPath(String, @http.CredentialReadRoute)
+  SelectedExactPath(Map[String, String])
+}
+
+///|
 pub(all) struct InstalledHttpSourceOperation {
   name : String
-  path : String
-  route : @http.CredentialReadRoute
+  route : InstalledHttpSourceRoute
+  metadata_resource : String?
   verb : InstalledHttpSourceMethod
   max_responses : Int32
   retry : InstalledHttpSourceRetry
@@ -55,6 +61,19 @@ pub fn InstalledHttpSourceReadSelection::columns(self : Self) -> Array[String]? 
 }
 
 ///|
+pub fn InstalledHttpSourceReadSelection::target_resource(
+  self : Self,
+) -> String? {
+  match self.selected {
+    OriginalQueryRead(_, _, acquisition, _) =>
+      Some(@row_source_host.row_query_acquisition_target_resource(acquisition))
+    OriginalWholeRead(_, _, acquisition, _) =>
+      Some(@row_source_host.row_input_acquisition_target_resource(acquisition))
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
 pub(all) struct InstalledHttpSourceSelectedFile {
   wire : String
   cursor : @decode.Cursor
@@ -69,12 +88,19 @@ pub(all) struct InstalledHttpSourceAdoption {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceSecret {
+  File(String)
+  Environment(String)
+  Resolver
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   site : @credential.InstalledCredentialSite
   origin : String
   ca_path : String?
   public_key_path : String?
-  secret_path : String?
+  secret : InstalledHttpSourceSecret
   connection : String
   registration : String
   revision : String
@@ -111,6 +137,7 @@ pub(all) struct InstalledHttpSourceTypedPage {
 ///|
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  Verified
   ObservationAfter(Int64)
   Followups(@reader.ReadFollowups)
   Rows(InstalledHttpSourcePage)
@@ -156,6 +183,11 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 ///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@http.Request, Issue]
+  // Price this response from the charged body before projecting it into rows.
+  response_capacity : ((@http.Request, @http.Response) -> Result[
+    @execution.ExecutionCapacity,
+    Issue,
+  ])?
   consume : (@http.Request, @http.Response, Int64) -> Result[
     InstalledHttpSourceProjection,
     Issue,
@@ -359,6 +391,17 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           return Ok(RetryAfter(delay))
         }
       }
+      if codec.response_capacity is Some(quote) {
+        let required = match quote(evidence.request, receipt.response) {
+          Ok(capacity) => capacity
+          Err(issue) => return Err(Codec(issue))
+        }
+        match
+          @row_source_host.grow_row_run_response_capacity(borrow, required) {
+          Ok(_) => ()
+          Err(issue) => return Err(Row(issue))
+        }
+      }
       (codec.consume)(
         evidence.request,
         receipt.response,
@@ -368,6 +411,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       .bind(projected => {
         match projected {
           Observation => Ok(@reader.Observation)
+          Verified => Ok(@reader.Verified)
           ObservationAfter(0L) => Ok(@reader.Observation)
           ObservationAfter(delay) if delay > 0L && delay < remaining_ms =>
             Ok(@reader.RetryAfter(delay))
@@ -494,7 +538,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: Allowance(RepeatedCursor), .. }) => Err(RepeatedCursor)
     Err({ issue: PageLimit, .. }) => Err(PageLimit)
     Err({ issue: DuplicateKey, .. }) => Err(DuplicateKey)
-    Err({ issue: NestedFollowups, .. }) => Err(ForeignResponse)
+    Err({ issue: NestedFollowups | VerificationMismatch, .. }) =>
+      Err(ForeignResponse)
     Err({ issue: Allowance(RequestLimit) | RateLimited(_), .. }) =>
       Err(RequestLimit)
   }

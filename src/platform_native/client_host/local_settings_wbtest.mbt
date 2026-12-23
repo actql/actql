@@ -447,3 +447,62 @@ test "Native Local selected originals commit atomically with original epoch cust
     assert_true(session.close())
   }
 }
+
+///|
+#cfg(target="native")
+test "an adopted Source document uses its funded original size only" {
+  let (_, _, parent, _) = local_selected_source(
+    "local-settings-source-document",
+  )
+  let wire = @utf8.encode("{\"original\":\"" + "a".repeat(66148) + "\"}")
+  assert_eq(wire.length(), 66163)
+  let writer = parent.create_writer("source-document.stage", 66163L).unwrap()
+  writer.append(wire).unwrap()
+  writer.seal("source-document.json").unwrap() |> ignore
+  let crypto = epoch_test_crypto()
+  assert_true(
+    read_native_local_configuration_file(
+      parent,
+      "source-document.json",
+      crypto,
+      Some(_ => true),
+    )
+    is Err(ConfigurationLimit),
+  )
+  assert_true(
+    read_native_local_configuration_file(
+      parent,
+      "source-document.json",
+      crypto,
+      None,
+      selected_source_document=true,
+    )
+    is Err(ConfigurationLimit),
+  )
+  let quoted = Ref(0L)
+  let reserve = (cost : @authorization.AccountConfigurationConstruction) => {
+    quoted.val = cost.retained.owned_wire_bytes
+    quoted.val < 66163L
+  }
+  assert_true(
+    read_native_local_configuration_file(
+      parent,
+      "source-document.json",
+      crypto,
+      Some(reserve),
+      selected_source_document=true,
+    )
+    is Err(ConfigurationLimit),
+  )
+  assert_eq(quoted.val, 66163L)
+  let selected = read_native_local_configuration_file(
+    parent,
+    "source-document.json",
+    crypto,
+    Some(cost => cost.retained.owned_wire_bytes == 66163L),
+    selected_source_document=true,
+  ).unwrap()
+  assert_eq(selected.body, wire)
+  assert_eq(selected.original.description().size, 66163L)
+  parent.close().unwrap()
+}

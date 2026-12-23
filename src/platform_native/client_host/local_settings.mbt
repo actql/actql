@@ -120,12 +120,22 @@ fn read_native_local_configuration_file(
   name : String,
   crypto : @crypto.Library,
   construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+  selected_source_document~ : Bool = false,
 ) -> Result[NativeLocalSelectedFile, NativeLocalAdoptionIssue] {
-  match
-    local_account_read(source, name, Some(65536L), construction, retain=true) {
+  if selected_source_document && construction is None {
+    return Err(ConfigurationLimit)
+  }
+  let maximum = if selected_source_document { None } else { Some(65536L) }
+  match local_account_read(source, name, maximum, construction, retain=true) {
     Err(issue) => Err(issue)
     Ok((body, generation)) =>
-      select_native_local_configuration_file(name, body, generation, crypto)
+      select_native_local_configuration_file(
+        name,
+        body,
+        generation,
+        crypto,
+        max_bytes=maximum,
+      )
   }
 }
 
@@ -161,6 +171,7 @@ fn select_native_local_configuration_file(
   body : Bytes,
   generation : @filesystem.NativeFileGeneration,
   crypto : @crypto.Library,
+  max_bytes~ : Int64? = Some(65536L),
 ) -> Result[NativeLocalSelectedFile, NativeLocalAdoptionIssue] {
   @host.select_client_local_journal_settings_file(
     name,
@@ -168,6 +179,7 @@ fn select_native_local_configuration_file(
     (generation.device, generation.inode, generation.size),
     bytes => local_adoption_digest(crypto, bytes),
     InvalidInput,
+    max_bytes~,
   ).map(original => {
     name,
     generation,
@@ -479,6 +491,7 @@ fn select_native_local_configuration(
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   selected_calendar~ : Bool = false,
+  selected_http_source~ : (NativeLocalHttpsSiteSourceOriginal, String)? = None,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_count_supported(
       names,
@@ -617,6 +630,27 @@ fn select_native_local_configuration(
     ) {
     return Err(ConfigurationLimit)
   }
+  let additional = match (selected_http_source, construction) {
+    (Some((site, path)), Some(prepare)) => {
+      let fund = (retained, execution) => {
+        prepare({
+          retained: {
+            ..local_account_construction_zero,
+            owned_wire_bytes: retained,
+          },
+          execution: {
+            ..local_account_construction_zero,
+            owned_wire_bytes: execution,
+          },
+        })
+      }
+      match site.additional_configuration_names(path, names, fund) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    }
+    _ => []
+  }
   let files = Array(capacity=names.length())
   for name in names {
     let file : NativeLocalSelectedFile = if loaded.bind(files => {
@@ -639,7 +673,15 @@ fn select_native_local_configuration(
     } else {
       match
         read_native_local_configuration_file(
-          source, name, crypto, file_construction,
+          source,
+          name,
+          crypto,
+          if additional.contains(name) {
+            construction
+          } else {
+            file_construction
+          },
+          selected_source_document=additional.contains(name),
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -710,7 +752,12 @@ fn select_native_local_configuration(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if file_construction is Some(prepare) {
+  let source_construction = if additional.is_empty() {
+    file_construction
+  } else {
+    construction
+  }
+  if source_construction is Some(prepare) {
     let largest = files
       .iter()
       .fold(init=0L, fn(maximum, file) {
@@ -755,15 +802,12 @@ fn NativeLocalConfigurationSelection::check_source(
         Err(issue) => return Err(issue)
       }
     }
-    if self.model_providers is Some(_) &&
-      !source.verify_generation(file.name, file.generation) {
+    let exact_extent = self.model_providers is Some(_) ||
+      file.generation.size > 65536L
+    if exact_extent && !source.verify_generation(file.name, file.generation) {
       return Err(SourceChanged)
     }
-    let maximum = if self.model_providers is Some(_) {
-      file.generation.size
-    } else {
-      65536L
-    }
+    let maximum = if exact_extent { file.generation.size } else { 65536L }
     let (body, generation) = match
       local_adoption_read(source, file.name, maximum) {
       Ok(value) => value

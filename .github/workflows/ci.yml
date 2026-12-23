@@ -1014,7 +1014,6 @@ jobs:
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: >-
           node --test --test-concurrency=1
-          adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs
           adapters/connectors/bigquery/test/bigquery-sql-read.test.mjs
       - name: Test packed Remote coordinator
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
@@ -1068,11 +1067,6 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
-      - name: Test HubSpot Named Result recovery and cleanup
-        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' && steps.host-native-local.outcome == 'success' }}
-        env:
-          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node --test --test-concurrency=1 adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mjs
       - name: Test adopted Kintone and Slack Named Results
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' && steps.host-native-local.outcome == 'success' }}
         env:
@@ -1411,6 +1405,12 @@ jobs:
           export ACTQL_TEST_GMAIL_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GMAIL_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test adapters/connectors/gmail/test/gmail-adopted-threads.fixture.mjs
+      - name: Exercise installed HubSpot Source Runs through the CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_HUBSPOT_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_HUBSPOT_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test --test-concurrency=1 adapters/connectors/hubspot/test/adopted-hubspot-source.fixture.mjs
       - name: Exercise installed Notion Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

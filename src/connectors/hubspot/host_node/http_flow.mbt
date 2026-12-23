@@ -100,7 +100,7 @@ pub fn hubspot_require_http_read_status(
 
 ///|
 fn hubspot_http_properties_path(object_type : String) -> String {
-  let (_, path, _) = object_properties_http_read(
+  let (_, path, _) = @catalog.object_properties_http_read(
     hubspot_path_segment(object_type),
   )
   path
@@ -109,7 +109,7 @@ fn hubspot_http_properties_path(object_type : String) -> String {
 ///|
 #export_name("hubspotHttpAccountRequest")
 pub fn hubspot_http_account_request() -> JsHubSpotHttpValue {
-  hubspot_declared_http_request(account_details_http_read(), "", false)
+  hubspot_declared_http_request(@catalog.account_details_http_read(), "", false)
 }
 
 ///|
@@ -118,7 +118,7 @@ pub fn hubspot_http_properties_request(
   object_type : String,
 ) -> JsHubSpotHttpValue {
   hubspot_declared_http_request(
-    object_properties_http_read(hubspot_path_segment(object_type)),
+    @catalog.object_properties_http_read(hubspot_path_segment(object_type)),
     "",
     false,
   )
@@ -139,7 +139,7 @@ pub fn hubspot_http_target_request(
     throw_hubspot_http_error("HubSpotUpdateTargetRequestLimit")
   }
   hubspot_declared_http_request(
-    object_batch_read_http_read(hubspot_path_segment(object_type)),
+    @catalog.object_batch_read_http_read(hubspot_path_segment(object_type)),
     body,
     true,
   )

@@ -381,7 +381,7 @@ pub fn captured_managed_operation_input_binding(CapturedDAG, Int32, @execution_r
 
 pub fn captured_managed_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix) -> (@encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?
 
-pub fn[T] captured_managed_task_input(CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], Int32, Int32, input_index? : Int32) -> Result[@execution_relation.ManagedProducerRead[T], RunIssue]
+pub fn[T] captured_managed_task_input(CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], limits? : @execution_relation.ProducerReadDemand?, input_index? : Int32) -> Result[@execution_relation.ManagedProducerRead[T], RunIssue]
 
 pub fn[T] captured_managed_task_output_matches(CapturedDAG, Int32, @pipeline_typing.Target, @execution_relation.ManagedCompletedOutput[T]) -> Bool
 

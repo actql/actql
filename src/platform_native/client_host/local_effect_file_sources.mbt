@@ -533,6 +533,8 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
+  start : NativeClientWorkFirstStart,
+  policy : NativeLocalRunPolicyBinding,
   namespace_id : String,
   physical : NativeLocalRegisteredEffectSourcePorts,
   stop : () -> Unit,
@@ -540,6 +542,14 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   progress : () -> Unit raise Error,
 ) -> Unit raise Error {
   let request = self.first.request
+  guard operation.registered_effect_original_access(
+      start,
+      policy,
+      self.first.definition,
+    )
+    is Some(base) else {
+    raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+  }
   for index, source in physical.sources {
     let (_, requirement, acquisition, _) = match
       @local.prepared_installed_effect_managed_source(
@@ -562,18 +572,24 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
+    let read_scope : NativeLocalSiteReadScope = {
+      access: { base, source: RegisteredEffectSources([source]), },
+      phase: SourceExecution,
+    }
+    let current_authority = () => {
+      try {
+        authorize_source()
+        true
+      } catch {
+        _ => false
+      }
+    }
     let source_current = () => {
-      match
-        operation.with_original_source_control_read(_ => {
-          try {
-            authorize_source()
-            true
-          } catch {
-            _ => false
-          }
-        }) {
-        Ok(value) => value
-        Err(_) => false
+      if read_scope.phase is OriginalReadBorrowed {
+        current_authority()
+      } else {
+        operation.with_original_source_control_read(_ => current_authority())
+        is Ok(true)
       }
     }
     let observed = match
@@ -582,16 +598,23 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
         @host.client_request_authority_scope_cid(request),
         @publication.publication_contract_identity(self.first.definition),
         async fn() noraise {
-          let obtained = (physical.read_source)(
-            source,
-            self._retained_prepared,
-            request,
-            index,
-            run,
+          let obtained = (physical.read_source)({
+            source: source.source_ref,
+            occurrence: EffectSourceRead(
+              self._retained_prepared,
+              index,
+              source.coordinates,
+              requirement,
+            ),
+            identity: request,
+            definition: self.first.definition,
+            owner: run,
             ledger,
-            requirement,
-            source_current,
-          )
+            live: physical.live,
+            current: source_current,
+            read_scope: Some(read_scope),
+            retain_returned_credential: None,
+          })
           self.acquisition.site_returns.push(obtained.close)
           Ok(obtained)
         },

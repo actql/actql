@@ -130,6 +130,7 @@ fn CalendarInstalledList::list_codec(
         None => Err(InvalidResponse)
       }
     },
+    response_capacity: None,
     consume: (_, response, _) => {
       guard @http.accepted_credential_http_status(
         response.accepted,
@@ -192,7 +193,7 @@ pub fn admit_calendar_source_definition(
           origin: site.origin,
           public_key_path: site.public_key_path,
           ca_path: site.ca_path,
-          secret_path: site.secret_path,
+          secret: site.secret,
           connection: "calendar:" + profile.connector_id,
           registration: "calendar",
           revision: "calendar/0.1",
@@ -207,8 +208,8 @@ pub fn admit_calendar_source_definition(
           operations: [
             {
               name: route.operation,
-              path: route.path,
-              route: ExactPath,
+              route: FixedPath(route.path, ExactPath),
+              metadata_resource: None,
               verb: Get,
               max_responses: list.bounds.max_responses,
               retry: RetryAfter,

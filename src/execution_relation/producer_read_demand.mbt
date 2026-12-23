@@ -13,8 +13,8 @@ pub struct ProducerReadDemand {
 /// names. Every receiving field can scan every projection and producer column.
 /// After a checked projection resolves, its input spelling belongs to producer;
 /// the conservative bound covers both resolved references and candidate visits.
-/// Failure means invalid facts or real Int representation overflow, not a
-/// replacement resource allowance. The enclosing executor still charges work.
+/// Failure means invalid facts or a traversal outside the representable range.
+/// Managed input allocations remain subject to the selected Run capacity.
 pub fn producer_read_schema_demand(
   receiver : @schema.Schema,
   producer : @schema.Schema,
@@ -59,6 +59,16 @@ pub fn producer_read_schema_demand(
 }
 
 ///|
+// Configured drivers cap traversal. The checked receiver still supplies the
+// retained column inventory independently.
+pub fn producer_read_visit_limits(
+  entry_visits : Int32,
+  name_visit_bytes : Int32,
+) -> ProducerReadDemand {
+  { entry_visits, name_visit_bytes, retained_columns: 0, }
+}
+
+///|
 pub fn producer_read_demand_entries(value : ProducerReadDemand) -> Int32 {
   value.entry_visits
 }
@@ -71,6 +81,43 @@ pub fn producer_read_demand_name_bytes(value : ProducerReadDemand) -> Int32 {
 ///|
 pub fn producer_read_demand_columns(value : ProducerReadDemand) -> Int32 {
   value.retained_columns
+}
+
+///|
+/// Quote the same metadata traversal used by the managed Relation reader.
+/// An internal operation edge uses the already admitted Step column order.
+pub fn[T] managed_producer_read_demand(
+  receiver : @lower.BoundPrepared,
+  input_index : Int32,
+  output : ManagedCompletedOutput[T],
+  step_target~ : @pipeline.Target? = None,
+) -> ProducerReadDemand? {
+  let prepared = @lower.bound_preparation(receiver)
+  if step_target is Some(target) {
+    guard target is @pipeline.Step(_) &&
+      target == output.target &&
+      @lower.preparation_schema_at(prepared, target) is Some(receiving) else {
+      return None
+    }
+    let columns = @schema.field_count(receiving)
+    return Some({
+      entry_visits: columns,
+      name_visit_bytes: 0,
+      retained_columns: columns,
+    })
+  }
+  guard @lower.preparation_schema_at(prepared, Input(input_index))
+    is Some(receiving) else {
+    return None
+  }
+  let projections = @lower.preparation_input_projection(prepared, input_index)
+    .map(@lower.projection_field_count)
+    .unwrap_or(0)
+  producer_read_schema_demand(
+    receiving,
+    output.material.receipt.schema,
+    projections,
+  )
 }
 
 ///|

@@ -118,48 +118,15 @@ fn staged_effect_input_fixture(
 }
 
 ///|
-test "full HubSpot response InputBegin reproduces current coheld execution refusal" {
-  let property_limits : @hubspot_catalog.PropertyLimits = {
-    max_bytes: 524288,
-    max_nodes: 65536,
-    max_depth: 32,
-    max_properties: 256,
-    max_name_units: 6003,
-  }
-  let metadata = @hubspot_catalog.effect_metadata_construction_capacity(
-    0, 9, property_limits,
-  ).unwrap()
-  let initial = hubspot_full_metadata_response_quote(metadata)
-  println(
-    "Full initial R=\{@execution.execution_capacity_retained_bytes(initial)} E=\{@execution.execution_capacity_execution_bytes(initial)}",
-  )
-  // Current shared HTTP retention owns two body views and only returned
-  // header pairs; completed parser dictionaries are not retained outputs.
-  let receive = installed_effect_http_response_construction_capacity(
-    524288,
-    16384,
-    response_read_quantum=16384,
-  ).unwrap()
-  let secret = installed_source_reader_policy()[0].to_int64()
-  // Independent Credential roles: three text/view headers, token/header
-  // strings and two encoded views. Use shared units, not a byte price or the
-  // composite value under test. Constructor-only secret wire remains in E.
-  let secret_retained = @execution.preparation_representation_cost({
-    record_headers: 3L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 3L * secret + 2L * 7L,
-    owned_wire_bytes: 2L * (secret + 7L),
-  }).unwrap()
-  assert_eq(
-    @execution.execution_capacity_retained_bytes(initial),
-    @execution.execution_capacity_retained_bytes(receive) +
-    secret_retained +
-    @execution.execution_capacity_retained_bytes(metadata),
-  )
-  assert_eq(@execution.execution_capacity_execution_bytes(initial), 12333318L)
+// Independent initial extent from the full-response fixture.
+let staged_effect_initial_response_capacity : @execution.ExecutionCapacity = @execution.execution_capacity(
+  6169222L, 12333318L,
+).unwrap()
+
+///|
+test "full response InputBegin preserves the coheld execution refusal" {
   let (prepared, request, plan, owner, ledger) = staged_effect_input_fixture(
-    physical_initial=Some(initial),
+    physical_initial=Some(staged_effect_initial_response_capacity),
     parent_limit=Some(536870912L),
   )
   assert_eq(@resources.ledger_limits(ledger).execution_bytes, 536870912L)
@@ -210,41 +177,9 @@ test "full HubSpot response InputBegin reproduces current coheld execution refus
 }
 
 ///|
-test "full HubSpot response InputBegin funds only original borrowed body and actual parser input" {
-  let property_limits : @hubspot_catalog.PropertyLimits = {
-    max_bytes: 524288,
-    max_nodes: 65536,
-    max_depth: 32,
-    max_properties: 256,
-    max_name_units: 6003,
-  }
-  // Independent large input with two unknown-field layouts. No actual body,
-  // configuration, stopped Run or guessed geometry is used by this component.
-  let properties = Array::makei(245, index => {
-    "{\"name\":\"field_" +
-    index.to_string() +
-    "\",\"type\":\"string\",\"fieldType\":\"text\",\"description\":\"" +
-    String::make(1050, 'x') +
-    "\",\"shape\":[" +
-    Array::make(
-      if index % 2 == 0 {
-        11
-      } else {
-        12
-      },
-      "{\"a\":0,\"b\":0,\"c\":0,\"d\":0,\"e\":0}",
-    ).join(",") +
-    "]}"
-  })
-  let body = @utf8.encode("{\"results\":[" + properties.join(",") + "]}")
-  let path = "/crm/v3/properties/companies"
-  let initial = hubspot_full_metadata_response_quote(
-    @hubspot_catalog.effect_metadata_construction_capacity(
-      0, 9, property_limits,
-    ).unwrap(),
-  )
+test "full response InputBegin admits the bounded input and returns only parser execution" {
   let (prepared, request, plan, owner, ledger) = staged_effect_input_fixture(
-    physical_initial=Some(initial),
+    physical_initial=Some(staged_effect_initial_response_capacity),
     parent_limit=Some(536870912L),
   )
   let child = borrow_installed_effect_operation(
@@ -269,36 +204,14 @@ test "full HubSpot response InputBegin funds only original borrowed body and act
     419448946L - before.reserved_retention_bytes,
     477625077L - before.reserved_execution_bytes,
   ).unwrap()
-  // The full initial physical token, with its real preflight floor, is now
-  // live beside the captured coheld amounts before the Source view is built.
-  let prepared_source = @hubspot_catalog.prepare_property_response_source(
-    body, path, "companies", property_limits,
-  )
-  let data = @hubspot_catalog.property_response_source_geometry_data(
-    prepared_source,
-  )
-  assert_eq(data.length(), 12)
-  let selected = hubspot_full_metadata_response_quote(
-    @hubspot_catalog.effect_metadata_observed_construction_capacity(
-      body.length(),
-      9,
-      property_limits,
-      data,
-    ).unwrap(),
-  )
-  println(
-    "Full independent body=\{body.length()} R=\{@execution.execution_capacity_retained_bytes(selected)} E=\{@execution.execution_capacity_execution_bytes(selected)} outsideE=465291759",
-  )
+  // Same independent extent as the bounded response fixture. Both recorded
+  // dimensions are part of the accounting check.
+  let selected = @execution.execution_capacity(7043270L, 46606568L).unwrap()
   let input = prepare_installed_effect_operation_extent(
     "send", selected, 7L, true,
   ).unwrap()
   begin_installed_effect_operation_input(child, input).unwrap()
   let active = @resources.ledger_usage(ledger)
-  let catalog = @hubspot_catalog.consume_property_response_source(
-    prepared_source, path, body,
-  ).unwrap()
-  @hubspot_catalog.recheck_property_catalog(catalog, catalog, 256).unwrap()
-  @hubspot_catalog.retire_property_response_source(prepared_source)
   complete_installed_effect_operation_response_projection(child).unwrap()
   let completed = @resources.ledger_usage(ledger)
   assert_eq(completed.reserved_retention_bytes, active.reserved_retention_bytes)

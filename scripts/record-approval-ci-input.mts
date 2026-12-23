@@ -61,6 +61,7 @@ export function packedRecordApprovalFixturePaths({approvalConnector, mockConnect
     'adapters/site-node/https-exchange-fixture.mjs'] : ['scripts/fixtures/packed-hubspot-public.mjs',
     'scripts/fixtures/packed-hubspot-public.fixture.mjs',
     'scripts/fixtures/packed-hubspot-restart.mjs',
+    'adapters/connectors/hubspot/test/hubspot-check-environment.fixture.mjs',
     'adapters/site-node/https-exchange-fixture.mjs'];
 }
 

@@ -4,7 +4,7 @@ pub struct InstalledHttpSourceSite {
   credential : @credential.InstalledCredentialSite
   ca_path : String?
   public_key_path : String?
-  secret_path : String?
+  secret : InstalledHttpSourceSecret
 }
 
 ///|
@@ -50,7 +50,7 @@ pub fn admit_installed_http_source_site_with_fields(
   let fields = [
     "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
     "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",
-    "credentialPublicKeyPath", "credentialSecretPath",
+    "credentialPublicKeyPath", "credentialSecretPath", "tokenEnvironment",
   ]
   fields.append(connector_fields)
   guard @decode.closed_object(site, fields) is Ok(fields) &&
@@ -65,8 +65,32 @@ pub fn admit_installed_http_source_site_with_fields(
     installed_http_source_optional_path(fields, "credentialPublicKeyPath")
     is Ok(public_key_path) &&
     installed_http_source_optional_path(fields, "credentialSecretPath")
-    is Ok(secret_path) else {
+    is Ok(secret_path) &&
+    installed_http_source_environment_secret(fields) is Ok(environment) else {
     return Err(Site)
   }
-  Ok({ origin, credential, ca_path, public_key_path, secret_path, })
+  let secret : InstalledHttpSourceSecret = match (secret_path, environment) {
+    (Some(_), Some(_)) => return Err(Site)
+    (Some(path), None) => InstalledHttpSourceSecret::File(path)
+    (None, Some(name)) => Environment(name)
+    (None, None) => Resolver
+  }
+  Ok({ origin, credential, ca_path, public_key_path, secret, })
+}
+
+///|
+fn installed_http_source_environment_secret(
+  fields : @decode.ObjectView,
+) -> Result[String?, InstalledHttpSourceInstallationIssue] {
+  match @decode.field(fields, "tokenEnvironment") {
+    Missing => Ok(None)
+    ExplicitNull => Err(Site)
+    Present(value) => {
+      guard @decode.text(value) is Ok(name) &&
+        @credential.installed_credential_environment_name(name) else {
+        return Err(Site)
+      }
+      Ok(Some(name))
+    }
+  }
 }

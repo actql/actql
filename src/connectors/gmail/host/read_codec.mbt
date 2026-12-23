@@ -72,6 +72,7 @@ fn gmail_labels_codec(
         limits.max_bytes,
       )
     },
+    response_capacity: None,
     consume: (_, response, _) => {
       gmail_read_status(response).bind(_ => {
         @catalog.project_gmail_label_list(response.body, limits)
@@ -168,6 +169,7 @@ fn gmail_threads_codec(
         list.max_bytes,
       )
     },
+    response_capacity: None,
     consume: (request, response, remaining) => {
       gmail_read_status(response).bind(_ => {
         if request.operation == thread_list_operation {

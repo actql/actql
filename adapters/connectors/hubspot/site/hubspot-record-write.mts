@@ -5,7 +5,7 @@ import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatc
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {observeHubSpotAccount, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
 import type {HubSpotAccountRuntime} from './hubspot-account-read.mjs';
-import {HUBSPOT_PROPERTIES_READ_OPERATION} from './hubspot-object-read.mjs';
+import {HUBSPOT_PROPERTIES_READ_OPERATION} from './hubspot-properties-operation.mjs';
 import type {HubSpotInvocation, HubSpotObservationCause, HubSpotResourceCall, HubSpotResourceInput, HubSpotResponse}
   from './hubspot-account-read.mjs';
 

@@ -199,8 +199,8 @@ pub fn admit_gmail_source_definition(
       [
         {
           name: label_list_operation,
-          path,
-          route: ExactPath,
+          route: FixedPath(path, ExactPath),
+          metadata_resource: None,
           verb: Get,
           max_responses: 1,
           retry: RetryAfter,
@@ -212,8 +212,8 @@ pub fn admit_gmail_source_definition(
       [
         {
           name: thread_list_operation,
-          path,
-          route: ExactPath,
+          route: FixedPath(path, ExactPath),
+          metadata_resource: None,
           verb: Get,
           max_responses: profile.max_pages,
           retry: RetryAfter,
@@ -222,8 +222,8 @@ pub fn admit_gmail_source_definition(
         },
         {
           name: thread_read_operation,
-          path,
-          route: ChildPath,
+          route: FixedPath(path, ChildPath),
+          metadata_resource: None,
           verb: Get,
           max_responses: profile.max_rows,
           retry: RetryAfter,
@@ -237,7 +237,7 @@ pub fn admit_gmail_source_definition(
     origin: site.origin,
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
-    secret_path: site.secret_path,
+    secret: site.secret,
     connection: "gmail:" + profile.connector_id,
     registration: "gmail",
     revision: "gmail/0.1",

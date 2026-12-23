@@ -1129,6 +1129,8 @@ pub fn[T] managed_producer_read_column(ManagedProducerRead[T], Int32) -> Int32?
 
 pub fn[T] managed_producer_read_column_measurement(ManagedProducerRead[T], Int32) -> ManagedColumnMeasurement?
 
+pub fn[T] managed_producer_read_demand(@lowering_relation.BoundPrepared, Int32, ManagedCompletedOutput[T], step_target? : @pipeline_typing.Target?) -> ProducerReadDemand?
+
 pub fn[T] managed_producer_read_input_index(ManagedProducerRead[T]) -> Int32
 
 pub fn[T] managed_producer_read_matches_material(ManagedProducerRead[T], ManagedRetainedOutput[T]) -> Bool
@@ -1448,6 +1450,8 @@ pub fn producer_read_same_binding(ProducerRead, ProducerRead) -> Bool
 pub fn producer_read_schema(ProducerRead) -> @relation_schema.Schema
 
 pub fn producer_read_schema_demand(@relation_schema.Schema, @relation_schema.Schema, Int32) -> ProducerReadDemand?
+
+pub fn producer_read_visit_limits(Int32, Int32) -> ProducerReadDemand
 
 pub fn producer_storage_available(ProducerStorage) -> Bool
 

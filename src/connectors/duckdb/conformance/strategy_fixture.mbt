@@ -1037,8 +1037,7 @@ pub fn strategy_fixture_managed_input(
     f.run.unwrap(),
     task,
     output,
-    100,
-    10000,
+    limits=Some(@execution.producer_read_visit_limits(100, 10000)),
   ).unwrap()
 }
 
@@ -1053,8 +1052,7 @@ pub fn strategy_fixture_managed_request(
     f.run.unwrap(),
     task,
     output,
-    100,
-    10000,
+    limits=Some(@execution.producer_read_visit_limits(100, 10000)),
   ).unwrap()
   @connector.prepare_managed_fixed_compute_request(
     [input],
@@ -1175,8 +1173,7 @@ pub fn strategy_fixture_managed_identity_candidate_accepts(
     f.run.unwrap(),
     task,
     output,
-    100,
-    10000,
+    limits=Some(@execution.producer_read_visit_limits(100, 10000)),
   ).unwrap()
   let owner = @execution.managed_producer_read_receiver(input)
   let obligations = @execution.prepare_managed_obligations(

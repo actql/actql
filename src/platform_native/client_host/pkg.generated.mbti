@@ -2906,7 +2906,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLoc
 
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
-  credential_material : @credential_resource.NativeCredentialMaterial
+  secret : @client_local_host.InstalledHttpSourceSecret
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -3757,7 +3757,8 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
 
 pub(all) struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
-  read_source : async (NativeLocalEffectSiteSource, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, @query_planning.QueryRequirement, () -> Bool) -> NativeLocalSiteReadOutcome noraise
+  read_source : async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
+  live : () -> Bool
 }
 
 pub(all) enum NativeLocalRegisteredEffectTarget {
@@ -4303,6 +4304,12 @@ pub(all) struct NativeLocalSiteProfile {
   execution_bytes : Int64
 }
 
+pub struct NativeLocalSiteReadMetadata {
+  connection : String
+  resource : String
+  account : @execution_authorization.AdmittedAccountConfiguration?
+}
+
 pub(all) enum NativeLocalSiteReadOccurrence {
   QuerySourceRead(@run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledPendingSourceSlot)
   EffectSourceRead(@run_publication_host.PreparedClientEffectComputation, Int32, (Int32, Int32, Int32), @query_planning.QueryRequirement)
@@ -4328,7 +4335,7 @@ pub(all) struct NativeLocalSiteReadRequest {
   read_scope : NativeLocalSiteReadScope?
   retain_returned_credential : ((@credential_resource.NativeReturnedSourceReadGrant) -> Unit)?
 }
-pub fn[T] NativeLocalSiteReadRequest::with_original_read(Self, NativeLocalJournalCapture, (() -> Bool) -> T) -> Result[T, NativeClientValuesWorkIssue]
+pub fn[T] NativeLocalSiteReadRequest::with_original_read(Self, NativeLocalJournalCapture, (() -> Bool) -> T, metadata? : NativeLocalSiteReadMetadata?) -> Result[T, NativeClientValuesWorkIssue]
 
 pub struct NativeLocalSiteReadScope {
   // private fields

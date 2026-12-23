@@ -124,9 +124,15 @@ const portableData = !withInstallations ? [] : (selection ?? []).flatMap(entry =
 const declaredReads = buildInputs === undefined ? installations.flatMap(entry => {
   const input = `src/connectors/${entry.name}/read-requests.json`;
   if (!entry.assets.includes(input)) return [];
-  if (entry.providerBundle === undefined) throw new Error(`Missing provider package: ${input}`);
-  return [{input: join(root, input),
-    output: join(sourceRoot, entry.providerBundle, 'read_requests.generated.mbt')}];
+  const portablePackage = selection?.find(selected => selected.name === entry.name)?.portableReadRequestsPackage;
+  const portable = portablePackage !== undefined;
+  const requestPackage = portable ? join('connectors', entry.name, portablePackage) : entry.providerBundle;
+  if (requestPackage === undefined || !lstatSync(join(sourceRoot, requestPackage, 'moon.pkg'),
+      {throwIfNoEntry: false})?.isFile()) {
+    throw new Error(`Missing read request package: ${input}`);
+  }
+  return [{input: join(root, input), portable,
+    output: join(sourceRoot, requestPackage, 'read_requests.generated.mbt')}];
 }) : [];
 const outputs = [output, ...portableSources.map(entry => entry.output),
   ...declaredLists.map(list => list.output),
@@ -165,7 +171,7 @@ for (let index = 0; index < outputs.length; index++) {
 for (const {input, output, name} of declaredLists) {
   checkDeclaredList(input, output, name, write);
 }
-for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write);
+for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write, entry.portable);
 const installationSource = withInstallations
   ? generateInstallations(installations, installationOutput, root) : undefined;
 const installationTypes = withInstallations

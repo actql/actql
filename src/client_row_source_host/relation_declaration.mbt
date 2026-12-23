@@ -658,20 +658,76 @@ pub fn[E] restore_funded_relation_row_declaration(
     Ok(value) => value
     Err(issue) => return Err(refusal(issue))
   }
-  let views = originals.specs.length()
-  if views < 1 || views > declaration_limits.max_views {
+  fund_relation_row_declaration(
+    connector_id,
+    registration,
+    version,
+    originals.specs,
+    Some(originals.resource_identities),
+    prepare,
+    refusal,
+  ).bind(_ => {
+    finish_relation_restore(
+      connector_id, registration, version, originals, expected_catalog_cid,
+    ).map_err(refusal)
+  })
+}
+
+///|
+/// Construct the same admitted Catalog from typed views on the original Read.
+pub fn[E] generate_funded_relation_row_declaration(
+  connector_id : String,
+  registration : String,
+  version : String,
+  views : Array[RowRelationViewSpec],
+  prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
+  refusal : (RowHostIssue) -> E,
+  classifications~ : Array[@environment.DataClassification]? = None,
+) -> Result[RowDeclaration, E] {
+  fund_relation_row_declaration(
+    connector_id,
+    registration,
+    version,
+    views,
+    None,
+    prepare,
+    refusal,
+  ).bind(_ => {
+    generate_relation_row_declaration(
+      connector_id,
+      registration,
+      version,
+      views,
+      relation_restore_limits,
+      classifications~,
+    ).map_err(refusal)
+  })
+}
+
+///|
+fn[E] fund_relation_row_declaration(
+  connector_id : String,
+  registration : String,
+  version : String,
+  views : Array[RowRelationViewSpec],
+  identities : Array[String?]?,
+  prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
+  refusal : (RowHostIssue) -> E,
+) -> Result[Unit, E] {
+  let count = views.length()
+  if count < 1 || count > declaration_limits.max_views {
     return Err(refusal(InvalidSpecification))
   }
-  if prepare(relation_restore_inputs_quote_inventory(views)) is Err(issue) {
+  if prepare(relation_restore_inputs_quote_inventory(count)) is Err(issue) {
     return Err(issue)
   }
   guard relation_restore_inputs_inventory(
       connector_id,
       registration,
       version,
-      views,
+      count,
       index => {
-        let view = originals.specs[index]
+        let view = views[index]
         (
           view.resource,
           view.resource_kind,
@@ -679,19 +735,14 @@ pub fn[E] restore_funded_relation_row_declaration(
           view.request_schema_wire,
           view.facts_wire,
           view.acquisition_wire,
-          originals.resource_identities[index],
+          identities.bind(originals => originals[index]),
         )
       },
     )
     is Some(generation) else {
     return Err(refusal(InvalidSpecification))
   }
-  if prepare(generation) is Err(issue) {
-    return Err(issue)
-  }
-  finish_relation_restore(
-    connector_id, registration, version, originals, expected_catalog_cid,
-  ).map_err(refusal)
+  prepare(generation)
 }
 
 ///|

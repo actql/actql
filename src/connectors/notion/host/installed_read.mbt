@@ -33,6 +33,7 @@ fn notion_user_list_codec(
         max_response_bytes: profile.response.max_bytes,
       })
     },
+    response_capacity: None,
     consume: (_, response, _) => {
       guard @http.accepted_credential_http_status(
         response.accepted,
@@ -176,7 +177,7 @@ fn prepare_notion_source(
     origin: site.origin,
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
-    secret_path: site.secret_path,
+    secret: site.secret,
     connection: "notion:" + profile.connector_id,
     registration: "notion",
     revision: "notion/0.1",
@@ -191,8 +192,8 @@ fn prepare_notion_source(
     operations: [
       {
         name: route.operation,
-        path: route.path,
-        route: ExactPath,
+        route: FixedPath(route.path, ExactPath),
+        metadata_resource: None,
         verb: Get,
         max_responses: profile.max_pages,
         retry: RetryAfter,

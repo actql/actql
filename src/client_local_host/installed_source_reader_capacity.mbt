@@ -1039,10 +1039,7 @@ pub fn installed_preserving_json_source_reader_capacity_with_request(
 }
 
 ///|
-/// Same shared Reader/response/binding controls for a native typed protocol.
-/// Its original domain recipe supplies all parser/index/typed-codec material;
-/// no generic JSON row serialization or a second raw decoder is selected.
-/// A missing native constructor quote remains unavailable, never zero/default.
+/// Decode the existing positional Node bridge input before quoting the Reader.
 pub fn installed_native_source_reader_capacity(
   limits : Array[Int32],
   columns : Int32,
@@ -1051,16 +1048,36 @@ pub fn installed_native_source_reader_capacity(
   received~ : (Int64, Int32)? = None,
   max_query_bytes~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
-  guard InstalledJsonSourceReaderLimits::from_legacy_fields(limits)
-    is Some(limits) else {
-    return None
-  }
+  InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
+    limits.native_capacity(
+      columns,
+      secret_bytes,
+      native,
+      received~,
+      max_query_bytes~,
+    )
+  })
+}
+
+///|
+/// Same shared Reader/response/binding controls for a native typed protocol.
+/// Its original domain recipe supplies all parser/index/typed-codec material;
+/// no generic JSON row serialization or a second raw decoder is selected.
+/// A missing native constructor quote remains unavailable, never zero/default.
+pub fn InstalledJsonSourceReaderLimits::native_capacity(
+  self : Self,
+  columns : Int32,
+  secret_bytes : Int32,
+  native : @execution.ExecutionCapacity?,
+  received~ : (Int64, Int32)? = None,
+  max_query_bytes~ : Int32 = 0,
+) -> @execution.ExecutionCapacity? {
   if max_query_bytes < 0 {
     return None
   }
   guard native is Some(native) &&
     installed_source_reader_retained_inventory(
-      limits,
+      self,
       columns,
       secret_bytes,
       track_row_identity=false,
@@ -1069,7 +1086,7 @@ pub fn installed_native_source_reader_capacity(
     is Some(retained) else {
     return None
   }
-  if max_query_bytes > limits.target_bytes {
+  if max_query_bytes > self.target_bytes {
     return None
   }
   let controls = installed_source_reader_control_inventory()
@@ -1086,13 +1103,9 @@ pub fn installed_native_source_reader_capacity(
         staged * (preflight.scalar_words + 4L),
         // Fund the next bounded decoded Source String before its preflight.
         // The grammar tree is admitted separately from that original geometry.
-        owned_utf16_units: limits.target_bytes.to_int64() +
-        (if received is Some(_) {
-          limits.response_bytes.to_int64()
-        } else {
-          0L
-        }),
-        owned_wire_bytes: limits.response_bytes.to_int64(),
+        owned_utf16_units: self.target_bytes.to_int64() +
+        (if received is Some(_) { self.response_bytes.to_int64() } else { 0L }),
+        owned_wire_bytes: self.response_bytes.to_int64(),
       },
       retained_nodes: 0L,
       workspace_nodes: 0L,

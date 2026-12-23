@@ -7,8 +7,10 @@ pub struct NativeLocalHttpSourceOriginal {
 
 ///|
 priv struct NativeLocalHttpSourceOperation {
-  request : @credential_resource.NativeCredentialOperation
-  route : @connector_io.CredentialReadRoute
+  name : String
+  request : (String) -> @credential_resource.NativeCredentialOperation
+  route : @local.InstalledHttpSourceRoute
+  metadata_resource : String?
   max_responses : Int32
   retry : @local.InstalledHttpSourceRetry
 }
@@ -40,8 +42,10 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     guard !declared.name.is_empty() &&
       declared.name.length() <= 512 &&
       !names.contains(declared.name) &&
-      !declared.path.contains("?") &&
-      @connector_io.credential_request_target(declared.path) is Some(_) else {
+      declared.metadata_resource
+      .map(resource => !resource.is_empty())
+      .unwrap_or(true) &&
+      admissible_http_source_route(declared.route) else {
       return Err(HttpSourceConfiguration(Profile))
     }
     let (verb, max_request_bytes) = match declared.verb {
@@ -66,10 +70,11 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     }
     names.insert(declared.name)
     operations.push({
-      request: {
+      name: declared.name,
+      request: path => {
         resource_origin: self.definition.origin,
         operation: declared.name,
-        path: declared.path,
+        path,
         verb,
         max_request_bytes,
         request_headers: Some(headers),
@@ -77,6 +82,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         credential: credential_material,
       },
       route: declared.route,
+      metadata_resource: declared.metadata_resource,
       max_responses: declared.max_responses,
       retry: declared.retry,
     })
@@ -87,33 +93,55 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       self.definition.bounds,
       (input, selected) => {
         let invocation_cid = http_source_invocation_cid(input)
-        let codec = match
-          (self.definition.codec)({
-            selected,
-            source: input.source,
-            invocation_cid,
-          }) {
+        let selection : @local.InstalledHttpSourceReadSelection = {
+          selected,
+          source: input.source,
+          invocation_cid,
+        }
+        let codec = match (self.definition.codec)(selection) {
           Ok(value) => value
           Err(issue) =>
             return Err(Some(installed_http_source_codec_failure(issue)))
         }
+        let routes = []
+        for operation in operations {
+          let (path, route) = match operation.route {
+            FixedPath(path, route) => (path, route)
+            SelectedExactPath(paths) => {
+              guard selection
+                .target_resource()
+                .bind(resource => paths.get(resource))
+                is Some(path) else {
+                return Err(Some(HttpInvalidResponse))
+              }
+              (path, @connector_io.CredentialReadRoute::ExactPath)
+            }
+          }
+          routes.push((operation, path, route))
+        }
         let physical = transport()
         let exchanges = Map([])
-        for operation in operations {
+        for selected_route in routes {
+          let (operation, path, route) = selected_route
           let scope = self.read_scope(
             invocation_cid,
             runtime_bundle_cid,
-            operation.request.operation,
+            operation.name,
           )
-          exchanges[operation.request.operation] = prepare_native_local_http_source_exchange(
+          exchanges[operation.name] = prepare_native_local_http_source_exchange(
             journal,
             issuer,
-            operation.request,
+            (operation.request)(path),
             scope,
-            operation.route,
+            route,
             operation.max_responses,
             operation.retry,
             input,
+            metadata=operation.metadata_resource.map(resource => {
+              connection: self.describe.connection,
+              resource,
+              account: self.describe.account,
+            }),
             (physical.exchange)(scope, input),
           )
         }
@@ -142,6 +170,22 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       yield_turn,
     ),
   )
+}
+
+///|
+fn admissible_http_source_route(
+  route : @local.InstalledHttpSourceRoute,
+) -> Bool {
+  let exact = (path : String) => {
+    !path.contains("?") &&
+    @connector_io.credential_request_target(path) is Some(_)
+  }
+  match route {
+    FixedPath(path, _) => exact(path)
+    SelectedExactPath(paths) =>
+      !paths.is_empty() &&
+      paths.iter().all(entry => !entry.0.is_empty() && exact(entry.1))
+  }
 }
 
 ///|
@@ -192,6 +236,57 @@ fn NativeLocalHttpSourceOriginal::read_scope(
 }
 
 ///|
+// Only a registered Source can select an additional document. The roster and
+// Root were chosen by the operator; a codec cannot add another path.
+fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
+  self : Self,
+  source_path : String,
+  names : Array[String],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[Array[String], NativeLocalAdoptionIssue] {
+  let additional : Array[String] = []
+  let prefix = source_path + "/"
+  for site in self.sites {
+    guard site.profile_version
+      .bind(@http_sources.installed_http_source_registration)
+      .bind(registration => registration.selected_files)
+      is Some(select) else {
+      continue
+    }
+    let profile = native_local_operator_settings_cursor(
+      Some(fund),
+      site.profile_wire,
+      max_input_bytes=65536,
+    ) catch {
+      NativeLocalOperatorSettingsIssue(
+        "LocalCommandPreparationLayoutUnavailable",
+      ) => return Err(ConfigurationLimit)
+      _ => return Err(HttpSourceConfiguration(Profile))
+    }
+    let paths = match select(profile) {
+      Ok(value) => value
+      Err(issue) => return Err(HttpSourceConfiguration(issue))
+    }
+    for path in paths {
+      guard path.strip_prefix(prefix) is Some(relative) else {
+        return Err(HttpSourceConfiguration(Profile))
+      }
+      let name = relative.to_owned()
+      guard local_adoption_name(name) &&
+        names.contains(name) &&
+        name != self.name &&
+        !self.sites.any(original => original.site_file == name) else {
+        return Err(HttpSourceConfiguration(Profile))
+      }
+      if !additional.contains(name) {
+        additional.push(name)
+      }
+    }
+  }
+  Ok(additional)
+}
+
+///|
 /// The same adopted document Read lends the catalog, configuration and
 /// provider limits. The opener may bind trusted physical ports afterwards.
 pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
@@ -233,9 +328,13 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(registration) else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  let files = match (registration.selected_files)(profile_cursor, site_cursor) {
-    Ok(value) => value
-    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  let files = match registration.selected_files {
+    None => []
+    Some(select) =>
+      match select(profile_cursor) {
+        Ok(value) => value
+        Err(issue) => return Err(HttpSourceConfiguration(issue))
+      }
   }
   let selected_files = Map([])
   let prefix = host.session.source_path + "/"
@@ -262,7 +361,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     let cursor = native_local_operator_settings_cursor(
       Some(fund),
       wire,
-      max_input_bytes=65536,
+      max_input_bytes=bytes.length(),
     ) catch {
       NativeLocalOperatorSettingsIssue(
         "LocalCommandPreparationLayoutUnavailable",

@@ -16,14 +16,14 @@ import {installedRowEffectUnit, retainInstalledRowEffectAdapter, validateInstall
   from '../../../host-node/installed-row-effect.mjs';
 import {assertUpdateTargetSelectionMembersCurrent} from '../../../host-node/update-target-original-shape.mjs';
 import {installedHubSpotSourceIdentityParts, installedHubSpotSiteBinding,
-  prepareInstalledHubSpotMaterials} from './installed-hubspot-source.mjs';
+  prepareInstalledHubSpotMaterials} from './installed-hubspot-effect-materials.mjs';
 import {prepareInstalledHubSpotUpdateMappings} from './hubspot-effect-mappings.mjs';
 import {captureHubSpotUpdateConstruction} from './hubspot-effect-plan.mjs';
 import {bindInstalledDeclaredUpdatePlan} from '../../../host-node/installed-effect-plan.mjs';
 import {hubspotUpdateDriver, HUBSPOT_UPDATE_TARGET_VERSION} from './hubspot-update-driver.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
 import type {createInstalledRowEffect} from '../../../host-node/installed-row-effect.mjs';
-import type {HubSpotReadCommon, HubSpotMaterialsConstruction, HubSpotOpenedSite} from './installed-hubspot-source.mjs';
+import type {HubSpotReadCommon, HubSpotMaterialsConstruction, HubSpotOpenedSite} from './installed-hubspot-effect-materials.mjs';
 
 type InstalledMaterials = Awaited<ReturnType<typeof prepareInstalledHubSpotMaterials>>;
 type Unit = ReturnType<typeof installedRowEffectUnit>;

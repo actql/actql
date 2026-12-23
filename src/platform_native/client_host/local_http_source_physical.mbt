@@ -186,7 +186,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(self : Self) -> Bool {
 /// Physical inputs selected from a single admitted Source original.
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
-  credential_material : @credential_resource.NativeCredentialMaterial
+  secret : @local.InstalledHttpSourceSecret
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -231,7 +231,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   }
   prepare({
     origin: definition.origin,
-    credential_material,
+    secret: definition.secret,
     ca,
     max_response_bytes: definition.bounds.page.max_bytes,
     max_secret_bytes: definition.max_secret_bytes,
@@ -270,10 +270,11 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for original in originals {
     let credential : @credential_resource.NativeCredentialMaterial = match
-      original.physical_configuration().secret_path {
-      Some(path) => SecretFile(path)
-      None if host_resolver => HostResolver
-      None => return Err(InvalidInput)
+      original.physical_configuration().secret {
+      File(path) => SecretFile(path)
+      Environment(_) => HostResolver
+      Resolver if host_resolver => HostResolver
+      Resolver => return Err(InvalidInput)
     }
     match
       self.assemble_source(

@@ -1,0 +1,16 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/client_row_source_host" @rows,
+  "actql/actql/connector_io" @http,
+  "actql/actql/connector_read" @reader,
+  "actql/actql/connectors/hubspot/catalog",
+  "actql/actql/decode_core" @decode,
+  "actql/actql/execution_relation" @execution,
+  "actql/actql/remote_credential" @credential,
+  "actql/actql/source_value" @source,
+  "actql/actql/sha256" @sha,
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+}

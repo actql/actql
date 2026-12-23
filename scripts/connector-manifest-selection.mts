@@ -1,7 +1,7 @@
 // A selection names Connectors, not a promise that each has every role.
 // Read the selected declaration once. The existing role checkers own admission.
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
-import {join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 
 import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
 
@@ -13,6 +13,7 @@ export type ConnectorDeclarations = {
   node?: NodeContribution;
   host?: {installation: JsonObject};
   portableAcquisitionPackage?: string;
+  portableReadRequestsPackage?: string;
   moonbitData?: {package: string; declarations: Record<string, string>};
 };
 export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
@@ -50,7 +51,7 @@ function effectRole(value: unknown, path: string) {
 
 export function readConnectorBundle(path: string): ConnectorDeclarations {
   const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (!record(value) || !hasOnly(value, ['compute', 'installation', 'acquisition', 'effect', 'moonbitData'])) {
+  if (!record(value) || !hasOnly(value, ['compute', 'installation', 'acquisition', 'effect', 'moonbitData', 'portableReadRequestsPackage'])) {
     throw new Error(`Invalid Connector bundle manifest: ${path}`);
   }
   const result: ConnectorDeclarations = {};
@@ -110,6 +111,14 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
       ...(commonSourceProfile === undefined ? {} : {commonSourceProfile}),
       ...(effect === undefined ? {} : {effect}),
     }};
+  }
+  if (value.portableReadRequestsPackage !== undefined) {
+    if (!identifier(value.portableReadRequestsPackage) || result.host === undefined ||
+        !Array.isArray(result.host.installation.assets) ||
+        !result.host.installation.assets.includes(`src/connectors/${basename(dirname(path))}/read-requests.json`)) {
+      throw new Error(`Invalid portable read request package: ${path}`);
+    }
+    result.portableReadRequestsPackage = value.portableReadRequestsPackage;
   }
   if (value.moonbitData !== undefined) {
     const selected = value.moonbitData;

@@ -1967,12 +1967,12 @@ pub fn captured_supplied_task_input(
 /// must supply the concrete Host-owned output that matches the graph's opaque
 /// completed occurrence. This creates a use-site binding only; dispatch still
 /// requires Store pin, current authority and resource admission.
+/// The admitted edge bounds schema traversal when the driver has no read limits.
 pub fn[T] captured_managed_task_input(
   run : CapturedDAG,
   task : Int32,
   output : @execution.ManagedCompletedOutput[T],
-  max_entries : Int32,
-  max_name_bytes : Int32,
+  limits~ : @execution.ProducerReadDemand? = None,
   input_index~ : Int32 = 0,
 ) -> Result[@execution.ManagedProducerRead[T], RunIssue] {
   if run.stopped {
@@ -2002,43 +2002,43 @@ pub fn[T] captured_managed_task_input(
     fail_captured_task(run, task, issue)
     return Err(issue)
   }
-  let prepared = match edge.operation_input {
-    Some((consumer_step, operation_input)) =>
-      match
-        @lower.node_input_target(
-          @lower.node_at(
-            @lower.bound_preparation(run.graph.owners_at(task).unwrap()),
-            consumer_step,
-          ).unwrap(),
-          operation_input,
-        ) {
-        Some(@pipeline.Step(_)) =>
-          @execution.prepare_managed_operation_read(
-            run.graph.owners_at(task).unwrap(),
-            consumer_step,
-            operation_input,
-            run.graph.owners_at(edge.producer).unwrap(),
-            output,
-            max_entries,
-          )
-        _ =>
-          @execution.prepare_managed_producer_read(
-            run.graph.owners_at(task).unwrap(),
-            edge.source_input.unwrap_or(input_index),
-            run.graph.owners_at(edge.producer).unwrap(),
-            output,
-            max_entries,
-            max_name_bytes,
-          )
+  let receiver = run.graph.owners_at(task).unwrap()
+  let producer = run.graph.owners_at(edge.producer).unwrap()
+  let source_input = edge.source_input.unwrap_or(input_index)
+  let operation = edge.operation_input.filter(pair => {
+    let (step, port) = pair
+    @lower.node_at(@lower.bound_preparation(receiver), step).bind(node => {
+      @lower.node_input_target(node, port)
+    })
+    is Some(@pipeline.Step(_))
+  })
+  let demand = match limits {
+    Some(value) => value
+    None => {
+      guard @execution.managed_producer_read_demand(
+          receiver,
+          source_input,
+          output,
+          step_target=operation.map(_ => edge.target),
+        )
+        is Some(demand) else {
+        let issue = RunIssue::Read(@execution.ProducerReadIssue::Limit)
+        fail_captured_task(run, task, issue)
+        return Err(issue)
       }
+      demand
+    }
+  }
+  let max_entries = @execution.producer_read_demand_entries(demand)
+  let max_name_bytes = @execution.producer_read_demand_name_bytes(demand)
+  let prepared = match operation {
+    Some((step, port)) =>
+      @execution.prepare_managed_operation_read(
+        receiver, step, port, producer, output, max_entries,
+      )
     None =>
       @execution.prepare_managed_producer_read(
-        run.graph.owners_at(task).unwrap(),
-        edge.source_input.unwrap_or(input_index),
-        run.graph.owners_at(edge.producer).unwrap(),
-        output,
-        max_entries,
-        max_name_bytes,
+        receiver, source_input, producer, output, max_entries, max_name_bytes,
       )
   }
   match prepared {

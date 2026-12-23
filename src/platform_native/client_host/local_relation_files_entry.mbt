@@ -57,6 +57,13 @@ pub struct NativeLocalSiteReadScope {
 }
 
 ///|
+pub struct NativeLocalSiteReadMetadata {
+  connection : String
+  resource : String
+  account : @authorization.AdmittedAccountConfiguration?
+}
+
+///|
 pub(all) struct NativeLocalSiteReadRequest {
   source : String
   occurrence : NativeLocalSiteReadOccurrence
@@ -78,6 +85,7 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : (() -> Bool) -> T,
+  metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.read_scope is Some(scope) &&
     scope.phase is SourceExecution &&
@@ -93,7 +101,35 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
       Ok(operation(authorized))
     },
     source=scope.access.source,
+    metadata~,
   )
+}
+
+///|
+/// Native physical sends may already be borrowing this exact Source Read.
+/// Check metadata within that flight without reentering the physical port.
+fn NativeLocalSiteReadRequest::metadata_current(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  metadata : NativeLocalSiteReadMetadata,
+) -> Bool {
+  let check = authorized => authorized() && (self.current)()
+  guard self.read_scope is Some(scope) &&
+    physical_equal(scope.access.base.operation.receiver.capture, journal) else {
+    return false
+  }
+  match scope.phase {
+    SourceExecution =>
+      self.with_original_read(journal, check, metadata=Some(metadata))
+      is Ok(true)
+    OriginalReadBorrowed =>
+      scope.access.base.in_original_read(
+        (_, authorized) => Ok(check(authorized)),
+        source=scope.access.source,
+        metadata=Some(metadata),
+      )
+      is Ok(true)
+  }
 }
 
 ///|

@@ -30,7 +30,7 @@ pub fn hubspot_property_catalog_names(
 /// duplicate record ids still refuse page admission and completion.
 #export_name("hubspotObjectRelationFactsWire")
 pub fn hubspot_object_relation_facts_wire() -> String {
-  "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+  @catalog.object_relation_facts_wire()
 }
 
 ///|

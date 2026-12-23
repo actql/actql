@@ -192,6 +192,7 @@ fn begin_native_local_host_adoption_original(
       model_authorization~,
       construction~,
       selected_calendar~,
+      selected_http_source=https_source.map(site => (site, source_path)),
     )
   }
   // Fresh legacy adoption can select settings and open any supplied managed

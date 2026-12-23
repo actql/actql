@@ -83,3 +83,44 @@ test "single Relation quote funds fixed nonempty facts and writer refusal prefix
   ).unwrap()
   assert_true(refused.record_headers > 0L)
 }
+
+///|
+test "funded typed views reuse the catalog bounds and require the original construction funding" {
+  let first = saved_relation_view()
+  let views = [first, { ..first, resource: "another", }]
+  let expected = generate_relation_row_declaration(
+    "content-fixture", "fixture", "fixture/0.1", views, relation_restore_limits,
+  ).unwrap()
+  let quotes : Array[@execution.PreparationRepresentationUnits] = []
+  let prepare = (quote : @execution.PreparationRepresentationUnits) => {
+    quotes.push(quote)
+    Ok(())
+  }
+  let actual = generate_funded_relation_row_declaration(
+    "content-fixture",
+    "fixture",
+    "fixture/0.1",
+    views,
+    prepare,
+    _ => "invalid",
+  ).unwrap()
+  assert_eq(actual.catalog_cid, expected.catalog_cid)
+  assert_eq(actual.view_bodies, expected.view_bodies)
+  assert_eq(quotes.length(), 2)
+  assert_true(quotes[1].owned_wire_bytes > 0L)
+  let rejected = generate_funded_relation_row_declaration(
+    "content-fixture",
+    "fixture",
+    "fixture/0.1",
+    views,
+    quote => {
+      if quote == quotes[0] {
+        Ok(())
+      } else {
+        Err("original Read exhausted")
+      }
+    },
+    _ => "invalid",
+  )
+  assert_true(rejected is Err("original Read exhausted"))
+}

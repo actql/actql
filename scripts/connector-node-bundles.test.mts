@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {admitDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
+import {readConnectorBundle} from './connector-manifest-selection.mjs';
 import {installStrategyContributions} from '../adapters/connectors-builtin/strategy.generated.mjs';
 import '../adapters/host-node/installation.test.mjs';
 import type {localStrategyContribution} from '../adapters/local-node/strategy-bundle.mjs';
@@ -51,6 +52,26 @@ test('declared read requests bind query parameters through checked typed slots',
       writeFileSync(input, JSON.stringify({records: invalid}));
       assert.throws(() => checkDeclaredReadRequests(input, output, true), /InvalidDeclaredReadRequests/u);
       assert.equal(readFileSync(output, 'utf8'), generated);
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
+test('a connector can select its own package for portable read requests', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-portable-read-manifest-'));
+  const path = join(directory, 'connector-bundle.json');
+  const asset = `src/connectors/${basename(directory)}/read-requests.json`;
+  const manifest = {installation: {assets: [asset]}, portableReadRequestsPackage: 'request_catalog'};
+  try {
+    writeFileSync(path, JSON.stringify(manifest));
+    assert.equal(readConnectorBundle(path).portableReadRequestsPackage, 'request_catalog');
+    for (const invalid of [
+      {...manifest, portableReadRequestsPackage: '../foreign'},
+      {...manifest, installation: {assets: []}},
+    ]) {
+      writeFileSync(path, JSON.stringify(invalid));
+      assert.throws(() => readConnectorBundle(path), /Invalid portable read request package/u);
     }
   } finally {
     rmSync(directory, {recursive: true, force: true});
