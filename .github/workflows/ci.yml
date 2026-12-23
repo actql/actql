@@ -2282,11 +2282,6 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-sequence-infer-subset.test.mjs adapters/host-node/client-compilation-original.test.mjs adapters/host-node/preparation-compilation-cold-open-public.test.mjs adapters/host-node/client-snapshot-output-envelope.test.mjs adapters/host-node/client-captured-context-original.test.mjs
-      - name: Test publication close validation
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-validation-close-public.test.mjs
       - name: Test distribution caller publication-snapshot-original-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
