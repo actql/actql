@@ -232,9 +232,8 @@ pub fn installed_row_input_policy(
 }
 
 ///|
-/// A declared relation document uses the legacy page geometry as its live
-/// decoder window. Complete input is bounded by the ordinary work and memory
-/// budgets, and its original RowRun funds actual growth while receiving it.
+/// A declared relation document uses the ordinary work and memory budgets.
+/// Its RowRun funds the live syntax and actual admitted rows as they grow.
 pub fn installed_projected_file_input_policy(
   window : @row_source_host.RowPageLimits,
 ) -> @row_source_host.RowInputLimits {
@@ -246,9 +245,9 @@ pub fn installed_projected_file_input_policy(
   let original = installed_row_input_policy(
     rows,
     bytes,
-    window.max_nodes,
+    bytes,
     window.max_depth,
-    window.max_rows,
+    rows,
   )
   {
     ..original,

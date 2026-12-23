@@ -57,6 +57,7 @@ pub fn start_json_array_projection(
   path : Array[String],
   max_live_nodes : Int32,
   max_live_bytes : Int32,
+  fund_window~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[JsonParse, ParseError] {
   if max_live_nodes < 1 || max_live_bytes < 1 {
     return Err(input_error(InvalidLimits, "<memory>", Unavailable))
@@ -70,13 +71,17 @@ pub fn start_json_array_projection(
   start_json_parse(source, limits, data_keys=true).map(cursor => {
     // The exact bytes have already passed the UTF-8 decoder and byte limit.
     cursor.preflight_done = true
-    cursor.document.parser.projected_byte_end = max_live_bytes
+    cursor.document.parser.projection_window = Some({
+      nodes: max_live_nodes,
+      bytes: max_live_bytes,
+      retired_nodes: 0,
+      retired_bytes: 0,
+      fund: fund_window,
+    })
     cursor.document.projection = Some({
       path: path.copy(),
-      max_live_nodes,
       depth: 0,
       index: 0,
-      retired_nodes: 0,
       element_start: 0,
       consumed_through: 0,
       item: None,

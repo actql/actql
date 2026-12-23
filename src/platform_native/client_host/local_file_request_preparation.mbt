@@ -445,13 +445,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
         Ok(
           native_local_whole_file_inputs(
-            prepared,
-            sources,
-            contracts,
-            direct,
-            originals,
-            site,
-            project_file_documents=true,
+            prepared, sources, contracts, direct, originals, site,
           ),
         ) catch {
           FilePreparationStop(issue) => Err(issue)
@@ -488,7 +482,6 @@ fn native_local_whole_file_inputs(
   originals : Array[@sourceviews.SourceAcquisition],
   site : NativeLocalSiteSources?,
   serialization~ : @host.ClientSerializationPlanGraph? = None,
-  project_file_documents~ : Bool = false,
 ) -> (
   Array[NativeRelationFileWholeSource],
   Array[@local.ClientInstalledWholeSourceCapacity],
@@ -587,9 +580,7 @@ fn native_local_whole_file_inputs(
       }
       let page = file_limits.page
       let bytes = page.max_bytes.to_int64()
-      let projected_document = project_file_documents &&
-        listing is None &&
-        !provider.has_ordered_key()
+      let projected_document = listing is None && !provider.has_ordered_key()
       let limits = if projected_document {
         @local.installed_projected_file_input_policy(page)
       } else {
@@ -600,6 +591,13 @@ fn native_local_whole_file_inputs(
           page.max_depth,
           page.max_rows,
         )
+      }
+      let provider = if projected_document {
+        provider
+        .projected_read()
+        .unwrap_or_else(() => raise FilePreparationStop(Capacity))
+      } else {
+        provider
       }
       (
         declaration._retained_declaration,
@@ -614,7 +612,11 @@ fn native_local_whole_file_inputs(
         } else {
           bytes
         },
-        bytes,
+        if projected_document {
+          0L
+        } else {
+          bytes
+        },
         projected_document,
       )
     }

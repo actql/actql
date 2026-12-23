@@ -969,18 +969,22 @@ fn prepare_native_relation_file_capture_original(
           @execution.execution_capacity_execution_bytes(capacity) {
           raise FileCaptureStop(ForeignOriginal)
         }
+        let initial_transport = if @rows.row_input_projected_document_limits(
+            acquisition,
+          )
+          is Some(_) {
+          0L
+        } else {
+          limits.page.max_bytes.to_int64()
+        }
         file_require(
           @local.start_installed_whole_source_read_rows(
             read,
             acquisition,
             nonce,
             attempt => owner.verify(attempt),
-            if @rows.row_input_projected_document_limits(acquisition) is Some(_) {
-              0L
-            } else {
-              limits.page.max_bytes.to_int64()
-            },
-            limits.page.max_bytes.to_int64(),
+            initial_transport,
+            initial_transport,
             expected_ledger=Some(ledger),
           ).map_err(issue => ManagedRead(issue)),
         )
@@ -1343,6 +1347,7 @@ fn NativeRelationFileCapture::admit_response(
   // count must match the completed document; admission never charges it again.
   guard self.charge is Some(_) else { raise FileCaptureStop(Unavailable) }
   if self.projected_file_input() is Some(acquisition) &&
+    @rows.row_input_projected_document_limits(acquisition) is Some(limits) &&
     self.response_provider is Some(provider) {
     file_require(
       @rows.accept_charged_projected_relation_input(
@@ -1353,7 +1358,7 @@ fn NativeRelationFileCapture::admit_response(
         bytes,
         provider.selection.items_path,
         provider.selection.key_path,
-        self.limits.page,
+        limits.page,
       ).map_err(issue => Row(issue)),
     )
     |> ignore

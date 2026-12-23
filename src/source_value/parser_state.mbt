@@ -16,7 +16,7 @@ priv struct Parser {
   path : Array[PathSegment]
   mut offset : Int32
   mut byte_offset : Int32
-  mut projected_byte_end : Int32
+  mut projection_window : JsonProjectionWindow?
   mut line : Int32
   mut column : Int32
   mut nodes : Int32
@@ -51,7 +51,7 @@ fn Parser::make(
     } else {
       0
     },
-    projected_byte_end: 2147483647,
+    projection_window: None,
     line: 1,
     column: 1,
     nodes: 0,
@@ -201,8 +201,14 @@ fn Parser::require_projection_bytes(
   count : Int32,
   path : Array[PathSegment],
 ) -> Unit raise ParseAbort {
-  if count > self.projected_byte_end - self.byte_offset {
-    self.fail(InputLimit, path)
+  if self.projection_window is Some(window) {
+    let needed = self.byte_offset - window.retired_bytes + count
+    if needed > window.bytes {
+      guard window.fund is Some(fund) && fund(window.nodes, needed) else {
+        self.fail(InputLimit, path)
+      }
+      window.bytes = needed
+    }
   }
 }
 

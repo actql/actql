@@ -75,7 +75,7 @@ pub fn replay_canonical_object(String, ParseLimits, (CanonicalObjectToken) -> Un
 
 pub fn representation_extent(Node, Int32, Int32, Int32) -> Result[SourceRepresentationExtent, SourceRepresentationExtentIssue]
 
-pub fn start_json_array_projection(Bytes, ParseLimits, Array[String], Int32, Int32) -> Result[JsonParse, ParseError]
+pub fn start_json_array_projection(Bytes, ParseLimits, Array[String], Int32, Int32, fund_window? : ((Int32, Int32) -> Bool)?) -> Result[JsonParse, ParseError]
 
 pub fn start_json_document_parse(@encode_core.EncodedDocument, ParseLimits, source_path? : String, data_keys? : Bool) -> Result[JsonParse, ParseError]
 

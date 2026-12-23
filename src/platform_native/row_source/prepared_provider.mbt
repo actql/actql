@@ -130,43 +130,34 @@ fn file_projected_read_capacity(
   received : Int32,
 ) -> @execution.ExecutionCapacity? {
   let limits = provider.limits
-  let page = {
-    ..limits.page,
-    max_bytes: Int32::max(1, Int32::min(limits.page.max_bytes, received)),
-    max_nodes: Int32::max(1, Int32::min(limits.page.max_nodes, received)),
-    max_rows: 1,
-  }
   guard local_file_read_transport_capacity(
       provider.selection,
       { ..limits, page: { ..limits.page, max_bytes: received, }, },
       measured_transport_bytes=Some(received),
     )
     is Some(transport) &&
-    @rows.relation_document_raw_construction_inventory(page) is Some(raw) &&
-    @execution.preparation_representation_cost(raw) is Some(window) &&
     @execution.checked_preparation_add_product(
       transport,
       received.to_int64(),
       2L,
     )
-    is Some(source) &&
-    @execution.checked_preparation_add_product(source, window, 1L)
     is Some(total) else {
     return None
   }
   // The original receives bytes into its one buffer, and the parser retains
-  // one decoded input String. This scratch covers one live syntax item and
-  // its enclosing syntax; typed admission prices the actual item separately.
-  @execution.execution_capacity(
-    Int64::max(
-      total,
-      @execution.execution_capacity_retained_bytes(provider.capacity),
-    ),
-    Int64::max(
-      total,
-      @execution.execution_capacity_execution_bytes(provider.capacity),
-    ),
-  )
+  // one decoded input String. The RowRun funds live syntax and typed rows.
+  @execution.execution_capacity(total, total)
+}
+
+///|
+/// Select the existing projected reader's initial transport on the checked
+/// provider. Its locator, column contract and reader remain the originals.
+pub fn NativeRelationFilePreparedProvider::projected_read(self : Self) -> Self? {
+  guard self.ordered_key is None &&
+    file_projected_read_capacity(self, 0) is Some(capacity) else {
+    return None
+  }
+  Some({ ..self, capacity, })
 }
 
 ///|

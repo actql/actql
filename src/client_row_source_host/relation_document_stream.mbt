@@ -36,7 +36,50 @@ pub fn accept_charged_projected_relation_input(
   }
   let work = Ref(original.limits.retention.max_work)
   let error : Ref[RowHostIssue?] = Ref(None)
+  let syntax_workspace = Ref(0L)
+  let row_workspace = Ref(0L)
   let result = try {
+    let fund_window = fn(nodes, size) {
+      guard nodes <= window.max_nodes && size <= window.max_bytes else {
+        return false
+      }
+      guard relation_document_raw_construction_inventory({
+          ..window,
+          max_bytes: size,
+          max_nodes: nodes,
+          max_rows: 1,
+        }).bind(@execution.preparation_representation_cost)
+        is Some(needed) else {
+        error.val = Some(Physical(InvalidLimits))
+        return false
+      }
+      let prior = progress.projected_retained
+        .map(value => value.0)
+        .unwrap_or(0L)
+      match
+        fund_projected_relation_input_row(
+          run,
+          read,
+          acquisition,
+          prior,
+          0,
+          read.rows,
+          row_workspace.val,
+          needed,
+        ) {
+        Ok(_) => {
+          syntax_workspace.val = needed
+          true
+        }
+        Err(issue) => {
+          error.val = Some(issue)
+          false
+        }
+      }
+    }
+    if !fund_window(1, 1) {
+      raise RelationDocumentStop(InvalidPage)
+    }
     let parser = @source.start_json_array_projection(
       bytes,
       {
@@ -45,8 +88,9 @@ pub fn accept_charged_projected_relation_input(
         max_depth: window.max_depth,
       },
       items_path,
-      window.max_nodes,
-      window.max_bytes,
+      1,
+      1,
+      fund_window=Some(fund_window),
     ).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
     progress.parser = Some(parser)
     let identity = prepared.identity_index
@@ -66,7 +110,6 @@ pub fn accept_charged_projected_relation_input(
     }
     let mut widest = 0
     let mut largest = 0
-    let mut workspace = 0L
     let decode : @decode.Limits = {
       max_nodes: window.max_nodes,
       max_depth: window.max_depth,
@@ -120,13 +163,20 @@ pub fn accept_charged_projected_relation_input(
             is Some(needed) else {
             raise RelationDocumentStop(InvalidPage)
           }
-          workspace = needed
+          row_workspace.val = needed
           let prior = progress.projected_retained
             .map(value => value.0)
             .unwrap_or(0L)
           match
             fund_projected_relation_input_row(
-              run, read, acquisition, prior, largest, new_rows, workspace,
+              run,
+              read,
+              acquisition,
+              prior,
+              largest,
+              new_rows,
+              row_workspace.val,
+              syntax_workspace.val,
             ) {
             Ok(_) => ()
             Err(issue) => {
@@ -156,7 +206,14 @@ pub fn accept_charged_projected_relation_input(
           fund=Some(bytes => {
             match
               fund_projected_relation_input_row(
-                run, read, acquisition, bytes, nodes, new_rows, workspace,
+                run,
+                read,
+                acquisition,
+                bytes,
+                nodes,
+                new_rows,
+                row_workspace.val,
+                syntax_workspace.val,
               ) {
               Ok(_) => true
               Err(issue) => {
@@ -229,6 +286,7 @@ fn fund_projected_relation_input_row(
   nodes : Int32,
   count : Int64,
   workspace : Int64,
+  syntax_workspace : Int64,
 ) -> Result[Unit, RowHostIssue] {
   guard run.input_progress is Some(progress) &&
     row_input_read_current(run, read) &&
@@ -256,6 +314,8 @@ fn fund_projected_relation_input_row(
     @execution.checked_preparation_add_product(retained, index_bytes, 1L)
     is Some(overlap) &&
     @execution.checked_preparation_add_product(overlap, workspace, 1L)
+    is Some(overlap) &&
+    @execution.checked_preparation_add_product(overlap, syntax_workspace, 1L)
     is Some(overlap) &&
     row_input_projection_capacity(acquisition.preparation, overlap)
     is Some(capacity) else {

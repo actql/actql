@@ -53,13 +53,20 @@ priv struct JsonDocument {
 /// current element is materialized. Its index still belongs to parse errors.
 priv struct JsonArrayProjection {
   path : Array[String]
-  max_live_nodes : Int32
   mut depth : Int32
   mut index : Int32
-  mut retired_nodes : Int32
   mut element_start : Int32
   mut consumed_through : Int32
   mut item : Node?
+}
+
+///|
+priv struct JsonProjectionWindow {
+  mut nodes : Int32
+  mut bytes : Int32
+  mut retired_nodes : Int32
+  mut retired_bytes : Int32
+  fund : ((Int32, Int32) -> Bool)?
 }
 
 ///|
@@ -155,9 +162,14 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     if self.nodes >= self.limits.max_nodes {
       self.fail(NodeLimit, self.path)
     }
-    if document.projection is Some(projection) &&
-      self.nodes - projection.retired_nodes >= projection.max_live_nodes {
-      self.fail(NodeLimit, self.path)
+    if self.projection_window is Some(window) {
+      let needed = self.nodes - window.retired_nodes + 1
+      if needed > window.nodes {
+        guard window.fund is Some(fund) && fund(needed, window.bytes) else {
+          self.fail(NodeLimit, self.path)
+        }
+        window.nodes = needed
+      }
     }
     self.nodes += 1
     let start = self.point()
@@ -230,15 +242,12 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
           projection.depth == frames.length() {
           projection.item = Some(node)
           projection.index += 1
-          projection.retired_nodes += self.nodes - projection.element_start
           // Ignore delimiters/whitespace already consumed between items. The
           // enclosing document and current unconsumed item stay in the window.
-          let retired = self.byte_offset - projection.consumed_through
+          let window = self.projection_window.unwrap()
+          window.retired_nodes += self.nodes - projection.element_start
+          window.retired_bytes += self.byte_offset - projection.consumed_through
           projection.consumed_through = self.byte_offset
-          self.projected_byte_end += Int32::min(
-            retired,
-            2147483647 - self.projected_byte_end,
-          )
           yielded = true
         } else {
           items.push(node)

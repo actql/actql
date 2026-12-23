@@ -77,3 +77,64 @@ test "selected JSON array rejects a string exceeding the live byte window" {
   assert_true(issue.issue is InputLimit)
   assert_true(take_json_projected_array_item(cursor) is None)
 }
+
+///|
+test "selected JSON array funds live syntax before retaining it" {
+  let bytes = b"{\"rows\":[[1,2],[3,4],[5,6]],\"key\":[\"a\",\"b\"]}"
+  let limits = {
+    max_input_bytes: bytes.length(),
+    max_nodes: bytes.length(),
+    max_depth: 8,
+  }
+  let funded = Ref((1, 1))
+  let cursor = start_json_array_projection(
+    bytes,
+    limits,
+    ["rows"],
+    1,
+    1,
+    fund_window=Some((nodes, size) => {
+      let (prior_nodes, prior_size) = funded.val
+      assert_true(nodes >= prior_nodes && size >= prior_size) catch {
+        _ => return false
+      }
+      funded.val = (nodes, size)
+      true
+    }),
+  ).unwrap()
+  let mut rows = 0
+  while true {
+    match advance_json_parse(cursor, 8).unwrap() {
+      JsonParseContinue(..) =>
+        if take_json_projected_array_item(cursor) is Some(_) {
+          rows += 1
+        }
+      JsonParseComplete(parsed, ..) => {
+        guard parsed.node.value is Object([body, key]) &&
+          body.value.value is Array([]) &&
+          key.value.value is Array([_, _]) else {
+          fail("projection lost its checked envelope")
+        }
+        break
+      }
+      JsonParseFailed(_, ..) => fail("funded syntax failed")
+    }
+  }
+  assert_eq(rows, 3)
+  assert_eq(funded.val.0, 5)
+  assert_true(funded.val.1 < bytes.length())
+
+  let refused = start_json_array_projection(
+    bytes,
+    limits,
+    ["rows"],
+    1,
+    1,
+    fund_window=Some((nodes, _) => nodes < 5),
+  ).unwrap()
+  guard advance_json_parse(refused, 100).unwrap() is JsonParseFailed(issue, ..) else {
+    fail("unfunded syntax entered the reader")
+  }
+  assert_true(issue.issue is NodeLimit)
+  assert_true(take_json_projected_array_item(refused) is None)
+}
