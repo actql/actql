@@ -75,7 +75,7 @@ async function calendarEnvironment() {
 function listProgram(id: string) {
   return JSON.stringify({
     version: 'actql/0.1', id, stages: [{id: 'scan',
-      inputs: {calendar: {connector: connectorId, resource}},
+      inputs: {calendar: {connector: connectorId, resource, view: 'records'}},
       steps: [{filter: 'true', as: 'all'}, {select: fields, as: 'selected'}],
       results: {calendars: {from: 'selected', fields}}}],
     results: {calendars: {from: {stage: 'scan', result: 'calendars'}}},
