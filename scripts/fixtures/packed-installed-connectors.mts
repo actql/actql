@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {createRequire, syncBuiltinESMExports} from 'node:module';
+import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
+import {registerHooks, syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
 import {pathToFileURL, fileURLToPath} from 'node:url';
 import http from 'node:http';
@@ -10,13 +10,19 @@ import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import type {AdoptedGitHubInventory, GitHubInventoryAdoption} from './native-github-inventory-adoption.mjs';
+
+const duckdbLoads: string[] = [];
+const duckdbHook = registerHooks({resolve(specifier, context, next) {
+  if (specifier.startsWith('@duckdb/')) duckdbLoads.push(specifier);
+  return next(specifier, context);
+}});
 const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
 const {connect} = await import('@actql/node');
 
 const root = fileURLToPath(new URL('./node_modules/@actql/local-node/', import.meta.url));
 const {installedConnectors} = await import(pathToFileURL(join(root,
   'adapters/connectors-builtin/installations.generated.mjs')).href);
-const {providerBundleUrl} = await import(pathToFileURL(join(root,
+const {loadInstalledConnectorModule, loadInstalledEffectModule, providerBundleUrl} = await import(pathToFileURL(join(root,
   'adapters/host-node/installed-connectors.mjs')).href) as
   typeof import('../../adapters/host-node/installed-connectors.mjs');
 const providers = [];
@@ -29,8 +35,8 @@ for (const entry of installedConnectors) {
     const runtime = await import(url!.href);
     assert.ok(Object.keys(runtime).length > 0, entry.name);
   }
-  if (entry.source) assert.ok((await entry.source.load()).load instanceof Function);
-  if (entry.effect) assert.ok((await entry.effect.load()).load instanceof Function);
+  if (entry.source) await loadInstalledConnectorModule(entry);
+  if (entry.effect) await loadInstalledEffectModule(entry, 'publication');
   providers.push(entry.name);
 }
 assert.ok(providers.includes('github'));
@@ -103,6 +109,8 @@ for (const [kind, directory, account] of [
   ['effect', adopted.effectDirectory, adopted.effectAccount],
 ] as const) {
   const original = Buffer.from(account);
+  const journalPath = join(directory, 'state', 'client.sqlite3');
+  const journalOriginal = await stat(journalPath, {bigint: true});
   const host = await openInstalledRemoteHttpHost({directory, authenticate: () => principal,
     authorization: {principal, connection, realization: 'row-source-acquired',
       currentAccount: subject => subject === principal ? original : undefined},
@@ -110,23 +118,21 @@ for (const [kind, directory, account] of [
   });
   try {
     assert.equal(typeof host.handler, 'function');
-    if (kind === 'effect') {
-      // The registered Effect opened its own credential Site. Merely opening
-      // the shared HTTP Host leaves this selected journal absent.
-      const journal = await readFile(join(adopted.effectCredentials, 'credential-journal.sqlite3'));
-      assert.equal(journal.subarray(0, 16).toString(), 'SQLite format 3\0');
-    }
   } finally { await host.close(); }
+  const journal = await stat(journalPath, {bigint: true});
+  assert.deepEqual([journal.dev, journal.ino], [journalOriginal.dev, journalOriginal.ino]);
 }
 const local = await connect({mode: 'local', installation: {
   directory: adopted.effectDirectory, resolveEffectSecret: resolveSecret,
 }});
 await local.close();
+await assert.rejects(stat(join(adopted.effectCredentials, 'credential-journal.sqlite3')),
+  {code: 'ENOENT'});
 assert.equal(networkCalls, 0);
 assert.equal(secretCalls, 0);
-const require = createRequire(import.meta.url);
-assert.throws(() => require.resolve('@duckdb/node-api'), {code: 'MODULE_NOT_FOUND'});
+duckdbHook.deregister();
+assert.deepEqual(duckdbLoads, [], 'Opening the installed connectors leaves DuckDB unloaded');
 console.log('PACKED_INSTALLED_CONNECTORS', JSON.stringify({
   providers, githubSourceOpened: true, githubEffectOpened: true,
-  networkCalls, secretCalls, optionalDuckDBAbsent: true,
+  networkCalls, secretCalls, duckdbResolutions: duckdbLoads.length,
 }));
