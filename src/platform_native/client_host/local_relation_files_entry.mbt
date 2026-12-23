@@ -45,9 +45,15 @@ pub fn NativeLocalSiteReadOccurrence::index(self : Self) -> Int32 {
 }
 
 ///|
+priv enum NativeLocalSiteReadPhase {
+  SourceExecution
+  OriginalReadBorrowed
+}
+
+///|
 pub struct NativeLocalSiteReadScope {
   priv access : NativeLocalRelationOriginalAccess
-  priv mut borrowed : Bool
+  priv mut phase : NativeLocalSiteReadPhase
 }
 
 ///|
@@ -74,15 +80,15 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
   operation : (() -> Bool) -> T,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.read_scope is Some(scope) &&
-    !scope.borrowed &&
+    scope.phase is SourceExecution &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return Err(AuthorizationDenied)
   }
   scope.access.base.in_original_read(
     (_, authorized) => {
-      scope.borrowed = true
+      scope.phase = OriginalReadBorrowed
       defer {
-        scope.borrowed = false
+        scope.phase = SourceExecution
       }
       Ok(operation(authorized))
     },

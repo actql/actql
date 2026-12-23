@@ -504,7 +504,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     original : @local.ClientInstalledManagedRun,
     ledger : @resources.Ledger,
   ) noraise {
-    let read_scope : NativeLocalSiteReadScope = { access, borrowed: false, }
+    let read_scope : NativeLocalSiteReadScope = {
+      access,
+      phase: SourceExecution,
+    }
     let requested = (source, current) => NativeLocalSiteReadRequest::{
       source,
       occurrence: QuerySourceRead(prepared, slot),
@@ -513,10 +516,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       owner: original,
       ledger,
       live: () => {
-        read_scope.borrowed || access.base.require_execution_scope() is Ok(_)
+        read_scope.phase is OriginalReadBorrowed ||
+        access.base.require_execution_scope() is Ok(_)
       },
       current: () => {
-        if read_scope.borrowed {
+        if read_scope.phase is OriginalReadBorrowed {
           guard start is FirstValuesStart(first) else { return false }
           access.require_start_current(first, observe_fresh_run=true) is Ok(_)
         } else {

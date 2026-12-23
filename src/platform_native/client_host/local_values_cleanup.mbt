@@ -17,7 +17,7 @@ pub fn close_original_local_values_publication(
   preparation_failure : NativeClientValuesPublicationIssue?,
   store : @publication_store.Store?,
   contexts : Array[@native_publication.NativeCapturedResultPublicationContext]?,
-  operation~ : NativeLocalStoreOperation? = None,
+  operation~ : NativeLocalStoreOperation?,
 ) -> Result[Unit, NativeLocalValuesCleanupIssue] {
   if pending is Some(original) {
     if original.local_commit_requires_reconciliation() {

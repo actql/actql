@@ -99,6 +99,7 @@ test "Original publication cleanup waits for the failed staged writer to return"
       Some(reason),
       None,
       None,
+      operation=None,
     )
     is Err(Pending),
   )
@@ -109,6 +110,7 @@ test "Original publication cleanup waits for the failed staged writer to return"
       Some(reason),
       None,
       None,
+      operation=None,
     )
     is Ok(_),
   )
