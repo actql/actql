@@ -64,6 +64,7 @@ test "saved comment recovery verifies the independently approved text and Dispat
   let recovery = saved_comment_test_cursor([
     binding,
     [[Json(saved.request_cid), approved_wire, decoded]],
+    Json("sha256:" + @sha.hex(b"runtime-bundle")),
   ])
   let original = admit_installed_saved_comment_row(
     origin, "issue_comments", boundary, recovery, 0, 1, approved, key,

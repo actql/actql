@@ -245,6 +245,8 @@ pub fn synchronous_compute_capacity(SynchronousCompute) -> SynchronousComputeCap
 
 pub fn synchronous_compute_join_output_ceiling(SynchronousCompute, Int32) -> Int64?
 
+pub fn valid_content_cid(String) -> Bool
+
 pub fn valid_quantity(Int64?) -> Bool
 
 // Errors

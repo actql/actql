@@ -100,7 +100,7 @@ export function finalizedRowHttpRecovery(driver: object) {
 
 // Standard CREATE plumbing for the SAME Row Effect, not another lifecycle.
 export function deriveInstalledRowWrite(write: unknown, connectorRegistration: unknown,
-  validation?: HttpRequestValidation, runtimeBundleCid?: string) {
+  runtimeBundleCid: string, validation?: HttpRequestValidation) {
   const fail: () => never = () => { throw Object.assign(new TypeError('InvalidInstalledRowWrite'),
     {code: 'InvalidInstalledRowWrite'}); };
   const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value);
@@ -124,7 +124,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
     return value;
   }
 
-  if (data(write, 'kind') !== 'create' || !text(connectorRegistration)) fail();
+  if (data(write, 'kind') !== 'create' || !text(connectorRegistration) || !cid(runtimeBundleCid)) fail();
   const operation = data(write, 'operation'), resourceKind = data(write, 'resourceKind');
   const secretPath = data(write, 'secretPath', true);
   if (secretPath !== undefined && (!text(secretPath) || secretPath.length > 4096 || secretPath.includes(String.fromCharCode(0)))) fail();
@@ -143,8 +143,6 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
   const requestDomain = 'actql-installed-row-write-request/0.1';
   const recoveryKind = 'standard_row_write';
   const finalization = data(write, 'finalization', true);
-  const savedRuntime = finalization === undefined ? undefined : runtimeBundleCid;
-  if (savedRuntime !== undefined && !cid(savedRuntime)) fail();
   let finalize: ProviderCallback | undefined, restoreOriginal: ProviderCallback | undefined, stampRecipe: unknown;
   if (finalization !== undefined) {
     finalize = data(finalization, 'finalize') as ProviderCallback;
@@ -419,8 +417,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       const envelope = JSON.parse(saved[0].wire);
       freezeRequestData(envelope);
       if (!Array.isArray(envelope) ||
-          (envelope.length !== 2 && (envelope.length !== 3 ||
-            savedRuntime === undefined || envelope[2] !== savedRuntime)) ||
+          envelope.length !== 3 || envelope[2] !== runtimeBundleCid ||
           JSON.stringify(envelope) !== saved[0].wire ||
           JSON.stringify(envelope[0]) !== JSON.stringify(recoveryBinding(member.resource)) ||
           !Array.isArray(envelope[1])) fail();
@@ -513,15 +510,15 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       });
       freezeRequestData([bindingValue, selectedRows]);
       const binding = JSON.stringify(bindingValue);
-      const runtime = savedRuntime === undefined ? '' : ',' + JSON.stringify(savedRuntime);
-      let bytes = Buffer.byteLength(binding) + Buffer.byteLength(runtime) + 5;
+      const runtime = JSON.stringify(runtimeBundleCid);
+      let bytes = Buffer.byteLength(binding) + Buffer.byteLength(runtime) + 6;
       const rows = selectedRows.map(row => {
         const wire = JSON.stringify(row);
         bytes += Buffer.byteLength(wire) + 1;
         if (bytes > localContractLimits.maxWireBytes) fail();
         return wire;
       });
-      const wire = `[${binding},[${rows.join(',')}]${runtime}]`;
+      const wire = `[${binding},[${rows.join(',')}],${runtime}]`;
       return Object.freeze({kind: recoveryKind, observationCid: wireCid(wire), wire});
     },
     recoverRequests(context: RecoveryContext) {

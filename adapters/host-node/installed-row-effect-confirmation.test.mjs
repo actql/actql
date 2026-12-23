@@ -102,7 +102,7 @@ function fixture(options = {}) {
     if (options.read) return options.read(facts, originalRequest);
     return {accepted: true, useCid: tag, statusCode: 200, body: readReply(originalRequest), headers: []};
   }
-  const {driver, construction} = deriveInstalledRowWrite(write, 'github', fixtureHttpValidation);
+  const {driver, construction} = deriveInstalledRowWrite(write, 'github', 'sha256:' + 'd'.repeat(64), fixtureHttpValidation);
   const logical = driver.prepareRequest({member, value});
   const originalRequest = driver.finalizeRequest({request: logical.request, requestTag: tag}).request;
   const plan = recipe(), responseConfirmation = capture(driver, plan);

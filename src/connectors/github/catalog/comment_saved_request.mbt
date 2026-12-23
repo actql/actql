@@ -158,8 +158,8 @@ pub fn admit_installed_saved_comment_row(
   dispatch_key_cid : String,
 ) -> Result[InstalledSavedCommentRequest, GraphqlResponseIssue] {
   let (binding, original_rows) = match @decode.elements(recovery) {
-    Ok([binding, original_rows]) | Ok([binding, original_rows, _]) =>
-      (binding, original_rows)
+    Ok([binding, original_rows, runtime]) if @decode.text(runtime) is Ok(cid) &&
+      @connector.valid_content_cid(cid) => (binding, original_rows)
     _ => return Err(BindingChanged)
   }
   guard matches_saved_comment_declaration(
@@ -300,11 +300,7 @@ pub fn admit_installed_saved_comment_create(
   let resource = CreateComment.resource()
   guard @decode.elements(input.recovery) is Ok([_, _, runtime]) &&
     @decode.text(runtime) is Ok(original_runtime_cid) &&
-    original_runtime_cid.length() == 71 &&
-    original_runtime_cid.has_prefix("sha256:") &&
-    original_runtime_cid[7:]
-    .iter()
-    .all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) &&
+    @connector.valid_content_cid(original_runtime_cid) &&
     selected_installed_comment_site(input.profile, input.site, input.account)
     is Some((site, profile)) &&
     input.selected_target ==

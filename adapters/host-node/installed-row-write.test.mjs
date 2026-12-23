@@ -6,7 +6,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse} from 'acorn';
-import {generateKeyPairSync} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {localContractLimits} from './local-values-plan.mjs';
@@ -38,7 +38,9 @@ import {prepareSheetsAppend, sendSheetsAppend, SHEETS_APPEND_OPERATION,
   from '../connectors/sheets/site/sheets-exchange.mjs';
 
 const {sheetsRangeTargetHttpRequest} = sheetsMoon;
-const deriveInstalledRowWriteOriginal = (write, registration) => deriveWrite(write, registration, fixtureHttpValidation);
+const fixtureRuntimeBundleCid = 'sha256:' + 'd'.repeat(64);
+const deriveInstalledRowWriteOriginal = (write, registration) =>
+  deriveWrite(write, registration, fixtureRuntimeBundleCid, fixtureHttpValidation);
 const deriveInstalledRowWrite = (...args) => deriveInstalledRowWriteOriginal(...args).driver;
 
 // Actual private member constructor and existing exact-JSON decoder. The
@@ -727,6 +729,14 @@ test('standard saved request refuses missing, changed, duplicate and foreign bin
   const row = {memberIndex: 0, ...saved};
   const restore = (driver, records, members = [member]) => driver.recoverRequests({members,
     durable: {connectorRecovery: records}});
+  const [binding, rows, runtime] = JSON.parse(row.wire);
+  assert.equal(runtime, fixtureRuntimeBundleCid);
+  for (const envelope of [[binding, rows], [binding, rows, providerCid]]) {
+    const wire = JSON.stringify(envelope);
+    const observationCid = 'sha256:' + createHash('sha256').update(wire).digest('hex');
+    assert.throws(() => restore(fresh, [{...row, wire, observationCid}]),
+      {code: 'InvalidInstalledRowWrite'});
+  }
   for (const records of [[], [row, row], [{...row, wire: row.wire + ' '}],
     [{...row, observationCid: boundaryCid}], [{...row, memberIndex: 1}]]) {
     assert.throws(() => restore(fresh, records), {code: 'InvalidInstalledRowWrite'});
