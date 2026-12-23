@@ -115,3 +115,49 @@ test "accepted search failure revokes old and new dispatch without resetting his
   assert_eq(@strategy.strategy_history_count(run), 1)
   assert_false(@strategy.captured_task_completed(run, 1))
 }
+
+///|
+test "ordinary search passes ten revisions and stops at the original planning budget" {
+  let planning_work = 800
+  let ledger = @resources.create_ledger({
+    planning_work,
+    attempts: 32,
+    holdings: 10,
+    transfer_bytes: 300000L,
+    retained_bytes: 32000000L,
+    execution_bytes: 134217728L,
+  }).unwrap()
+  let (run, _) = captured_graph_fixture(original_ledger=Some(ledger))
+  let registry = search_registry()
+  @strategy.configure_strategy_search(run, {
+    max_offers: 6,
+    max_strategies: 8,
+    max_work: 1000,
+    max_revisions: @strategy.search_revision_ceiling_from_planning_work(
+      planning_work,
+    ),
+  }).unwrap()
+  let offers = search_offers(run, registry, [1, 2, 3], Some(20L))
+  let single = [offers[0], offers[2], offers[4]]
+  for next in 1..<=11 {
+    let reservation = @resources.reserve_attempt(ledger, 1L, 0L, 0L).unwrap()
+    @resources.charge_transfer(ledger, reservation, 1L).unwrap()
+    @resources.settle_reservation(ledger, reservation).unwrap()
+    guard @strategy.revise_strategy(run, single, registry, None)
+      is Ok(Selected(revision)) else {
+      fail("the original changed resources should admit each search")
+    }
+    assert_eq(@strategy.strategy_revision_number(revision), next)
+  }
+  let spent = @resources.ledger_usage(ledger).planning_work
+  @resources.charge_planning(ledger, planning_work - spent).unwrap()
+  let reservation = @resources.reserve_attempt(ledger, 1L, 0L, 0L).unwrap()
+  @resources.charge_transfer(ledger, reservation, 1L).unwrap()
+  @resources.settle_reservation(ledger, reservation).unwrap()
+  assert_true(
+    @strategy.revise_strategy(run, single, registry, None)
+    is Err(Ledger(PlanningLimit)),
+  )
+  assert_eq(@strategy.strategy_history_count(run), 11)
+  assert_eq(@resources.ledger_usage(ledger).planning_work, planning_work)
+}

@@ -135,7 +135,9 @@ fn retained_consumer_configuration(
         output_rows_per_mille: Some(1000),
       },
     ],
-    search: @local_values.client_local_adaptive_search_limits(),
+    search: @local_values.client_local_adaptive_search_limits(
+      source.ledger.planning_work,
+    ),
     imports: {
       max_rows: 100,
       max_cells: 40,

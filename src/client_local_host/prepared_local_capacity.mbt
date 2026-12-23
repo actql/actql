@@ -63,8 +63,8 @@ fn client_prepared_local_configuration_capacity(
 /// its estimate returns one non-resident offer per unstarted task. Each offer
 /// charges slots + lines + line slots (one schedule line and optional IO lines).
 /// Search therefore has one assignment; its charged retention scan is bounded
-/// by tasks squared times edges. Keep all adaptive retries, including the one
-/// refused revision, and both original input/output bindings when present.
+/// by tasks squared times edges. Allow one rebuild per remaining task and one
+/// more charged preflight. Actual replanning spends the original Ledger.
 /// No runtime counter is reset, policy widened, provider reconstructed or
 /// reservation released by this DATA projection.
 fn installed_mock_model_compute_limits(
@@ -136,10 +136,8 @@ fn installed_mock_models_compute_limits(
     // configure_adaptive_dispatch charges count once. Every rebuild charges
     // nodes/edges; the Local estimator charges its exact ready-input scan
     // and each offer separately before their walks.
-    // A revision-limit refusal may do that preflight once more before latching.
     let revision = n + d + scan + tasks * offer + search
-    let limits = client_local_adaptive_search_limits()
-    n + (limits.max_revisions.to_int64() + 1L) * revision
+    n + (tasks + 1L) * revision
   } else {
     scan + tasks * offer + search
   }

@@ -37,7 +37,7 @@ type SourceBinding = {source_ref: string; source_contract_cid: string; database_
 type SourceRate = {fixed_ms: number; per_row_ms: number};
 type SourceFixture = {native: {source: SourceBinding & {duckdb_library?: string; contracts: Record<string, string>;
   estimates: {local_rates: SourceRate[]; native_rates: SourceRate[]; native_capacity: {execution_bytes: number}}[];
-  search: {max_offers: number; max_strategies: number; max_work: number; max_revisions: number};
+  search: {max_offers: number; max_strategies: number; max_work: number; max_revisions?: number | null};
   ledger: {attempts: number; retained_bytes: number; execution_bytes: number}; additional_sources?: SourceBinding[]}}};
 type DistinctSources = 'forward' | 'reverse' | 'deny-right' | 'broad-right';
 type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number;

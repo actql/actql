@@ -91,6 +91,9 @@ fn resident_source_search_limit(
       Some(ComputeSearchLimit("strategy count"))
     Work(Compute(Dispatch(Search(RevisionLimit)))) =>
       Some(ComputeSearchLimit("revision count"))
+    Work(Compute(Dispatch(Search(Ledger(PlanningLimit)))))
+    | Work(Compute(Dispatch(Run(Physical(PlanningLimit))))) =>
+      Some(ComputeSearchLimit("planning work"))
     _ => None
   }
 }

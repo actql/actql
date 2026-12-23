@@ -76,7 +76,6 @@ test "standard Host prepares bounded placement for twenty real module tasks" {
 
 ///|
 test "default standard Host search executes a four-task chain and six-task fork and refuses excess offers" {
-  let limits = @client_local_host.client_local_adaptive_search_limits()
   let profile = adaptive_profiles()[0]
   for (count, limit_offers) in [(4, false), (6, false), (8, true)] {
     let linear = linear_compute_program(count)
@@ -115,6 +114,12 @@ test "default standard Host search executes a four-task chain and six-task fork 
       assert_eq(@strategy.graph_result_count(graph), 2)
     }
     let host = adaptive_host(run, search_registry())
+    let planning_work = @resources.ledger_admission_limits(
+        @strategy.captured_dag_ledger(run),
+      ).planning_work
+    let limits = @client_local_host.client_local_adaptive_search_limits(
+      planning_work,
+    )
     @dbhost.configure_dispatch_estimates(
       host,
       Array::make(count, profile),
