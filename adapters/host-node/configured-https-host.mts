@@ -54,7 +54,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
     explanation: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
-    account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
+    account: CurrentAccount, wire: string, now: () => number, signal: AbortSignal, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
     site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
     body: unknown, decide?: ReturnType<typeof bindHostDecision>): Promise<Reply<string, OperationIssue>>;
@@ -224,7 +224,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       const {principalId, signal} = request;
       const {read, compute} = duckdb(signal);
       const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
-        observedAccount(principalId), requestWire(request), now(), read, compute,
+        observedAccount(principalId), requestWire(request), now, signal ?? uncancelledRequest, read, compute,
         () => sleep(0, true, {signal}).catch(() => false), site?.request(signal),
         request[configuredRequestBody],
         decide === undefined ? undefined : bindHostDecision(decide, signal ?? uncancelledRequest));

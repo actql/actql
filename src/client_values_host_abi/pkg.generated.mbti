@@ -129,7 +129,7 @@ pub fn client_installed_configured_https_static_plan(InstalledLocalRuntime, Stri
 
 pub fn client_installed_configured_https_status(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, String, () -> Bytes?, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, ConfiguredHttpsRequestBody, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double, @js_async.AbortSignal, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, ConfiguredHttpsRequestBody, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
@@ -185,7 +185,7 @@ pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocal
 
 pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_local_submit(InstalledLocalSdkLease, String, () -> Double, @js_async.AbortSignal, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
@@ -2981,6 +2981,7 @@ pub(all) struct InstalledLocalSignedCheckpointItem {
 }
 
 pub(all) enum InstalledLocalSubmissionIssue {
+  AdmissionStopped
   InvalidInput
   ConfiguredHttpsWrite(@client_host.NativeLocalConfiguredHttpsWriteIssue)
   Environment

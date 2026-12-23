@@ -20,25 +20,25 @@ priv enum InstalledLocalSubmissionPhase {
   Executing
   AwaitingModel
   Returning
+  ReturnBlocked
 }
 
 ///|
 priv struct InstalledLocalSubmissionSlot {
   mut work : InstalledLocalSubmission
-  mut returning : Bool
+  mut stage : InstalledLocalSubmissionPhase
 }
 
 ///|
 fn InstalledLocalSubmissionSlot::phase(
   self : Self,
 ) -> InstalledLocalSubmissionPhase {
-  if self.returning {
-    Returning
-  } else if self.work.publication_store.operation is Some(operation) &&
+  if self.stage is Executing &&
+    self.work.publication_store.operation is Some(operation) &&
     operation.waiting_without_journal() {
     AwaitingModel
   } else {
-    Executing
+    self.stage
   }
 }
 
@@ -47,11 +47,16 @@ fn InstalledLocalRuntime::foreground_submission(
   self : Self,
 ) -> InstalledLocalSubmission? {
   for slot in self.submissions {
-    if slot.phase() is Executing {
+    if slot.phase() is (Executing | ReturnBlocked) {
       return Some(slot.work)
     }
   }
   None
+}
+
+///|
+fn InstalledLocalRuntime::submission_return_blocked(self : Self) -> Bool {
+  self.submissions.iter().any(slot => slot.stage is ReturnBlocked)
 }
 
 ///|
@@ -97,7 +102,7 @@ fn InstalledLocalRuntime::retain_submission(
   self : Self,
   work : InstalledLocalSubmission,
 ) -> InstalledLocalSubmissionSlot {
-  let slot : InstalledLocalSubmissionSlot = { work, returning: false, }
+  let slot : InstalledLocalSubmissionSlot = { work, stage: Executing, }
   self.submissions.push(slot)
   slot
 }

@@ -80,6 +80,7 @@ priv struct InstalledLocalSubmission {
 
 ///|
 pub(all) enum InstalledLocalSubmissionIssue {
+  AdmissionStopped
   InvalidInput
   ConfiguredHttpsWrite(@installed_host.NativeLocalConfiguredHttpsWriteIssue)
   Environment
@@ -1693,6 +1694,7 @@ fn installed_submit_public_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
   let code = match issue {
+    Submission(AdmissionStopped) => "SubmissionNotSent"
     Submission(ConfiguredHttpsWrite(refusal)) =>
       refusal.refusal_code().unwrap_or("ClientHostFailure")
     Submission(
@@ -1716,7 +1718,8 @@ fn installed_submit_public_issue(
 pub fn client_installed_local_submit(
   lease : InstalledLocalSdkLease,
   wire : String,
-  now : Double,
+  now : () -> Double,
+  signal : @js_async.AbortSignal,
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -1730,6 +1733,7 @@ pub fn client_installed_local_submit(
       AdoptedLocal,
       wire,
       now,
+      signal,
       {
         read,
         compute,
@@ -1751,7 +1755,8 @@ pub fn client_installed_configured_https_submit(
   installed_realization : String,
   current_account : () -> Bytes?,
   wire : String,
-  now : Double,
+  now : () -> Double,
+  signal : @js_async.AbortSignal,
   read : @duckdb_node.NodeInstalledCooperativeSourceRead,
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -1778,6 +1783,7 @@ pub fn client_installed_configured_https_submit(
       ),
       wire,
       now,
+      signal,
       {
         read,
         compute,
@@ -1827,6 +1833,62 @@ fn installed_local_submit_policy(
 
 ///|
 async fn submit_installed_local(
+  original : InstalledLocalRuntime,
+  lease : @host.ClientLocalConnectionLease,
+  authority : InstalledLocalSubmitAuthority,
+  wire : String,
+  now : () -> Double,
+  signal : @js_async.AbortSignal,
+  physical : InstalledLocalSourcePorts,
+  yield_turn : async () -> Bool noraise,
+  request_body~ : ConfiguredHttpsRequestBody? = None,
+  source_answer~ : @installed_host.NativeLocalSourceHostAnswer? = None,
+) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+  let stopped = InstalledLocalRuntimeIssue::Submission(AdmissionStopped)
+  guard lease.is_open() &&
+    original.journal is Some(journal) &&
+    original.static_check is None else {
+    return Err(stopped)
+  }
+  let admitted = @js_async.Promise::from_async(abort_signal=signal, () => {
+    journal.wait_for_original_read_return(() => {
+      let body_available = match (original.https_body, request_body) {
+        (None, _) => true
+        (Some(current), Some(owned)) => physical_equal(current, owned)
+        _ => false
+      }
+      !lease.is_open() ||
+      original.submission_return_blocked() ||
+      (body_available && original.active_run_control_store() is None)
+    })
+    guard lease.is_open() &&
+      !original.submission_return_blocked() &&
+      !@async.is_being_cancelled() else {
+      return Err(stopped)
+    }
+    // Cancellation stops an unadmitted waiter. An entered submission returns
+    // its own Read and physical children through the existing operation ports.
+    @async.protect_from_cancel(() => {
+      run_installed_local_submission(
+        original,
+        lease,
+        authority,
+        wire,
+        now(),
+        physical,
+        yield_turn,
+        request_body~,
+        source_answer~,
+      )
+    })
+  })
+  admitted.wait() catch {
+    _ => Err(stopped)
+  }
+}
+
+///|
+async fn run_installed_local_submission(
   original : InstalledLocalRuntime,
   lease : @host.ClientLocalConnectionLease,
   authority : InstalledLocalSubmitAuthority,
@@ -2320,15 +2382,20 @@ async fn submit_installed_local(
       // owner for close and release the foreground submission slot for Reads.
       if submission.publication_store.operation is Some(operation) &&
         operation.suspend_retained_carrier_journal() is Err(issue) {
+        slot.stage = ReturnBlocked
+        journal.notify_original_read_return()
         return Err(Submission(StoreOperation(issue)))
       }
-      slot.returning = true
+      slot.stage = Returning
       journal.notify_original_read_return()
       return reply
     }
     let cleanup = submission.close_after_physical_children()
     if cleanup is Ok(_) {
       original.forget_submission(submission)
+    } else {
+      slot.stage = ReturnBlocked
+      journal.notify_original_read_return()
     }
     if reply is Ok(_) && cleanup is Err(issue) {
       return Err(Submission(issue))

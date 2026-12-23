@@ -12,7 +12,7 @@ import test, {type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import type {Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
+import type {Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
@@ -196,6 +196,57 @@ async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void
   return {scratch, account, directory, configuration, requests, expectedRequests};
 }
 
+async function openCalendarClients(transport: 'local' | 'https', fixture: Awaited<ReturnType<typeof adoptCalendar>>) {
+  const {scratch, account, directory} = fixture;
+  const {connect} = await connectInstalled();
+  if (transport === 'local') {
+    const {openLocalHost}: typeof import('@actql/local-node') =
+      await import(pathToFileURL(resolveInstalled('@actql/local-node')).href);
+    return openLocalHost({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+  }
+
+  const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
+    await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
+  const certificates = await fixtureCertificates(scratch.path);
+  const token = 'calendar-active-source-control';
+  const host = await openInstalledRemoteHttpHost({directory,
+    authenticate: value => value === `Bearer ${token}` ? 'operator' : undefined,
+    authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
+      currentAccount: name => name === 'operator' ? account : undefined}});
+  const server = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
+  const priorCa = getCACertificates('default');
+  const closeHost = async () => {
+    try {
+      if (server.listening) {
+        server.closeAllConnections();
+        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      }
+    } finally {
+      try {
+        await host.close();
+      } finally {
+        setDefaultCACertificates(priorCa);
+      }
+    }
+  };
+  try {
+    setDefaultCACertificates([...priorCa, certificates.ca.toString('utf8')]);
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    return {
+      connect: () => connect({mode: 'remote', endpoint, token, durability: 'durable'}),
+      close: closeHost,
+    };
+  } catch (failure) {
+    await closeHost();
+    throw failure;
+  }
+}
+
+
 if (process.argv[2] === coldMode) {
   assert(process.argv[3]);
   await readCold(process.argv[3]);
@@ -298,64 +349,14 @@ if (process.argv[2] === coldMode) {
     `Calendar ${transport} reads the same active Source Run 128 times before publication`, async t => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const {scratch, account, directory, requests, expectedRequests} = await adoptCalendar(t, async () => {
+    const fixture = await adoptCalendar(t, async () => {
       entered.resolve();
       await release.promise;
     });
-    const {connect} = await connectInstalled();
-
-    async function openClient() {
-      if (transport === 'local') {
-        const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
-        return {client, close: () => client.close()};
-      }
-
-      const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
-        await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
-      const certificates = await fixtureCertificates(scratch.path);
-      const token = 'calendar-active-source-control';
-      const host = await openInstalledRemoteHttpHost({directory,
-        authenticate: value => value === `Bearer ${token}` ? 'operator' : undefined,
-        authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
-          currentAccount: name => name === 'operator' ? account : undefined}});
-      const server = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
-      const priorCa = getCACertificates('default');
-      const closeHost = async () => {
-        try {
-          if (server.listening) {
-            server.closeAllConnections();
-            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-          }
-        } finally {
-          try {
-            await host.close();
-          } finally {
-            setDefaultCACertificates(priorCa);
-          }
-        }
-      };
-      try {
-        setDefaultCACertificates([...priorCa, certificates.ca.toString('utf8')]);
-        await new Promise<void>((resolve, reject) => {
-          server.once('error', reject);
-          server.listen(0, '127.0.0.1', resolve);
-        });
-        const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        const client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
-        return {client, async close() {
-          try {
-            await client.close();
-          } finally {
-            await closeHost();
-          }
-        }};
-      } catch (failure) {
-        await closeHost();
-        throw failure;
-      }
-    }
-
-    const {client, close} = await openClient();
+    const {scratch, requests, expectedRequests} = fixture;
+    const host = await openCalendarClients(transport, fixture);
+    t.after(() => host.close());
+    const client = await host.connect();
     const signal = AbortSignal.timeout(30_000);
     const id = `calendar-active-${transport}`;
     const submissionRef = client.newSubmission({nonce: id});
@@ -395,8 +396,74 @@ if (process.argv[2] === coldMode) {
       t.diagnostic(JSON.stringify({transport, activeStatusReads: observations}));
       release.resolve();
       await submitted.catch(() => undefined);
-      await close();
+      await client.close();
     }
     scratch.passed();
+  });
+
+  for (const transport of ['local', 'https'] as const) test(
+    `Calendar ${transport} waits for the original Source Run before another submission`, async t => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fixture = await adoptCalendar(t, async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    const {scratch, requests, expectedRequests} = fixture;
+    const host = await openCalendarClients(transport, fixture);
+    const clients: Client[] = [];
+    t.after(async () => {
+      const closed = await Promise.allSettled(clients.map(client => client.close()));
+      await host.close();
+      for (const result of closed) if (result.status === 'rejected') throw result.reason;
+    });
+    const first = await host.connect();
+    clients.push(first);
+    const other = await host.connect();
+    clients.push(other);
+    const signal = AbortSignal.timeout(30_000);
+    const stop = new AbortController();
+    const start = (client: typeof first, name: string, submissionRef: SubmissionReference, signal: AbortSignal) =>
+      client.startSource(listProgram(name), {format: 'json', submissionRef, signal});
+    const firstRef = first.newSubmission({nonce: 'first'});
+    const otherRef = other.newSubmission({nonce: 'next'});
+    const stoppedRef = other.newSubmission({nonce: 'stopped'});
+    const original = start(first, 'first', firstRef, signal);
+    let waiting: Promise<Execution> | undefined;
+    try {
+      await Promise.race([entered.promise, original.then(() => assert.fail('The first Source was released early'))]);
+      waiting = start(other, 'next', otherRef, signal);
+      let returned = false;
+      void waiting.then(() => {returned = true;}, () => {returned = true;});
+      const stopped = start(other, 'stopped', stoppedRef, AbortSignal.any([signal, stop.signal]));
+      const refused = transport === 'local'
+        ? assert.rejects(stopped, {code: 'SubmissionNotSent'})
+        : assert.rejects(stopped);
+      void refused.catch(() => undefined);
+      try {
+        assert.equal((await other.lookupSubmission(otherRef, {signal})).kind, 'unresolvable');
+        assert.equal((await other.lookupSubmission(stoppedRef, {signal})).kind, 'unresolvable');
+        assert.equal(returned, false);
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+      } finally {
+        stop.abort();
+      }
+      await refused;
+      assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+      release.resolve();
+      const [a, b] = await Promise.all([original, waiting]);
+      assert.notDeepEqual(b.ref, a.ref);
+      assertClean(await a.wait({until: 'terminal', signal}));
+      assertClean(await b.wait({until: 'terminal', signal}));
+      await assertSdkResult(a);
+      await assertSdkResult(b);
+      assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
+      assert.equal((await other.lookupSubmission(stoppedRef, {signal})).kind, 'unresolvable');
+      scratch.passed();
+    } finally {
+      stop.abort();
+      release.resolve();
+      await Promise.allSettled([original, waiting]);
+    }
   });
 }

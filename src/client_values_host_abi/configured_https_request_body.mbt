@@ -44,7 +44,9 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   self : Self,
   lane : @client.ClientHttpRequestBodyLane,
 ) -> Unit {
-  let available = () => self.active_run_control_store() is None
+  let available = () => {
+    self.active_run_control_store() is None || self.submission_return_blocked()
+  }
   while true {
     self.https_body_turn.acquire()
     guard self.journal is Some(journal) else { return }
@@ -227,6 +229,9 @@ fn ConfiguredHttpsRequestBody::close_preparation(
     work.connection.seal()
     work.connection.release()
     self.original.https_body = None
+    if self.original.journal is Some(journal) {
+      journal.notify_original_read_return()
+    }
     self.phase = Closed
   })
 }

@@ -54,7 +54,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     '../../adapters/host-node/installed-site-initialization.mjs').ResourceDiscoveryAdmission;
   clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined,
     explanation: boolean): MoonResult<string, string>;
-  clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
+  clientInstalledLocalSubmit(lease: unknown, request: string, now: () => number, signal: AbortSignal,
     read: (limits: string) => ReturnType<DuckDBPorts['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBPorts['bindCooperativeDuckDBCompute']>,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined,
@@ -233,7 +233,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
             return runtime.loadDuckDBCooperativeRuntime();
           };
           const submit = async () => {
-            const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now(),
+            const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now, pending,
               limits => async (...args) =>
                 (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
               limits => async (...args) =>
