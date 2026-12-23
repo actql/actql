@@ -4,7 +4,7 @@ import {mkdir, readFile} from 'node:fs/promises';
 import {isAbsolute, join} from 'node:path';
 import {inventory, unpack} from './package-release.mjs';
 import {stageLockedClientDuckDB, stageLockedClientTransport} from './prepare-packed-client-install-cache.mjs';
-import type {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {currentLinuxLibc, supportsLinuxLibc, type openReleaseTestRegistry} from './release-test-registry.mjs';
 
 export async function stageOrdinaryParityTransport(root: string, version: unknown, cache: string | undefined, sourceRepository: string) {
   assert(typeof version === 'string', 'Missing packed Local transport version');
@@ -31,18 +31,10 @@ export async function stageOrdinaryParityTransport(root: string, version: unknow
   return {directory, transport, duckdb, metadata, evidence};
 }
 
-function ordinaryLinuxLibc() {
-  if (process.platform !== 'linux') return undefined;
-  const report = process.report.getReport() as {header: {glibcVersionRuntime?: string}; sharedObjects: readonly string[]};
-  if (report.header.glibcVersionRuntime) return 'glibc';
-  if (report.sharedObjects.some(path => /(?:^|\/)(?:ld-musl-|libc\.musl-)/u.test(path))) return 'musl';
-  return undefined;
-}
-
 type ParityRegistry = Pick<Awaited<ReturnType<typeof openReleaseTestRegistry>>, 'url' | 'requested' | 'packageLibc'>;
 
 export async function verifyInstalledOrdinaryParityTransport(root: string, registry: ParityRegistry,
-    selected: Awaited<ReturnType<typeof stageOrdinaryParityTransport>>, linuxLibc = ordinaryLinuxLibc()) {
+    selected: Awaited<ReturnType<typeof stageOrdinaryParityTransport>>, linuxLibc = currentLinuxLibc()) {
   const {transport, evidence} = selected;
   const {lockfileVersion, packages}: {lockfileVersion: unknown; packages: Record<string, {
     version?: unknown; integrity?: unknown; resolved?: unknown; optional?: unknown}>} =
@@ -58,8 +50,7 @@ export async function verifyInstalledOrdinaryParityTransport(root: string, regis
       [dependency.version, dependency.integrity, new URL(`archives/${dependency.file}`, registry.url).href],
       `Installed ordinary parity dependency differs from the original registry archive: ${dependency.name}`);
     // npm retains both locked Linux platform options but fetches the archive for its libc.
-    const libc = registry.packageLibc(dependency.name);
-    if (libc !== undefined && linuxLibc !== undefined && !libc.includes(linuxLibc)) {
+    if (!supportsLinuxLibc(registry.packageLibc(dependency.name), linuxLibc)) {
       assert.equal(installed.optional, true, `An incompatible archive must be optional: ${dependency.name}`);
       continue;
     }

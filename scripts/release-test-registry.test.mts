@@ -9,7 +9,7 @@ import {promisify} from 'node:util';
 import {verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {inventory} from './package-inventory.mjs';
 import {lockedClientDuckDB, lockedClientTransport, verifyLockedClientTransportArchive} from './prepare-packed-client-install-cache.mjs';
-import {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {archiveSupportsLinuxLibc, openReleaseTestRegistry} from './release-test-registry.mjs';
 
 test('ordinary Local release admits the same pinned DuckDB closure on each supported producer', async () => {
   const original = async (path: string) => JSON.parse(await readFile(new URL('../' + path, import.meta.url), 'utf8'));
@@ -118,6 +118,12 @@ for (const libc of ['glibc', 'musl'] as const) {
           files: await inventory(join(directory, transportName, 'package'))}};
       const active = packages.find(item => item.name === (libc === 'glibc' ? gnuName : muslName))!;
       const inactive = packages.find(item => item.name === (libc === 'glibc' ? muslName : gnuName))!;
+      const archives = packages.map(item => join(directory, item.file))
+        .filter(path => archiveSupportsLinuxLibc(path, libc));
+      assert.deepEqual(archives, [transport, duckdb[0], active].map(item => join(directory, item.file)));
+      assert.throws(() => archiveSupportsLinuxLibc(join(directory, active.file), undefined),
+        /without the current libc/u);
+
       assert.ok(registry.requested.includes(`archives/${active.file}`));
       assert.ok(!registry.requested.includes(`archives/${inactive.file}`));
       await verifyInstalledOrdinaryParityTransport(root, registry, selected, libc);

@@ -19,6 +19,7 @@ import {normalNpmPackJsonArgs, parseNpmPackJson} from '../packed-client-packages
 import {fileURLToPath} from 'node:url';
 import {checkoutState, CLIENT_PACKAGES, packedClientPackage} from '../packed-client-packages.mjs';
 import {verifyLockedClientDuckDBArchives, verifyLockedClientTransportArchive} from '../prepare-packed-client-install-cache.mjs';
+import {archiveSupportsLinuxLibc, currentLinuxLibc} from '../release-test-registry.mjs';
 import {verifyNativeCliRelease} from '../native-cli-release.mjs';
 import {admitInstalledNativeRemoteHttp, verifyNativeStandaloneInstallation} from '../release-native-install.mjs';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
@@ -151,7 +152,9 @@ export async function runSharedHostSourceAcceptance({outputRoot, nativeDirectory
  assert(scenarios.includes(scenario!), 'Unsupported shared Source acceptance scenario');
  if (sdkDirectory===undefined) assert(transportArchive, 'Normal Client packages require the locked Local transport archive');
  const transport=transportArchive===undefined?undefined:await verifyLockedClientTransportArchive(transportArchive);
- const duckdb=transport===undefined?[]:await verifyLockedClientDuckDBArchives(duckdbArchives??[]);
+ const linuxLibc=currentLinuxLibc();
+ const duckdb=transport===undefined?[]:(await verifyLockedClientDuckDBArchives(duckdbArchives??[]))
+   .filter(({path})=>archiveSupportsLinuxLibc(path,linuxLibc));
  const fixed=checkoutState(source);assert.equal(fixed.clean,true);
  const native=await verifyNativeCliRelease(nativeDirectory!);assert.equal(native.sourceSha,fixed.revision);
  const output=outputRoot!;await mkdir(output);
@@ -205,7 +208,7 @@ export async function runSharedHostSourceAcceptance({outputRoot, nativeDirectory
   // the same verified external archives alongside the normal Client tarballs.
   await mkdir(consumer);await writeFile(join(consumer,'package.json'),'{"private":true,"type":"module"}\n');
   const offlineInstall=['install','--offline','--ignore-scripts','--no-audit','--no-fund'];
-  const archives=[...(transportArchive===undefined?[]:[transportArchive]),...(duckdbArchives??[])];
+  const archives=[...(transportArchive===undefined?[]:[transportArchive]),...duckdb.map(dependency=>dependency.path)];
   const verifyInstalledTransport=async()=>{
    if (transport===undefined || transportArchive===undefined) return;
    const lock=await read<{packages:Record<string,{version:string;resolved:string;integrity:string}>}>(join(consumer,'package-lock.json'));

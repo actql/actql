@@ -11,13 +11,43 @@ interface RegistryPackage {name: string; version: string; file: string; integrit
 interface RegistryCohort {directory: string; manifest: {packages: readonly RegistryPackage[]}}
 interface RegistryArtifact {item: RegistryPackage; metadata: Record<string, unknown>; bytes: Buffer}
 
+export function currentLinuxLibc(): 'glibc' | 'musl' | undefined {
+  if (process.platform !== 'linux') return undefined;
+  const report = process.report.getReport() as {header: {glibcVersionRuntime?: string}; sharedObjects: readonly string[]};
+  if (report.header.glibcVersionRuntime) return 'glibc';
+  if (report.sharedObjects.some(path => /(?:^|\/)(?:ld-musl-|libc\.musl-)/u.test(path))) return 'musl';
+  return undefined;
+}
+
+export function supportsLinuxLibc(declared: readonly string[] | undefined, selected: 'glibc' | 'musl' | undefined) {
+  return declared === undefined || selected === undefined || declared.includes(selected);
+}
+
+function readArchiveMetadata(archive: string): Record<string, unknown> {
+  return JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], {encoding: 'utf8'}));
+}
+
+function packageLibc(metadata: Record<string, unknown>): readonly string[] | undefined {
+  const libc = metadata.libc;
+  if (libc === undefined) return undefined;
+  assert(Array.isArray(libc) && libc.length > 0 && libc.every(value => typeof value === 'string'),
+    `Invalid registry package libc declaration: ${metadata.name}`);
+  return libc;
+}
+
+export function archiveSupportsLinuxLibc(archive: string, linuxLibc: ReturnType<typeof currentLinuxLibc>) {
+  const declared = packageLibc(readArchiveMetadata(archive));
+  assert(declared === undefined || linuxLibc !== undefined, 'Cannot select a Linux archive without the current libc');
+  return supportsLinuxLibc(declared, linuxLibc);
+}
+
 export async function openReleaseTestRegistry(cohorts: readonly RegistryCohort[]) {
   const artifacts: RegistryArtifact[] = [];
   for (const {directory, manifest} of cohorts) {
     for (const item of manifest.packages) {
       assert(!artifacts.some(v => v.item.name === item.name), 'Duplicate registry package');
-      artifacts.push({item, metadata: JSON.parse(execFileSync('tar', ['-xOf', join(directory, item.file),
-        'package/package.json'], {encoding: 'utf8'})) as Record<string, unknown>, bytes: await readFile(join(directory, item.file))});
+      const archive = join(directory, item.file);
+      artifacts.push({item, metadata: readArchiveMetadata(archive), bytes: await readFile(archive)});
     }
   }
   const requested: string[] = [];
@@ -40,11 +70,7 @@ export async function openReleaseTestRegistry(cohorts: readonly RegistryCohort[]
   return {url, requested, packageLibc(name: string) {
     const artifact = artifacts.find(value => value.item.name === name);
     assert(artifact, `Unknown registry package: ${name}`);
-    const libc = artifact.metadata.libc;
-    if (libc === undefined) return undefined;
-    assert(Array.isArray(libc) && libc.length > 0 && libc.every(value => typeof value === 'string'),
-      `Invalid registry package libc declaration: ${name}`);
-    return libc as readonly string[];
+    return packageLibc(artifact.metadata);
   }, close: () => new Promise<void>((resolve, reject) => {
     server.close(error => error ? reject(error) : resolve());
   })};

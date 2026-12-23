@@ -97,10 +97,10 @@ async function verifyDuckDBArchive(path: string, selected: ClientDuckDBArchive) 
 export async function verifyLockedClientDuckDBArchives(archives: readonly string[]) {
   const expected = await readLockedClientDuckDB();
   assert.equal(archives.length, expected.length, 'Missing or surplus locked DuckDB archives');
-  return Promise.all(expected.map(selected => {
+  return Promise.all(expected.map(async selected => {
     const path = archives.find(archive => basename(archive) === selected.file);
     assert(path, `Missing locked DuckDB archive: ${selected.name}`);
-    return verifyDuckDBArchive(path, selected);
+    return {...await verifyDuckDBArchive(path, selected), path};
   }));
 }
 
