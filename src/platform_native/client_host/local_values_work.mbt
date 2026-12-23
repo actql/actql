@@ -216,7 +216,7 @@ fn NativeLocalPreparedValuesTasks::finish(
       }
       let issue = values_original_issue(access, Execution(execution_issue))
       // These failures come from the entered kernel or an exhausted managed
-      // reservation. The publication owner still has to confirm cleanup.
+      // limit. The publication owner still has to confirm cleanup.
       // Some providers use InputSet for an unclassified failure.
       let definite = issue is Execution(Driver(Configuration(cause))) &&
         !(cause is @connector.Execution(@execution.InputSet)) &&
@@ -227,7 +227,9 @@ fn NativeLocalPreparedValuesTasks::finish(
           ModelActivationRefused
           | Driver(
             CaptureWorkRefusal(_, _, _, _)
-            | Configuration(Execution(Rows(_, RowLimit | Evaluation(_, _, _))))
+            | Configuration(
+              Execution(InputLimit | Rows(_, RowLimit | Evaluation(_, _, _))),
+            )
             | Configuration(ModelItemLimit)
             | ExecutionCapacityRefusal(
               @resources.RetentionLimit
@@ -702,6 +704,8 @@ fn original_values_failure_message(
     return @local_driver.local_managed_failure_cause(issue)
   }
   match issue {
+    Configuration(@connector.Execution(@execution.InputLimit)) =>
+      return @local_driver.local_managed_failure_cause(issue)
     Configuration(@connector.Execution(@execution.Rows(_, row)))
     | Execution(
       @strategy.Compute(@connector.Execution(@execution.Rows(_, row))),

@@ -15,7 +15,7 @@ import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
-import {checkRetainedValues, checkRetainedValuesArithmeticFailure, retainedStructValuesFixture, retainedTextValuesProgram,
+import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFixture, retainedTextValuesProgram,
   retainedValuesProgram, retainedValuesResultNames}
   from './fixtures/retained-values-program.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
@@ -142,10 +142,27 @@ test('adopted Local preserves the failed scalar filter Run without publishing or
   await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort()});
   await requireCombined(directory);
   const input = JSON.parse(retainedValuesProgram(scalarRows, '1 / (id - id) > 0'));
-  await checkRetainedValuesArithmeticFailure(
+  await checkRetainedValuesFailure(
     () => connectLocal({mode: 'local', owner: 'local', installation: {directory}}), input);
   scratch.passed();
 });
+
+for (const sourceFreeMaxWork of [102, 103]) {
+  test(`adopted Local preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort()});
+    await requireCombined(directory);
+    const input = JSON.parse(retainedValuesProgram(scalarRows, 'true'));
+    const open = () => connectLocal({mode: 'local', owner: 'local', installation: {directory, sourceFreeMaxWork}});
+    if (sourceFreeMaxWork === 102) {
+      await checkRetainedValuesFailure(open, input, 'sequence.input_limit');
+    } else {
+      await checkRetainedValues(open, input, scalarRows);
+    }
+    scratch.passed();
+  });
+}
 
 const digits = Array.from({length: 10}, (_, value) => `SELECT ${value} AS n`).join(' UNION ALL ');
 const crossJoin = 'FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f';

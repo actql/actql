@@ -78,13 +78,15 @@ export async function checkRetainedValues(open: () => Promise<Client>, input: Re
   });
 }
 
-export async function checkRetainedValuesArithmeticFailure(open: () => Promise<Client>, input: Record<string, unknown>) {
+export async function checkRetainedValuesFailure(open: () => Promise<Client>, input: Record<string, unknown>,
+  expectedMessage?: string) {
   await checkReopenedRetainedValues(open, input, async run => {
     const signal = AbortSignal.timeout(10_000);
     const state = await run.wait({until: 'terminal', signal});
     assert.equal(state.status, 'failed');
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
+    if (expectedMessage !== undefined) assert.equal(state.terminal_error?.message, expectedMessage);
     const attempts = (await run.explain({signal})).execution_attempts;
     assert.deepEqual(attempts?.map(value => ({task: value.task, attempt: value.attempt, site: value.site})), [
       {task: 0, attempt: 1, site: 'local'},
@@ -92,7 +94,7 @@ export async function checkRetainedValuesArithmeticFailure(open: () => Promise<C
     for (const name of retainedValuesResultNames) {
       await assert.rejects(run.result(name).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
     }
-    return {runId: state.run_id, attempts};
+    return {runId: state.run_id, attempts, terminalError: state.terminal_error};
   });
 }
 

@@ -141,6 +141,69 @@ test "Capture work diagnostic uses the original work policy" {
 }
 
 ///|
+test "Native Local Values returns the original failed start at the scalar work boundary" {
+  let database = epoch_test_database("values-input-limit")
+  defer database.close_checked().unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let prepared = @host.prepare_effect_free_client_program(
+    (
+      #|{"version":"actql/0.1","id":"values-input-limit","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":3},{"id":1},{"id":2}]},"as":"seed"},{"filter":"true","as":"kept"},{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"source","result":"out"}}}}
+    ),
+    Json,
+    preparation_environment_original().unwrap(),
+    None,
+    @host.client_standard_program_preparation_limits(),
+  ).unwrap()
+  let (request, _, compiled, definition) = journal_test_prepared_run(
+    prepared, "values-input-limit-request", "values-input-limit-run",
+  )
+  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+  |> ignore
+  let assets = @host.client_local_product_assets()
+  let installed = native_values_work_test_installed_contracts()
+  let requirements = @local.prepare_source_free_runtime_requirements_result(
+    prepared,
+    installed,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    source_free_max_work=Some(102),
+  ).unwrap()
+  let failure = open_native_client_local_values_work(
+    journal,
+    request,
+    prepared,
+    compiled,
+    definition,
+    installed,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    16,
+    1000,
+    () => true,
+    requirements=Some(requirements),
+  ).unwrap_err()
+  assert_true(
+    failure.issue is Execution(Driver(Configuration(Execution(InputLimit)))),
+  )
+  guard failure.failed_start is Some(start) else {
+    fail("the input limit must retain the original Start")
+  }
+  assert_eq(
+    start.definition_cid,
+    @publication.publication_contract_identity(definition),
+  )
+  assert_true(failure.close())
+  assert_eq(
+    original_values_failure_message(failure.issue),
+    Some("sequence.input_limit"),
+  )
+  assert_false(journal.claim_physical_start(request, true).unwrap())
+}
+
+///|
 test "Native Local Values work rejects current denial before binding any Run" {
   let database = epoch_test_database("values-denied-before-bind")
   initialize_native_client_run_journal(database).unwrap()
