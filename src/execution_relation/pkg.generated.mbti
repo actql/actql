@@ -1159,6 +1159,8 @@ pub fn[T] managed_publication_bridge_matches_result_export(ManagedPublicationBri
 
 pub fn[T] managed_publication_bridge_matches_table_input_export(ManagedPublicationBridge[T], ManagedCompletedOutput[T], CompletedTableInputRelationExportPreparation, ManagedTableInputOccurrence) -> Bool
 
+pub fn[T] managed_publication_bridge_result_geometry(ManagedCompletedOutput[T], ManagedRetainedOutput[T], ManagedResultOccurrence, Int32, Int32) -> (ManagedPublicationBridgeLimits, Int32?)?
+
 pub fn[T] managed_publication_bridge_retained(ManagedPublicationBridge[T]) -> Bool
 
 pub fn[T] managed_publication_original_fits_row_limits(ManagedCompletedOutput[T], ManagedRetainedOutput[T], RetainedRowDecodeLimits, Int32, Int32) -> Bool

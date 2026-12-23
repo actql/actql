@@ -130,6 +130,29 @@ pub fn[T] managed_publication_bridge_import_geometry(
 }
 
 ///|
+/// Quote the same material's ingress and checked Result row without reading
+/// any rows. A bound above the integer wire domain stays unproven.
+pub fn[T] managed_publication_bridge_result_geometry(
+  output : ManagedCompletedOutput[T],
+  material : ManagedRetainedOutput[T],
+  result : ManagedResultOccurrence,
+  max_columns : Int32,
+  max_row_bytes : Int32,
+) -> (ManagedPublicationBridgeLimits, Int32?)? {
+  managed_publication_bridge_import_geometry(
+    output, material, max_columns, max_row_bytes,
+  ).map(geometry => {
+    let row = managed_output_value_row_wire_bound(
+      material.receipt,
+      Some(result),
+      max_columns,
+      2147483647,
+    )
+    (geometry, row)
+  })
+}
+
+///|
 /// Fixed field and binding slots from the original managed output. This
 /// sizing read does not inspect rows or grant permission to copy them.
 pub fn[T] managed_publication_bridge_fixed_entries(
