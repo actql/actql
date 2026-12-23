@@ -2,6 +2,7 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  DuckDB(@source_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
   HttpPageLimit
@@ -21,6 +22,14 @@ pub enum NativeLocalSourceReadFailure {
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    DuckDB(TransportFailure(Observed(Some("Rows")))) =>
+      (
+        "ACTQL_E_SOURCE_ROW_LIMIT", "The DuckDB Source read exceeded its row limit",
+      )
+    DuckDB(_) =>
+      (
+        "ACTQL_E_SOURCE_READ_UNAVAILABLE", "The DuckDB Source read could not complete",
+      )
     HttpStatus(status) =>
       (
         "ACTQL_E_SOURCE_HTTP_REJECTED",

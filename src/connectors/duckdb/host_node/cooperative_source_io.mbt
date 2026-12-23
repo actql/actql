@@ -3,8 +3,12 @@
 type NodeSourceSettlement
 
 ///|
-extern "js" fn node_source_completed(value : NodeSourceSettlement) -> Bool =
-  #|value => value.completed
+extern "js" fn node_source_outcome(value : NodeSourceSettlement) -> String =
+  #| value => value?.outcome ?? ""
+
+///|
+extern "js" fn node_source_failure_code(value : NodeSourceSettlement) -> String =
+  #| value => typeof value.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value.code) ? value.code : ""
 
 ///|
 extern "js" fn node_source_closed(value : NodeSourceSettlement) -> Bool =
@@ -106,12 +110,24 @@ fn node_cooperative_source_read_with_limits(
       )
     }
     match @publication_js.observe_js_operation(io) {
-      Ok(value) =>
-        {
-          completed: node_source_completed(value),
-          closed: () => node_source_closed(value),
+      Ok(value) => {
+        let closed = () => node_source_closed(value)
+        match node_source_outcome(value) {
+          "completed" => { outcome: Completed, closed, }
+          "declined" => { outcome: Declined, closed, }
+          "failed" => {
+            let code = node_source_failure_code(value)
+            {
+              outcome: Failed(
+                Observed(if code.is_empty() { None } else { Some(code) }),
+              ),
+              closed,
+            }
+          }
+          _ => { outcome: Failed(ReplyUnavailable), closed: () => false, }
         }
-      Err(_) => { completed: false, closed: () => false, }
+      }
+      Err(_) => { outcome: Failed(ReplyUnavailable), closed: () => false, }
     }
   }
 }

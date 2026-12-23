@@ -53,7 +53,7 @@ pub fn NativeSourceOperations::scan_broad(
   let limits = @duckdb_host.configured_broad_host_limits(setup).transport
   if database.begin_transaction() is Err(issue) {
     @duckdb_host.close_broad_host(run)
-    return Err(Read(Runtime(issue)))
+    return Err(Read({ primary: Runtime(issue), rollback: None, }))
   }
   let result = settle_native_source_read(
     database,
@@ -65,7 +65,7 @@ pub fn NativeSourceOperations::scan_broad(
         issue => issue.source_failure(),
       )
     },
-    issue => Read(Runtime(issue)),
+    issue => Read({ primary: Runtime(issue), rollback: None, }),
   )
   if result is Err((issue, _)) {
     @duckdb_host.close_broad_host(run)
@@ -106,46 +106,30 @@ pub fn NativeSourceOperations::open_strategy_run(
 }
 
 ///|
-/// Native transport errors are reported to the resident caller without
-/// changing the cooperative port used by other physical implementations.
-pub(all) enum NativeCooperativeSourceIssue {
-  Open(NativeReadOnlySourceIssue)
-  Read(NativeAcquisitionExecutionIssue?, @native_duckdb.NativeDuckDBIssue?)
-}
-
-///|
 /// Lend the same read-only database, statement decoder and transaction to a
 /// Common Source owner that supplies the statement and accepts its frames.
 pub fn NativeSourceOperations::cooperative_read(
   self : Self,
-  observe_issue? : (NativeCooperativeSourceIssue) -> Unit,
-) -> @duckdb_host.CooperativeSourceRead {
+) -> NativeCooperativeSourceRead {
   async fn(path, memory, limits, bounds, read, current, accounting) noraise {
-    let closed : @duckdb_host.CooperativeSourceSettlement = {
-      completed: false,
-      closed: () => true,
+    let closed = fn(
+      outcome : @duckdb_host.CooperativeSourceOutcome[CooperativeSourceFailure],
+    ) -> @duckdb_host.CooperativeSourceSettlement[CooperativeSourceFailure] {
+      { outcome, closed: () => true, }
     }
-    let report = observe_issue.unwrap_or(_ => ())
     let binding = match
       prepare_read_only_source_binding(("", ""), path, memory) {
       Ok(value) => value
-      Err(issue) => {
-        report(Open(issue))
-        return closed
-      }
+      Err(issue) => return closed(Failed(Binding(issue)))
     }
-    guard current() && (accounting.start)() else { return closed }
+    guard current() && (accounting.start)() else { return closed(Declined) }
     let database = match open_source_database(binding, self.library) {
       Ok(value) => value
-      Err(issue) => {
-        report(Open(issue))
-        return closed
-      }
+      Err(issue) => return closed(Failed(Binding(issue)))
     }
     defer database.close()
     if database.begin_transaction() is Err(issue) {
-      report(Read(Some(Runtime(issue)), None))
-      return closed
+      return closed(Failed(Read({ primary: Runtime(issue), rollback: None, })))
     }
     let primary : Ref[NativeAcquisitionExecutionIssue?] = Ref(None)
     let completed = read((statement, receive_fields, receive_rows) => {
@@ -193,11 +177,11 @@ pub fn NativeSourceOperations::cooperative_read(
         () => if completed { Ok(()) } else { Err(primary.val) },
         issue => Some(Runtime(issue)),
       ) {
-      Ok(_) => { ..closed, completed: true, }
-      Err((issue, rollback)) => {
-        report(Read(issue, rollback))
-        closed
-      }
+      Ok(_) => closed(Completed)
+      Err((Some(primary), rollback)) =>
+        closed(Failed(Read({ primary, rollback, })))
+      Err((None, Some(rollback))) => closed(Failed(Rollback(rollback)))
+      Err((None, None)) => closed(Declined)
     }
   }
 }

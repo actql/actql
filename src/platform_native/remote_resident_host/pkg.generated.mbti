@@ -87,7 +87,7 @@ pub fn plan_resident_output(ResidentExecuted, @remote_journal.Journal, String, S
 
 pub fn plan_resident_retained_input_transfer(@remote_runtime.NativeRemoteRuntime, @run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedInputCurrent, @execution_site.ExecutionSite, live_destination_limits? : ResidentRetainedPlanDestinationLimits?) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, ResidentRetainedTransferIssue]
 
-pub fn prepare_resident_borrowed_query(@host.CaptureConfiguration, @client_local_host.ClientInstalledDuckDBProfile, String, Int32, String, Int64, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise, @physical_resources.Ledger?, String, () -> Bool, ResidentSourceTransportLoan) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue]
+pub fn prepare_resident_borrowed_query(@host.CaptureConfiguration, @client_local_host.ClientInstalledDuckDBProfile, String, Int32, String, Int64, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise, @physical_resources.Ledger?, String, () -> Bool, ResidentSourceTransportLoan) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue]
 
 pub fn prepare_resident_cancelled_receiver_cleanup(@remote_journal.Journal, @execution_site.ExecutionSite, @remote_resident_site.ResidentSiteDelegation, @run_publication_host.ClientRecordedSourceCleanup, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_transfer_journal.Journal, @filesystem.Root, @remote_standard_host.NativeRemoteStandardTransferBindingLimits, () -> Bool) -> Result[() -> Result[Unit, ResidentStoppedRetainedCleanupIssue], ResidentStoppedRetainedCleanupIssue]
 
@@ -989,7 +989,7 @@ pub(all) enum ResidentSourceIssue {
 
 pub(all) enum ResidentSourcePhysical {
   Native(@host_native.NativeSourceOperations)
-  Cooperative(async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise)
+  Cooperative(async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise)
 }
 
 type ResidentSourcePublicationObservation
@@ -1034,6 +1034,6 @@ pub(all) enum ResidentStoppedSourceCleanupIssue {
 // Type aliases
 pub type ResidentCooperativeCompute = async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise
 
-pub type ResidentCooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise
+pub type ResidentCooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise
 
 // Traits

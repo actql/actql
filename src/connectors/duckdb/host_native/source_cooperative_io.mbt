@@ -1,11 +1,34 @@
 ///|
 pub(all) enum CooperativeSourceFailure {
   Binding(NativeReadOnlySourceIssue)
-  Read(NativeAcquisitionExecutionIssue)
+  Read(NativeAcquisitionFailure)
+  Rollback(@native_duckdb.NativeDuckDBIssue)
   BroadRead(@duckdb_host.BroadHostIssue)
   Transport
+  TransportFailure(@duckdb_host.CooperativeSourceTransportFailure)
+  ReturnPending
   SourceNotCurrent
   Capture
+}
+
+///|
+pub type NativeCooperativeSourceRead = @duckdb_host.CooperativeSourceReader[
+  CooperativeSourceFailure,
+]
+
+///|
+pub fn cooperative_source_with_failures(
+  read : @duckdb_host.CooperativeSourceRead,
+) -> NativeCooperativeSourceRead {
+  async fn(path, memory, limits, bounds, receive, current, accounting) noraise {
+    let reply = read(path, memory, limits, bounds, receive, current, accounting)
+    let outcome = match reply.outcome {
+      Completed => @duckdb_host.Completed
+      Declined => @duckdb_host.Declined
+      Failed(issue) => @duckdb_host.Failed(TransportFailure(issue))
+    }
+    { outcome, closed: reply.closed, }
+  }
 }
 
 ///|
@@ -21,7 +44,7 @@ pub async fn read_cooperative_source(
   binding : NativeReadOnlySourceBinding,
   setup : @duckdb_host.NativeHostConfiguration,
   nonce : String,
-  physical : @duckdb_host.CooperativeSourceRead,
+  physical : NativeCooperativeSourceRead,
   current : () -> Bool,
   charge? : (Int64) -> Bool,
 ) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise {
@@ -33,7 +56,8 @@ pub async fn read_cooperative_source(
   let run = match
     @duckdb_host.start_configured_native_host(setup, nonce, _ => settled.val) {
     Ok(value) => value
-    Err(issue) => return Err((Read(Host(issue)), () => true))
+    Err(issue) =>
+      return Err((Read({ primary: Host(issue), rollback: None, }), () => true))
   }
   let limits = @duckdb_host.configured_native_host_limits(setup)
   let transport = read_cooperative_source_receipts(
@@ -75,7 +99,8 @@ pub async fn read_cooperative_source(
   let observation = match
     @duckdb_host.complete_native_host(run, limits.completion) {
     Ok(value) => value
-    Err(issue) => return Err((Read(Host(issue)), close))
+    Err(issue) =>
+      return Err((Read({ primary: Host(issue), rollback: None, }), close))
   }
   match
     @duckdb_host.capture_native_host_source(
@@ -105,7 +130,7 @@ fn SourceReceiptIssue::source_failure(
   self : SourceReceiptIssue,
 ) -> CooperativeSourceFailure {
   match self {
-    NativeRead(issue) => Read(issue)
+    NativeRead(issue) => Read({ primary: issue, rollback: None, })
     BroadRead(issue) => BroadRead(issue)
   }
 }
@@ -115,7 +140,7 @@ pub async fn read_cooperative_broad_source(
   binding : NativeReadOnlySourceBinding,
   setup : @duckdb_host.BroadHostConfiguration,
   nonce : String,
-  physical : @duckdb_host.CooperativeSourceRead,
+  physical : NativeCooperativeSourceRead,
   current : () -> Bool,
   charge? : (Int64) -> Bool,
 ) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise {
@@ -173,7 +198,7 @@ async fn read_cooperative_source_receipts(
   binding : NativeReadOnlySourceBinding,
   limits : @duckdb.TransportColumnLimits,
   bounds : @duckdb_host.CooperativePhysicalBounds,
-  physical : @duckdb_host.CooperativeSourceRead,
+  physical : NativeCooperativeSourceRead,
   owner : SourceReceiptOwner,
   current : () -> Bool,
   charge? : (Int64) -> Bool,
@@ -222,8 +247,44 @@ async fn read_cooperative_source_receipts(
     require_current,
     { start: () => true, charge: charge.unwrap_or(_ => true), },
   )
-  if !settlement.completed || !(settlement.closed)() || failure.val is Some(_) {
-    return Err((failure.val.unwrap_or(Transport), settlement.closed))
+  finish_cooperative_source_read(settlement, failure.val, current)
+}
+
+///|
+pub fn finish_cooperative_source_read(
+  settlement : @duckdb_host.CooperativeSourceSettlement[
+    CooperativeSourceFailure,
+  ],
+  failure : CooperativeSourceFailure?,
+  current : () -> Bool,
+  returned? : Bool,
+) -> Result[() -> Bool, (CooperativeSourceFailure, () -> Bool)] {
+  match settlement.outcome {
+    Completed => {
+      let returned = match returned {
+        Some(value) => value
+        None => (settlement.closed)()
+      }
+      if failure is Some(issue) {
+        return Err((issue, settlement.closed))
+      }
+      if !returned {
+        return Err((ReturnPending, settlement.closed))
+      }
+    }
+    Declined => return Err((failure.unwrap_or(Transport), settlement.closed))
+    Failed(physical) => {
+      let issue = match (failure, physical) {
+        (
+          Some(Read(issue)),
+          Rollback(rollback)
+          | Read({ rollback: Some(rollback), .. }),
+        ) => Read({ ..issue, rollback: Some(rollback), })
+        (Some(issue), _) => issue
+        (None, issue) => issue
+      }
+      return Err((issue, settlement.closed))
+    }
   }
   if !current() {
     return Err((SourceNotCurrent, settlement.closed))

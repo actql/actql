@@ -60,7 +60,7 @@ test('cooperative Whole Source keeps one read transaction and exact UTF-8 charge
   // One read-only transaction ends through the physical close path.
   assert.deepEqual(controls.map(event => event.sql), ['BEGIN TRANSACTION', 'ROLLBACK']);
   assert.strictEqual(controls[0].connection, controls[1].connection);
-  assert.equal(settlement.completed, true);
+  assert.equal(settlement.outcome, 'completed');
   assert.equal(settlement.closed(), true);
 });
 
@@ -95,8 +95,20 @@ test('cooperative Whole Source returns the original page refusal and settles wit
   assert.deepEqual(pages, [0, 1]);
   assert.equal(failures.length, 1);
   assert.strictEqual(failures[0], refusal);
-  assert.equal(settlement.completed, false);
+  assert(settlement.outcome === 'failed');
+  assert.equal(settlement.code, undefined);
   assert.equal(settlement.closed(), true);
+});
+
+test('cooperative Whole Source keeps a receiver refusal distinct from a physical failure', async t => {
+  const path = await wholeSourceDatabase(t);
+  const read = bindCooperativeDuckDBRead(limits);
+  const result = await read(path, BigInt(limits.memoryBytes), limits.maxChunkRows, limits.maxChunkBytes,
+    command => command({sql: 'SELECT payload FROM entries', parameters: []}, () => false,
+      () => assert.fail('a refused header must prevent rows')),
+    () => true);
+  assert.equal(result.outcome, 'declined');
+  assert.equal(result.closed(), true);
 });
 
 test('captured Source reports the physical failure and lends exactly one cleanup owner', async t => {
@@ -126,7 +138,8 @@ test('captured Source reports the physical failure and lends exactly one cleanup
     assert.equal(observed.length, 1);
     assert.equal(observed[0].failure.code, 'Rows');
     assert.equal(observed[0].refused, false);
-    assert.equal(result.completed, false);
+    assert(result.outcome === 'failed');
+    assert.equal(result.code, 'Rows');
     assert.equal(result.closed(), false);
     assert.equal(result.closed(), false);
     await new Promise<void>(resolve => setImmediate(resolve));

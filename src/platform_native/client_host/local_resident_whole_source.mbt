@@ -73,7 +73,7 @@ async fn NativeLocalResidentWholeSource::read(
 
   let physical = match self.source.physical {
     Native(operations) => operations.cooperative_read()
-    Cooperative(read) => read
+    Cooperative(read) => @source_native.cooperative_source_with_failures(read)
   }
   stopped.val = () => false
   let transport = physical(
@@ -128,10 +128,16 @@ async fn NativeLocalResidentWholeSource::read(
     close: transport.closed,
     stopped: (transport.closed)(),
   }
-  if !transport.completed ||
-    !result.stopped ||
-    !current() ||
-    responses.consume_observation() is Err(_) ||
+  if @source_native.finish_cooperative_source_read(
+      transport,
+      None,
+      current,
+      returned=result.stopped,
+    )
+    is Err((issue, _)) {
+    return { ..result, failure: Some(DuckDB(issue)), }
+  }
+  if responses.consume_observation() is Err(_) ||
     @rows.finish_row_run(run) is Err(_) {
     return result
   }

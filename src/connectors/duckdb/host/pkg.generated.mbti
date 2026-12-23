@@ -202,9 +202,20 @@ pub(all) struct CooperativeSourceAccounting {
   charge : (Int64) -> Bool
 }
 
-pub(all) struct CooperativeSourceSettlement {
-  completed : Bool
+pub(all) enum CooperativeSourceOutcome[Issue] {
+  Completed
+  Declined
+  Failed(Issue)
+}
+
+pub(all) struct CooperativeSourceSettlement[Issue] {
+  outcome : CooperativeSourceOutcome[Issue]
   closed : () -> Bool
+}
+
+pub(all) enum CooperativeSourceTransportFailure {
+  Observed(String?)
+  ReplyUnavailable
 }
 
 pub struct NativeCapacity {
@@ -275,6 +286,8 @@ pub type CooperativeComputeTransaction = async (async () -> Bool noraise, async 
 
 pub type CooperativeSourceCommand = async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
 
-pub type CooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, CooperativeSourceAccounting) -> CooperativeSourceSettlement noraise
+pub type CooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, CooperativeSourceAccounting) -> CooperativeSourceSettlement[CooperativeSourceTransportFailure] noraise
+
+pub type CooperativeSourceReader[Issue] = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, CooperativeSourceAccounting) -> CooperativeSourceSettlement[Issue] noraise
 
 // Traits

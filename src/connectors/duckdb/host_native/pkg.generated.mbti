@@ -40,6 +40,8 @@ pub fn commit_native_local_policy_response(@standard_host.StrategyHostDispatch, 
 
 pub fn consult_native_standard_policy(NativeStandardPolicyConsultation) -> Result[Unit, NativeStandardPolicyIssue]
 
+pub fn cooperative_source_with_failures(async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[CooperativeSourceFailure] noraise
+
 pub fn execute_native_acquisition_runtime(NativeAcquisitionRuntime) -> Result[@acquisition.DuckDBNativeObservation, NativeAcquisitionFailure]
 
 pub fn execute_native_compute_runtime(NativeComputeRuntime) -> Result[@execution_relation.CompletedOutput, NativeComputeFailure]
@@ -51,6 +53,8 @@ pub fn execute_native_strategy_compute_task(NativeStrategyComputeRun, @driver.St
 pub fn execute_next_native_standard_strategy_task(NativeStandardStrategyRun, original_task? : Int32) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue]
 
 pub fn fail_next_native_resident_transaction_end(NativeStandardStrategyRun, Bool) -> Unit
+
+pub fn finish_cooperative_source_read(@host.CooperativeSourceSettlement[CooperativeSourceFailure], CooperativeSourceFailure?, () -> Bool, returned? : Bool) -> Result[() -> Bool, (CooperativeSourceFailure, () -> Bool)]
 
 pub fn native_acquisition_runtime_output(NativeAcquisitionRuntime) -> Result[@acquisition.DuckDBNativeOutput, @host.NativeHostIssue]
 
@@ -114,9 +118,9 @@ pub fn prepare_native_standard_strategy_performance_choice(NativeStandardStrateg
 
 pub fn rank_native_operational_estimate(@standard_host.StrategyHostDispatch, @physical_strategy_host.OperationalEstimateSidecar, Int32, String, @trusted_clock.NativeTrustedClock, quantity? : String) -> Result[@physical_strategy_host.EmpiricalRanking, NativeStandardPolicyIssue]
 
-pub async fn read_cooperative_broad_source(NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise, () -> Bool, charge? : (Int64) -> Bool) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise
+pub async fn read_cooperative_broad_source(NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[CooperativeSourceFailure] noraise, () -> Bool, charge? : (Int64) -> Bool) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise
 
-pub async fn read_cooperative_source(NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise, () -> Bool, charge? : (Int64) -> Bool) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise
+pub async fn read_cooperative_source(NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[CooperativeSourceFailure] noraise, () -> Bool, charge? : (Int64) -> Bool) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise
 
 pub fn read_native_standard_task_output(NativeStandardStrategyRun, Int32, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> Result[@execution_relation.CompletedOutput, NativeStandardRunPublicationIssue]
 
@@ -141,9 +145,12 @@ pub(all) struct CooperativeSourceCapture {
 
 pub(all) enum CooperativeSourceFailure {
   Binding(NativeReadOnlySourceIssue)
-  Read(NativeAcquisitionExecutionIssue)
+  Read(NativeAcquisitionFailure)
+  Rollback(@native.NativeDuckDBIssue)
   BroadRead(@host.BroadHostIssue)
   Transport
+  TransportFailure(@host.CooperativeSourceTransportFailure)
+  ReturnPending
   SourceNotCurrent
   Capture
 }
@@ -205,11 +212,6 @@ pub(all) struct NativeComputeImportLimits {
 type NativeComputeRetainedInput
 
 type NativeComputeRuntime
-
-pub(all) enum NativeCooperativeSourceIssue {
-  Open(NativeReadOnlySourceIssue)
-  Read(NativeAcquisitionExecutionIssue?, @native.NativeDuckDBIssue?)
-}
 
 pub struct NativeLocalPerformanceProfile {
   root_path : String
@@ -303,7 +305,7 @@ pub(all) enum NativeReadOnlySourceIssue {
 }
 
 type NativeSourceOperations
-pub fn NativeSourceOperations::cooperative_read(Self, observe_issue? : (NativeCooperativeSourceIssue) -> Unit) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise
+pub fn NativeSourceOperations::cooperative_read(Self) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[CooperativeSourceFailure] noraise
 pub fn NativeSourceOperations::open_read_only(Self, NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String) -> Result[NativeAcquisitionRuntime, NativeReadOnlySourceIssue]
 pub fn NativeSourceOperations::open_strategy_run(Self, @standard_host.StrategyHostDispatch, NativeComputeImportLimits, Int64, Int64, NativeStrategyRetainedOutputProfile?) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue]
 pub fn NativeSourceOperations::scan_broad(Self, NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, () -> Bool) -> Result[BroadSourceScan, CooperativeSourceFailure]
@@ -465,5 +467,6 @@ pub(all) struct NativeStrategyRetainedOutputProfile {
 }
 
 // Type aliases
+pub type NativeCooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[CooperativeSourceFailure] noraise
 
 // Traits

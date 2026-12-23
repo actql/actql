@@ -197,7 +197,8 @@ pub fn cooperative_join_sources_fixture(
             let held_before = owner.usage().held_bytes
             let acquired = operation.acquire_cooperative()
             let completed = owner.complete_acquisition(index, acquired)
-            if completed is Err(CooperativeAcquisition(Transport)) {
+            if completed
+              is Err(CooperativeAcquisition(TransportFailure(Observed(_)))) {
               failed_acquisition_holdings.val = Some(
                 (held_before, owner.usage().held_bytes),
               )
@@ -290,7 +291,7 @@ pub fn cooperative_join_sources_fixture(
           }
           return result.stringify()
         }
-        Some((task, CooperativeAcquisition(Transport))) => {
+        Some((task, CooperativeAcquisition(TransportFailure(Observed(_))))) => {
           let (held_before, held_after) = failed_acquisition_holdings.val.unwrap()
           let closed = owner.close()
           let usage = owner.usage()

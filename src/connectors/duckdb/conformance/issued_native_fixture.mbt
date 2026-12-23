@@ -233,18 +233,20 @@ pub fn cooperative_source_fixture_rows(
       is Ok(binding) else {
       return -1
     }
-    let physical = @node_source.node_cooperative_source_read(transport)
+    let physical = @native_source.cooperative_source_with_failures(
+      @node_source.node_cooperative_source_read(transport),
+    )
     match
       @native_source.read_cooperative_source(
         binding, setup, nonce, physical, current,
       ) {
       Err((SourceNotCurrent, close)) => if close() { -2 } else { -3 }
-      Err((Read(Host(Attempt(Receiving(Values(RowLimit))))), close)) =>
-        if close() {
-          -4
-        } else {
-          -3
-        }
+      Err(
+        (
+          Read({ primary: Host(Attempt(Receiving(Values(RowLimit)))), .. }),
+          close,
+        ),
+      ) => if close() { -4 } else { -3 }
       Err((_, close)) => {
         close() |> ignore
         -1

@@ -3,6 +3,10 @@ import {observePhysicalCleanup, resolveLocalSourceFile, withAdmittedSourceDataba
 import {sourceFieldsFrame, type SourceAccounting, type SourceChunk, type SourceFields, type SourceLimits,
   type SourceSession} from './source-acquisition.mjs';
 import {DuckDBTransportError} from './configuration.mjs';
+import {failureMember} from './failure-envelope.mjs';
+
+type SourceSettlement = Readonly<({outcome: 'completed' | 'declined'} |
+  {outcome: 'failed'; code: string | undefined}) & {closed(): boolean}>;
 
 type PhysicalStatement = Readonly<{sql: string; parameters: readonly string[]}>;
 type PhysicalCommand = (statement: PhysicalStatement, fields: (wire: string) => boolean,
@@ -24,7 +28,7 @@ function readCooperativeSourceCommand(session: SourceSession, statement: Physica
 export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSignal, captured?: CapturedRead) {
   return async (path: string, memoryBytes: bigint, maxChunkRows: number, maxChunkBytes: number,
     read: (command: PhysicalCommand) => Promise<boolean>, requireCurrent: () => boolean,
-    start?: () => boolean, charge?: (bytes: bigint) => boolean) => {
+    start?: () => boolean, charge?: (bytes: bigint) => boolean): Promise<SourceSettlement> => {
     let started = false;
     let stopped = false;
     let receiverRefused = false;
@@ -72,15 +76,19 @@ export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSi
       };
       if (typeof target === 'string') await withAdmittedSourceDatabase(target, bounded, receive, signal, accounting);
       else await withSourceDatabase(target, bounded, receive, signal, accounting);
-      return {completed: true, closed};
+      return {outcome: 'completed', closed};
     } catch (cause) {
       captured?.failed(cause, receiverRefused);
-      const handle = (cause as {cleanupHandle?: Parameters<typeof observePhysicalCleanup>[0]} | null)?.cleanupHandle;
+      const handle = failureMember(cause, 'cleanupHandle') as Parameters<typeof observePhysicalCleanup>[0];
       // The captured caller retains the original cleanup handle and retries it.
       // Its closed probe must not start a second retry.
       const confirmClosed = captured === undefined ? observePhysicalCleanup(handle, closed)
         : () => handle === undefined ? closed() : !handle.status().pending;
-      return {completed: false, closed: confirmClosed};
+      const code = failureMember(cause, 'code');
+      if (receiverRefused && code === 'ReceiptRefused' && failureMember(cause, 'cleanupErrors') === undefined) {
+        return {outcome: 'declined', closed: confirmClosed};
+      }
+      return {outcome: 'failed', code: typeof code === 'string' ? code : undefined, closed: confirmClosed};
     }
   };
 }

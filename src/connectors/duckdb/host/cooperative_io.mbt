@@ -8,10 +8,16 @@ pub type CooperativeSourceCommand = async (
 ) -> Bool noraise
 
 ///|
-/// A failed or interrupted operation can leave the connection with its
-/// physical observer. The same observer reports when cleanup really finished.
-pub(all) struct CooperativeSourceSettlement {
-  completed : Bool
+pub(all) enum CooperativeSourceOutcome[Issue] {
+  Completed
+  Declined
+  Failed(Issue)
+}
+
+///|
+/// The outcome and close observation belong to the same physical read.
+pub(all) struct CooperativeSourceSettlement[Issue] {
+  outcome : CooperativeSourceOutcome[Issue]
   closed : () -> Bool
 }
 
@@ -35,7 +41,7 @@ pub(all) struct CooperativeSourceAccounting {
 ///|
 /// After resolving the installed path, the physical driver checks the
 /// supplied current authority immediately before opening the database.
-pub type CooperativeSourceRead = async (
+pub type CooperativeSourceReader[Issue] = async (
   String,
   Int64,
   @duckdb.TransportColumnLimits,
@@ -43,7 +49,18 @@ pub type CooperativeSourceRead = async (
   async (CooperativeSourceCommand) -> Bool noraise,
   () -> Bool,
   CooperativeSourceAccounting,
-) -> CooperativeSourceSettlement noraise
+) -> CooperativeSourceSettlement[Issue] noraise
+
+///|
+pub(all) enum CooperativeSourceTransportFailure {
+  Observed(String?)
+  ReplyUnavailable
+}
+
+///|
+pub type CooperativeSourceRead = CooperativeSourceReader[
+  CooperativeSourceTransportFailure,
+]
 
 ///|
 pub(all) struct CooperativeComputeObservation {
