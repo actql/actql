@@ -192,7 +192,10 @@ fn LocalCheckContext::project_request(
     eligible=project_directory && resident is None,
   )
   let http = local_host_result(
-    capture.adopted_sdk_source_in_original_read(site_material=true),
+    capture.adopted_operator_https_source_in_original_read(
+      self.audience,
+      environment,
+    ),
   )
   let (environment, publication, publication_wire) = match
     (project, http, original.runtime) {

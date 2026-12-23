@@ -366,6 +366,49 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     owner.operator_settings is Some((settings, name, evidence)) else {
     return Ok(None)
   }
+  self
+  .read_adopted_source_material(source, settings.principal, site_material)
+  .bind(https_sites => {
+    self
+    .read_adopted_sdk_check_environment_in_original_read(
+      name,
+      evidence,
+      graph=host.graph_snapshot_store_selected(),
+    )
+    .map(environment => {
+      Some({ source: Some(source), environment, https_sites, })
+    })
+  })
+}
+
+///|
+/// An explicit Operator command already admits its Check Environment. Its
+/// Session holds the selected Site original even without a retained Product.
+pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read(
+  self : Self,
+  principal : String,
+  environment : @checked.CheckEnvironment,
+) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    host.session.https_source is Some(selected) else {
+    return Ok(None)
+  }
+  let source : NativeLocalSourceInstallation = HttpsSite(selected)
+  self
+  .read_adopted_source_material(source, principal, true)
+  .map(https_sites => Some({ source: Some(source), environment, https_sites, }))
+}
+
+///|
+fn NativeLocalJournalCapture::read_adopted_source_material(
+  self : Self,
+  source : NativeLocalSourceInstallation,
+  principal : String,
+  site_material : Bool,
+) -> Result[
+  Array[NativeLocalAdoptedHttpsSiteDocuments]?,
+  NativeLocalAdoptionIssue,
+] {
   let (source_name, source_body) = source.original_configuration()
   self
   .selected_configuration_in_original_read(source_name)
@@ -381,7 +424,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
         Err(issue) => return Err(issue)
       }
     }
-    let https_sites = if site_material && source is HttpsSite(selection) {
+    if site_material && source is HttpsSite(selection) {
       let count = selection.sites.length().to_int64()
       if count > 1L {
         let metadata = operator_metadata_price(
@@ -403,24 +446,15 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
               profile_version: selected.profile_version,
               site_file: selected.site_file,
               site,
-              principal: settings.principal,
+              principal,
               capture: self,
             })
         }
       }
-      Some(sites)
+      Ok(Some(sites))
     } else {
-      None
+      Ok(None)
     }
-    self
-    .read_adopted_sdk_check_environment_in_original_read(
-      name,
-      evidence,
-      graph=host.graph_snapshot_store_selected(),
-    )
-    .map(environment => {
-      Some({ source: Some(source), environment, https_sites, })
-    })
   })
 }
 

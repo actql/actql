@@ -136,7 +136,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   )
   let (http_context, http_ports) = if configuration.https_source is Some(_) {
     let context = local_host_result(
-      capture.adopted_sdk_source_in_original_read(site_material=true),
+      capture.adopted_operator_https_source_in_original_read(
+        settings.principal,
+        environment,
+      ),
     )
     match context {
       Some(context) => {
