@@ -42,7 +42,7 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
   `);
 });
 
-test('selected DuckDB reports an actually missing optional dependency', async t => {
+test('selected DuckDB reports an incomplete standard Node installation', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-missing-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   await copyFile(new URL('../connectors/duckdb/node/native-runtime.mjs', import.meta.url),
@@ -56,8 +56,9 @@ test('selected DuckDB reports an actually missing optional dependency', async t 
     for (const load of [loadDuckDBCooperativeRuntime, loadDuckDBSession]) {
       await assert.rejects(load(), error => {
         assert.equal(error.code, 'DuckDBDependencyUnavailable');
-        assert.equal(error.message.includes('install @duckdb/node-api@2.0.1-r.1'), true);
+        assert.match(error.message, /reinstall the standard Node package/u);
         assert.equal(error.cause.code, 'ERR_MODULE_NOT_FOUND');
+        assert.ok(error.cause.message.includes('@duckdb/node-api'));
         return true;
       });
     }
