@@ -312,6 +312,14 @@ test "same authored Unicode sort Program reserves publication on its original ch
   assert_eq(execution.rows().unwrap(), [
     "{\"id\":1,\"label\":\"é\"}", "{\"id\":2,\"label\":\"東京\"}",
   ])
+  let ledger = @strategy.captured_dag_ledger(execution.run)
+  let holder = managed_run_publication_body(run, prepared).unwrap()
+  let (_, body_execution) = @resources.preparation_body_borrow_reserved_extents(
+    holder,
+  ).unwrap()
+  let completed = @resources.ledger_usage(ledger)
+  assert_eq(completed.reserved_execution_bytes, body_execution)
+  assert_true(completed.held_bytes > 0L)
   let facts = " scalar=" +
     (plan.capacity_plan.scalar_demand is Some(_)).to_string() +
     " scalar_schema=" +
@@ -328,6 +336,13 @@ test "same authored Unicode sort Program reserves publication on its original ch
     Err(_) => fail("other typed publication issue" + facts)
   }
   assert_true(physical_equal(run.publication.unwrap(), publication))
+  let (_, publication_execution) = @resources.preparation_body_borrow_reserved_extents(
+    publication.holder,
+  ).unwrap()
+  let reserved = @resources.ledger_usage(ledger)
+  assert_true(publication_execution > 0L)
+  assert_eq(reserved.reserved_execution_bytes, publication_execution)
+  assert_eq(reserved.held_bytes, completed.held_bytes)
   // Use the same retained Plan's actual export limits and the original
   // physical output bridge. No replacement Result/schema/row owner is issued.
   let limits = installed_managed_publication_limits(run, prepared, 10000000).unwrap()
@@ -434,6 +449,11 @@ test "same authored Unicode sort Program reserves publication on its original ch
   @execution.close_managed_publication_bridge(bridge)
   assert_true(execution.close())
   retire_installed_managed_run(run).unwrap()
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.reserved_execution_bytes, 0L)
+  assert_eq(returned.reserved_retention_bytes, 0L)
+  assert_eq(returned.held_bytes, 0L)
+  assert_eq(returned.live_reservations, 0)
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
 
