@@ -5,6 +5,8 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {DuckDBConnection, DuckDBInstance} from '@duckdb/node-api';
 import {bindCooperativeDuckDBRead} from '../cooperative-source.mjs';
+import {authorizeLocalDatabase} from '../session.mjs';
+import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
 const limits = {maxRows: 20, maxCells: 20, maxTransportBytes: 10000, maxSqlBytes: 5000,
   maxParameters: 1, maxColumns: 1, maxChunkRows: 1, maxChunkBytes: 500,
@@ -95,4 +97,45 @@ test('cooperative Whole Source returns the original page refusal and settles wit
   assert.strictEqual(failures[0], refusal);
   assert.equal(settlement.completed, false);
   assert.equal(settlement.closed(), true);
+});
+
+test('captured Source reports the physical failure and lends exactly one cleanup owner', async t => {
+  const path = await wholeSourceDatabase(t);
+  const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
+  let starts = 0, closes = 0;
+  let allowClose = false;
+  const physicalClose = DuckDBInstance.prototype.closeSync;
+  t.mock.method(DuckDBInstance.prototype, 'closeSync', function (this: DuckDBInstance) {
+    closes++;
+    if (!allowClose) throw new Error('retained DuckDB close');
+    return physicalClose.call(this);
+  });
+  type Failure = {code?: string; cleanupHandle?: {retry(): Promise<unknown>}};
+  const observed: {failure: Failure; refused: boolean}[] = [];
+  const read = bindCooperativeDuckDBRead({...limits, maxRows: 1}, undefined, {
+    path, grant,
+    started() {starts++;},
+    failed(failure, refused) {observed.push({failure: failure as Failure, refused});},
+  });
+  const result = await read(path, BigInt(limits.memoryBytes), limits.maxChunkRows, limits.maxChunkBytes,
+    command => command({sql: 'SELECT payload FROM entries ORDER BY payload', parameters: []}, () => true, () => true),
+    () => true);
+  const cleanup = observed[0]?.failure.cleanupHandle;
+  try {
+    assert.equal(starts, 1);
+    assert.equal(observed.length, 1);
+    assert.equal(observed[0].failure.code, 'Rows');
+    assert.equal(observed[0].refused, false);
+    assert.equal(result.completed, false);
+    assert.equal(result.closed(), false);
+    assert.equal(result.closed(), false);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(closes, 1, 'observing a captured settlement must not schedule a retry');
+    assert.ok(cleanup);
+  } finally {
+    allowClose = true;
+    if (cleanup !== undefined) await cleanup.retry();
+  }
+  assert.equal(result.closed(), true);
+  assert.equal(closes, 2);
 });
