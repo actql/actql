@@ -39,6 +39,11 @@ extern "js" fn InstalledLocalRunObserver::values_failure(
 ) -> ((String) -> Unit)? = "(ports) => ports.valuesFailure"
 
 ///|
+extern "js" fn InstalledLocalRunObserver::preparation_capacity_refused(
+  self : Self,
+) -> ((String) -> Unit)? = "(ports) => ports.preparationCapacityRefused"
+
+///|
 extern "js" fn InstalledLocalRunObserver::close(self : Self) -> Unit = "(ports) => ports.close()"
 
 ///|

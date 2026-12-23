@@ -287,12 +287,12 @@ async function drainOriginalRows(result: NamedResult, expected: number) {
 // The installed Host emits this existing typed Common projection. An error
 // code, an error.capacity property, or a failed quote without amounts is not
 // this witness. These comparisons check evidence, not resource admission.
-function originalBudgetRefusal(observations: readonly CapacityObservation[], receipt: Receipt, memory: RequestMemory) {
-  // These absences alone prove nothing. The same failed snapshot's typed
-  // diagnostic below identifies the pre-exchange boundary independently.
+async function originalBudgetRefusal(client: Client, document: string,
+  observations: readonly CapacityObservation[], receipt: Receipt, memory: RequestMemory) {
   assert.equal(receipt.outcome, undefined);
-  assert.equal(receipt.input, undefined);
   assert.equal(receipt.attempt, undefined);
+  assert.deepEqual(receipt.input?.input, {text: document, format: 'sql'});
+  assert(receipt.input?.submissionRef);
   assert.equal(observations.length, 1, 'Require one actual snapshot-capacity diagnostic');
   const original = observations[0]!;
   assert.equal(original?.phase, 'request_snapshot');
@@ -313,7 +313,9 @@ function originalBudgetRefusal(observations: readonly CapacityObservation[], rec
   assert(availableExecution <= BigInt(memory.executionBytes));
   assert(original.dimension === 'retention' ? requiredRetention > availableRetention
     : requiredRetention <= availableRetention && requiredExecution > availableExecution);
-  return {...original, outcome: 'pre_send_capture', classification: 'resource_limit', verified: true};
+  const lookup = await client.lookupSubmission(receipt.input.submissionRef);
+  assert.equal(lookup.kind, 'unresolvable');
+  return {...original, outcome: 'before_admission', lookup: lookup.kind, classification: 'resource_limit', verified: true};
 }
 let client: Client | undefined, failed = false, primary: unknown;
 const cleanup: unknown[] = [], programs: string[] = [];
@@ -359,12 +361,11 @@ try {
         attempt: getSubmissionAttempt(original)};
       report.budgetPublicOutcome = receipt.outcome;
       report.budgetPublicAttempt = receipt.attempt;
-      report.budgetInputPublished = receipt.input !== undefined;
       report.budgetDisposition = receipt.outcome?.kind ?? receipt.attempt?.kind ?? 'unclassified_failure';
       try {
-        report.budgetRefusal = originalBudgetRefusal(capacityObservations,
+        report.budgetRefusal = await originalBudgetRefusal(client!, document, capacityObservations,
           receipt, report.requestMemory!);
-        report.budgetDisposition = 'pre_send_capture';
+        report.budgetDisposition = 'before_admission';
       } catch (error) {
         report.budgetControlFailure = {name: (error as FailureData | null | undefined)?.name, code: (error as FailureData | null | undefined)?.code};
         throw original; // Keep the actual public failure if its cause is unproved.
@@ -387,7 +388,7 @@ try {
     assert(refused, 'Require actual original memory refusal before a Run');
     const receipt = {outcome: getSubmissionOutcome(original), input: getSubmissionInput(original),
       attempt: getSubmissionAttempt(original)};
-    try {report.memoryRefusal = originalBudgetRefusal(capacityObservations, receipt, report.requestMemory!);}
+    try {report.memoryRefusal = await originalBudgetRefusal(client, document, capacityObservations, receipt, report.requestMemory!);}
     catch {throw original;}
     assert.equal(workObservations.length, 0);
     report.resourceRecovery = await sameHostSmallResult(client, report, span, save);

@@ -880,7 +880,11 @@ pub fn[I] reserve_request_installed_submission_intake(
           input,
           retained,
           execution,
-        ).map_err(issue => ClientRequestPreparationIssue::Capacity(issue))
+        ).map_err(issue => {
+          original_request_snapshot_capacity_issue(
+            owner, input, retained, execution, issue,
+          )
+        })
       },
       () => owner.phase = Open,
     ) {
@@ -1002,7 +1006,7 @@ fn[I] reserve_request_native_intake(
   preparation_module_call(
     () => {
       @resources.reserve_working_preparation_phase(owner.capacity, input, r, e).map_err(issue => {
-          ClientRequestPreparationIssue::Capacity(issue)
+          original_request_snapshot_capacity_issue(owner, input, r, e, issue)
         },
       )
     },

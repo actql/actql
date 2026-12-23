@@ -1663,8 +1663,12 @@ fn installed_submit_public_issue(
   let code = match issue {
     Submission(ConfiguredHttpsWrite(refusal)) =>
       refusal.refusal_code().unwrap_or("ClientHostFailure")
-    Submission(Intake(Capacity(Resource(RetentionLimit | ExecutionLimit)))) =>
-      "ClientRequestTooLarge"
+    Submission(
+      Intake(
+        Capacity(Resource(RetentionLimit | ExecutionLimit))
+        | SnapshotCapacityExceeded(_, _),
+      ),
+    ) => "ClientRequestTooLarge"
     Submission(EffectFailureUnrecorded(_)) => "RunFailureRecordingUnavailable"
     Submission(ModelCancellationTerminal(_)) => "RunStateObservationUnavailable"
     Submission(
@@ -2231,6 +2235,29 @@ async fn submit_installed_local(
   let reply = match submitted {
     Err(issue) => Err(Adoption(issue))
     Ok(reply) => reply.map_err(issue => Submission(issue))
+  }
+  if reply is Err(Submission(Intake(SnapshotCapacityExceeded(_, refusal)))) &&
+    original.run_observer.bind(observer => {
+      observer.preparation_capacity_refused()
+    })
+    is Some(emit) {
+    let diagnostic : Json = {
+      "phase": Json::string(refusal.phase),
+      "dimension": Json::string(refusal.dimension),
+      "requiredRetentionBytes": Json::string(
+        refusal.required_retention.to_string(),
+      ),
+      "requiredExecutionBytes": Json::string(
+        refusal.required_execution.to_string(),
+      ),
+      "availableRetentionBytes": Json::string(
+        refusal.available_retention.to_string(),
+      ),
+      "availableExecutionBytes": Json::string(
+        refusal.available_execution.to_string(),
+      ),
+    }
+    emit(diagnostic.stringify())
   }
   if original.submission is Some(submission) {
     if reply is Ok(_) &&

@@ -152,11 +152,11 @@ export async function runCollectionPhase({collection, command, record, capturePi
       }
     } else if (phase === 'budget') {
       assert.equal(actual.budgetRefusal?.verified, true);
-      assert.equal(actual.budgetDisposition, 'pre_send_capture');
-      assert.equal(actual.budgetInputPublished, false);
+      assert.equal(actual.budgetDisposition, 'before_admission');
       assert.equal(actual.budgetPublicOutcome, undefined); assert.equal(actual.budgetPublicAttempt, undefined);
       assert.equal(actual.budgetRefusal!.phase, 'request_snapshot');
-      assert.equal(actual.budgetRefusal!.outcome, 'pre_send_capture');
+      assert.equal(actual.budgetRefusal!.outcome, 'before_admission');
+      assert.equal(actual.budgetRefusal!.lookup, 'unresolvable');
       assert.equal(actual.budgetRefusal!.classification, 'resource_limit');
       assert.equal(actual.budgetRefusal!.dimension, 'retention');
       const amounts = ['requiredRetentionBytes', 'requiredExecutionBytes',
@@ -178,7 +178,8 @@ export async function runCollectionPhase({collection, command, record, capturePi
         assert.equal(actual.memoryRefusal?.verified, true);
         assert.equal(actual.memoryRefusal!.phase, 'request_snapshot');
         assert.equal(actual.memoryRefusal!.classification, 'resource_limit');
-        assert.equal(actual.memoryRefusal!.outcome, 'pre_send_capture');
+        assert.equal(actual.memoryRefusal!.outcome, 'before_admission');
+        assert.equal(actual.memoryRefusal!.lookup, 'unresolvable');
         const amounts = ['requiredRetentionBytes', 'requiredExecutionBytes',
           'availableRetentionBytes', 'availableExecutionBytes'].map(key => {
           const text = actual.memoryRefusal![key];
