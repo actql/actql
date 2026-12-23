@@ -217,7 +217,7 @@ fn NativeLocalJournalCapture::select_model_public_review_limit(
 }
 
 ///|
-fn NativeLocalJournalCapture::read_model_review_location_in_snapshot(
+fn NativeLocalJournalCapture::read_checkpoint_review_location_in_snapshot(
   self : Self,
   checkpoint_cid : String,
   queries : NativeLocalJournalReadQueries,
@@ -243,8 +243,6 @@ fn NativeLocalJournalCapture::read_model_review_location_in_snapshot(
 fn NativeLocalJournalCapture::read_model_review_in_snapshot(
   self : Self,
   authority : NativeLocalPolicyAuthority,
-  namespace_id : String,
-  binding : String,
   checkpoint_cid : String,
   maximum : Int32,
   at : String,
@@ -252,35 +250,16 @@ fn NativeLocalJournalCapture::read_model_review_in_snapshot(
   queries : NativeLocalJournalReadQueries,
   read : @publication_store.NativePublicationRead,
   key : Bytes,
-  id : String,
+  waiting : @host.ClientModelWaitingOriginal,
   bytes : BytesView,
 ) -> Result[Result[String, String], NativeClientRunJournalIssue] {
   let host = authority.host
-  let scope = authority.run_read_scope()
   let fund = (bytes, nodes, depth) => {
     self.prepare_model_entry_construction(Some(bytes), nodes~, depth~) is Ok(_)
   }
   let fund_read = bytes => queries.fund_read_metadata(bytes, bytes) is Ok(_)
-  let original = match
-    self.read_scoped_checkpoint_public_review_original(
-      host,
-      queries,
-      namespace_id,
-      scope,
-      binding,
-      id,
-      retain_output=false,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let (artifact, request) = match original {
-    Some(@host.ModelReview(waiting)) =>
-      (waiting.checkpoint.artifact, waiting.run.request)
-    Some(@host.ClosedModelReview(closed)) if closed.checkpoint.artifact.checkpoint_cid ==
-      checkpoint_cid => return Err(CustodyLost)
-    _ => return Err(AuthorizationDenied)
-  }
+  let artifact = waiting.checkpoint.artifact
+  let request = waiting.run.request
   guard artifact.checkpoint_cid == checkpoint_cid &&
     current() &&
     authority.current_for(host.journal, request) else {

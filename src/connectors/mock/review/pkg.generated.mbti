@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn emit_effect_review_reference(@encode_core.Writer, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, connector_recovery? : Array[EffectConnectorRecovery]) -> Unit raise @encode_core.EncodeFailure
+pub fn emit_effect_review_reference(@encode_core.Writer, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, preview_wire_cid? : String?, connector_recovery? : Array[EffectConnectorRecovery]) -> Unit raise @encode_core.EncodeFailure
 
 // Errors
 

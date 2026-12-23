@@ -586,7 +586,8 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     epoch_text(fields, "review_projection_cid") ==
     Some(artifact.checkpoint.review_projection_cid) &&
     epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
-    epoch_text(fields, "captured_run_cid") is Some(cid) else {
+    epoch_text(fields, "captured_run_cid") is Some(cid) &&
+    saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) else {
     return Err(CustodyLost)
   }
   let mut capture_retained = retained
@@ -685,6 +686,21 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           is Ok(_)
         },
         retain_review~,
+        projection_custody=preview_wire_cid.map(digest => {
+          (
+            digest,
+            bytes => {
+              capture.prepare_private_store_layouts_construction(
+                0,
+                _ => None,
+                additional_retained=captured_retained,
+                initial_workspace=bytes,
+                initial_block=bytes,
+              )
+              is Ok(_)
+            },
+          )
+        }),
       )
       .map_err(issue => PublicationObservation(issue))
     },

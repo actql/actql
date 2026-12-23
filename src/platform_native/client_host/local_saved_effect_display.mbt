@@ -9,7 +9,8 @@ fn NativeLocalSavedEffectReview::read_saved_effect_preview(
 ) -> Result[String, NativeLocalAdoptionIssue] {
   guard epoch_text(fields, "review_projection_cid") ==
     Some(persisted.artifact.checkpoint.review_projection_cid) &&
-    epoch_text(fields, "authoring_context_cid") is Some(authoring) else {
+    epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
+    saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) else {
     return Err(Journal(CustodyLost))
   }
   let key = match native_content_evidence_key(host, reads) {
@@ -18,7 +19,11 @@ fn NativeLocalSavedEffectReview::read_saved_effect_preview(
   }
   let original = publication_read.with_read(self.store, read => {
     let (extent, layout) = match
-      read.effect_preview_restore_construction(persisted, authoring) {
+      read.effect_preview_restore_construction(
+        persisted,
+        authoring,
+        preview_wire_cid~,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -411,8 +416,7 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
     // The same bounded preflight and actual identity construction precede
     // this extra UTF8 copy; an overlimit display never reaches the hash.
     if !current() ||
-      "sha256:" + @sha.hex(@utf8.encode(wire)) !=
-      persisted.artifact.checkpoint.review_projection_cid {
+      "sha256:" + @sha.hex(@utf8.encode(wire)) != saved.preview_wire_cid {
       return Err(Journal(CustodyLost))
     }
     let (checked, root) = match

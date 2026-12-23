@@ -27,6 +27,7 @@ pub fn emit_effect_review_reference(
   captured : @publication.PublicationContract,
   review_projection_cid : String,
   authoring_cid : String,
+  preview_wire_cid~ : String? = None,
   connector_recovery~ : Array[EffectConnectorRecovery] = [],
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
@@ -53,6 +54,10 @@ pub fn emit_effect_review_reference(
     ] {
     @encode.key(writer, key)
     @encode.string_value(writer, value)
+  }
+  if preview_wire_cid is Some(cid) {
+    @encode.key(writer, "preview_wire_cid")
+    @encode.string_value(writer, cid)
   }
   @encode.key(writer, "result_definition_wires")
   @encode.begin_array(writer)

@@ -73,7 +73,7 @@ fn saved_effect_review_fields_from_cursor(
     "review_projection_cid", "authoring_context_cid", "captured_run_wire", "captured_run_cid",
     "result_definition_wires", "result_artifact_wires", "result_derivation_wires",
     "result_ordering_wires", "result_retention_wires", "result_schema_wires", "result_codec_cids",
-    "connector_recovery",
+    "connector_recovery", "preview_wire_cid",
   ]
   let fields = match @decode.closed_object(cursor, names) {
     Ok(value) => value
@@ -94,6 +94,9 @@ fn saved_effect_review_fields_from_cursor(
       epoch_text(fields, "captured_run_cid") is Some(cid) &&
       saved_effect_capture_cid_valid(cid)
     _ => false
+  }
+  guard saved_effect_preview_wire_cid(fields) is Ok(_) else {
+    return Err(CustodyLost)
   }
   if !capture_valid ||
     epoch_text(fields, "provider") != Some("native-local-project-mock") {
@@ -588,4 +591,21 @@ fn saved_effect_approval_original_from_fields(
     authority,
     connector_recovery,
   })
+}
+
+///|
+// A new checkpoint binds the public projection. The authenticated
+// continuation also binds the exact private Preview needed for execution.
+fn saved_effect_preview_wire_cid(
+  fields : @decode.ObjectView,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  match @decode.field(fields, "preview_wire_cid") {
+    Missing => Ok(None)
+    Present(value) =>
+      match @decode.text(value) {
+        Ok(cid) if @publication.valid_contract_cid(cid) => Ok(Some(cid))
+        _ => Err(CustodyLost)
+      }
+    ExplicitNull => Err(CustodyLost)
+  }
 }

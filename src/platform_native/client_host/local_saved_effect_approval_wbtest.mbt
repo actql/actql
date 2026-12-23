@@ -254,7 +254,7 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
   let review = "Preview \"雪\" \\\n"
   let projection_cid = "sha256:" + @sha.hex(@utf8.encode(review))
   let authoring = "sha256:" + "c".repeat(64)
-  let emit = writer => {
+  let emit = (writer, preview_wire_cid) => {
     @mock_review.emit_effect_review_reference(
       writer,
       request,
@@ -272,13 +272,14 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
       first,
       projection_cid,
       authoring,
+      preview_wire_cid~,
     )
   }
   let measure = @encode.measuring_writer(65536, 128, 4)
-  emit(measure)
+  emit(measure, None)
   let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
   let writer = @encode.writer(bytes, nodes, depth)
-  emit(writer)
+  emit(writer, None)
   let wire = @encode.finish(writer)
   assert_eq(@utf8.encode(wire).length(), bytes)
   // The saved reference measures the digest field instead of the Review body.
@@ -298,7 +299,26 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
     Some(@publication.publication_contract_identity(first)),
   )
   assert_eq(epoch_text(fields, "review_projection_cid"), Some(projection_cid))
+  assert_true(saved_effect_preview_wire_cid(fields) is Ok(None))
   assert_false(wire.contains("review_wire"))
+  let preview_cid = "sha256:" + "d".repeat(64)
+  let emit_reference = digest => {
+    let writer = @encode.writer(65536, 128, 4)
+    emit(writer, Some(digest))
+    @encode.finish(writer)
+  }
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: 65536,
+    max_nodes: 128,
+    max_depth: 4,
+  }
+  let fields = saved_effect_review_fields(emit_reference(preview_cid), limits).unwrap()
+  assert_eq(saved_effect_preview_wire_cid(fields).unwrap(), Some(preview_cid))
+  assert_eq(epoch_text(fields, "review_projection_cid"), Some(projection_cid))
+  assert_true(
+    saved_effect_review_fields(emit_reference("invalid"), limits)
+    is Err(CustodyLost),
+  )
   assert_eq(saved_effect_review_texts(fields, "result_schema_wires").unwrap(), [
     "schema 雪", "schema two",
   ])

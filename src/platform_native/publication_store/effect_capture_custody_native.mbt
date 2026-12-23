@@ -490,6 +490,7 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
   read : NativePublicationRead,
   checkpoint : @checkpoint.PersistedCheckpoint,
   authoring_cid : String,
+  preview_wire_cid~ : String? = None,
 ) -> Result[
   (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
@@ -497,7 +498,9 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
   guard read.live else { return Err(InvalidConfiguration) }
   let self = read.store
   let original = checkpoint.artifact.checkpoint
-  guard original.kind == @checkpoint.EffectSet &&
+  let digest = preview_wire_cid.unwrap_or(original.review_projection_cid)
+  guard @publication.valid_contract_cid(digest) &&
+    original.kind == @checkpoint.EffectSet &&
     original.run_definition_cid() is Some(run_definition_cid) &&
     @publication.effect_preview_private_holding_cid_from_original(
       authoring_cid,
@@ -528,7 +531,7 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
         store: self,
         holding,
         semantic_cid: original.required_artifact_cid,
-        projection_cid: original.review_projection_cid,
+        projection_cid: digest,
         header,
       },
       { ..layout, retained, },
@@ -560,8 +563,7 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
 }
 
 ///|
-/// Return the same authenticated plaintext used to check the sealed
-/// review_projection_cid. The public reply can carry these bytes directly.
+/// Return the authenticated private Preview to its authorized execution reader.
 pub fn NativePublicationRead::read_effect_preview_original_bytes(
   read : NativePublicationRead,
   extent : EffectPreviewReadExtent,

@@ -1,5 +1,5 @@
 ///|
-/// Read a permitted original Preview or Model Review by Checkpoint CID.
+/// Read a permitted original Effect or Model Review by Checkpoint CID.
 pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
@@ -46,45 +46,58 @@ pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read
       Ok(false) => ()
       Err(issue) => return Err(issue)
     }
-    if model_limit is Some(limit) {
-      match
-        self.read_model_review_location_in_snapshot(
-          checkpoint_cid, queries, read, key,
-        ) {
-        Ok(Some((id, parts))) =>
-          return self.read_model_review_in_snapshot(
-            authority,
-            namespace_id,
-            binding,
-            checkpoint_cid,
-            requested_bytes.min(limit),
-            at,
-            current,
-            queries,
-            read,
-            key,
-            id,
-            parts,
-          )
-        // Only an absent Model body can select Effect here. A foreign
-        // locator or failure within a selected Review is final.
-        Ok(None) => ()
-        Err(issue) => return Err(issue)
-      }
+    let (id, bytes) = match
+      self.read_checkpoint_review_location_in_snapshot(
+        checkpoint_cid, queries, read, key,
+      ) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(AuthorizationDenied)
+      Err(issue) => return Err(issue)
     }
-    guard effect_reader else { return Err(AuthorizationDenied) }
-    self.read_effect_review_in_snapshot(
-      authority,
-      namespace_id,
-      binding,
-      checkpoint_cid,
-      requested_bytes.min(@publication.EvidenceLeaf.limit()),
-      at,
-      current,
-      queries,
-      read,
-      key,
-    )
+    let original = match
+      self.read_scoped_checkpoint_public_review_original(
+        authority.host,
+        queries,
+        namespace_id,
+        authority.run_read_scope(),
+        binding,
+        id,
+        retain_output=true,
+      ) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(AuthorizationDenied)
+      Err(issue) => return Err(issue)
+    }
+    match original {
+      @host.ModelReview(waiting) if model_limit is Some(limit) =>
+        self.read_model_review_in_snapshot(
+          authority,
+          checkpoint_cid,
+          requested_bytes.min(limit),
+          at,
+          current,
+          queries,
+          read,
+          key,
+          waiting,
+          bytes,
+        )
+      @host.ClosedModelReview(closed) if model_limit is Some(_) &&
+        closed.checkpoint.artifact.checkpoint_cid == checkpoint_cid =>
+        Err(CustodyLost)
+      @host.EffectReview(effect) if effect_reader =>
+        self.read_effect_review_in_snapshot(
+          authority,
+          checkpoint_cid,
+          requested_bytes.min(@publication.EvidenceLeaf.limit()),
+          at,
+          current,
+          queries,
+          effect,
+          bytes,
+        )
+      _ => Err(AuthorizationDenied)
+    }
   })
 }
 

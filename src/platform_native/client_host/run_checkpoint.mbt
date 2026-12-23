@@ -147,6 +147,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
   updated_at : String,
   current : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
+  stage_review~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self.wait_original_checkpoint(
     request,
@@ -194,6 +195,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
       Ok(results)
     },
     operations~,
+    stage_review~,
   )
 }
 
@@ -214,6 +216,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
     NativeClientRunJournalIssue,
   ],
   operations~ : NativeClientJournalOperationAccess,
+  stage_review~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if unknown_effects.length() > 128 ||
     unknown_effects.any(value => value.length() > 65536) {
@@ -289,6 +292,9 @@ fn NativeClientRunJournal::wait_original_checkpoint(
       }
       if read_checkpoint_record(body, record.definition) is Err(_) {
         return Err(Checkpoint(InvalidMaterial))
+      }
+      if stage_review is Some(stage) && stage() is Err(issue) {
+        return Err(issue)
       }
       let next = { ..record, checkpoint: Some(checkpoint), }
       match

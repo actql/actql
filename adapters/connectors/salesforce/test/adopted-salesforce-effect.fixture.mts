@@ -618,7 +618,7 @@ export function registerSalesforceApprovalTests() {
     assert.equal(writes().length, 1);
   });
 
-  test('adopted Local and HTTPS disclose the original Salesforce Preview to a configured reader', async t => {
+  test('adopted Local and HTTPS disclose the sealed Salesforce Review to a configured reader', async t => {
     const id = 'a00000000000001';
     const {held, hostInput, open, org, run, signer, writes} = await holdAdoptedSalesforceUpdate(t,
       'salesforce-preview-reader', {effectReviewReaders: ['operator'], valuesIds: [id]});
@@ -633,19 +633,29 @@ export function registerSalesforceApprovalTests() {
         const review = await client.reviewCheckpoint(summary);
         assert.equal(review.checkpointCid, checkpoint_cid);
         assert.equal(review.artifactCid, summary.reviewProjectionCid);
-        const preview = JSON.parse(new TextDecoder().decode(review.bytes));
-        assert.equal(preview.version, 'actql-effect-preview/0.1');
-        assert.equal(preview.executed, false);
-        assert.equal(preview.effects.length, 1);
-        assert.equal(preview.effects[0].target, `connector://crm-main/${resource}`);
-        assert.equal(preview.effects[0].changes.length, 1);
-        const [row] = preview.effects[0].changes;
+        const projection = JSON.parse(new TextDecoder().decode(review.bytes));
+        assert.equal(projection.version, 'actql-review-projection/0.1');
+        assert.equal(projection.review_projection_cid, review.artifactCid);
+        assert.equal(projection.effect_preview_cid, summary.requiredArtifact.cid);
+        assert.equal(projection.sensitivity, 'restricted');
+        assert.equal(projection.retention_class, 'approval-evidence');
+        assert.equal(projection.encryption_required, true);
+        assert.deepEqual(projection.approval_claims, ['effect_scope_approved']);
+        assert.equal(projection.displayed_scope.effects.length, 1);
+        assert.equal(projection.displayed_scope.effects[0].target, `connector://crm-main/${resource}`);
+        assert.equal(projection.displayed_scope.effects[0].count, 1);
+        assert.equal(projection.displayed_rows.length, 1);
+        const [row] = projection.displayed_rows;
         assert.deepEqual(row.before, {state: 'present', value: {Name: 'record-1'}});
         assert.deepEqual(row.after, {state: 'present', value: {Name: id}});
+        assert.equal(Object.hasOwn(projection, 'executed'), false);
+        assert.equal(Object.hasOwn(projection, 'effects'), false);
         if (original === undefined) original = review.bytes;
         else assert.deepEqual(review.bytes, original);
         await assert.rejects(client.reviewCheckpoint(summary, {maxBytes: review.bytes.byteLength - 1}),
           {code: 'CheckpointReviewTooLarge'});
+        await assert.rejects(client.reviewCheckpoint('sha256:' + '0'.repeat(64)),
+          {code: 'CheckpointReviewDenied'});
         const attached = await client.attach(run.ref);
         assert.deepEqual(await attached.status(), held);
         assert.equal(org.seen.length, traffic);
@@ -687,7 +697,7 @@ export function registerSalesforceApprovalTests() {
     } finally {await cold.close();}
   });
 
-  test('adopted Salesforce Checkpoint listing and signing do not grant Preview read access', async t => {
+  test('adopted Salesforce Checkpoint listing and signing do not grant Review read access', async t => {
     const {held, open, org, signer} = await holdAdoptedSalesforceUpdate(t, 'salesforce-preview-default-deny');
     assert.ok(held.checkpoint);
     const {client, close} = await open('https');

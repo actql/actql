@@ -74,6 +74,7 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   key : Bytes,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
   retain_review~ : Bool = false,
+  projection_custody~ : (String, (Int64) -> Bool)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_borrowed_journal_write(write, write => {
     self.retire_terminal_effect_ciphertext(
@@ -86,6 +87,7 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
       key,
       fund,
       retain_review~,
+      projection_custody~,
     )
   })
 }
@@ -102,6 +104,7 @@ fn Store::retire_terminal_effect_ciphertext(
   key : Bytes,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
   retain_review~ : Bool = false,
+  projection_custody~ : (String, (Int64) -> Bool)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let original = checkpoint.checkpoint
   guard self.database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction) &&
@@ -117,6 +120,21 @@ fn Store::retire_terminal_effect_ciphertext(
     )
     is Some(preview_holding) else {
     return Err(StateCollision)
+  }
+  let preview_digest = projection_custody
+    .map(value => value.0)
+    .unwrap_or(original.review_projection_cid)
+  guard @publication.valid_contract_cid(preview_digest) else {
+    return Err(StateCollision)
+  }
+  if !retain_review && projection_custody is Some((_, fund_review)) {
+    match
+      self.retire_checkpoint_review_holding(
+        write, checkpoint, crypto, key, fund_review,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let cid = checkpoint.checkpoint_cid
   for
@@ -135,7 +153,7 @@ fn Store::retire_terminal_effect_ciphertext(
         "effect-preview",
         "effect_preview",
         original.required_artifact_cid,
-        original.review_projection_cid[7:].to_owned(),
+        preview_digest[7:].to_owned(),
       ),
       (
         "effect_checkpoint_custody",

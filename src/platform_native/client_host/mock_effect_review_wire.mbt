@@ -199,7 +199,16 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
         preview_identity, store_authority, max_bytes, max_nodes, max_depth,
       ).map_err(issue => Review(Binding(issue))),
     )
-    let review_projection_cid = "sha256:" + @sha.hex(@utf8.encode(review_wire))
+    let review = mock_model_require(
+      self.project_saved_effect_review(
+        first.request,
+        preview_identity,
+        review_wire,
+        (max_bytes, max_nodes, max_depth),
+      ),
+    )
+    let review_projection_cid = @publication.run_evidence_value_identity(review)
+    let preview_wire_cid = "sha256:" + @sha.hex(@utf8.encode(review_wire))
     let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
     @mock_review.emit_effect_review_reference(
       measure,
@@ -218,6 +227,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_projection_cid,
       authoring_cid,
+      preview_wire_cid=Some(preview_wire_cid),
       connector_recovery~,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
@@ -257,6 +267,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_projection_cid,
       authoring_cid,
+      preview_wire_cid=Some(preview_wire_cid),
       connector_recovery~,
     )
     let continuation = @encode.finish(writer)
@@ -322,6 +333,8 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       binding,
       preview_identity,
       review_wire,
+      preview_wire_cid,
+      review,
       authoring_cid,
       checkpoint,
       continuation,
@@ -347,4 +360,82 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     NativeMockModelStop(issue) => Err(issue)
     _ => Err(Encoding)
   }
+}
+
+///|
+fn NativeLocalJournalCapture::project_saved_effect_review(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  preview : @publication.EffectPreviewIdentity,
+  wire : String,
+  preview_limits : (Int32, Int32, Int32),
+) -> Result[@publication.RunEvidenceValue, NativeClientMockModelIssue] {
+  guard self.original_resources is Some(original) &&
+    @publication.effect_review_original_projection_input_inventory(
+      preview,
+      wire,
+      preview_limits.0,
+      preview_limits.1,
+      preview_limits.2,
+    )
+    is Some(input) &&
+    observed_read_inventory_cost(input) is Some(input_bytes) else {
+    return Err(Encoding)
+  }
+  let maximum = @publication.EvidenceLeaf.limit()
+  let fund = (retained, scratch, block) => {
+    let offset = original.metadata_retained
+    original.host
+    .prepare_domain_original_read_construction(
+      original.read,
+      offset + retained,
+      offset + scratch,
+      block,
+    )
+    .map(_ => original.metadata_retained = offset + retained)
+  }
+  let preview_block = @sqlite.publication_construction_block_bound(
+    preview_limits.1.min(wire.length()),
+    preview_limits.1.min(wire.length()),
+    wire.length(),
+  )
+  if fund(0L, input_bytes, preview_block) is Err(issue) {
+    return Err(Original(OriginalResources(@arena.Read(issue))))
+  }
+  let capacity_failure = Ref(None)
+  let review = @publication.project_effect_review_projection(
+    preview,
+    wire,
+    @host.client_request_authority_scope_cid(request),
+    ["effect_scope_approved"],
+    @host.client_local_effect_review_redaction_policy_cid(),
+    maximum,
+    preview_limits.1,
+    preview_limits.2,
+    preview_limits=Some(preview_limits),
+    before_emission=Some(geometry => {
+      guard @publication.effect_review_projection_sealing_inventory(geometry)
+        is Some(output) &&
+        observed_read_inventory_cost(output) is Some(output_bytes) else {
+        return false
+      }
+      let block = @sqlite.publication_construction_block_bound(
+        geometry.nodes + 1,
+        geometry.fields + 1,
+        geometry.bytes + 100,
+      )
+      match
+        fund(output_bytes, input_bytes + output_bytes, block.max(preview_block)) {
+        Ok(_) => true
+        Err(issue) => {
+          capacity_failure.val = Some(issue)
+          false
+        }
+      }
+    }),
+  )
+  if capacity_failure.val is Some(issue) {
+    return Err(Original(OriginalResources(@arena.Read(issue))))
+  }
+  review.map_err(_ => Encoding)
 }

@@ -13,6 +13,7 @@ struct NativeMockEffectReview {
   _retained_store : @publication_store.Store
   mut capture : @publication_store.EffectCaptureCustody?
   mut preview : @publication_store.EffectPreviewCustody?
+  preview_wire_cid : String
   mut checkpoint : @publication_store.EffectCheckpointCustody?
   mut capture_confirmed : Bool
   mut preview_confirmed : Bool
@@ -42,6 +43,8 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   binding : @publication.EffectCaptureHoldingBinding,
   preview_identity : @publication.EffectPreviewIdentity,
   review_wire : String,
+  preview_wire_cid : String,
+  review : @publication.RunEvidenceValue,
   authoring_cid : String,
   checkpoint : @checkpoint.SealedCheckpoint,
   continuation_wire : String,
@@ -65,6 +68,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       _retained_store: store,
       capture: None,
       preview: None,
+      preview_wire_cid,
       checkpoint: None,
       capture_confirmed: false,
       preview_confirmed: false,
@@ -88,6 +92,10 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       )
       .map_err(issue => Original(issue)),
     )
+    guard self.original_resources is Some(resources) else {
+      return Err(Original(OriginalResourceScopePending))
+    }
+    let existing_metadata = resources.metadata_retained
     let retained_construction = mock_model_require(
       self.prepare_private_store_layouts_construction(
         4 + results.length(),
@@ -106,7 +114,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             },
           )
         },
-        additional_retained=retained_metadata,
+        additional_retained=retained_metadata + existing_metadata,
       ),
     )
     saved._retained_display_constructor_bytes = retained_construction
@@ -120,7 +128,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       checkpoint.checkpoint.required_artifact_cid ==
       @publication.effect_preview_semantic_identity(preview_identity) &&
       checkpoint.checkpoint.review_projection_cid ==
-      "sha256:" + @sha.hex(@utf8.encode(review_wire)) else {
+      @publication.run_evidence_value_identity(review) else {
       return Err(ForeignOriginal)
     }
     mock_model_require(
@@ -273,6 +281,31 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
               current_time(),
               current,
               operations~,
+              stage_review=Some(() => {
+                if !current() {
+                  return Err(AuthorizationDenied)
+                }
+                store
+                .stage_effect_checkpoint_review_in_journal_write(
+                  write,
+                  checkpoint,
+                  review,
+                  self.crypto,
+                  key,
+                  bytes => {
+                    let retained = retained_construction +
+                      (resources.metadata_retained - existing_metadata).max(0L)
+                    resources.host.prepare_domain_original_read_construction(
+                      resources.read,
+                      retained,
+                      retained + bytes,
+                      bytes,
+                    )
+                    is Ok(_)
+                  },
+                )
+                .map_err(issue => PublicationObservation(issue))
+              }),
             ) {
             Ok(value) => value
             Err(issue) => {

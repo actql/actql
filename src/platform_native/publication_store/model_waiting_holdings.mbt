@@ -152,6 +152,56 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
 }
 
 ///|
+/// Stage the already sealed public Review in the Effect waiting transaction.
+pub fn Store::stage_effect_checkpoint_review_in_journal_write(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  artifact : @checkpoint.SealedCheckpoint,
+  review : @publication.RunEvidenceValue,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match self.require_borrowed_journal_write(write) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let (target, reservation, role, cid) = checkpoint_review_holding_original(
+    artifact.checkpoint_cid,
+  )
+  let maximum = @publication.private_evidence_plaintext_limit(
+    self.max_record_bytes,
+  )
+  guard artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    @publication.run_evidence_value_name(review) == "review_projection" &&
+    @publication.run_evidence_value_identity(review) ==
+    artifact.checkpoint.review_projection_cid &&
+    @publication.private_evidence_aad(role, cid) is Some(aad) else {
+    return Err(InvalidConfiguration)
+  }
+  let body = match
+    @run_host.client_checkpoint_review_body(artifact, review, maximum, bytes => {
+      @publication.private_evidence_record_bytes(bytes) is Some(extent) &&
+      fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L)
+    }) {
+    Ok(value) => value
+    Err(_) => return Err(InvalidConfiguration)
+  }
+  self
+  .stage_model_waiting_envelope(
+    write,
+    target,
+    reservation,
+    crypto,
+    key,
+    aad,
+    body,
+    @publication.EvidenceLeaf,
+  )
+  .map(_ => ())
+}
+
+///|
 fn Store::stage_model_waiting_envelope(
   self : Store,
   write : @sqlite.NativeStoreWrite,
@@ -671,6 +721,18 @@ pub fn Store::retire_answered_model_review_in_journal_write(
   guard artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
     return Err(InvalidConfiguration)
   }
+  self.retire_checkpoint_review_holding(write, artifact, crypto, key, fund)
+}
+
+///|
+fn Store::retire_checkpoint_review_holding(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  artifact : @checkpoint.SealedCheckpoint,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
   self
   .require_borrowed_journal_write(write)
   .bind(_ => {
