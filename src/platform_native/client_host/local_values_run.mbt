@@ -93,7 +93,6 @@ pub(all) enum NativeLocalValuesRunIssue {
 pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   clock : () -> Double
   issue_time : String
-  publication_time : () -> String
   compile : (@publication.PublicationContract) -> Result[
     @host.ClientRunCompilation,
     Failure,
@@ -117,6 +116,15 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
     Failure?,
   ) -> Result[Output, Failure]
   refuse : (NativeLocalValuesRunIssue) -> Failure
+}
+
+///|
+pub fn[Output, Failure] NativeLocalValuesRunPorts::publication_time(
+  self : NativeLocalValuesRunPorts[Output, Failure],
+) -> String {
+  @values.epoch_milliseconds_timestamp((self.clock)().to_int64()).unwrap_or(
+    self.issue_time,
+  )
 }
 
 ///|
@@ -1097,7 +1105,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         publisher,
         physical,
         ports.authoring,
-        ports.publication_time,
+        () => ports.publication_time(),
         ports.retain,
         issue => (ports.refuse)(Publication(issue)),
         yield_turn=values_yield_turn,
@@ -1119,7 +1127,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         selection.result_payload_bytes,
         selection.attempt,
         authoring,
-        ports.publication_time,
+        () => ports.publication_time(),
         source.compute,
         source.original,
         ports.retain,
@@ -1150,7 +1158,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         file.normalization,
         generations,
         authoring,
-        ports.publication_time,
+        () => ports.publication_time(),
         file.original,
         ports.retain,
         file.stop,

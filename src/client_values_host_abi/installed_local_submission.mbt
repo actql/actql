@@ -1484,15 +1484,6 @@ async fn InstalledLocalSubmission::run_computation(
     ] = {
       issue_time: observed_at,
       clock: () => @env.now().to_double(),
-      publication_time: () => {
-        if prepare_capture is Some(_) {
-          @values.epoch_milliseconds_timestamp(
-            @env.now().reinterpret_as_int64(),
-          ).unwrap_or(observed_at)
-        } else {
-          observed_at
-        }
-      },
       compile: _ => {
         let terminal_policy = if @installed_host.native_local_terminal_serialization_occurrence(
             prepared,
@@ -2655,7 +2646,7 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
             selection.result_payload_bytes,
             normalization,
             authoring,
-            ports.publication_time,
+            () => ports.publication_time(),
             ports.clock,
             ports.retain,
           )

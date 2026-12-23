@@ -4589,7 +4589,6 @@ pub(all) enum NativeLocalValuesRunIssue {
 pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   clock : () -> Double
   issue_time : String
-  publication_time : () -> String
   compile : (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.ClientRunCompilation, Failure]
   adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, NativeLocalRunAdoptionIssue[Failure]]
   observe : () -> Result[Output, Failure]
@@ -4601,6 +4600,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   finish : (NativeClientSubmittedIntentRecord, NativeClientSavedRunState, Failure?) -> Result[Output, Failure]
   refuse : (NativeLocalValuesRunIssue) -> Failure
 }
+pub fn[Output, Failure] NativeLocalValuesRunPorts::publication_time(Self[Output, Failure]) -> String
 
 pub(all) struct NativeLocalValuesRunSelection {
   original : NativeClientSubmittedIntentRecord

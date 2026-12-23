@@ -184,7 +184,6 @@ async fn local_run_prepared_computation(
     {
       clock: () => @env.now().to_double(),
       issue_time: local_utc_now(),
-      publication_time: local_utc_now,
       compile: retention => {
         Ok(selection.request_compilation({ ..run, retention, })) catch {
           ClientStop(_) as issue => Err(issue)

@@ -579,7 +579,7 @@ fn InstalledLocalSubmission::original_model_execution(
               publisher
               .original_values_publication_intent(
                 selection.attempt,
-                (ports.publication_time)(),
+                ports.publication_time(),
               )
               .map_err(issue => Publisher(issue))
               .bind(pair => {
