@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import fs from 'node:fs';
 import {access, readFile, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
-import {basename, join} from 'node:path';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
+import {basename, join, relative} from 'node:path';
 import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
@@ -81,6 +82,132 @@ test('adopted Local preserves the failed scalar filter Run without publishing or
   const input = JSON.parse(retainedValuesProgram(scalarRows, '1 / (id - id) > 0'));
   await checkRetainedValuesFailure(
     () => connectLocal({mode: 'local', owner: 'local', installation: {directory}}), input);
+  scratch.passed();
+});
+
+test('adopted Local records a failed Vectors Run after its partial Result writer returns', async t => {
+  const scratch = await controlScratch(t);
+  const directory = join(scratch.path, 'host');
+  await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort()});
+  const input = JSON.parse(retainedValuesProgram([], 'id >= 1'));
+  const fields = ['id', 'embedding'];
+  input.stages[0].steps = [
+    {values: {schema: {id: {type: 'number', nullable: false},
+      embedding: {type: 'vector', dimensions: 2, nullable: false}},
+    rows: [3, 1, 2].map(id => ({id, embedding: [0, 2]}))}, as: 'seed'},
+    {from: 'seed', to_vectors: {id: 'id', vector: 'embedding'}, as: 'carrier'},
+    {from: 'carrier', normalize_vectors: true, as: 'computed'},
+    {from: 'computed', vectors: true, as: 'rows'},
+    {from: 'rows', filter: 'id >= 1', as: 'kept'},
+    {from: 'kept', sort: [{id: 'desc'}], as: 'ordered'},
+    {from: 'ordered', select: fields, as: 'selected'},
+  ];
+  for (const stage of input.stages) {
+    stage.results.out.fields = fields;
+    if (stage.inputs.r) stage.steps[0].select = fields;
+  }
+
+  const store = fs.realpathSync(join(directory, 'results'));
+  const {openSync, closeSync, writeSync, unlinkSync} = fs;
+  const writers = new Map<number, string>();
+  let retained: string | undefined;
+  let written = 0, refused = 0, removed = 0;
+  let allowReturn = false;
+  const refusal = () => Object.assign(new Error('Test Result writer refusal'), {code: 'EIO'});
+  t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+    const [path] = args;
+    const fd = openSync(...args);
+    if (typeof path === 'string' && /^alloc-[0-9a-f]{64}-1[\\/]payload$/u.test(relative(store, path))) {
+      writers.set(fd, path);
+    }
+    return fd;
+  });
+  t.mock.method(fs, 'closeSync', (fd: number) => {
+    closeSync(fd);
+    writers.delete(fd);
+  });
+  t.mock.method(fs, 'writeSync', (fd: number, ...args: unknown[]) => {
+    const path = writers.get(fd);
+    const length = args[2];
+    if (path !== undefined && refused === 0 && typeof length === 'number' && length > 0) {
+      if (path === retained) {
+        refused++;
+        throw refusal();
+      }
+      if (retained === undefined && length > 1) {
+        args[2] = Math.floor(length / 2);
+        written = Reflect.apply(writeSync, fs, [fd, ...args]);
+        if (written > 0) retained = path;
+        return written;
+      }
+    }
+    return Reflect.apply(writeSync, fs, [fd, ...args]);
+  });
+  t.mock.method(fs, 'unlinkSync', (path: Parameters<typeof unlinkSync>[0]) => {
+    if (path === retained && !allowReturn) throw refusal();
+    unlinkSync(path);
+    if (path === retained) removed++;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const starts: RunReference[] = [];
+  const client = await connectLocal({mode: 'local', owner: 'local', installation: {directory,
+    authorization: {observe(name, detail) {
+      if (name === 'physical_start_reserved') starts.push(detail.ref);
+    }}}});
+  const submissionRef = client.newSubmission({nonce: 'retained-vectors-append'});
+  try {
+    const signal = AbortSignal.timeout(15_000);
+    await assert.rejects(client.start(input, {submissionRef, signal}), {code: 'SubmissionUnknown'});
+    assert.equal(refused, 1);
+    assert.ok(written > 0);
+    assert.ok(retained);
+    const before = fs.statSync(retained, {bigint: true});
+    await assert.rejects(client.close(), {code: 'ClientCleanupPending'});
+    assert.equal(fs.statSync(retained, {bigint: true}).ino, before.ino);
+    assert.equal(removed, 0);
+    allowReturn = true;
+    await client.close();
+    assert.equal(removed, 1);
+    await assert.rejects(access(retained), {code: 'ENOENT'});
+    assert.equal(starts.length, 1);
+  } finally {
+    allowReturn = true;
+    try { await client.close(); }
+    finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+  }
+
+  const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import {connectLocal} from ${JSON.stringify(new URL('./fixtures/combined-control-host.mjs', import.meta.url).href)};
+    const [directory, original, submission, names] = process.argv.slice(1);
+    let starts = 0;
+    const client = await connectLocal({mode: 'local', owner: 'local', installation: {directory,
+      authorization: {observe(name) {if (name === 'physical_start_reserved') starts++;}}}});
+    try {
+      const signal = AbortSignal.timeout(10_000);
+      const ref = JSON.parse(original);
+      const lookup = await client.lookupSubmission(JSON.parse(submission), {signal});
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, ref);
+      const run = await client.attach(ref, {signal});
+      const status = await run.status({signal});
+      assert.equal(status.status, 'failed');
+      assert.equal(status.control.physical_stop, 'confirmed');
+      assert.equal(status.result_available, false);
+      const attempts = (await run.explain({signal})).execution_attempts;
+      assert.deepEqual(attempts.map(({task, attempt}) => [task, attempt]),
+        Array.from({length: 9}, (_, task) => [task, 1]));
+      for (const name of JSON.parse(names)) {
+        await assert.rejects(run.result(name).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+      }
+      assert.equal(starts, 0);
+    } finally { await client.close(); }
+    console.log(process.pid);
+  `, directory, JSON.stringify(starts[0]), JSON.stringify(submissionRef), JSON.stringify(retainedValuesResultNames)],
+  {timeout: 40_000});
+  assert.match(stdout.trim(), /^\d+$/u);
+  assert.notEqual(Number(stdout.trim()), process.pid);
   scratch.passed();
 });
 

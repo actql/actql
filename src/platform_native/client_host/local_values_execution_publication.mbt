@@ -224,7 +224,27 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       }
       Err(issue) if issue.save_was_cancelled() => Ok(CancelledValuesSave)
       Err(issue) => {
-        if original_values_publication_capacity_failure(issue) is Some(message) &&
+        if issue is Prepare(Publication(PrepareCleanup(_, failures))) &&
+          failures.any(failure => failure.return_writer is Some(_)) &&
+          work.start is FirstValuesStart(start) {
+          // The original writer can still have a partial payload. Close
+          // returns it and its Work before reopening this terminal Read.
+          operation.receiver.run_stop_after_return = Some(() => {
+            self
+            .with_original_read(_ => {
+              self.finish_returned_run_in_original_read(
+                start,
+                publisher,
+                reference,
+                compiled,
+                now(),
+                returned_source_credentials=[],
+              )
+            })
+            .bind(result => result)
+          })
+        } else if original_values_publication_capacity_failure(issue)
+          is Some(message) &&
           work.start is FirstValuesStart(start) &&
           work.close() {
           stopped.val = Some({

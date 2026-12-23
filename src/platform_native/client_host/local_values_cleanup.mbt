@@ -110,8 +110,7 @@ pub fn[E] close_original_local_values_children(
   .bind(_ => {
     match operation {
       None => Ok(())
-      Some(original) =>
-        original.finish_waiting_effect_stop_after_return().map_err(refuse_stop)
+      Some(original) => original.finish_pending_run_stop().map_err(refuse_stop)
     }
   })
   .bind(_ => {
@@ -129,14 +128,14 @@ pub fn[E] close_original_local_values_children(
 }
 
 ///|
-fn NativeLocalStoreOperation::finish_waiting_effect_stop_after_return(
+fn NativeLocalStoreOperation::finish_pending_run_stop(
   self : Self,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
-  guard receiver.waiting_effect_stop is Some(retain) else { return Ok(()) }
+  guard receiver.run_stop_after_return is Some(retain) else { return Ok(()) }
   match self.with_returned_business_stop_read(retain) {
     Ok(_) | Err(Journal(AuthorizationDenied)) => {
-      receiver.waiting_effect_stop = None
+      receiver.run_stop_after_return = None
       Ok(())
     }
     Err(issue) => Err(issue)

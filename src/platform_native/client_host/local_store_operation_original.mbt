@@ -83,7 +83,7 @@ priv struct NativeLocalStoreOperationReceiver {
     NativeClientSubmissionReference,
     NativeLocalObservedRunState,
   )?
-  mut waiting_effect_stop : (() -> Result[Unit, NativeLocalAdoptionIssue])?
+  mut run_stop_after_return : (() -> Result[Unit, NativeLocalAdoptionIssue])?
   mut returned_business_stop_read : Bool
   mut primary : NativeLocalStoreOperationIssue?
   mut cleanup_issue : NativeLocalStoreOperationIssue?
@@ -194,7 +194,7 @@ fn native_local_store_operation_receiver(
     observing_save_cancellation: false,
     return_acknowledged: false,
     model_values_stop: None,
-    waiting_effect_stop: None,
+    run_stop_after_return: None,
     returned_business_stop_read: false,
     primary: None,
     cleanup_issue: None,

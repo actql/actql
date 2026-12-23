@@ -173,7 +173,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     }
     if started is Some((_, start, operation, _)) &&
       review is Some({ waiting: Some(waiting), .. }) {
-      operation.receiver.waiting_effect_stop = Some(() => {
+      operation.receiver.run_stop_after_return = Some(() => {
         journal.retain_waiting_effect_stop_after_return(
           submission.reference,
           start,

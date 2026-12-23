@@ -1213,7 +1213,7 @@ fn native_business_journal_loan_case(
     assert_false(operation.receiver.returned_business_stop_read)
     assert_false(operation.pending_scope().unwrap())
     let calls = Ref(0)
-    operation.receiver.waiting_effect_stop = Some(() => {
+    operation.receiver.run_stop_after_return = Some(() => {
       calls.val += 1
       capture
       .with_original_read(current => {
@@ -1236,12 +1236,12 @@ fn native_business_journal_loan_case(
       })
       .bind(value => value)
     })
-    operation.finish_waiting_effect_stop_after_return().unwrap()
-    operation.finish_waiting_effect_stop_after_return().unwrap()
+    operation.finish_pending_run_stop().unwrap()
+    operation.finish_pending_run_stop().unwrap()
     assert_eq(calls.val, 1)
     assert_false(operation.pending_scope().unwrap())
     assert_false(operation.receiver.returned_business_stop_read)
-    assert_true(operation.receiver.waiting_effect_stop is None)
+    assert_true(operation.receiver.run_stop_after_return is None)
     assert_true(
       operation.receiver.originals(Some(library), false)
       is Err(StoreOperationExecution(_)),
