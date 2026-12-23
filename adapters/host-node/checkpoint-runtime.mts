@@ -7,7 +7,6 @@ import type {WireCheckpointSummary} from '../../packages/client-wire/index.d.ts'
 export type CheckpointRuntime = Readonly<{
   openEffectReadAuthorization(source: boolean, owner: object, input: object, ports: object): Promise<unknown>;
   openAcquiredSourceReadContinuation(options: object, ports: object): unknown;
-  openEffectTargetReadContinuation(options: object, ports: object): Promise<unknown>;
   resumeRevalidationFailedCode(): string;
   approvalVerificationInput(approvalEvidenceWire: string): string;
   waitingExitState(

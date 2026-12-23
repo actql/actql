@@ -13,7 +13,6 @@ import {captureInstalledEffectPlanRecipe, selectInstalledEffectWriteBranch, prep
   measureInstalledEffectRecoveryInput}
   from './installed-effect-plan.mjs';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
-import {bindEffectLedgerCodecs} from './effect-ledger-frames.mjs';
 import {installedEffectConstructionIssue} from './installed-effect-child-construction.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit}
@@ -1699,25 +1698,6 @@ test('saved Ledger codec preserves failed undefined, current and asynchronous pr
   }
 });
 
-
-test('saved Ledger codec binds all original normalizing entries while retaining Receipt controls and same arguments', () => {
-  const calls=[],wire='original Ledger wire',arg={},result={};
-  const names=['admitLedgerEntry','issuePreparedLedgerEntry','issueNextLedgerEntry',
-    'issueRowReceiptTerminalEntry','issueRowReceiptTerminalEntryFromResponse'];
-  const original=Object.freeze(Object.fromEntries([...names,'issueRowOutcomeReceipt','issueMemberReceiptFromRowPartition'].map(name=>[
-    name,function(...args){assert.equal(this,original);calls.push([name,args]);return result;},
-  ])));
-  const construction=Object.assign(()=>{}, {ledgerCodec(receiver,method,args,input,nodes,depth) {
-    assert.equal(receiver,original);assert.equal(method,original[names[calls.length]]);
-    assert.equal(input,calls.length===0?wire:undefined);assert.equal(nodes,512);assert.equal(depth,16);return Reflect.apply(method,receiver,args);
-  }});
-  const selected=bindEffectLedgerCodecs(original,construction);
-  for(const name of names)assert.equal(selected[name](wire,arg,512,16),result);
-  assert.equal(selected.issueRowOutcomeReceipt,original.issueRowOutcomeReceipt);
-  assert.equal(selected.issueMemberReceiptFromRowPartition,original.issueMemberReceiptFromRowPartition);
-  assert(calls.every(([,args])=>args[0]===wire&&args[1]===arg));
-  assert.equal(bindEffectLedgerCodecs(original,undefined),original);
-});
 
 test('capture and recovery constructors keep distinct original member slots and the same retained extent', () => {
   const extent = {}, inputExtent = () => extent;

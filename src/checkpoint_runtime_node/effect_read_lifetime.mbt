@@ -1,6 +1,6 @@
 ///|
 priv struct EffectReadAdmission {
-  mut original : TargetReadHostValue
+  original : TargetReadHostValue
   mut entered : Bool
 }
 

@@ -158,7 +158,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/effect-authorization-options.test.mjs
 !/adapters/host-node/effect-cleanup-composition.test.mjs
 !/adapters/host-node/effect-preflight-custody.test.mjs
-!/adapters/host-node/effect-target-read-continuation.test.mjs
 !/adapters/host-node/embedded-installation.test.mjs
 !/adapters/host-node/embedded-values-cleanup.test.mjs
 !/adapters/host-node/entry-rela.test.mjs

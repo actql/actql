@@ -3,10 +3,8 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
 import {installedHostDeciderOptions, withCombinedEffectDecision} from './client-checkpoints.mjs';
 import {canonicalJson} from './local-account-config.mjs';
-import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const configuration = canonicalJson({version: 'actql-execution-account-config/0.1',
@@ -61,12 +59,8 @@ function fixture(t, decisionOptions = {}) {
     for (const checkpoints of services) await close(checkpoints);
     decider?.decisionBudget.close();
   });
-  const owner = (checkpoints, resume, overrides = {}) => effectTargetReadContinuation({checkpoints,
-    runId: 'target-run', runDefinitionCid: cid('6'), unitId: 'effect',
-    declaredResults: ['answer'], principalId: 'owner',
-    submission: {requestId: 'target-request', input: {format: 'json', text: '{}'}},
-    inventory, resume, ...overrides});
-  return {open, close, owner};
+
+  return {open, close};
 }
 
 const effectProfile = (name, digit, outcome = 'delegate') => ({
@@ -84,68 +78,6 @@ const profileOptions = profile => ({effectTargetAuthority: profile.authorization
     version: 'fixture-target/0.1', mapping: profile.selectors[0].mappingCid,
     resource: profile.selectors[0].target}}]});
 const pluralOptions = profiles => ({effectTarget: undefined, effectTargets: profiles});
-
-test('plural target authority routes allow, deny and delegate without probing an unused profile', async t => {
-  const decisions = [];
-  const f = await fixture(t, {decide(view) {
-    decisions.push(view.subject);
-    return {decision: 'permit', subject: view.subject, authority: 'reviewer'};
-  }});
-  const allow = effectProfile('allow-account', 'a', 'allow');
-  const deny = effectProfile('deny-account', 'b', 'deny');
-  const delegate = effectProfile('delegate-account', 'c');
-  const unused = effectProfile('unused-account', 'd');
-  const checkpoints = await f.open(pluralOptions([unused, deny, delegate, allow]));
-  for (const profile of [allow, deny, delegate]) {
-    const owner = await f.owner(checkpoints, undefined, {runId: profile.selectors[0].mappingRef,
-      ...profileOptions(profile)});
-    try {
-      if (profile === deny) {
-        await assert.rejects(owner.prepare(), {code: 'ExecutionAuthorizationDenied'});
-      } else {
-        assert.deepEqual(await owner.prepare(), {status: 'ready'});
-        const facts = checkpointApprovalFacts(await owner.authorize(inventory[0].readTuple));
-        assert.equal(facts.contextCid, profile.authorization.context.contextCid);
-        assert.deepEqual(facts.physicalBindings, profileOptions(profile).inventory
-          .map(item => item.physicalBinding));
-        await assert.rejects(owner.authorize(inventory[1].readTuple),
-          {code: 'EffectTargetBindingChanged'});
-      }
-    } finally { owner.close(); }
-  }
-  assert.deepEqual(decisions.map(subject => subject.account_id), ['delegate-account']);
-});
-
-test('plural target authority refuses missing, unknown and cloned tokens before any decision', async t => {
-  let decisions = 0;
-  const f = await fixture(t, {decide() { decisions++; assert.fail('No authority was selected'); }});
-  const selected = effectProfile('selected', 'a');
-  const other = effectProfile('other', 'b');
-  const checkpoints = await f.open(pluralOptions([selected, other]));
-  for (const authority of [undefined, {}, structuredClone(selected.authorization)]) {
-    await assert.rejects(f.owner(checkpoints, undefined, {
-      ...profileOptions(selected), effectTargetAuthority: authority}),
-    {code: 'InvalidEffectTargetContinuation'});
-  }
-  assert.equal(decisions, 0);
-});
-
-test('plural target configuration and context are captured before the first installation await', async t => {
-  const f = await fixture(t);
-  const selected = effectProfile('selected', 'a', 'allow');
-  const original = profileOptions(selected);
-  const installation = f.open(pluralOptions([selected, effectProfile('unused', 'b')]));
-  selected.authorization.accountConfiguration =
-    effectProfile('replacement-account', 'c', 'deny').authorization.accountConfiguration;
-  selected.authorization.context.contextCid = cid('c');
-  selected.selectors[0].mappingCid = cid('d');
-  const checkpoints = await installation;
-  const owner = await f.owner(checkpoints, undefined, original);
-  assert.deepEqual(await owner.prepare(), {status: 'ready'});
-  const facts = checkpointApprovalFacts(await owner.authorize(inventory[0].readTuple));
-  assert.equal(facts.contextCid, cid('a'));
-  owner.close();
-});
 
 test('leaving the combined Target decision closes every plural current authority and target scope', async t => {
   let decisions = 0;
@@ -184,27 +116,6 @@ test('plural target installation rejects ambiguous and unbound Mapping ownership
   }
   await assert.rejects(f.open({effectTargets: [first, second]}),
     {code: 'InvalidRemoteHostEffectTargets'});
-});
-
-test('an empty plural target-read inventory admits a Host without granting target access', async t => {
-  const f = await fixture(t);
-  const checkpoints = await f.open(pluralOptions([]));
-  await assert.rejects(f.owner(checkpoints), {code: 'InvalidEffectTargetContinuation'});
-});
-
-test('plural target authority count follows the common Mapping bound rather than Source or Set bounds', async t => {
-  const f = await fixture(t);
-  const profiles = Array.from({length: 257}, (_, index) => {
-    const profile = effectProfile(`profile-${index}`, 'a', 'allow');
-    profile.selectors[0].mappingCid = `sha256:${index.toString(16).padStart(64, '0')}`;
-    return profile;
-  });
-  const checkpoints = await f.open(pluralOptions(profiles.slice(0, 129)));
-  const selected = profiles[128];
-  const owner = await f.owner(checkpoints, undefined, profileOptions(selected));
-  assert.deepEqual(await owner.prepare(), {status: 'ready'});
-  owner.close(); await f.close(checkpoints);
-  await assert.rejects(f.open(pluralOptions(profiles)), {code: 'InvalidRemoteHostEffectTargets'});
 });
 
 test('multiple kinds and effect IDs for one owned Mapping retain one stable authority binding', async t => {

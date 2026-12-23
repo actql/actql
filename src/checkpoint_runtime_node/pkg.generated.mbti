@@ -57,8 +57,6 @@ pub fn open_acquired_source_read_continuation(TargetReadHostValue, SourceReadHos
 
 pub fn open_effect_read_authorization(Bool, TargetReadHostValue, TargetReadHostValue, EffectReadAuthorizationPorts) -> @js_async.Promise[TargetReadHostValue]
 
-pub fn open_effect_target_read_continuation(TargetReadHostValue, TargetReadHostPorts) -> @js_async.Promise[TargetReadHostValue]
-
 pub fn resolution_admit(String, String, String, String, String, String) -> String
 
 pub fn resolution_admit_immediate(String, String, String, String, String, String) -> String
@@ -121,17 +119,6 @@ pub(all) struct SourceReadHostPorts {
   record_approval : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
   installation_binding_valid : (TargetReadHostValue) -> Bool
   checked : (TargetReadHostValue) -> TargetReadHostValue
-}
-
-pub(all) struct TargetReadHostPorts {
-  encode : (TargetReadHostValue) -> String
-  continuationVersion : String
-  refusal : (String) -> TargetReadHostValue
-  isRefusal : (TargetReadHostValue) -> Bool
-  rememberRefusal : (TargetReadHostValue) -> Unit
-  denied : (TargetReadHostValue) -> TargetReadHostValue
-  recordApproval : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
-  resumeJournal : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
 }
 
 #external

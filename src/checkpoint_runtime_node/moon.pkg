@@ -6,9 +6,7 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/checkpoint_runtime" @checkpoint,
-  "actql/actql/decode_scalar" @scalar,
   "actql/actql/run_publication" @publication,
-  "actql/actql/sha256" @sha,
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
   "moonbitlang/core/json" @core_json,

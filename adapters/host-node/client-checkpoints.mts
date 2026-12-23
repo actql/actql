@@ -5,7 +5,6 @@ import {contentCid, createLocalAuthorizationGate} from './local-account-config.m
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
-import type {EffectTarget as EffectReadTarget} from './effect-target-read-inventory.mjs';
 import {captureEffectTargets, checkpointRoles, coded, fail, hex, IDENTIFIER,
   installedEffectApprovalClaims, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {authorizeLocalCheckpointSigning} from './client-checkpoint-review.mjs';
@@ -86,6 +85,11 @@ export type EffectAuthorization = RunUnit & Readonly<{
   projectReview?: (policy: Readonly<{authorityScopeCid: string; approvalClaims: readonly string[]; redactionPolicyCid: string}>,
     limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>) => ReturnType<ContractControl['admitRunEvidence']>;
   journalPort?: EffectAuthorizationJournal;
+}>;
+type EffectReadTarget = Readonly<{
+  index: number;
+  readTuple: Readonly<{connection: string; resource: string; operation: 'read'}>;
+  physicalBindings: readonly Readonly<Record<string, unknown> & {version: string}>[];
 }>;
 export type TargetAuthorization = RunUnit & Readonly<{
   inventoryCid: string; target: EffectReadTarget;
