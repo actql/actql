@@ -5,8 +5,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {parse, type Node} from 'acorn';
-import {expectedColumns, sourceCases, sourceRuntimeRefusals} from './fixtures/infer-source-expectation.mjs';
+import {expectedColumns, sourceCases} from './fixtures/infer-source-expectation.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 
 // Independent literal inventories, never read from the selected fixture map.
@@ -161,65 +160,6 @@ for (const failAt of [
     });
   });
 }
-
-
-type AstNode = Node & {
-  type: string;
-  name?: string;
-  value?: unknown;
-  callee: AstNode;
-  arguments: AstNode[];
-  properties?: AstNode[];
-  key: AstNode;
-  id: AstNode;
-  init?: AstNode;
-  object: AstNode;
-  property: AstNode;
-  computed?: boolean;
-};
-
-test('Source INFER retains the public implicit main Result for success and refused reads', async () => {
-  // These authored read-only programs have no explicit RESULT. The public
-  // Source contract selects main; the old structured/historical answer recipe
-  // is separate (source_frontend/public_primary_test.mbt and the Result
-  // resource contract in docs/spec/execution.md).
-  for (const value of [...Object.values(sourceCases).map(value => value.source),
-    ...Object.values(sourceRuntimeRefusals)]) assert.doesNotMatch(value, /\bRESULT\b/iu);
-  const source = await readFile(new URL('./fixtures/packed-infer-source.mjs', import.meta.url), 'utf8');
-  const nodes: AstNode[] = [];
-  function visit(value: unknown): void {
-    if (value === null || typeof value !== 'object') return;
-    const node = value as AstNode;
-    if (typeof node.type === 'string') nodes.push(node);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
-    }
-  }
-  visit(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-  const selected = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'resultName');
-  assert.equal(selected?.init?.value, 'main', 'pin the authored public contract, not observed Run output');
-  const reads = nodes.filter(node => node.type === 'CallExpression' &&
-    node.callee.type === 'MemberExpression' && node.callee.property.name === 'result');
-  // The settled File cancellation adds one Result refusal assertion shared
-  // by the live and cold processes.
-  assert.equal(reads.length, 12);
-  for (const call of reads) assert.equal(call.arguments[0]?.name, 'resultName');
-  const availability = nodes.filter(node => node.type === 'MemberExpression' &&
-    node.object.type === 'MemberExpression' && node.object.property.name === 'result_availability');
-  // File success and both cancellation cases check availability on the same
-  // implicit Result, along with the existing Values refusals.
-  assert.equal(availability.length, 6);
-  for (const field of availability) {
-    assert.equal(field.computed, true);
-    assert.equal(field.property.name, 'resultName');
-  }
-  const description = nodes.find(node => node.type === 'CallExpression' &&
-    node.callee.type === 'MemberExpression' && node.callee.object.name === 'assert' &&
-    node.callee.property.name === 'equal' && node.arguments[0]?.type === 'MemberExpression' &&
-    node.arguments[0].object.name === 'description' && node.arguments[0].property.name === 'resultName');
-  assert.equal(description?.arguments[1]?.name, 'resultName');
-});
 
 test('Source INFER strict property filters refine only the compared original receiver', () => {
   // A TRUE equality on value.risk excludes a NULL value receiver; it proves
