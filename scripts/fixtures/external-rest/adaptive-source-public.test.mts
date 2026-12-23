@@ -256,8 +256,8 @@ type SiteListFixture = Readonly<{
   profile: {connectorId: string};
   site: object;
   state: {secret: string};
-  load(): Promise<Readonly<{environmentWire: string; close(): unknown}>>;
-}>;
+}> & (Readonly<{environment: string; siteFile: string}> |
+  Readonly<{load(): Promise<Readonly<{environmentWire: string; close(): unknown}>>}>);
 
 async function readInstalledList(t: TestContext, fixture: SiteListFixture, connector: string, resource: string, fields: string[],
 requestMemory?: EmbeddedHostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' = 'Local') {
@@ -274,13 +274,18 @@ requestMemory?: EmbeddedHostInstallation['requestMemory'], entrance: 'Local' | '
 async function connectSourceSite(t: TestContext, fixture: SiteListFixture, connector: string,
   resource: string, requestMemory: EmbeddedHostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS') {
   const directory = join(fixture.root, 'public-state');
-  const loaded = await fixture.load();
-  const environment = loaded.environmentWire;
-  await loaded.close();
+  let environment;
+  if ('environment' in fixture) environment = fixture.environment;
+  else {
+    const loaded = await fixture.load();
+    environment = loaded.environmentWire;
+    await loaded.close();
+  }
   const realization = 'row-source-acquired';
   const currentAccount = await adoptHttpsSiteForTest({directory, profile: fixture.profile, site: fixture.site,
     environment, realization, sourceConnection: `${connector}:${fixture.profile.connectorId}`,
-    resources: [resource], results: ['rows']});
+    resources: [resource], results: ['rows'],
+    ...('siteFile' in fixture ? {siteFile: fixture.siteFile} : {})});
   const physical = {resolveSourceSecret: async () => fixture.state.secret,
     ...(requestMemory === undefined ? {} : {requestMemory})};
   if (entrance === 'Local') return connectFixture(t, {directory, ...physical});
@@ -327,6 +332,7 @@ for (const entrance of ['Local', 'HTTPS'] as const) {
       ['GET', '/v1/users?page_size=10', '2026-03-11'],
       ['GET', '/v1/users?page_size=10&start_cursor=opaque%2B%2F%3D%20cursor', '2026-03-11'],
     ]);
+    fixture.passed();
   });
 }
 

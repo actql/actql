@@ -1,8 +1,8 @@
 // Actual ordinary Common RowRun/Site/Account/SQLite/TLS with an explicit
 // component capacity. This is not normal installation/metadata funding.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
-import {readFile,writeFile} from 'node:fs/promises';
+import {createHash,generateKeyPairSync} from 'node:crypto';
+import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson,createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
@@ -10,7 +10,7 @@ import {createInstalledRowSource,installRowSourceAuthorization,openRowSourceCred
   rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {createNotionDatabaseReaderFactory} from '../host/database-reader.mjs';
 import {NOTION_DATA_SOURCE_READ_OPERATION} from '../site/data-source-read.mjs';
-import {userListFixture} from './user-list-read.fixture.mjs';
+import {openHttpsExchangeFixture,type Exchange} from '../../../site-node/https-exchange-fixture.mjs';
 
 import type {TestContext} from 'node:test';
 import type {CatalogDeclaredSource,CommonCatalogBindings,NotionDeclarationBounds,NotionMetadataBounds} from './catalog-bindings.fixture.mjs';
@@ -80,15 +80,37 @@ export function databaseSnapshot(){
   return checked(provider.notionCaptureDatabaseReadSnapshot(selection,source,contracts,...savedLimits)) as object;
 }
 
-export async function databaseRowReaderFixture(t:TestContext,{currentAccountFile=false}={}){
-  const f=await userListFixture(t,{accounted:false}),snapshot=databaseSnapshot();
-  f.state.pages=[queryPage('page1','query cursor'),propertyPage('a','property cursor'),propertyPage('b',null),
+export async function databaseRowReaderFixture(t:TestContext,{currentAccountFile=false,losePropertyReply=false}={}){
+  const parent=join(repo.pathname,'_build','notion-database-row-fixtures');
+  await mkdir(parent,{recursive:true});
+  const root=await mkdtemp(join(parent,'query-'));
+  const credentialPrivateKeyPath=join(root,'credential-authority.key');
+  const key=generateKeyPairSync('ed25519').privateKey;
+  await writeFile(credentialPrivateKeyPath,key.export({format:'pem',type:'pkcs8'}),{mode:0o600});
+  const pages=[queryPage('page1','query cursor'),propertyPage('a','property cursor'),propertyPage('b',null),
     queryPage('page2',null),propertyPage('c','property cursor'),propertyPage('d',null)];
+  let beforeResponse: ((request:Exchange)=>unknown) | undefined;
+  let resolutions=0;
+  const providerHttps=await openHttpsExchangeFixture(t,{
+    routes:[{async handle(request){
+      await beforeResponse?.(request);
+      const body=pages[providerHttps.seen().length-1];
+      assert.notEqual(body,undefined);
+      return {body};
+    }}],
+    faults:losePropertyReply?[{method:'GET',kind:'lose-reply'}]:[],
+  });
+  const state={
+    get requests(){return providerHttps.seen();},
+    get resolutions(){return resolutions;},
+    set beforeResponse(callback:((request:Exchange)=>unknown)|undefined){beforeResponse=callback;},
+  };
+  const snapshot=databaseSnapshot();
   const resource='tasks',connection='notion:workspace';
   const accountWire=canonicalJson({version:'actql-execution-account-config/0.1',account_id:'database-reader',entries:[{
     entry_id:'database',outcome:'allow',principal:{all:true},connection:{any_of:[connection]},
     resource:{any_of:[resource]},operation:{any_of:['read']},exclusions:[]}]});
-  const accountPath=join(f.root,'database-account.json');await writeFile(accountPath,accountWire,{mode:0o600});
+  const accountPath=join(root,'database-account.json');await writeFile(accountPath,accountWire,{mode:0o600});
   let authorization:OpenSiteOptions['authorization'] & SourceOptions['authorization'];
   if(currentAccountFile){
     const context=Object.freeze({principal:'operator',contextCid:hash('original-database-account-context')});
@@ -96,18 +118,18 @@ export async function databaseRowReaderFixture(t:TestContext,{currentAccountFile
     authorization=Object.freeze({...gate,context,issued:(decision:unknown)=>issued.has(decision as object),authorize:async(...args:Parameters<typeof gate.authorize>)=>{
       const decision=await gate.authorize(...args);issued.add(decision);return decision;
     }});
-  }else authorization=await installRowSourceAuthorization({root:f.root,principalId:'operator',connectorRegistration:'notion',
+  }else authorization=await installRowSourceAuthorization({root,principalId:'operator',connectorRegistration:'notion',
     accountConfiguration:accountWire});
   const specification=checked(provider.notionDatabaseReadSnapshotRelationSpecification(snapshot,resource,...savedLimits)) as string;
   const declaration=checked(common.clientProgramRowSourceRestoreRelationDeclaration('workspace','notion','notion/0.1',specification,undefined));
   const declared=JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration)) as CatalogDeclaredSource & SourceOptions['declared'];
   const environment=rowSourceCheckEnvironment(await readFile(new URL('spec/local-check-environment.json',repo),'utf8'),declared);
   const runtimeBundleCid=hash(await readFile(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',repo)));
-  const site=await openRowSourceCredentialSite({profile:{credentialPrivateKeyPath:join(f.root,'credential-authority.key'),
-    credentialAuthorityId:'notion-row-site',credentialKeyId:'key',journalRoot:join(f.root,'ordinary-database-journal'),
-    resourceOrigin:f.scope.resourceOrigin,namespaceId:'original-database',environment:'fixture',siteKey:'database-site',siteGeneration:1},
+  const site=await openRowSourceCredentialSite({profile:{credentialPrivateKeyPath,
+    credentialAuthorityId:'notion-row-site',credentialKeyId:'key',journalRoot:join(root,'ordinary-database-journal'),
+    resourceOrigin:providerHttps.origin,namespaceId:'original-database',environment:'fixture',siteKey:'database-site',siteGeneration:1},
     principalId:'operator',authorization,connection,connectorRegistration:'notion',connectorRevision:'notion/0.1',
-    runtimeBundleCid,commonMoon:common,ca:f.options.credential.ca,resolveSecret:f.options.credential.resolveSecret,
+    runtimeBundleCid,commonMoon:common,ca:providerHttps.ca,resolveSecret:async()=>{resolutions++;return 'notion-fixture-token';},
     admitsApprovalTarget:()=>false}) as RunSite;
   t.after(()=>site.close());
   const capacity=common.clientProgramRowSourceProviderCapacity(1048576n,1048576n);assert.ok(capacity);
@@ -145,10 +167,10 @@ export async function databaseRowReaderFixture(t:TestContext,{currentAccountFile
     return{...input,preparedSource,ledger};
   };
   const retain=async(value:unknown,ledger:unknown)=>{
-    pending.add({value,ledger,source,snapshot,f});
-    await writeFile(join(f.root,'database-row-custody.json'),JSON.stringify({cleanupConfirmed:false,
+    pending.add({value,ledger,source,snapshot,root});
+    await writeFile(join(root,'database-row-custody.json'),JSON.stringify({cleanupConfirmed:false,
       sourceCid:checked(provider.notionDatabaseReadSnapshotSourceCid(snapshot)),
       usage:common.clientProgramMultiCapturedLedgerUsage(ledger).map(x=>typeof x==='bigint'?x.toString():x)}),{mode:0o600});
   };
-  return{...f,snapshot,source,site,factory,capacity,prepare,retain,common,provider,accountPath,accountWire};
+  return{root,state,snapshot,source,site,factory,capacity,prepare,retain,common,provider,accountPath,accountWire};
 }

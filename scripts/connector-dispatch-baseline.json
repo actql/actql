@@ -81,7 +81,7 @@
   "adapters/host-node/public-store-source-preparation.test.mts": 1,
   "adapters/host-node/remote-acquisition-checkpoint.test.mjs": 7,
   "adapters/host-node/remote-checkpoint-host.test.mjs": 12,
-  "adapters/host-node/rest-source-page-typed.test.mjs": 16,
+  "adapters/host-node/rest-source-page-typed.test.mjs": 3,
   "adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs": 8,
   "adapters/host-node/two-source-public-host.test.mjs": 9,
   "adapters/local-node/declared-file-installation.mts": 14,

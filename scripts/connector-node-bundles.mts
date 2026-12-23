@@ -11,7 +11,6 @@ export {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
-import {generateNotionUserListReadWire} from './notion-user-list-read-wire.mjs';
 import {checkDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
 export {checkHostBundle, readHostBundles, generateInstallations, generateInstallationTypes} from './connector-host-bundles.mjs';
 
@@ -150,10 +149,6 @@ for (const {input, output, name} of declaredLists) {
   checkDeclaredList(input, output, name, write);
 }
 for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write);
-if (buildInputs === undefined && installations.some(entry =>
-    entry.assets.includes('src/connectors/notion/user-list-request.json'))) {
-  generateNotionUserListReadWire(root, write);
-}
 const installationSource = withInstallations
   ? generateInstallations(installations, installationOutput, root) : undefined;
 const installationTypes = withInstallations

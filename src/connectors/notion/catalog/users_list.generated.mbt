@@ -32,3 +32,8 @@ fn notion_users_list(
 
 ///|
 let notion_users_list_page_limit : Int32 = 100
+
+///|
+let notion_users_list_version_header : (String, String) = (
+  "notion-version", "2026-03-11",
+)

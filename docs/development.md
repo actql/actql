@@ -865,7 +865,7 @@ test files in one command:
 
 ```sh
 node scripts/check-connector.mjs notion --stage source \
-  --test adapters/connectors/notion/test/users-catalog.test.mjs \
+  --test src/connectors/notion/host/installed_read_wbtest.mbt \
   --test src/connectors/notion/catalog/users_wbtest.mbt
 ```
 

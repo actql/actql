@@ -194,15 +194,19 @@ pub fn notion_user_list_column_names() -> Array[String]
 
 pub fn notion_user_list_facts_wire() -> String
 
+pub fn notion_user_list_page_size_limit() -> Int32
+
+pub fn notion_user_list_request() -> @declared_list.RequestSpec
+
 pub fn notion_user_list_rows_wire(@declared_list.Page, Array[String], Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
 
 pub fn notion_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
 
+pub fn notion_user_list_version_header() -> (String, String)
+
 pub fn prepare_notion_date_range_property_write(NotionDataSourceCatalog, Int32, @value_admission.CheckedValue, @value_admission.CheckedValue, NotionPropertyWriteLimits) -> Result[NotionPropertyWrite, NotionPropertyWriteIssue]
 
 pub fn prepare_notion_property_write(NotionDataSourceCatalog, Int32, @value_admission.CheckedValue, NotionPropertyWriteLimits) -> Result[NotionPropertyWrite, NotionPropertyWriteIssue]
-
-pub fn prepare_notion_user_list_identity_progress(Int32) -> Result[NotionUserListIdentityProgress, NotionUserListIssue]
 
 pub fn project_notion_data_source(NotionDatabaseCatalog, Int32, Bytes, NotionDatabaseLimits) -> Result[NotionDataSourceCatalog, NotionDatabaseIssue]
 
@@ -239,8 +243,6 @@ pub fn start_notion_property_item_request(OriginalNotionQueryRow, Int32, NotionP
 pub fn start_notion_read_row(NotionDataSourceReadContracts, OriginalNotionQueryPage, Int32, NotionReadRowLimits) -> Result[NotionReadRow, NotionReadRowIssue]
 
 pub fn start_notion_read_row_property_item_request(NotionReadRow, Int32, NotionPropertyItemLimits) -> Result[NotionPropertyItemRequest, NotionPropertyItemIssue]
-
-pub fn track_notion_user_list_page_identities(NotionUserListIdentityProgress, @declared_list.Page) -> Result[Unit, NotionUserListIssue]
 
 pub fn with_notion_source_system_contracts(NotionDataSourceReadContracts, NotionReadContractLimits) -> Result[NotionDataSourceReadContracts, NotionReadContractIssue]
 
@@ -512,10 +514,6 @@ pub(all) struct NotionReadSnapshotLimits {
 }
 
 pub struct NotionReadSourceSelection {
-  // private fields
-}
-
-pub struct NotionUserListIdentityProgress {
   // private fields
 }
 

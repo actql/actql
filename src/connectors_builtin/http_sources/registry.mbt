@@ -36,6 +36,10 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @gmail.gmail_source_profile_version,
       installed_inline_http_source(@gmail.admit_gmail_source_definition),
     ),
+    (
+      @notion.notion_source_profile_version,
+      installed_inline_http_source(@notion.admit_notion_source_definition),
+    ),
   ],
 )
 

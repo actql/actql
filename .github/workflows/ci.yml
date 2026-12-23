@@ -1375,6 +1375,12 @@ jobs:
           export ACTQL_TEST_GMAIL_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GMAIL_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test adapters/connectors/gmail/test/gmail-adopted-threads.fixture.mjs
+      - name: Exercise installed Notion Source Runs through the CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_NOTION_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_NOTION_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test adapters/connectors/notion/test/notion-adopted-users.fixture.mjs
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
@@ -1887,7 +1893,6 @@ jobs:
           adapters/host-node/installed-effect-model-plan-consumer.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
           adapters/connectors/notion/test/source-configuration-reader.test.mjs
-          adapters/connectors/notion/test/installed-notion-standard-reader.test.mjs
           adapters/host-node/installed-update-targets.test.mjs
           adapters/host-node/recovered-command-content.test.mjs
           adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs

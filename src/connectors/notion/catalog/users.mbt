@@ -23,12 +23,6 @@ pub(all) enum NotionUserListIssue {
 }
 
 ///|
-pub struct NotionUserListIdentityProgress {
-  priv max_rows : Int32
-  priv seen : Map[String, Bool]
-}
-
-///|
 fn notion_user_issue(issue : @list.ListIssue) -> NotionUserListIssue {
   match issue {
     InvalidLimits => InvalidLimits
@@ -50,6 +44,21 @@ let notion_users : @list.ListSpec[Unit] = notion_users_list(
 ///|
 pub fn notion_user_list_column_names() -> Array[String] {
   @list.column_names(notion_users)
+}
+
+///|
+pub fn notion_user_list_request() -> @list.RequestSpec {
+  notion_users.request
+}
+
+///|
+pub fn notion_user_list_version_header() -> (String, String) {
+  notion_users_list_version_header
+}
+
+///|
+pub fn notion_user_list_page_size_limit() -> Int32 {
+  notion_users_list_page_limit
 }
 
 ///|
@@ -151,36 +160,6 @@ pub fn project_notion_user_list(
     },
     max_key_text_bytes=Some(limits.max_identity_bytes),
   ).map_err(notion_user_issue)
-}
-
-///|
-pub fn prepare_notion_user_list_identity_progress(
-  max_rows : Int32,
-) -> Result[NotionUserListIdentityProgress, NotionUserListIssue] {
-  if max_rows < 1 {
-    return Err(InvalidLimits)
-  }
-  Ok({ max_rows, seen: {}, })
-}
-
-///|
-pub fn track_notion_user_list_page_identities(
-  progress : NotionUserListIdentityProgress,
-  page : @list.Page,
-) -> Result[Unit, NotionUserListIssue] {
-  let ids = @list.page_keys(page)
-  if ids.length() > progress.max_rows - progress.seen.length() {
-    return Err(BudgetExceeded)
-  }
-  for id in ids {
-    if progress.seen.contains(id) {
-      return Err(DuplicateUser)
-    }
-  }
-  for id in ids {
-    progress.seen[id] = true
-  }
-  Ok(())
 }
 
 ///|

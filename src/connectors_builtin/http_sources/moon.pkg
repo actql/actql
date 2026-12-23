@@ -4,5 +4,6 @@ import {
   "actql/actql/client_local_host" @local,
   "actql/actql/connectors/calendar/host" @calendar,
   "actql/actql/connectors/gmail/host" @gmail,
+  "actql/actql/connectors/notion/host" @notion,
   "actql/actql/decode_core" @decode,
 }

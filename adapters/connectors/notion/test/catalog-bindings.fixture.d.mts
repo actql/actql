@@ -39,9 +39,6 @@ export interface NotionCatalogBindings {
   notionProjectSelectedReadSource(selection: unknown, bytes: Uint8Array, max_bytes: number, max_nodes: number,
     max_depth: number, max_data_sources: number, max_properties: number, max_identity_bytes: number,
     max_name_bytes: number): unknown;
-  notionProjectUserList(body: Uint8Array, max_bytes: number, max_nodes: number, max_depth: number,
-    max_rows: number, max_cursor_bytes: number, max_identity_bytes: number, max_value_nodes: number,
-    max_value_text_bytes: number): unknown;
   notionPropertyReadCellJson(binding: unknown, page: unknown, row: number, column: number,
     admission_nodes: number, admission_depth: number, admission_text_bytes: number, max_work: number,
     max_bytes: number, max_nodes: number, max_depth: number): unknown;
@@ -74,11 +71,6 @@ export interface NotionCatalogBindings {
     max_data_sources: number, max_properties: number, max_identity_bytes: number, max_name_bytes: number,
     contract_nodes: number, contract_depth: number, contract_text_bytes: number, max_columns: number,
     max_work: number): unknown;
-  notionUserListColumnNames(): string[];
-  notionUserListMetadata(page: unknown, max_bytes: number, max_nodes: number, max_depth: number): unknown;
-  notionUserListRowsWire(page: unknown, names: readonly string[], max_bytes: number, max_nodes: number,
-    max_depth: number): unknown;
-  notionUserListSchemaWire(max_bytes: number, max_nodes: number, max_depth: number): unknown;
 }
 
 export interface CommonCatalogBindings {
@@ -98,7 +90,6 @@ type BoundsAfterOriginal<Args extends readonly unknown[]> =
 export type NotionMetadataBounds = BoundsAfterOriginal<Parameters<NotionCatalogBindings['notionProjectDatabase']>>;
 export type NotionDeclarationBounds = BoundsAfterOriginal<Parameters<NotionCatalogBindings['notionReadDatabaseDeclaration']>>;
 export type NotionDeclarationPrefix = NotionDeclarationBounds extends [...infer Prefix, number] ? Prefix : never;
-export type NotionUserBounds = BoundsAfterOriginal<Parameters<NotionCatalogBindings['notionProjectUserList']>>;
 export type CatalogDeclaredSource =
   Parameters<typeof import('../../../host-node/installed-row-source.mjs').rowSourceCheckEnvironment>[1] &
   Readonly<{views:readonly Readonly<{resource:string;source_ref:string;view_cid:string;carrier_schema_cid:string}>[]}>;

@@ -173,6 +173,11 @@ export function renderDeclaredList(value: unknown, functionName: string): string
       '',
       '///|',
       `let ${functionName}_page_limit : Int32 = ${original.read.pageSize.limit}`,
+      '',
+      '///|',
+      `let ${functionName}_version_header : (String, String) = (`,
+      `  ${quoted(original.read.versionHeader.name)}, ${quoted(original.read.versionHeader.value)},`,
+      ')',
     ] : []),
     '',
   ].join('\n');

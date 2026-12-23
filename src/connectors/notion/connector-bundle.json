@@ -9,15 +9,8 @@
     "responseHeaders": []
   },
   "acquisition": {
-    "node": {
-      "profileVersion": "actql-installed-notion-source/0.1",
-      "effectCapture": "row",
-      "module": "adapters/connectors/notion/host/installed-notion-source.mjs",
-      "exports": {
-        "check": "checkInstalledNotionSourceProfile",
-        "identityParts": "installedNotionSourceIdentityParts",
-        "load": "loadInstalledNotionSource"
-      }
+    "moonbit": {
+      "profileVersion": "actql-installed-notion-source/0.1"
     }
   }
 }

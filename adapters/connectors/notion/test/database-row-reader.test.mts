@@ -40,8 +40,7 @@ test('ordinary original database RowRun captures exact typed rows with separatel
 });
 
 test('ordinary database lost property reply retains the original RowRun and Unknown without resend',async t=>{
-  const f=await databaseRowReaderFixture(t),preparation=await f.prepare();
-  f.state.beforeResponse=request=>{if(request.method==='GET')request.socket.destroy();};
+  const f=await databaseRowReaderFixture(t,{losePropertyReply:true}),preparation=await f.prepare();
   let original:CaptureFailure|undefined;
   await assert.rejects(f.source.openCapture(preparation),(error:CaptureFailure)=>{original=error;return error.outcome==='unknown'&&error.recovery?.cleanupPending()===true;});
   await f.retain(original!.recovery!,preparation.ledger);
