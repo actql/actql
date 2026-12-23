@@ -28,6 +28,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/duckdb/node/configuration.mjs", href: new URL("../connectors/duckdb/node/configuration.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/cooperative-compute.mjs", href: new URL("../connectors/duckdb/node/cooperative-compute.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/cooperative-source.mjs", href: new URL("../connectors/duckdb/node/cooperative-source.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/failure-envelope.mjs", href: new URL("../connectors/duckdb/node/failure-envelope.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/native-runtime.mjs", href: new URL("../connectors/duckdb/node/native-runtime.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/operation-runtime.mjs", href: new URL("../connectors/duckdb/node/operation-runtime.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-appender.mjs", href: new URL("../connectors/duckdb/node/physical-appender.mjs", import.meta.url).href}),
