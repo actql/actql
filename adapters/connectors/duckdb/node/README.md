@@ -100,44 +100,12 @@ separately cover those product boundaries. The transport's result chunks remain
 provisional until both the transport cleanup and the receiving semantic checks
 have succeeded.
 
-`runNativeAcquisition` sequences catalog metadata and the native query in the
-same read-only transaction. Its port must supply MoonBit-generated
-commands and perform the actual metadata, value and guard checks. A failed or
-cancelled run aborts provisional receivers and cannot restart the same port.
-The real native-read test uses generated SQL with a lifecycle test double for
-these receiving callbacks; it verifies sequencing, receipt measurements, empty
-results and cleanup. The standard Host tests also cover MoonBit admission and
-the shared capture verifier.
-
-The additional MoonBit receiving conformance test builds
-`connectors/duckdb/conformance`, a
-JS-only fixed test fixture using public checked entrances. It calls the portable
-`NativeReceiving` and physical value-admission implementation in the same process
-as Neo. It covers metadata mismatches, returned nullability violations, lossy
-integers and empty results.
-The fixture exports no completion constructor or evidence issuer; it is not a
-general Host entry point. Receiving applies explicit per-record canonical byte
-and native output-row ceilings with a cumulative physical measurement budget.
-The receiving fixture hashes the result once in MoonBit and compares the digest
-with a fixed canonical preimage. Receipt bytes count typed row JSON. Transport
-frame sizes are accounted for separately. The standard Host binds the receipt
-to the exact live read view before issuing process evidence.
-
-`runBroadAcquisition` executes catalog metadata and the complete known-column
-scan in one read-only transaction. Its MoonBit `BroadReceiving` port admits
-physical cells once and retains their immutable payloads through the engine's
-bounded `AdmittedInput` builder. The sealed `CapturedRows` is input material,
-not a successful observation: transport cleanup, guarded Local residual and
-capture verification must still succeed. The portable integration test passes
-this input through the existing query receipt and Local filter/select completion
-path, including an expression unsupported by the native predicate compiler.
-The real Node test also runs the retained broad input through the existing
-guarded Local filter/select driver and checks the completed output CID against
-a fixed preimage. It verifies retry with fresh execution limits after an output
-guard failure. Contract bodies come from the engine's adopted fixed fixture and
-are admitted against its pins, not implicitly upgraded to a newer registry.
-This is still a fixed conformance entry, not the complete acquisition evidence,
-capture and subsequent consumer path in a production Host.
+The common MoonBit Source Work chooses Native or Broad acquisition and
+drives the guarded read. The Node `bindCooperativeDuckDBRead` port lends one
+read-only transaction for its commands, charges the actual physical frames,
+and reports whether the transaction and its physical resources were returned.
+Native acquisition reads the selected rows. Broad acquisition admits the full
+scan and applies the checked residual in Local.
 
 For owned query integration, `connectors/duckdb/acquisition.prepare_duckdb_query` takes an
 existing canonical requirement and Host-selected schema/table names. Its broad
@@ -291,22 +259,11 @@ date and millisecond-exact timestamp, with NULLs and duplicate values. Its
 literal projection only observes stored parameters: this transport diagnostic
 does not issue a semantic Compute completion or discharge consumer capacity.
 
-`test/typed-host.test.mjs` exercises the standard native and broad acquisition
-entries with an unused nullable column in each supported scalar family: text,
-boolean, lossless BIGINT-to-number, finite DOUBLE, DECIMAL(38,2), date and
-millisecond-exact TIMESTAMPTZ. Independent typed scan preimages determine the
-expected access hashes; both strategies produce the same retained id projection
-and checked consumer output. Lossy integers, noncanonical text, nonfinite numbers,
-infinite dates and submillisecond timestamps in discarded rows still fail before
-capture. This verifies full-scan admission of those fields, not native predicates
-over strings/decimals/temporal values or unrestricted projections of every type.
-
 The private `DuckDBBroadAttempt` API orders metadata, chunk admission, receipt
-sealing, transport settlement and guarded residual execution. A Host coordinator
-must acknowledge settlement only after `runBroadAcquisition` has returned
-successfully, not from its `finishReceipt` callback. On transport or cleanup
-failure it aborts the attempt. The lifecycle is one-shot and does not issue
-capture evidence; it must not be exposed as an untrusted cleanup-attestation API.
+sealing, transport settlement and guarded residual execution. The common
+driver acknowledges settlement after the read-only transaction and physical
+resources are returned. On transport or cleanup failure the driver aborts the
+one-shot attempt and keeps any pending return with its original owner.
 
 `retain_duckdb_broad_attempt` then measures and retains the exact scan and
 completed output under a shared canonical byte/node allowance. Its usage reports
@@ -323,53 +280,12 @@ is `bind_captured_duckdb_broad_input`. IDs, JSON and matching content are not
 alternative constructors. These are internal Host APIs, not untrusted plugin
 registration or a public authorization interface.
 
-`runBroadQuery(grant, prepare, limits, signal)` in `broad-acquisition.mjs` coordinates
-actual source settlement with that bridge. The trusted synchronous `prepare`
-factory receives an exact transport verifier and returns `{attempt, port,
-complete, bindInput, abort, close}`. Install the verifier on the MoonBit issuer;
-`port.finishReceipt` must return the same opaque attempt. `complete` runs the
-MoonBit settlement/residual/retention/issuance/capture operations synchronously,
-and `bindInput` uses the captured-input API. It performs no new source access.
-The returned handle exposes the opaque observation, `bindInput` and idempotent
-`close`; a failed consumer does not close it. The factory and these callbacks
-must not come from Program data.
-
-The conformance suite exercises this trusted assembly API with the fixed
-`connectors/duckdb/conformance` exports and test catalogs. Installed Host
-acquisition uses the common MoonBit driver and its own opaque checked Source
-configuration.
-
-`test/issued-broad-query.test.mjs` connects real DuckDB to the actual MoonBit
-issuer in one process through the fixed `connectors/duckdb/conformance`
-fixture. It starts
-at public `program_check.check_parsed_with_evidence`, supplies definition evidence
-by authored Stage rather than internal producer visits, selects the registered broad candidate, and
-checks records and the complete observation against independently composed
-expectations. It covers empty input, nullable unused columns, duplicate/order
-preservation, rejected non-finite unused values, premature issuance, cancellation,
-output/artifact exhaustion, and consumer retry after the source file changes.
-The fixture is not a general Host entry point. DuckDB Compute product completion
-is a separate integration requirement; this broad-path test does not establish
-it. The smaller coordinator lifecycle-double test remains useful for isolated
-transport cleanup checks.
-
-`runNativeQuery` uses the same private settlement/cleanup mechanism but requires
-both validation and native receipts to retain the exact issued attempt. The
-real `test/issued-native-query.test.mjs` connects the public CheckedProgram and
-selected native attempt to SQL, admission, measurement, issuance and capture.
-Its fixed setup calls the reusable MoonBit `connectors/duckdb/host` operations for receipt
-management, completion and consumer binding; the Host package has no fixture or
-catalog dependency. The low-level `start_native_host` verifier parameter remains
-trusted runtime wiring, not a Program/Connector option. The standard native Node
-entry described below installs verification internally.
-Its independent observation oracle includes the two distinct receipt CIDs and
-all three record CIDs. No Local predicate replay is used. It covers empty input,
-NULL in an unused column, duplicate relative order, invalid discarded values,
-output/artifact exhaustion, cancellation after either receipt and issuer release.
-It also bridges the owned native output into the engine's real completion and
-producer binding, then executes a checked consumer. Independent expected rows
-determine the final content CID; consumer-budget failure permits retry from the
-same successful capture without rerunning source SQL.
+`test/cooperative-source-current.test.mjs` runs the shared cooperative
+acquisition against real DuckDB through the Node physical port. It covers the
+selected scalar rows, cumulative row limits, cancellation and current
+authority at the read boundaries. `test/cooperative-whole-source.test.mjs`
+checks the read-only transaction, exact UTF-8 charges, receiver refusal and
+return of the original physical owner.
 
 Tests create their own files under ignored `_build/duckdb-fixtures`, exercise
 exact scalar transport, existing-file read-only access, isolated Compute,
