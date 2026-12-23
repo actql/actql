@@ -365,8 +365,9 @@ artifact transfer, private runtime/native builds and aggregation. Also report
 queue/dependency delay separately when available. A shorter wall span can cost
 more total runner time; added cold native compilation must remain visible.
 
-The packed Client matrix separates connectors, INFER and the three portable
-SQL/Pipe lanes. The matrix and the dedicated Native Graph job download the same
+The packed Client matrix separates connectors, INFER and six portable SQL/Pipe
+lanes. Each portable lane keeps its original Local and HTTPS cohorts together.
+The matrix and the dedicated Native Graph job download the same
 successful Client producer's exact artifact ID. Native Graph also downloads
 the ordinary Linux Native Remote release produced by the successful
 `native-cli-installed` job in the same workflow run, attempt and checked source.

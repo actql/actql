@@ -26,7 +26,7 @@ type TransportEvidenceFailure = {transportEvidenceErrors?: {name: string; code: 
 validatePackedPublicQueryArguments(process.argv.slice(2));
 const unionBudgetOnly = process.argv.includes('--union-budget-only');
 const ciPart = process.argv.find(argument => argument.startsWith('--ci-part='))?.slice('--ci-part='.length);
-const portablePart = /^portable-[123]$/u.test(ciPart ?? '') ? Number(ciPart!.at(-1)) : undefined;
+const portablePart = /^portable-[1-6]$/u.test(ciPart ?? '') ? Number(ciPart!.at(-1)) : undefined;
 const portableExtras = portablePart === undefined || portablePart === 1;
 const portableCi = ciPart === 'portable' || portablePart !== undefined;
 const portableReceiptPrefixes = portablePart === undefined ? undefined : (JSON.parse(await readFile(

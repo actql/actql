@@ -11,6 +11,8 @@ type Cohort<Items extends Cases> = {[Kind in CaseKind]: Items[Kind][]};
 type CaseInputs<Items extends Cases> = {readonly [Kind in CaseKind]?: readonly Items[Kind][]};
 type Offsets = Partial<Record<CaseKind, number>>;
 
+export const portablePublicQueryPartCount = 6;
+
 // Shared controls appear in more than one independently authored corpus.
 // A case name is also its request identity: equivalent controls run once;
 // conflicting source or expectations must never be silently overwritten.
@@ -97,8 +99,9 @@ export function partitionPublicQueryProfiles<Items extends Cases, Profile extend
   profiles: readonly Profile[], part: number | undefined,
   inventoryKeys: (profile: string, cohort: Cohort<Items>, offsets: Offsets) => string[],
 ) {
-  assert.ok(part === undefined || [1, 2, 3].includes(part), 'UnknownPackedPortablePart');
-  const loads = [0, 0, 0],
+  assert.ok(part === undefined || Number.isInteger(part) &&
+    part >= 1 && part <= portablePublicQueryPartCount, 'UnknownPackedPortablePart');
+  const loads = Array(portablePublicQueryPartCount).fill(0) as number[],
     entries: {profile: Profile; cohort: Cohort<Items>; index: number; inventory: string[]; owner?: number}[] = [];
   for (const profile of profiles) {
     const offsets: Offsets = {};
@@ -109,11 +112,12 @@ export function partitionPublicQueryProfiles<Items extends Cases, Profile extend
   // controls in part1. Seed each lane with an original success cohort so its
   // retained Saved control remains nonempty. Place remaining whole cohorts largest-first so the last
   // refusal-heavy cohort cannot overload an otherwise balanced lane.
-  for (const [index, entry] of entries.slice(0, 3).entries()) {
+  for (const [index, entry] of entries.slice(0, portablePublicQueryPartCount).entries()) {
     entry.owner = index + 1;
     loads[index] = entry.inventory.length;
   }
-  for (const entry of entries.slice(3).toSorted((a, b) => b.inventory.length - a.inventory.length)) {
+  for (const entry of entries.slice(portablePublicQueryPartCount).toSorted((a, b) =>
+    b.inventory.length - a.inventory.length)) {
     const owner = loads.indexOf(Math.min(...loads));
     entry.owner = owner + 1;
     loads[owner] += entry.inventory.length;

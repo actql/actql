@@ -3,11 +3,13 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
-import {publicQueryCohorts, partitionPublicQueryProfiles, publicQueryInventoryKeys as inventoryKeys} from './fixtures/public-query-cases.mjs';
+import {publicQueryCohorts, partitionPublicQueryProfiles, portablePublicQueryPartCount,
+  publicQueryInventoryKeys as inventoryKeys} from './fixtures/public-query-cases.mjs';
 
 const registered = await registeredPublicQueryInventory({includeInputs: true});
 const profiles = registered.profileInputs!.map(profile => ({...profile, cohorts: publicQueryCohorts(profile.inputs as Parameters<typeof publicQueryCohorts>[0])}));
-const parts = [1, 2, 3].map(part => partitionPublicQueryProfiles(profiles, part, inventoryKeys));
+const parts = Array.from({length: portablePublicQueryPartCount}, (_, index) =>
+  partitionPublicQueryProfiles(profiles, index + 1, inventoryKeys));
 const inventories = parts.map(profiles => profiles.flatMap(profile => profile.cohortInventories.flat()));
 const digest = (values: readonly string[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
 
@@ -23,7 +25,7 @@ export const proposedPortablePins = Object.fromEntries(parts.map((profiles, inde
     inventorySha256: digest(inventories[index]), receiptPrefixes: receipts}];
 }));
 
-test('three portable parts preserve the independent complete original inventory exactly once', () => {
+test('portable parts preserve the independent complete original inventory exactly once', () => {
   const selected = inventories.flat();
   assert.equal(selected.length, registered.totalCases);
   assert.equal(new Set(selected).size, selected.length);
@@ -60,5 +62,5 @@ test('unselected local portable command keeps all original cohorts in their orig
   assert.deepEqual(actual.map(profile => profile.cohorts), profiles.map(profile => profile.cohorts));
   assert.equal(digest(actual.flatMap(profile => profile.cohortInventories.flat())), registered.inventorySha256);
   assert.throws(() => partitionPublicQueryProfiles(profiles, 0, inventoryKeys));
-  assert.throws(() => partitionPublicQueryProfiles(profiles, 4, inventoryKeys));
+  assert.throws(() => partitionPublicQueryProfiles(profiles, portablePublicQueryPartCount + 1, inventoryKeys));
 });

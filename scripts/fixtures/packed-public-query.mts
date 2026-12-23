@@ -267,7 +267,7 @@ const prepareNativeGraph = process.argv.includes('--prepare-native-graph-fixture
 if (prepareNativeGraph) assert.equal(process.argv.length, 3, 'Native fixture preparation cannot select cases');
 const transport = process.env.ACTQL_TEST_QUERY_TRANSPORT as Transport | undefined;
 const ciPart = process.env.ACTQL_TEST_QUERY_CI_PART;
-assert.ok(ciPart === undefined || /^portable-[123]$/u.test(ciPart), 'UnknownPackedPortablePart');
+assert.ok(ciPart === undefined || /^portable-[1-6]$/u.test(ciPart), 'UnknownPackedPortablePart');
 const portablePart = ciPart === undefined || transport === 'tail' ? undefined : Number(ciPart.at(-1));
 if (prepareNativeGraph) assert.equal(transport, undefined, 'Native fixture owns its preparation');
 assert.ok(transport === undefined || ['local', 'remote', 'tail'].includes(transport));

@@ -5,6 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
+import {portablePublicQueryPartCount} from './fixtures/public-query-cases.mjs';
 import './packed-public-query-profile.test.mjs';
 
 type WorkflowStep = {
@@ -22,14 +23,16 @@ const condition = (expression: string | undefined, group: string, ready = true):
   return runInNewContext(
   expression.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/\.([a-z]+(?:-[a-z]+)+)/gu, "['$1']"), {
-    matrix: {group}, cancelled: () => false, always: () => true,
+    matrix: {group, ...job.strategy.matrix.include.find(row => row.group === group)},
+    cancelled: () => false, always: () => true,
     steps: new Proxy({}, {get: () => ({outcome: ready ? 'success' : 'failure',
       outputs: {'evidence-directory': '/owned'}})}),
   }, {timeout: 100});
 };
 
 test('packed CI parts refuse narrowing, duplicate parts and ambient selective campaigns', () => {
-  for (const part of ['portable', 'portable-1', 'portable-2', 'portable-3', 'native']) {
+  const parts = Array.from({length: portablePublicQueryPartCount}, (_, index) => `portable-${index + 1}`);
+  for (const part of ['portable', ...parts, 'native']) {
     assert.doesNotThrow(() => validatePackedPublicQueryArguments([`--ci-part=${part}`], {}));
     for (const extra of ['--quickstart-only', '--graph-native-only', '--ci-part=portable'])
       assert.throws(() => validatePackedPublicQueryArguments([`--ci-part=${part}`, extra], {}));
@@ -38,7 +41,14 @@ test('packed CI parts refuse narrowing, duplicate parts and ambient selective ca
   assert.throws(() => validatePackedPublicQueryArguments(['--ci-part=missing'], {}));
   const portable = job.steps.find(step => step.id === 'packed-query');
   const native = workflow.jobs['client-packed-query-native'].steps.find(step => step.id === 'packed-query-native');
-  assert.ok(native);
+  assert.ok(portable && native);
+  assert.deepEqual(job.strategy.matrix.group, ['infer', ...parts.map(part => `query-${part}`)]);
+  assert.deepEqual(job.strategy.matrix.include.map(row => row['query-part']), parts);
+  for (const part of parts) {
+    assert.equal(condition(portable.if, `query-${part}`), true);
+    assert.equal(condition(portable.if, `query-${part}`, false), false);
+  }
+  assert.ok(!condition(portable.if, 'infer'));
 });
 
 test('portable and Native packed parts preserve both original complete campaigns', async () => {
@@ -75,6 +85,7 @@ test('portable and Native packed parts preserve both original complete campaigns
   for (const [args, selected] of ([
     [[], true], [['--ci-part=portable'], true], [['--ci-part=portable-1'], true],
     [['--ci-part=portable-2'], false], [['--ci-part=portable-3'], false],
+    [['--ci-part=portable-4'], false], [['--ci-part=portable-5'], false], [['--ci-part=portable-6'], false],
     [['--ci-part=native'], false], [['--union-budget-only'], false],
   ] as const)) {
     validatePackedPublicQueryArguments(args, {});

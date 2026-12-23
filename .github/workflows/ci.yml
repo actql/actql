@@ -2501,11 +2501,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [infer, query-portable-1, query-portable-2, query-portable-3]
+        group: [infer, query-portable-1, query-portable-2, query-portable-3, query-portable-4, query-portable-5, query-portable-6]
         include:
           - {group: query-portable-1, query-part: portable-1}
           - {group: query-portable-2, query-part: portable-2}
           - {group: query-portable-3, query-part: portable-3}
+          - {group: query-portable-4, query-part: portable-4}
+          - {group: query-portable-5, query-part: portable-5}
+          - {group: query-portable-6, query-part: portable-6}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -2587,7 +2590,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Test raw public SQL and Pipe through packed Local and HTTP
-        if: ${{ (matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3') && !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ matrix.query-part && !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-query
         env:
           ACTQL_TEST_QUERY_TIMEOUT_MS: '1800000'
@@ -2596,7 +2599,7 @@ jobs:
           node --test scripts/packed-query-evidence.test.mjs
           node scripts/test-packed-public-query.mjs --ci-part=${{ matrix.query-part }}
       - name: Retain packed public query evidence
-        if: (matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3') && always() && steps.packed-query.outputs.evidence-directory != ''
+        if: matrix.query-part && always() && steps.packed-query.outputs.evidence-directory != ''
         uses: ./.github/actions/upload-packed-query-evidence
         with:
           directory: ${{ steps.packed-query.outputs.evidence-directory }}

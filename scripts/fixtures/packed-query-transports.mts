@@ -20,7 +20,7 @@ type InventorySummary = {mode: string; expectedCases: number; completedCases: nu
 type TransportFailure = {message?: string; evidenceError?: unknown};
 
 const ciPart = process.env.ACTQL_TEST_QUERY_CI_PART;
-assert.ok(ciPart === undefined || /^portable-[123]$/u.test(ciPart), 'UnknownPackedPortablePart');
+assert.ok(ciPart === undefined || /^portable-[1-6]$/u.test(ciPart), 'UnknownPackedPortablePart');
 const deadline = Number(process.env.ACTQL_TEST_QUERY_DEADLINE);
 const timeoutMs = selectAcceptanceTimeout(process.env);
 const owner = createTransportOwner({deadline, timeoutMs});
