@@ -144,6 +144,7 @@ pub fn compile_native_local_effect(
   models~ : Array[NativeLocalEffectModelInput] = [],
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
   registered_mapping~ : Bool = false,
+  values~ : @local.ClientLocalValuesInstallationData? = None,
 ) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
   guard native_client_submitted_preparation(preparation)
     is EffectComputation(prepared) else {
@@ -154,7 +155,7 @@ pub fn compile_native_local_effect(
   let allow_file_mutation = match (models, infers) {
     ([], []) => registered_mapping || !source_inputs.is_empty()
     ([selected], [graph]) =>
-      !source_inputs.is_empty() &&
+      (registered_mapping || !source_inputs.is_empty()) &&
       physical_equal(selected.graph, graph) &&
       @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
       @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
@@ -219,7 +220,24 @@ pub fn compile_native_local_effect(
   let model_compiled = if infers.is_empty() {
     None
   } else {
-    guard @host.client_effect_allowed_infer_run(allowed) is Ok(original) else {
+    let values = if @strategy.graph_source_free_inputs_complete(
+        @strategy.checked_effect_computation_graph(
+          @host.prepared_client_effect_computation_graph(prepared),
+        ),
+      ) {
+      values
+    } else {
+      None
+    }
+    guard @host.client_effect_allowed_infer_run_with_policy_body(
+        allowed,
+        values.map(original => original.result_policy_cid),
+        values.map(original => original.result_policy_wire),
+        65536,
+        8192,
+        64,
+      )
+      is Ok(original) else {
       return Err(ModelWorkUnavailable)
     }
     Some(original)
@@ -407,11 +425,20 @@ pub(all) enum NativeLocalFileEffectModelPlanIssue {
 ///|
 pub fn native_local_file_effect_http_occurrence(
   prepared : @host.PreparedClientEffectComputation,
+  create~ : NativeRegisteredCreatePlan? = None,
 ) -> Result[@host.ClientInferOccurrence, NativeLocalFileEffectModelPlanIssue] {
   guard @host.prepared_client_effect_infer_occurrences(prepared)
     is Some([occurrence]) &&
-    @host.client_infer_occurrence_has_captured_sources(occurrence) &&
     @host.client_infer_occurrence_keyed_source_identity(occurrence) is None else {
+    return Err(Unsupported)
+  }
+  if !@host.client_infer_occurrence_has_captured_sources(occurrence) &&
+    !(create is Some(_) &&
+    @host.client_effect_direct_acquisition_count(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(0)) {
     return Err(Unsupported)
   }
   Ok(occurrence)

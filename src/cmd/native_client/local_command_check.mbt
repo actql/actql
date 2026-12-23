@@ -1241,8 +1241,8 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         self.resume_original_model(
           configuration, selected, input_root, operation, child,
         )
-      RunRegisteredEffect(selected) =>
-        self.resume_original_registered_effect(configuration, selected)
+      RunRegisteredEffect =>
+        self.resume_original_registered_effect(configuration)
     }
   }
   reply

@@ -152,6 +152,13 @@ fn select_installed_effect_retained_model_host(
         models=[(task, step, output)],
         source_results~,
       )
+    } else if @strategy.graph_source_free_inputs_complete(graph) {
+      @strategy.open_multi_captured_effect_run_retained_models_dag(
+        checked,
+        [],
+        ledger,
+        [(task, step, output)],
+      )
     } else {
       @strategy.open_multi_captured_effect_run_retained_model_dag(
         checked,

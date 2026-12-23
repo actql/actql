@@ -3253,6 +3253,8 @@ pub fn issue_source_free_client_effect_local_table_artifact(PreparedClientEffect
 
 pub fn issue_source_free_exported_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], ClientLocalUnitInvocation[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.PublicationContract, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
+pub fn issue_source_free_model_client_effect_evidence(ClientCompiledRun, ClientInferCallScope, @run_publication.CapturedEffectDependencyBody, @run_publication.PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectModelAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
+
 pub fn local_captured_content_storage_policy(String, String, String, String) -> (String, String) raise @encode_core.EncodeFailure
 
 pub fn local_keyed_captured_content_binding(@run_publication.PublicationContract, ClientKeyedAcquisition, String, String, String, String) -> Result[@run_publication.GeneratedContentBinding, @run_publication.GeneratedContentReferenceIssue]

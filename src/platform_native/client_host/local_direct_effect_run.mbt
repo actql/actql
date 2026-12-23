@@ -311,6 +311,21 @@ fn native_http_effect_whole_source_matches(
 }
 
 ///|
+fn NativeLocalEffectCompilation::http_effect_whole_sources_match(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+) -> Bool {
+  if self._retained_models is [{ provider: HttpModel(_), .. }] {
+    for index, source in self._retained_sources {
+      if !native_http_effect_whole_source_matches(plan, index, source) {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
 priv struct NativeLocalEffectModelPlan {
   demand : @local.ClientInstalledEffectModelDemand
   provider : @compute_local.ManagedProvider
@@ -386,12 +401,8 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         model=Some(model.demand),
         provider_factory=_ => [model.provider],
       )
-      if selected.provider is HttpModel(_) {
-        for index, source in self._retained_sources {
-          if !native_http_effect_whole_source_matches(plan, index, source) {
-            raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
-          }
-        }
+      if !self.http_effect_whole_sources_match(plan) {
+        raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
       }
       plan
     }

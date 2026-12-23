@@ -488,7 +488,6 @@ fn InstalledLocalSubmission::prepare(
           infer_count == Some(0) ||
           (
             infer_count == Some(1) &&
-            file_sources is Some(_) &&
             (model_http || journal.sdk_mock_project_selected())
           )
         ) &&

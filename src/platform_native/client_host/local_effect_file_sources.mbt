@@ -290,12 +290,8 @@ pub fn[I] NativeRegisteredCreatePlan::adopt_work(
   )
   .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
   .bind(plan => {
-    if first._retained_models is [{ provider: HttpModel(_), .. }] {
-      for index, source in first._retained_sources {
-        if !native_http_effect_whole_source_matches(plan, index, source) {
-          return Err(Plan(Unsupported))
-        }
-      }
+    if !first.http_effect_whole_sources_match(plan) {
+      return Err(Plan(Unsupported))
     }
     first.adopt_effect_work_in_original_read(
       parent,

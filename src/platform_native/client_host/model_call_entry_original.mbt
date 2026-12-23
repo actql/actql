@@ -203,7 +203,9 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
       guard compilation.serialization is None else { return false }
       for plan in compilation.infers {
         if physical_equal(plan, self.graph) {
-          return if effect ||
+          return if @host.client_infer_occurrence_has_captured_sources(
+              plan.occurrence,
+            ) ||
             @host.prepared_client_has_checked_sources(compilation.owner) {
             self.active is Some(active) &&
             @infer.original_whole_model_journal_matches(

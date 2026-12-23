@@ -194,20 +194,26 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     ) {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  let policy_bodies = @host.prepared_client_effect_publication_policy_bodies(
-      self._retained_prepared,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      retained_body_keys=Some(seen),
-      before_body=Some((bytes, nodes, depth) => {
-        construction.prepare_canonical(report, bytes, nodes, depth)
-      }),
-    )
-    .map_err(issue => NativeLocalEffectProposalIssue::PolicyDependency(issue))
-    .require_native_local_effect_proposal(report)
-  for (kind, cid, wire) in policy_bodies {
-    append(kind, Some(cid), wire)
+  if self.first.model_compiled is Some(compiled) &&
+    @host.client_compiled_run_source_free_result_policy_body(compiled)
+    is Some(original) {
+    retain(original)
+  } else {
+    let policy_bodies = @host.prepared_client_effect_publication_policy_bodies(
+        self._retained_prepared,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        retained_body_keys=Some(seen),
+        before_body=Some((bytes, nodes, depth) => {
+          construction.prepare_canonical(report, bytes, nodes, depth)
+        }),
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::PolicyDependency(issue))
+      .require_native_local_effect_proposal(report)
+    for (kind, cid, wire) in policy_bodies {
+      append(kind, Some(cid), wire)
+    }
   }
   for index, entry in proposals.members {
     guard entry._retained_artifact is Some(artifact) &&

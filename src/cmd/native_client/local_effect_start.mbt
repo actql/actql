@@ -62,6 +62,7 @@ fn local_effect_first_compilation(
   request~ : @run_host.ClientRequestIdentity? = None,
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
   registered_mapping~ : Bool = false,
+  values~ : @local_values.ClientLocalValuesInstallationData? = None,
 ) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   local_effect_compilation_result(
     @local_host.compile_native_local_effect(
@@ -77,6 +78,7 @@ fn local_effect_first_compilation(
       models~,
       source_inputs~,
       registered_mapping~,
+      values~,
     ),
   )
 }
@@ -248,7 +250,8 @@ async fn local_effect_prepare_start_with_clocks(
         request,
         utc_now,
         settings.model_http_installations,
-        registered_mapping=registered_create is Some(_),
+        registered_create~,
+        values=run.source_free,
       )
   }
   // This existing Owner only checks the exact installed Values/normalization

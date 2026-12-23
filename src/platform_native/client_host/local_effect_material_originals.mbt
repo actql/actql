@@ -266,7 +266,9 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
         @strategy.graph_captured_prefix(graph) != 0 ||
         @strategy.graph_task_count(graph) != 1 ||
         @strategy.graph_task_input_count(graph, 0) != Some(0) ||
-        @host.prepared_client_effect_infer_occurrence(prepared) is Some(_) {
+        !(@host.prepared_client_effect_infer_count(prepared) == Some(0) ||
+        @host.client_effect_compilation_infer_originals(allowed.compilation)
+        is Some([(_, _)])) {
         return Err(ForeignPreparation)
       }
       match

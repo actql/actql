@@ -62,6 +62,17 @@ pub fn issue_original_local_model_acquired_evidence(
         imports~,
         before_body=funded,
       )
+    (None, None, None) if source_originals.is_empty() =>
+      @publication_host.issue_source_free_model_client_effect_evidence(
+        value.issued.state.compiled,
+        scope,
+        value.body,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        before_body=funded,
+      )
     _ => Err(Invocation(ForeignCapturedInput))
   }
   if !original_local_model_observation_current(value.held, value.issued) {

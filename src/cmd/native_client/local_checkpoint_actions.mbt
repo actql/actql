@@ -19,7 +19,7 @@ fn local_checkpoint_action_selected(
 ///|
 priv enum LocalCommandCheckpointContinuation {
   ResumeModel(@local_host.NativeLocalCheckpointSelection)
-  RunRegisteredEffect(@local_host.NativeLocalCheckpointSelection)
+  RunRegisteredEffect
 }
 
 ///|
@@ -340,8 +340,8 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   )
   match answer {
     Ok(SavedEffectAnswered(wire)) => wire
-    Ok(SavedEffectApprovedForDispatch(wire, selected)) => {
-      pending_resume.val = Some(RunRegisteredEffect(selected))
+    Ok(SavedEffectApprovedForDispatch(wire, _)) => {
+      pending_resume.val = Some(RunRegisteredEffect)
       wire
     }
     Ok(SavedEffectReviewerRejected) =>

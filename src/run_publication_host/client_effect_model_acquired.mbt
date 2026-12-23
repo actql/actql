@@ -17,6 +17,66 @@ struct ClientEffectModelAcquiredEvidence {
 }
 
 ///|
+/// Seal the same Model invocation with its checked empty Source inventory.
+pub fn issue_source_free_model_client_effect_evidence(
+  compiled : ClientCompiledRun,
+  call_scope : ClientInferCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+) -> Result[
+  ClientEffectModelAcquiredEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  guard @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
+    client_compiled_run_source_free_result_policy_body(compiled) is Some(_) &&
+    !client_infer_occurrence_has_captured_sources(call_scope.plan.occurrence) &&
+    call_scope.source is None &&
+    call_scope.sources.is_empty() &&
+    call_scope.named_sources.is_empty() &&
+    call_scope.result_inputs.is_empty() else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  let invocation = match
+    issue_model_effect_local_invocation(
+      compiled,
+      call_scope,
+      model,
+      None,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      before_body~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
+  }
+  @publication.issue_empty_acquisition_scope(
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body~,
+  )
+  .map_err(issue => ClientEffectAcquiredEvidenceIssue::Relation(issue))
+  .map(scope => {
+    compiled,
+    call_scope,
+    model,
+    invocation,
+    direct: [],
+    keyed: None,
+    scope,
+    retention,
+    imports: None,
+    scope_imports: [],
+    scope_relations: [],
+  })
+}
+
+///|
 /// The original Model owner supplies its retained Scope and composed inputs.
 /// No CID-only Source reconstruction, second request/Model, or contribution
 /// upgrade is accepted. The caller backs these bounded metadata constructors.

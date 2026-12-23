@@ -639,8 +639,6 @@ fn NativeClientMockModelWork::open_original_model(
         return Err(ForeignOriginal)
       }
       sequence
-    } else if inputs.is_empty() {
-      sequence
     } else {
       guard @execution.select_generated_sequence_prefix(
           sequence,

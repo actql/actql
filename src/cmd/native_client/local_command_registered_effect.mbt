@@ -2,70 +2,35 @@
 async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
   self : Self,
   configuration : LocalCommandConfiguration,
-  selected : @local_host.NativeLocalCheckpointSelection,
 ) -> String raise ClientStop {
-  guard self.journal is Some(capture) &&
-    self.run_observation is Some(observation) &&
-    observation.saved_effect_answer is Some(saved) else {
+  guard self.run_observation is Some(observation) &&
+    observation.saved_effect_answer is Some(saved) &&
+    observation.store is Some(store) else {
     stop("LocalCheckpointContinuationUnavailable")
   }
-  // Return the answer's Read aliases. The next Read borrows the same Store
-  // and Journal, which remain owned by the command until dispatch returns.
-  command_preparation_result(
-    saved
-    .return_effect_children(
-      capture,
-      observation.store,
-      Some(observation.operation),
-    )
-    .map_err(local_saved_effect_answer_issue),
-  )
+  // The committed answer retained its continuation and execution. Enter
+  // another Read of the same Store to drive it before returning its children.
   self.present_command((_, capture) => {
     guard self.runtime is Some(runtime) &&
-      self.business is Some(business) &&
       configuration.settings.run_file is Some(run_file) else {
       stop("LocalCheckpointContinuationUnavailable")
     }
     let policy = local_registered_checkpoint_policy(capture, configuration)
-    local_host_result(
-      capture.bind_adopted_sdk_runtime_in_original_read(runtime, policy),
-    )
-    |> ignore
     let run = configuration.run_installation(
       run_file,
       local_host_result(
         capture.selected_configuration_in_original_read(run_file),
       ),
     )
-    let (store, operation) = self.open_admitted_run_observation_store(
-      capture, run,
-    )
-    let when = () => @env.now().to_double()
-    let original = command_preparation_result(
-      saved
-      .restore_application_in_original_read(
-        business.profile.limits,
-        capture,
-        operation,
-        store,
-        runtime,
-        policy,
-        run,
-        selected,
-        when(),
-      )
-      .map_err(local_saved_effect_answer_issue),
-    )
     let state = command_preparation_result(
       saved
       .continue_application_in_original_read(
         capture,
-        operation,
+        observation.operation,
         store,
         policy,
         run,
-        original,
-        when,
+        () => @env.now().to_double(),
         self.registered_create_transport(capture, runtime),
       )
       .map_err(local_saved_effect_answer_issue),

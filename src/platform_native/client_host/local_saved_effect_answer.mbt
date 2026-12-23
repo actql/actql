@@ -378,7 +378,6 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   store : @publication_store.Store,
   policy : NativeLocalRunPolicyBinding,
   installation : @local.ClientLocalRunInstallationData,
-  continuation : NativeLocalEffectResumeOriginal,
   now : () -> Double,
   transport : NativeRegisteredCreateTransport[Cause],
   legacy~ : ((NativeRegisteredEffectRecoveryRead) -> Result[
@@ -387,6 +386,9 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   ])? = None,
   stop~ : (() -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
+  guard self.continuation is Some(continuation) else {
+    return Err(SavedEffectAnswerAdoption(CustodyLost))
+  }
   let original = adopted_saved_effect_original(policy, installation)
   if continuation.refused_saved_result_payload() is Some(_) {
     return self.finish_unsent_result_payload_refusal(operation, continuation)
@@ -731,7 +733,7 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   configured_effect_owner~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
-) -> Result[NativeLocalEffectResumeOriginal, NativeLocalSavedEffectAnswerIssue] {
+) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
   self.perform_action(
     limits,
     journal,
@@ -740,7 +742,7 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
     runtime,
     adopted_saved_effect_original(policy, installation),
     selected,
-    ResumeApplication(continuation => continuation),
+    ResumeApplication(_ => ()),
     now,
     configured_reviewer~,
     configured_effect_owner~,

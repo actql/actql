@@ -132,20 +132,28 @@ fn[ScopeIssue] NativeLocalFileEffectWork::open_captured_model_in_original_read(
         }
         input_originals.push(original)
       }
-      let sources = @host.admit_client_infer_composed_whole_sources(
-        self.model_graph().occurrence,
-        captured_sources,
-        held.identities,
-        input_originals,
-        held.logicals,
-        held.observations,
-        authority,
-        started_at,
-        completed_at,
-        keyed~,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-      })
+      let occurrence = self.model_graph().occurrence
+      let sources = if captured_sources.is_empty() &&
+        !@host.client_infer_occurrence_has_captured_sources(occurrence) {
+        None
+      } else {
+        Some(
+          @host.admit_client_infer_composed_whole_sources(
+            occurrence,
+            captured_sources,
+            held.identities,
+            input_originals,
+            held.logicals,
+            held.observations,
+            authority,
+            started_at,
+            completed_at,
+            keyed~,
+          ).unwrap_or_else(() => {
+            refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+          }),
+        )
+      }
       let plan = @local.installed_effect_managed_operation_plan(
         run,
         self._retained_prepared,
@@ -183,7 +191,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::open_captured_model_in_original_read(
         // preimages stay on lookup and are not charged again to Model startup.
         limits.mapping.logical.max_live_value_bytes,
         limits.identity.wire.max_bytes.to_int64(),
-        sources=Some(sources),
+        sources~,
         input_body_read=Some(held.read),
         inputs=provider_inputs,
         prior_input_work=held.root_work,

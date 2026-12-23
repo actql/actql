@@ -145,9 +145,10 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, fileInput}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, fileInput, valuesModel = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     fileInput?: 'rows' | 'model';
+    valuesModel?: boolean;
     adoptedTransport?: 'local' | 'https'} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
@@ -179,7 +180,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   // The Model and Effect retain separate evidence in the same Store.
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
-    ...(twoMappings || fileInput === 'model' ? {storeObjects: 16} : {})});
+    ...(twoMappings || fileInput === 'model' || valuesModel ? {storeObjects: 16} : {})});
   const files = fileInput ? nativeJoinedFileInput() : undefined;
   const filePayload = join(hostRoot, 'source-data.json');
   if (files !== undefined) {
@@ -203,7 +204,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
       classification: 'internal', unknown_provenance: false})];
     await writeFile(readPath, canonicalJson(read));
   }
-  const model = existingCombined || fileInput === 'model'
+  const model = existingCombined || fileInput === 'model' || valuesModel
     ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
         adoptedPrincipal, adoptedConnection, files === undefined ? undefined : canonicalJson(files.effectivePolicy()))
     : undefined;
@@ -1469,66 +1470,83 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(setup.api.seen().length, requestCount);
   });
 
-  test(`a Model Result feeds the registered GitHub comment in the same Run over ${adoptedTransport}`, async t => {
-    const setup = await installation(t, {adoptedTransport, fileInput: 'model'});
-    assert.ok(setup.model);
-    const {source} = nativeJoinedFileInput();
-    const notes = {property: {value: {field: 'value'}, name: 'risk'}};
-    const program = JSON.stringify({
-      version: 'actql/0.1',
-      id: 'file-model-to-comment',
-      stages: [
-        {id: 'accounts', inputs: {source: source.inputs.account},
-          steps: [{select: ['id', 'notes'], as: 'selected'}],
-          results: {rows: {from: 'selected', fields: ['id', 'notes']}}},
-        {id: 'usage', inputs: {source: source.inputs.usage},
-          steps: [{select: ['id', 'active_users', 'trend'], as: 'selected'}],
-          results: {rows: {from: 'selected', fields: ['id', 'active_users', 'trend']}}},
-        {id: 'model',
-          inputs: {account: {result: {stage: 'accounts', result: 'rows'}},
-            usage: {result: {stage: 'usage', result: 'rows'}}},
-          steps: [
-            source.steps[0],
-            {from: 'joined', assert_rows: {unique_by: ['id']}, as: 'unique'},
-            {infer: {contract: 'model-task:packed-risk.v1', key: 'id',
-              input: {text: {field: 'notes'}}}, as: 'inferred'},
-            {filter: {eq: [notes, {literal: 'high'}]}},
-            {derive: {notes}},
-            {select: ['id', 'notes'], as: 'selected'},
-          ],
-          results: {rows: {from: 'selected', fields: ['id', 'notes']}},
-          effects: {comment: {create: {
-            target: setup.mapping.target, mapping: setup.mapping.mappingRef, from: {result: 'rows'},
-          }}}},
-      ],
-      results: {answer: {from: {stage: 'model', result: 'rows'}}},
+  for (const modelInput of ['file', 'values'] as const) {
+    const inputs = modelInput === 'values' ? ' from values' : '';
+    test(`a Model Result feeds the registered GitHub comment${inputs} in the same Run over ${adoptedTransport}`, async t => {
+      const fromFile = modelInput === 'file';
+      const setup = await installation(t, {adoptedTransport,
+        ...(fromFile ? {fileInput: 'model'} : {valuesModel: true})});
+      assert.ok(setup.model);
+      const {source} = nativeJoinedFileInput();
+      const key = fromFile ? 'id' : 'node_id';
+      const body = fromFile ? 'notes' : 'comment';
+      const risk = {property: {value: {field: 'value'}, name: 'risk'}};
+      const text = {type: 'string', nullable: false};
+      const input = fromFile ? {
+        inputs: {account: {result: {stage: 'accounts', result: 'rows'}},
+          usage: {result: {stage: 'usage', result: 'rows'}}},
+        seed: source.steps[0],
+      } : {
+        inputs: {},
+        seed: {values: {schema: {[key]: text, [body]: text},
+          rows: [{[key]: 'I_7', [body]: 'urgent'}]}, as: 'joined'},
+      };
+      const program = JSON.stringify({
+        version: 'actql/0.1',
+        id: `${modelInput}-model-to-comment`,
+        stages: [
+          ...(fromFile ? [
+            {id: 'accounts', inputs: {source: source.inputs.account},
+              steps: [{select: ['id', 'notes'], as: 'selected'}],
+              results: {rows: {from: 'selected', fields: ['id', 'notes']}}},
+            {id: 'usage', inputs: {source: source.inputs.usage},
+              steps: [{select: ['id', 'active_users', 'trend'], as: 'selected'}],
+              results: {rows: {from: 'selected', fields: ['id', 'active_users', 'trend']}}},
+          ] : []),
+          {id: 'model', inputs: input.inputs,
+            steps: [
+              input.seed,
+              {from: 'joined', assert_rows: {unique_by: [key]}, as: 'unique'},
+              {infer: {contract: 'model-task:packed-risk.v1', key,
+                input: {text: {field: body}}}, as: 'inferred'},
+              {filter: {eq: [risk, {literal: 'high'}]}},
+              {derive: {[body]: risk}},
+              {select: [key, body], as: 'selected'},
+            ],
+            results: {rows: {from: 'selected', fields: [key, body]}},
+            effects: {comment: {create: {
+              target: setup.mapping.target, mapping: setup.mapping.mappingRef, from: {result: 'rows'},
+            }}}},
+        ],
+        results: {answer: {from: {stage: 'model', result: 'rows'}}},
+      });
+      const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+      const client = await host.as('owner-token');
+      const submissionRef = client.newSubmission({nonce: 'model-to-comment'});
+      const run = await client.startSource(program, {format: 'json', submissionRef});
+      const waiting = await waitFor(async () => {
+        const state = await run.status();
+        return state.status === 'running' ? undefined : state;
+      });
+      const preview = requireGithubCommentPreview(waiting);
+      assert.equal(setup.model.calls(), 1);
+      assert.deepEqual(commentSends(setup.api), []);
+      await resolveAdoptedComment(setup, host, run, preview, adoptedTransport, 'approved');
+      const completed = await appliedCommentState(setup, run);
+      assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+      assert.equal(completed.run_id, preview.runId);
+      const rows = [{[key]: 'I_7', [body]: 'high'}];
+      assert.deepEqual(await run.result('answer').all(), rows);
+      assert.deepEqual(commentSends(setup.api).map(receipt => [receipt.variables.subjectId,
+        logicalCommentBody(receipt.variables.body)]), [['I_7', 'high']]);
+      await host.close();
+      const beforeColdRead = setup.api.seen().length;
+      const saved = await setup.coldSaved(run.ref, true);
+      assert.notEqual(saved.pid, process.pid);
+      assert.equal(saved.runId, completed.run_id);
+      assert.deepEqual(saved.rows, rows);
+      assert.equal(setup.api.seen().length, beforeColdRead);
+      assert.equal(setup.model.calls(), 1);
     });
-    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
-    const client = await host.as('owner-token');
-    const submissionRef = client.newSubmission({nonce: 'model-to-comment'});
-    const run = await client.startSource(program, {format: 'json', submissionRef});
-    const waiting = await waitFor(async () => {
-      const state = await run.status();
-      return state.status === 'running' ? undefined : state;
-    });
-    const preview = requireGithubCommentPreview(waiting);
-    assert.equal(setup.model.calls(), 1);
-    assert.deepEqual(commentSends(setup.api), []);
-    await resolveAdoptedComment(setup, host, run, preview, adoptedTransport, 'approved');
-    const completed = await appliedCommentState(setup, run);
-    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
-    assert.equal(completed.run_id, preview.runId);
-    const rows = [{id: 'I_7', notes: 'high'}];
-    assert.deepEqual(await run.result('answer').all(), rows);
-    assert.deepEqual(commentSends(setup.api).map(receipt => [receipt.variables.subjectId,
-      logicalCommentBody(receipt.variables.body)]), [['I_7', 'high']]);
-    await host.close();
-    const beforeColdRead = setup.api.seen().length;
-    const saved = await setup.coldSaved(run.ref, true);
-    assert.notEqual(saved.pid, process.pid);
-    assert.equal(saved.runId, completed.run_id);
-    assert.deepEqual(saved.rows, rows);
-    assert.equal(setup.api.seen().length, beforeColdRead);
-    assert.equal(setup.model.calls(), 1);
-  });
+  }
 }

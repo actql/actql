@@ -82,22 +82,38 @@ async fn InstalledLocalSubmission::run_file_effect(
         }
       None => []
     }
+    let create = if physical.site_request.has_create_transport() {
+      require_installed_local_submission(
+        journal
+        .prepare_registered_create_in_original_read(
+          prepared,
+          physical.site_request.registered_create_sizing(),
+        )
+        .map_err(issue => Journal(issue)),
+      )
+    } else {
+      None
+    }
     let mock = journal.sdk_mock_project_selected()
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
       Some(0) {
       []
     } else {
-      guard (mock || runtime.has_model_http_transport()) &&
-        !source_inputs.is_empty() else {
+      guard mock || runtime.has_model_http_transport() else {
         return Err(UnsupportedProfile)
       }
       let occurrence = require_installed_local_submission(
         self.with_request_preparation(journal, () => {
-          @installed_host.native_local_file_effect_http_occurrence(prepared).map_err(
-            installed_local_file_effect_model_plan_issue,
-          )
+          @installed_host.native_local_file_effect_http_occurrence(
+            prepared,
+            create~,
+          ).map_err(installed_local_file_effect_model_plan_issue)
         }),
       )
+      guard !source_inputs.is_empty() ||
+        !@host.client_infer_occurrence_has_captured_sources(occurrence) else {
+        return Err(UnsupportedProfile)
+      }
       let (model_execution, provider) = require_installed_local_submission(
         if mock {
           journal
@@ -125,18 +141,6 @@ async fn InstalledLocalSubmission::run_file_effect(
         ),
       ]
     }
-    let create = if physical.site_request.has_create_transport() {
-      require_installed_local_submission(
-        journal
-        .prepare_registered_create_in_original_read(
-          prepared,
-          physical.site_request.registered_create_sizing(),
-        )
-        .map_err(issue => Journal(issue)),
-      )
-    } else {
-      None
-    }
     let first = require_installed_local_submission(
       @installed_host.compile_native_local_effect(
         preparation,
@@ -151,6 +155,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         request=Some(request),
         source_inputs~,
         registered_mapping=create is Some(_) || self.effect_mapping is Some(_),
+        values=installation.source_free,
       ).map_err(_ => UnsupportedProfile),
     )
     let site_sources = match (sources, physical.site) {

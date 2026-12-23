@@ -46,6 +46,34 @@ pub fn issue_combined_acquisition_scope(
     }
   }
   keys.sort_by(@canonical.compare_utf16)
+  seal_acquisition_scope_entries(max_bytes, max_nodes, max_depth, before_body, writer => {
+    for key in keys {
+      @json.emit_value(entries[key], writer)
+    }
+  })
+}
+
+///|
+/// Seal the canonical empty inventory for a checked source-free computation.
+pub fn issue_empty_acquisition_scope(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+) -> Result[PublicationContract, AcquisitionRelationIssue] {
+  seal_acquisition_scope_entries(max_bytes, max_nodes, max_depth, before_body, _ => {
+    ()
+  })
+}
+
+///|
+fn seal_acquisition_scope_entries(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if before_body is Some(back) {
     let measure = @encode.construction_measuring_writer(
       max_bytes, max_nodes, max_depth,
@@ -53,11 +81,7 @@ pub fn issue_combined_acquisition_scope(
       _ => return Err(Encoding)
     }
     let shape = try {
-      emit_acquisition_scope_body(measure, writer => {
-        for key in keys {
-          @json.emit_value(entries[key], writer)
-        }
-      })
+      emit_acquisition_scope_body(measure, emit)
       @encode.finish_construction_measurement(measure)
     } catch {
       _ => {
@@ -72,11 +96,7 @@ pub fn issue_combined_acquisition_scope(
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
   }
-  emit_acquisition_scope_body(writer, writer => {
-    for key in keys {
-      @json.emit_value(entries[key], writer)
-    }
-  }) catch {
+  emit_acquisition_scope_body(writer, emit) catch {
     _ => return Err(Encoding)
   }
   let body = @encode.finish(writer) catch { _ => return Err(Encoding) }

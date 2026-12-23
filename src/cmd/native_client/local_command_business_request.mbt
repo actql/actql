@@ -403,7 +403,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   request : @run_host.ClientRequestIdentity,
   current_time : () -> String,
   http_installations : Array[LocalModelHttpInstallationSettings]?,
-  registered_mapping~ : Bool = false,
+  registered_create~ : @local_host.NativeRegisteredCreatePlan? = None,
+  values~ : @local_values.ClientLocalValuesInstallationData? = None,
 ) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
@@ -429,11 +430,17 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       project.mock_declarations
     })
     guard self.original.runtime is Some(runtime) &&
-      declared.map(file => file.models.is_empty()).unwrap_or(registered_mapping) else {
+      declared
+      .map(file => file.models.is_empty())
+      .unwrap_or(registered_create is Some(_)) else {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
     let occurrence = self.original.with_business_request(self.capture, () => {
-      match @local_host.native_local_file_effect_http_occurrence(prepared) {
+      match
+        @local_host.native_local_file_effect_http_occurrence(
+          prepared,
+          create=registered_create,
+        ) {
         Ok(value) => value
         Err(_) => stop("LocalOriginalModelHttpEffectUnavailable")
       }
@@ -511,7 +518,9 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       prepared,
       self.original.project.bind(project => project.mock_declarations),
     )
-    if http is Some(_) && source_inputs.is_empty() {
+    if http is Some((occurrence, _, _)) &&
+      @run_host.client_infer_occurrence_has_captured_sources(occurrence) &&
+      source_inputs.is_empty() {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
     let first = local_effect_first_compilation(
@@ -526,7 +535,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       models~,
       request=Some(request),
       source_inputs~,
-      registered_mapping~,
+      registered_mapping=registered_create is Some(_),
+      values~,
     )
     if !models.is_empty() {
       guard business.model_work.is_empty() else {

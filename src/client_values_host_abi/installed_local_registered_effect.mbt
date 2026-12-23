@@ -875,7 +875,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        let continuation = match
+        match
           saved.restore_application_in_original_read(
             original.request_limits,
             journal,
@@ -890,7 +890,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
             configured_effect_owner=effect_owner.val,
             effect_current_account~,
           ) {
-          Ok(continuation) => continuation
+          Ok(_) => ()
           Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
         }
         let registered = {
@@ -911,7 +911,6 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           store,
           policy,
           installation,
-          continuation,
           now,
           registered.create_transport(journal, original),
           legacy=Some(input => {
