@@ -177,6 +177,11 @@ export async function startNativeBearerServers({host, key, cert, root,
       reply(response, 200, {Id: '001000000000001AAA', Count__c: effectTargetValue}); return;
     }
     switch (`${request.method} ${request.url}`) {
+      case 'GET /bearer/current': {
+        const authorized = authorization === 'Bearer native-secret';
+        reply(response, authorized ? 200 : 403, {authorized});
+        return;
+      }
       case 'POST /bearer/probe':
         probes += 1;
         if (authorization !== `Bearer ${expected}`) {

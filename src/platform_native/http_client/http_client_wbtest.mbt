@@ -465,6 +465,7 @@ test "native HTTPS client borrows resolved bearer only for the current send" {
     return
   }
   let library = load_library(path).unwrap()
+  let has_tls_cleanup = retirement_fixture_has_tls_cleanup(library)
   let client = library.create_client(ca, cert, key, 64L, 2000, 5000).unwrap()
   let resolved = client
     .request_with_bearer(
@@ -508,17 +509,19 @@ test "native HTTPS client borrows resolved bearer only for the current send" {
   assert_true(refused is Err(Cancelled))
   assert_eq(checks.val, 1)
   assert_true(client.close())
-  assert_true(library.close_checked() is Ok(_))
+  require_constructor_library_retirement(library, has_tls_cleanup)
 }
 
 ///|
 test "native HTTPS bearer client requires a credential from the current request" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(path) &&
-    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_BEARER_URL") is Some(url) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_BEARER_URL") is Some(origin) &&
     @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA") is Some(ca) else {
     return
   }
+  let url = origin + "/bearer/current"
   let library = load_library(path).unwrap()
+  let has_tls_cleanup = retirement_fixture_has_tls_cleanup(library)
   let client = library
     .create_authenticated_client(ca, RequestBearer, 64L, 2000, 5000)
     .unwrap()
@@ -538,5 +541,5 @@ test "native HTTPS bearer client requires a credential from the current request"
   assert_eq(received.body, b"{\"authorized\":true}")
   assert_true(client.request(Get, url, [], b"") is Err(InvalidRequest))
   assert_true(client.close())
-  assert_true(library.close_checked() is Ok(_))
+  require_constructor_library_retirement(library, has_tls_cleanup)
 }
