@@ -71,7 +71,7 @@ async function environment() {
 }
 
 type ReadCase = 'exact' | 'form-denied' | 'records-denied' | 'form-drift' | 'duplicate-id' |
-  'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'resolver-changed';
+  'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'resolver-changed' | 'lost-page';
 
 async function adopt(t: TestContext, scenario: ReadCase, guest = false) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
@@ -86,6 +86,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false) {
   const form = prefix + 'app/form/fields.json', records = prefix + 'records.json';
   let pageCount = 0, formCount = 0;
   const provider = await openHttpsExchangeFixture(t, {
+    faults: scenario === 'lost-page' ? [{kind: 'lose-reply', method: 'POST', pathname: records}] : [],
     routes: [
       {method: 'POST', pathname: form, handle(request) {
         assert.equal(request.authorized, true);
@@ -103,7 +104,8 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false) {
         pageCount++;
         assert.equal(parameters.query, pageCount === 1 ? 'order by $id asc limit 2'
           : (pageCount === 2 ? '$id > 9007199254740993' : '$id > 9007199254740995') + ' order by $id asc limit 2');
-        const raw = pageCount === 1 ? [record(ids[0]), record(ids[1], 'APP-8')]
+        const raw = pageCount === 1
+          ? scenario === 'form-drift' ? [record(ids[0])] : [record(ids[0]), record(ids[1], 'APP-8')]
           : pageCount === 2 ? scenario === 'duplicate-id' ? [record(ids[1])]
             : scenario === 'row-limit-empty' ? []
             : scenario === 'last-page-full' ? [record(ids[2]), extra] : [record(ids[2], 'APP-9')]
@@ -258,15 +260,17 @@ for (const {scenario, transport} of [
 const rejected = [
   {scenario: 'form-denied', forms: 0, pages: 0},
   {scenario: 'records-denied', forms: 0, pages: 0},
-  {scenario: 'form-drift', forms: 2, pages: 1},
-  {scenario: 'duplicate-id', forms: 2, pages: 2},
-  {scenario: 'last-request', forms: 2, pages: 2},
-  {scenario: 'last-page-full', forms: 3, pages: 2},
-  {scenario: 'row-limit-extra', forms: 2, pages: 2},
+  {scenario: 'form-drift', forms: 2, pages: 1, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE'},
+  {scenario: 'duplicate-id', forms: 2, pages: 2, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE'},
+  {scenario: 'last-request', forms: 2, pages: 2, code: 'ACTQL_E_EXECUTION_LIMIT'},
+  {scenario: 'last-page-full', forms: 3, pages: 2, code: 'ACTQL_E_EXECUTION_LIMIT'},
+  {scenario: 'row-limit-extra', forms: 2, pages: 2, code: 'ACTQL_E_SOURCE_ROW_LIMIT'},
   {scenario: 'resolver-changed', forms: 1, pages: 0},
+  {scenario: 'lost-page', forms: 1, pages: 1, code: 'ACTQL_E_SOURCE_READ_UNAVAILABLE'},
 ] as const;
 
-for (const {scenario, forms, pages} of rejected) {
+for (const refusal of rejected) {
+  const {scenario, forms, pages} = refusal;
   test(`Adopted Kintone refuses ${scenario} and stops the original read`, async t => {
     const {scratch, directory, observed, form, records} = await adopt(t, scenario);
     const client = await openSdk(directory, scenario === 'resolver-changed');
@@ -277,6 +281,7 @@ for (const {scenario, forms, pages} of rejected) {
       assert.equal(status.status, 'failed', JSON.stringify(status));
       assert.equal(status.result_available, false);
       assert.equal(status.control?.physical_stop, 'confirmed');
+      if ('code' in refusal) assert.equal(status.terminal_error?.code, refusal.code);
       assert.equal(observed().filter(path => path === form).length, forms);
       assert.equal(observed().filter(path => path === records).length, pages);
       await assert.rejects(execution.result('records').all(), {code: 'ResultUnavailable'});
