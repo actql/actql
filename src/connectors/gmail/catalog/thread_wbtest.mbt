@@ -17,57 +17,48 @@ fn thread_limits() -> GmailThreadLimits {
 ///|
 fn thread_project(
   text : String,
-) -> Result[GmailThreadProjection, GmailThreadIssue] {
-  let page = thread_list_page("{\"threads\":[{\"id\":\"t/+\"}]}").unwrap()
-  project_gmail_thread(@utf8.encode(text), page, 0, thread_limits())
+  limits~ : GmailThreadLimits = thread_limits(),
+  columns~ : Array[String] = gmail_thread_column_names(),
+) -> Result[String, GmailThreadIssue] {
+  project_gmail_thread_metadata_row(
+    @utf8.encode(text),
+    limits,
+    id => id == "t/+",
+    columns[:],
+    16384,
+    200,
+    16,
+  ).map(row => row.rows_wire)
 }
 
 ///|
-fn thread_values_wire(thread : GmailThreadProjection) -> String raise {
-  let writer = @encode.writer(16384, 200, 16)
-  @encode.begin_array(writer)
-  for index in 0..<5 {
-    @admitted.emit_checked_wire_value(
-      gmail_thread_value_at(thread, index).unwrap(),
-      writer,
-    )
-  }
-  @encode.end_array(writer)
-  @encode.finish(writer)
-}
-
-///|
-test "Gmail full thread projects first subject exact count label union and maximum public date" {
+test "Gmail metadata thread projects first subject exact count label union and maximum public date" {
   let original =
     #|{"id":"t/+","messages":[{"id":"m1","threadId":"t/+","internalDate":"0","labelIds":["INBOX","Label_1","INBOX"],"payload":{"headers":[{"name":"sUbJeCt","value":"Original é"},{"name":"Date","value":"1 Jan 2000 00:00 +0000"}]}},{"id":"m2","threadId":"t/+","internalDate":"9999999999999","labelIds":["Label_1","inbox"],"payload":{"headers":[{"name":"Subject","value":"Later subject"},{"name":"Date","value":"31 Dec 1999 23:59 +0000"}]}}]}
-  let thread = thread_project(original).unwrap()
-  assert_eq(thread.response_sha256, @sha.hex(@utf8.encode(original)))
   assert_eq(
-    thread_values_wire(thread),
+    thread_project(original).unwrap(),
     (
-      #|["t/+",["INBOX","Label_1","inbox"],"2000-01-01T00:00:00.000Z","2","Original é"]
+      #|[{"id":"t/+","labels":["INBOX","Label_1","inbox"],"last_message_date":"2000-01-01T00:00:00.000Z","message_count":"2","subject":"Original é"}]
     ),
   )
-  assert_true(gmail_thread_value_at(thread, -1) is None)
-  assert_true(gmail_thread_value_at(thread, 5) is None)
   assert_eq(
-    gmail_thread_rows_wire(thread, ["subject", "message_count"], 1024, 20, 8).unwrap(),
+    thread_project(original, columns=["subject", "message_count"]).unwrap(),
     (
       #|[{"subject":"Original é","message_count":"2"}]
     ),
   )
   assert_true(
-    gmail_thread_rows_wire(thread, ["id", "id"], 1024, 20, 8)
+    thread_project(original, columns=["id", "id"])
     is Err(InvalidSelection("id")),
   )
   assert_true(
-    gmail_thread_rows_wire(thread, ["foreign"], 1024, 20, 8)
+    thread_project(original, columns=["foreign"])
     is Err(InvalidSelection("foreign")),
   )
 }
 
 ///|
-test "Gmail complete empty thread is nullable but absent partial or null messages is not empty" {
+test "Gmail empty metadata thread is nullable but absent partial or null messages is not empty" {
   assert_eq(
     gmail_thread_schema_wire(4096, 100, 8).unwrap(),
     (
@@ -75,11 +66,9 @@ test "Gmail complete empty thread is nullable but absent partial or null message
     ),
   )
   assert_eq(
-    thread_values_wire(
-      thread_project("{\"id\":\"t/+\",\"messages\":[]}").unwrap(),
-    ),
+    thread_project("{\"id\":\"t/+\",\"messages\":[]}").unwrap(),
     (
-      #|["t/+",[],null,"0",null]
+      #|[{"id":"t/+","labels":[],"last_message_date":null,"message_count":"0","subject":null}]
     ),
   )
   for
@@ -95,17 +84,15 @@ test "Gmail absent and empty first subject remain distinct and duplicate selecte
   let start = "{\"id\":\"t/+\",\"messages\":[{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"1\",\"labelIds\":[],\"payload\":{\"headers\":"
   let end = "}}]}"
   assert_eq(
-    thread_values_wire(thread_project(start + "[]" + end).unwrap()),
+    thread_project(start + "[]" + end).unwrap(),
     (
-      #|["t/+",[],"1970-01-01T00:00:00.001Z","1",null]
+      #|[{"id":"t/+","labels":[],"last_message_date":"1970-01-01T00:00:00.001Z","message_count":"1","subject":null}]
     ),
   )
   assert_eq(
-    thread_values_wire(
-      thread_project(start + "[{\"name\":\"Subject\",\"value\":\"\"}]" + end).unwrap(),
-    ),
+    thread_project(start + "[{\"name\":\"Subject\",\"value\":\"\"}]" + end).unwrap(),
     (
-      #|["t/+",[],"1970-01-01T00:00:00.001Z","1",""]
+      #|[{"id":"t/+","labels":[],"last_message_date":"1970-01-01T00:00:00.001Z","message_count":"1","subject":""}]
     ),
   )
   assert_true(
@@ -123,9 +110,9 @@ test "Gmail Date fallback requires malformed original and preserves valid unsupp
   let start = "{\"id\":\"t/+\",\"messages\":[{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"-1\",\"labelIds\":[],\"payload\":{\"headers\":[{\"name\":\"Date\",\"value\":\""
   let end = "\"}]}}]}"
   assert_eq(
-    thread_values_wire(thread_project(start + "not a Date" + end).unwrap()),
+    thread_project(start + "not a Date" + end).unwrap(),
     (
-      #|["t/+",[],"1969-12-31T23:59:59.999Z","1",null]
+      #|[{"id":"t/+","labels":[],"last_message_date":"1969-12-31T23:59:59.999Z","message_count":"1","subject":null}]
     ),
   )
   for date in ["31 Dec 2016 23:59:60 +0000", "1 Jan 10000 00:00 +0000"] {
@@ -134,7 +121,7 @@ test "Gmail Date fallback requires malformed original and preserves valid unsupp
 }
 
 ///|
-test "Gmail whole selected thread rejects foreign duplicate and invalid unused known message fields" {
+test "Gmail selected metadata thread rejects foreign duplicate and invalid unused known message fields" {
   let good = "{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"1\",\"labelIds\":[],\"payload\":{\"headers\":[]}}"
   let start = "{\"id\":\"t/+\",\"messages\":["
   assert_true(
@@ -155,9 +142,8 @@ test "Gmail whole selected thread rejects foreign duplicate and invalid unused k
 }
 
 ///|
-test "Gmail full thread enforces aggregate projection work and exact retained value bounds" {
-  let body = b"{\"id\":\"t/+\",\"messages\":[{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"1\",\"labelIds\":[\"INBOX\",\"INBOX\"],\"payload\":{\"headers\":[{\"name\":\"Date\",\"value\":\"1 Jan 2000 00:00 +0000\"}]}}]}"
-  let targets = thread_list_page("{\"threads\":[{\"id\":\"t/+\"}]}").unwrap()
+test "Gmail metadata thread enforces aggregate projection work and exact retained value bounds" {
+  let body = "{\"id\":\"t/+\",\"messages\":[{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"1\",\"labelIds\":[\"INBOX\",\"INBOX\"],\"payload\":{\"headers\":[{\"name\":\"Date\",\"value\":\"1 Jan 2000 00:00 +0000\"}]}}]}"
   for
     limits in [
       { ..thread_limits(), max_messages: 0, },
@@ -167,14 +153,8 @@ test "Gmail full thread enforces aggregate projection work and exact retained va
       { ..thread_limits(), max_value_nodes: 1, },
       { ..thread_limits(), max_value_text_bytes: 1, },
     ] {
-    assert_true(
-      project_gmail_thread(body, targets, 0, limits) is Err(BudgetExceeded),
-    )
+    assert_true(thread_project(body, limits~) is Err(BudgetExceeded))
   }
-  assert_true(
-    project_gmail_thread(body, targets, 1, thread_limits())
-    is Err(ForeignThread),
-  )
 }
 
 ///|

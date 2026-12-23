@@ -64,8 +64,7 @@ pub fn decode_salesforce_effect_site(
     text("connectionRevision") is Some(revision) &&
     text("orgId") is Some(org) &&
     text("instanceOrigin") is Some(origin) &&
-    @credential.valid_origin(origin) &&
-    credential.site_generation <= 2147483647L else {
+    @credential.valid_origin(origin) else {
     return None
   }
   installed_salesforce_site(
@@ -75,7 +74,7 @@ pub fn decode_salesforce_effect_site(
     revision,
     org,
     credential.site_key,
-    credential.site_generation.to_int(),
+    credential.site_generation,
     origin,
   )
   .to_option()

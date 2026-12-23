@@ -13,54 +13,46 @@ pub struct CalendarInstalledList {
 /// construction and response capacity laws, independently of transport.
 pub fn CalendarInstalledList::prepare(
   profile : CalendarSourceProfile,
-  site : CalendarSourceSite,
+  site : @local.InstalledHttpSourceSite,
 ) -> Result[CalendarInstalledList, @local.InstalledHttpSourceInstallationIssue] {
   let read = profile.read
   let page = read.response
   let progress = read.progress
-  let total = page.max_bytes.to_int64() * progress.max_pages.to_int64()
-  let cursor = 4L * page.max_cursor_units.to_int64()
-  guard @local.installed_json_source_reader_profile(0, site.origin.length())
-    is Some(policy) &&
-    total <= policy[1].to_int64() &&
-    cursor <= policy[8].to_int64() &&
-    profile.max_declaration_bytes <= policy[20] &&
-    profile.max_declaration_nodes <= policy[21] else {
-    return Err(Limits)
-  }
-  let target_bytes = policy[10]
-  let max_page_rows = Int32::min(progress.page_size, progress.max_rows)
-  let limits = [
-    page.max_bytes,
-    total.to_int(),
-    page.max_nodes,
-    page.max_depth,
-    max_page_rows,
-    progress.max_rows,
-    progress.max_pages,
-    progress.page_size,
-    cursor.to_int(),
-    page.max_value_text_bytes,
-    target_bytes,
-    page.max_value_nodes,
-    page.max_value_text_bytes,
-    read.wire_bytes,
-    read.wire_nodes,
-    read.wire_depth,
-  ]
   let columns = @catalog.calendar_list_column_names().length()
-  guard limits.iter().zip(policy.iter()).all(pair => pair.0 <= pair.1) &&
-    columns <= policy[16] &&
-    profile.max_secret_bytes <= policy[22] &&
-    profile.max_secret_bytes <= @local.installed_source_reader_policy()[0] &&
-    @local.installed_json_source_reader_capacity(
-      limits,
-      columns,
-      profile.max_secret_bytes,
-    )
-    is Some(capacity) else {
+  guard @local.installed_json_source_reader_policy(0, site.origin.length())
+    is Some(policy) else {
     return Err(Limits)
   }
+  let target_bytes = policy.limits.target_bytes
+  let sizing : @local.InstalledHttpSourceReaderSizing = {
+    limits: {
+      response_bytes: page.max_bytes,
+      total_response_bytes: page.max_bytes.to_int64() *
+      progress.max_pages.to_int64(),
+      response_nodes: page.max_nodes,
+      response_depth: page.max_depth,
+      page_rows: Int32::min(progress.page_size, progress.max_rows),
+      max_rows: progress.max_rows,
+      quoted_responses: progress.max_pages,
+      page_size: progress.page_size,
+      cursor_bytes: 4L * page.max_cursor_units.to_int64(),
+      identity_bytes: page.max_value_text_bytes,
+      target_bytes,
+      value_nodes: page.max_value_nodes,
+      value_text_bytes: page.max_value_text_bytes,
+      wire_bytes: read.wire_bytes,
+      wire_nodes: read.wire_nodes,
+      wire_depth: read.wire_depth,
+    },
+    columns,
+    declaration_bytes: profile.max_declaration_bytes,
+    declaration_nodes: profile.max_declaration_nodes,
+    secret_bytes: profile.max_secret_bytes,
+    max_pages: progress.max_pages,
+    max_responses: progress.max_requests,
+    followups: None,
+  }
+  guard policy.plan(sizing) is Ok(plan) else { return Err(Limits) }
   guard @catalog.calendar_list_schema_wire(
       profile.max_declaration_bytes,
       profile.max_declaration_nodes,
@@ -93,27 +85,13 @@ pub fn CalendarInstalledList::prepare(
     is Ok(declaration) else {
     return Err(Profile)
   }
-  let input_limits = @local.installed_row_input_policy(
-    progress.max_rows,
-    page.max_bytes,
-    page.max_nodes,
-    page.max_depth,
-    max_page_rows,
-  )
   Ok({
     declaration,
-    capacity,
-    input_limits,
+    capacity: plan.capacity,
+    input_limits: plan.input_limits,
     config: read,
     target_bytes,
-    bounds: {
-      page: input_limits.page,
-      max_rows: progress.max_rows,
-      max_pages: progress.max_pages,
-      max_responses: progress.max_requests,
-      transfer_bytes: total,
-      execution_bytes: page.max_bytes.to_int64(),
-    },
+    bounds: plan.bounds,
   })
 }
 
@@ -205,7 +183,9 @@ pub fn admit_calendar_source_definition(
   @local.InstalledHttpSourceInstallationIssue,
 ] {
   let profile = admit_calendar_source_profile(profile)
-  let site = admit_calendar_source_site(site)
+  let site = @local.admit_installed_http_source_site(
+    site, "actql-installed-calendar-site/0.1",
+  )
   profile.bind(profile => {
     site.bind(site => {
       CalendarInstalledList::prepare(profile, site).map(list => {

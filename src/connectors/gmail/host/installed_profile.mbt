@@ -25,22 +25,6 @@ priv struct GmailSourceProfile {
 }
 
 ///|
-priv struct GmailSourceSite {
-  origin : String
-  credential : @credential.InstalledCredentialSite
-  ca_path : String?
-  public_key_path : String?
-  secret_path : String?
-}
-
-///|
-fn gmail_profile_path(fields : @decode.ObjectView, name : String) -> String? {
-  @credential.installed_credential_site_text(fields, name).filter(path => {
-    path.has_prefix("/")
-  })
-}
-
-///|
 fn read_gmail_source_profile(
   profile : @decode.Cursor,
 ) -> Result[GmailSourceProfile, @local.InstalledHttpSourceInstallationIssue] {
@@ -57,7 +41,8 @@ fn read_gmail_source_profile(
     !mailbox
     .iter()
     .any(character => character.is_whitespace() || character == '\u{FEFF}') &&
-    gmail_profile_path(fields, "siteProfilePath") is Some(site_path) &&
+    @local.installed_http_source_absolute_path(fields, "siteProfilePath")
+    is Some(site_path) &&
     @decode.required(fields, "accountConfigurationWire").bind(@decode.text)
     is Ok(account) &&
     @decode.lookup(fields, "limits") is Some(limits) else {
@@ -204,42 +189,4 @@ fn read_gmail_source_profile(
     max_secret_bytes,
     max_ca_bytes,
   })
-}
-
-///|
-fn read_gmail_source_site(
-  site : @decode.Cursor,
-) -> Result[GmailSourceSite, @local.InstalledHttpSourceInstallationIssue] {
-  let text = @credential.installed_credential_site_text
-  guard @decode.closed_object(site, [
-      "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
-      "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",
-      "credentialPublicKeyPath", "credentialSecretPath",
-    ])
-    is Ok(fields) &&
-    text(fields, "version") == Some("actql-installed-gmail-site/0.1") &&
-    text(fields, "apiOrigin") is Some(origin) &&
-    @credential.valid_origin(origin) &&
-    !origin.contains("\\") &&
-    @credential.InstalledCredentialSite::admit(fields, path => {
-      path.has_prefix("/")
-    })
-    is Some(credential) else {
-    return Err(Site)
-  }
-  let ca_path = gmail_profile_path(fields, "caPath")
-  let public_key_path = gmail_profile_path(fields, "credentialPublicKeyPath")
-  let secret_path = gmail_profile_path(fields, "credentialSecretPath")
-  if (!(@decode.field(fields, "caPath") is Missing) && ca_path is None) ||
-    (
-      !(@decode.field(fields, "credentialPublicKeyPath") is Missing) &&
-      public_key_path is None
-    ) ||
-    (
-      !(@decode.field(fields, "credentialSecretPath") is Missing) &&
-      secret_path is None
-    ) {
-    return Err(Site)
-  }
-  Ok({ origin, credential, ca_path, public_key_path, secret_path, })
 }

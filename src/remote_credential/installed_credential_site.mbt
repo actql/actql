@@ -6,7 +6,7 @@ pub struct InstalledCredentialSite {
   environment : String
   journal_root : String
   namespace_id : String
-  site_generation : Int64
+  site_generation : Int32
   site_key : String
 }
 
@@ -38,9 +38,9 @@ pub fn InstalledCredentialSite::admit(
     text("journalRoot") is Some(journal_root) &&
     absolute(journal_root) &&
     text("namespaceId") is Some(namespace_id) &&
-    @decode.required(fields, "siteGeneration").bind(@decode.safe_integer)
+    @decode.required(fields, "siteGeneration").bind(@decode.int32)
     is Ok(site_generation) &&
-    site_generation >= 0L &&
+    site_generation >= 0 &&
     text("siteKey") is Some(site_key) else {
     return None
   }

@@ -1,0 +1,59 @@
+///|
+fn http_source_site_fixture(
+  site_generation : String,
+  extra_fields : String,
+) -> @decode.Cursor {
+  let prefix =
+    #|{"version":"test-site/0.1","apiOrigin":"https://service.example","credentialAuthorityId":"authority","credentialKeyId":"key","credentialPrivateKeyPath":"/original/key","environment":"test","journalRoot":"/original/journal","namespaceId":"ns","siteKey":"site","siteGeneration":
+  @decode.admit(
+    @source.parse_json_bytes(
+      @utf8.encode(prefix + site_generation + extra_fields + "}"),
+      { max_input_bytes: 2048, max_nodes: 100, max_depth: 8, },
+    ).unwrap(),
+    {
+      max_nodes: 100,
+      max_depth: 8,
+      max_string_bytes: 2048,
+      max_total_string_bytes: 2048,
+    },
+  ).unwrap()
+}
+
+///|
+test "installed HTTP Source Site admits exactly the credential scope generation range" {
+  let site = admit_installed_http_source_site(
+    http_source_site_fixture("2147483647", ""),
+    "test-site/0.1",
+  ).unwrap()
+  assert_eq(site.credential.site_generation, 2147483647)
+  assert_true(site.ca_path is None)
+  for generation in ["2147483648", "4294967297", "-1", "0.5"] {
+    assert_true(
+      admit_installed_http_source_site(
+        http_source_site_fixture(generation, ""),
+        "test-site/0.1",
+      )
+      is Err(Site),
+    )
+  }
+}
+
+///|
+test "installed HTTP Source Site accepts only its version and absolute optional paths" {
+  let valid = http_source_site_fixture("0", ",\"caPath\":\"/original/ca\"")
+  assert_eq(
+    admit_installed_http_source_site(valid, "test-site/0.1").unwrap().ca_path,
+    Some("/original/ca"),
+  )
+  assert_true(admit_installed_http_source_site(valid, "other/0.1") is Err(Site))
+  for
+    fields in [",\"caPath\":null", ",\"credentialPublicKeyPath\":\"relative\""] {
+    assert_true(
+      admit_installed_http_source_site(
+        http_source_site_fixture("0", fields),
+        "test-site/0.1",
+      )
+      is Err(Site),
+    )
+  }
+}

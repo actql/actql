@@ -29,9 +29,6 @@ test "Gmail staged Site admits the list limit and independent metadata limit" {
   guard read_gmail_source_profile(profile) is Ok(_) else {
     fail("Profile limits")
   }
-  guard read_gmail_source_site(site) is Ok(_) else {
-    fail("Site configuration")
-  }
   let expected_limits = [
     4096, 16384, 512, 16, 1, 2, 4, 2, 128, 128, 2048, 32, 4096, 4096, 128, 16,
   ]

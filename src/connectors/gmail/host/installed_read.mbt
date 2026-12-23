@@ -34,6 +34,21 @@ fn gmail_read_codec(
 }
 
 ///|
+priv struct GmailInstalledReadShape {
+  resource : String
+  resource_kind : String
+  response_bytes : Int32
+  response_nodes : Int32
+  response_depth : Int32
+  page_rows : Int32
+  page_size : Int32
+  cursor_bytes : Int32
+  identity_bytes : Int32
+  value_nodes : Int32
+  value_text_bytes : Int32
+}
+
+///|
 pub fn admit_gmail_source_definition(
   profile : @decode.Cursor,
   site : @decode.Cursor,
@@ -45,7 +60,10 @@ pub fn admit_gmail_source_definition(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let site = match read_gmail_source_site(site) {
+  let site = match
+    @local.admit_installed_http_source_site(
+      site, "actql-installed-gmail-site/0.1",
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -60,98 +78,81 @@ pub fn admit_gmail_source_definition(
     Labels(_) => @catalog.gmail_label_list_column_names().length()
     Threads(_) => @catalog.gmail_thread_column_names().length()
   }
-  let (
-    resource,
-    resource_kind,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    page_rows,
-    page_size,
-    cursor_bytes,
-    identity_bytes,
-    value_nodes,
-    value_text,
-  ) = match read {
+  let shape : GmailInstalledReadShape = match read {
     Labels(limits) =>
-      (
-        "labels",
-        "gmail_labels",
-        limits.max_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-        limits.max_rows,
-        limits.max_rows,
-        1,
-        limits.max_value_text_bytes,
-        limits.max_value_nodes,
-        limits.max_value_text_bytes,
-      )
+      {
+        resource: "labels",
+        resource_kind: "gmail_labels",
+        response_bytes: limits.max_bytes,
+        response_nodes: limits.max_nodes,
+        response_depth: limits.max_depth,
+        page_rows: limits.max_rows,
+        page_size: limits.max_rows,
+        cursor_bytes: 1,
+        identity_bytes: limits.max_value_text_bytes,
+        value_nodes: limits.max_value_nodes,
+        value_text_bytes: limits.max_value_text_bytes,
+      }
     Threads(list, detail, page_size) =>
-      (
-        "threads",
-        "gmail_threads",
-        list.max_bytes,
-        list.max_nodes,
-        list.max_depth,
-        1,
+      {
+        resource: "threads",
+        resource_kind: "gmail_threads",
+        response_bytes: list.max_bytes,
+        response_nodes: list.max_nodes,
+        response_depth: list.max_depth,
+        page_rows: 1,
         page_size,
-        list.max_token_bytes,
-        list.max_id_bytes,
-        detail.max_value_nodes,
-        Int32::max(1, detail.max_value_text_bytes),
-      )
+        cursor_bytes: list.max_token_bytes,
+        identity_bytes: list.max_id_bytes,
+        value_nodes: detail.max_value_nodes,
+        value_text_bytes: Int32::max(1, detail.max_value_text_bytes),
+      }
   }
-  let capacity_limits = [
-    max_bytes,
-    profile.total_response_bytes,
-    max_nodes,
-    max_depth,
-    page_rows,
-    profile.max_rows,
-    requests,
-    page_size,
-    cursor_bytes,
-    identity_bytes,
-    wire.target_bytes,
-    value_nodes,
-    value_text,
-    wire.wire_bytes,
-    wire.wire_nodes,
-    wire.wire_depth,
-  ]
-  let capacity = match read {
-    Labels(_) =>
-      @local.installed_json_source_reader_capacity(
-        capacity_limits,
-        columns,
-        profile.max_secret_bytes,
-      )
-    Threads(_) =>
-      @local.installed_json_followup_source_reader_capacity(
-        capacity_limits,
-        columns,
-        profile.max_secret_bytes,
-        Int32::min(page_size, profile.max_rows),
-        0,
-      )
+  let sizing : @local.InstalledHttpSourceReaderSizing = {
+    limits: {
+      response_bytes: shape.response_bytes,
+      total_response_bytes: profile.total_response_bytes.to_int64(),
+      response_nodes: shape.response_nodes,
+      response_depth: shape.response_depth,
+      page_rows: shape.page_rows,
+      max_rows: profile.max_rows,
+      quoted_responses: requests,
+      page_size: shape.page_size,
+      cursor_bytes: shape.cursor_bytes.to_int64(),
+      identity_bytes: shape.identity_bytes,
+      target_bytes: wire.target_bytes,
+      value_nodes: shape.value_nodes,
+      value_text_bytes: shape.value_text_bytes,
+      wire_bytes: wire.wire_bytes,
+      wire_nodes: wire.wire_nodes,
+      wire_depth: wire.wire_depth,
+    },
+    columns,
+    declaration_bytes: profile.max_declaration_bytes,
+    declaration_nodes: profile.max_declaration_nodes,
+    secret_bytes: profile.max_secret_bytes,
+    max_pages: profile.max_pages,
+    max_responses: requests,
+    followups: match read {
+      Labels(_) => None
+      Threads(_) =>
+        Some({
+          max_children_per_page: Int32::min(shape.page_size, profile.max_rows),
+          max_body_bytes: 0,
+        })
+    },
   }
-  guard @local.installed_json_source_reader_profile(
+  guard @local.installed_json_source_reader_policy(
       metadata_responses,
       site.origin.length(),
     )
     is Some(policy) &&
-    capacity_limits.iter().zip(policy.iter()).all(pair => pair.0 <= pair.1) &&
-    columns <= policy[16] &&
-    profile.max_declaration_bytes <= policy[20] &&
-    profile.max_declaration_nodes <= policy[21] &&
-    profile.max_secret_bytes <= policy[22] &&
-    profile.max_secret_bytes <= @local.installed_source_reader_policy()[0] &&
-    capacity is Some(capacity) &&
+    policy.plan(sizing) is Ok(plan) &&
     @http.encode_async_query_component(profile.mailbox, wire.target_bytes)
     is Some(mailbox) else {
     return Err(Limits)
   }
+  let { resource, resource_kind, response_depth: max_depth, .. } = shape
   let schema = match read {
     Labels(_) =>
       @catalog.gmail_label_list_schema_wire(
@@ -197,13 +198,6 @@ pub fn admit_gmail_source_definition(
     is Ok(declaration) else {
     return Err(Profile)
   }
-  let input_limits = @local.installed_row_input_policy(
-    profile.max_rows,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    page_rows,
-  )
   let path = "/gmail/v1/users/\{mailbox}/\{resource}"
   let operations : FixedArray[@local.InstalledHttpSourceOperation] = match
     read {
@@ -247,16 +241,9 @@ pub fn admit_gmail_source_definition(
     profile_site_path: profile.site_path,
     account_wire: profile.account,
     declaration,
-    capacity,
-    input_limits,
-    bounds: {
-      page: input_limits.page,
-      max_rows: profile.max_rows,
-      max_pages: profile.max_pages,
-      max_responses: requests,
-      transfer_bytes: profile.total_response_bytes.to_int64(),
-      execution_bytes: max_bytes.to_int64(),
-    },
+    capacity: plan.capacity,
+    input_limits: plan.input_limits,
+    bounds: plan.bounds,
     max_secret_bytes: profile.max_secret_bytes,
     max_ca_bytes: profile.max_ca_bytes,
     operations,

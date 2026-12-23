@@ -157,7 +157,7 @@ fn NativeLocalHttpSourceOriginal::read_scope(
     namespace_id: self.definition.site.namespace_id,
     environment: self.definition.site.environment,
     site_key: self.definition.site.site_key,
-    site_generation: self.definition.site.site_generation.to_int(),
+    site_generation: self.definition.site.site_generation,
     runtime_bundle_cid,
     connector_registration: self.definition.registration,
     connector_revision: self.definition.revision,

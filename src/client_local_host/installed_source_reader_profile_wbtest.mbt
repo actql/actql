@@ -67,3 +67,48 @@ test "standard Source profile refuses invalid counts and overflow without clippi
   assert_true(installed_json_source_reader_profile(3, 2147483647) is None)
   assert_true(installed_json_source_reader_profile(3000, 20) is None)
 }
+
+///|
+test "installed HTTP Source plans preserve legacy sizing and reject wide limits before conversion" {
+  let policy = installed_json_source_reader_policy(3, 20).unwrap()
+  let sizing : InstalledHttpSourceReaderSizing = {
+    limits: { ..policy.limits, page_rows: 1, },
+    columns: 3,
+    declaration_bytes: 4096,
+    declaration_nodes: 1000,
+    secret_bytes: 128,
+    max_pages: 2,
+    max_responses: 5,
+    followups: Some({ max_children_per_page: 2, max_body_bytes: 0, }),
+  }
+  let result = policy.plan(sizing).unwrap()
+  let legacy = installed_json_source_reader_profile(3, 20).unwrap()[:16].to_owned()
+  legacy[4] = 1
+  let expected = installed_json_followup_source_reader_capacity(
+    legacy, 3, 128, 2, 0,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(result.capacity),
+    @execution.execution_capacity_retained_bytes(expected),
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(result.capacity),
+    @execution.execution_capacity_execution_bytes(expected),
+  )
+  assert_eq(result.bounds.max_pages, 2)
+  assert_eq(result.bounds.max_responses, 5)
+  assert_true(
+    policy.plan({
+      ..sizing,
+      limits: { ..sizing.limits, total_response_bytes: 4294967297L, },
+    })
+    is Err(Limits),
+  )
+  assert_true(
+    policy.plan({
+      ..sizing,
+      limits: { ..sizing.limits, cursor_bytes: 4294967297L, },
+    })
+    is Err(Limits),
+  )
+}

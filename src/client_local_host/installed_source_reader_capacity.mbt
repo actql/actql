@@ -272,7 +272,7 @@ fn installed_source_cursor_progress_inventory(
 
 ///|
 fn installed_source_reader_retained_inventory(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   track_row_identity~ : Bool = true,
@@ -281,24 +281,16 @@ fn installed_source_reader_retained_inventory(
   cursor_progress~ : Bool = false,
   codec_identities~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
-  // Same field order as the installed JSON reader's immutable limits view.
-  // response/total/nodes/depth/rows/totalRows/pages/pageSize/cursor/identity/
-  // target/valueNodes/valueText/rowWire/rowNodes/rowDepth.
-  if limits.length() != 16 || columns < 1 || secret_bytes < 1 {
+  guard limits.positive() && columns > 0 && secret_bytes > 0 else {
     return None
   }
-  for value in limits {
-    if value < 1 {
-      return None
-    }
-  }
-  let response = limits[0].to_int64()
-  let total = limits[1].to_int64()
+  let response = limits.response_bytes.to_int64()
+  let total = limits.total_response_bytes
   // JSON page decoding owns its id/cursor duplicate-tracking state. A native
   // managed sequence never constructs it; its selected codec owns and quotes
   // the original protocol's actual identity/locator material instead.
-  let ids = if track_row_identity { limits[5].to_int64() } else { 0L }
-  let pages = limits[6].to_int64()
+  let ids = if track_row_identity { limits.max_rows.to_int64() } else { 0L }
+  let pages = limits.quoted_responses.to_int64()
   let cursors = if track_row_identity {
     if cursor_progress {
       pages - 1L
@@ -315,7 +307,7 @@ fn installed_source_reader_retained_inventory(
     Some((bytes, count)) => {
       if bytes < 0L ||
         count < 0 ||
-        count > limits[6] ||
+        count > limits.quoted_responses ||
         bytes > total + response {
         return None
       }
@@ -343,7 +335,7 @@ fn installed_source_reader_retained_inventory(
   guard @execution.checked_preparation_add_product(
       0L,
       ids,
-      limits[9].to_int64(),
+      limits.identity_bytes.to_int64(),
     )
     is Some(id_text) else {
     return None
@@ -351,7 +343,7 @@ fn installed_source_reader_retained_inventory(
   guard @execution.checked_preparation_add_product(
       id_text,
       cursors,
-      limits[8].to_int64(),
+      limits.cursor_bytes,
     )
     is Some(text) else {
     return None
@@ -509,12 +501,36 @@ fn installed_json_source_reader_capacity_with_decoder(
   codec_identities~ : Bool = false,
   streamed~ : (Int64, Int32, Int32)? = None,
 ) -> @execution.ExecutionCapacity? {
-  guard limits.length() == 16 else { return None }
+  InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
+    installed_json_source_reader_capacity_for_limits(
+      limits,
+      columns,
+      secret_bytes,
+      response_workspace,
+      sequential_preserving~,
+      cursor_progress~,
+      codec_identities~,
+      streamed~,
+    )
+  })
+}
+
+///|
+fn installed_json_source_reader_capacity_for_limits(
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  secret_bytes : Int32,
+  response_workspace : (Int32, Int32, Int32) -> @execution.PreparationRepresentationUnits?,
+  sequential_preserving~ : Bool = false,
+  cursor_progress~ : Bool = false,
+  codec_identities~ : Bool = false,
+  streamed~ : (Int64, Int32, Int32)? = None,
+) -> @execution.ExecutionCapacity? {
   let received = streamed.map(sample => (sample.0, sample.1))
   let response_bytes = match streamed {
-    None => limits[0]
+    None => limits.response_bytes
     Some((_, _, bytes)) => {
-      guard bytes >= 0 && bytes <= limits[0] else { return None }
+      guard bytes >= 0 && bytes <= limits.response_bytes else { return None }
       // The existing JSON parser requires a positive bound. A 0-byte response
       // still owns its physical reader control and cannot enter the parser.
       bytes.max(1)
@@ -533,7 +549,7 @@ fn installed_json_source_reader_capacity_with_decoder(
     return None
   }
   let response = response_bytes.to_int64()
-  let rows = limits[4].to_int64()
+  let rows = limits.page_rows.to_int64()
   let fields = columns.to_int64()
   // Provider projection, admitted values and the parsed output row page
   // coexist with the Source/indexed workspace below. JSON-node pricing comes
@@ -547,11 +563,11 @@ fn installed_json_source_reader_capacity_with_decoder(
   let response_value_nodes = if sequential_preserving {
     0L
   } else {
-    limits[2].to_int64()
+    limits.response_nodes.to_int64()
   }
   guard @execution.checked_preparation_add_product(
       response_value_nodes,
-      limits[14].to_int64(),
+      limits.wire_nodes.to_int64(),
       1L,
     )
     is Some(nodes) else {
@@ -559,7 +575,7 @@ fn installed_json_source_reader_capacity_with_decoder(
   }
   guard @execution.checked_preparation_add_product(
       nodes,
-      limits[11].to_int64(),
+      limits.value_nodes.to_int64(),
       1L,
     )
     is Some(nodes) else {
@@ -619,12 +635,16 @@ fn installed_json_source_reader_capacity_with_decoder(
   let workspace : @execution.PreparationRepresentationUnits = {
     ..controls,
     owned_utf16_units: response +
-    3L * limits[13].to_int64() +
-    limits[10].to_int64() +
-    limits[12].to_int64(),
-    owned_wire_bytes: response + limits[13].to_int64(),
+    3L * limits.wire_bytes.to_int64() +
+    limits.target_bytes.to_int64() +
+    limits.value_text_bytes.to_int64(),
+    owned_wire_bytes: response + limits.wire_bytes.to_int64(),
   }
-  guard response_workspace(response_bytes, limits[2], limits[3])
+  guard response_workspace(
+      response_bytes,
+      limits.response_nodes,
+      limits.response_depth,
+    )
     is Some(response_parse) else {
     return None
   }
@@ -638,11 +658,15 @@ fn installed_json_source_reader_capacity_with_decoder(
     let response_buffers = {
       ..workspace,
       owned_utf16_units: response +
-      limits[10].to_int64() +
-      limits[12].to_int64(),
+      limits.target_bytes.to_int64() +
+      limits.value_text_bytes.to_int64(),
       owned_wire_bytes: response,
     }
-    guard response_workspace(limits[13], limits[14], limits[15])
+    guard response_workspace(
+        limits.wire_bytes,
+        limits.wire_nodes,
+        limits.wire_depth,
+      )
       is Some(row_parse) &&
       @execution.compose_preparation_representation([
         response_buffers, response_parse,
@@ -814,25 +838,45 @@ pub fn installed_json_followup_source_reader_capacity(
   max_children_per_page : Int32,
   max_child_body_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard limits.length() == 16 &&
-    max_children_per_page > 0 &&
-    max_children_per_page <= limits[5] &&
-    max_children_per_page <= limits[7] &&
+  InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
+    installed_followup_source_reader_capacity(
+      limits, columns, secret_bytes, max_children_per_page, max_child_body_bytes,
+    )
+  })
+}
+
+///|
+fn installed_followup_source_reader_capacity(
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  secret_bytes : Int32,
+  max_children_per_page : Int32,
+  max_child_body_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard max_children_per_page > 0 &&
+    max_children_per_page <= limits.max_rows &&
+    max_children_per_page <= limits.page_size &&
     max_child_body_bytes >= 0 &&
-    installed_json_source_reader_capacity(limits, columns, secret_bytes)
+    installed_json_source_reader_capacity_for_limits(
+      limits, columns, secret_bytes, installed_source_response_workspace,
+    )
     is Some(reader) else {
     return None
   }
-  let children = limits[5].to_int64()
+  let children = limits.max_rows.to_int64()
   let batch = max_children_per_page.to_int64()
   guard @shape.map_construction_extent(1L, children) is Some(keys) &&
     @execution.checked_preparation_add_product(
       0L,
       children,
-      limits[9].to_int64(),
+      limits.identity_bytes.to_int64(),
     )
     is Some(key_text) &&
-    @execution.checked_preparation_add_product(0L, batch, limits[10].to_int64())
+    @execution.checked_preparation_add_product(
+      0L,
+      batch,
+      limits.target_bytes.to_int64(),
+    )
     is Some(target_text) else {
     return None
   }
@@ -1007,6 +1051,10 @@ pub fn installed_native_source_reader_capacity(
   received~ : (Int64, Int32)? = None,
   max_query_bytes~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
+  guard InstalledJsonSourceReaderLimits::from_legacy_fields(limits)
+    is Some(limits) else {
+    return None
+  }
   if max_query_bytes < 0 {
     return None
   }
@@ -1021,7 +1069,7 @@ pub fn installed_native_source_reader_capacity(
     is Some(retained) else {
     return None
   }
-  if max_query_bytes > limits[10] {
+  if max_query_bytes > limits.target_bytes {
     return None
   }
   let controls = installed_source_reader_control_inventory()
@@ -1038,9 +1086,13 @@ pub fn installed_native_source_reader_capacity(
         staged * (preflight.scalar_words + 4L),
         // Fund the next bounded decoded Source String before its preflight.
         // The grammar tree is admitted separately from that original geometry.
-        owned_utf16_units: limits[10].to_int64() +
-        (if received is Some(_) { limits[0].to_int64() } else { 0L }),
-        owned_wire_bytes: limits[0].to_int64(),
+        owned_utf16_units: limits.target_bytes.to_int64() +
+        (if received is Some(_) {
+          limits.response_bytes.to_int64()
+        } else {
+          0L
+        }),
+        owned_wire_bytes: limits.response_bytes.to_int64(),
       },
       retained_nodes: 0L,
       workspace_nodes: 0L,

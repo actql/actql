@@ -96,6 +96,8 @@ pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.L
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
+pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
+
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
@@ -878,6 +880,8 @@ pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @ru
 
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
 
+pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
+
 pub fn installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_json_cursor_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
@@ -893,6 +897,8 @@ pub fn installed_json_identity_cursor_source_reader_capacity_with_request(Array[
 pub fn installed_json_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_json_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_json_source_reader_policy(Int32, Int32) -> InstalledJsonSourceReaderPolicy?
 
 pub fn installed_json_source_reader_profile(Int32, Int32) -> Array[Int32]?
 
@@ -3270,6 +3276,11 @@ pub(all) struct InstalledHttpSourceDefinition {
   codec : (ClientInstalledOriginalSourceRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
 }
 
+pub(all) struct InstalledHttpSourceFollowupSizing {
+  max_children_per_page : Int32
+  max_body_bytes : Int32
+}
+
 pub(all) enum InstalledHttpSourceInstallationIssue {
   Profile
   Limits
@@ -3331,6 +3342,62 @@ pub(all) struct InstalledHttpSourceReadBounds {
   transfer_bytes : Int64
   execution_bytes : Int64
 }
+
+pub struct InstalledHttpSourceReaderPlan {
+  capacity : @execution_relation.ExecutionCapacity
+  input_limits : @client_row_source_host.RowInputLimits
+  bounds : InstalledHttpSourceReadBounds
+}
+
+pub(all) struct InstalledHttpSourceReaderSizing {
+  limits : InstalledJsonSourceReaderLimits
+  columns : Int32
+  declaration_bytes : Int32
+  declaration_nodes : Int32
+  secret_bytes : Int32
+  max_pages : Int32
+  max_responses : Int32
+  followups : InstalledHttpSourceFollowupSizing?
+}
+
+pub struct InstalledHttpSourceSite {
+  origin : String
+  credential : @remote_credential.InstalledCredentialSite
+  ca_path : String?
+  public_key_path : String?
+  secret_path : String?
+}
+
+pub(all) struct InstalledJsonSourceReaderLimits {
+  response_bytes : Int32
+  total_response_bytes : Int64
+  response_nodes : Int32
+  response_depth : Int32
+  page_rows : Int32
+  max_rows : Int32
+  quoted_responses : Int32
+  page_size : Int32
+  cursor_bytes : Int64
+  identity_bytes : Int32
+  target_bytes : Int32
+  value_nodes : Int32
+  value_text_bytes : Int32
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
+}
+
+pub struct InstalledJsonSourceReaderPolicy {
+  limits : InstalledJsonSourceReaderLimits
+  columns : Int32
+  catalog_fields : Int32
+  name_bytes : Int32
+  members : Int32
+  declaration_bytes : Int32
+  declaration_nodes : Int32
+  secret_bytes : Int32
+}
+pub fn InstalledJsonSourceReaderPolicy::plan(Self, InstalledHttpSourceReaderSizing) -> Result[InstalledHttpSourceReaderPlan, InstalledHttpSourceInstallationIssue]
 
 pub struct InstalledPlacedCompletion {
   preparation : @execution_relation.CompletionPreparation

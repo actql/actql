@@ -2,7 +2,6 @@
 package "actql/actql/connectors/gmail/catalog"
 
 import {
-  "actql/actql/value_admission",
   "moonbitlang/core/debug",
 }
 
@@ -31,17 +30,9 @@ pub fn gmail_thread_list_id_at(GmailThreadListPage, Int32) -> String?
 
 pub fn gmail_thread_list_next_page_token(GmailThreadListPage) -> String?
 
-pub fn gmail_thread_rows_wire(GmailThreadProjection, Array[String], Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
-
-pub fn gmail_thread_rows_wire_view(GmailThreadProjection, ArrayView[String], Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
-
 pub fn gmail_thread_schema_wire(Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
 
-pub fn gmail_thread_value_at(GmailThreadProjection, Int32) -> @value_admission.CheckedValue?
-
 pub fn project_gmail_label_list(Bytes, GmailLabelListLimits) -> Result[GmailLabelListPage, GmailLabelListIssue]
-
-pub fn project_gmail_thread(Bytes, GmailThreadListPage, Int32, GmailThreadLimits) -> Result[GmailThreadProjection, GmailThreadIssue]
 
 pub fn project_gmail_thread_list(Bytes, GmailThreadListLimits) -> Result[GmailThreadListPage, GmailThreadListIssue]
 
@@ -122,11 +113,6 @@ pub struct GmailThreadListPage {
 pub struct GmailThreadMetadataRow {
   id : String
   rows_wire : String
-}
-
-pub struct GmailThreadProjection {
-  response_sha256 : String
-  // private fields
 }
 
 // Type aliases

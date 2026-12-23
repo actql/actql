@@ -26,20 +26,6 @@ pub(all) enum GmailThreadIssue {
 }
 
 ///|
-// The decoded projection belongs to the checked target. The physical reader
-// keeps its original request and response custody.
-pub struct GmailThreadProjection {
-  response_sha256 : String
-  priv values : Array[@admitted.CheckedValue]
-}
-
-///|
-priv enum GmailThreadResponseKind {
-  CompleteThread
-  MetadataThread
-}
-
-///|
 priv struct GmailThreadRow {
   id : String
   values : Array[@admitted.CheckedValue]
@@ -119,24 +105,6 @@ fn gmail_thread_limits_valid(limits : GmailThreadLimits) -> Bool {
 }
 
 ///|
-pub fn project_gmail_thread(
-  bytes : Bytes,
-  targets : GmailThreadListPage,
-  target_index : Int32,
-  limits : GmailThreadLimits,
-) -> Result[GmailThreadProjection, GmailThreadIssue] {
-  guard gmail_thread_list_id_at(targets, target_index) is Some(expected_id) else {
-    return Err(ForeignThread)
-  }
-  decode_gmail_thread_row(
-    bytes,
-    limits,
-    id => id == expected_id,
-    CompleteThread,
-  ).map(row => { response_sha256: @sha.hex(bytes), values: row.values, })
-}
-
-///|
 /// Only a metadata request may omit repetitive label and header fields.
 /// The caller supplies the match against the exact selected follow-up request.
 pub fn project_gmail_thread_metadata_row(
@@ -148,7 +116,7 @@ pub fn project_gmail_thread_metadata_row(
   max_wire_nodes : Int32,
   max_wire_depth : Int32,
 ) -> Result[GmailThreadMetadataRow, GmailThreadIssue] {
-  decode_gmail_thread_row(bytes, limits, matches_target, MetadataThread).bind(row => {
+  decode_gmail_thread_row(bytes, limits, matches_target).bind(row => {
     gmail_thread_values_rows_wire(
       row.values,
       names,
@@ -164,7 +132,6 @@ fn decode_gmail_thread_row(
   bytes : Bytes,
   limits : GmailThreadLimits,
   matches_target : (String) -> Bool,
-  kind : GmailThreadResponseKind,
 ) -> Result[GmailThreadRow, GmailThreadIssue] {
   if !gmail_thread_limits_valid(limits) {
     return Err(InvalidLimits)
@@ -257,7 +224,7 @@ fn decode_gmail_thread_row(
     }
     let message_labels = match @decode.field(message, "labelIds") {
       Present(value) => Some(value)
-      Missing if kind is MetadataThread => None
+      Missing => None
       _ => return Err(InvalidCell("labelIds"))
     }
     let label_count = match message_labels {
@@ -295,7 +262,7 @@ fn decode_gmail_thread_row(
     }
     let headers = match @decode.field(payload, "headers") {
       Present(value) => Some(value)
-      Missing if kind is MetadataThread => None
+      Missing => None
       _ => return Err(InvalidCell("payload.headers"))
     }
     let header_count = match headers {
@@ -419,46 +386,6 @@ fn decode_gmail_thread_row(
     values.push(checked)
   }
   Ok({ id, values, })
-}
-
-///|
-pub fn gmail_thread_value_at(
-  thread : GmailThreadProjection,
-  index : Int32,
-) -> @admitted.CheckedValue? {
-  if index < 0 || index >= thread.values.length() {
-    None
-  } else {
-    Some(thread.values[index])
-  }
-}
-
-///|
-pub fn gmail_thread_rows_wire(
-  thread : GmailThreadProjection,
-  names : Array[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, GmailThreadIssue] {
-  gmail_thread_rows_wire_view(thread, names[:], max_bytes, max_nodes, max_depth)
-}
-
-///|
-pub fn gmail_thread_rows_wire_view(
-  thread : GmailThreadProjection,
-  names : ArrayView[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, GmailThreadIssue] {
-  gmail_thread_values_rows_wire(
-    thread.values,
-    names,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
 }
 
 ///|
