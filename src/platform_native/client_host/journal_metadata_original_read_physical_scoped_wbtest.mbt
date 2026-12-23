@@ -963,6 +963,47 @@ fn native_business_journal_loan_case(
       arena.observe_domain_retained_execution_scope(execution)
       is Ok(@resources.RetainedReadEntered),
     )
+    if repeat_metadata_reads {
+      let original = capture.original_resources.unwrap()
+      let run_metadata = original.metadata_read.unwrap()
+      let coheld = original.metadata_retained()
+      operation.receiver.source_control = Some({
+        key: {
+          namespace_id: "fixture",
+          scope: "scope",
+          definition_cid: "definition",
+        },
+        publication_store: None,
+        stop: None,
+        reading: false,
+        stop_requested: false,
+      })
+      for index in 0..<128 {
+        let observed = operation.with_original_source_control_read(current => {
+          guard physical_equal(current, capture) &&
+            current.fund_saved_result_read_metadata(4096L, 4096L) &&
+            original.metadata_retained() >= coheld + 4096L else {
+            return Err(NativeLocalAdoptionIssue::CustodyLost)
+          }
+          if index % 2 == 0 {
+            read_adoption().map(_ => ())
+          } else {
+            Err(Journal(AuthorizationDenied))
+          }
+        })
+        if index % 2 == 0 {
+          assert_true(observed is Ok(Ok(_)))
+        } else {
+          assert_true(observed is Ok(Err(Journal(AuthorizationDenied))))
+        }
+        assert_true(
+          original.metadata_read is Some(owner) &&
+          physical_equal(owner, run_metadata),
+        )
+        assert_eq(original.metadata_retained(), coheld)
+      }
+      operation.receiver.source_control = None
+    }
     operation.return_business_to_original_read().unwrap()
     if check_scope_reuse {
       let result = capture.with_current_adoption_material_in_original_read((

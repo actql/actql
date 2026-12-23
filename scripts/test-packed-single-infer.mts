@@ -76,7 +76,7 @@ async ({root, directory, run, recordTarball}) => {
       ? ['cancel', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'] : approvalOnly
       ? ['approval-wait', 'approval-approve', 'approval-replay',
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay']
-      : ['success', 'cancel', 'failure', 'capture', 'replay',
+      : ['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
         'approval-wait', 'approval-approve', 'approval-replay',
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'];
     if (!recoveryOnly && !approvalOnly) {
@@ -106,7 +106,8 @@ async ({root, directory, run, recordTarball}) => {
     const expectedCalls = ['local', 'http'].flatMap(transport => {
       const modes = cancellationOnly ? ['cancel', 'approval-stop-cancel'] :
         approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
-        ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel'];
+        ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
+          'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
       if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted', 'decision-allow', 'decision-permit');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {

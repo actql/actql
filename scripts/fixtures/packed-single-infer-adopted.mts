@@ -21,7 +21,7 @@ import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
 const [mode, transport, input] = process.argv.slice(2);
-assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
+assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
@@ -60,6 +60,7 @@ async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   httpsCut.queued.resolve();
   await httpsCut.release.promise;
 }
+const metadataPoll = mode === 'metadata-poll';
 const concurrentAdmission = mode === 'concurrent-admission';
 const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
 const concurrentReplay = mode === 'concurrent-admission-replay' || mode === 'concurrent-carrier-replay';
@@ -68,7 +69,7 @@ const physicalStarts: RunReference[] = [];
 const observeStarts: LocalRunObserver = (event, {ref}) => {
   if (event === 'physical_start_reserved') physicalStarts.push(ref);
 };
-const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || concurrentAdmission || concurrentCarrierReturn;
+const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll || concurrentAdmission || concurrentCarrierReturn;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
 const captureMode = multiSlot ? 'capture-multi' : 'capture';
@@ -124,7 +125,8 @@ let calls = 0;
 let decisions = 0;
 let decisionArtifact: string | null | undefined;
 const peer = packedInferHttpPeer(tls, async input => {
-  const slot = slots[calls++];
+  const slot = slots[metadataPoll ? 0 : calls];
+  calls++;
   assert.ok(!waiting && !cold && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
@@ -404,7 +406,7 @@ async function exercise(client: Client) {
     }
     return;
   }
-  if (mode === 'cancel' || concurrentAdmission || concurrentCarrierReturn) {
+  if (mode === 'cancel' || metadataPoll || concurrentAdmission || concurrentCarrierReturn) {
     const started = client.start(submittedProgram, {submissionRef, signal,
       ...(concurrentAdmission ? {attemptId: 'held-model-original'} : {})});
     const outcome = started.then(run => ({run}), error => ({error}));
@@ -425,6 +427,48 @@ async function exercise(client: Client) {
           assert.equal(completed.error.code, 'SubmissionUnknown');
         }
       };
+      if (metadataPoll) {
+        const initial = await run.status({signal});
+        assert.equal(initial.status, 'running');
+        const polls = 128;
+        for (let index = 0; index < polls; index++) {
+          assert.deepEqual(await run.status({signal}), initial);
+        }
+        assert.equal(calls, 1);
+        releasePeer.resolve();
+        const completed = await outcome;
+        if ('error' in completed) throw completed.error;
+        assert.deepEqual(completed.run.ref, run.ref);
+        const observeResult = async (execution: typeof run, rows: typeof expected) => {
+          const observation = AbortSignal.timeout(20_000);
+          const terminal = await execution.wait({until: 'terminal', signal: observation});
+          assert.equal(terminal.status, 'succeeded');
+          assert.deepEqual(await execution.result('answer').all({signal: observation}), rows);
+        };
+        await observeResult(completed.run, expectedRows);
+        const runs = 26;
+        const definitions = new Set([run.ref.runDefinitionCid]);
+        for (let index = 1; index < runs; index++) {
+          const id = `retained-model-read-${index}`;
+          const fresh = client.newSubmission({nonce: id});
+          const request = structuredClone(valuesProgram);
+          const sequence = request.stages[0]!.steps;
+          sequence[0]!.values!.rows[0]!.id = id;
+          const filter = sequence.find(step => step.filter !== undefined)!;
+          const predicate = filter.filter!.eq[1];
+          assert(predicate && 'literal' in predicate);
+          predicate.literal = id;
+          const rows = structuredClone(expected);
+          rows[0]!.assessment.input_key.id = id;
+          const execution = await client.start(request, {submissionRef: fresh, signal: AbortSignal.timeout(20_000)});
+          assert(!definitions.has(execution.ref.runDefinitionCid));
+          definitions.add(execution.ref.runDefinitionCid);
+          await observeResult(execution, rows);
+        }
+        assert.equal(calls, runs);
+        console.log(JSON.stringify({mode, transport, polls, runs, calls, pid: process.pid}));
+        return;
+      }
       const admitted = concurrentAdmission
         ? await admitWhileModelIsHeld(client, run, submissionRef, signal) : undefined;
       if (concurrentCarrierReturn) {

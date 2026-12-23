@@ -320,11 +320,19 @@ pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
   self : Self,
   observe : (NativeLocalJournalCapture) -> T,
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  guard self.receiver.source_control is Some(control) && !control.reading else {
+  let receiver = self.receiver
+  guard receiver.source_control is Some(control) &&
+    !control.reading &&
+    receiver.original is Some(original) else {
     return Err(OriginalResourceScopePending)
   }
+  let run_metadata = original.metadata_read
+  let control_metadata = original.lend_metadata()
+  original.metadata_read = Some(control_metadata)
   control.reading = true
   defer {
+    original.metadata_read = run_metadata
+    ignore(original.return_metadata(control_metadata))
     control.reading = false
   }
   let adoption = issue => {
