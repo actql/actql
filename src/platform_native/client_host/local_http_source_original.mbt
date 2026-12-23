@@ -203,14 +203,14 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     self.check_current_in_original_read() is Ok(_) else {
     return Err(CustodyLost)
   }
-  let fund = Some((retained, execution) => {
+  let fund = (retained, execution) => {
     self.fund_saved_result_read_metadata(retained, execution)
-  })
+  }
   let site = @utf8.decode(document.site) catch {
     _ => return Err(HttpSourceConfiguration(Site))
   }
   let profile_cursor = native_local_operator_settings_cursor(
-    fund,
+    Some(fund),
     document.profile,
     max_input_bytes=65536,
   ) catch {
@@ -219,7 +219,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     _ => return Err(HttpSourceConfiguration(Profile))
   }
   let site_cursor = native_local_operator_settings_cursor(
-    fund,
+    Some(fund),
     site,
     max_input_bytes=65536,
   ) catch {
@@ -250,11 +250,17 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       Ok(bytes) => bytes
       Err(issue) => return Err(issue)
     }
+    let text_extent = operator_metadata_price(
+      operator_metadata_units(1L, 1L, 1L, bytes.length().to_int64()),
+    ) catch {
+      _ => return Err(ConfigurationLimit)
+    }
+    guard fund(text_extent, text_extent) else { return Err(ConfigurationLimit) }
     let wire = @utf8.decode(bytes) catch {
       _ => return Err(HttpSourceConfiguration(Profile))
     }
-    selected_files[path] = native_local_operator_settings_cursor(
-      fund,
+    let cursor = native_local_operator_settings_cursor(
+      Some(fund),
       wire,
       max_input_bytes=65536,
     ) catch {
@@ -263,9 +269,18 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       ) => return Err(ConfigurationLimit)
       _ => return Err(HttpSourceConfiguration(Profile))
     }
+    selected_files[path] = @local.InstalledHttpSourceSelectedFile::{
+      wire,
+      cursor,
+    }
   }
   let definition = match
-    (registration.admit)(profile_cursor, site_cursor, selected_files) {
+    (registration.admit)({
+      profile: profile_cursor,
+      site: site_cursor,
+      files: selected_files,
+      fund,
+    }) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }

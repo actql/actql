@@ -98,6 +98,8 @@ pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery,
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
+pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String]) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
+
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
@@ -3244,6 +3246,13 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub(all) struct InstalledHttpSourceAdoption {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  files : Map[String, InstalledHttpSourceSelectedFile]
+  fund : (Int64, Int64) -> Bool
+}
+
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@connector_io.Request, Issue]
   consume : (@connector_io.Request, @connector_io.Response, Int64) -> Result[InstalledHttpSourceProjection, Issue]
@@ -3374,6 +3383,11 @@ pub(all) struct InstalledHttpSourceReaderSizing {
 pub(all) enum InstalledHttpSourceRetry {
   RetryAfter
   NoRetry
+}
+
+pub(all) struct InstalledHttpSourceSelectedFile {
+  wire : String
+  cursor : @decode_core.Cursor
 }
 
 pub struct InstalledHttpSourceSite {

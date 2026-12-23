@@ -37,13 +37,23 @@ pub fn admit_installed_http_source_site(
   site : @decode.Cursor,
   version : String,
 ) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue] {
+  admit_installed_http_source_site_with_fields(site, version, [])
+}
+
+///|
+pub fn admit_installed_http_source_site_with_fields(
+  site : @decode.Cursor,
+  version : String,
+  connector_fields : Array[String],
+) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue] {
   let text = @credential.installed_credential_site_text
-  guard @decode.closed_object(site, [
-      "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
-      "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",
-      "credentialPublicKeyPath", "credentialSecretPath",
-    ])
-    is Ok(fields) &&
+  let fields = [
+    "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
+    "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",
+    "credentialPublicKeyPath", "credentialSecretPath",
+  ]
+  fields.append(connector_fields)
+  guard @decode.closed_object(site, fields) is Ok(fields) &&
     text(fields, "version") == Some(version) &&
     text(fields, "apiOrigin") is Some(origin) &&
     @credential.valid_origin(origin) &&

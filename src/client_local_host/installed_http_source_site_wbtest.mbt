@@ -57,3 +57,25 @@ test "installed HTTP Source Site accepts only its version and absolute optional 
     )
   }
 }
+
+///|
+test "installed HTTP Source Site only allows connector fields declared by the registration" {
+  let site = http_source_site_fixture("1", ",\"providerSetting\":\"value\"")
+  assert_true(
+    admit_installed_http_source_site(site, "test-site/0.1") is Err(Site),
+  )
+  let admitted = admit_installed_http_source_site_with_fields(
+    site,
+    "test-site/0.1",
+    ["providerSetting"],
+  ).unwrap()
+  assert_eq(admitted.credential.site_generation, 1)
+  assert_true(
+    admit_installed_http_source_site_with_fields(
+      http_source_site_fixture("2147483648", ",\"providerSetting\":\"value\""),
+      "test-site/0.1",
+      ["providerSetting"],
+    )
+    is Err(Site),
+  )
+}

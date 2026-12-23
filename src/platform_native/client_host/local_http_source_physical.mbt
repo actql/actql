@@ -177,6 +177,22 @@ pub(all) struct NativeLocalHttpSourcePhysical {
 }
 
 ///|
+fn admit_http_source_ca(original : Bytes) -> Bool {
+  if original.is_empty() ||
+    !original
+    .iter()
+    .all(value => {
+      let unit = value.to_int()
+      unit == 9 || unit == 10 || unit == 13 || (unit >= 32 && unit <= 126)
+    }) {
+    return false
+  }
+  let pem = @utf8.decode(original) catch { _ => return false }
+  pem.contains("-----BEGIN CERTIFICATE-----") &&
+  pem.contains("-----END CERTIFICATE-----")
+}
+
+///|
 fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -192,11 +208,6 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   primitives : @filesystem.LocalRootPrimitives?,
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   let definition = original.physical_configuration()
-  let issuer = match
-    self.bind_key(journal, original, crypto, diagnostic_ceiling, primitives?) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   let ca = match definition.ca_path {
     None => None
     Some(path) =>
@@ -208,10 +219,15 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
           diagnostic_ceiling,
           primitives?,
         ) {
-        Ok(value) if !value.is_empty() => Some(value)
+        Ok(value) if admit_http_source_ca(value) => Some(value)
         Ok(_) => return Err(InvalidInput)
         Err(issue) => return Err(issue)
       }
+  }
+  let issuer = match
+    self.bind_key(journal, original, crypto, diagnostic_ceiling, primitives?) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   prepare({
     origin: definition.origin,

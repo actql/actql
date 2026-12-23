@@ -10,7 +10,7 @@ pub(all) struct InstalledHttpSourceRegistration {
     Array[String],
     @local.InstalledHttpSourceInstallationIssue,
   ]
-  admit : (@decode.Cursor, @decode.Cursor, Map[String, @decode.Cursor]) -> Result[
+  admit : (@local.InstalledHttpSourceAdoption) -> Result[
     @local.InstalledHttpSourceDefinition,
     @local.InstalledHttpSourceInstallationIssue,
   ]
@@ -22,7 +22,7 @@ fn installed_inline_http_source(
 ) -> InstalledHttpSourceRegistration {
   {
     selected_files: (_, _) => Ok([]),
-    admit: (profile, site, _) => admit(profile, site),
+    admit: original => admit(original.profile, original.site),
   }
 }
 

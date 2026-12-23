@@ -44,6 +44,20 @@ pub(all) struct InstalledHttpSourceReadSelection {
 }
 
 ///|
+pub(all) struct InstalledHttpSourceSelectedFile {
+  wire : String
+  cursor : @decode.Cursor
+}
+
+///|
+pub(all) struct InstalledHttpSourceAdoption {
+  profile : @decode.Cursor
+  site : @decode.Cursor
+  files : Map[String, InstalledHttpSourceSelectedFile]
+  fund : (Int64, Int64) -> Bool
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   site : @credential.InstalledCredentialSite
   origin : String
