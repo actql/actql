@@ -151,7 +151,12 @@ fn valid_operation(
   (match value.credential {
     SecretFile(path) =>
       !path.is_empty() && path.length() <= 4096 && !path.contains("\u{0}")
-    HostResolver => host_resolver && value.verb is @http.Get
+    HostResolver =>
+      host_resolver &&
+      (
+        value.verb is @http.Get ||
+        (value.verb is @http.Post && value.max_request_bytes > 0)
+      )
   })
 }
 
@@ -752,7 +757,7 @@ fn prepare_native_credential_resource_owned_scope(
     }
     DeclaredReadTarget(target) => {
       guard scope is RemoteScope(_) &&
-        verb is @http.Get &&
+        (verb is @http.Get || verb is @http.Post) &&
         !configured.path.contains("?") &&
         (
           target.text() == configured.path ||
@@ -783,6 +788,12 @@ fn prepare_native_credential_resource_owned_scope(
     )
     is Ok(request_target) else {
     return Err(AccessDenied)
+  }
+  if target is DeclaredReadTarget(_) && verb is @http.Post {
+    // The JS physical request accepts a UTF-8 string. Refuse bytes that
+    // cannot make that round trip before either Host claims the use.
+    let text = @utf8.decode(body) catch { _ => return Err(AccessDenied) }
+    guard @utf8.encode(text) == body else { return Err(AccessDenied) }
   }
   let preparation_file = preparation_installation_for(service, scope)
   if scope is PreparationScope(_) {

@@ -227,6 +227,7 @@ pub fn admit_calendar_source_definition(
           max_ca_bytes: profile.max_ca_bytes,
           operation: route.operation,
           path: route.path,
+          verb: Get,
           codec: selected => list.codec(selected),
         }
       })

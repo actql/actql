@@ -69,6 +69,7 @@ pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
               service,
               grant,
               scope,
+              operation,
               request.live,
               physical,
             ),
@@ -87,19 +88,25 @@ pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
 /// Bind the original authorised Source grant to the existing credential
 /// takeover and HTTP accounting. The selected physical port owns the send
 /// and keeps any unreturned resources on that same attempt.
-pub fn[PhysicalIssue] native_local_http_source_exchange(
+fn[PhysicalIssue] native_local_http_source_exchange(
   service : @credential_resource.NativeCredentialResourceService,
   grant : @credential.RemoteCredentialGrant,
   scope : @credential_resource.NativeCredentialScope,
+  operation : @credential_resource.NativeCredentialOperation,
   current : () -> Bool,
   physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
 ) -> @local.InstalledHttpSourceExchange[
   NativeLocalHttpSourceExchangeIssue[PhysicalIssue],
 ] {
   async fn(request, attempt, enter, meter) noraise {
-    guard request.verb is @connector_io.Get &&
+    guard (match (operation.verb, request.verb) {
+        (@http.Get, @connector_io.Get) => request.body.is_empty()
+        (@http.Post, @connector_io.Post) =>
+          !request.body.is_empty() &&
+          request.body.length() <= operation.max_request_bytes
+        _ => false
+      }) &&
       request.operation == scope.operation &&
-      request.body.is_empty() &&
       @connector_io.credential_request_target(request.path) is Some(target) &&
       @credential_resource.native_credential_scope_expiry(grant, scope)
       is Some(expiry) else {

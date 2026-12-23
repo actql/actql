@@ -218,14 +218,27 @@ test "Remote initial claim cannot bypass current permission before use selection
 
 ///|
 async test "declared HTTP read spends one ordinal on each exact authorised page" {
+  test_declared_http_read(Get)
+}
+
+///|
+async test "declared JSON POST read uses the same claim send and return" {
+  test_declared_http_read(Post)
+}
+
+///|
+async fn test_declared_http_read(verb : @http.NativeHttpMethod) -> Unit {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
     is Some(sqlite_path) &&
     @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_JOURNAL") is Some(journal) else {
     fail("actual credential Journal required")
   }
+  let post = verb is @http.Post
+  let body = if post { b"{\"limit\":1}" } else { b"" }
+  let suffix = if post { ".read-post" } else { ".read-pages" }
   let database = @sqlite.load_library(sqlite_path)
     .unwrap()
-    .open_database(journal + ".read-pages", 65536L)
+    .open_database(journal + suffix, 65536L)
     .unwrap()
   defer database.close()
   let scope = credential_test_scope("https://resource.example")
@@ -245,9 +258,13 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
         resource_origin: scope.resource_origin,
         operation: scope.operation,
         path: "/records",
-        credential: SecretFile("/unused"),
-        verb: @http.Get,
-        max_request_bytes: 0,
+        credential: if post {
+          HostResolver
+        } else {
+          SecretFile("/unused")
+        },
+        verb,
+        max_request_bytes: body.length(),
         request_headers: None,
         response_headers: None,
       },
@@ -257,15 +274,17 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
       allowed.val
     },
     () => now.val,
+    host_resolver=post,
     claim_initial_remote_use=Some((_, id, _) => {
       claims.push(id)
       Ok(())
     }),
     retain_remote_use=Some(_ => Ok(())),
   ).unwrap()
-  let exchange = async fn(
+  let exchange_body = async fn(
     id,
     path,
+    request_body,
     outcome : Result[
       @http.NativeHttpResponse,
       @effect.EffectSendFailure[String],
@@ -277,10 +296,13 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
       id,
       scope,
       @io.credential_request_target(path).unwrap(),
-      b"",
+      request_body,
       () => true,
       (request, current) => {
         entered.push((request.path, request.use_cid))
+        if request.verb != verb || request.body != body {
+          return Err(@effect.DefinitelyNotSent("foreign declared request"))
+        }
         if !current() {
           return Err(@effect.DefinitelyNotSent("current authority refused"))
         }
@@ -301,8 +323,30 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
       _ => true,
     )
   }
+  let exchange = async fn(id, path, outcome) noraise {
+    exchange_body(id, path, body, outcome)
+  }
   let send = async fn(id, path, status) noraise {
     exchange(id, path, Ok({ status, body: b"page", headers: [], }))
+  }
+  if post {
+    for invalid in [b"", b"\xff", b"{\"limit\":10000}"] {
+      assert_true(
+        exchange_body(
+          "invalid-body",
+          "/records",
+          invalid,
+          Ok({ status: 200, body: b"page", headers: [], }),
+        )
+        is Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied))),
+      )
+    }
+    assert_eq(
+      database
+      .lookup_claim_ordinal(use_scope(grant_cid), "invalid-body")
+      .unwrap(),
+      None,
+    )
   }
   assert_true(send("foreign", "/records-other?cursor=1", 200) is Err(_))
   assert_eq(stages, [])

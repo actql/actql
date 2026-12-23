@@ -13,6 +13,12 @@ pub(all) enum InstalledHttpSourceInstallationIssue {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceMethod {
+  Get
+  JsonPost(Int32)
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   site : @credential.InstalledCredentialSite
   origin : String
@@ -32,6 +38,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   max_ca_bytes : Int32
   operation : String
   path : String
+  verb : InstalledHttpSourceMethod
   codec : (ClientInstalledOriginalSourceRead) -> Result[
     InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
     InstalledHttpSourceCodecIssue,

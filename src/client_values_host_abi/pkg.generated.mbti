@@ -79,7 +79,7 @@ pub fn client_initialize_installed_configured_https(String, String, String, Stri
 
 pub fn client_initialize_installed_file_site(InstalledLocalRuntime, (String) -> String, (NodeOutboundSiteGatewayMaterial) -> @js_async.Promise[NodePlacedFileSitePortsInput], () -> @js_async.Promise[Bool], (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]]
 
-pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, Int64, () -> FixedArray[InstalledSourceProfile], (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> @js_async.Promise[InstalledLocalRunObserver], (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], () -> @js_async.Promise[Bool], (Bytes?, Int32, Int32, String, String, @credential_resource.NativeCredentialMaterial, Double, String, FixedArray[String], FixedArray[String], String, @credential_resource.NativeCredentialScope, String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> @js_async.Promise[Result[Bool, String]]
+pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, Int64, () -> FixedArray[InstalledSourceProfile], (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> @js_async.Promise[InstalledLocalRunObserver], (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], () -> @js_async.Promise[Bool], (Bytes?, Int32, Int32, Int32, String, String, @credential_resource.NativeCredentialMaterial, Double, String, FixedArray[String], FixedArray[String], String, @credential_resource.NativeCredentialScope, String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_install_local_project_files(InstalledLocalRuntime, (String, Bool, () -> Bool, @client_host.NativeLocalProjectDirectoryLimits) -> InstalledProjectDirectory) -> Bool
 
@@ -3150,7 +3150,7 @@ pub type InstalledRegisteredSdkPrepare = (String, String, String, @model_executi
 
 pub type JsPrepareCredentialExchange = (String, String, Double, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
 
-pub type JsPrepareInstalledHttpSource = (Bytes?, Int32, Int32, String, String, @credential_resource.NativeCredentialMaterial, Double, String, FixedArray[String], FixedArray[String], String, @credential_resource.NativeCredentialScope, String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
+pub type JsPrepareInstalledHttpSource = (Bytes?, Int32, Int32, Int32, String, String, @credential_resource.NativeCredentialMaterial, Double, String, FixedArray[String], FixedArray[String], String, @credential_resource.NativeCredentialScope, String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
 
 pub type StrategyHostPublicationInputArray = (Int32, (Int32) -> @actql/actql/run_publication.PublicationContract) -> Array[@actql/actql/run_publication.PublicationContract]
 

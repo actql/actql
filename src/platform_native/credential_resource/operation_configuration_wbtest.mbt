@@ -52,7 +52,7 @@ test "Bodyless Catalog selection does not relax Resource configuration checks" {
 }
 
 ///|
-test "Host resolver is a bodyless read on the borrowed exchange only" {
+test "Host resolver is a bounded read on the borrowed exchange only" {
   let operation = {
     ..catalog_operation_configuration(@http.Get, 0),
     credential: HostResolver,
@@ -61,6 +61,12 @@ test "Host resolver is a bodyless read on the borrowed exchange only" {
   assert_true(valid_operation(operation, host_resolver=true))
   assert_false(
     valid_operation({ ..operation, verb: @http.Post, }, host_resolver=true),
+  )
+  let post = { ..operation, verb: @http.Post, max_request_bytes: 1024, }
+  assert_false(valid_operation(post))
+  assert_true(valid_operation(post, host_resolver=true))
+  assert_false(
+    valid_operation({ ..post, verb: @http.Patch, }, host_resolver=true),
   )
   assert_false(
     valid_operation({ ..operation, max_request_bytes: 1, }, host_resolver=true),

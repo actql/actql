@@ -3267,6 +3267,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   max_ca_bytes : Int32
   operation : String
   path : String
+  verb : InstalledHttpSourceMethod
   codec : (ClientInstalledOriginalSourceRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
 }
 
@@ -3288,6 +3289,11 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   Row(@client_row_source_host.RowHostIssue)
   Codec(CodecIssue)
   Exchange(ExchangeIssue)
+}
+
+pub(all) enum InstalledHttpSourceMethod {
+  Get
+  JsonPost(Int32)
 }
 
 pub(all) struct InstalledHttpSourceObservation {

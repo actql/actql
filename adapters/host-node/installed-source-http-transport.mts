@@ -76,9 +76,15 @@ type PreparedSourceTransport = Pick<
 export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalledSourcePhysicalFiles>,
   resolveSecret?: unknown) {
   return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
-  maxSecretBytes: number, origin: string, url: string, credential: SourceCredentialMaterial, expiresAt: number, verb: string,
+  maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
+  credential: SourceCredentialMaterial, expiresAt: number, verb: string,
   names: readonly string[], values: readonly string[], body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
-  if (verb !== 'GET' || !url.startsWith(origin + '/') || names.length !== values.length || expiresAt <= Date.now()) {
+  if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
+      names.length !== values.length || expiresAt <= Date.now()) {
+    throw new TypeError('InvalidInstalledSourceHttp');
+  }
+  const bodyBytes = Buffer.byteLength(body);
+  if (bodyBytes > maxRequestBytes || (verb === 'GET' ? bodyBytes !== 0 : bodyBytes === 0)) {
     throw new TypeError('InvalidInstalledSourceHttp');
   }
   const chunkBytes = Math.min(4096, maxResponseBytes);
@@ -87,9 +93,9 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     standardOriginalModelAcquisitionLimits;
   const controller = new AbortController();
   const prepare = bindOriginalUndiciCredentialPort<SourceCredentialMaterial>({
-    origin, path: url.slice(origin.length), endpoint: url, method: 'GET',
+    origin, path: url.slice(origin.length), endpoint: url, method: verb,
     certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
-    requestLimits: {maxBytes: 1, maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, maxHeaders: 3},
+    requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, maxHeaders: 3},
     responseLimits: {maxBytes: maxResponseBytes, maxChunkBytes: chunkBytes, maxChunks: maxReads,
       maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, observedHeaders: ['retry-after']},
     physicalAcquisitionLimits: {

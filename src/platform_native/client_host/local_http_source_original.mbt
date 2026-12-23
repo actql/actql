@@ -26,12 +26,19 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     return Err(CustodyLost)
   }
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
+  let (verb, max_request_bytes) = match self.definition.verb {
+    Get => (@http.NativeHttpMethod::Get, 0)
+    JsonPost(bytes) if bytes > 0 &&
+      bytes <= @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
+      (@http.NativeHttpMethod::Post, bytes)
+    JsonPost(_) => return Err(HttpSourceConfiguration(Limits))
+  }
   let operation : @credential_resource.NativeCredentialOperation = {
     resource_origin: self.definition.origin,
     operation: self.definition.operation,
     path: self.definition.path,
-    verb: @http.Get,
-    max_request_bytes: 0,
+    verb,
+    max_request_bytes,
     request_headers: Some(headers),
     response_headers: @connector_io.credential_response_header_names([
       "retry-after",

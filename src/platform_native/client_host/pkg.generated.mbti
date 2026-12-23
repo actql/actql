@@ -412,8 +412,6 @@ pub fn native_local_file_source_lookup_policy(Array[LocalProjectMockFileSource])
 
 pub fn native_local_file_source_publication(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockWriteInstallation], visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 
-pub fn[PhysicalIssue] native_local_http_source_exchange(@credential_resource.NativeCredentialResourceService, @remote_credential.RemoteCredentialGrant, @credential_resource.NativeCredentialScope, () -> Bool, async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[PhysicalIssue]] noraise) -> async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(@client_local_host.InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), NativeLocalHttpSourceExchangeIssue[PhysicalIssue]] noraise
-
 pub fn native_local_input_file_location(String, String, ordinary_file? : Bool) -> (String, String)?
 
 pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
