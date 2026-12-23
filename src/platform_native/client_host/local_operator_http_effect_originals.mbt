@@ -14,7 +14,10 @@ fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
         registration,
       )
       is Some(_) => Some(registration)
-    Some("gcs") => Some("gcs")
+    Some(registration) if @http_effects.installed_saved_effect_original(
+        registration,
+      )
+      is Some(_) => Some(registration)
     Some("salesforce") if @salesforce_host.salesforce_catalog_effect_profile(
         cursor,
       ) => Some("salesforce")
@@ -54,7 +57,8 @@ fn check_local_http_effect_issuer(
 }
 
 ///|
-fn read_local_gcs_effect_originals(
+fn read_local_saved_effect_originals(
+  admit : @connector.InstalledHttpEffectSavedOriginalAdmitter,
   cursor : @decode.Cursor,
   source_path : String,
   account : Bytes,
@@ -63,7 +67,10 @@ fn read_local_gcs_effect_originals(
   issuer : NativeLocalSelectedFile?,
   fund : (Int64, Int64) -> Bool,
   issuer_subject : (String, String)?,
-) -> Result[@gcs.GcsInstalledEffectOriginal, NativeLocalAdoptionIssue] {
+) -> Result[
+  @connector.InstalledHttpEffectSavedOriginal,
+  NativeLocalAdoptionIssue,
+] {
   // The paths are projected from the same already selected directory and
   // file names. The validator cannot open a path or reselect another Site.
   let path_units = 2L * source_path.length().to_int64() +
@@ -79,13 +86,19 @@ fn read_local_gcs_effect_originals(
     return Err(ConfigurationLimit)
   }
   match
-    @gcs.read_funded_installed_gcs_effect_original(
+    admit(
       cursor,
       account,
-      (source_path + "/" + site.name, site.body, site.content_cid),
-      (source_path + "/" + publication.name, publication.body),
-      { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
-      100000,
+      {
+        path: source_path + "/" + site.name,
+        body: site.body,
+        content_cid: site.content_cid,
+      },
+      {
+        path: source_path + "/" + publication.name,
+        body: publication.body,
+        content_cid: publication.content_cid,
+      },
       fund,
     ) {
     Ok(original) =>
@@ -95,8 +108,8 @@ fn read_local_gcs_effect_originals(
         fund,
         issuer_subject,
       ).map(_ => original)
-    Err(ConstructionLimit) => Err(ConfigurationLimit)
-    Err(_) => Err(CustodyLost)
+    Err(ConfigurationCapacity) => Err(ConfigurationLimit)
+    Err(InvalidConfiguration) => Err(CustodyLost)
   }
 }
 
@@ -323,7 +336,7 @@ priv struct NativeLocalOperatorHttpEffectSelection {
 ///|
 priv enum NativeLocalOperatorHttpEffectCustody {
   ProfileDocuments
-  ObjectStorageEffect(@gcs.GcsInstalledEffectOriginal)
+  SavedTargetEffect(String, @connector.InstalledHttpEffectSavedOriginal)
   LinkedSourceEffect(NativeLocalLinkedEffectSource)
 }
 
@@ -416,7 +429,10 @@ fn select_local_operator_http_effect_originals(
         return Err(CustodyLost)
       }
     }
-    Some("gcs") => {
+    Some(registration) if @http_effects.installed_saved_effect_original(
+        registration,
+      )
+      is Some(admit) => {
       let issuer = match effect.issuer {
         None => None
         Some(name) => {
@@ -426,9 +442,12 @@ fn select_local_operator_http_effect_originals(
           Some(file)
         }
       }
-      return read_local_gcs_effect_originals(
-        cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
-      ).map(gcs => { ..original, custody: ObjectStorageEffect(gcs), })
+      return read_local_saved_effect_originals(
+        admit, cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
+      ).map(saved => {
+        ..original,
+        custody: SavedTargetEffect(registration, saved),
+      })
     }
     _ => return Err(CustodyLost)
   }

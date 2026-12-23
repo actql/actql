@@ -51,13 +51,15 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
     (_, _) => true,
   ).unwrap()
   assert_eq(local_sdk_https_effect_registration(cursor), Some("gcs"))
+  let admit = @http_effects.installed_saved_effect_original("gcs").unwrap()
   let attempts = Ref(0)
   let refuse = (retained, peak) => {
     attempts.val += 1
     retained >= 0L && peak > 0L && attempts.val < 4
   }
   assert_true(
-    read_local_gcs_effect_originals(
+    read_local_saved_effect_originals(
+      admit,
       cursor,
       source,
       @utf8.encode(account),
@@ -71,7 +73,8 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
   )
   assert_eq(attempts.val, 4)
   assert_true(
-    read_local_gcs_effect_originals(
+    read_local_saved_effect_originals(
+      admit,
       cursor,
       source,
       @utf8.encode(account),

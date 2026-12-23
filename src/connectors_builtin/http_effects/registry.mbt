@@ -17,22 +17,44 @@ pub struct InstalledCreateRegistration {
 }
 
 ///|
-let installed_create_registrations : Map[String, InstalledCreateRegistration] = Map([
-    (
-      "github",
-      {
-        originals: @github.admit_installed_comment_originals,
-        target: @github.admit_installed_comment_target,
-        admit: @github.admit_installed_comment_create,
-        declaration: @github.installed_comment_declaration,
-      },
-    ),
-  ],
-)
+priv enum InstalledHttpEffectRegistration {
+  Create(InstalledCreateRegistration)
+  SavedMutation(@connector.InstalledHttpEffectSavedOriginalAdmitter)
+}
+
+///|
+let installed_http_effect_registrations : Map[
+  String,
+  InstalledHttpEffectRegistration,
+] = Map([
+  (
+    "github",
+    Create({
+      originals: @github.admit_installed_comment_originals,
+      target: @github.admit_installed_comment_target,
+      admit: @github.admit_installed_comment_create,
+      declaration: @github.installed_comment_declaration,
+    }),
+  ),
+  ("gcs", SavedMutation(@gcs.admit_installed_gcs_saved_effect)),
+])
 
 ///|
 pub fn installed_create_registration(
   registration : String,
 ) -> InstalledCreateRegistration? {
-  installed_create_registrations.get(registration)
+  match installed_http_effect_registrations.get(registration) {
+    Some(Create(create)) => Some(create)
+    _ => None
+  }
+}
+
+///|
+pub fn installed_saved_effect_original(
+  registration : String,
+) -> @connector.InstalledHttpEffectSavedOriginalAdmitter? {
+  match installed_http_effect_registrations.get(registration) {
+    Some(SavedMutation(admit)) => Some(admit)
+    _ => None
+  }
 }

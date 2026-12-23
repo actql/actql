@@ -10,6 +10,8 @@ import {
 // Values
 pub fn installed_create_registration(String) -> InstalledCreateRegistration?
 
+pub fn installed_saved_effect_original(String) -> ((@decode_core.Cursor, Bytes, @connector_sdk.InstalledHttpEffectOriginalDocument, @connector_sdk.InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[@connector_sdk.InstalledHttpEffectSavedOriginal, @connector_sdk.InstalledHttpEffectDeclarationIssue])?
+
 // Errors
 
 // Types and methods

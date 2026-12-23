@@ -225,12 +225,13 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
           }
           Ok(default_operator_effect_read_resources)
         }
-        ObjectStorageEffect(original) =>
-          validate_registered_object_storage_profile(
-            original,
-            registered.saved_member,
-            row,
-          ).map(_ => default_operator_effect_read_resources)
+        SavedTargetEffect(registration, original) => {
+          guard row.registration == registration &&
+            (original.matches_target)(registered.saved_member.saved_target(row)) else {
+            return Err(CustodyLost)
+          }
+          Ok(default_operator_effect_read_resources)
+        }
         ProfileDocuments =>
           validate_registered_effect_profile(
             registered.saved_member,
@@ -287,33 +288,28 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
 }
 
 ///|
-fn validate_registered_object_storage_profile(
-  original : @gcs.GcsInstalledEffectOriginal,
-  saved_member : NativeRegisteredEffectRecoveryMember,
+fn NativeRegisteredEffectRecoveryMember::saved_target(
+  self : Self,
   row : NativeRegisteredEffectHttpRow,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard saved_member.kind == "delete" &&
-    row.registration == "gcs" &&
-    row.resource == "objects" &&
-    row.connection == original.connection &&
-    row.authority == original.authority &&
-    row.operation.credential == SecretFile(original.secret_path) &&
-    row.operation.resource_origin == original.resource_origin &&
-    row.operation.operation == "gcs:object:delete" &&
-    row.request.operation == row.operation.operation &&
-    row.request.verb == "DELETE" &&
-    row.request.body.is_empty() &&
-    original.members
-    .iter()
-    .any(mapping => {
-      mapping.kind is DeleteObject &&
-      mapping.target == saved_member.target &&
-      mapping.mapping_ref == saved_member.mapping &&
-      mapping.mapping_cid == saved_member.mapping_cid
-    }) else {
-    return Err(CustodyLost)
+) -> @connector.InstalledHttpEffectSavedTarget {
+  {
+    kind: self.kind,
+    target: self.target,
+    mapping_ref: self.mapping,
+    mapping_cid: self.mapping_cid,
+    connection: row.connection,
+    authority: row.authority,
+    resource: row.resource,
+    origin: row.operation.resource_origin,
+    credential_file: match row.operation.credential {
+      SecretFile(path) => Some(path)
+      _ => None
+    },
+    operation: row.operation.operation,
+    request_operation: row.request.operation,
+    request_method: row.request.verb,
+    request_body_empty: row.request.body.is_empty(),
   }
-  Ok(())
 }
 
 ///|

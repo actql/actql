@@ -282,6 +282,57 @@ pub fn read_funded_installed_gcs_effect_original(
 }
 
 ///|
+pub fn admit_installed_gcs_saved_effect(
+  profile : @decode.Cursor,
+  account : Bytes,
+  site : @connector.InstalledHttpEffectOriginalDocument,
+  publication : @connector.InstalledHttpEffectOriginalDocument,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @connector.InstalledHttpEffectSavedOriginal,
+  @connector.InstalledHttpEffectDeclarationIssue,
+] {
+  read_funded_installed_gcs_effect_original(
+    profile,
+    account,
+    (site.path, site.body, site.content_cid),
+    (publication.path, publication.body),
+    { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
+    100000,
+    fund,
+  )
+  .map_err(issue => {
+    match issue {
+      ConstructionLimit => @connector.ConfigurationCapacity
+      _ => @connector.InvalidConfiguration
+    }
+  })
+  .map(original => {
+    authority: original.authority,
+    matches_target: target => {
+      target.kind == "delete" &&
+      target.resource == "objects" &&
+      target.connection == original.connection &&
+      target.authority == original.authority &&
+      target.credential_file == Some(original.secret_path) &&
+      target.origin == original.resource_origin &&
+      target.operation == "gcs:object:delete" &&
+      target.request_operation == target.operation &&
+      target.request_method == "DELETE" &&
+      target.request_body_empty &&
+      original.members
+      .iter()
+      .any(mapping => {
+        mapping.kind is DeleteObject &&
+        mapping.target == target.target &&
+        mapping.mapping_ref == target.mapping_ref &&
+        mapping.mapping_cid == target.mapping_cid
+      })
+    },
+  })
+}
+
+///|
 fn read_installed_gcs_effect_original_with_funding(
   profile : @decode.Cursor,
   current_account : Bytes,

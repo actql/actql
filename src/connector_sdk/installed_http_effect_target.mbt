@@ -187,3 +187,47 @@ pub fn installed_row_effect_capability_value(
     "request_cids": Json::array(requests),
   }
 }
+
+///|
+/// Exact member and request facts projected by the Host after the saved claim
+/// has been matched. A provider validates its own adopted target and binding.
+pub(all) struct InstalledHttpEffectSavedTarget {
+  kind : String
+  target : String
+  mapping_ref : String
+  mapping_cid : String
+  connection : String
+  authority : String
+  resource : String
+  origin : String
+  credential_file : String?
+  operation : String
+  request_operation : String
+  request_method : String
+  request_body_empty : Bool
+}
+
+///|
+pub(all) struct InstalledHttpEffectOriginalDocument {
+  path : String
+  body : Bytes
+  content_cid : String
+}
+
+///|
+pub(all) struct InstalledHttpEffectSavedOriginal {
+  authority : String
+  matches_target : (InstalledHttpEffectSavedTarget) -> Bool
+}
+
+///|
+pub type InstalledHttpEffectSavedOriginalAdmitter = (
+  @decode.Cursor,
+  Bytes,
+  InstalledHttpEffectOriginalDocument,
+  InstalledHttpEffectOriginalDocument,
+  (Int64, Int64) -> Bool,
+) -> Result[
+  InstalledHttpEffectSavedOriginal,
+  InstalledHttpEffectDeclarationIssue,
+]
