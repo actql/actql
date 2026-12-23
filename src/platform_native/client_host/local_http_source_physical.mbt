@@ -274,7 +274,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
     let credential : @credential_resource.NativeCredentialMaterial = match
       original.physical_configuration().secret {
       File(path) => SecretFile(path)
-      Environment(_) => HostResolver
+      Environment(_) | AcquisitionEnvironment(_) => HostResolver
       Resolver if host_resolver => HostResolver
       Resolver => return Err(InvalidInput)
     }

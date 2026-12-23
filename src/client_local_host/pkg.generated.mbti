@@ -3401,7 +3401,10 @@ pub(all) enum InstalledHttpSourceSecret {
   File(String)
   Environment(String)
   Resolver
+  AcquisitionEnvironment(String)
 }
+pub fn InstalledHttpSourceSecret::acquisition_check(Self) -> ((Bytes) -> Bool)?
+pub fn InstalledHttpSourceSecret::source_capacity(Self, @execution_relation.ExecutionCapacity, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub(all) struct InstalledHttpSourceSelectedFile {
   wire : String
