@@ -4,6 +4,7 @@ import {
   "actql/actql/remote_credential" @credential,
   "actql/actql/canonical_json" @canonical,
   "actql/actql/effect_application" @effect,
+  "actql/actql/check_environment" @environment,
   "actql/actql/connector_io" @http,
   "actql/actql/decode_core" @decode,
   "actql/actql/execution_relation" @execution,

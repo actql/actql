@@ -18,9 +18,11 @@ fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
         registration,
       )
       is Some(_) => Some(registration)
-    Some("salesforce") if @salesforce_host.salesforce_catalog_effect_profile(
-        cursor,
-      ) => Some("salesforce")
+    Some(registration) if @http_effects.installed_published_effect_mutation(
+        registration,
+      )
+      is Some(mutation) &&
+      (mutation.has_profile)(cursor) => Some(registration)
     _ => None
   }
 }
@@ -419,10 +421,11 @@ fn select_local_operator_http_effect_originals(
     })
   }
   match registration {
-    Some("salesforce") => {
-      guard @salesforce_host.salesforce_effect_profile_references(
-          cursor, account,
-        )
+    Some(registration) if @http_effects.installed_published_effect_mutation(
+        registration,
+      )
+      is Some(mutation) => {
+      guard (mutation.references)(cursor, account)
         is Some((site_path, publication_path)) &&
         site_path == source_path + "/" + effect.site &&
         publication_path == source_path + "/" + effect.publication else {

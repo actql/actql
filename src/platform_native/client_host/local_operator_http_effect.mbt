@@ -8,7 +8,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
-  missing_target_read : @catalog.RegisteredMissingTargetRead?
+  missing_target_read : @connector.InstalledHttpEffectMissingTarget?
   priv read_resources : (String, @connector_io.Request)?
   priv custody : NativeLocalOperatorHttpEffectCustody
 }
@@ -16,7 +16,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
 ///|
 priv struct NativeOperatorEffectReadResources {
   target : (String, @connector_io.Request)?
-  missing_target : @catalog.RegisteredMissingTargetRead?
+  missing_target : @connector.InstalledHttpEffectMissingTarget?
 }
 
 ///|
@@ -402,27 +402,40 @@ fn validate_registered_effect_profile(
             }
           })
         }
-        Some("salesforce") => {
-          guard row.registration == "salesforce" &&
-            @salesforce_host.decode_salesforce_effect_site(
-              site_cursor, principal,
-            )
-            is Some((site, authority, _)) &&
-            authority == row.authority &&
-            row.connection == "salesforce:" + site.org_id &&
-            row.operation.resource_origin == site.resource_origin else {
+        Some(registration) if @http_effects.installed_published_effect_mutation(
+            registration,
+          )
+          is Some(mutation) => {
+          guard row.registration == registration else {
             return Err(CustodyLost)
           }
-          local_operator_http_effect_cursor(publication.body, fund).bind(publication_cursor => {
-            restore_operator_salesforce_effect_publication(
-              site, profile_cursor, publication_cursor, prepared, fund,
-            ).map(_ => {
-              target: None,
-              missing_target: @catalog.registered_missing_target_read(
-                row.operation.operation,
-                row.operation.path,
+          local_operator_http_effect_cursor(publication.body, fund).bind(published => {
+            (mutation.admit_target)({
+              profile: profile_cursor,
+              site: site_cursor,
+              publication: published,
+              principal,
+              authority: row.authority,
+              connection: row.connection,
+              origin: row.operation.resource_origin,
+              operation: row.operation.operation,
+              path: row.operation.path,
+              environment_cid: @host.prepared_client_effect_computation_environment_cid(
+                prepared,
               ),
+              environment,
+              members_match: matches => {
+                registered_publication_members_match(prepared, matches)
+              },
+              fund,
             })
+            .map_err(issue => {
+              match issue {
+                ConfigurationCapacity => ConfigurationLimit
+                InvalidConfiguration => CustodyLost
+              }
+            })
+            .map(missing_target => { target: None, missing_target, })
           })
         }
         _ => Err(CustodyLost)
@@ -432,18 +445,13 @@ fn validate_registered_effect_profile(
 }
 
 ///|
-/// Resolve each member of the same checked Program. The mapping reference,
-/// CID and operation are checked before a physical port can be constructed.
-fn operator_salesforce_publication_matches_program(
-  restored : @salesforce_host.SalesforceEffectPublication,
+/// Visit the original Program members when the registered target checks its
+/// published Mapping. No provider gets to replace the checked Program.
+fn registered_publication_members_match(
   prepared : @host.PreparedClientEffectComputation,
+  matches : (String, String, String) -> Bool,
 ) -> Bool {
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
-  guard restored.matches_environment(
-    @checked.effect_program_static_environment(candidate),
-  ) else {
-    return false
-  }
   let headers = @checked.effect_program_static_headers(candidate)
   let count = @syntax.effect_header_count(headers)
   if count < 1 || count > 16 {
@@ -458,53 +466,11 @@ fn operator_salesforce_publication_matches_program(
         10000,
       )
       is Ok((_, _, kind, _, reference, cid, Some(_), _, _)) &&
-      restored.mapping(reference, cid) is Some(mapping) else {
+      matches(kind, reference, cid) else {
       return false
-    }
-    match (kind, mapping.operation) {
-      ("create", @catalog.WriteCreate)
-      | ("update", @catalog.WriteUpdateById)
-      | ("upsert", @catalog.WriteUpsertByExternalId(_)) => ()
-      _ => return false
     }
   }
   true
-}
-
-///|
-fn restore_operator_salesforce_effect_publication(
-  site : @salesforce_host.InstalledSalesforceSite,
-  profile : @decode.Cursor,
-  publication : @decode.Cursor,
-  prepared : @host.PreparedClientEffectComputation,
-  fund : (Int64, Int64) -> Bool,
-) -> Result[
-  @salesforce_host.SalesforceEffectPublication,
-  NativeLocalAdoptionIssue,
-] {
-  let restored = @salesforce_host.restore_salesforce_effect_publication(
-    site,
-    profile,
-    publication,
-    @host.prepared_client_effect_computation_environment_cid(prepared),
-    { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
-    { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
-    quote => {
-      fund(
-        @execution.execution_capacity_retained_bytes(quote),
-        @execution.execution_capacity_execution_bytes(quote),
-      )
-    },
-  ) catch {
-    @salesforce_host.SalesforceEffectPublicationCapacity =>
-      return Err(ConfigurationLimit)
-    _ => return Err(CustodyLost)
-  }
-  if operator_salesforce_publication_matches_program(restored, prepared) {
-    Ok(restored)
-  } else {
-    Err(CustodyLost)
-  }
 }
 
 ///|

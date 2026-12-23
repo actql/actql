@@ -73,7 +73,6 @@ import {
   "actql/actql/remote_credential" @credential,
   "actql/actql/connectors/hubspot/catalog" @hubspot,
   "actql/actql/connectors/salesforce/catalog",
-  "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/platform_native/remote_journal" @journal,
   "actql/actql/platform_native/remote_transfer_journal" @transfer_journal,
   "actql/actql/platform_native/remote_transfer_client" @transfer_client,

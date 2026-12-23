@@ -17,9 +17,20 @@ pub struct InstalledCreateRegistration {
 }
 
 ///|
+pub struct InstalledPublishedMutationRegistration {
+  has_profile : (@decode.Cursor) -> Bool
+  references : (@decode.Cursor, Bytes) -> (String, String)?
+  admit_target : (@connector.InstalledHttpEffectPublishedTargetInput) -> Result[
+    @connector.InstalledHttpEffectMissingTarget?,
+    @connector.InstalledHttpEffectDeclarationIssue,
+  ]
+}
+
+///|
 priv enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
   SavedMutation(@connector.InstalledHttpEffectSavedOriginalAdmitter)
+  PublishedMutation(InstalledPublishedMutationRegistration)
 }
 
 ///|
@@ -37,6 +48,14 @@ let installed_http_effect_registrations : Map[
     }),
   ),
   ("gcs", SavedMutation(@gcs.admit_installed_gcs_saved_effect)),
+  (
+    "salesforce",
+    PublishedMutation({
+      has_profile: @salesforce.salesforce_catalog_effect_profile,
+      references: @salesforce.salesforce_effect_profile_references,
+      admit_target: @salesforce.admit_installed_salesforce_effect_target,
+    }),
+  ),
 ])
 
 ///|
@@ -55,6 +74,16 @@ pub fn installed_saved_effect_original(
 ) -> @connector.InstalledHttpEffectSavedOriginalAdmitter? {
   match installed_http_effect_registrations.get(registration) {
     Some(SavedMutation(admit)) => Some(admit)
+    _ => None
+  }
+}
+
+///|
+pub fn installed_published_effect_mutation(
+  registration : String,
+) -> InstalledPublishedMutationRegistration? {
+  match installed_http_effect_registrations.get(registration) {
+    Some(PublishedMutation(mutation)) => Some(mutation)
     _ => None
   }
 }

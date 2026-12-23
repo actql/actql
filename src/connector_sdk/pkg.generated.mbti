@@ -3,6 +3,7 @@ package "actql/actql/connector_sdk"
 
 import {
   "actql/actql/canonical_json",
+  "actql/actql/check_environment",
   "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -485,6 +486,11 @@ pub(all) enum InstalledHttpEffectDeclarationIssue {
   ConfigurationCapacity
 }
 
+pub(all) struct InstalledHttpEffectMissingTarget {
+  operation : String
+  path : String
+}
+
 pub(all) struct InstalledHttpEffectOriginalDocument {
   path : String
   body : Bytes
@@ -495,6 +501,22 @@ pub(all) struct InstalledHttpEffectOriginals {
   site_path : String
   publication_path : String
   credential_authority : (@decode_core.Cursor, @decode_core.Cursor) -> String?
+}
+
+pub(all) struct InstalledHttpEffectPublishedTargetInput {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  publication : @decode_core.Cursor
+  principal : String
+  authority : String
+  connection : String
+  origin : String
+  operation : String
+  path : String
+  environment_cid : String
+  environment : @check_environment.WireEnvironment
+  members_match : ((String, String, String) -> Bool) -> Bool
+  fund : (Int64, Int64) -> Bool
 }
 
 pub(all) struct InstalledHttpEffectSavedCreateRecipe {

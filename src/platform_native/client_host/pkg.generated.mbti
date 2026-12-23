@@ -3454,7 +3454,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
-  missing_target_read : @catalog.RegisteredMissingTargetRead?
+  missing_target_read : @connector_sdk.InstalledHttpEffectMissingTarget?
   // private fields
 }
 pub fn NativeLocalOperatorHttpEffectOriginal::run(Self) -> NativeClientOriginalRunSelection

@@ -231,3 +231,28 @@ pub type InstalledHttpEffectSavedOriginalAdmitter = (
   InstalledHttpEffectSavedOriginal,
   InstalledHttpEffectDeclarationIssue,
 ]
+
+///|
+pub(all) struct InstalledHttpEffectMissingTarget {
+  operation : String
+  path : String
+}
+
+///|
+/// Check the provider's publication and the same admitted Program before
+/// lending a target read from the original Member and Operation.
+pub(all) struct InstalledHttpEffectPublishedTargetInput {
+  profile : @decode.Cursor
+  site : @decode.Cursor
+  publication : @decode.Cursor
+  principal : String
+  authority : String
+  connection : String
+  origin : String
+  operation : String
+  path : String
+  environment_cid : String
+  environment : @environment.WireEnvironment
+  members_match : ((String, String, String) -> Bool) -> Bool
+  fund : (Int64, Int64) -> Bool
+}
