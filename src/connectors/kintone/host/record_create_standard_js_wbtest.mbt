@@ -293,12 +293,14 @@ extern "js" fn standard_create_declaration(
   #| const limits={maxInputBytes:8192,maxRequestBytes:8192,maxResponseBytes:8192,maxNodes:1000,maxDepth:16,maxFields:16,maxNameUnits:512,maxRows:1,maxIdentityBytes:1000,maxComparisonWork:10000};
   #| const args={moon,mapping,declaration,resource:'inquiries',formResource:'forms',origin:'https://tenant.example.test',boundaryCid:'sha256:'+'b'.repeat(64),limits};
   #| const validation={body:request_body,headers:request_headers};
-  #| const write=site.createMappedKintoneCreateWrite(args),driver=derive(write,'kintone',validation).driver;
+  #| const runtimeBundleCid='sha256:'+'c'.repeat(64);
+  #| const write=site.createMappedKintoneCreateWrite(args),driver=derive(write,'kintone',runtimeBundleCid,validation).driver;
   #| const proposalWire='{"state":"present","value":{"Subject":"next 東京","Tags":["red","red"]}}',value=JSON.parse(proposalWire).value;
   #| const member=Object.freeze({kind:'create',resource:'inquiries'}),prepared=driver.prepareRequest({member,value,proposalWire});
   #| assert.equal(prepared.request.body,'{"app":"12","records":[{"Subject":{"value":"next 東京"},"Tags":{"value":["red","red"]}}]}');
   #| assert.equal(prepared.request.proposalWire,proposalWire);assert.equal(driver.requestFacts(prepared.request).value,value);assert.equal(prepares,1);
-  #| const saved=driver.recoveryEntry({member,entries:[{...prepared,value}]}),coldWrite=site.createMappedKintoneCreateWrite(args),cold=derive(coldWrite,'kintone',validation).driver;
+  #| const saved=driver.recoveryEntry({member,entries:[{...prepared,value}]}),coldWrite=site.createMappedKintoneCreateWrite(args),cold=derive(coldWrite,'kintone',runtimeBundleCid,validation).driver;
+  #| assert.equal(JSON.parse(saved.wire)[2],runtimeBundleCid);
   #| moon.clientProgramKintonePrepareCreateExecutionProposal=()=>{throw new Error('later export replacement');};
   #| const restored=cold.recoverRequests({members:[member],durable:{connectorRecovery:[{...saved,memberIndex:0}]}}).requests[0][0];
   #| assert.equal(cold.requestCid(restored),prepared.requestCid);assert.equal(restored.body,prepared.request.body);assert.equal(prepares,1);assert.equal(restores,0);
