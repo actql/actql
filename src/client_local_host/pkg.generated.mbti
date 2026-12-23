@@ -7,6 +7,7 @@ import {
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
   "actql/actql/connector_io",
+  "actql/actql/connector_read",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/host",
@@ -3239,7 +3240,7 @@ pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.Checked
 
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@connector_io.Request, Issue]
-  consume : (@connector_io.Response, Int64) -> Result[InstalledHttpSourceProjection, Issue]
+  consume : (@connector_io.Request, @connector_io.Response, Int64) -> Result[InstalledHttpSourceProjection, Issue]
 }
 
 pub(all) enum InstalledHttpSourceCodecIssue {
@@ -3318,6 +3319,7 @@ pub(all) struct InstalledHttpSourcePage {
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  Followups(@connector_read.ReadFollowups)
   Rows(InstalledHttpSourcePage)
 }
 

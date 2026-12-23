@@ -158,7 +158,7 @@ fn CalendarInstalledList::list_codec(
         None => Err(InvalidResponse)
       }
     },
-    consume: (response, _) => {
+    consume: (_, response, _) => {
       guard @http.accepted_credential_http_status(
         response.accepted,
         () => response.status.to_double(),

@@ -173,6 +173,100 @@ async test "multiple pages consume observations before advancing the logical cur
 }
 
 ///|
+async test "a listing consumes its receipt before the original children and next cursor" {
+  for (request_limit, repeated_child) in [(4, false), (5, true), (2, false)] {
+    let base = fixture_request(None)
+    let first = { ..base, path: "/items/first", }
+    let second = { ..base, path: "/items/second", }
+    let sent = []
+    let observed = []
+    let delivered = []
+    let declared : ReadDeclaration[Array[String], Int32, Unit, Unit] = {
+      next: position => {
+        let path = if position.cursor is Some("next") {
+          "/next"
+        } else {
+          "/list"
+        }
+        Ok(Some({ ..base, path, }))
+      },
+      accept: (receipt, ordinal, _, _) => {
+        let projected = match ordinal {
+          0 =>
+            Followups({
+              requests: [first, second],
+              keys: ["first", "second"],
+              after: Cursor("next"),
+            })
+          1 => Rows(["first"], 1, More, receipt.use_cid)
+          2 => Rows(["second"], 1, More, receipt.use_cid)
+          _ if repeated_child =>
+            Followups({ requests: [first], keys: ["first"], after: Done, })
+          _ => Rows([], 0, Done, receipt.use_cid)
+        }
+        Ok(projected)
+      },
+      inspect: _ => Ok(()),
+      exhausted: _ => false,
+      keys: rows => Some(rows),
+    }
+    let outcome = read_with_evidence(
+      declared,
+      { max_requests: request_limit, max_rows: 3L, },
+      (request, ordinal) => {
+        sent.push(request.path)
+        Ok(
+          (
+            {
+              response: {
+                accepted: true,
+                status: 200,
+                headers: [],
+                body: b"page",
+              },
+              use_cid: ordinal.to_string(),
+            },
+            ordinal,
+          ),
+        )
+      },
+      {
+        current: () => Ok(()),
+        observe: (ordinal, delay) => {
+          guard delay is None else { return Err("unexpected wait") }
+          observed.push(ordinal)
+          Ok(())
+        },
+        consume: (rows, ordinal, page) => {
+          guard observed == [0] else {
+            return Err("listing receipt unavailable")
+          }
+          delivered.push((rows, ordinal, page))
+          Ok(())
+        },
+      },
+    )
+    if request_limit == 2 {
+      assert_true(outcome is Err({ issue: Allowance(RequestLimit), .. }))
+      assert_eq(sent, ["/list"])
+      assert_eq(delivered, [])
+    } else {
+      assert_eq(sent, ["/list", "/items/first", "/items/second", "/next"])
+      assert_eq(observed, [0])
+      assert_eq(delivered[0], (["first"], 1, 1))
+      assert_eq(delivered[1], (["second"], 2, 1))
+      if repeated_child {
+        assert_true(outcome is Err({ issue: DuplicateKey, .. }))
+        assert_eq(delivered.length(), 2)
+      } else {
+        assert_true(outcome is Ok(_))
+        assert_eq(delivered[2], ([], 3, 2))
+      }
+    }
+  }
+}
+
+///|
 async test "request and row allowances retain the first page and refuse the second" {
   for refusal in [@sequence.RequestLimit, @sequence.RowLimit] {
     let calls = Ref(0)

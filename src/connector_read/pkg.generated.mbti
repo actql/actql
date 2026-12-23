@@ -36,6 +36,7 @@ pub(all) struct Declaration[Payload, Issue, Quota] {
 pub(all) enum Page[Payload] {
   Observation
   RetryAfter(Int64)
+  Followups(ReadFollowups)
   Rows(Payload, Int32, Position, String)
 }
 
@@ -66,12 +67,19 @@ pub(all) struct ReadFailure[Diagnostic, Cause] {
   unfetched : Unfetched
 }
 
+pub(all) struct ReadFollowups {
+  requests : FixedArray[@connector_io.Request]
+  keys : FixedArray[String]
+  after : Position
+}
+
 pub(all) enum ReadIssue[Issue, Quota, Cause] {
   Provider(Issue, Quota?)
   RateLimited(Quota)
   Allowance(@read_sequence.Refusal)
   PageLimit
   DuplicateKey
+  NestedFollowups
   Exchange(Cause)
   Observation(Cause)
   Page(Cause)

@@ -63,6 +63,7 @@ pub(all) struct InstalledHttpSourcePage {
 ///|
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  Followups(@reader.ReadFollowups)
   Rows(InstalledHttpSourcePage)
 }
 
@@ -72,6 +73,13 @@ pub(all) struct InstalledHttpSourceObservation {
   retry_after : @http.CredentialObservedHeader?
   observed_at_ms : Int64
   authorised_until_ms : Int64
+}
+
+///|
+priv struct InstalledHttpSourceResponseEvidence {
+  request : @http.Request
+  observation : InstalledHttpSourceObservation
+  charge : @row_source_host.RowPageCharge
 }
 
 ///|
@@ -92,7 +100,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 ///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@http.Request, Issue]
-  consume : (@http.Response, Int64) -> Result[
+  consume : (@http.Request, @http.Response, Int64) -> Result[
     InstalledHttpSourceProjection,
     Issue,
   ]
@@ -250,7 +258,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   let check = () => if current() { Ok(()) } else { Err(SourceNotCurrent) }
   let declaration : @reader.ReadDeclaration[
     InstalledHttpSourcePage,
-    (InstalledHttpSourceObservation, @row_source_host.RowPageCharge),
+    InstalledHttpSourceResponseEvidence,
     InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
     Unit,
   ] = {
@@ -265,7 +273,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     exhausted: _ => false,
     keys: page => Some(page.row_keys),
     accept: (receipt, evidence, position, remaining) => {
-      let (observed, _) = evidence
+      let observed = evidence.observation
       if observed.retry_after is Some(header) {
         let remaining_ms = if observed.observed_at_ms >= 0L &&
           observed.authorised_until_ms > observed.observed_at_ms {
@@ -290,11 +298,16 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           return Ok(RetryAfter(delay))
         }
       }
-      (codec.consume)(receipt.response, position.remaining_rows)
+      (codec.consume)(
+        evidence.request,
+        receipt.response,
+        position.remaining_rows,
+      )
       .map_err(issue => Codec(issue))
       .map(projected => {
         match projected {
           Observation => @reader.Observation
+          Followups(next) => @reader.Followups(next)
           Rows(page) =>
             @reader.Rows(
               page,
@@ -319,10 +332,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       request,
       attempt,
     ) -> Result[
-      (
-        @http.Receipt,
-        (InstalledHttpSourceObservation, @row_source_host.RowPageCharge),
-      ),
+      (@http.Receipt, InstalledHttpSourceResponseEvidence),
       InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
     ] noraise {
       match
@@ -342,7 +352,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         },
         body => @row_source_host.charge_row_run_response_body(run, body),
       )
-      .map(evidence => (evidence.0.response, evidence))
+      .map(evidence => {
+        let (observation, charge) = evidence
+        (observation.response, { request, observation, charge, })
+      })
       .map_err(issue => Exchange(issue))
     },
     {
@@ -351,7 +364,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         match
           @row_source_host.accept_charged_row_run_page(
             run,
-            evidence.1,
+            evidence.charge,
             @utf8.encode(projected.rows_wire),
           ) {
           Ok(count) if count == projected.row_count => Ok(())
@@ -361,7 +374,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       },
       observe: (evidence, delay) => {
         match
-          @row_source_host.consume_row_run_observation_charge(run, evidence.1) {
+          @row_source_host.consume_row_run_observation_charge(
+            run,
+            evidence.charge,
+          ) {
           Err(issue) => Err(Row(issue))
           Ok(_) =>
             match delay {
@@ -389,6 +405,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: Allowance(RepeatedCursor), .. }) => Err(RepeatedCursor)
     Err({ issue: PageLimit, .. }) => Err(PageLimit)
     Err({ issue: DuplicateKey, .. }) => Err(DuplicateKey)
+    Err({ issue: NestedFollowups, .. }) => Err(ForeignResponse)
     Err({ issue: Allowance(RequestLimit) | RateLimited(_), .. }) =>
       Err(RequestLimit)
   }

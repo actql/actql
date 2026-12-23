@@ -9,7 +9,22 @@ pub(all) enum Position {
 pub(all) enum Page[Payload] {
   Observation
   RetryAfter(Int64)
+  Followups(ReadFollowups)
   Rows(Payload, Int32, Position, String)
+}
+
+///|
+pub(all) struct ReadFollowups {
+  requests : FixedArray[@http.Request]
+  keys : FixedArray[String]
+  after : Position
+}
+
+///|
+priv struct PendingReadFollowups {
+  requests : FixedArray[@http.Request]
+  after : Position
+  mut index : Int32
 }
 
 ///|
@@ -60,6 +75,7 @@ pub(all) enum ReadIssue[Issue, Quota, Cause] {
   Allowance(@sequence.Refusal)
   PageLimit
   DuplicateKey
+  NestedFollowups
   Exchange(Cause)
   Observation(Cause)
   Page(Cause)
@@ -101,8 +117,12 @@ pub fn[Issue, Quota, Cause, Diagnostic] Stopped::report(
 ) -> ReadFailure[Diagnostic, Cause] {
   let cause = match self.issue {
     Exchange(cause) | Observation(cause) | Page(cause) => Some(cause)
-    Provider(_, _) | RateLimited(_) | Allowance(_) | PageLimit | DuplicateKey =>
-      None
+    Provider(_, _)
+    | RateLimited(_)
+    | Allowance(_)
+    | PageLimit
+    | DuplicateKey
+    | NestedFollowups => None
   }
   {
     diagnostic: describe(self.issue),
@@ -158,6 +178,8 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let sequence = @sequence.start(limits)
   let accepted = []
   let keys = Set([])
+  let child_keys = Set([])
+  let mut followups : PendingReadFollowups? = None
   let mut after = None
   let mut page = 1
   let mut last_quota = None
@@ -168,14 +190,52 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
     remaining_rows: sequence.remaining_rows(),
     page,
   }
+  let cursor = position => {
+    match position {
+      Cursor(cursor) => Some(cursor)
+      More | Done => None
+    }
+  }
+  let advance = position => {
+    if position is Done {
+      done = true
+    } else {
+      after = cursor(position)
+      page += 1
+    }
+  }
+  let admit_page = (rows, position) => {
+    if sequence.accept_page(rows~, next_cursor=cursor(position))
+      is Refused(issue) {
+      return Err(stop(Allowance(issue)))
+    }
+    if !(position is Done) {
+      if max_pages is Some(limit) && page >= limit {
+        return Err(stop(PageLimit))
+      }
+      if max_pages is Some(_) && sequence.remaining_rows() == 0L {
+        return Err(stop(Allowance(RowLimit)))
+      }
+    }
+    Ok(())
+  }
   let next = _ => {
     if done {
       return Ok(None)
     }
-    let request = match (declared.next)(position()) {
-      Ok(Some(request)) => request
-      Ok(None) => return Ok(None)
-      Err(issue) => return Err(stop(Provider(issue, last_quota)))
+    let request = match followups {
+      Some(batch) => {
+        if (custody.current)() is Err(cause) {
+          return Err(stop(Exchange(cause)))
+        }
+        batch.requests[batch.index]
+      }
+      None =>
+        match (declared.next)(position()) {
+          Ok(Some(request)) => request
+          Ok(None) => return Ok(None)
+          Err(issue) => return Err(stop(Provider(issue, last_quota)))
+        }
     }
     if last_quota is Some(quota) && (declared.exhausted)(quota) {
       return Err(stop(RateLimited(quota)))
@@ -217,21 +277,49 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           Ok(_) => ()
         }
       }
+      Ok(Followups(next)) => {
+        guard followups is None else { return Err(stop(NestedFollowups)) }
+        guard next.requests.length() <= spend.remaining_requests else {
+          return Err(stop(Allowance(RequestLimit)))
+        }
+        guard next.keys.length() == next.requests.length() else {
+          return Err(stop(DuplicateKey))
+        }
+        for identity in next.keys {
+          if child_keys.contains(identity) {
+            return Err(stop(DuplicateKey))
+          }
+          child_keys.insert(identity)
+        }
+        if admit_page(0, next.after) is Err(issue) {
+          return Err(issue)
+        }
+        if (custody.observe)(evidence, None) is Err(cause) {
+          return Err(stop(Observation(cause)))
+        }
+        if (custody.current)() is Err(cause) {
+          return Err(stop(Observation(cause)))
+        }
+        if next.requests.is_empty() {
+          advance(next.after)
+        } else {
+          followups = Some({
+            requests: next.requests.copy(),
+            after: next.after,
+            index: 0,
+          })
+        }
+      }
       Ok(Rows(payload, rows, position, use_cid)) => {
-        let next_cursor = match position {
-          Cursor(cursor) => Some(cursor)
-          More | Done => None
+        // The listing owns the cursor and page position while a child's data
+        // owns only the row allowance for its original response.
+        let admitted = if followups is Some(_) {
+          admit_page(rows, Done)
+        } else {
+          admit_page(rows, position)
         }
-        if sequence.accept_page(rows~, next_cursor~) is Refused(issue) {
-          return Err(stop(Allowance(issue)))
-        }
-        if !(position is Done) {
-          if max_pages is Some(limit) && page >= limit {
-            return Err(stop(PageLimit))
-          }
-          if max_pages is Some(_) && sequence.remaining_rows() == 0L {
-            return Err(stop(Allowance(RowLimit)))
-          }
+        if admitted is Err(issue) {
+          return Err(issue)
         }
         if (declared.keys)(payload) is Some(page_keys) {
           guard page_keys.length() == rows else {
@@ -255,11 +343,15 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         if retain_accepted {
           accepted.push({ page, use_cid, rows, })
         }
-        if position is Done {
-          done = true
-        } else {
-          after = next_cursor
-          page += 1
+        match followups {
+          Some(batch) => {
+            batch.index += 1
+            if batch.index == batch.requests.length() {
+              followups = None
+              advance(batch.after)
+            }
+          }
+          None => advance(position)
         }
       }
     }

@@ -70,7 +70,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             max_response_bytes: 128,
           })
         },
-        consume: (_, _) => {
+        consume: (_, _, _) => {
           decoded.val += 1
           if scenario is AfterObservation {
             Ok(Observation)
