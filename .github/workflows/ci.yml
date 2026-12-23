@@ -2705,7 +2705,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [adopted, provider-recovery]
+        scope: [adopted-approval, adopted-recovery, provider-recovery]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -2729,25 +2729,31 @@ jobs:
           node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Run budget diagnostic observation
-        if: matrix.scope == 'adopted'
+        if: matrix.scope == 'adopted-approval'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           node scripts/build-local-node-adapters.mjs
           node --test adapters/host-node/client-run-budget-observation.test.mjs
-      - name: Test adopted Salesforce Effect execution and cold recovery
-        if: matrix.scope == 'adopted'
+      - name: Test adopted Salesforce authorization and approval
+        if: matrix.scope == 'adopted-approval'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: >-
           node --max-old-space-size=6144 --test --test-concurrency=1
           adapters/connectors/salesforce/test/adopted-salesforce-effect-approval.test.mjs
-          adapters/connectors/salesforce/test/adopted-salesforce-effect-recovery.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-effect-authorization.test.mjs
+          adapters/host-node/adopted-host-fenced-close.test.mjs
+      - name: Test adopted Salesforce provider replies and cold recovery
+        if: matrix.scope == 'adopted-recovery'
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: >-
+          node --max-old-space-size=6144 --test --test-concurrency=1
+          adapters/connectors/salesforce/test/adopted-salesforce-effect-recovery.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-effect-provider.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-effect-wire-and-policy.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-upsert.test.mjs
-          adapters/host-node/adopted-host-fenced-close.test.mjs
       - name: Test Salesforce Site Catalog and bounded query acquisition
         if: matrix.scope == 'provider-recovery'
         env:
