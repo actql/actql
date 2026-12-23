@@ -53,8 +53,18 @@ const installedLock = JSON.parse(await readFile(join(modules, '.package-lock.jso
 assert.equal(installedTransport.name, 'undici');
 assert.equal(installedTransport.version, manifest.dependencies.undici);
 assert.equal(installedLock.packages['node_modules/undici'].integrity, transport.integrity);
+
+// npm chooses the optional archive for the consumer's libc. Verify the binding
+// the installed driver loads, along with all of its mandatory dependencies.
+const require = createRequire(join(local, 'package.json'));
+const {DuckDBInstance} = require('@duckdb/node-api') as typeof import('@duckdb/node-api');
 const duckdb = lockedClientDuckDB(manifest, rootLock);
-for (const dependency of duckdb) {
+const platformBindings = duckdb.filter(({name}) => name.startsWith('@duckdb/node-bindings-'));
+const driver = require.cache[require.resolve('@duckdb/node-bindings')];
+const binding = platformBindings.find(({name}) =>
+  driver?.children.some(child => child.filename === join(modules, name, 'duckdb.node')));
+assert.ok(binding, 'The installed DuckDB driver must load a locked platform binding');
+for (const dependency of duckdb.filter(item => item === binding || !platformBindings.includes(item))) {
   const installed = installedLock.packages[`node_modules/${dependency.name}`];
   assert.equal(installed?.version, dependency.version);
   assert.equal(installed?.integrity, dependency.integrity);
@@ -65,8 +75,6 @@ assert.equal((await inspectInstalledConnectorBins(modules, manifest)).length, 1)
 assert.equal(manifest.peerDependencies?.['@duckdb/node-api'], undefined);
 assert.equal(manifest.peerDependenciesMeta?.['@duckdb/node-api'], undefined);
 // No consumer install argument names DuckDB. The native transport must still run.
-const require = createRequire(join(local, 'package.json'));
-const {DuckDBInstance} = require('@duckdb/node-api') as typeof import('@duckdb/node-api');
 const instance = await DuckDBInstance.create(':memory:');
 const connection = await instance.connect();
 try {
