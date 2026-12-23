@@ -57,6 +57,18 @@ const rankingSources: FixtureSource[] = [
   rows: source.rows.map(row => ({...row, key: String(row.id)})),
 }));
 
+const cancellationSource: FixtureSource = {
+  resource: 'records', alias: 'records',
+  schema: {key: fileKey, id: {type: 'number', nullable: false},
+    label: fileKey, amount: {type: 'decimal', precision: 8, scale: 1, nullable: false},
+    occurred: {type: 'timestamp', nullable: false}, maybe: {type: 'number', nullable: true}},
+  facts: {relation_keys: {candidate_keys: [['key']]}},
+  rows: Array.from({length: 100}, (_, id) => ({
+    key: String(id).padStart(4, '0'), id, label: 'mixed', amount: '0.1',
+    occurred: '2026-12-23T00:04:09.000Z', maybe: id % 2 ? id : null,
+  })),
+};
+
 function nearestProfile(data: typeof nearestCarrierSourceRows) {
   const sourceKeys = {queries: 'request_id', candidates: 'item_id'} as const;
   const sources: FixtureSource[] = (['queries', 'candidates'] as const).map(resource => ({
@@ -68,6 +80,7 @@ function nearestProfile(data: typeof nearestCarrierSourceRows) {
 }
 
 const profiles = {
+  'file-cancellation': {connection: 'files/cancellation-fixture', sources: [cancellationSource]},
   'file-vector': {connection: 'files/vector-fixture', sources: [scalarVectorSource]},
   'file-composite-vector': {connection: 'files/composite_fixture', sources: compositeSources},
   'file-source-ranking': {connection: 'files/score_fixture', sources: rankingSources},
@@ -110,13 +123,15 @@ export async function writeDeclaredQuerySource({source, directory, connection, s
   }}}));
 }
 
-export async function adoptNativeFileQuery({directory, configuredHttps, sourceRead = 'allow', profile}: {
-  directory: string; configuredHttps: boolean; sourceRead?: 'allow' | 'deny'; profile: keyof typeof profiles;
+export async function adoptNativeFileQuery({directory, configuredHttps, sourceRead = 'allow', profile,
+  cancellation, runtimeDirectory}: {
+  directory: string; configuredHttps: boolean; sourceRead?: 'allow' | 'deny';
+  profile: keyof typeof profiles; cancellation?: boolean; runtimeDirectory?: string;
 }, installation: string) {
-  const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
+  const runtime = await realpath(runtimeDirectory ?? join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps});
+    directory, configuredHttps, cancellation});
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
   const [config, account, run, readInstallation] = await Promise.all([
     read('config.json'), read('account.json'), read('run-installation.json'), read('read-installation.json'),

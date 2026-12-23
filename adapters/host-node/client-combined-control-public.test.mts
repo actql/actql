@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {execFile} from 'node:child_process';
 import {access, readFile, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {basename, join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
@@ -18,6 +19,7 @@ import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFix
   from './fixtures/retained-values-program.mjs';
 import {connectLocal, controlScratch, openCombinedControl} from './fixtures/combined-control-host.mjs';
 import {adoptNativeDuckDbQueryFixture} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
+import {adoptNativeFileQuery} from '../../scripts/fixtures/native-file-query-adoption.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
@@ -25,6 +27,73 @@ const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/v
 const packageDirectory = fileURLToPath(new URL('../../packages/local-node/', import.meta.url));
 const {ClientError} = await import('../../packages/sdk/index.mjs');
 const execFileAsync = promisify(execFile);
+
+test('adopted Local File cancellation retains the stopped original Run across processes', async t => {
+  const scratch = await controlScratch(t);
+  const directory = join(scratch.path, 'host');
+  await adoptNativeFileQuery({directory, configuredHttps: false, profile: 'file-cancellation', cancellation: true,
+    runtimeDirectory: join(packageDirectory, '_build/local-runtime')},
+    fileURLToPath(new URL('../../', import.meta.url)));
+  const scheduled = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const submitting = new AsyncLocalStorage<boolean>();
+  const timers: typeof import('node:timers/promises') = createRequire(import.meta.url)('node:timers/promises');
+  const immediate = timers.setImmediate;
+  const starts: RunReference[] = [];
+  let held = false;
+  const mock = t.mock.method(timers, 'setImmediate', async <T>(value?: T, options?: Parameters<typeof immediate>[1]) => {
+    if (!held && starts.length === 1 && submitting.getStore()) {
+      held = true;
+      scheduled.resolve();
+      await release.promise;
+    }
+    return immediate(value, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {mock.mock.restore(); syncBuiltinESMExports();});
+  const fixture = await openCombinedControl(t, 'local', {
+    scratch, accountFile: join(directory, 'state/account.json'), realization: 'declared-file',
+    observe(name, detail) {if (name === 'physical_start_reserved') starts.push(detail.ref);},
+  });
+  const signal = AbortSignal.timeout(15_000);
+  const submissionRef = fixture.client.newSubmission({nonce: 'local-file-compute-cancel'});
+  const source = 'SELECT COUNT(*) AS n FROM records';
+  const submit = submitting.run(true, () => fixture.client.startSource(source, {format: 'sql', submissionRef, signal}));
+  try {
+    await Promise.race([scheduled.promise, submit.then(() => {
+      assert.fail('The File Run settled before its scheduled Compute turn');
+    })]);
+    const run = await fixture.client.attach(starts[0]!, {signal});
+    assert.equal((await run.status({signal})).status, 'running');
+    assert.equal((await run.cancel({signal})).kind, 'accepted');
+    assert.equal((await run.status({signal})).control?.physical_stop, 'unknown');
+    release.resolve();
+    assert.deepEqual((await submit).ref, run.ref);
+    const terminal = await run.wait({signal});
+    assert.equal(terminal.status, 'cancelled');
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.equal(terminal.result_available, false);
+    assert.deepEqual(starts, [run.ref]);
+    await fixture.client.close();
+    const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
+      import assert from 'node:assert/strict';
+      import {connect} from ${JSON.stringify(new URL('../../packages/node/index.mjs', import.meta.url).href)};
+      const [directory, original] = process.argv.slice(1);
+      const client = await connect({mode: 'local', owner: 'local', installation: {directory}});
+      try {
+        const run = await client.attach(JSON.parse(original));
+        const state = await run.status();
+        await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        console.log(JSON.stringify({ref: run.ref, status: state.status, stop: state.control?.physical_stop,
+          published: state.result_available}));
+      } finally {await client.close();}
+    `, directory, JSON.stringify(run.ref)], {signal});
+    assert.deepEqual(JSON.parse(stdout), {ref: run.ref, status: 'cancelled', stop: 'confirmed', published: false});
+    fixture.passed();
+  } finally {
+    release.resolve();
+    await submit.catch(() => {});
+  }
+});
 
 async function requireCombined(directory: string) {
   await access(join(directory, 'state/client.sqlite3'));
