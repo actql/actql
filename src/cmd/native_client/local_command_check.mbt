@@ -992,7 +992,44 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       }
     })
   }
-  let pending_resume : Ref[LocalCommandCheckpointContinuation?] = Ref(None)
+  if operation == "approve" || operation == "reject" || operation == "reconcile" {
+    let pending_resume : Ref[LocalCommandCheckpointContinuation?] = Ref(None)
+    let reply = self.present_command((_, capture) => {
+      require_configuration(capture)
+      let body = if operation == "reconcile" {
+        self.reconcile_saved_file_by_ref(
+          capture, configuration, input_root, child, pending_resume,
+        )
+      } else {
+        self.answer_checkpoint_by_id_in_original_read(
+          capture, configuration, operation, child, pending_resume,
+        )
+      }
+      match self.recover_command_observations(capture) {
+        Ok(_) => ()
+        Err(message) => stop(message)
+      }
+      // The committed Effect answer retains the signing and Store originals
+      // from this Read. The asynchronous driver lends it for physical work.
+      if pending_resume.val is Some(RunRegisteredEffect) {
+        PresentedCommand(
+          self.continue_registered_effect_in_original_read(
+            capture, configuration,
+          ),
+        )
+      } else {
+        PresentedCommand(body)
+      }
+    })
+    if pending_resume.val is Some(ResumeModel(selected)) {
+      command_preparation_result(self.close_run_observation())
+      self.reply_outcome = None
+      return self.resume_original_model(
+        configuration, selected, input_root, operation, child,
+      )
+    }
+    return reply
+  }
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
     Some(Ref(None))
@@ -1155,14 +1192,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
               preparation_runtime.map(runtime => runtime.installed_contracts),
             )
           }
-        } else if operation == "approve" || operation == "reject" {
-          self.answer_checkpoint_by_id_in_original_read(
-            capture, configuration, operation, child, pending_resume,
-          )
-        } else if operation == "reconcile" {
-          self.reconcile_saved_file_by_ref(
-            capture, configuration, input_root, child, pending_resume,
-          )
         } else {
           let runtime = self.runtime.unwrap()
           let run_file = settings.run_file.unwrap_or_else(() => {
@@ -1228,22 +1257,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     }
     pending.val = None
     self.finish_preparation_raw_return(original)
-  }
-  if pending_resume.val is Some(continuation) {
-    if continuation is ResumeModel(_) {
-      command_preparation_result(self.close_run_observation())
-    }
-    // The first Read has returned and the saved decision belongs to the
-    // Journal. The continuation owns the command reply.
-    self.reply_outcome = None
-    return match continuation {
-      ResumeModel(selected) =>
-        self.resume_original_model(
-          configuration, selected, input_root, operation, child,
-        )
-      RunRegisteredEffect =>
-        self.resume_original_registered_effect(configuration)
-    }
   }
   reply
 }

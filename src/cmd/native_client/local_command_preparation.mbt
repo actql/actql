@@ -1181,34 +1181,14 @@ fn LocalCommandPreparationOriginal::read_command(
   }
   let executed = self.with_command_journal_read(journal, (host, capture) => {
     let outcome = operation(host, capture)
-    // Business and final Store cleanup cannot enter a new normal Read.
-    // Reconcile private Result owners before returning this original Read.
-    // The selected Checkpoint reader owns synchronous Review expiry.
     self.reply_outcome = Some(
-      if outcome is Ok(_) &&
-        self.run_observation is Some(observation) &&
-        observation.store is Some(store) &&
-        observation.selected_namespace is Some(namespace_id) {
-        match
-          store.recover_private_results_in_original_read(
-            @local_host.journal_run_decode_working,
-          ) {
-          Ok(_) => {
-            observation.private_results_recovered = true
-            capture.recover_unselected_expired_reviews_in_original_read(
-              store,
-              namespace_id,
-              @env.now().reinterpret_as_int64(),
-            )
-            outcome
+      match outcome {
+        Ok(body) =>
+          match self.recover_command_observations(capture) {
+            Ok(_) => Ok(body)
+            Err(message) => Err(message)
           }
-          Err(issue) => {
-            self.retain_primary(CommandRunObservationStore(issue))
-            Err("LocalPrivateResultRecoveryUnavailable")
-          }
-        }
-      } else {
-        outcome
+        Err(_) => outcome
       },
     )
   })
@@ -1235,6 +1215,38 @@ fn LocalCommandPreparationOriginal::read_command(
         }
         None => Err(CommandUnavailable)
       }
+  }
+}
+
+///|
+// Business and final Store cleanup cannot enter a new normal Read.
+// Reconcile private Result owners before returning this original Read.
+fn LocalCommandPreparationOriginal::recover_command_observations(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+) -> Result[Unit, String] {
+  guard self.run_observation is Some(observation) &&
+    observation.store is Some(store) &&
+    observation.selected_namespace is Some(namespace_id) else {
+    return Ok(())
+  }
+  match
+    store.recover_private_results_in_original_read(
+      @local_host.journal_run_decode_working,
+    ) {
+    Ok(_) => {
+      observation.private_results_recovered = true
+      capture.recover_unselected_expired_reviews_in_original_read(
+        store,
+        namespace_id,
+        @env.now().reinterpret_as_int64(),
+      )
+      Ok(())
+    }
+    Err(issue) => {
+      self.retain_primary(CommandRunObservationStore(issue))
+      Err("LocalPrivateResultRecoveryUnavailable")
+    }
   }
 }
 
