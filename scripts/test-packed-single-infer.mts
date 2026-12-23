@@ -85,7 +85,8 @@ async ({root, directory, run, recordTarball}) => {
     if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-unstarted', 'replay-unstarted',
       'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign');
     if (transport === 'http' && (withAcquired || cancellationOnly)) {
-      modes.push('concurrent-admission', 'concurrent-carrier-return');
+      modes.push('concurrent-admission', 'concurrent-admission-replay',
+        'concurrent-carrier-return', 'concurrent-carrier-replay');
     }
     const cases = modes.map(mode => [mode]);
     if (withAcquired) cases.push(['settled-cancel', 'duckdb'], ['settled-cancel-replay', 'duckdb']);
