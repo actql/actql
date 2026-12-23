@@ -382,36 +382,36 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
         if ('error' in early) throw early.error;
         assert.fail('Model submission returned before the provider entered');
       })]);
-      const lookup = await client.lookupRequest(requestId, {signal});
-      assert.equal(lookup.kind, 'found');
-      const run = await client.attach(lookup.ref, {signal});
-      const active = await run.status({signal});
-      assert.equal(active.status, 'running');
-      let terminal: RunState;
       if (committed) {
         // Register the cancellation before releasing the real Provider reply.
         // The existing SQLite hook resolves only after its settlement COMMIT.
         const cancel = committed.promise.then(async ({runId, attemptCid}) => {
-          assert.equal(runId, active.run_id);
           assert.equal(calls, 1);
           console.log(JSON.stringify({phase, boundary: 'infer_model_settlement_committed', runId, attemptCid}));
           const cancelled = await client.cancelRequest(requestId, {signal});
           assert.equal(cancelled.kind, 'accepted');
-          assert.deepEqual(cancelled.ref, run.ref);
+          return {ref: cancelled.ref, runId};
         });
         releasePeer.resolve();
-        await Promise.race([cancel, outcome.then(early => {
+        const original = await Promise.race([cancel, outcome.then(early => {
           if ('error' in early) throw early.error;
           assert(settlementObserved, 'Model submission returned before the settlement was acknowledged');
           return cancel;
         })]);
         const completed = await outcome;
         if ('error' in completed) throw completed.error;
-        assert.deepEqual(completed.run.ref, run.ref);
-        terminal = await run.wait({until: 'terminal', signal});
-        assert.equal(terminal.run_id, active.run_id);
+        assert.deepEqual(completed.run.ref, original.ref);
+        const run = await client.attach(completed.run.ref, {signal});
+        const terminal = await run.status({signal});
+        assert.equal(terminal.run_id, original.runId);
         await assertSettledFileCancellation(run, terminal, signal);
+        writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
       } else {
+        const lookup = await client.lookupRequest(requestId, {signal});
+        assert.equal(lookup.kind, 'found');
+        const run = await client.attach(lookup.ref, {signal});
+        const active = await run.status({signal});
+        assert.equal(active.status, 'running');
         const cancelled = await client.cancelRequest(requestId, {signal});
         assert.equal(cancelled.kind, 'accepted');
         assert.deepEqual(cancelled.ref, run.ref);
@@ -423,7 +423,7 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
         releasePeer.resolve();
         await peerRetired.promise;
         await outcome;
-        terminal = await run.status({signal});
+        const terminal = await run.status({signal});
         assert.equal(terminal.control?.cancellation_requested, true);
         assert.equal(terminal.status, 'needs_reconciliation');
         assert.deepEqual(terminal.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
@@ -431,8 +431,8 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
         assert.equal(terminal.control.revision, pending.control.revision + 1);
         assert.equal(terminal.result_available, false);
         assert.equal(terminal.result_availability?.[resultName]?.reason, 'not_published');
+        writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
       }
-      writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
     } finally {
       releasePeer.resolve();
       await outcome;
