@@ -159,19 +159,7 @@ fn NativeAtomicValuesTerminal::save_locked(
     operations~,
     retain_row=Some(retain_row),
     control~,
+    returned_source_credentials=self.returned_source_credentials,
   )
-  .bind(saved => {
-    let access : @credential_resource.NativeSourceReadRetirementAccess = {
-      database: journal.database,
-      read: operations.reads.read,
-      lookup_claim: operations.lookup_claim,
-      remove_exact: operations.remove_exact,
-    }
-    for grant in self.returned_source_credentials {
-      if grant.retire_in_terminal_write(access) is Err(issue) {
-        return Err(Physical(issue))
-      }
-    }
-    Ok((saved, at))
-  })
+  .map(saved => (saved, at))
 }

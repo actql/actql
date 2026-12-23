@@ -637,6 +637,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
                     managed,
                     failure: diagnostic,
                     placed: false,
+                    returned_source_credentials,
                   })
                 ResumedModelValuesStart(_) => None
               },
@@ -675,6 +676,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
                 managed,
                 failure: observed.failure,
                 placed: false,
+                returned_source_credentials,
               }),
             ),
           )
@@ -1093,6 +1095,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       managed,
       failure,
       placed: owner.placed_execution,
+      returned_source_credentials,
     })
   }
   let tasks = if pre_captured is Some(_) {

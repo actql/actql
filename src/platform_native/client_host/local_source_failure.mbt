@@ -121,6 +121,9 @@ priv struct NativeLocalFailedSourceWork {
   managed : @local.ClientInstalledManagedRun
   failure : NativeLocalSourceReadFailure?
   placed : Bool
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ]
 }
 
 ///|
@@ -221,7 +224,12 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
 ] {
   if stop_requested {
     return self
-      .finish_original_pure_cancelled(publisher, reference, compiled)
+      .finish_original_pure_cancelled(
+        publisher,
+        reference,
+        compiled,
+        returned_source_credentials=source.returned_source_credentials,
+      )
       .map(value => (value, None))
   }
   match
@@ -232,6 +240,7 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
       @host.client_compiled_run_result_names(compiled),
       now(),
       source_failure=source.failure,
+      returned_source_credentials=source.returned_source_credentials,
     ) {
     Ok(saved) => Ok((saved, primary))
     // A peer cancellation advances the Run beyond the failure writer's
@@ -239,7 +248,12 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
     // the accepted head and witness before reclaiming or retaining anything.
     Err(Journal(CustodyLost) as issue) =>
       match
-        self.finish_original_pure_cancelled(publisher, reference, compiled) {
+        self.finish_original_pure_cancelled(
+          publisher,
+          reference,
+          compiled,
+          returned_source_credentials=source.returned_source_credentials,
+        ) {
         Ok(saved) => Ok((saved, None))
         Err(CancelledTerminal(cause) as cancelled) if cause.requires_transaction_reconciliation() =>
           Err(cancelled)
@@ -297,7 +311,12 @@ fn NativeLocalJournalCapture::finish_returned_source_in_original_read(
   match observation {
     Ok(AlreadyTerminal) => true
     Ok(Cancelled) =>
-      self.finish_original_pure_cancelled(publisher, reference, compiled)
+      self.finish_original_pure_cancelled(
+        publisher,
+        reference,
+        compiled,
+        returned_source_credentials=source.returned_source_credentials,
+      )
       is Ok(_)
     Ok(Failed) =>
       self.retain_original_work_failure_in_original_read(
@@ -307,6 +326,7 @@ fn NativeLocalJournalCapture::finish_returned_source_in_original_read(
         @host.client_compiled_run_result_names(compiled),
         now,
         source_failure=source.failure,
+        returned_source_credentials=source.returned_source_credentials,
       )
       is Ok(_)
     Err(_) => false
@@ -363,6 +383,9 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
@@ -554,6 +577,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             operations~,
             model_failure~,
             control=Some(control),
+            returned_source_credentials~,
           )
         },
         reads~,

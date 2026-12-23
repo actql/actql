@@ -65,8 +65,9 @@ struct NativeSourceReadGrant {
   grant : @credential.RemoteCredentialGrant
   key : String
   body : Bytes
-  attempts : Array[String]
+  attempts : Map[String, Unit]
   mut revision : Int64?
+  mut returned : Bool
 }
 
 ///|
@@ -150,8 +151,9 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
     grant,
     key: scope.dispatch_request_cid,
     body,
-    attempts: [],
+    attempts: Map([]),
     revision: None,
+    returned: false,
   })
 }
 
@@ -165,7 +167,7 @@ pub fn NativeSourceReadGrant::retain_for_use(
   self : Self,
   use_id : String,
 ) -> Result[Unit, NativeCredentialResourceIssue] {
-  guard !self.attempts.contains(use_id) else { return Err(UseAlreadyClaimed) }
+  guard !self.returned else { return Err(AccessDenied) }
   if self.revision is Some(revision) {
     match self.database.read(SOURCE_READ_GRANTS, self.key) {
       Ok(record) if record.revision == revision && record.body == self.body =>
@@ -180,7 +182,7 @@ pub fn NativeSourceReadGrant::retain_for_use(
       Err(issue) => return Err(Journal(issue))
     }
   }
-  self.attempts.push(use_id)
+  self.attempts[use_id] = ()
   Ok(())
 }
 
@@ -197,6 +199,7 @@ pub fn NativeSourceReadGrant::returned(
   self : Self,
   request_verb : @http.NativeHttpMethod,
 ) -> NativeReturnedSourceReadGrant? {
+  self.returned = true
   guard self.revision is Some(_) else { return None }
   match request_verb {
     @http.Get => Some({ original: self, verb: @io.Get, })
@@ -240,7 +243,7 @@ pub fn NativeReturnedSourceReadGrant::retire_in_terminal_write(
   let uses = use_scope(grant_cid)
   let outcomes = outcome_scope(grant_cid)
   let mut all_confirmed = true
-  for key in original.attempts {
+  for key, _ in original.attempts {
     match self.retire_use(access, uses, outcomes, key) {
       Ok(confirmed) => all_confirmed = all_confirmed && confirmed
       Err(issue) => return Err(issue)

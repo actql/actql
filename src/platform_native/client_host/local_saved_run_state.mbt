@@ -360,6 +360,9 @@ fn NativeClientRunJournal::retain_run_state_locked(
   control~ : @publication.RunControlFacts? = None,
   advance_stop_revision~ : Bool = true,
   supersede_producer_stop~ : Bool = false,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   if (manifest is Some(_) && model_failure is Some(_)) ||
@@ -458,6 +461,12 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  if !returned_source_credentials.is_empty() &&
+    !(run.physical_start_claimed &&
+    control is Some({ physical_close_confirmed: true, .. }) &&
+    (state.original_manifest() is Some(_) || state.is_unpublished_terminal())) {
+    return Err(CustodyLost)
+  }
   let wire = state.wire()
   let body = match
     submitted_intent_body(
@@ -512,6 +521,19 @@ fn NativeClientRunJournal::retain_run_state_locked(
     self.retire_cancellable_save_entry_locked(run.definition, operations)
     is Err(issue) {
     return Err(issue)
+  }
+  if !returned_source_credentials.is_empty() {
+    let access : @credential_resource.NativeSourceReadRetirementAccess = {
+      database: self.database,
+      read: operations.reads.read,
+      lookup_claim: operations.lookup_claim,
+      remove_exact: operations.remove_exact,
+    }
+    for grant in returned_source_credentials {
+      if grant.retire_in_terminal_write(access) is Err(issue) {
+        return Err(Physical(issue))
+      }
+    }
   }
   if retain_row is Some(retain) {
     retain({ namespace_name, row: { key, revision: row_revision, body, }, })

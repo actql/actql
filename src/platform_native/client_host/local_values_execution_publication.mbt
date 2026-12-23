@@ -553,6 +553,9 @@ pub fn NativeLocalJournalCapture::finish_original_pure_cancelled(
   operation~ : NativeLocalStoreOperation? = None,
   terminal_content~ : @publication_store.CapturedContentCustody? = None,
   retain~ : (NativeLocalValuesPublicationStage) -> Unit = _ => (),
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
@@ -572,6 +575,7 @@ pub fn NativeLocalJournalCapture::finish_original_pure_cancelled(
     reference,
     compiled,
     model~,
+    returned_source_credentials~,
   )
   .map_err(issue => CancelledTerminal(issue))
 }
@@ -671,6 +675,10 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
         model~,
         terminal_content~,
         retain~,
+        returned_source_credentials=match observation {
+          Atomic(terminal) => terminal.returned_source_credentials
+          SavedRead(_, _) => []
+        },
       )
     SaveCancellationCleanupPending => Err(CancelUnconfirmed)
     SaveOutcomeUnconfirmed(issue) => Err(Commit(issue))
@@ -847,6 +855,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
         run.compiled,
         terminal_content=content,
         retain~,
+        returned_source_credentials=terminal.returned_source_credentials,
       )
       .map(value => (value, None))
     Err(issue) => Err(issue)
@@ -936,6 +945,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                       managed: entry.managed,
                       failure: None,
                       placed: false,
+                      returned_source_credentials: [],
                     },
                     publisher,
                     reference,
@@ -982,6 +992,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   managed: entry.managed,
                   failure: diagnostic,
                   placed: false,
+                  returned_source_credentials: [],
                 }
                 if work.close() {
                   original.work = None
@@ -1137,7 +1148,13 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         original.acquisition_failure = Some(
           self.defer_late_source_failure(
             operation,
-            { start, managed, failure: None, placed: true, },
+            {
+              start,
+              managed,
+              failure: None,
+              placed: true,
+              returned_source_credentials: work.returned_source_credentials,
+            },
             publisher,
             selection.original.reference,
             run.compiled,

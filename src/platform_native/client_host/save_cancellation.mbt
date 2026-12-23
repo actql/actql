@@ -161,6 +161,9 @@ pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   model~ : NativeClientMockModelWork? = None,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard @host.check_client_compiled_run_definition(
       compiled,
@@ -202,6 +205,7 @@ pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read
       }
     },
     model_settled~,
+    returned_source_credentials~,
   )
 }
 
@@ -245,6 +249,9 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   require_allocated~ : Bool = false,
   model_settled~ : Bool = false,
   effect_recovery~ : CancelledEffectSaveRecovery? = None,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(publisher.authority.host, host) &&
@@ -399,6 +406,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           // Approval superseded the producer stop with unknown current
           // control. Publish the terminal stop at a fresh Run revision.
           supersede_producer_stop=before_claim,
+          returned_source_credentials~,
         )
       },
       reads=Some(reads),

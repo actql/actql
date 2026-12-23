@@ -531,16 +531,18 @@ test "the terminal Write removes returned read grants and preserves unknown uses
     grant: local_resource_test_remote_grant(scope, max_uses=6),
     key: scope.dispatch_request_cid,
     body: b"original returned grant",
-    attempts: [],
+    attempts: Map([]),
     revision: None,
+    returned: false,
   }
   let uncertain : NativeSourceReadGrant = {
     database,
     grant: local_resource_test_remote_grant(lost_scope, max_uses=6),
     key: lost_scope.dispatch_request_cid,
     body: b"original uncertain grant",
-    attempts: [],
+    attempts: Map([]),
     revision: None,
+    returned: false,
   }
   let service = install_native_credential_resource_service_with_clock(
     database,
@@ -616,6 +618,7 @@ test "the terminal Write removes returned read grants and preserves unknown uses
   }
   let settled = resolved.returned(@http.Post).unwrap()
   let unresolved = uncertain.returned(@http.Post).unwrap()
+  assert_true(resolved.retain_for_use("source-read-3") is Err(AccessDenied))
   let original_lost_use = database.read(use_scope(lost_cid), lost).unwrap()
   let original_lost_outcome = database
     .read(outcome_scope(lost_cid), lost)
