@@ -348,16 +348,23 @@ pub fn native_credential_http_exchange(
   max_secret_bytes : Int32,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
+  resolve_secret~ : (() -> Bytes?)? = None,
 ) -> (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[
   @http.NativeHttpResponse,
   @effect.EffectSendFailure[@http.NativeHttpIssue],
 ] {
   (request, current) => {
-    guard request.credential is SecretFile(path) else {
-      return Err(@effect.DefinitelyNotSent(@http.InvalidRequest))
+    let credential : @http.NativeHttpBearer = match request.credential {
+      SecretFile(path) => BearerFile(path)
+      HostResolver => {
+        guard resolve_secret is Some(resolve) && resolve() is Some(secret) else {
+          return Err(@effect.DefinitelyNotSent(@http.CredentialUnavailable))
+        }
+        ResolvedBearer(secret)
+      }
     }
     let entered = Ref(false)
-    let observed = client.request_bearer_file(
+    let observed = client.request_with_bearer(
       request.verb,
       request.url,
       @http.native_credential_request_headers(
@@ -365,7 +372,7 @@ pub fn native_credential_http_exchange(
         request.verb,
       ),
       request.body,
-      path,
+      credential,
       request.expires_at_milliseconds,
       request_target=@io.credential_request_target(request.path),
       response_headers=request.response_headers,

@@ -454,3 +454,89 @@ test "adopted mTLS borrows PEM and pins the leaf before one HTTP send" {
     is Err(Transport(_)),
   )
 }
+
+///|
+test "native HTTPS client borrows resolved bearer only for the current send" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_URL") is Some(url) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA") is Some(ca) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CERT") is Some(cert) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_KEY") is Some(key) else {
+    return
+  }
+  let library = load_library(path).unwrap()
+  let client = library.create_client(ca, cert, key, 64L, 2000, 5000).unwrap()
+  let resolved = client
+    .request_with_bearer(
+      Get,
+      url + "/credential",
+      [],
+      b"",
+      ResolvedBearer(b"native-secret"),
+      9223372036854775807L,
+    )
+    .unwrap()
+  assert_eq(resolved.status, 200)
+  assert_eq(resolved.body, b"{\"authorized\":true}")
+  let checks = Ref(0)
+  let invalid_secret = client.request_with_bearer(
+    Get,
+    url + "/credential",
+    [],
+    b"",
+    ResolvedBearer(b"native-secret\nother"),
+    9223372036854775807L,
+    before_send=() => {
+      checks.val += 1
+      true
+    },
+  )
+  assert_true(invalid_secret is Err(CredentialUnavailable))
+  assert_eq(checks.val, 0)
+  let refused = client.request_with_bearer(
+    Get,
+    url + "/credential",
+    [],
+    b"",
+    ResolvedBearer(b"native-secret"),
+    9223372036854775807L,
+    before_send=() => {
+      checks.val += 1
+      false
+    },
+  )
+  assert_true(refused is Err(Cancelled))
+  assert_eq(checks.val, 1)
+  assert_true(client.close())
+  assert_true(library.close_checked() is Ok(_))
+}
+
+///|
+test "native HTTPS bearer client requires a credential from the current request" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_BEARER_URL") is Some(url) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA") is Some(ca) else {
+    return
+  }
+  let library = load_library(path).unwrap()
+  let client = library
+    .create_authenticated_client(ca, RequestBearer, 64L, 2000, 5000)
+    .unwrap()
+  assert_true(client.request(Get, url, [], b"") is Err(InvalidRequest))
+  assert_true(client.post_json(url, b"{}") is Err(InvalidRequest))
+  let received = client
+    .request_with_bearer(
+      Get,
+      url,
+      [],
+      b"",
+      ResolvedBearer(b"native-secret"),
+      9223372036854775807L,
+    )
+    .unwrap()
+  assert_eq(received.status, 200)
+  assert_eq(received.body, b"{\"authorized\":true}")
+  assert_true(client.request(Get, url, [], b"") is Err(InvalidRequest))
+  assert_true(client.close())
+  assert_true(library.close_checked() is Ok(_))
+}

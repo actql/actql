@@ -139,6 +139,31 @@ pub fn Client::request_bearer_file(
 }
 
 ///|
+pub fn Client::request_with_bearer(
+  _self : Client,
+  _verb : NativeHttpMethod,
+  _url : String,
+  _headers : Array[NativeHttpHeader],
+  _body : Bytes,
+  _credential : NativeHttpBearer,
+  _expires_at_milliseconds : Int64,
+  request_target~ : @io.CredentialRequestTarget? = None,
+  response_headers~ : @io.CredentialResponseHeaderNames? = None,
+  max_secret_bytes~ : Int32 = 8192,
+  before_send~ : () -> Bool = () => true,
+  adopted_ca~ : Bytes? = None,
+  direct_origin~ : Bool = false,
+) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  ignore(request_target)
+  ignore(response_headers)
+  ignore(max_secret_bytes)
+  ignore(before_send)
+  ignore(adopted_ca)
+  ignore(direct_origin)
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Client::get_bearer_file(
   _self : Client,
   url : String,
