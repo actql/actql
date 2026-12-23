@@ -371,7 +371,7 @@ pub fn prepare_duckdb_managed_dispatch(
         // Binding a checked schema is connector metadata work. Native-query
         // entries and SQL bytes bound compilation, not producer-name matching.
         limits=Some(
-          (
+          @execution.producer_read_visit_limits(
             installed.limits.execution.metadata_work,
             installed.limits.execution.completion_name_bytes,
           ),

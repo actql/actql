@@ -59,6 +59,16 @@ pub fn producer_read_schema_demand(
 }
 
 ///|
+// Configured drivers cap traversal. The checked receiver still supplies the
+// retained column inventory independently.
+pub fn producer_read_visit_limits(
+  entry_visits : Int32,
+  name_visit_bytes : Int32,
+) -> ProducerReadDemand {
+  { entry_visits, name_visit_bytes, retained_columns: 0, }
+}
+
+///|
 pub fn producer_read_demand_entries(value : ProducerReadDemand) -> Int32 {
   value.entry_visits
 }

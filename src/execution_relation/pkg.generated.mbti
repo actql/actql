@@ -1445,6 +1445,8 @@ pub fn producer_read_schema(ProducerRead) -> @relation_schema.Schema
 
 pub fn producer_read_schema_demand(@relation_schema.Schema, @relation_schema.Schema, Int32) -> ProducerReadDemand?
 
+pub fn producer_read_visit_limits(Int32, Int32) -> ProducerReadDemand
+
 pub fn producer_storage_available(ProducerStorage) -> Bool
 
 pub fn producer_storage_cell(ProducerStorage, Int32, Int32) -> Value?

@@ -1972,7 +1972,7 @@ pub fn[T] captured_managed_task_input(
   run : CapturedDAG,
   task : Int32,
   output : @execution.ManagedCompletedOutput[T],
-  limits~ : (Int32, Int32)? = None,
+  limits~ : @execution.ProducerReadDemand? = None,
   input_index~ : Int32 = 0,
 ) -> Result[@execution.ManagedProducerRead[T], RunIssue] {
   if run.stopped {
@@ -2012,7 +2012,7 @@ pub fn[T] captured_managed_task_input(
     })
     is Some(@pipeline.Step(_))
   })
-  let (max_entries, max_name_bytes) = match limits {
+  let demand = match limits {
     Some(value) => value
     None => {
       guard @execution.managed_producer_read_demand(
@@ -2032,9 +2032,11 @@ pub fn[T] captured_managed_task_input(
         fail_captured_task(run, task, issue)
         return Err(issue)
       }
-      (entries, @execution.producer_read_demand_name_bytes(demand))
+      demand
     }
   }
+  let max_entries = @execution.producer_read_demand_entries(demand)
+  let max_name_bytes = @execution.producer_read_demand_name_bytes(demand)
   let prepared = match operation {
     Some((step, port)) =>
       @execution.prepare_managed_operation_read(
