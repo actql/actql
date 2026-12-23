@@ -27,12 +27,12 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
     }
   }
   for (const {name, source} of files) {
-    // Keep the shared ABI within the startup image bound without changing
-    // diagnostic names or the exported ABI keys.
+    // Minify the shared Host to fit the startup image bound while preserving
+    // its exported ABI keys.
     const built = name === 'client_values_host_abi/client_values_host_abi.js'
       ? Buffer.from(transformSync(adaptSharedHostRuntime(readFileSync(source, 'utf8')), {
         loader: 'js', format: 'esm', target: 'node22', minifyWhitespace: true,
-        minifyIdentifiers: true, keepNames: true, legalComments: 'inline',
+        minifyIdentifiers: true, legalComments: 'inline',
       }).code)
       : buildSync({entryPoints: [source],
         bundle: true, minify: true, write: false, format: 'esm',
