@@ -394,6 +394,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   observed_at : String,
   execution_unknown~ : Bool = false,
   failure_message~ : String? = None,
+  values_failure~ : NativeLocalValuesTerminalFailure? = None,
   effect_failure~ : NativeLocalFileEffectTerminalFailure? = None,
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
@@ -560,7 +561,11 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               }
               let (code, message) = match diagnostic {
                 Some((code, message)) => (Some(code), Some(message))
-                None => (None, failure_message)
+                None =>
+                  match values_failure {
+                    Some(failure) if !execution_unknown => failure.diagnostic()
+                    _ => (None, failure_message)
+                  }
               }
               @publication.issue_effect_free_unpublished_run_state_wire(
                 run_id,
