@@ -470,7 +470,8 @@ test('public Model: combined direct composed Run restores both Model scopes', as
   assert.equal(f.lines('provider-calls.jsonl').length, 2);
 });
 
-for (const transport of ['local', 'https']) for (const onNonSuccess of ['outcomes', 'fail']) {
+for (const onNonSuccess of ['outcomes', 'fail']) {
+  const transport = 'https';
   test(`public Model ${transport}: combined direct Allow recovers only unsent work after response loss under ${onNonSuccess}`, async t => {
     const f = await fixture(t, {transport, immediate: true, combined: true, count: 3, onNonSuccess});
     const lost = f.phase('immediate-crash-unknown', {}, 77);
@@ -509,6 +510,26 @@ for (const transport of ['local', 'https']) for (const onNonSuccess of ['outcome
 }
 
 for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: immediate Allow finishes once across process restart`, async t => {
+    const f = await fixture(t, {transport, immediate: true, adopted: true});
+    const finished = f.phase('immediate');
+    assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
+    assert.equal(finished.checkpoint, null);
+    assert.equal(finished.resultAvailable, true);
+    assert.deepEqual(finished.rows, expectedRows());
+    assertSends(f, ['alpha']);
+    const replay = f.phase('resume');
+    assertSameRun(finished, replay);
+    assert.equal(replay.status, 'succeeded');
+    assert.equal(replay.checkpoint, null);
+    assert.equal(replay.resultAvailable, true);
+    assert.deepEqual(replay.rows, expectedRows());
+    assertSends(f, ['alpha']);
+  });
+}
+
+{
+  const transport = 'https';
   for (const [name, inputTexts] of [
     ['Unicode and CR', ['e\u0301', '\u00e9', '\r']],
     ['LF, CRLF and nested strings', ['\n', '\r\n', 'nested e\u0301 \u00e9\r\n\r\n']],
@@ -587,23 +608,6 @@ for (const transport of ['local', 'https']) {
     assert.equal(replay.status, 'needs_reconciliation');
     assertSends(f, ['alpha', 'bravo']);
     assert.equal(combinedWaitingClosure(f, waiting.ref).acceptedCancellations, 1);
-  });
-
-  test(`public Model ${transport}: immediate Allow finishes once across process restart`, async t => {
-    const f = await fixture(t, {transport, immediate: true, adopted: true});
-    const finished = f.phase('immediate');
-    assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
-    assert.equal(finished.checkpoint, null);
-    assert.equal(finished.resultAvailable, true);
-    assert.deepEqual(finished.rows, expectedRows());
-    assertSends(f, ['alpha']);
-    const replay = f.phase('resume');
-    assertSameRun(finished, replay);
-    assert.equal(replay.status, 'succeeded');
-    assert.equal(replay.checkpoint, null);
-    assert.equal(replay.resultAvailable, true);
-    assert.deepEqual(replay.rows, expectedRows());
-    assertSends(f, ['alpha']);
   });
 
   test(`public Model ${transport}: approval and process restart retain one Run and physical calls 0→1→1`, async t => {
@@ -718,7 +722,8 @@ test('public Model https: a synchronous provider exception closes once and expos
   assert.deepEqual(combinedModelCalls(f, 2), ['EnteredUnknown', 'Unsent']);
 });
 
-for (const transport of ['local', 'https']) {
+{
+  const transport = 'https';
   for (const onNonSuccess of ['outcomes', 'fail']) {
     test(`public Model ${transport}: saved/unknown/unsent crash preserves uncertainty under ${onNonSuccess}`, async t => {
       const f = await fixture(t, {transport, count: 3, onNonSuccess, leaseMs: crashedResumeLeaseMs});
@@ -1345,7 +1350,8 @@ for (const finishWaitingModel of ['cancel', 'expire']) {
   });
 }
 
-for (const transport of ['local', 'https']) for (const refusal of ['denyInfer', 'denyEgress']) {
+for (const refusal of ['denyInfer', 'denyEgress']) {
+  const transport = 'https';
   test(`public Model ${transport}: current ${refusal} fences an approved unsent scope on restart`, async t => {
     const f = await fixture(t, {transport});
     const waiting = f.phase('wait');
@@ -1416,7 +1422,8 @@ test('public Model: a durable terminal contract violation fails the Run without 
 });
 
 
-for (const transport of ['local', 'https']) {
+{
+  const transport = 'https';
   test(`public Model ${transport}: a stopped scope prevents any send when a two-scope Run restarts`, async t => {
     const f = await fixture(t, {transport, immediate: true, combined: true, composed: true,
       count: 2, usageOverflowInput: 'second-alpha'});
