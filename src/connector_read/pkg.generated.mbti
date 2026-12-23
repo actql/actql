@@ -44,7 +44,7 @@ pub(all) enum Page[Payload] {
 pub(all) enum Position {
   Cursor(String)
   More
-  Verify(@connector_io.Request)
+  Verify(@connector_io.Request, VerificationContinuation)
   Done
 }
 
@@ -108,6 +108,11 @@ pub fn[Issue, Quota, Cause, Diagnostic] Stopped::report(Self[Issue, Quota, Cause
 pub(all) struct Unfetched {
   after : String?
   page : Int32
+}
+
+pub(all) enum VerificationContinuation {
+  FinishAfterVerification
+  NextAfterVerification(String?)
 }
 
 // Type aliases

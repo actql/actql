@@ -243,7 +243,7 @@ extern "C" fn client_request_adopted_mtls_ffi(
 ) -> Int32 = "actql_native_http_client_request_adopted_mtls"
 
 ///|
-#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, before_send, ca)
+#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, credential_state, before_send, ca)
 extern "C" fn client_request_with_bearer_ffi(
   client : Client,
   verb : Bytes,
@@ -270,6 +270,9 @@ extern "C" fn client_request_with_bearer_ffi(
   credential_line : Bytes,
   credential_name_length : Int32,
   credential_line_length : Int32,
+  check_credential : Bool,
+  credential_state : (Bytes) -> Bool,
+  admit_credential : FuncRef[((Bytes) -> Bool, Bytes) -> Bool],
   before_send : () -> Bool,
   authorize : FuncRef[(() -> Bool) -> Bool],
 ) -> Int32 = "actql_native_http_client_request_with_bearer"
@@ -1029,6 +1032,8 @@ pub fn Client::request_with_bearer(
   before_send~ : () -> Bool = () => true,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
+  authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
+  check_secret~ : ((Bytes) -> Bool)? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -1059,6 +1064,8 @@ pub fn Client::request_with_bearer(
     @io.credential_response_header_names([]).unwrap(),
   )
   let ca = adopted_ca.unwrap_or(b"")
+  let (credential_name, prefix) = authentication.header()
+  let credential_line = @utf8.encode(credential_name + ": " + prefix)
   let capture = declaration.capture()
   match
     client_request_with_bearer_ffi(
@@ -1084,9 +1091,12 @@ pub fn Client::request_with_bearer(
       !declaration.names().is_empty(),
       capture,
       fn(state, line) { state.accept(line) },
-      native_bearer_header_line,
-      native_bearer_header_name_length,
-      native_bearer_header_line.length(),
+      credential_line,
+      credential_name.length(),
+      credential_line.length(),
+      check_secret is Some(_),
+      check_secret.unwrap_or(_ => true),
+      fn(check, bytes) { check(bytes) },
       before_send,
       fn(check) { check() },
     ) {

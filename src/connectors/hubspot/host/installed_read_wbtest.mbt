@@ -228,7 +228,7 @@ test "HubSpot sends the same properties verification after its last row" {
   let response = hubspot_fixture_response(body)
   ignore(price(page, response).unwrap())
   guard (codec.consume)(page, response, 2L) is Ok(Rows(rows)) &&
-    rows.position is Verify(verification) else {
+    rows.position is Verify(verification, FinishAfterVerification) else {
     fail("final rows did not request verification")
   }
   assert_eq(rows.row_count, 2)
@@ -478,7 +478,7 @@ test "HubSpot keeps the legacy 102-column quote on each original response" {
   let request = (codec.request)(None, 2L).unwrap()
   assert_eq(price(request, data).unwrap().retained_bytes, 4261749L)
   guard (codec.consume)(request, data, 2L) is Ok(Rows(page)) &&
-    page.position is Verify(verification) else {
+    page.position is Verify(verification, FinishAfterVerification) else {
     fail("the quoted wide row did not reach final verification")
   }
   assert_eq(page.row_count, 1)

@@ -178,6 +178,7 @@ fn prepare_notion_source(
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
     secret: site.secret,
+    authentication: @http.rest_bearer_auth(),
     connection: "notion:" + profile.connector_id,
     registration: "notion",
     revision: "notion/0.1",

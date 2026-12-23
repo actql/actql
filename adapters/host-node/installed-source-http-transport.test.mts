@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
-import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles} from './installed-source-http-transport.mjs';
 
 test('an adopted JSON Source POST sends its exact target and body within the borrowed bounds', async t => {
@@ -23,7 +29,8 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const body = '{"filter":"e\u0301"}';
   const requestBytes = Buffer.byteLength(body);
   const transport = await prepare(server.ca, 4096, 128, requestBytes, server.origin,
-    server.origin + target, {$tag: 2}, Date.now() + 60_000, 'POST',
+    server.origin + target, {$tag: 2}, {name: 'authorization', prefix: 'Bearer '}, bytes => Buffer.from(bytes).toString('ascii') === 'fixture-token',
+    Date.now() + 60_000, 'POST',
     ['accept', 'content-type', 'user-agent', 'x-api-version'],
     ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body, scope, grant);
 
@@ -59,24 +66,41 @@ test('an adopted Source resolves its named environment only when no Host resolve
     if (previous === undefined) delete process.env[variable];
     else process.env[variable] = previous;
   });
-  const server = await openHttpsExchangeFixture(t, {
-    routes: [{method: 'GET', pathname: '/page', handle: () => ({status: 200, body: '{}'})}],
+  const root = await mkdtemp(join(tmpdir(), 'actql-source-token-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const {ca, cert, key} = await fixtureCertificates(root);
+  const authorized: boolean[] = [];
+  const server = createServer({cert, key}, (request, response) => {
+    const expected = request.method === 'GET' && request.url === '/page'
+      && request.headers['x-cybozu-api-token'] === 'environment-token'
+      && request.headers.authorization === undefined;
+    authorized.push(expected);
+    response.writeHead(expected ? 200 : 403).end('{}');
   });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise<void>((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+  const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const files = createInstalledSourcePhysicalFiles();
   t.after(() => files.close());
   const scope = {
     principal: 'operator', namespace_id: 'workspace', environment: 'test',
-    operation: 'fixture:page:read', resource_origin: server.origin,
+    operation: 'fixture:page:read', resource_origin: origin,
     site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture',
   };
-  const prepare = (resolveSecret?: () => string) =>
-    bindInstalledSourceHttp(files, resolveSecret)(server.ca, 4096, 128, 0, server.origin,
-      server.origin + '/page', {$tag: 1, _0: variable}, Date.now() + 60_000, 'GET', [], [], [], '',
+  const checkCredential = (bytes: Uint8Array) => Buffer.from(bytes).toString('ascii') === 'environment-token';
+  const prepare = (resolveSecret?: () => string,
+    material: Readonly<{$tag: 0 | 1; _0: string} | {$tag: 2}> = {$tag: 1, _0: variable}) =>
+    bindInstalledSourceHttp(files, resolveSecret)(ca, 4096, 128, 0, origin,
+      origin + '/page', material, {name: 'x-cybozu-api-token', prefix: ''}, checkCredential,
+      Date.now() + 60_000, 'GET', [], [], [], '',
       scope, 'sha256:' + 'a'.repeat(64));
 
   delete process.env[variable];
   await assert.rejects(prepare(), /SourceCredentialUnavailable/u);
-  assert.equal(server.seen().length, 0);
+  assert.deepEqual(authorized, []);
 
   process.env[variable] = 'environment-token';
   const fromEnvironment = await prepare();
@@ -88,5 +112,19 @@ test('an adopted Source resolves its named environment only when no Host resolve
 
   // A supplied resolver is authoritative, including when it refuses a token.
   await assert.rejects(prepare(() => ''), /SourceCredentialUnavailable/u);
-  assert.deepEqual(server.seen().map(request => request.authorized), [true]);
+  await assert.rejects(prepare(() => 'replacement-token', {$tag: 2}), {code: 'RemoteCredentialBindingChanged'});
+  assert.deepEqual(authorized, [true]);
+
+  const file = join(root, 'source-token');
+  const material = {$tag: 0, _0: file} as const;
+  await writeFile(file, 'environment-token\n', {mode: 0o600});
+  const fromFile = await prepare(undefined, material);
+  try {
+    const response = await fromFile.invoke();
+    assert.equal(response.status, 200);
+    await response.body.cancel();
+  } finally {assert.equal(await fromFile.cleanup(), true);}
+  await writeFile(file, 'replacement-token\n');
+  await assert.rejects(prepare(undefined, material), {code: 'RemoteCredentialBindingChanged'});
+  assert.deepEqual(authorized, [true, true]);
 });

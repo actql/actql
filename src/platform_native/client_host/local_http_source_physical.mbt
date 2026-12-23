@@ -187,6 +187,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(self : Self) -> Bool {
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @local.InstalledHttpSourceSecret
+  authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -202,7 +203,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   credential_material : @credential_resource.NativeCredentialMaterial,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    () -> NativeLocalHttpSourceTransport[Issue],
+    ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   primitives : @filesystem.LocalRootPrimitives?,
@@ -232,6 +233,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   prepare({
     origin: definition.origin,
     secret: definition.secret,
+    authentication: definition.authentication,
     ca,
     max_response_bytes: definition.bounds.page.max_bytes,
     max_secret_bytes: definition.max_secret_bytes,
@@ -261,7 +263,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    () -> NativeLocalHttpSourceTransport[Issue],
+    ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   sources~ : Array[NativeLocalSiteSources],

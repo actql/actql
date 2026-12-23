@@ -252,8 +252,24 @@ test "native HTTPS client sends a per-request bearer credential file" {
     fail("a client with no authentication was accepted")
   }
   let rotating = bearer("rotating")
-  let first = rotating.post_json(url + "/bearer/probe", b"{}").unwrap()
-  assert_eq(first.status, 200)
+  let checked_sends = Ref(0)
+  let request_original = () => {
+    rotating.request_with_bearer(
+      Post,
+      url + "/bearer/probe",
+      [],
+      b"{}",
+      BearerFile(root + "/rotating"),
+      9223372036854775807L,
+      check_secret=Some(bytes => bytes == b"bearer-token-a"),
+      before_send=() => {
+        checked_sends.val += 1
+        true
+      },
+    )
+  }
+  assert_eq(request_original().unwrap().status, 200)
+  assert_eq(checked_sends.val, 1)
   let put = rotating
     .request(
       Put,
@@ -280,6 +296,9 @@ test "native HTTPS client sends a per-request bearer credential file" {
     control.post_json(url + "/bearer/rotate-to-b", b"{}").unwrap().status,
     200,
   )
+  assert_true(request_original() is Err(CredentialUnavailable))
+  assert_eq(checked_sends.val, 1)
+  assert_eq(probes(), "{\"probes\":2}")
   assert_eq(
     rotating.post_json(url + "/bearer/probe", b"{}").unwrap().status,
     200,

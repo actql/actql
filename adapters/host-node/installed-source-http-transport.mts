@@ -77,7 +77,9 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   resolveSecret?: unknown) {
   return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
   maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
-  credential: SourceCredentialMaterial, expiresAt: number, verb: string,
+  credential: SourceCredentialMaterial, authentication: Readonly<{name: string; prefix: string}>,
+  checkCredential: (bytes: Uint8Array) => boolean,
+  expiresAt: number, verb: string,
   names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
   body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
   if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
@@ -124,7 +126,13 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     if (typeof token !== 'string' || token.length > maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
       throw new TypeError('SourceCredentialUnavailable');
     }
-    return ['authorization', 'Bearer ' + token];
+    const bytes = Buffer.from(token, 'ascii');
+    try {
+      if (!checkCredential(bytes)) {
+        throw Object.assign(new TypeError('RemoteCredentialBindingChanged'), {code: 'RemoteCredentialBindingChanged'});
+      }
+    } finally {bytes.fill(0);}
+    return [authentication.name, authentication.prefix + token];
   });
   try {
     return await prepare(url, credential, expiresAt, verb, [...names], [...values], body);

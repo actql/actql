@@ -80,6 +80,10 @@ pub async fn[Cause] observe_http_body(async (Int32) -> Result[Bytes?, Cause] nor
 
 pub fn reserved_credential_header(String) -> Bool
 
+pub fn rest_auth(String, String) -> RestAuth?
+
+pub fn rest_bearer_auth() -> RestAuth
+
 pub fn rest_check_success_fields(@decode_core.ObjectView, String, String) -> Result[Unit, RestPageIssue]
 
 pub fn rest_cursor_value((Array[String]) -> Result[@decode_core.Cursor?, RestPageIssue], Array[String], Array[String]?, Int32) -> Result[String?, RestPageIssue]
@@ -417,9 +421,9 @@ pub(all) struct Response {
   body : Bytes
 }
 
-pub(all) enum RestAuth {
-  Bearer
-  KintoneApiToken
+pub struct RestAuth {
+  name : String
+  prefix : String
 }
 pub fn RestAuth::header(Self) -> (String, String)
 

@@ -1,4 +1,17 @@
 ///|
+#external
+pub type JsInstalledSourceCredentialHeader
+
+///|
+extern "js" fn js_installed_source_credential_header(
+  name : String,
+  prefix : String,
+) -> JsInstalledSourceCredentialHeader = "(name, prefix) => ({name, prefix})"
+
+///|
+extern "js" fn js_source_credential_binding_changed(error : Error) -> Bool = "(error) => error?.code === 'RemoteCredentialBindingChanged'"
+
+///|
 pub type JsPrepareInstalledHttpSource = (
   Bytes?,
   Int32,
@@ -7,6 +20,8 @@ pub type JsPrepareInstalledHttpSource = (
   String,
   String,
   @client.InstalledHttpSourceSecret,
+  JsInstalledSourceCredentialHeader,
+  (Bytes) -> Bool,
   Double,
   String,
   FixedArray[String],
@@ -42,13 +57,15 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
 fn configured_http_source_transport(
   physical : @installed_host.NativeLocalHttpSourcePhysical,
   prepare : JsPrepareInstalledHttpSource,
-) -> () -> @installed_host.NativeLocalHttpSourceTransport[
+) -> ((Bytes) -> Bool) -> @installed_host.NativeLocalHttpSourceTransport[
   @js_http.JsOriginalHttpIssue,
 ] {
   let max_response = physical.max_response_bytes
   let quantum = Int32::min(4096, max_response)
   let reads = (max_response - 1) / quantum + 2
-  () => {
+  let (name, prefix) = physical.authentication.header()
+  let credential_header = js_installed_source_credential_header(name, prefix)
+  check_credential => {
     let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
     let close = retry_site_physical_close(() => {
       @js_async.Promise::from_async(() => {
@@ -69,6 +86,8 @@ fn configured_http_source_transport(
             physical.origin,
             request.url,
             physical.secret,
+            credential_header,
+            check_credential,
             request.expires_at_milliseconds.to_double(),
             verb,
             names,
@@ -95,6 +114,9 @@ fn configured_http_source_transport(
           OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
           OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
             InvalidResponse
+          OriginalHttpTransport(error) if js_source_credential_binding_changed(
+              error,
+            ) => CredentialDenied
           _ => Unavailable
         }
       },

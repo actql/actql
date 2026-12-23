@@ -81,6 +81,7 @@ pub fn admit_hubspot_source_definition(
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
     secret: site.secret,
+    authentication: @http.rest_bearer_auth(),
     connection: "hubspot:" + profile.connector_id,
     registration: "hubspot",
     revision: "hubspot/0.1",
