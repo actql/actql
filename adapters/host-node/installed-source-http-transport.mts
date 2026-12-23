@@ -78,7 +78,8 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
   maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
   credential: SourceCredentialMaterial, expiresAt: number, verb: string,
-  names: readonly string[], values: readonly string[], body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
+  names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
+  body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
   if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
       names.length !== values.length || expiresAt <= Date.now()) {
     throw new TypeError('InvalidInstalledSourceHttp');
@@ -91,9 +92,10 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   const prepare = bindOriginalUndiciCredentialPort<SourceCredentialMaterial>({
     origin, path: url.slice(origin.length), endpoint: url, method: verb,
     certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
-    requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, maxHeaders: 3},
+    requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes: httpsCredentialResponseHeaderByteLimit,
+      maxHeaders: names.length + 1},
     responseLimits: {maxBytes: maxResponseBytes, maxChunkBytes: chunkBytes, maxChunks: maxReads,
-      maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, observedHeaders: ['retry-after']},
+      maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, observedHeaders},
     physicalAcquisitionLimits: {
       maxPlaintextBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxPlaintextBytes),
       maxBorrowedBackingBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxBorrowedBackingBytes),

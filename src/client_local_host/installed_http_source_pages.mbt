@@ -19,12 +19,19 @@ pub(all) enum InstalledHttpSourceMethod {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceRetry {
+  RetryAfter
+  NoRetry
+}
+
+///|
 pub(all) struct InstalledHttpSourceOperation {
   name : String
   path : String
   route : @http.CredentialReadRoute
   verb : InstalledHttpSourceMethod
   max_responses : Int32
+  retry : InstalledHttpSourceRetry
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -66,7 +73,14 @@ pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
   row_keys : Array[String]
-  next_cursor : String?
+  position : @reader.Position
+}
+
+///|
+pub(all) struct InstalledHttpSourceTypedPage {
+  columns : Array[String]
+  rows : Array[Array[@admitted.CheckedValue]]
+  position : @reader.Position
 }
 
 ///|
@@ -75,6 +89,13 @@ pub(all) enum InstalledHttpSourceProjection {
   ObservationAfter(Int64)
   Followups(@reader.ReadFollowups)
   Rows(InstalledHttpSourcePage)
+  TypedRows(InstalledHttpSourceTypedPage)
+}
+
+///|
+priv enum InstalledHttpSourceRows {
+  JsonRows(InstalledHttpSourcePage)
+  ValueRows(InstalledHttpSourceTypedPage)
 }
 
 ///|
@@ -267,7 +288,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   }
   let check = () => if current() { Ok(()) } else { Err(SourceNotCurrent) }
   let declaration : @reader.ReadDeclaration[
-    InstalledHttpSourcePage,
+    InstalledHttpSourceRows,
     InstalledHttpSourceResponseEvidence,
     InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
     Unit,
@@ -281,7 +302,12 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     },
     inspect: _ => Ok(()),
     exhausted: _ => false,
-    keys: page => Some(page.row_keys),
+    keys: page => {
+      match page {
+        JsonRows(page) => Some(page.row_keys)
+        ValueRows(_) => None
+      }
+    },
     accept: (receipt, evidence, position, remaining) => {
       let observed = evidence.observation
       let remaining_ms = if observed.observed_at_ms >= 0L &&
@@ -322,15 +348,21 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             Ok(@reader.RetryAfter(delay))
           ObservationAfter(_) => Err(SourceNotCurrent)
           Followups(next) => Ok(@reader.Followups(next))
+          TypedRows(page) =>
+            Ok(
+              @reader.Rows(
+                ValueRows(page),
+                page.rows.length(),
+                page.position,
+                receipt.use_cid,
+              ),
+            )
           Rows(page) =>
             Ok(
               @reader.Rows(
-                page,
+                JsonRows(page),
                 page.row_count,
-                match page.next_cursor {
-                  Some(cursor) => Cursor(cursor)
-                  None => Done
-                },
+                page.position,
                 receipt.use_cid,
               ),
             )
@@ -377,13 +409,29 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     {
       current: check,
       consume: (projected, evidence, _) => {
-        match
-          @row_source_host.accept_charged_row_run_page(
-            run,
-            evidence.charge,
-            @utf8.encode(projected.rows_wire),
-          ) {
-          Ok(count) if count == projected.row_count => Ok(())
+        let (accepted, expected) = match projected {
+          JsonRows(page) =>
+            (
+              @row_source_host.accept_charged_row_run_page(
+                run,
+                evidence.charge,
+                @utf8.encode(page.rows_wire),
+              ),
+              page.row_count,
+            )
+          ValueRows(page) =>
+            (
+              @row_source_host.accept_charged_row_run_values(
+                run,
+                evidence.charge,
+                page.columns,
+                page.rows,
+              ),
+              page.rows.length(),
+            )
+        }
+        match accepted {
+          Ok(count) if count == expected => Ok(())
           Ok(_) => Err(ForeignResponse)
           Err(issue) => Err(Row(issue))
         }

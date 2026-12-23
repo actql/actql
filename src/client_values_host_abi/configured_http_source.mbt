@@ -11,6 +11,7 @@ pub type JsPrepareInstalledHttpSource = (
   String,
   FixedArray[String],
   FixedArray[String],
+  FixedArray[String],
   String,
   @credential_resource.NativeCredentialScope,
   String,
@@ -72,6 +73,9 @@ fn configured_http_source_transport(
             verb,
             names,
             values,
+            request.response_headers
+            .map(names => FixedArray::from_array(names.names()))
+            .unwrap_or([]),
             body,
             scope,
             request.grant_cid,

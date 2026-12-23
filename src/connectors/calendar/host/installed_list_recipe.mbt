@@ -157,7 +157,10 @@ fn CalendarInstalledList::list_codec(
             rows_wire,
             row_count: @catalog.calendar_list_row_count(page),
             row_keys: @catalog.calendar_list_ids(page),
-            next_cursor: page.next_page_token,
+            position: match page.next_page_token {
+              Some(token) => Cursor(token)
+              None => Done
+            },
           })
         })
       })
@@ -214,6 +217,7 @@ pub fn admit_calendar_source_definition(
               route: ExactPath,
               verb: Get,
               max_responses: list.bounds.max_responses,
+              retry: RetryAfter,
               request_headers: [("accept", "application/json")],
               response_headers: [],
             },

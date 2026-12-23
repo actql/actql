@@ -87,7 +87,7 @@ fn gmail_labels_codec(
               rows_wire,
               row_count: @catalog.gmail_label_list_row_count(page),
               row_keys: @catalog.gmail_label_list_ids(page),
-              next_cursor: None,
+              position: Done,
             })
           })
         })
@@ -218,7 +218,7 @@ fn gmail_threads_codec(
               rows_wire: row.rows_wire,
               row_count: 1,
               row_keys: [row.id],
-              next_cursor: None,
+              position: Done,
             })
           })
           .map_err(issue => {

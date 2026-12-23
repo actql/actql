@@ -3319,6 +3319,7 @@ pub(all) struct InstalledHttpSourceOperation {
   route : @connector_io.CredentialReadRoute
   verb : InstalledHttpSourceMethod
   max_responses : Int32
+  retry : InstalledHttpSourceRetry
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -3327,7 +3328,7 @@ pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
   row_keys : Array[String]
-  next_cursor : String?
+  position : @connector_read.Position
 }
 
 pub(all) enum InstalledHttpSourceProjection {
@@ -3335,6 +3336,7 @@ pub(all) enum InstalledHttpSourceProjection {
   ObservationAfter(Int64)
   Followups(@connector_read.ReadFollowups)
   Rows(InstalledHttpSourcePage)
+  TypedRows(InstalledHttpSourceTypedPage)
 }
 
 pub(all) struct InstalledHttpSourceReadBounds {
@@ -3369,12 +3371,23 @@ pub(all) struct InstalledHttpSourceReaderSizing {
   followups : InstalledHttpSourceFollowupSizing?
 }
 
+pub(all) enum InstalledHttpSourceRetry {
+  RetryAfter
+  NoRetry
+}
+
 pub struct InstalledHttpSourceSite {
   origin : String
   credential : @remote_credential.InstalledCredentialSite
   ca_path : String?
   public_key_path : String?
   secret_path : String?
+}
+
+pub(all) struct InstalledHttpSourceTypedPage {
+  columns : Array[String]
+  rows : Array[Array[@value_admission.CheckedValue]]
+  position : @connector_read.Position
 }
 
 pub(all) struct InstalledJsonSourceReaderLimits {

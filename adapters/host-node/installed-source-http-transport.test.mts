@@ -5,7 +5,7 @@ import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles} from './ins
 
 test('an adopted JSON Source POST sends its exact target and body within the borrowed bounds', async t => {
   const server = await openHttpsExchangeFixture(t, {routes: [{method: 'POST', pathname: '/query',
-    handle: () => ({status: 200, body: '{"rows":[]}'})}]});
+    handle: () => ({status: 200, headers: {'x-source-remaining': '7'}, body: '{"rows":[]}'})}]});
   const files = createInstalledSourcePhysicalFiles();
   t.after(() => files.close());
   const scopes: unknown[] = [];
@@ -24,12 +24,14 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const requestBytes = Buffer.byteLength(body);
   const transport = await prepare(server.ca, 4096, 128, requestBytes, server.origin,
     server.origin + target, {$tag: 1}, Date.now() + 60_000, 'POST',
-    ['accept', 'content-type'], ['application/json', 'application/json'], body, scope, grant);
+    ['accept', 'content-type', 'user-agent', 'x-api-version'],
+    ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body, scope, grant);
 
   try {
     assert.deepEqual(server.seen(), []);
     const result = await transport.invoke();
     assert.equal(result.status, 200);
+    assert.equal(result.headers.get('x-source-remaining'), '7');
     const reader = result.body.getReader();
     try {
       const chunks: Uint8Array[] = [];
@@ -42,6 +44,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   } finally {assert.equal(await transport.cleanup(), true);}
   assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
     [{method: 'POST', path: target, body, authorized: true}]);
+  assert.equal(server.seen()[0]?.headers['x-api-version'], '2026-01-01');
   assert.deepEqual(scopes, [{
     principal: scope.principal, namespaceId: scope.namespace_id, environment: scope.environment,
     operation: scope.operation, resourceOrigin: scope.resource_origin, siteKey: scope.site_key,

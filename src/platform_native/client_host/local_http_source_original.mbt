@@ -10,6 +10,7 @@ priv struct NativeLocalHttpSourceOperation {
   request : @credential_resource.NativeCredentialOperation
   route : @connector_io.CredentialReadRoute
   max_responses : Int32
+  retry : @local.InstalledHttpSourceRetry
 }
 
 ///|
@@ -54,7 +55,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       return Err(HttpSourceConfiguration(Limits))
     }
     let response_names = declared.response_headers.copy()
-    if !response_names.contains("retry-after") {
+    if declared.retry is RetryAfter && !response_names.contains("retry-after") {
       response_names.push("retry-after")
     }
     guard @connector_io.credential_request_headers(declared.request_headers)
@@ -77,6 +78,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       },
       route: declared.route,
       max_responses: declared.max_responses,
+      retry: declared.retry,
     })
   }
   Ok(
@@ -110,6 +112,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             scope,
             operation.route,
             operation.max_responses,
+            operation.retry,
             input,
             (physical.exchange)(scope, input),
           )
