@@ -1,6 +1,6 @@
 // Same-runtime native proposal/observed target/request DATA. The existing Row
 // Effect owns authorization, physical reads, Preview, claim, send and cleanup.
-import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-http-result.mjs';
+import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-record-write.mjs';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';

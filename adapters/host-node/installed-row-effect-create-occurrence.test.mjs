@@ -11,7 +11,6 @@ import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from 
 import {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
 import {bindDirectJournalEffectRowDispatch, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
-import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
 import {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
 import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
@@ -76,15 +75,6 @@ const expression=(name,ports)=>{
   }
   return Function(...Object.keys(ports),`return (${source.slice(variable(name).start,variable(name).end)});`)(...Object.values(ports));
 };
-const captureSource=await readFile(new URL('./installed-row-effect-capture-stage.mjs',import.meta.url),'utf8');
-const captureOwner=parse(captureSource,{ecmaVersion:'latest',sourceType:'module'}).body
-  .find(node=>node.declaration?.id?.name==='createInstalledRowEffectCaptureStage').declaration;
-const capture=captureOwner.body.body.find(node=>node.type==='FunctionDeclaration'&&node.id.name==='captureStage');
-const visits=capture.body.body.filter(statement=>statement.type==='ExpressionStatement' &&
-  statement.expression.type==='AwaitExpression' &&
-  statement.expression.argument.callee?.property?.name==='clientReadEffectTargetMembers');
-assert.equal(visits.length,1);
-const visit=visits[0];
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const checked=value=>{if(value.error)throw value.error;return value.ok;};
 const cid=character=>`sha256:${character.repeat(64)}`;
@@ -148,159 +138,9 @@ test('managed footprint uses the same original control frame and original reques
   assert.equal(calls, 1);assert.equal(active, false);
 });
 
-test('actual capture failure input callback retires only its pins after the shared child drain', async () => {
-  const marker = new Error('stop after original cleanup retention'), children = [];
-  const input = {}, events = [];
-  let releaseInputs, finishCapture, observations = 0;
-  const moon = {clientProgramPinEffectSources: () => ({$tag:1,_0:input}),
-    clientProgramReleaseEffectInputs(original) {assert.strictEqual(original, input); events.push('pins');}};
-  await assert.rejects(async () => prepareInstalledRowEffectCaptureInputs({
-    moon, runLimits: () => ({maxPinnedResults: 1}), members: [], fail, retireRoute: () => true,
-    ownChildren(original) {
-      original.push({prepared: {status() {observations++; return {pending: false};},
-        release() {assert.fail('already retired');}, retry() {assert.fail('already retired');}}});
-      children.push(...original);
-    },
-    ownInputs(release, finish) {releaseInputs = release; finishCapture = finish; throw marker;},
-  }), error => error === marker);
-  finishCapture();
-  const control = {
-    publicationPreparedReleaseAction(index, count, inspected, pending, attempted) {
-      return index < 0 ? 'finished' : !inspected ? 'inspect' : pending && !attempted ? 'release' : 'advance';
-    },
-  };
-  const primary = new Error('original capture failure');
-  await assert.rejects(releaseInstalledRowCapture({children, releaseInputs, control}, primary), error => error === primary);
-  assert.deepEqual(events, ['pins']);
-  assert.equal(observations, 3, 'the actual input callback does not run another child cleanup owner');
-});
-
 const member=Object.freeze({kind:'create',effectId:'create',memberIndex:0});
 const input=[{label:'b'},{label:'a'},{label:'a'}];
 const issued=[{content_cid:cid('a'),occurrence:0},{content_cid:cid('a'),occurrence:1},{content_cid:cid('b'),occurrence:0}];
-function fixture({child=false,inventoryError,managed=false,constructorFailureAt,controlFrame=false,requestProjection=false}={}){
-  const events=[],contexts=[],requests=[],requestChildren=[],workspaceEvents=[],runOriginal=Object.freeze({}),description=Object.freeze({original:true});
-  let activeConstructor;
-  let projecting = false, projections = 0;
-  let inventoryCalls=0;
-  const moon={clientReadEffectTargetMembers,clientProgramEffectCreateRowInventory(wires,count,bytes,nodes,depth){
-    inventoryCalls++;events.push('inventory');
-    assert.deepEqual(wires,input.map(value=>JSON.stringify({state:'present',value})));
-    assert.deepEqual([count,bytes,nodes,depth],[3,10000,100,10]);
-    if(inventoryError)throw inventoryError;
-    return {$tag:1,_0:[1,2,0].map((index,i)=>runtimeTupleFromFields({0:index,1:JSON.stringify(issued[i])}))};
-  }};
-  const prepare=context=>{
-    assert.equal(inventoryCalls,1,'Common original identity must exist before provider preparation');
-    assert.strictEqual(context.runOriginal,runOriginal);
-    assert.strictEqual(context.current,description);
-    assert.deepEqual(context.createRowIdentity,issued[contexts.length]);
-    assert(Object.isFrozen(context.createRowIdentity));
-    if(managed)assert.equal(activeConstructor?.rowIndex,contexts.length,'the same original workspace precedes provider allocation');
-    contexts.push(context);events.push('prepare');
-    if(contexts.length===constructorFailureAt)throw undefined;
-    const request=Object.freeze({value:context.value}),requestCid=cid(String(contexts.length));
-    requests.push(request);return {request,requestCid};
-  };
-  const owned={describe(){return description;},requestFacts:request=>{
-    if (controlFrame) {
-      assert(projecting, 'post-return JSON projection has its original control frame');
-      assert.equal(activeConstructor, undefined, 'the Native request constructor already completed');
-      projections++;
-    }
-    return {value:request.value,target:undefined};
-  },
-    prepareRequest:prepare,
-    ...(child?{prepareRequestChild(context){
-      const result=prepare(context);let pending=true;
-      return {async prepare(){events.push('child prepare');assert.equal(requestChildren.length,contexts.length);return result;},
-        release(){pending=false;},retry(){pending=false;},status(){return {pending};}};
-    }}:{})};
-  let aliasesRetired=false;
-  const debits=[],settlements=[];
-  const managedRecipe=managed?captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
-    memberOperations:Object.freeze([]),rowOperations:Object.freeze([
-      Object.freeze({operation:'other original occurrence',extent:{}}),
-      Object.freeze({operation:'construct',extent:{}})]),
-    requestConstruction:Object.freeze({operationIndex:1})}),2):undefined;
-  const nativePlan={},parent={},prepared={},identity={};
-  const runtime={clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:nativePlan}),
-    clientProgramInstalledEffectOperationConstructionBegin(token){assert.equal(activeConstructor,undefined);activeConstructor=token;workspaceEvents.push(['begin',token.rowIndex]);return {$tag:1,_0:undefined};},
-    clientProgramInstalledEffectOperationConstructionComplete(token){assert.equal(activeConstructor,token);workspaceEvents.push(['complete',token.rowIndex]);activeConstructor=undefined;return {$tag:1,_0:undefined};},
-    clientProgramInstalledEffectOperationConstructionRetain(owner,p,r,plan,memberIndex,perRow,operationIndex,rowIndex,operation){
-      assert.equal(owner,parent);assert.equal(p,prepared);assert.equal(r,identity);assert.equal(plan,nativePlan);
-      assert.deepEqual([memberIndex,perRow,operationIndex,operation],[0,true,1,'construct']);
-      assert.equal(inventoryCalls,1);assert.equal(contexts.length,rowIndex);
-      const token={rowIndex};debits.push(token);events.push('debit');return {$tag:1,_0:token};
-    },clientProgramInstalledEffectOperationRetire(token,ack){assert(aliasesRetired);assert.equal(ack,true);settlements.push(token);return {$tag:1,_0:true};}};
-  Object.assign(moon,runtime);
-  const managedEffect={controlConstruction:(receiver,method,args)=>Reflect.apply(method,receiver,args),runtime:moon,value:parent,prepared,request:identity,operationPlan:nativePlan,
-    readPlan:runtime.clientProgramInstalledEffectManagedOperationPlan};
-  const ownerOf=value=>{assert.strictEqual(value,member);return {owned,managedPlanRecipe:managedRecipe};};
-  const limits={preview:{maxWireBytes:10000,maxNodes:100,maxDepth:10},maxRows:3,maxRowsPerMember:3};
-  const {prepareInstalledCreateRows}=createInstalledRowEffectCaptureValues(fail);
-  const resourceFields=value=>{assert.strictEqual(value,member);return {runOriginal};};
-  const commandContentRow=()=>undefined;
-  const {entryOf,requestEntry,requestsOf}=createInstalledRowEffectRequests({
-    ownerOf,cidPattern:/^sha256:[0-9a-f]{64}$/u,admitRequestFacts:clientEffectRequestFactsAdmit,
-    matchesMappedRequest:createInstalledMappedRequestMatch({clientEffectMappedRowMatches}),resourceFields,commandContentRow,fail,
-  });
-  const ports={...readPorts(ownerOf, resourceFields),createInstalledRowEffectCaptureRows,controlConstruction:controlFrame ? (receiver, method, args) => {
-    assert.equal(projecting, false);projecting = true;
-    try {return Reflect.apply(method, receiver, args);} finally {projecting = false;}
-  } : undefined,physicalOperations:()=>assert.fail('No physical call in constructor-only fixture'),
-    moon,members:[member],ownerOf,assertCurrent(){events.push('current');},
-    proposals:[input.map(value=>({changesWire:JSON.stringify({state:'present',value})}))],
-    runInvocationCid:cid('c'),dispatches:[cid('d')],signal:undefined,
-    resourceFields,currents:[],rowsOf:[],observations:[],commandContentBorrower:()=>assert.fail('No Command borrow'),
-    control:{},prepared,identity,inputs:{},sourceSet:{members:[{payload:{}}]},limits,
-    contentBorrowers:[],targeted:()=>false,guarded:()=>false,contentOwner:undefined,
-    requestChildren,commandContentRow,requestEntry,requestsOf,prepareInstalledCreateRows,fail,
-    managedEffect,retireRequestAliases(){aliasesRetired=true;ports.rowsOf.length=0;ports.currents.length=0;return true;}};
-  if (requestProjection) ports.controlConstruction.requestProjection = (actualMember, operation, row, receiver, method, args) => {
-    assert.deepEqual([actualMember, operation, row], [0, 1, projections]);
-    assert.equal(activeConstructor, undefined);
-    assert.strictEqual(args[0], member);assert.strictEqual(args[2].request, requests[row]);
-    workspaceEvents.push(['project', row]);
-    return ports.controlConstruction(receiver, method, args);
-  };
-  const run=()=>Function(...Object.keys(ports),`return (async()=>{${captureSource.slice(visit.start,visit.end)};return {rowsOf,observations,currents};})();`)(...Object.values(ports));
-  return {run,contexts,events,requestChildren,workspaceEvents,activeConstructor:()=>activeConstructor,projections:()=>projections,inventoryCalls:()=>inventoryCalls,entryOf,ownerOf,owned,runOriginal,debits,settlements,managedEffect};
-}
-
-test('managed request JSON export uses the same control frame after Native constructor completion', async () => {
-  const original = fixture({managed: true, controlFrame: true});
-  const result = await original.run();
-  assert.equal(original.projections(), 3);
-  assert.equal(result.rowsOf[0].length, 3);
-  assert.equal(original.activeConstructor(), undefined);
-  assert.deepEqual(original.workspaceEvents, [
-    ['begin', 0], ['complete', 0], ['begin', 1], ['complete', 1], ['begin', 2], ['complete', 2],
-  ]);
-});
-
-test('create original occurrence reaches synchronous provider before request and stays in canonical Preview frame',async()=>{
-  const f=fixture();const result=await f.run();
-  assert.equal(f.inventoryCalls(),1);assert.deepEqual(f.contexts.map(value=>value.value),[input[1],input[2],input[0]]);
-  assert.equal(result.rowsOf[0].length,3);assert(Object.isFrozen(result.rowsOf[0]));
-  result.rowsOf[0].forEach((row,index)=>{assert(Object.isFrozen(row));assert.strictEqual(row.identity,f.contexts[index].createRowIdentity);assert.strictEqual(row.entry.value,f.contexts[index].value);});
-  assert(f.events.indexOf('inventory')<f.events.indexOf('prepare'));
-});
-
-test('create original occurrence reaches retained request child before its first await',async()=>{
-  const f=fixture({child:true});const result=await f.run();
-  assert.equal(f.inventoryCalls(),1);assert.equal(f.requestChildren.length,3);
-  assert.deepEqual(result.rowsOf[0].map(row=>row.identity),issued);
-  for(const child of f.requestChildren){assert.equal(child.prepared.status().pending,true);await child.prepared.release();assert.equal(child.prepared.status().pending,false);}
-});
-
-test('create original inventory failure retains exact cause before sync or child provider construction',async()=>{
-  const primary=Object.assign(new Error('original inventory refusal'),{cleanupHandle:Object.freeze({original:true})});
-  for(const child of [false,true]){
-    const f=fixture({child,inventoryError:primary});await assert.rejects(f.run(),error=>error===primary);
-    assert.equal(f.inventoryCalls(),1);assert.equal(f.contexts.length,0);assert.equal(f.requestChildren.length,0);
-  }
-});
 
 test('create cold request preparation receives same admitted Preview identities without issuing another inventory',()=>{
   const identities=issued.map(value=>Object.freeze({...value})),seen=[],claims=identities.map((_,i)=>({canonicalRequestCid:cid(String(i+1))}));
@@ -345,68 +185,6 @@ test('non-create request preparation retains its original context without a crea
       request:{value,target:selector},requestCid,value,target:selector,
     })));
     seen.forEach((context,index)=>{assert.deepEqual(context,{member:selected,value:rows[index].value,selector:rows[index].selector,current,runOriginal});assert.equal(Object.hasOwn(context,'createRowIdentity'),false);});
-  }
-});
-
-
-test('selected original constructor occurrence reaches the actual row loop before provider work',async()=>{
-  const f=fixture({managed:true}),result=await f.run();
-  assert.equal(f.debits.length,3);assert.equal(f.settlements.length,0);
-  assert.equal(f.requestChildren.length,3);
-  assert.deepEqual(result.rowsOf[0].map(row=>row.identity),issued);
-  assert.deepEqual(f.events.filter(value=>['inventory','debit','prepare'].includes(value)),
-    ['inventory','debit','prepare','debit','prepare','debit','prepare']);
-  for(const retained of f.requestChildren)await retained.prepared.release();
-  assert.equal(result.rowsOf.length,0);assert.equal(result.currents.length,0);
-  assert.deepEqual(f.settlements,f.debits);
-});
-
-test('actual route retirement waits for its active refresh before severing request aliases',async()=>{
-  let proceed,entered;
-  const observed=new Promise(resolve=>{entered=resolve;});
-  const gate=new Promise(resolve=>{proceed=resolve;});
-  // Keep a selected CREATE member's existing validation port unsettled.
-  const selected = {kind:'create', memberIndex:0, resource:'rows', mapping:{}};
-  const owner = {owned:{}, installed:[selected.mapping]};
-  const route=routeFixture({fail,guarded:()=>false,
-    checkRows:async()=>{entered();await gate;},ownerOf:()=>owner,
-    admitCapability:()=>({identity:'capability'}),routeOf:()=> 'single_serial'})({
-      members:[selected],entries:[[{}]],previewRows:[],dispatches:['dispatch'],subjectCid:'subject'});
-  let entries=Object.freeze([[{}]]), finish;
-  let createOriginals=[Object.freeze({})];
-  const captureInputs=prepareInstalledRowEffectCaptureInputs({
-    moon:{clientProgramPinEffectSources:()=>({$tag:1,_0:{}}),clientProgramEffectInputExportLimits:()=>({})},
-    members:[],plan:{outputLimits:{}},fail,runLimits:()=>({body:{}}),store:{},exportLimits:()=>[],
-    preparePinnedEffectSourceSet:async()=>({payloads:[]}),ownChildren(){},
-    ownInputs(_release,complete){finish=complete;},
-    retireRoute(){if(!route.retire())return false;entries=undefined;createOriginals=undefined;return true;},
-  });
-  await captureInputs.sourceExport;
-  const {retireRequestAliases:retire,currents,rowsOf,observations,proposals}=captureInputs;
-  for(const original of [currents,rowsOf,observations,proposals])original.push({});
-  assert.equal(retire(),false,'capture is still active');
-  finish();
-  const refresh=route.current({preflight:{observedRows:[]}});
-  await observed;
-  assert.equal(retire(),false,'refresh still owns request/current locals');
-  assert.notEqual(entries,undefined);assert.equal(currents.length,1);
-  assert.equal(createOriginals.length,1);
-  await assert.rejects(route.current({preflight:{observedRows:[]}}),{code:'InstalledRowEffectRouteRetired'});
-  proceed();await refresh;
-  assert.equal(retire(),true);
-  assert.equal(entries,undefined);
-  assert.equal(createOriginals,undefined);
-  for(const original of [currents,rowsOf,observations,proposals])assert.equal(original.length,0);
-  assert.throws(()=>route.bindDispatchThrough(()=>assert.fail('Retired route cannot dispatch'))({members:[],subjectCid:'subject'}),
-    {code:'InstalledRowEffectRouteRetired'});
-});
-
-
-test('a constructor Plan from another captured preparation refuses before native debit or provider work',async()=>{
-  for(const field of ['prepared','request','runtime']){
-    const f=fixture({managed:true});f.managedEffect[field]={};
-    await assert.rejects(f.run(),{code:'ForeignInstalledEffectManagedRun'});
-    assert.equal(f.debits.length,0);assert.equal(f.contexts.length,0);assert.equal(f.requestChildren.length,0);
   }
 });
 
@@ -602,131 +380,6 @@ test('a failed original pre-write Form check retains the claim without entering 
   assert.deepEqual(events,['claim','flight','check','end']);assert.equal(route.retire(),true);
 });
 
-// Execute the complete original capture prelude through Source export. The
-// checked pin/export and native Plan/borrow are explicit ports; this proves
-// ordering/lifetime, not complete constructor quantities or ordinary authority.
-function prefixFixture({failBorrowAt, exportFailure}={}) {
-  const events=[],children=[],input=Object.freeze({}),nativePlan={},parent={},prepared={},identity={};
-  let releaseInputs,finish,sourceSet,borrowCount=0,exportCalls=0;
-  const moon={clientProgramPinEffectSources(){events.push('pin');return {$tag:1,_0:input};},
-    clientProgramInstalledEffectDependencySourcesPin(owner,p,r,plan){
-      assert.equal(owner,parent);assert.equal(p,prepared);assert.equal(r,identity);assert.equal(plan,nativePlan);
-      return moon.clientProgramPinEffectSources();
-    },
-    clientProgramReleaseEffectInputs(value){assert.equal(value,input);events.push('unpin');},
-    clientProgramEffectInputExportLimits(){return {};},
-    clientProgramInstalledEffectManagedOperationPlan(){return {$tag:1,_0:nativePlan};},
-    clientProgramInstalledEffectOperationConstructionBegin(){return {$tag:1,_0:undefined};},
-    clientProgramInstalledEffectOperationConstructionComplete(){return {$tag:1,_0:undefined};},
-    clientProgramInstalledEffectOperationConstructionRetain(owner,p,r,plan,memberIndex,perRow,operationIndex,rowIndex,operation){
-      assert.equal(owner,parent);assert.equal(p,prepared);assert.equal(r,identity);assert.equal(plan,nativePlan);
-      assert.deepEqual([perRow,operationIndex,rowIndex,operation],[false,0,0,'capture-prefix']);
-      events.push(`borrow-${memberIndex}`);borrowCount++;
-      if(borrowCount===failBorrowAt)throw primary;
-      return {$tag:1,_0:{memberIndex}};
-    },
-    clientProgramInstalledEffectOperationRetire(token,ack){assert.equal(ack,true);events.push(`retire-${token.memberIndex}`);return {$tag:1,_0:true};}};
-  const primary=new Error('same original capture-prefix failure');
-  const members=Array.from({length:failBorrowAt??1},(_,memberIndex)=>Object.freeze({kind:'create',memberIndex}));
-  const recipe=Object.freeze({memberOperations:Object.freeze([Object.freeze({operation:'capture-prefix',extent:{}})]),
-    rowOperations:Object.freeze([]),captureConstruction:Object.freeze({operationIndex:0})});
-  const owned=Object.freeze({managedPlanRecipe:recipe,profile:{source:'fixture-source'},
-    owned:Object.freeze({recoveryEntry(){assert.fail('No recovery work before Source finishes');}})});
-  const managedEffect={controlConstruction:(receiver,method,args)=>Reflect.apply(method,receiver,args),runtime:moon,value:parent,prepared,request:identity,operationPlan:nativePlan,
-    readPlan:moon.clientProgramInstalledEffectManagedOperationPlan};
-  // The same explicit test owners also bind the new dependency-original
-  // consumer. This fixture supplies no ordinary Core/physical authority.
-  registerInstalledEffectDependencyOriginal(managedEffect.controlConstruction,
-    {runtime:moon,parent,prepared,request:identity,plan:nativePlan,current(){}});
-  const control={publicationPreparedReleaseAction(index,_count,checked,pending,attempted){
-    return index<0?'finished':!checked?'inspect':pending&&!attempted?'release':'advance';},
-    publicationCleanupOwnerAction(index,count,checked,pending,available,attempted){
-      return index>=count?'finished':!checked?'inspect':pending&&available&&!attempted?'retry':'advance';
-    }};
-  const ports={...readPorts(()=>owned),moon,prepared,identity,managedEffect,members,checkedHost:{},fail,
-    runLimits:()=>ports.limits,
-    limits:{maxPinnedResults:2,maxRows:2,maxRowsPerMember:2,maxWork:100,maxFields:4,body:{maxBytes:100,maxNodes:20,maxDepth:5}},
-    ownerOf:()=>owned,assertCurrent(){},own(){},ownChildren(value){assert.equal(children.length,0);children.push(value);},
-    ownInputs(release,complete){releaseInputs=release;finish=complete;},control,
-    readSourceSet:()=>sourceSet,readEntries:()=>undefined,retireRoute:()=>true,
-    prepareCredentialOperation:()=>assert.fail('No physical child in capture prelude'),
-    plan:{outputLimits:{maxWireBytes:100}},exportLimits:()=>[],singular:undefined,cid:()=>cid('e'),
-    store:{storeAuthorityCid:cid('f')},runInvocationCid:cid('c'),execution:{},signal:undefined,
-    preparePinnedEffectSourceSet:async options=>{
-      exportCalls++;events.push('export');
-      assert.equal(borrowCount,members.length,'all original member prefix reservations precede exported rows');
-      assert.equal(children[0].length,members.length,'all same children retained before export');
-      members.forEach((_,index)=>options.onProposalRow(index,0,{changesWire:'{"value":{"label":"same"}}'}));
-      if(exportFailure)throw primary;
-      return {payloads:[]};
-    }};
-  let retainedInputs;
-  Object.assign(managedEffect.controlConstruction, {retainInputs(value) {
-    assert.equal(retainedInputs, undefined, 'retain the original capture input once');
-    assert.ok(value && typeof value === 'object');
-    retainedInputs = value;
-  }});
-  const run=async()=>{
-    const capture=prepareInstalledRowEffectCaptureInputs(ports);
-    sourceSet=await capture.sourceExport;
-    ports.own(sourceSet);
-    return capture;
-  };
-  return {run,events,children,primary,exportCalls:()=>exportCalls,cleanup:async()=>{
-    finish();
-    const marker=Object.freeze(new Error('same original prefix cleanup'));
-    try{await releaseInstalledRowCapture({children:children[0],releaseInputs,control},marker);}
-    catch(cause){if(cause!==marker)throw cause;}
-    retireInstalledEffectDependencyOriginal(managedEffect.controlConstruction);
-  }};
-}
-
-test('original member capture reservation precedes exported proposal rows and retains their prefix until release',async()=>{
-  const f=prefixFixture(),result=await f.run();
-  assert.deepEqual(f.events,['pin','borrow-0','export']);
-  assert.equal(result.proposals[0][0].changesWire,'{"value":{"label":"same"}}');
-  assert.equal(result.requestChildren.length,1);
-  assert.equal(result.requestChildren[0].prepared.status().pending,true);
-  await f.cleanup();
-  assert.equal(result.proposals.length,0);
-  assert.deepEqual(f.events,['pin','borrow-0','export','retire-0','unpin']);
-});
-
-test('partial member prefix refusal retains original sibling and releases pin without a fabricated Source set',async()=>{
-  const f=prefixFixture({failBorrowAt:2});
-  await assert.rejects(f.run(),error=>error===f.primary);
-  assert.deepEqual(f.events,['pin','borrow-0','borrow-1']);
-  assert.equal(f.exportCalls(),0);
-  assert.equal(f.children[0].length,1);
-  await f.cleanup();
-  assert.deepEqual(f.events,['pin','borrow-0','borrow-1','retire-0','unpin']);
-});
-
-test('failed Source export keeps original capture prefix child pending until enclosing capture ends',async()=>{
-  const f=prefixFixture({exportFailure:true});
-  await assert.rejects(f.run(),error=>error===f.primary);
-  assert.deepEqual(f.events,['pin','borrow-0','export']);
-  const child=f.children[0][0].prepared;
-  await child.release();
-  assert.equal(child.status().pending,true);
-  assert.deepEqual(f.events,['pin','borrow-0','export']);
-  await f.cleanup();
-  assert.deepEqual(f.events,['pin','borrow-0','export','retire-0','unpin']);
-});
-
-test('member capture control does not consume a row constructor from the original row bound',async()=>{
-  const f=fixture({managed:true});
-  // Explicit pre-retained control port, no native capacity or permission
-  // claimed. The actual member borrow is covered by the separate prefix case.
-  const control=Object.freeze({prepared:Object.freeze({status:()=>({pending:false})})});
-  f.requestChildren.push(control);
-  const result=await f.run();
-  assert.equal(result.rowsOf[0].length,3);
-  assert.equal(f.requestChildren.length,4);
-  assert.equal(f.requestChildren[0],control);
-  assert.equal(f.debits.length,3);
-});
-
 test('CREATE inventory consumes the original checked proposal wire before any lossy JS number encoding',()=>{
   const wire='{"state":"present","value":{"wide":9007199254740993}}';
   const value=JSON.parse(wire).value;
@@ -742,30 +395,6 @@ test('CREATE inventory consumes the original checked proposal wire before any lo
   assert.equal(result.rows[0].proposalWire,wire);
   assert.deepEqual(result.rows[0].value,value);
   assert.deepEqual(result.createRows[0].identity,originalIdentity);
-});
-
-test('actual managed row loop completes each original workspace before the next constructor while retaining all outputs', async () => {
-  const f=fixture({managed:true});
-  const result=await f.run();
-  assert.deepEqual(f.workspaceEvents,[['begin',0],['complete',0],['begin',1],['complete',1],['begin',2],['complete',2]]);
-  assert.equal(f.activeConstructor(),undefined);
-  assert.equal(result.rowsOf[0].length,3);
-  assert.equal(f.requestChildren.length,3);
-  assert.equal(f.settlements.length,0,'workspace completion is not output/child retirement');
-  for(const retained of f.requestChildren)await retained.prepared.release();
-  assert.deepEqual(f.settlements,f.debits);
-});
-
-test('actual managed row loop stops on the same failed constructor and retains its unfinished workspace', async () => {
-  const f=fixture({managed:true,constructorFailureAt:2});
-  await assert.rejects(f.run(),cause=>cause===undefined);
-  assert.deepEqual(f.workspaceEvents,[['begin',0],['complete',0],['begin',1]]);
-  assert.equal(f.activeConstructor(),f.debits[1]);
-  assert.equal(f.contexts.length,2,'the third constructor must not start after failure');
-  assert.equal(f.requestChildren.length,2);
-  assert.equal(f.settlements.length,0,'failed original is still owned by original cleanup');
-  for(const retained of f.requestChildren)await retained.prepared.release();
-  assert.deepEqual(f.settlements,f.debits);
 });
 
 
@@ -803,25 +432,6 @@ test('ordinary CREATE retains the original Run continuation current fence withou
   const current=select(facts,[selected],0);
   assert.equal(typeof current,'function');assert.equal(reads,1);
   current();assert.equal(reads,2);
-});
-
-test('CREATE continuation namespace follows its original Mapping selection rather than Run current presence', () => {
-  const captureNodes=[];
-  walk(capture,[],captureNodes);
-  const calls=captureNodes.filter(({node})=>node.type==='CallExpression'&&node.callee.name==='continuationOf');
-  assert.equal(calls.length,1);
-  const selected=calls[0].node.arguments.at(-1);
-  const choose=Function('assertCurrent','updateTargetSelections',`return (${captureSource.slice(selected.start,selected.end)});`);
-  const owner={},installation={binding:'original'};
-  const {continuationOf: wire}=createInstalledRowEffectPreviewContext({
-    singular:{profile:{continuation:'legacy',continuationBinding:'binding'},continuationBinding:'original'},
-    contractCidOf:()=>cid('a'),ownerOf:()=>owner,installationFacts:actual=>{assert.equal(actual,owner);return installation;}});
-  const serialize=selections=>JSON.parse(wire({request:'request',attempt:'attempt'},
-    {programId:'program',stageId:'stage',stageIndex:0},[{kind:'create',effectId:'append'}],['dispatch'],choose(()=>{},selections)));
-  const ordinary=serialize(undefined);
-  assert.equal(Object.hasOwn(ordinary,'stage_index'),false);
-  assert.equal(Object.hasOwn(ordinary.members[0],'installation'),false);
-  const mapped=serialize([{}]);assert.equal(mapped.stage_index,0);assert.deepEqual(mapped.members[0].installation,installation);
 });
 
 test('Run continuation current cannot replace an original Mapping selection current assertion', () => {
@@ -930,25 +540,6 @@ test('a Checkpoint target read refuses a Site without an original currency callb
     dispatchRequestCid: 'dispatch', subjectCid: 'subject',
     targetReads: {authorize: () => ({action: 'dispatch'})}}),
   {code: 'InstalledRowEffectTargetReadApprovalNotAdmitted'});
-});
-
-test('actual managed row loop composes the original owned request child without replacing its factory', async () => {
-  const f = fixture({managed: true}); let cleanup = false, factories = 0, prepares = 0;
-  f.owned.prepareRequestChild = context => {
-    factories++;
-    const result = f.owned.prepareRequest(context);
-    return {prepare() {prepares++; return result;}, release: () => cleanup,
-      retry: () => cleanup, status: () => ({pending: !cleanup})};
-  };
-  await f.run();
-  assert.equal(factories, 3); assert.equal(prepares, 3);
-  assert.deepEqual(f.workspaceEvents, [['begin',0],['complete',0],['begin',1],['complete',1],['begin',2],['complete',2]]);
-  for (const retained of f.requestChildren) await retained.prepared.release();
-  assert.equal(f.settlements.length, 0);
-  cleanup = true;
-  for (const retained of f.requestChildren) await retained.prepared.retry();
-  assert.deepEqual(f.settlements, f.debits);
-  assert.equal(factories, 3, 'cleanup never invokes another request factory');
 });
 
 // Actual original dispatcher/target-read constructors; permission, Core
@@ -1228,21 +819,6 @@ test('cold reconstruction selects each actual saved member input before that sam
   for (const child of f.children) await child.prepared.release();
   assert.equal(f.finalRetire(), true);
   assert.deepEqual(f.events.slice(-2), ['retire-0', 'retire-1']);
-});
-
-
-test('managed request projection forwards the same completed original row and constructor coordinates', async () => {
-  const f = fixture({managed: true, controlFrame: true, requestProjection: true});
-  const result = await f.run();
-  assert.equal(f.projections(), 3);assert.equal(f.debits.length, 3);
-  assert.deepEqual(f.workspaceEvents, [
-    ['begin', 0], ['complete', 0], ['project', 0],
-    ['begin', 1], ['complete', 1], ['project', 1],
-    ['begin', 2], ['complete', 2], ['project', 2],
-  ]);
-  result.rowsOf[0].forEach((row, index) => assert.strictEqual(row.entry.value, f.contexts[index].value));
-  for (const retained of f.requestChildren) await retained.prepared.release();
-  assert.deepEqual(f.settlements, f.debits);
 });
 
 test('combined dispatch keeps the original claim and response across the provider await', async () => {

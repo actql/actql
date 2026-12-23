@@ -22,7 +22,7 @@ import {KINTONE_RECORD_UPDATE_OPERATION} from '../site/kintone-record-write.mjs'
 
 import type {BinaryLike} from 'node:crypto';
 import type {RowEffectKind, RowEffectMember} from '../../../../packages/local-node/connector-installation.js';
-import type {KintoneHttpTarget} from '../site/kintone-http-result.mjs';
+import type {KintoneHttpTarget} from '../site/kintone-record-write.mjs';
 import type {KintoneResponse} from '../site/kintone-record-read.mjs';
 
 type RequestOptions = Parameters<typeof createKintoneUpdateRequestAdapter>[0];

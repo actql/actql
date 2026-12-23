@@ -12,8 +12,25 @@ import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/lo
 import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
-import type {NodeModelEvidenceLoan, NodeModelResourceCutEvidenceLoan, NodeRemainingPublicationCapacity}
-  from './model-entry-journal.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+
+type NodeRemainingPublicationCapacity = () => Readonly<{bytes: bigint; objects: bigint}>;
+type EvidenceStorage = Readonly<{
+  key: Uint8Array;
+  files: object;
+  max_record_bytes: number;
+  remaining_capacity: NodeRemainingPublicationCapacity;
+  fund(bytes: bigint): boolean;
+}>;
+
+type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
+  use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
+) => Promise<Value>;
+type NodeModelResourceCutEvidenceLoan = <Value extends SynchronousRuntimeData>(
+  bounds: Readonly<{maxWireBytes: number; maxDirectoryEntries: number}>, current: () => void,
+  use: (input: Omit<EvidenceStorage, 'fund'>, settlement: Omit<EvidenceStorage, 'fund'>,
+    originalStateFiles: object) => Value,
+) => Promise<Value>;
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;

@@ -8,6 +8,17 @@ import {KINTONE_TARGET_READ_OPERATION} from './kintone-record-delete.mjs';
 import type {KintoneFormAndPageRuntime, KintoneInvocation, KintoneObservationCause,
   KintoneResourceInput, KintoneResourceCall, KintoneResponse, KintoneScope} from './kintone-record-read.mjs';
 
+export type KintoneBoundedHttpRead = (status: number | undefined, body: () => unknown,
+  bytes: number, code: string) => Uint8Array;
+
+export type KintoneHttpWrite = <Observation, Value>(status: number, observation: Observation,
+  project: () => Value) => Value | Readonly<{
+    kind: 'unclassified-response'; observation: Observation; cause: unknown;
+  }>;
+
+export type KintoneHttpTarget = Readonly<{operation: string; method: 'POST' | 'PUT';
+  path: string; override: 'GET' | 'DELETE' | undefined}>;
+
 export const KINTONE_RECORD_CREATE_OPERATION = 'kintone:records:create';
 export const KINTONE_RECORD_UPDATE_OPERATION = 'kintone:records:update';
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};

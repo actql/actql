@@ -7,10 +7,36 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {fundInferCaptureInventory, fundedInferCaptureInventoryCount, fundedInferStoppedAttemptCount} from './infer-operation.mjs';
 import type {openNodeComposedInferProvider} from './infer-operation.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {ModelCallObservationJournal} from './installed-model-continuation-custody.mjs';
-import type {NodeModelRunEvidence, RestoredModelCall} from './model-entry-journal.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
+
+type Provenance = 'immediate' | 'deferred';
+type ResumeClaim = Readonly<{runId: string; intentId: string; claimant: string; generation: number}>;
+type DeferredReference = Omit<ResumeClaim, 'runId'> & Readonly<{checkpointCid: string; resolutionCid: string}>;
+type ModelCallReference = Readonly<{
+  runId: string; runDefinitionCid: string; preparedInvocationCid: string;
+  scopeCid: string; providerBindingCid: string; inputArtifactCid: string;
+  taskIndex: number; strategyRevision: number;
+  ordinal: number; slotCid: string; attemptIndex: number; attemptCid: string;
+  authorityCid?: string; provenance?: Provenance;
+}> & Partial<DeferredReference>;
+type ModelCallEntry = ModelCallReference & Readonly<{provenance: Provenance}>;
+
+type NodeModelRunEvidence = Readonly<{
+  retainSources(evidence: readonly unknown[]): Promise<void>;
+  retainCompletion(observation: unknown, invocation: unknown): Promise<void>;
+}>;
+
+type SavedModelSettlement = 'SavedSuccess' | 'SavedFailure';
+type RestoredModelResponseAdmission = Readonly<{
+  checkpoint_cid: string; intent_id: string; claimant: string; generation: number; resolution_cid: string;
+}>;
+type RestoredModelAttempt = Readonly<{attempt_wire: string; authority_wire: string; authority_cid: string;
+  deferred?: RestoredModelResponseAdmission}>;
+type RestoredModelCall = Readonly<{
+  slot: number;
+  attemptCid: string;
+}> & (Readonly<{state: 'EnteredUnknown'; original?: RestoredModelAttempt}> | Readonly<{state: SavedModelSettlement; bundleCid: string}>);
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Holding = ReturnType<typeof preparePrivatePublicationHolding>;
@@ -20,7 +46,7 @@ type Store = ModelEvidenceLimit & Parameters<typeof preparePrivatePublicationHol
 type Evidence = Readonly<{wire: string; identity: string}>;
 type HoldingControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] &
-  Parameters<ModelCallObservationJournal['observeImmediateModelCall']>[0];
+  ModelCallEntry;
 type EntryObservation = Readonly<{state: string; reportRecoveredFailure?(): void}>;
 type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefined>;
 type ReadEntry = (slot: number) => ModelEntry | undefined;

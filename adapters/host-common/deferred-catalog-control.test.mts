@@ -3,7 +3,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runtimeCore} from './runtime-core.mjs';
-import {preparePinnedEffectSourceSet} from '../host-node/effect-input-export.mjs';
 type Wire = Readonly<{name: string; identity: string; wire: string}>;
 const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
 function fixture() {
@@ -45,13 +44,6 @@ test('unmanaged default still performs eager legacy Catalog lookup',()=>{
   const f=fixture();
   assert.equal(f.query().catalogDeferred,undefined);
   assert.deepEqual(f.calls,['issuer','legacy-catalog']);
-});
-
-test('deferred Catalog without an actual late provider refuses before inputs or export',async()=>{
-  let inspected=0;
-  await assert.rejects(preparePinnedEffectSourceSet({moon:{clientProgramEffectInputCount(){inspected++;}},
-    localEvidenceContext:{catalogDeferred:true}} as unknown as Parameters<typeof preparePinnedEffectSourceSet>[0]),/MissingOriginalCatalogConstruction/);
-  assert.equal(inspected,0);
 });
 
 // Exercise the actual Content adapter with explicit Core issuer doubles. These

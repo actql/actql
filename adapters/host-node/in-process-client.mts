@@ -15,7 +15,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 import {refuseUnownedRunState, type RunStateService} from '../host-common/run-state-access.mjs';
-import type {describeAuthorizedResult} from './result-access.mjs';
+import type {describeAuthorizedResult} from '../host-common/result-access.mjs';
 import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process-result.mjs';
 import {publicClientErrorReply} from './client-error-reply.mjs';
 

@@ -107,7 +107,6 @@ import type {createInstalledRowEffectRecoveryBacking} from './installed-row-effe
 import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
-import type {createInstalledRowEffectCaptureStage} from './installed-row-effect-capture-stage.mjs';
 import type {createInstalledRowEffectPreview, createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import {createInstalledRowEffectFootprint} from './installed-row-effect-preview.mjs';
 import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
@@ -140,12 +139,11 @@ import type {InstalledEffectPlanRecipe, InstalledRegisteredCatalogRead} from './
 type Construction = Parameters<typeof createInstalledRowEffectConstruction<{close(): unknown}>>[0];
 type ConstructedOwner = Parameters<Construction['createRowEffectStage']>[0][0];
 type Limits = Construction['defaultLimits'];
-type CaptureControls = Parameters<typeof createInstalledRowEffectCaptureStage>[0];
-type Capture = ReturnType<typeof createInstalledRowEffectCaptureStage>;
-type CaptureInput = Parameters<Capture>[0];
-type Member = CaptureInput['members'][number];
-type RowMember = (Omit<Extract<Member, {mapping: object}>, 'stageIndex'> |
-  Omit<Extract<Member, {command: object}>, 'stageIndex'>) & Readonly<{stageIndex?: number}>;
+type RequestControls = Parameters<typeof createInstalledRowEffectRequests>[0];
+type RequestMember = Parameters<ReturnType<typeof createInstalledRowEffectRequests>['requestEntry']>[0];
+type Member = RequestMember & Readonly<{stageIndex: number}>;
+type RowMember = RequestMember & Readonly<{stageIndex?: number}>;
+type CaptureRowControls = Parameters<typeof createInstalledRowEffectCaptureRows<Member>>[0];
 type ComposeDescriptor = Readonly<{effectId: string; kind: string; target?: string;
   mappingRef?: string; mappingCid?: string}>;
 type RecoveryBase = Parameters<typeof createInstalledRowEffectRecovery>[0];
@@ -157,26 +155,26 @@ type RouteControls = Parameters<typeof createInstalledRowEffectPhysicalRoute<Row
 type ProjectionControls = Parameters<typeof createInstalledRowEffectOwnerProjection>[0];
 type ProjectionOwner = Exclude<NonNullable<ReturnType<ProjectionControls['rowInstallations']['get']>>, readonly unknown[]>;
 type RunControls = Parameters<typeof createInstalledRowEffectRunControls>[0];
-type RequestControls = Parameters<typeof createInstalledRowEffectRequests>[0];
 type FootprintControls = Parameters<typeof createInstalledRowEffectFootprint<RowMember>>[0];
 type RecoveryBackingControls = Parameters<typeof createInstalledRowEffectRecoveryBacking<RowMember>>[0];
 type InstalledMapping = Extract<Member,{mapping:object}>['mapping'] & Readonly<{target: string}>;
 type InstalledCommand = Extract<Member,{command:object}>['command'];
-type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityControls['moon'] & ReadControls['moon'] &
+type Runtime = CaptureRowControls['moon'] & RecoveryControls['moon'] & CapabilityControls['moon'] & ReadControls['moon'] &
   Parameters<typeof createInstalledRowEffectMembers>[0]['moon'] & ProjectionOwner['moon'] &
   Parameters<typeof createInstalledRowEffectPreview<Member>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPreviewContext<RowMember, unknown>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectCommit<RowMember>>[0]['moon'] &
   Parameters<typeof createInstalledMappedRequestMatch>[0] &
   Parameters<typeof createInstalledRowEffectClaims<RowMember>>[0]['moon'] &
-  Readonly<{clientEffectRowTargetsExisting(kind: unknown): boolean;
+  Readonly<{strategyPublicationContractIdentity(value: unknown): string;
+    clientEffectRowTargetsExisting(kind: unknown): boolean;
     clientEffectRequestFactsAdmit: RequestControls['admitRequestFacts']}> &
   Parameters<typeof createInstalledRowEffectPhysicalOperation<RowMember>>[0]['moon'] &
   RecoveryBackingControls['moon'] & Parameters<ReturnType<typeof createInstalledRowEffectConstruction>['installedRowEffectUnit']>[0] &
   Readonly<{clientProgramInstalledEffectManagedPlanShape?: import('./installed-effect-plan.mjs').InstalledEffectManagedShape}>;
-type CaptureOwner = ReturnType<CaptureControls['ownerOf']>;
 type TargetOwner = ReturnType<TargetControls['ownerOf']>;
-type Driver = ConstructedOwner['owned'] & CaptureOwner['owned'] & TargetOwner['owned'] &
+type Driver = ConstructedOwner['owned'] & CaptureRowControls['owned'] & TargetOwner['owned'] &
+  Parameters<typeof finalizeCapturedEffectMemberRequests>[0]['owned'] &
   ReturnType<CapabilityControls['ownerOf']>['owned'] & ReturnType<ReadControls['ownerOf']>['owned'] &
   ReturnType<RouteControls['ownerOf']>['owned'] & ReturnType<RequestControls['ownerOf']>['owned'] &
   ReturnType<FootprintControls['ownerOf']>['owned'] & ReturnType<RecoveryBackingControls['ownerOf']>['owned'] &
@@ -198,7 +196,7 @@ type Driver = ConstructedOwner['owned'] & CaptureOwner['owned'] & TargetOwner['o
     project(facts: object): NonNullable<ReturnType<RouteControls['projectOwnedResponse']>> & {then?: never};
   }>;
 type Owner = Omit<ConstructedOwner,'moon'|'site'|'installed'|'installedCommands'|'storeMappings'|'owned'> &
-  Omit<CaptureOwner & TargetOwner, 'owned' | 'site'> & Readonly<{
+  Omit<TargetOwner, 'owned' | 'site'> & Readonly<{
   moon: Runtime;
   installed: readonly InstalledMapping[];
   installedCommands: readonly InstalledCommand[];
@@ -957,8 +955,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   const {describeMember, checkRows, observeRows} = createInstalledRowEffectReadOperations<RowMember>({
     moon, ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
     resourceFields, readDecision, sameValue, cidPattern, fail,
-  }) as ReturnType<typeof createInstalledRowEffectReadOperations<RowMember>> &
-    Pick<CaptureControls, 'describeMember' | 'checkRows' | 'observeRows'>;
+  });
 
   const decideTargetRead = createInstalledRowEffectTargetAuthorization<RowMember>({ownerOf, targetPlanOf, recipeOf, fail});
 
@@ -982,7 +979,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     };
     current();
     type ControlRun = Parameters<typeof prepareInstalledEffectControlConstruction>[0];
-    type ManagedEffect = NonNullable<CaptureInput['managedEffect']>;
+    type ManagedEffect = NonNullable<Parameters<ReturnType<typeof createInstalledRowEffectPhysicalOperation<RowMember>>>[0]['managedEffect']>;
     const runtime = moon as Runtime & ControlRun['runtime'] & ManagedEffect['runtime'] & Readonly<{
       clientProgramInstalledEffectManagedOperationPlan?: ControlRun['readPlan'];
     }>;

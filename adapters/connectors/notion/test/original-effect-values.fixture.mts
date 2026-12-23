@@ -10,7 +10,7 @@ import {runCapturedEffectComputation} from '../../../host-node/entry.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 
 import type {contentGenerationControl} from '../../../host-common/content-generation-control.mjs';
-import type {exportPinnedEffectLocalResult} from '../../../host-node/effect-input-export.mjs';
+import type {exportPinnedEffectLocalResult} from '../../../host-node/effect-source-stream.mjs';
 
 type EffectExport = Parameters<typeof exportPinnedEffectLocalResult>[0];
 type Execution = Awaited<ReturnType<typeof runCapturedEffectComputation>> & EffectExport['execution'];

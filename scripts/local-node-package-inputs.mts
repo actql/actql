@@ -40,7 +40,6 @@ const hostAdapters = [
   'adapters/host-node/installed-effect.mjs',
   'adapters/host-node/local-account-config.mjs',
   'adapters/host-node/in-process-result.mjs',
-  'adapters/host-node/result-access.mjs',
   'adapters/host-common/run-state-access.mjs',
   'adapters/host-node/installed-row-source.mjs',
   'adapters/host-node/installed-rest-source.mjs',

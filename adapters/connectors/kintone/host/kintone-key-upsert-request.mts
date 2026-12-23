@@ -1,6 +1,6 @@
 // Native proposal and request DATA. The existing installed Effect owns the
 // read decision, Preview, claim, physical write and Unknown recovery.
-import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-http-result.mjs';
+import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-record-write.mjs';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';

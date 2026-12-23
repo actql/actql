@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {exportPinnedEffectLocalResult} from '../../../host-node/effect-input-export.mjs';
+import {exportPinnedEffectLocalResult} from '../../../host-node/effect-source-stream.mjs';
 import {createNotionOriginalEffectPropertyCodec} from '../host/original-effect-property-codec.mjs';
 import {moon, originalNotionCatalog, originalNotionEffectValuesFixture,
   propertyWriteLimits, originalRowLimits, writeLimits} from './original-effect-values.fixture.mjs';

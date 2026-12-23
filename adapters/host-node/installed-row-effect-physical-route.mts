@@ -5,7 +5,6 @@ import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../ho
 import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
-import type {bindNodeJournalReadFunding} from './result-access.mjs';
 import type {ControlWork, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {selectInstalledEffectWriteBranch} from './installed-effect-recipe.mjs';
 import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
@@ -99,12 +98,12 @@ type RowDispatchWork = Readonly<{
 }>;
 export type RunJournalRowDispatch = (work: RowDispatchWork) => Promise<Readonly<{claimed: boolean}>>;
 type Journal = NodeValuesJournal['scopedFacts'];
-type ReadFunding = ReturnType<typeof bindNodeJournalReadFunding>;
 type JournalDispatchAccess = Readonly<{
   current(): boolean;
-  fund_body: ReadFunding['body'];
-  fund_run: ReadFunding['run'];
-  fund_nested: ReadFunding['nested'];
+  fund_body(bytes: bigint): boolean;
+  fund_run(stage: string, sourceBytes: number, retainedLow: number, retainedHigh: number,
+    nodes: number, depth: number): boolean;
+  fund_nested(bytes: number, nodes: number, depth: number): boolean;
 }>;
 type ObservedEffectResponse = Physical & Readonly<{
   observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;

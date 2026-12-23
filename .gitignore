@@ -90,8 +90,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/acquired-effect-computation.test.mjs
 !/adapters/host-node/acquired-effect-keyed-prefix.test.mjs
 !/adapters/host-node/acquired-effect-keyed-publication.test.mjs
-!/adapters/host-node/acquired-effect-source-authorization.test.mjs
-!/adapters/host-node/acquired-effect-source-binding.test.mjs
 !/adapters/host-node/acquired-effect-unknown-primary.test.mjs
 !/adapters/host-node/acquired-model-publication.test.mjs
 !/adapters/host-node/authorization-gate-model.test.mjs
@@ -108,7 +106,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-dispatch-observation.test.mjs
 !/adapters/host-node/client-dispatch-owner.test.mjs
 !/adapters/host-node/client-effect-query-time.test.mjs
-!/adapters/host-node/client-effect-target-checkpoints.test.mjs
 !/adapters/host-node/client-http.test.mjs
 !/adapters/host-node/client-interactive-plan.test.mjs
 !/adapters/host-node/client-join-scale-public.test.mjs
@@ -146,15 +143,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-submission-usage.test.mjs
 !/adapters/host-node/client-submission.test.mjs
 !/adapters/host-node/client-timestamp-pattern-refusal.test.mjs
-!/adapters/host-node/client-two-source-checkpoints.test.mjs
 !/adapters/host-node/client-values-fragment-capacity.test.mjs
 !/adapters/host-node/client-values-join-profile.test.mjs
 !/adapters/host-node/client-values-row-limit.fixture.mjs
 !/adapters/host-node/client-values-row-limit.test.mjs
 !/adapters/host-node/composed-infer-provider.test.mjs
 !/adapters/host-node/delegation-fixture.mjs
-!/adapters/host-node/effect-authorization-cleanup.test.mjs
-!/adapters/host-node/effect-authorization-options.test.mjs
 !/adapters/host-node/effect-cleanup-composition.test.mjs
 !/adapters/host-node/effect-preflight-custody.test.mjs
 !/adapters/host-node/embedded-installation.test.mjs
@@ -229,7 +223,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/installed-row-source.test.mjs
 !/adapters/host-node/installed-row-write.test.mjs
 !/adapters/host-node/installed-source-bounds.test.mjs
-!/adapters/host-node/installed-source-checkpoint-range.actual.test.mjs
 !/adapters/host-node/installed-source-inventory.test.mjs
 !/adapters/host-node/installed-source-path-range.actual.test.mjs
 !/adapters/host-node/installed-source-read-range.actual.test.mjs
@@ -239,9 +232,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/local-continuation-evidence.test.mjs
 !/adapters/host-node/local-files-lookup-policy.test.mjs
 !/adapters/host-node/local-result-authorization.test.mjs
-!/adapters/host-node/local-result-metadata-demand.actual.test.mjs
-!/adapters/host-node/local-result-read-wire-workspace.test.mjs
-!/adapters/host-node/local-result-read-workspace.actual.test.mjs
 !/adapters/host-node/local-values-plan-policy.test.mjs
 !/adapters/host-node/local-values-plan.test.mjs
 !/adapters/host-node/local-values-policy-original.test.mjs
@@ -279,13 +269,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/request-model-caller-lifetime.test.mjs
 !/adapters/host-node/request-model-material-resources.test.mjs
 !/adapters/host-node/request-model-source-ledger.test.mjs
-!/adapters/host-node/requested-effect-checkpoints.test.mjs
 !/adapters/host-node/rest-source-initial-material.test.mjs
 !/adapters/host-node/rest-source-page-typed.test.mjs
 !/adapters/host-node/result-snapshot-control.test.mjs
 !/adapters/host-node/row-source-credential-acquisition.test.mjs
 !/adapters/host-node/run-observation-key.test.mjs
-!/adapters/host-node/sealed-effect-review-checkpoints.test.mjs
 !/adapters/host-node/source-multi-infer-evidence-public.test.mjs
 !/adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs
 !/adapters/host-node/source-profile-custody.test.mjs

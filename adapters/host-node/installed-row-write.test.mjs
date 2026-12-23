@@ -16,7 +16,6 @@ import {createInstalledRowEffectRequests} from './installed-row-effect-members.m
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
 import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
-import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
 import {openRowSourceCredentialSite} from './installed-row-source.mjs';
@@ -39,11 +38,6 @@ import {prepareSheetsAppend, sendSheetsAppend, SHEETS_APPEND_OPERATION,
   from '../connectors/sheets/site/sheets-exchange.mjs';
 
 const {sheetsRangeTargetHttpRequest} = sheetsMoon;
-
-// Execute the complete internal adapter with its actual transport callees.
-// The constructor test below separately imports and exercises its real caller.
-const captureSource = readFileSync(new URL('./installed-row-effect-capture-stage.mjs', import.meta.url), 'utf8');
-const captureTree = parse(captureSource, {ecmaVersion: 'latest', sourceType: 'module'});
 const deriveInstalledRowWriteOriginal = (write, registration) => deriveWrite(write, registration, fixtureHttpValidation);
 const deriveInstalledRowWrite = (...args) => deriveInstalledRowWriteOriginal(...args).driver;
 
@@ -1425,69 +1419,4 @@ test('Command construction requires SAME driver definition provider and immutabl
   assert.throws(()=>capture(definition,driver,Object.freeze({}),construction),{code:'InvalidInstalledEffectDriverConstruction'});
   const bad=Object.freeze({...construction,write:Object.freeze({...construction.write,operation:'sheets:clear'})});
   assert.throws(()=>capture(definition,Object.freeze({...driver,managedPlanConstruction:bad}),provider,bad),{code:'InvalidInstalledEffectDriverConstruction'});
-});
-
-
-test('actual member capture caller defers SAME original recovery until Preview and retains failing siblings', async () => {
-  const stage = captureTree.body.find(node => node.declaration?.id?.name === 'createInstalledRowEffectCaptureStage').declaration;
-  const capture = stage.body.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'captureStage');
-  const recovery = capture.body.body.filter(node => node.type === 'ForOfStatement' &&
-    captureSource.slice(node.start, node.end).includes('await retained.prepare()'));
-  assert.equal(recovery.length, 1);
-  const finishRecovery = Function('members','ownerOf','recipeOf','currents','entries','memberCaptures','observations',
-    `return (async()=>{const connectorRecovery=[];${captureSource.slice(recovery[0].start,recovery[0].end)};return connectorRecovery;})();`);
-  for (const failing of [false,true]) {
-    const events=[],members=[{memberIndex:0},{memberIndex:1}],parent={},prepared={},identity={},plan={};
-    const tokens=members.map(()=>({})); let retired=false,markCaptureFinished;
-    const moon={clientProgramInstalledEffectDependencySourcesPin(p,original,intent,selected) {
-        assert.deepEqual([p,original,intent,selected],[parent,prepared,identity,plan]);return {$tag:1,_0:{}};
-      },clientProgramEffectInputExportLimits:()=>({}),clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:plan}),
-      clientProgramInstalledEffectOperationConstructionRetain(p,original,intent,selected,index,perRow) {
-        assert.strictEqual(p,parent);assert.strictEqual(original,prepared);assert.strictEqual(intent,identity);
-        assert.strictEqual(selected,plan);assert.equal(perRow,false);events.push('borrow'+index);
-        return {$tag:1,_0:tokens[index]};
-      } ,clientProgramInstalledEffectOperationConstructionBegin(token) {
-        assert(tokens.includes(token));return {$tag:1,_0:undefined};
-      },clientProgramInstalledEffectOperationConstructionComplete(token) {
-        events.push('complete'+tokens.indexOf(token));return {$tag:1,_0:undefined};
-      },clientProgramInstalledEffectOperationRetire(token) {assert(retired);return {$tag:1,_0:true};}};
-    const managedEffect={controlConstruction:(receiver,method,args)=>Reflect.apply(method,receiver,args),runtime:moon,value:parent,prepared,request:identity,operationPlan:plan,
-      readPlan:moon.clientProgramInstalledEffectManagedOperationPlan};
-    const descriptions=[{},{}],entries=[[{}],[{}]];
-    const owners=members.map((member,index)=>({profile:{source:'fixture'},managedPlanRecipe:{captureConstruction:{operationIndex:0},
-      memberOperations:[{operation:'capture'}]},owned:{recoveryEntry(context) {
-        assert.strictEqual(this,owners[index].owned);assert.strictEqual(context.member,member);
-        assert.strictEqual(context.current,descriptions[index]);assert.strictEqual(context.entries,entries[index]);
-        events.push('recovery'+index);if(failing&&index===1)throw undefined;
-        return {kind:'original',wire:'wire'+index,observationCid:'cid'+index};
-      }}}));
-    const ownerOf=member=>owners[member.memberIndex], recipeOf=member=>ownerOf(member).managedPlanRecipe;
-    Object.assign(managedEffect.controlConstruction,{retainInputs(){}});
-    registerInstalledEffectDependencyOriginal(managedEffect.controlConstruction,
-      {runtime:moon,parent,prepared,request:identity,plan,current(){}});
-    let originalEntries;
-    const capture=prepareInstalledRowEffectCaptureInputs({
-      moon,prepared,identity,managedEffect,members,ownerOf,recipeOf,plan:{outputLimits:{}},
-      runLimits:()=>({body:{}}),store:{},exportLimits:()=>[],preparePinnedEffectSourceSet:async()=>({payloads:[]}),
-      cid:()=>providerCid,ownChildren(){},ownInputs(_release,finish){markCaptureFinished=finish;},
-      readEntries:()=>originalEntries,retireRoute:()=>retired,
-      fail:code=>{throw Object.assign(new Error(code),{code});},
-    });
-    await capture.sourceExport;
-    const finish = () => {
-      originalEntries=entries;
-      return finishRecovery(members,ownerOf,recipeOf,capture.currents,entries,capture.memberCaptures,capture.observations);
-    };
-    assert.deepEqual(events,['borrow0','borrow1']);assert.equal(capture.requestChildren.length,2);
-    assert.deepEqual(capture.proposals,[[],[]]);capture.currents.push(...descriptions);events.push('Preview');
-    if(failing){let caught=false;try{await finish();}catch(error){caught=true;assert.strictEqual(error,undefined);}
-      assert(caught);assert.deepEqual(events,['borrow0','borrow1','Preview','recovery0','complete0','recovery1']);}
-    else assert.deepEqual(await finish(),[
-      {memberIndex:0,kind:'original',wire:'wire0',observationCid:'cid0'},
-      {memberIndex:1,kind:'original',wire:'wire1',observationCid:'cid1'}]);
-    assert(capture.requestChildren.every(value=>value.prepared.status().pending));
-    markCaptureFinished();retired=true;for(const child of capture.requestChildren)await child.prepared.release();
-    assert(capture.requestChildren.every(value=>value.prepared.status().pending===false));
-    retireInstalledEffectDependencyOriginal(managedEffect.controlConstruction);
-  }
 });

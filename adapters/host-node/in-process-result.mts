@@ -1,6 +1,6 @@
 // Translate one authorized, owner-recorded JSONL delivery into typed Local
 // frames. The canonical serializer and delivery attempt stay in MoonBit.
-import type {deliverAuthorizedResult} from './result-access.mjs';
+import type {deliverAuthorizedResult} from '../host-common/result-access.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
 export type NodeResultDelivery = (request: Delivery[1], sink: Delivery[2], signal?: Delivery[3]) => unknown;

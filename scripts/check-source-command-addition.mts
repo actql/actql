@@ -27,7 +27,7 @@ const digests = () => {
   // These are the original shared execution/authorization/recovery owners;
   // the independent connector is supplied through their existing table port.
   for (const path of ['adapters/host-node/installed-row-source.mjs', 'adapters/host-node/installed-row-effect.mjs',
-    'adapters/host-node/installed-connectors.mjs', 'adapters/host-node/client-checkpoints.mjs',
+    'adapters/host-node/installed-connectors.mjs',
     'packages/local-node/shared-local-host.mjs']) {
     result.push([path, createHash('sha256').update(readFileSync(join(root, path))).digest('hex')]);
   }

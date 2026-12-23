@@ -7,7 +7,7 @@ import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import {publicClientErrorReply} from './client-error-reply.mjs';
-import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
+import type {describeAuthorizedResult, deliverAuthorizedResult} from '../host-common/result-access.mjs';
 import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validResourceInspection, validResourceListing,
   validResourcePeek, validSubmissionAttempt} from
