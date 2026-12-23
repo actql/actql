@@ -30,7 +30,7 @@ fn saved_effect_review_codec_fixture() -> String {
   (
     // Codec DATA only: these deliberately are not admitted computation bodies,
     // a persisted Checkpoint, a current approval scope or a signing authority.
-    #|{"version":"actql-native-local-effect-review/0.1","provider":"native-local-project-mock","request_scope_cid":"request-scope","authority_scope_cid":"authority","request_id":"request","run_definition_wire":"run original","invocation_wire":"invocation original","result_manifest_wire":"manifest original","computation_receipt_wire":"receipt original","captured_run_wire":"capture original","review_projection_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","authoring_context_cid":"authoring original","result_definition_wires":["definition one","definition two"],"result_artifact_wires":["artifact one","artifact two"]}
+    #|{"version":"actql-native-local-effect-review/0.1","provider":"native-local-project-mock","request_scope_cid":"request-scope","authority_scope_cid":"authority","request_id":"request","run_definition_wire":"run original","invocation_wire":"invocation original","result_manifest_wire":"manifest original","computation_receipt_wire":"receipt original","captured_run_wire":"capture original","review_projection_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","authoring_context_cid":"authoring original","preview_wire_cid":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","result_definition_wires":["definition one","definition two"],"result_artifact_wires":["artifact one","artifact two"]}
   )
 }
 
@@ -272,22 +272,17 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
       first,
       projection_cid,
       authoring,
-      preview_wire_cid~,
+      preview_wire_cid,
     )
   }
+  let preview_cid = "sha256:" + "d".repeat(64)
   let measure = @encode.measuring_writer(65536, 128, 4)
-  emit(measure, None)
+  emit(measure, preview_cid)
   let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
   let writer = @encode.writer(bytes, nodes, depth)
-  emit(writer, None)
+  emit(writer, preview_cid)
   let wire = @encode.finish(writer)
   assert_eq(@utf8.encode(wire).length(), bytes)
-  // The saved reference measures the digest field instead of the Review body.
-  assert_eq((bytes, nodes, depth), (10886, 34, 2))
-  assert_eq(
-    @sha.hex(@utf8.encode(wire)),
-    "4a0995a300d9b92c768094623b93955bf6cc95a224af3df0e403273232de46b5",
-  )
   let fields = saved_effect_review_fields(wire, {
     max_wire_bytes: bytes,
     max_nodes: nodes,
@@ -299,26 +294,23 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
     Some(@publication.publication_contract_identity(first)),
   )
   assert_eq(epoch_text(fields, "review_projection_cid"), Some(projection_cid))
-  assert_true(saved_effect_preview_wire_cid(fields) is Ok(None))
-  assert_false(wire.contains("review_wire"))
-  let preview_cid = "sha256:" + "d".repeat(64)
-  let emit_reference = digest => {
-    let writer = @encode.writer(65536, 128, 4)
-    emit(writer, Some(digest))
-    @encode.finish(writer)
-  }
+  assert_eq(saved_effect_preview_wire_cid(fields).unwrap(), preview_cid)
+  assert_false(wire.contains("\"review_wire\":"))
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 65536,
     max_nodes: 128,
     max_depth: 4,
   }
-  let fields = saved_effect_review_fields(emit_reference(preview_cid), limits).unwrap()
-  assert_eq(saved_effect_preview_wire_cid(fields).unwrap(), Some(preview_cid))
-  assert_eq(epoch_text(fields, "review_projection_cid"), Some(projection_cid))
-  assert_true(
-    saved_effect_review_fields(emit_reference("invalid"), limits)
-    is Err(CustodyLost),
-  )
+  let digest_entry = "\"preview_wire_cid\":\"" + preview_cid + "\","
+  for
+    candidate in [
+      wire.replace_all(old=digest_entry, new=""),
+      wire.replace_all(old=preview_cid, new="invalid"),
+    ] {
+    assert_true(
+      saved_effect_review_fields(candidate, limits) is Err(CustodyLost),
+    )
+  }
   assert_eq(saved_effect_review_texts(fields, "result_schema_wires").unwrap(), [
     "schema 雪", "schema two",
   ])

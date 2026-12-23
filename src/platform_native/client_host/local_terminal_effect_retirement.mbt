@@ -685,22 +685,18 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           )
           is Ok(_)
         },
-        retain_review~,
-        projection_custody=preview_wire_cid.map(digest => {
-          (
-            digest,
-            bytes => {
-              capture.prepare_private_store_layouts_construction(
-                0,
-                _ => None,
-                additional_retained=captured_retained,
-                initial_workspace=bytes,
-                initial_block=bytes,
-              )
-              is Ok(_)
-            },
+        preview_wire_cid,
+        bytes => {
+          capture.prepare_private_store_layouts_construction(
+            0,
+            _ => None,
+            additional_retained=captured_retained,
+            initial_workspace=bytes,
+            initial_block=bytes,
           )
-        }),
+          is Ok(_)
+        },
+        retain_review~,
       )
       .map_err(issue => PublicationObservation(issue))
     },

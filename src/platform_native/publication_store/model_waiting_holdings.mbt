@@ -721,7 +721,11 @@ pub fn Store::retire_answered_model_review_in_journal_write(
   guard artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
     return Err(InvalidConfiguration)
   }
-  self.retire_checkpoint_review_holding(write, artifact, crypto, key, fund)
+  self
+  .require_borrowed_journal_write(write)
+  .bind(_ => {
+    self.retire_checkpoint_review_holding(write, artifact, crypto, key, fund)
+  })
 }
 
 ///|
@@ -733,35 +737,31 @@ fn Store::retire_checkpoint_review_holding(
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self
-  .require_borrowed_journal_write(write)
-  .bind(_ => {
-    let original = WaitingReview.original(artifact)
-    let (target, reservation, _, _) = original
-    match
-      read_model_waiting_holding(
-        write.read_access(),
-        original,
-        crypto,
-        key,
-        self.model_waiting_holding_extent(),
-        fund,
-      ) {
-      Ok((row, review)) => {
-        let prefix = @utf8.encode(artifact.checkpoint.checkpoint_id + "\n")
-        guard prefix.length() < review.length() &&
-          review[:prefix.length()] == prefix[:] else {
-          return Err(StateCollision)
-        }
-        remove_expired_review_original(
-          write,
-          target.namespace_name,
-          target.key,
-          reservation,
-          row,
-        )
+  let original = WaitingReview.original(artifact)
+  let (target, reservation, _, _) = original
+  match
+    read_model_waiting_holding(
+      write.read_access(),
+      original,
+      crypto,
+      key,
+      self.model_waiting_holding_extent(),
+      fund,
+    ) {
+    Ok((row, review)) => {
+      let prefix = @utf8.encode(artifact.checkpoint.checkpoint_id + "\n")
+      guard prefix.length() < review.length() &&
+        review[:prefix.length()] == prefix[:] else {
+        return Err(StateCollision)
       }
-      Err(issue) => Err(issue)
+      remove_expired_review_original(
+        write,
+        target.namespace_name,
+        target.key,
+        reservation,
+        row,
+      )
     }
-  })
+    Err(issue) => Err(issue)
+  }
 }

@@ -476,12 +476,15 @@ pub fn Store::effect_preview_restore_construction(
   self : Store,
   checkpoint : @checkpoint.PersistedCheckpoint,
   authoring_cid : String,
+  preview_wire_cid : String,
 ) -> Result[
   (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
   self.with_publication_read(read => {
-    read.effect_preview_restore_construction(checkpoint, authoring_cid)
+    read.effect_preview_restore_construction(
+      checkpoint, authoring_cid, preview_wire_cid,
+    )
   })
 }
 
@@ -490,7 +493,7 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
   read : NativePublicationRead,
   checkpoint : @checkpoint.PersistedCheckpoint,
   authoring_cid : String,
-  preview_wire_cid~ : String? = None,
+  preview_wire_cid : String,
 ) -> Result[
   (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
@@ -498,8 +501,7 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
   guard read.live else { return Err(InvalidConfiguration) }
   let self = read.store
   let original = checkpoint.artifact.checkpoint
-  let digest = preview_wire_cid.unwrap_or(original.review_projection_cid)
-  guard @publication.valid_contract_cid(digest) &&
+  guard @publication.valid_contract_cid(preview_wire_cid) &&
     original.kind == @checkpoint.EffectSet &&
     original.run_definition_cid() is Some(run_definition_cid) &&
     @publication.effect_preview_private_holding_cid_from_original(
@@ -531,7 +533,7 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
         store: self,
         holding,
         semantic_cid: original.required_artifact_cid,
-        projection_cid: digest,
+        projection_cid: preview_wire_cid,
         header,
       },
       { ..layout, retained, },

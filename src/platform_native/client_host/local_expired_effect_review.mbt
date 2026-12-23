@@ -182,21 +182,15 @@ fn NativeLocalHostConnection::close_expired_effect_review_in_transaction(
   guard checkpoint_cursor(continuation) is Some(value) &&
     @decode.open_object(value) is Ok(fields) &&
     epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
-    saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) else {
-    return Err(CustodyLost)
-  }
-  let inline_review = @decode.lookup(fields, "review_wire") is Some(_)
-  if !inline_review &&
-    epoch_text(fields, "review_projection_cid") !=
-    Some(checkpoint.artifact.checkpoint.review_projection_cid) {
+    saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) &&
+    epoch_text(fields, "review_projection_cid") ==
+    Some(checkpoint.artifact.checkpoint.review_projection_cid) else {
     return Err(CustodyLost)
   }
   let (extent, layout) = match
     operations.publication_read.with_read(store, read => {
       read.effect_preview_restore_construction(
-        persisted,
-        authoring,
-        preview_wire_cid~,
+        persisted, authoring, preview_wire_cid,
       )
     }) {
     Ok(value) => value

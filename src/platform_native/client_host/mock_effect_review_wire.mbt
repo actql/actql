@@ -227,7 +227,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_projection_cid,
       authoring_cid,
-      preview_wire_cid=Some(preview_wire_cid),
+      preview_wire_cid,
       connector_recovery~,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
@@ -267,7 +267,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_projection_cid,
       authoring_cid,
-      preview_wire_cid=Some(preview_wire_cid),
+      preview_wire_cid,
       connector_recovery~,
     )
     let continuation = @encode.finish(writer)

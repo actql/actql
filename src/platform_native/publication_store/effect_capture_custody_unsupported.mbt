@@ -80,6 +80,7 @@ pub fn Store::effect_preview_restore_construction(
   _self : Store,
   _checkpoint : @checkpoint.PersistedCheckpoint,
   _authoring_cid : String,
+  _preview_wire_cid : String,
 ) -> Result[
   (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
@@ -101,12 +102,11 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
   _read : NativePublicationRead,
   _checkpoint : @checkpoint.PersistedCheckpoint,
   _authoring_cid : String,
-  preview_wire_cid~ : String? = None,
+  _preview_wire_cid : String,
 ) -> Result[
   (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  ignore(preview_wire_cid)
   Err(UnsupportedTarget)
 }
 
@@ -468,10 +468,10 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  _preview_wire_cid : String,
+  _fund_review : (Int64) -> Bool,
   retain_review~ : Bool = false,
-  projection_custody~ : (String, (Int64) -> Bool)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   ignore(retain_review)
-  ignore(projection_custody)
   Err(UnsupportedTarget)
 }

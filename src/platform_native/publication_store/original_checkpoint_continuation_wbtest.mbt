@@ -131,17 +131,9 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     max_nodes: 100,
     max_depth: 16,
   }
-  for
-    (inline, retain_review) in [
-      (false, false),
-      (true, false),
-      (false, true),
-      (true, true),
-    ] {
-    let name = "retired-review-" +
-      inline.to_string() +
-      "-" +
-      retain_review.to_string()
+  let preview_wire_cid = "sha256:" + @sha.hex(@utf8.encode(preview))
+  for retain_review in [false, true] {
+    let name = "retired-review-" + retain_review.to_string()
     guard native_payload_fixture(name, 65536L)
       is Some((store, authority, library, root)) else {
       fail("terminal Effect retirement requires physical SQLite")
@@ -153,15 +145,11 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         run,
         @publication.run_definition_run_id(run).unwrap(),
       ).checkpoint
-    let continuation = if inline {
-      preview
-    } else {
-      "{\"authoring\":\"original\"}"
-    }
+    let continuation = "{\"preview_wire_cid\":\"" + preview_wire_cid + "\"}"
     let artifact = @checkpoint.seal_checkpoint(
       {
         ..checkpoint,
-        review_projection_cid: "sha256:" + @sha.hex(@utf8.encode(preview)),
+        review_projection_cid: "sha256:" + "d".repeat(64),
         continuation_state_cid: "sha256:" + @sha.hex(@utf8.encode(continuation)),
       },
       limits,
@@ -216,6 +204,29 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       ).unwrap()
       store.with_write(write => custody.persist(write)).unwrap()
     }
+    let review_body = @utf8.encode(
+      artifact.checkpoint.checkpoint_id + "\nsealed Public Review",
+    )
+    let (target, reservation, role, cid) = checkpoint_review_holding_original(
+      artifact.checkpoint_cid,
+    )
+    store.database.begin_immediate().unwrap()
+    store
+    .with_write(write => {
+      store.stage_model_waiting_envelope(
+        write,
+        target,
+        reservation,
+        crypto,
+        key,
+        @publication.private_evidence_aad(role, cid).unwrap(),
+        review_body,
+        @publication.EvidenceLeaf,
+      )
+    })
+    .unwrap()
+    |> ignore
+    store.database.commit().unwrap()
     let sibling = store.database
       .read("effect_preview_custody", keys[1])
       .unwrap()
@@ -224,6 +235,7 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       ("effect_preview_custody", keys[0]),
       ("effect_checkpoint_custody", artifact.checkpoint_cid),
       ("effect_continuation_custody", artifact.checkpoint_cid),
+      (target.namespace_name, target.key),
     ].map(pair => {
       let (table, holding) = pair
       (table, holding, store.database.read(table, holding).unwrap())
@@ -240,6 +252,8 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
           crypto,
           key,
           fund,
+          preview_wire_cid,
+          _ => true,
           retain_review~,
         )
       })
@@ -295,9 +309,25 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         retired_objects += 1L
       }
     }
+    assert_eq(
+      reopened
+      .with_publication_read(read => {
+        read.read_checkpoint_review_holding(
+          artifact.checkpoint_cid,
+          crypto,
+          key,
+          _ => true,
+        )
+      })
+      .unwrap(),
+      if retain_review {
+        Some(review_body)
+      } else {
+        None
+      },
+    )
     if retain_review {
-      // The adopted public reader reaches the same original from its CID,
-      // before joining the scoped Journal Run and releasing the projection.
+      // Private apply evidence is independently authenticated.
       let bytes = @utf8.encode(preview)
       let (
         checkpoint_wire,
@@ -339,7 +369,9 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
             })
             .unwrap()
           let (extent, _) = read
-            .effect_preview_restore_construction(persisted, authoring)
+            .effect_preview_restore_construction(
+              persisted, authoring, preview_wire_cid,
+            )
             .unwrap()
           let fits = extent.fits_review_bound(bytes.length())
           let undersized = extent.fits_review_bound(bytes.length() - 3)
@@ -347,7 +379,9 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
             .read_effect_preview_original_bytes(extent, crypto, key)
             .unwrap()
           let (foreign_extent, _) = read
-            .effect_preview_restore_construction(persisted, other_authoring)
+            .effect_preview_restore_construction(
+              persisted, other_authoring, preview_wire_cid,
+            )
             .unwrap()
           let mismatched_projection = read.read_effect_preview_original_bytes(
             foreign_extent, crypto, key,
@@ -390,7 +424,9 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       let restored_preview = reopened
         .with_publication_read(read => {
           read
-          .effect_preview_restore_construction(restored_checkpoint, authoring)
+          .effect_preview_restore_construction(
+            restored_checkpoint, authoring, preview_wire_cid,
+          )
           .bind(pair => {
             read.read_effect_preview_original_wire(pair.0, crypto, key)
           })
@@ -408,6 +444,8 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
             authoring,
             crypto,
             key,
+            _ => true,
+            preview_wire_cid,
             _ => true,
             retain_review=true,
           )

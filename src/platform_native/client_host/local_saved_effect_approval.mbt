@@ -598,14 +598,10 @@ fn saved_effect_approval_original_from_fields(
 // continuation also binds the exact private Preview needed for execution.
 fn saved_effect_preview_wire_cid(
   fields : @decode.ObjectView,
-) -> Result[String?, NativeClientRunJournalIssue] {
-  match @decode.field(fields, "preview_wire_cid") {
-    Missing => Ok(None)
-    Present(value) =>
-      match @decode.text(value) {
-        Ok(cid) if @publication.valid_contract_cid(cid) => Ok(Some(cid))
-        _ => Err(CustodyLost)
-      }
-    ExplicitNull => Err(CustodyLost)
+) -> Result[String, NativeClientRunJournalIssue] {
+  guard epoch_text(fields, "preview_wire_cid") is Some(cid) &&
+    @publication.valid_contract_cid(cid) else {
+    return Err(CustodyLost)
   }
+  Ok(cid)
 }

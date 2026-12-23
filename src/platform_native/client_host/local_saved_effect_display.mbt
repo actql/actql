@@ -20,9 +20,7 @@ fn NativeLocalSavedEffectReview::read_saved_effect_preview(
   let original = publication_read.with_read(self.store, read => {
     let (extent, layout) = match
       read.effect_preview_restore_construction(
-        persisted,
-        authoring,
-        preview_wire_cid~,
+        persisted, authoring, preview_wire_cid,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
