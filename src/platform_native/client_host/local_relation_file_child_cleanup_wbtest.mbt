@@ -1,6 +1,6 @@
 ///|
 #cfg(target="js")
-test "managed File Work returns siblings in reverse order and retries only the pending child" {
+test "managed File Work sweeps the newest failed acquisition before its siblings" {
   let directory = create_epoch_test_directory()
   let primitives = @node_filesystem.node_local_filesystem()
   let name = "shared-source.json"
@@ -29,8 +29,10 @@ test "managed File Work returns siblings in reverse order and retries only the p
   }
   let (left_root, left) = open()
   let (right_root, right) = open()
+  let (failed_root, failed) = open()
   let attempts : Array[String] = []
-  let permit = Ref(false)
+  let permit_right = Ref(false)
+  let permit_failed = Ref(false)
   let held : Array[() -> Bool] = [
     () => {
       attempts.push("left")
@@ -38,24 +40,37 @@ test "managed File Work returns siblings in reverse order and retries only the p
     },
     () => {
       attempts.push("right")
-      // The physical owner has not acknowledged stop yet. It keeps the
-      // original Reader while the same File Work returns its other child.
-      permit.val && right.close() is Ok(_) && right_root.close() is Ok(_)
+      permit_right.val && right.close() is Ok(_) && right_root.close() is Ok(_)
+    },
+    () => {
+      attempts.push("failed")
+      // The newest acquisition kept its original Reader after failing.
+      permit_failed.val &&
+      failed.close() is Ok(_) &&
+      failed_root.close() is Ok(_)
     },
   ]
-  assert_eq(opens.val, 2)
+  assert_eq(opens.val, 3)
   assert_false(close_managed_file_children(held))
-  assert_eq(attempts, ["right", "left"])
+  assert_eq(attempts, ["failed", "right", "left"])
   assert_eq(closes.val, 1)
   assert_true(left_root.require_current_original_read() is Err(_))
   assert_true(right_root.require_current_original_read() is Ok(_))
-  assert_eq(held.length(), 1)
+  assert_true(failed_root.require_current_original_read() is Ok(_))
+  assert_eq(held.length(), 2)
 
-  permit.val = true
-  assert_true(close_managed_file_children(held))
-  assert_true(close_managed_file_children(held))
-  assert_eq(attempts, ["right", "left", "right"])
-  assert_eq(opens.val, 2)
+  permit_failed.val = true
+  assert_false(close_managed_file_children(held))
+  assert_eq(attempts, ["failed", "right", "left", "failed", "right"])
   assert_eq(closes.val, 2)
+  assert_true(failed_root.require_current_original_read() is Err(_))
+  assert_true(right_root.require_current_original_read() is Ok(_))
+
+  permit_right.val = true
+  assert_true(close_managed_file_children(held))
+  assert_true(close_managed_file_children(held))
+  assert_eq(attempts, ["failed", "right", "left", "failed", "right", "right"])
+  assert_eq(opens.val, 3)
+  assert_eq(closes.val, 3)
   assert_true(right_root.require_current_original_read() is Err(_))
 }

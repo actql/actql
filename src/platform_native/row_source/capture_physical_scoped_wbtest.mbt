@@ -348,9 +348,18 @@ fn capture_fixture_partial_work(
   assert_false(owner.advance(32).unwrap())
   assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 79L)
   assert_true(owner.capture() is Err(Unavailable))
+  let original_run = owner.run.unwrap()
+  assert_true(owner.reader is Some(_))
+  assert_true(owner.root is Some(_))
+  let failure = owner.fail(Unavailable)
+  assert_true(failure.close_transport_for_cleanup().unwrap())
+  assert_true(owner.reader is None && owner.root is None)
+  assert_true(physical_equal(owner.run.unwrap(), original_run))
+  assert_true(@rows.row_run_normal_available(original_run))
+  assert_true(owner.metadata is Some(_))
   let mut closed = false
   for _ in 0..<10000 {
-    match owner.close() {
+    match failure.retry_cleanup() {
       Ok(true) => {
         closed = true
         break

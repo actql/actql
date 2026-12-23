@@ -451,6 +451,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     }
     let source = match outcome {
       Err(failure) => {
+        retain_physical_child(() => {
+          failure.close_transport_for_cleanup() is Ok(true)
+        })
         pending.val = Some(failure)
         return Err(RelationFile(failure.issue()))
       }

@@ -140,6 +140,7 @@ pub fn NativeRelationFileCapture::transport_finished(Self) -> Bool
 type NativeRelationFileContentInput
 
 type NativeRelationFileFailure
+pub fn NativeRelationFileFailure::close_transport_for_cleanup(Self) -> Result[Bool, NativeRelationFileIssue]
 pub fn NativeRelationFileFailure::issue(Self) -> NativeRelationFileIssue
 pub fn NativeRelationFileFailure::retry_cleanup(Self) -> Result[Bool, NativeRelationFileIssue]
 

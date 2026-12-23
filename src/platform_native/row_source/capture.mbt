@@ -148,6 +148,17 @@ pub fn NativeRelationFileFailure::issue(self : Self) -> NativeRelationFileIssue 
 }
 
 ///|
+/// Return the failed child's transport without retiring its original RowRun.
+pub fn NativeRelationFileFailure::close_transport_for_cleanup(
+  self : Self,
+) -> Result[Bool, NativeRelationFileIssue] {
+  match self.owner {
+    None => Ok(true)
+    Some(owner) => owner.close_transport_for_cleanup()
+  }
+}
+
+///|
 pub fn NativeRelationFileFailure::retry_cleanup(
   self : Self,
 ) -> Result[Bool, NativeRelationFileIssue] {
