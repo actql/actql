@@ -270,7 +270,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/ordinary-private-evidence-initialization.test.mjs
 !/adapters/host-node/ordinary-project-source-managed.test.mjs
 !/adapters/host-node/ordinary-source-producer-lifetime.test.mjs
-!/adapters/host-node/original-metadata-physical-port.test.mjs
 !/adapters/host-node/original-retention-rebinding.test.mjs
 !/adapters/host-node/outbound-site-gateway.mjs
 !/adapters/host-node/outbound-site-gateway.test.mjs
@@ -300,7 +299,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/source-profile-custody.test.mjs
 !/adapters/host-node/strategy.test.mjs
 !/adapters/host-node/synthetic-held-values-public.test.mjs
-!/adapters/host-node/table-dependent-input.fixture.mjs
 !/adapters/host-node/table-durable-capture.test.mjs
 !/adapters/host-node/table-owned-site-retirement.test.mjs
 !/adapters/host-node/two-source-public-host.test.mjs
