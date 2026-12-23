@@ -389,8 +389,6 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_effect_send(JsEffectSendPorts) -> @js_async.Promise[JsEffectSendValue]
 
-pub fn client_drive_node_approved_effect_selection(ClientNodeEffectResumeSelection?, NodeApprovedEffectSelectionPorts) -> @js_async.Promise[NodeQueryValue]
-
 pub fn client_drive_node_direct_effect_batch(ClientNodeDirectEffectPrepared, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, Bool, () -> Bool, () -> Unit, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
 
 pub fn client_drive_node_direct_model_recovery(ClientNodeCheckpointClock, Int32, (String, Int32) -> ClientNodeDirectModelRecoveryPage, (String) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
@@ -6943,10 +6941,6 @@ pub fn client_request_scope_cid(@run_publication_host.ClientRequestIdentity) -> 
 
 pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendValue
 
-pub fn client_require_node_approved_effect_claim(String, String, Double, String, String, Double, () -> Unit, () -> Unit) -> Unit
-
-pub fn client_require_node_approved_effect_selection(Result[ClientNodeEffectResumeSelection?, ClientNodeEffectResolutionIssue], () -> @journal.HostError) -> ClientNodeEffectResumeSelection?
-
 pub fn client_require_node_mock_effect_profile(Int32, Bool) -> Unit
 
 pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
@@ -10587,12 +10581,6 @@ pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(Self,
 pub fn NodeApprovedEffectLease::client_start_node_approved_effect_lease(Self, Int64, Int64, (Double) -> Unit) -> Unit
 pub fn NodeApprovedEffectLease::close_workspace(Self, () -> Unit, () -> Unit) -> Unit
 pub fn NodeApprovedEffectLease::retain_workspace(Self) -> Unit
-
-pub(all) struct NodeApprovedEffectSelectionPorts {
-  settle_revoked : (ClientNodeEffectRevalidation) -> @js_async.Promise[NodeQueryValue]
-  observe_revoked : (ClientNodeEffectResumeAdmissionInput) -> @js_async.Promise[Unit]
-  start : (ClientNodeEffectOpenedResume) -> @js_async.Promise[NodeQueryValue]
-}
 
 type NodeApprovedModelFlight
 pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(Self, String?, () -> Unit, (@journal.HostError) -> Unit) -> Unit
