@@ -639,6 +639,15 @@ fn NativeClientMockModelWork::open_original_model(
         return Err(ForeignOriginal)
       }
       sequence
+    } else if sources.bind(original => {
+        @host.client_infer_composed_keyed_lookup(
+          original,
+          self.graph.occurrence,
+        )
+      })
+      is Some(_) {
+      // The retained lookup selects its original join-to-Model range.
+      sequence
     } else {
       guard @execution.select_generated_sequence_prefix(
           sequence,
