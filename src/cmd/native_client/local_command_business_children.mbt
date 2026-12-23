@@ -542,10 +542,8 @@ fn LocalCommandBusinessPreparation::publication_authoring(
   self : LocalCommandBusinessPreparation,
   prepared : @run_host.PreparedClientProgram,
 ) -> @publication.RunEvidenceValue raise ClientStop {
-  guard self.authoring is Some(original) else {
-    stop("LocalAuthoringEvidenceUnavailable")
-  }
-  @run_host.prepared_client_authoring_context_evidence(
-    prepared, original, 65536, 8192, 64,
-  ).unwrap_or_else(() => stop("LocalAuthoringEvidenceUnavailable"))
+  @local_host.native_local_run_authoring_evidence(prepared, self.authoring).unwrap_or_else(() => {
+      stop("LocalAuthoringEvidenceUnavailable")
+    },
+  )
 }

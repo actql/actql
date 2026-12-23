@@ -1483,15 +1483,6 @@ async fn InstalledLocalSubmission::run_computation(
     ] = {
       issue_time: observed_at,
       clock: () => @env.now().to_double(),
-      publication_time: () => {
-        if prepare_capture is Some(_) {
-          @values.epoch_milliseconds_timestamp(
-            @env.now().reinterpret_as_int64(),
-          ).unwrap_or(observed_at)
-        } else {
-          observed_at
-        }
-      },
       compile: _ => {
         let terminal_policy = if @installed_host.native_local_terminal_serialization_occurrence(
             prepared,
@@ -1551,11 +1542,7 @@ async fn InstalledLocalSubmission::run_computation(
         })
       },
       before_publisher: None,
-      authoring: () => {
-        @host.prepared_client_authoring_context_evidence(
-          prepared, authoring, 65536, 8192, 64,
-        ).map_err(_ => InstalledLocalSubmissionIssue::PublicationUnavailable)
-      },
+      authoring: Some(authoring),
       retain: stage => self.retain_publication_stage(stage),
       finish: (accepted, _, _) => {
         guard @installed_host.native_client_submitted_run_admission(accepted)
@@ -1596,6 +1583,7 @@ async fn InstalledLocalSubmission::run_computation(
             Journal(original)
           Authority => Journal(@installed_host.Journal(AuthorizationDenied))
           Publisher(original) => Publisher(original)
+          Authoring => PublicationUnavailable
           Publication(original) => self.publication_issue(original)
           CancellationInstallation => PublicationUnavailable
         }
@@ -2641,7 +2629,9 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
     prepare: (_, _, _) => {
       guard self.managed is Some(managed) else { return Err(Configuration) }
       Ok(execution => {
-        (ports.authoring)().bind(authoring => {
+        ports
+        .authoring_evidence(prepared)
+        .bind(authoring => {
           journal
           .publish_original_terminal_content(
             execution,
@@ -2654,7 +2644,7 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
             selection.result_payload_bytes,
             normalization,
             authoring,
-            ports.publication_time,
+            () => ports.publication_time(),
             ports.clock,
             ports.retain,
           )

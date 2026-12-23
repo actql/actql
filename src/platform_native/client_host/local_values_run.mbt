@@ -84,6 +84,7 @@ pub(all) enum NativeLocalValuesRunIssue {
   CancellationInstallation
   CancellationBinding(NativeLocalAdoptionIssue)
   Publisher(NativeLocalPublisherBindingIssue)
+  Authoring
   Publication(NativeLocalValuesExecutionPublicationIssue)
 }
 
@@ -93,7 +94,6 @@ pub(all) enum NativeLocalValuesRunIssue {
 pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
   clock : () -> Double
   issue_time : String
-  publication_time : () -> String
   compile : (@publication.PublicationContract) -> Result[
     @host.ClientRunCompilation,
     Failure,
@@ -109,7 +109,7 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
     Failure,
   ]
   before_publisher : (() -> Result[Unit, Failure])?
-  authoring : () -> Result[@publication.RunEvidenceValue, Failure]
+  authoring : @host.ClientAuthoringContextPreparation?
   retain : (NativeLocalValuesPublicationStage) -> Unit
   finish : (
     NativeClientSubmittedIntentRecord,
@@ -117,6 +117,41 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
     Failure?,
   ) -> Result[Output, Failure]
   refuse : (NativeLocalValuesRunIssue) -> Failure
+}
+
+///|
+pub fn[Output, Failure] NativeLocalValuesRunPorts::publication_time(
+  self : NativeLocalValuesRunPorts[Output, Failure],
+) -> String {
+  @values.epoch_milliseconds_timestamp((self.clock)().to_int64()).unwrap_or(
+    self.issue_time,
+  )
+}
+
+///|
+pub fn[Output, Failure] NativeLocalValuesRunPorts::authoring_evidence(
+  self : NativeLocalValuesRunPorts[Output, Failure],
+  prepared : @host.PreparedClientProgram,
+) -> Result[@publication.RunEvidenceValue, Failure] {
+  native_local_run_authoring_evidence(prepared, self.authoring).map_err(_ => {
+    (self.refuse)(Authoring)
+  })
+}
+
+///|
+pub fn native_local_run_authoring_evidence(
+  prepared : @host.PreparedClientProgram,
+  original : @host.ClientAuthoringContextPreparation?,
+) -> Result[@publication.RunEvidenceValue, @host.ClientAuthoringContextIssue] {
+  guard original is Some(context) else { return Err(ForeignOriginal) }
+  let bounds = @host.client_standard_program_preparation_limits().checking.input.source
+  @host.prepared_client_authoring_context_evidence(
+    prepared,
+    context,
+    bounds.max_input_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
+  )
 }
 
 ///|
@@ -1096,15 +1131,15 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         store,
         publisher,
         physical,
-        ports.authoring,
-        ports.publication_time,
+        () => ports.authoring_evidence(prepared),
+        () => ports.publication_time(),
         ports.retain,
         issue => (ports.refuse)(Publication(issue)),
         yield_turn=values_yield_turn,
         observe_values_failure~,
       )
     Resident(entry, source) => {
-      let authoring = match (ports.authoring)() {
+      let authoring = match ports.authoring_evidence(prepared) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -1119,7 +1154,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         selection.result_payload_bytes,
         selection.attempt,
         authoring,
-        ports.publication_time,
+        () => ports.publication_time(),
         source.compute,
         source.original,
         ports.retain,
@@ -1131,7 +1166,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       .map_err(issue => (ports.refuse)(Publication(issue)))
     }
     File(file) => {
-      let authoring = match (ports.authoring)() {
+      let authoring = match ports.authoring_evidence(prepared) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -1150,7 +1185,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         file.normalization,
         generations,
         authoring,
-        ports.publication_time,
+        () => ports.publication_time(),
         file.original,
         ports.retain,
         file.stop,

@@ -184,7 +184,6 @@ async fn local_run_prepared_computation(
     {
       clock: () => @env.now().to_double(),
       issue_time: local_utc_now(),
-      publication_time: local_utc_now,
       compile: retention => {
         Ok(selection.request_compilation({ ..run, retention, })) catch {
           ClientStop(_) as issue => Err(issue)
@@ -249,11 +248,7 @@ async fn local_run_prepared_computation(
         }
         Ok(())
       }),
-      authoring: () => {
-        Ok(selection.publication_authoring(prepared)) catch {
-          ClientStop(_) as issue => Err(issue)
-        }
-      },
+      authoring: selection.authoring,
       retain: stage => {
         business.retain_original_values_publication_stage(stage, () => {
           native_timing_begin(4)
@@ -303,6 +298,7 @@ async fn local_run_prepared_computation(
             }
             ClientStop("LocalPublisherAuthorityUnavailable")
           }
+          Authoring => ClientStop("LocalAuthoringEvidenceUnavailable")
           Publication(issue) =>
             local_original_publication_issue(
               selection, settings, business, issue,
