@@ -549,6 +549,13 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           Some((@host.client_authored_query_input_problem, "invalid_input"))
         _ => None
       }
+    Request(QueryLowering(Request(SourceInput(Source(Frontend(issue)))))) if environment.source
+      is Some(Resident(_)) &&
+      @local_input.client_query_frontend_submission_problem(issue) ==
+      Some(("ClientProgramInvalidInput", "invalid_input")) =>
+      // The caller must still prove current alias visibility and project the
+      // retained original diagnostic before making this category public.
+      Some(("ClientProgramInvalidInput", "invalid_input"))
     Request(
       QuerySyntax(Frontend(issue))
       | QueryLowering(Publication(Frontend(issue))),

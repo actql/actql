@@ -2044,6 +2044,14 @@ async fn submit_installed_local(
                 code,
               ),
             )
+          Some(Resident(_)) if code == "ClientProgramInvalidInput" =>
+            (
+              refusal,
+              original.authored_submit_refusal_report(
+                submission, input, scope, environment, publication_wire, terminal,
+                code,
+              ),
+            )
           Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
             let visible = submission.parent is Some(owner) &&
               @client.reserve_request_native_static_observation(
@@ -2083,6 +2091,27 @@ async fn submit_installed_local(
         .resume_original_read_after_preparation()
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
       if resumed is Ok(_) && refusal is Some(problem) {
+        let (problem, refusal_report) = if context.source
+          is Some(Resident(source)) &&
+          problem.0 == "ClientProgramInvalidInput" {
+          let visible = policy.source_diagnostic_visibility(journal)
+          let disclosed = refusal_report is Some(_) &&
+            source.settings.query_aliases
+            .iter()
+            .all(entry => visible(connection, entry.source_ref))
+          // Lookup can reproduce the admitted category without reopening the
+          // Catalog. The diagnostic from the complete publication stays private.
+          (
+            if disclosed {
+              (@host.client_authored_query_input_problem, "invalid_input")
+            } else {
+              problem
+            },
+            None,
+          )
+        } else {
+          (problem, refusal_report)
+        }
         let recorded = journal.record_rejected_local_submission_in_original_read(
           policy,
           scope,
