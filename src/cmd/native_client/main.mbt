@@ -2307,6 +2307,12 @@ async fn main {
         ),
       )
       report_failure_ffi(bytes, bytes.length())
+      if command_preparation_invocation.val is Some(original) {
+        // The failure is already reported. Release the diagnostic aliases
+        // before their original Read and its physical children are returned.
+        original.primary = None
+        original.reply_outcome = None
+      }
       true
     }
   }
