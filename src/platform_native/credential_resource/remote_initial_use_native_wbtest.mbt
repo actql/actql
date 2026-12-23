@@ -229,10 +229,12 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
     .unwrap()
   defer database.close()
   let scope = credential_test_scope("https://resource.example")
-  let grant = local_resource_test_remote_grant(scope)
+  let grant = local_resource_test_remote_grant(scope, max_uses=6)
   let grant_cid = @credential.credential_grant_cid(grant)
   let stages = []
   let sent = []
+  let entered = []
+  let claims = []
   let allowed = Ref(true)
   let now = Ref(1L)
   let service = install_native_credential_resource_service_with_clock(
@@ -255,10 +257,20 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
       allowed.val
     },
     () => now.val,
-    claim_initial_remote_use=Some((_, _, _) => Ok(())),
+    claim_initial_remote_use=Some((_, id, _) => {
+      claims.push(id)
+      Ok(())
+    }),
     retain_remote_use=Some(_ => Ok(())),
   ).unwrap()
-  let send = async fn(id, path, status) noraise {
+  let exchange = async fn(
+    id,
+    path,
+    outcome : Result[
+      @http.NativeHttpResponse,
+      @effect.EffectSendFailure[String],
+    ],
+  ) noraise {
     observe_native_remote_credential_exchange(
       service,
       grant,
@@ -268,20 +280,29 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
       b"",
       () => true,
       (request, current) => {
+        entered.push((request.path, request.use_cid))
         if !current() {
-          return Err(@effect.DefinitelyNotSent(()))
+          return Err(@effect.DefinitelyNotSent("current authority refused"))
         }
         match database.read(use_scope(grant_cid), id) {
           Ok(saved) if (@utf8.decode(saved.body) catch { _ => "" }).has_suffix(
               "\n" + path,
             ) => ()
-          _ => return Err(@effect.DefinitelyNotSent(()))
+          _ =>
+            return Err(
+              @effect.DefinitelyNotSent("the declared target was not retained"),
+            )
         }
-        sent.push(request.path)
-        Ok({ status, body: b"page", headers: [], })
+        if !(outcome is Err(@effect.DefinitelyNotSent(_))) {
+          sent.push(request.path)
+        }
+        outcome
       },
       _ => true,
     )
+  }
+  let send = async fn(id, path, status) noraise {
+    exchange(id, path, Ok({ status, body: b"page", headers: [], }))
   }
   assert_true(send("foreign", "/records-other?cursor=1", 200) is Err(_))
   assert_eq(stages, [])
@@ -291,7 +312,31 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
     database.read(use_scope(grant_cid), "denied") is Err(@sqlite.NotFound),
   )
   allowed.val = true
-  assert_eq(send("first", "/records?cursor=a", 429).unwrap().0.status, 429)
+  let first = send("first", "/records?cursor=a", 200).unwrap().0
+  assert_eq(first.status, 200)
+  assert_eq(first.body, b"page")
+  allowed.val = false
+  assert_true(
+    send("after-account-revocation", "/records?cursor=b", 200)
+    is Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied))),
+  )
+  assert_eq(sent, ["/records?cursor=a"])
+  assert_eq(entered, [("/records?cursor=a", first.use_cid)])
+  assert_eq(claims, ["first"])
+  let refused_id = "after-account-revocation"
+  assert_eq(
+    database.lookup_claim_ordinal(use_scope(grant_cid), refused_id).unwrap(),
+    None,
+  )
+  assert_true(
+    database.read(use_scope(grant_cid), refused_id) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read(outcome_scope(grant_cid), refused_id) is Err(@sqlite.NotFound),
+  )
+
+  allowed.val = true
+  assert_eq(send("throttled", "/records?cursor=b", 429).unwrap().0.status, 429)
   assert_eq(send("second", "/records?cursor=b", 200).unwrap().0.status, 200)
   assert_true(
     send("second", "/records?cursor=c", 200)
@@ -320,6 +365,73 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
     )
     is Err(Journal(@sqlite.Collision)),
   )
+  assert_eq(stages, [
+    "claim", "claim", "send", "http-return", "claim", "claim", "send", "http-return",
+    "claim", "send", "http-return", "claim",
+  ])
+
+  let lost_path = "/records?cursor=lost"
+  assert_true(
+    exchange("lost", lost_path, Err(@effect.PossiblySent("response lost")))
+    is Err(@effect.PossiblySent(CredentialExchangePhysical("response lost"))),
+  )
+  let lost = query_native_credential_use(service, grant, "lost", scope).unwrap()
+  assert_eq(entered.last(), Some((lost_path, lost.use_cid)))
+  assert_eq(lost.outcome, "unknown")
+  assert_eq(lost.status, None)
+  let lost_use = database.read(use_scope(grant_cid), "lost").unwrap()
+  let lost_outcome = database.read(outcome_scope(grant_cid), "lost").unwrap()
+  assert_eq(lost_outcome.body, b"unknown\n")
+  let sent_before_replay = sent.length()
+  let entered_before_replay = entered.length()
+  let claims_before_replay = claims.length()
+  assert_true(
+    send("lost", lost_path, 200)
+    is Err(@effect.PossiblySent(CredentialExchangeOwner(UseAlreadyClaimed))),
+  )
+  assert_eq(sent.length(), sent_before_replay)
+  assert_eq(entered.length(), entered_before_replay)
+  assert_eq(claims.length(), claims_before_replay)
+  let retained_lost_use = database.read(use_scope(grant_cid), "lost").unwrap()
+  assert_eq(retained_lost_use.revision, lost_use.revision)
+  assert_eq(retained_lost_use.body, lost_use.body)
+  let retained_lost_outcome = database
+    .read(outcome_scope(grant_cid), "lost")
+    .unwrap()
+  assert_eq(retained_lost_outcome.revision, lost_outcome.revision)
+  assert_eq(retained_lost_outcome.body, lost_outcome.body)
+
+  let unsent_path = "/records?cursor=unsent"
+  assert_true(
+    exchange(
+      "unsent",
+      unsent_path,
+      Err(@effect.DefinitelyNotSent("physical refusal")),
+    )
+    is Err(
+      @effect.DefinitelyNotSent(CredentialExchangePhysical("physical refusal")),
+    ),
+  )
+  assert_eq(sent.length(), sent_before_replay)
+  assert_eq(entered.length(), entered_before_replay + 1)
+  let unsent = query_native_credential_use(service, grant, "unsent", scope).unwrap()
+  assert_eq(entered.last(), Some((unsent_path, unsent.use_cid)))
+  assert_eq(unsent.outcome, "failed")
+  assert_eq(unsent.status, None)
+  let unsent_use = database.read(use_scope(grant_cid), "unsent").unwrap()
+  assert_eq(unsent_use.revision, 0L)
+  let unsent_outcome = database
+    .read(outcome_scope(grant_cid), "unsent")
+    .unwrap()
+  assert_eq(unsent_outcome.revision, 0L)
+  assert_eq(unsent_outcome.body, b"failed\n")
+  assert_eq(
+    database.lookup_claim_ordinal(use_scope(grant_cid), "unsent").unwrap(),
+    Some(5L),
+  )
+  assert_eq(claims, ["first", "throttled", "second", "lost", "unsent"])
+
+  let stages_before_expiry = stages.length()
   now.val = native_credential_scope_expiry(grant, scope).unwrap()
   assert_true(
     send("second", "/records?cursor=b", 200)
@@ -344,8 +456,9 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
   let retained = database.read(use_scope(grant_cid), "second").unwrap()
   assert_eq(retained.revision, original.revision)
   assert_eq(retained.body, original.body)
-  assert_eq(sent, ["/records?cursor=a", "/records?cursor=b"])
-  assert_eq(stages, [
-    "claim", "claim", "send", "http-return", "claim", "send", "http-return", "claim",
+  assert_eq(sent, [
+    "/records?cursor=a", "/records?cursor=b", "/records?cursor=b", lost_path,
   ])
+  assert_eq(entered.length(), entered_before_replay + 1)
+  assert_eq(stages.length(), stages_before_expiry)
 }
