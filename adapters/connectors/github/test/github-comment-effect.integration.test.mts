@@ -33,7 +33,6 @@ import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {canonicalJson, contentCid} from '../../../host-node/local-account-config.mjs';
-import {trustedReviewers} from '../../../host-node/client-checkpoint-admission-inputs.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
@@ -1080,6 +1079,7 @@ for (const existingCombined of [false, true]) {
     // The old reviewer diagnostics belong to the validator and the initial
     // cleanup owner. The adopted Host rejects caller-supplied reviewer state
     // at its argument boundary, before it can acquire any Journal.
+    const {trustedReviewers} = await import('../../../host-node/client-checkpoint-admission-inputs.mjs');
     await assert.rejects(async () => {
       try { trustedReviewers(undefined); }
       catch (cause) { throw await retainInstalledHostInitializationFailure(cause, {}); }
