@@ -12,9 +12,28 @@ pub struct NativeRegisteredCreateHttp {
   origin : String
   principal : String
   registration : String
+  site : @credential.InstalledCredentialSite
   certificate_authority_path : String?
   credential_environment : String
   max_response_bytes : Int32
+}
+
+///|
+fn native_registered_create_http(
+  codec : @installed_effect.InstalledHttpEffectCreate,
+  principal : String,
+  registration : String,
+  max_response_bytes : Int32,
+) -> NativeRegisteredCreateHttp {
+  {
+    origin: codec.origin,
+    principal,
+    registration,
+    site: codec.credential_site,
+    certificate_authority_path: codec.ca_path,
+    credential_environment: codec.credential_environment,
+    max_response_bytes,
+  }
 }
 
 ///|
@@ -343,17 +362,17 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     return Err(HostAttestationOriginal(CustodyLost))
   }
   let exchange = match
-    (transport.lend)({
-      origin: codec.origin,
-      principal: material.profile.documents.principal,
-      registration: material.registration,
-      certificate_authority_path: codec.ca_path,
-      credential_environment: codec.credential_environment,
-      max_response_bytes: Int32::max(
-        codec.recipe.write.max_response_bytes,
-        codec.recipe.target_read.max_response_bytes,
+    (transport.lend)(
+      native_registered_create_http(
+        codec,
+        material.profile.documents.principal,
+        material.registration,
+        Int32::max(
+          codec.recipe.write.max_response_bytes,
+          codec.recipe.target_read.max_response_bytes,
+        ),
       ),
-    }) {
+    ) {
     Ok(exchange) => exchange
     Err(issue) => return Err(issue)
   }
@@ -674,14 +693,14 @@ async fn NativeRegisteredCreateSubmission::observe_target(
     )
     .map_err(_ => NativeLocalFileEffectTargetIssue::ObservationUnavailable)
     .bind(issuer => {
-      (self.transport.lend)({
-        origin: codec.origin,
-        principal: policy.principal,
-        registration: self.plan.installation.registration,
-        certificate_authority_path: codec.ca_path,
-        credential_environment: codec.credential_environment,
-        max_response_bytes: codec.recipe.target_read.max_response_bytes,
-      })
+      (self.transport.lend)(
+        native_registered_create_http(
+          codec,
+          policy.principal,
+          self.plan.installation.registration,
+          codec.recipe.target_read.max_response_bytes,
+        ),
+      )
       .map(physical => (issuer, physical))
       .map_err(_ => ObservationUnavailable)
     })

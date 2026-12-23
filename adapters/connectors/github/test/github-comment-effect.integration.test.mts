@@ -260,9 +260,21 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   await writeFile(effectProfilePath, canonicalJson(profile));
   const adoptedAuthorization = {principal: adoptedPrincipal, connection: adoptedConnection,
     realization: 'source-free-values'};
+  let resolvedEffectCredentials = 0;
+  const registeredSecret = async (scope: Readonly<Record<string, unknown>>) => {
+    assert.equal(scope.principal, adoptedPrincipal);
+    assert.equal(scope.connectorRegistration, 'github');
+    assert.equal(scope.resourceOrigin, api.origin);
+    assert.equal(scope.namespaceId, site.namespaceId);
+    assert.equal(scope.environment, site.environment);
+    assert.equal(scope.siteKey, site.siteKey);
+    assert.equal(scope.siteGeneration, site.siteGeneration);
+    resolvedEffectCredentials++;
+    return secret();
+  };
   const httpOptions = async (): Promise<InstalledRemoteHostOptions> => {
     const account = await readFile(accountPath);
-    return {directory: hostRoot, resolveSourceSecret: secret,
+    return {directory: hostRoot, resolveSourceSecret: secret, resolveEffectSecret: registeredSecret,
       authenticate: header => header === 'Bearer owner-token' ? adoptedPrincipal : undefined,
       authorization: {...adoptedAuthorization, currentAccount: subject => subject === adoptedPrincipal
         ? account : undefined}};
@@ -358,7 +370,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const [mapping] = published.mappings;
   const openLocal = async () => {
     const client = await connectLocal({mode: 'local', durability: 'durable',
-      installation: {directory: hostRoot, resolveEffectSecret: secret}});
+      installation: {directory: hostRoot, resolveEffectSecret: registeredSecret}});
     const close = () => client.close();
     closers.push(close);
     return {as: async () => client, close};
@@ -379,7 +391,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
   return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
-    alterEffectInput, original, observeJournal, model,
+    alterEffectInput, original, observeJournal, model, resolvedEffectCredentials: () => resolvedEffectCredentials,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
@@ -698,6 +710,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       [{node_id: 'I_7', comment: 'ready to review'}]);
     const preview = requireGithubCommentPreview(state);
     assert.equal(subjectChecks(setup.api).length, 1);
+    assert.equal(setup.resolvedEffectCredentials(), 1);
     assert.deepEqual(commentSends(setup.api), []);
     await host.close();
 
@@ -749,6 +762,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(logicalCommentBody(sent.variables.body), rows[0].comment);
     assert.equal(subjectChecks(setup.api).length, 2);
     assert.deepEqual(confirmationReads(setup.api).map(read => read.variables), [{id: 'IC_1000'}]);
+    assert.equal(setup.resolvedEffectCredentials(), 4);
     await reopened.close();
     const beforeColdRead = setup.api.seen().length;
     const saved = await setup.coldSaved(execution.ref, true);

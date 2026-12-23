@@ -684,6 +684,10 @@ priv struct InstalledCreateHttpRequest {
   expires_at_milliseconds : Double
   principal : String
   connector_registration : String
+  namespace_id : String
+  environment : String
+  site_key : String
+  site_generation : Int32
   verb : String
   headers : FixedArray[@physical_http.NativeHttpHeader]
   response_headers : FixedArray[String]
@@ -744,6 +748,10 @@ fn InstalledRegisteredEffectWork::lend_adopted_create_http(
         expires_at_milliseconds: request.expires_at_milliseconds.to_double(),
         principal: physical.principal,
         connector_registration: physical.registration,
+        namespace_id: physical.site.namespace_id,
+        environment: physical.site.environment,
+        site_key: physical.site.site_key,
+        site_generation: physical.site.site_generation,
         verb,
         headers: request.request_headers
         .map(headers => {

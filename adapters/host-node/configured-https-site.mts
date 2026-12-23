@@ -37,6 +37,10 @@ type InstalledCreateHttpRequest = Readonly<{
   expires_at_milliseconds: number;
   principal: string;
   connector_registration: string;
+  namespace_id: string;
+  environment: string;
+  site_key: string;
+  site_generation: number;
   verb: string;
   headers: readonly Readonly<{name: string; value: string}>[];
   response_headers: readonly string[];
@@ -225,15 +229,16 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         async prepareAdoptedCreateHttp({
           origin, credential_environment, ca, max_secret_bytes, max_response_bytes, url, path,
           operation, max_request_bytes, grant_cid, expires_at_milliseconds,
-          principal, connector_registration, verb, headers, response_headers, names, values, body,
+          principal, connector_registration, namespace_id, environment, site_key, site_generation,
+          verb, headers, response_headers, names, values, body,
         }: InstalledCreateHttpRequest) {
           const resolveSecret = ports?.resolveEffectSecret ?? ports?.resolveSecret;
           if (resolveSecret !== undefined && typeof resolveSecret !== 'function') {
             throw new TypeError('InstalledEffectCredentialSelectionUnavailable');
           }
           const credential = {
-            scope: {principal, connectorRegistration: connector_registration,
-              resourceOrigin: origin},
+            scope: {principal, connectorRegistration: connector_registration, resourceOrigin: origin,
+              namespaceId: namespace_id, environment, siteKey: site_key, siteGeneration: site_generation},
             ca, maxSecretBytes: max_secret_bytes, now: Date.now,
             resolveSecret(scope: Readonly<Record<string, unknown>>, signal: AbortSignal) {
               return resolveSecret === undefined ? process.env[credential_environment] : resolveSecret(scope, signal);
