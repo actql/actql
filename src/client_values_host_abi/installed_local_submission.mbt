@@ -483,25 +483,23 @@ fn InstalledLocalSubmission::prepare(
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
       let infer_count = @host.prepared_client_effect_infer_count(effect)
-      let installed = match file_sources {
-        Some(files) =>
-          !files.effect_writes.is_empty() &&
-          (
-            infer_count == Some(0) ||
+      let registered = infer_count == Some(0) &&
+        owner.retained
+        .map(original => original.has_operator_http_effect())
+        .unwrap_or(false)
+      let installed = registered ||
+        (match file_sources {
+          Some(files) =>
+            !files.effect_writes.is_empty() &&
             (
-              infer_count == Some(1) &&
-              (model_http || journal.sdk_mock_project_selected())
+              infer_count == Some(0) ||
+              (
+                infer_count == Some(1) &&
+                (model_http || journal.sdk_mock_project_selected())
+              )
             )
-          )
-        None =>
-          infer_count == Some(0) &&
-          (
-            self.effect_mapping is Some(_) ||
-            owner.retained
-            .map(original => original.has_operator_http_effect())
-            .unwrap_or(false)
-          )
-      }
+          None => infer_count == Some(0) && self.effect_mapping is Some(_)
+        })
       if !installed {
         return Err(UnsupportedProfile)
       }

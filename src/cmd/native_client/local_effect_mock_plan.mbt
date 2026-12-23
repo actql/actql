@@ -120,9 +120,19 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     business.request_body is Some(@local_host.Effect(body)) &&
     business.effect_model is None &&
     business.request_run is None &&
-    first._retained_models.is_empty() &&
-    first._retained_sources.is_empty() else {
+    first._retained_models.is_empty() else {
     stop("LocalOriginalEffectPlanUnavailable")
+  }
+  let query_contracts = if first._retained_sources.is_empty() {
+    None
+  } else {
+    match runtime.query_contract_assets() {
+      Ok(contracts) => contracts
+      Err(issue) => {
+        self.original.retain_primary(CommandRuntime(issue))
+        stop("PackagedLocalRuntimeChanged")
+      }
+    }
   }
   self.original.with_business_request(self.capture, () => {
     match
@@ -132,7 +142,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         input,
         body,
         [],
-        None,
+        query_contracts,
         self.installed_contracts,
         assets,
         work => business.effect_model = Some(work),

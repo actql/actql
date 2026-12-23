@@ -16,6 +16,14 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 }
 
 ///|
+fn LocalProjectMockEffectSourceInput::page_bytes(self : Self) -> Int64 {
+  match self._retained_reader {
+    Rows(row) => row.limits.page.max_bytes.to_int64()
+    Files(_, _) => local_project_mock_file_limits().page.max_bytes.to_int64()
+  }
+}
+
+///|
 /// Bind the checked acquisition occurrences to their adopted file readers.
 pub fn prepare_native_local_file_effect_sources(
   prepared : @host.PreparedClientEffectComputation,
@@ -193,19 +201,31 @@ pub fn prepare_native_local_registered_effect_plan(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   operations : FixedArray[@local.ClientInstalledEffectOperationDemand],
+  files~ : Array[LocalProjectMockEffectSourceInput] = [],
 ) -> Result[
   @local.ClientInstalledEffectManagedPlan,
   @local.ClientInstalledManagedRunIssue,
 ] {
+  guard files.is_empty() || sources.is_empty() else { return Err(Unsupported) }
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
+  let (inputs, transfer, execution) = if files.is_empty() {
+    (
+      sources.map(value => value.input),
+      sources.map(value => value.profile.transfer_bytes),
+      sources.map(value => value.profile.execution_bytes),
+    )
+  } else {
+    let bytes = files.map(value => value.page_bytes())
+    (files.map(value => value._retained_input), bytes, bytes)
+  }
   @local.prepare_installed_effect_managed_source_plan(
     prepared,
     request,
-    sources.map(value => value.input),
+    inputs,
     query,
     evidence,
-    sources.map(value => value.profile.transfer_bytes),
-    sources.map(value => value.profile.execution_bytes),
+    transfer,
+    execution,
     contracts,
     assets.values,
     Some(assets.fragment),
@@ -243,6 +263,7 @@ pub fn[I] NativeRegisteredCreatePlan::adopt_work(
     contracts,
     assets,
     [self.demand],
+    files=first._retained_sources,
   )
   .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
   .bind(plan => {

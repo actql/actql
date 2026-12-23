@@ -29,6 +29,7 @@ fn audit_local_update_completion_free(
 priv enum LocalMappedWriteProfile {
   UpdateOnly
   ScalarUpsert
+  MappedCreateOnly
   ScalarFile
   OrderedFile
 }
@@ -72,7 +73,8 @@ fn audit_local_mapped_write(
   let mut seen_delete = false
   let ordered = profile == OrderedFile
   let scalar_upsert = profile == ScalarUpsert
-  if scalar_upsert && member_count != 1 {
+  let mapped_create = profile == MappedCreateOnly
+  if (scalar_upsert || mapped_create) && member_count != 1 {
     return ProfileNotInstalled
   }
   for index in 0..<member_count {
@@ -85,6 +87,7 @@ fn audit_local_mapped_write(
     let allowed = match profile {
       UpdateOnly => operation == "update"
       ScalarUpsert => operation == "upsert"
+      MappedCreateOnly => operation == "create"
       ScalarFile => operation == "update" || operation == "delete"
       OrderedFile =>
         operation == "update" || operation == "delete" || operation == "upsert"
@@ -106,6 +109,22 @@ fn audit_local_mapped_write(
     let (kind, selector, fields) = @environment.mapping_permission_rule(
       @results.effect_mapping_rule_selection(rule),
     )
+    if mapped_create {
+      guard kind == operation &&
+        selector == "none" &&
+        literal_count == 0 &&
+        @results.effect_mapping_rule_row_fields(rule) is Some(row_fields) else {
+        return ProfileNotInstalled
+      }
+      let field_count = @environment.mapping_row_fields_count(row_fields)
+      if field_count == 0 ||
+        field_count != fields.length() ||
+        field_count > remaining {
+        return ProfileNotInstalled
+      }
+      remaining -= field_count
+      continue
+    }
     let selector_field = if ordered {
       if operation == "upsert" {
         "key_tuple"
@@ -446,6 +465,17 @@ fn audit_common_mapped_write_normalization_inventory(
     ProfileNotInstalled => return Err(ProfileNotInstalled)
   }
   Ok((computation, audited_work))
+}
+
+///|
+pub fn effect_program_common_mapped_create_normalization_inventory(
+  candidate : EffectProgramStaticCandidate,
+) -> Result[LocalCommonNormalizationInventory, CompletionFreeInventoryIssue] {
+  audit_common_mapped_write_normalization_inventory(
+    candidate,
+    true,
+    MappedCreateOnly,
+  ).map(pair => pair.0)
 }
 
 ///|

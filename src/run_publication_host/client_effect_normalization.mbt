@@ -16,6 +16,7 @@ pub(all) enum ClientEffectNormalizationIssue {
 /// this opaque projection and the original materials chain own those links.
 enum ClientEffectNormalizationInventory {
   MappedCreate(@checked.CompletionFreeInventory)
+  CommonMappedCreate(@checked.LocalCommonNormalizationInventory)
   LocalUpdate(@checked.LocalUpdateCompletionFreeInventory)
   CommonUpdate(@checked.LocalCommonUpdateCompletionFreeInventory)
   ScalarUpsert(@checked.LocalCommonUpdateCompletionFreeInventory)
@@ -48,6 +49,11 @@ fn client_effect_common_update_completion_free_catalog_cid() -> String {
 ///|
 fn client_effect_source_update_normalization_catalog_cid() -> String {
   "sha256:2ec2fd95b3aa1bfcddaf87bcf2a383321fb0d17b39917b65da6f3cde10a6dae8"
+}
+
+///|
+fn client_effect_common_mapped_create_normalization_catalog_cid() -> String {
+  "sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837"
 }
 
 ///|
@@ -89,6 +95,11 @@ fn client_effect_normalization_inventory_profile(
       (
         "actql-resident-effect-completion-free/0.1",
         client_effect_completion_free_catalog_cid(),
+      )
+    CommonMappedCreate(_) =>
+      (
+        "actql-local-common-mapped-create-normalization/0.1",
+        client_effect_common_mapped_create_normalization_catalog_cid(),
       )
     LocalUpdate(_) =>
       (
@@ -134,7 +145,7 @@ fn client_effect_normalization_inventory_journal_cid(
       Some(
         "sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3",
       )
-    SourceCompletedUpdate(_) | FileMutation(_) => None
+    CommonMappedCreate(_) | SourceCompletedUpdate(_) | FileMutation(_) => None
   }
 }
 
@@ -148,6 +159,7 @@ fn same_client_effect_normalization_profile(
   match (left, right) {
     (None, None)
     | (Some(MappedCreate(_)), Some(MappedCreate(_)))
+    | (Some(CommonMappedCreate(_)), Some(CommonMappedCreate(_)))
     | (Some(LocalUpdate(_)), Some(LocalUpdate(_)))
     | (Some(CommonUpdate(_)), Some(CommonUpdate(_)))
     | (Some(ScalarUpsert(_)), Some(ScalarUpsert(_)))
@@ -199,9 +211,16 @@ fn checked_client_effect_normalization_inventory(
   }
   match @syntax.effect_header_kind(header) {
     "create" if @syntax.effect_header_count(headers) == 1 =>
-      @checked.effect_program_completion_free_inventory(owner.candidate)
-      .map(fn(value) { MappedCreate(value) })
-      .map_err(fn(issue) { Inventory(issue) })
+      match @checked.effect_program_completion_free_inventory(owner.candidate) {
+        Ok(value) => Ok(MappedCreate(value))
+        Err(ForeignPreparation) => Err(Inventory(ForeignPreparation))
+        Err(_) =>
+          @checked.effect_program_common_mapped_create_normalization_inventory(
+            owner.candidate,
+          )
+          .map(value => CommonMappedCreate(value))
+          .map_err(issue => Inventory(issue))
+      }
     "upsert" =>
       @checked.effect_program_common_scalar_upsert_completion_free_inventory(
         owner.candidate,
@@ -251,6 +270,11 @@ fn client_effect_normalization_inventory_matches(
   match inventory {
     MappedCreate(inventory) =>
       @checked.completion_free_inventory_matches(inventory, owner.candidate)
+    CommonMappedCreate(inventory) =>
+      @checked.local_common_normalization_inventory_matches(
+        inventory,
+        @checked.effect_program_static_checked_computation(owner.candidate),
+      )
     LocalUpdate(inventory) =>
       @checked.local_update_completion_free_inventory_matches(
         inventory,
@@ -283,7 +307,8 @@ pub fn issue_prepared_client_effect_normalization(
   if owner.normalization is Some(original) {
     return match original.inventory {
       MappedCreate(_) => Ok(original)
-      LocalUpdate(_)
+      CommonMappedCreate(_)
+      | LocalUpdate(_)
       | CommonUpdate(_)
       | ScalarUpsert(_)
       | SourceCompletedUpdate(_)
@@ -321,6 +346,7 @@ pub fn issue_prepared_client_effect_local_update_normalization(
     return match original.inventory {
       LocalUpdate(_) => Ok(original)
       MappedCreate(_)
+      | CommonMappedCreate(_)
       | CommonUpdate(_)
       | ScalarUpsert(_)
       | SourceCompletedUpdate(_)
@@ -369,6 +395,13 @@ pub fn issue_prepared_client_effect_selected_normalization(
       issue_prepared_client_effect_local_update_normalization(owner)
     CommonUpdate(_) | ScalarUpsert(_) =>
       issue_common_completion_free_normalization(owner, selected)
+    CommonMappedCreate(inventory) =>
+      if allow_source_completion ||
+        @checked.local_common_normalization_entry_count(inventory) == 0 {
+        issue_effect_source_normalization(owner, selected)
+      } else {
+        Err(Inventory(CompletionObserved))
+      }
     SourceCompletedUpdate(_) if allow_source_completion =>
       issue_effect_source_normalization(owner, selected)
     SourceCompletedUpdate(_) => Err(Inventory(CompletionObserved))
@@ -480,6 +513,13 @@ fn client_effect_normalization_source_inventory(
   selected : ClientEffectNormalizationInventory,
 ) -> (@checked.LocalCommonNormalizationInventory, String)? {
   match selected {
+    CommonMappedCreate(inventory) =>
+      Some(
+        (
+          inventory,
+          client_effect_common_mapped_create_normalization_catalog_cid(),
+        ),
+      )
     SourceCompletedUpdate(inventory) =>
       Some(
         (

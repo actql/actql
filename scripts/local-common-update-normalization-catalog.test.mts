@@ -81,3 +81,13 @@ test('ordered File mutation catalogue retains its own tuple profile identity', (
   const expected = 'sha256:c223b3b669fb28ecb9d3e4f38d88642c93293d37623f775cc41aac79f4ba194b';
   assert.equal(machineCid(ordered), expected);
 });
+
+test('mapped CREATE binds the common Source normalization rules to its own catalogue', () => {
+  const read = (name: string): Catalog => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
+  const create = read('actql-local-common-mapped-create-normalization-catalog.json');
+  const update = read('actql-local-common-update-source-normalization-catalog.json');
+  assert.deepEqual(create.rules, update.rules);
+  assert.deepEqual(create.applicability.selector_classes, ['none']);
+  assert.deepEqual(create.applicability.change_sources, ['create:result_field']);
+  assert.equal(machineCid(create), 'sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837');
+});

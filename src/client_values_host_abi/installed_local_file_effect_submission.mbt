@@ -125,8 +125,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         ),
       ]
     }
-    let create = if sources is None &&
-      models.is_empty() &&
+    let create = if models.is_empty() &&
       physical.site_request.has_create_transport() {
       require_installed_local_submission(
         journal
@@ -204,8 +203,25 @@ async fn InstalledLocalSubmission::run_file_effect(
           }
         }
         let adopted = try {
-          match sources {
-            Some(files) =>
+          match (create, sources) {
+            (Some(create), _) => {
+              guard runtime.installed_assets() is Ok((assets, _)) else {
+                return Err(UnsupportedProfile)
+              }
+              create.adopt_work(
+                first,
+                parent,
+                input,
+                body,
+                site_sources,
+                query_contracts,
+                contracts,
+                assets,
+                work => self.effect_work = Some(work),
+                () => self.body = None,
+              )
+            }
+            (None, Some(files)) =>
               first.adopt_file_effect_work(
                 parent,
                 input,
@@ -218,60 +234,45 @@ async fn InstalledLocalSubmission::run_file_effect(
                 query_contracts~,
                 model_work=Some(() => self.model.work.get(0)),
               )
-            None => {
+            (None, None) => {
               guard source_inputs.is_empty() &&
                 models.is_empty() &&
                 runtime.installed_assets() is Ok((assets, _)) else {
                 return Err(UnsupportedProfile)
               }
-              if create is Some(create) {
-                create.adopt_work(
-                  first,
-                  parent,
-                  input,
-                  body,
-                  site_sources,
-                  query_contracts,
-                  contracts,
-                  assets,
-                  work => self.effect_work = Some(work),
-                  () => self.body = None,
-                )
-              } else {
-                guard self.effect_mapping is Some(mapping) else {
-                  return Err(UnsupportedProfile)
-                }
-                let plan = match
-                  mapping.prepare_registered_plan(
-                    prepared,
-                    request,
-                    first.allowed.compilation,
-                    contracts,
-                    assets.values,
-                    assets.fragment,
-                    assets.ordered,
-                    () => installed_effect_mapping_selection(prepared),
-                    demands => {
-                      @installed_host.prepare_native_local_registered_effect_plan(
-                        site_sources, prepared, request, query_contracts, contracts,
-                        assets, demands,
-                      )
-                    },
-                  ) {
-                  Some(Ok(value)) => value
-                  Some(Err(issue)) => return Err(Managed(issue))
-                  None => return Err(UnsupportedProfile)
-                }
-                first.adopt_effect_work_in_original_read(
-                  parent,
-                  input,
-                  body,
-                  plan,
-                  [],
-                  work => self.effect_work = Some(work),
-                  () => self.body = None,
-                )
+              guard self.effect_mapping is Some(mapping) else {
+                return Err(UnsupportedProfile)
               }
+              let plan = match
+                mapping.prepare_registered_plan(
+                  prepared,
+                  request,
+                  first.allowed.compilation,
+                  contracts,
+                  assets.values,
+                  assets.fragment,
+                  assets.ordered,
+                  () => installed_effect_mapping_selection(prepared),
+                  demands => {
+                    @installed_host.prepare_native_local_registered_effect_plan(
+                      site_sources, prepared, request, query_contracts, contracts,
+                      assets, demands,
+                    )
+                  },
+                ) {
+                Some(Ok(value)) => value
+                Some(Err(issue)) => return Err(Managed(issue))
+                None => return Err(UnsupportedProfile)
+              }
+              first.adopt_effect_work_in_original_read(
+                parent,
+                input,
+                body,
+                plan,
+                [],
+                work => self.effect_work = Some(work),
+                () => self.body = None,
+              )
             }
           }
         } catch {
@@ -357,8 +358,8 @@ async fn InstalledLocalSubmission::run_file_effect(
       (None, None) => None
     }
     let registered : @installed_host.NativeLocalRegisteredEffectPorts? = match
-      (sources, registered_target) {
-      (None, Some(target)) =>
+      registered_target {
+      Some(target) if create is Some(_) || sources is None =>
         Some({
           source: physical.site
           .filter(_ => !site_sources.is_empty())
