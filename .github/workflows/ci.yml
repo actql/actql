@@ -2731,13 +2731,14 @@ jobs:
           node scripts/build-runtime-packages.mjs local-node sdk
           node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
+      - name: Prepare Local adapters for adopted Salesforce tests
+        if: matrix.scope != 'provider-recovery'
+        run: node scripts/build-local-node-adapters.mjs
       - name: Test Run budget diagnostic observation
         if: matrix.scope == 'adopted-approval'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: |
-          node scripts/build-local-node-adapters.mjs
-          node --test adapters/host-node/client-run-budget-observation.test.mjs
+        run: node --test adapters/host-node/client-run-budget-observation.test.mjs
       - name: Test adopted Salesforce authorization and approval
         if: matrix.scope == 'adopted-approval'
         env:

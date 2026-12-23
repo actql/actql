@@ -933,9 +933,13 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
   const job = jobs['client-salesforce'];
   assert.equal(job.strategy?.['fail-fast'], false);
   assert.deepEqual(job.strategy?.matrix?.scope, ['adopted-approval', 'adopted-recovery', 'provider-recovery']);
+  const prepare = job.steps.find(step => step.name === 'Prepare Local adapters for adopted Salesforce tests');
+  assert.equal(prepare?.run, 'node scripts/build-local-node-adapters.mjs');
   for (const [scope, steps] of Object.entries({
-    'adopted-approval': ['Test Run budget diagnostic observation', 'Test adopted Salesforce authorization and approval'],
-    'adopted-recovery': ['Test adopted Salesforce provider replies and cold recovery'],
+    'adopted-approval': ['Prepare Local adapters for adopted Salesforce tests',
+      'Test Run budget diagnostic observation', 'Test adopted Salesforce authorization and approval'],
+    'adopted-recovery': ['Prepare Local adapters for adopted Salesforce tests',
+      'Test adopted Salesforce provider replies and cold recovery'],
     'provider-recovery': ['Test Salesforce Site Catalog and bounded query acquisition',
       'Test Effect cleanup and saved response recovery', 'Test saved GCS Effect response authorization',
       'Retry the final directory sync for a retained shared Content payload'],
