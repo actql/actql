@@ -43,11 +43,11 @@ const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientP
 const {connect: connectLocal}: typeof import('@actql/node') = await import(resolveGithubClientPackage('@actql/node'));
 const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
   await import(resolveGithubClientPackage('@actql/local-node/http-host'));
-const {INSTALLED_GITHUB_SITE_VERSION} = await import('../host/installed-github-source.mjs');
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder, sqliteOpens} = await import(observer.href);
 const sqliteRecorder = registerSqliteOpenRecorder();
 after(() => sqliteRecorder.deregister());
+const INSTALLED_GITHUB_SITE_VERSION = 'actql-installed-github-site/0.1';
 const INSTALLED_GITHUB_EFFECT_VERSION = 'actql-installed-github-effect/0.1';
 
 type Client = Awaited<ReturnType<typeof connect>>;
@@ -595,7 +595,8 @@ test('Native CLI submits a registered GitHub comment for SDK approval and cold r
     env: {...process.env, ACTQL_TEST_GITHUB_TOKEN: await secret(),
       ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(artifactDirectory)}};
   const native = (...args: string[]) => execFileAsync(cli, [
-    '--mode', 'local', '--config-root', source, '--config-file', 'config.json', ...args,
+    '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+    '--input-root', setup.hostRoot, ...args,
   ], options);
   const requestId = 'native-comment';
   const issued = await native('new-submission', '--request-id', requestId);
@@ -603,13 +604,13 @@ test('Native CLI submits a registered GitHub comment for SDK approval and cold r
   const reference = join(setup.hostRoot, 'native-submission.json');
   await writeFile(plan, setup.program(rows), {flag: 'wx'});
   await writeFile(reference, issued.stdout, {flag: 'wx'});
-  const checked = JSON.parse((await native('check', plan, '--format', 'aql-json', '--json')).stdout);
+  const checked = JSON.parse((await native('check', basename(plan), '--format', 'aql-json', '--json')).stdout);
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.equal(subjectChecks(setup.api).length, 0);
-  const producer = native('run', '--program-file', plan, '--format', 'aql-json', '--json',
-    '--submission-ref-file', reference, '--request-id', requestId, '--operation-attempt-id', requestId);
+  const producer = native('run', '--program-file', basename(plan), '--format', 'aql-json', '--json',
+    '--submission-ref-file', basename(reference), '--request-id', requestId, '--operation-attempt-id', requestId);
   await producer;
-  const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', reference)).stdout);
+  const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', basename(reference))).stdout);
   assert(lookup.ref);
   assert.equal(subjectChecks(setup.api).length, 1);
   assert.deepEqual(commentSends(setup.api), []);
