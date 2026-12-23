@@ -39,14 +39,7 @@ fn LocalCommandPreparationOriginal::check_original_request(
     configuration=Some(configuration),
   )
   let input = self.prepare_static_request(capture, root, child)
-  let wire = context.project_request(
-    self,
-    capture,
-    input,
-    false,
-    configuration.resident_source,
-    project_directory=configuration.https_source is None,
-  )
+  let wire = context.project_request(self, capture, input, false, configuration)
   command_check_invalid_exit.val = local_check_invalid_exit(wire)
   local_check_reply(
     wire,
@@ -102,7 +95,7 @@ fn LocalCommandPreparationOriginal::explain_original_request(
     capture,
     input,
     true,
-    configuration.resident_source,
+    configuration,
     installed_contracts~,
     explanation_current~,
   )
@@ -164,9 +157,8 @@ fn LocalCheckContext::project_request(
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCheckInput,
   explain : Bool,
-  resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
+  configuration : LocalCommandConfiguration,
   installed_contracts~ : @local_values.ClientInstalledSequenceContracts? = None,
-  project_directory~ : Bool = false,
   explanation_current~ : (() -> Bool)? = None,
 ) -> String raise ClientStop {
   guard original.business is Some(business) &&
@@ -184,12 +176,13 @@ fn LocalCheckContext::project_request(
   let scope = local_host_result(
     capture.authority_scope_cid_in_original_read(self.audience, self.connection),
   )
+  let resident = configuration.resident_source
   let (environment, project) = original.project_directory_context(
     capture,
     self.environment,
     self.audience,
     scope,
-    eligible=project_directory && resident is None,
+    eligible=configuration.https_source is None && resident is None,
   )
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(
