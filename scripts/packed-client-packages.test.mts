@@ -39,9 +39,10 @@ test('packed read-opening uses the adopted entrances and retains the shared obse
   const rewrite = readOpeningImportRewriter(repository, path, installedHost);
   assert(rewrite.support.includes(path));
   const rewritten = rewrite(source);
-  const input = 'adapters/host-node/client-http.mjs';
-  assert(!rewrite.support.includes(input));
-  assert(rewritten.includes(JSON.stringify(pathToFileURL(join(installedHost, input)).href)));
+  for (const input of ['adapters/host-node/client-http.mjs', 'adapters/host-node/in-process-result.mjs']) {
+    assert(!rewrite.support.includes(input));
+    assert(rewritten.includes(JSON.stringify(pathToFileURL(join(installedHost, input)).href)));
+  }
   assert.match(rewritten, /^import \{\s*connect\s*\} from '@actql\/node';$/mu);
   assert.match(rewritten, /^import \{\s*openInstalledRemoteHttpHost\s*\} from '@actql\/local-node\/http-host';$/mu);
 });

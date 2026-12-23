@@ -21,6 +21,7 @@ import type {createClientHttpHandler} from './client-http.mjs';
 import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 import {holdDeliveryTerminator} from './fixtures/installed-read-observation.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
+import type {authorizedLocalResultFrames} from './in-process-result.mjs';
 
 const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
@@ -160,7 +161,7 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
 };
 
 if (phase !== undefined || completion !== undefined || failedReadCommitLoss || capacity !== undefined ||
-    lookupFailures || deliveryObservation !== undefined) {
+    terminator !== undefined || lookupFailures || deliveryObservation !== undefined) {
   const payloads = new Set<number>();
   const {openSync, readSync, closeSync} = fs;
   mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
@@ -215,6 +216,7 @@ function changedLookup(original: unknown) {
 }
 
 const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
+const framesModule = new URL('./in-process-result.mjs', import.meta.url);
 const httpModule = new URL('./client-http.mjs', import.meta.url);
 // The retained transport modes use the following observer hooks.
 const fixtureKey = Symbol.for('actql.test.combined.delivery.opening');
@@ -229,24 +231,29 @@ fixture[fixtureKey] = {
         operations++;
         const reply = await installed.perform(...input);
         if (dropStatus && input[0] === 'status') throw new Error('InjectedRunObservationLoss');
-        if ((!terminatorArmed && !reorderArmed) || input[0] !== 'read' || reply === null || typeof reply !== 'object' ||
-            !('frames' in reply) || !('kind' in reply) || reply.kind !== 'rows') return reply;
-        const dropEnd = terminatorArmed;
-        terminatorArmed = false;
-        reorderArmed = false;
-        const frames = reply.frames as AsyncIterable<unknown>;
-        return Object.freeze({...reply, frames: {
-          async *[Symbol.asyncIterator]() {
-            if (dropEnd) {
-              yield* frames;
-              terminatorLosses++;
-              throw new Error('InjectedReadTerminatorLoss');
-            }
-            const received = await Array.fromAsync(frames);
-            assert.equal(received.length, 2, 'the test reverses exactly the two public transport frames');
-            yield* received.reverse();
-          },
-        }}) as typeof reply;
+        return reply;
+      }});
+    };
+  },
+  authorizedLocalResultFrames(original: typeof authorizedLocalResultFrames): typeof authorizedLocalResultFrames {
+    return (...args) => {
+      const reply = original(...args);
+      if (!terminatorArmed && !reorderArmed) return reply;
+      const dropEnd = terminatorArmed;
+      terminatorArmed = false;
+      reorderArmed = false;
+      return Object.freeze({...reply, frames: {
+        async *[Symbol.asyncIterator]() {
+          if (dropEnd) {
+            // Consume the actual Host completion before withholding it from the SDK.
+            yield* reply.frames;
+            terminatorLosses++;
+            throw new Error('InjectedReadTerminatorLoss');
+          }
+          const received = await Array.fromAsync(reply.frames);
+          assert.equal(received.length, 2, 'the test reverses exactly the two public transport frames');
+          yield* received.reverse();
+        },
       }});
     };
   },
@@ -266,8 +273,11 @@ function replacement(module: URL, name: string) {
 // The Result opening and receipt cases select physical filesystem, SQLite and
 // transport boundaries. These mappings serve the other installed observations.
 const mapped = new Map<string, string>();
-if ((terminator !== undefined || runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
+if ((runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
+}
+if (terminator !== undefined && entrance === 'local') {
+  mapped.set(framesModule.href, replacement(framesModule, 'authorizedLocalResultFrames'));
 }
 if ((runObservation || queryLanguage) && entrance === 'https') {
   mapped.set(httpModule.href, replacement(httpModule, 'createClientHttpHandler'));
