@@ -3015,6 +3015,7 @@ jobs:
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl3t64.deb" \
             --component-seconds 300 --compile-seconds 1800 "${http_member[@]}"
       - name: Show selected Linux C cache statistics
+        if: ${{ !cancelled() && steps.native-cli-ccache.outcome == 'success' }}
         run: ccache --show-stats
       - name: Save selected Linux C objects
         if: ${{ github.event_name != 'pull_request' && steps.native-cli-production.outcome == 'success' && steps.native-cli-ccache.outcome == 'success' && steps.native-cli-ccache.outputs.cache-hit != 'true' }}
@@ -3081,6 +3082,8 @@ jobs:
             ${{ runner.temp }}/native-cli-linux-local/production/recipe/
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/artifact.json
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/build.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build.stdout
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build.stderr
             ${{ runner.temp }}/native-cli-linux-local/release/release.json
             ${{ runner.temp }}/native-cli-linux-local/release/actql-0.0.2.tgz
             ${{ runner.temp }}/native-cli-linux-local/release/actql-cli-linux-x64-gnu-0.0.2.tgz
