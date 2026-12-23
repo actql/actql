@@ -54,6 +54,12 @@ pub(all) struct InstalledHttpSourcePage {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceProjection {
+  Observation
+  Rows(InstalledHttpSourcePage)
+}
+
+///|
 pub(all) struct InstalledHttpSourceObservation {
   response : @http.Receipt
   retry_after : @http.CredentialObservedHeader?
@@ -79,7 +85,10 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 ///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@http.Request, Issue]
-  consume : (@http.Response, Int64) -> Result[InstalledHttpSourcePage, Issue]
+  consume : (@http.Response, Int64) -> Result[
+    InstalledHttpSourceProjection,
+    Issue,
+  ]
 }
 
 ///|
@@ -277,15 +286,19 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       (codec.consume)(receipt.response, position.remaining_rows)
       .map_err(issue => Codec(issue))
       .map(projected => {
-        @reader.Rows(
-          projected,
-          projected.row_count,
-          match projected.next_cursor {
-            Some(cursor) => Cursor(cursor)
-            None => Done
-          },
-          receipt.use_cid,
-        )
+        match projected {
+          Observation => @reader.Observation
+          Rows(page) =>
+            @reader.Rows(
+              page,
+              page.row_count,
+              match page.next_cursor {
+                Some(cursor) => Cursor(cursor)
+                None => Done
+              },
+              receipt.use_cid,
+            )
+        }
       })
     },
   }

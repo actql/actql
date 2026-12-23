@@ -1,12 +1,20 @@
 ///|
 #cfg(target="js")
+priv enum HttpSourceStopFixture {
+  BeforeReceipt
+  AfterReceipt
+  AfterObservation
+}
+
+///|
+#cfg(target="js")
 async test "shared HTTP Source holds its real RowRun until the original transport stops" {
   let provider = installed_json_source_reader_capacity(
     [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
     1,
     3,
   ).unwrap()
-  for after_receipt in [true, false] {
+  for scenario in [BeforeReceipt, AfterReceipt, AfterObservation] {
     let plan = effect_operation_source_plan_fixture(
       whole_inputs=true,
       provider=Some(provider),
@@ -34,7 +42,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     let current = Ref(true)
     let can_stop = Ref(false)
     let sent = []
-    let delivered = Ref(0)
+    let decoded = Ref(0)
     let close_requests = Ref(0)
     let before = @resources.ledger_usage(ledger)
     let captured = capture_installed_http_source(
@@ -63,21 +71,27 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
           })
         },
         consume: (_, _) => {
-          delivered.val += 1
-          Err("unexpected disclosure")
+          decoded.val += 1
+          if scenario is AfterObservation {
+            Ok(Observation)
+          } else {
+            Err("unexpected disclosure")
+          }
         },
       },
       (request, ordinal, enter, charge) => {
         guard enter() else { return Err("unexpected refusal before send") }
         sent.push((ordinal, request.path))
-        if !after_receipt {
+        if scenario is BeforeReceipt || ordinal > 0 {
           return Err("physical failure")
         }
         let body = b"page"
         guard charge(body) is Ok(receipt) else {
           return Err("unexpected transfer refusal")
         }
-        current.val = false
+        if scenario is AfterReceipt {
+          current.val = false
+        }
         Ok(
           (
             {
@@ -102,25 +116,30 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       () => true,
     )
     match captured {
-      Err(SourceNotCurrent) if after_receipt => ()
-      Err(Exchange("physical failure")) if !after_receipt => ()
+      Err(SourceNotCurrent) if scenario is AfterReceipt => ()
+      Err(Exchange("physical failure")) if !(scenario is AfterReceipt) => ()
       Err(Exchange(issue) | Codec(issue)) => fail(issue)
       Err(Row(Physical(issue))) | Err(Read(Acquisition(Physical(issue)))) =>
         fail(@debug.to_string(issue))
       Err(Read(ForeignOriginal)) => fail("foreign Source original")
       _ => fail("unexpected Source stop")
     }
-    assert_eq(sent, [(0, "/read")])
-    assert_eq(delivered.val, 0)
+    if scenario is AfterObservation {
+      assert_eq(sent, [(0, "/read"), (1, "/read")])
+      assert_eq(decoded.val, 1)
+    } else {
+      assert_eq(sent, [(0, "/read")])
+      assert_eq(decoded.val, 0)
+    }
     let run = read.run.unwrap()
     let spent = @resources.ledger_usage(ledger)
     assert_eq(spent.attempts, before.attempts + 1)
     assert_eq(
       spent.transferred_bytes - before.transferred_bytes,
-      if after_receipt {
-        4L
-      } else {
+      if scenario is BeforeReceipt {
         0L
+      } else {
+        4L
       },
     )
     assert_true(retire_installed_source_read(read) is Err(_))

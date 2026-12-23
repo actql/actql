@@ -174,11 +174,13 @@ fn CalendarInstalledList::list_codec(
           config.wire_bytes,
           config.wire_nodes,
           config.wire_depth,
-        ).map(rows_wire => @local.InstalledHttpSourcePage::{
-          rows_wire,
-          row_count: @catalog.calendar_list_row_count(page),
-          row_keys: @catalog.calendar_list_ids(page),
-          next_cursor: page.next_page_token,
+        ).map(rows_wire => {
+          @local.InstalledHttpSourceProjection::Rows({
+            rows_wire,
+            row_count: @catalog.calendar_list_row_count(page),
+            row_keys: @catalog.calendar_list_ids(page),
+            next_cursor: page.next_page_token,
+          })
         })
       })
       .map_err(issue => {

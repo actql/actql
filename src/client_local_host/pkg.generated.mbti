@@ -3239,7 +3239,7 @@ pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.Checked
 
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[@connector_io.Request, Issue]
-  consume : (@connector_io.Response, Int64) -> Result[InstalledHttpSourcePage, Issue]
+  consume : (@connector_io.Response, Int64) -> Result[InstalledHttpSourceProjection, Issue]
 }
 
 pub(all) enum InstalledHttpSourceCodecIssue {
@@ -3308,6 +3308,11 @@ pub(all) struct InstalledHttpSourcePage {
   row_count : Int32
   row_keys : Array[String]
   next_cursor : String?
+}
+
+pub(all) enum InstalledHttpSourceProjection {
+  Observation
+  Rows(InstalledHttpSourcePage)
 }
 
 pub(all) struct InstalledHttpSourceReadBounds {
