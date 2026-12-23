@@ -24,6 +24,7 @@ fn LocalCommandBusinessOriginal::close_publication_children(
     self.publication_failure,
     self.store,
     self.publication_results,
+    operation=self.operation,
   ).bind(_ => {
     match self.file_publication_failure {
       Some(CapturedPublication(failure)) =>
@@ -33,6 +34,7 @@ fn LocalCommandBusinessOriginal::close_publication_children(
           Some(Publication(failure)),
           self.store,
           self.publication_results,
+          operation=self.operation,
         )
       _ => Ok(())
     }
@@ -45,6 +47,7 @@ fn LocalCommandBusinessOriginal::close_publication_children(
       return Err(CommandBusinessPublication)
     }
     Err(Store(issue)) => return Err(CommandBusinessStore(issue))
+    Err(Journal(issue)) => return Err(CommandAdoption(issue))
   }
   // A lost or unconfirmed publication never reaches this point. Discard
   // only this original private generation after known pre-publication
@@ -54,6 +57,7 @@ fn LocalCommandBusinessOriginal::close_publication_children(
     match @local_host.return_terminal_content_generation(child, published) {
       Ok(_) => self.terminal_content_custody = None
       Err(Store(issue)) => return Err(CommandBusinessStore(issue))
+      Err(Journal(issue)) => return Err(CommandAdoption(issue))
       Err(Pending | Cancellation(_)) => return Err(CommandBusinessPublication)
     }
   }

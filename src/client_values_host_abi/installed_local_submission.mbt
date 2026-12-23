@@ -192,6 +192,7 @@ fn InstalledLocalSubmission::close_publication(
     self.preparation_failure,
     self.publication_store.store,
     self.contexts,
+    operation=self.publication_store.operation,
   )
   .bind(_ => {
     self.pending = None
@@ -208,6 +209,7 @@ fn InstalledLocalSubmission::close_publication(
   .map_err(issue => {
     match issue {
       Store(original) => InstalledLocalSubmissionIssue::Store(original)
+      Journal(issue) => InstalledLocalSubmissionIssue::Journal(issue)
       Pending | Cancellation(_) => PublicationUnavailable
     }
   })

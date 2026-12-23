@@ -158,7 +158,7 @@ pub fn[E] close_original_local_run_work(NativeLocalResidentSourceRun, NativeLoca
 
 pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], operation~ : NativeLocalStoreOperation?, refuse_stop~ : (NativeLocalAdoptionIssue) -> E, observe_model_stop? : ((NativeStoppedModelRun) -> Unit)?) -> Result[Unit, E]
 
-pub fn close_original_local_values_publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication?, Bool, NativeClientValuesPublicationIssue?, @publication_store.Store?, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext]?) -> Result[Unit, NativeLocalValuesCleanupIssue]
+pub fn close_original_local_values_publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication?, Bool, NativeClientValuesPublicationIssue?, @publication_store.Store?, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext]?, operation? : NativeLocalStoreOperation?) -> Result[Unit, NativeLocalValuesCleanupIssue]
 
 pub fn[I] close_original_local_values_request_payload(@client_local_host.ClientInstalledManagedRun?, @client_local_host.ClientRequestPreparation[I]?, () -> Unit) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
@@ -4460,6 +4460,7 @@ pub(all) enum NativeLocalValuesCleanupIssue {
   Pending
   Cancellation(@actql/actql/platform_native/run_publication.NativeCapturedRunPublicationCancellationIssue)
   Store(@publication_store.NativePublicationStoreIssue)
+  Journal(NativeLocalAdoptionIssue)
 }
 
 pub(all) enum NativeLocalValuesExecutionPublicationIssue {

@@ -189,6 +189,8 @@ try {
     assert.deepEqual(lookup.admission.ref, saved.ref);
     const run = await client.attach(lookup.admission.ref);
     const state = await run.status();
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
     await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable'});
     assert.deepEqual(starts, []);

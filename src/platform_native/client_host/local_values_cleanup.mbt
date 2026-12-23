@@ -5,6 +5,7 @@ pub(all) enum NativeLocalValuesCleanupIssue {
     @native_publication.NativeCapturedRunPublicationCancellationIssue,
   )
   Store(@publication_store.NativePublicationStoreIssue)
+  Journal(NativeLocalAdoptionIssue)
 }
 
 ///|
@@ -16,6 +17,7 @@ pub fn close_original_local_values_publication(
   preparation_failure : NativeClientValuesPublicationIssue?,
   store : @publication_store.Store?,
   contexts : Array[@native_publication.NativeCapturedResultPublicationContext]?,
+  operation~ : NativeLocalStoreOperation? = None,
 ) -> Result[Unit, NativeLocalValuesCleanupIssue] {
   if pending is Some(original) {
     if original.local_commit_requires_reconciliation() {
@@ -31,7 +33,10 @@ pub fn close_original_local_values_publication(
       }
     }
   }
-  if preparation_failure is Some(Publication(PrepareCleanup(_, failures))) {
+  guard preparation_failure is Some(Publication(PrepareCleanup(_, failures))) else {
+    return Ok(())
+  }
+  let reclaim = fn() -> Result[Unit, NativeLocalValuesCleanupIssue] {
     for failure in failures {
       if failure.return_writer is Some(return_writer) {
         if !return_writer() {
@@ -48,8 +53,25 @@ pub fn close_original_local_values_publication(
         return Err(Store(issue))
       }
     }
+    Ok(())
   }
-  Ok(())
+  if pending is None &&
+    operation is Some(operation) &&
+    failures.any(failure => failure.return_writer is Some(_)) {
+    let receiver = operation.receiver
+    let capture = receiver.capture
+    // An idle Store flight would need to borrow the same Journal to audit
+    // itself during entry. Give the pending writer the original Read first.
+    if receiver.ready &&
+      !receiver.closing &&
+      !capture.read_operation.is_entered() {
+      return capture
+        .with_original_read(_ => reclaim())
+        .map_err(issue => NativeLocalValuesCleanupIssue::Journal(issue))
+        .bind(result => result)
+    }
+  }
+  reclaim()
 }
 
 ///|
