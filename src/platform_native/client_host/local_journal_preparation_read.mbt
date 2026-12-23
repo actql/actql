@@ -116,7 +116,11 @@ async fn[T] NativeLocalJournalCapture::with_original_read_async_owned(
     Err(issue) => return self.finish_original_read(entry, Err(issue))
     Ok(_) => ()
   }
-  let read : NativeLocalAsyncRead = { entry, returned: false, }
+  let read : NativeLocalAsyncRead = {
+    entry,
+    prepared_binding: None,
+    returned: false,
+  }
   self.async_read = Some(read)
   entry.host.epoch.begin_operation(entry.opened_here)
   let output = operation(entry.host)
@@ -152,6 +156,9 @@ fn NativeLocalJournalCapture::return_async_model_read(
     return Err(OriginalResourceScopePending)
   }
   let left = original.finish_stage(Ok(()), false)
+  if left is Ok(_) {
+    read.prepared_binding = host.journal.operation_prepared_binding
+  }
   self.async_read = None
   read.returned = true
   // Leave the physical Read and detach the active metadata. Model Work keeps
@@ -166,6 +173,8 @@ fn NativeLocalJournalCapture::enter_returned_async_model_read(
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   guard read.returned &&
     self.async_read is None &&
+    self.opening is JournalAcquired(host) &&
+    physical_equal(host, read.entry.host) &&
     read.entry.ownership is Borrowed(metadata) else {
     return Err(OriginalResourceScopePending)
   }
@@ -180,6 +189,10 @@ fn NativeLocalJournalCapture::enter_returned_async_model_read(
       self.async_read = Some(read)
       read.returned = false
       entry.host.epoch.begin_operation(entry.opened_here)
+      // Freshly check the physical Read above. Only the immutable compiler
+      // correspondence follows this Read; authority and observations do not.
+      entry.host.journal.operation_prepared_binding = read.prepared_binding
+      read.prepared_binding = None
       Ok(entry.host)
     }
   }

@@ -18,6 +18,7 @@ priv enum NativeLocalJournalCaptureOpening {
 ///|
 priv struct NativeLocalAsyncRead {
   mut entry : NativeOriginalReadEntry
+  mut prepared_binding : NativePreparedRunBinding?
   mut returned : Bool
 }
 

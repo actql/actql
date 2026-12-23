@@ -11,13 +11,13 @@ fn relation_file_prepared_binding_current(
 ) -> Bool {
   journal.operation_active &&
   !journal.fenced &&
-  journal.operation_prepared_binding
-  is Some((owner, run, cid, program, parameters)) &&
-  physical_equal(owner, prepared) &&
-  physical_equal(run, compiled) &&
-  cid == @publication.publication_contract_identity(definition) &&
-  program == @host.client_request_program_cid(request) &&
-  parameters == @host.client_request_parameters_cid(request)
+  journal.operation_prepared_binding is Some(binding) &&
+  physical_equal(binding.prepared, prepared) &&
+  physical_equal(binding.compiled, compiled) &&
+  binding.definition_cid ==
+  @publication.publication_contract_identity(definition) &&
+  binding.program_cid == @host.client_request_program_cid(request) &&
+  binding.parameters_cid == @host.client_request_parameters_cid(request)
 }
 
 ///|

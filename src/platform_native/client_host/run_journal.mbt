@@ -1,4 +1,15 @@
 ///|
+// The exact compiler correspondence. It contains no current Account, saved
+// row or permission and can travel with a temporarily returned Read.
+priv struct NativePreparedRunBinding {
+  prepared : @host.PreparedClientProgram
+  compiled : @host.ClientCompiledRun
+  definition_cid : String
+  program_cid : String
+  parameters_cid : String
+}
+
+///|
 /// Physical rows for the existing Client request/start Owner. A retained
 /// admission is not an execution continuation. The caller owns format
 /// inspection, fresh bootstrap, current authorization and database cleanup.
@@ -38,13 +49,7 @@ struct NativeClientRunJournal {
   )?
   // Pure immutable compilation correspondence, not row custody or permission.
   // Own row revisions do not change it; operation failure/end retires it.
-  mut operation_prepared_binding : (
-    @host.PreparedClientProgram,
-    @host.ClientCompiledRun,
-    String,
-    String,
-    String,
-  )?
+  mut operation_prepared_binding : NativePreparedRunBinding?
   admitted_publications : Array[
     (String, Array[@publication.CapturedEffectDependencyBody]),
   ]
@@ -1233,13 +1238,12 @@ fn NativeClientRunJournal::validate_prepared_run_binding(
   let parameters = @host.client_request_parameters_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
   if self.operation_active &&
-    self.operation_prepared_binding
-    is Some((owner, run, cid, program_cid, parameters_cid)) &&
-    physical_equal(owner, prepared) &&
-    physical_equal(run, compiled) &&
-    cid == definition_cid &&
-    program_cid == program &&
-    parameters_cid == parameters {
+    self.operation_prepared_binding is Some(binding) &&
+    physical_equal(binding.prepared, prepared) &&
+    physical_equal(binding.compiled, compiled) &&
+    binding.definition_cid == definition_cid &&
+    binding.program_cid == program &&
+    binding.parameters_cid == parameters {
     return Ok(())
   }
   self.operation_prepared_binding = None
@@ -1248,9 +1252,13 @@ fn NativeClientRunJournal::validate_prepared_run_binding(
     Err(issue) => Err(issue)
     Ok(_) => {
       if self.operation_active {
-        self.operation_prepared_binding = Some(
-          (prepared, compiled, definition_cid, program, parameters),
-        )
+        self.operation_prepared_binding = Some({
+          prepared,
+          compiled,
+          definition_cid,
+          program_cid: program,
+          parameters_cid: parameters,
+        })
       }
       Ok(())
     }
