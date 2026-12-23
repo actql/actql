@@ -1,4 +1,14 @@
 ///|
+#external
+pub type JsInstalledSourceCredentialHeader
+
+///|
+extern "js" fn js_installed_source_credential_header(
+  name : String,
+  prefix : String,
+) -> JsInstalledSourceCredentialHeader = "(name, prefix) => ({name, prefix})"
+
+///|
 pub type JsPrepareInstalledHttpSource = (
   Bytes?,
   Int32,
@@ -7,6 +17,7 @@ pub type JsPrepareInstalledHttpSource = (
   String,
   String,
   @client.InstalledHttpSourceSecret,
+  JsInstalledSourceCredentialHeader,
   Double,
   String,
   FixedArray[String],
@@ -48,6 +59,8 @@ fn configured_http_source_transport(
   let max_response = physical.max_response_bytes
   let quantum = Int32::min(4096, max_response)
   let reads = (max_response - 1) / quantum + 2
+  let (name, prefix) = physical.authentication.header()
+  let credential_header = js_installed_source_credential_header(name, prefix)
   () => {
     let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
     let close = retry_site_physical_close(() => {
@@ -69,6 +82,7 @@ fn configured_http_source_transport(
             physical.origin,
             request.url,
             physical.secret,
+            credential_header,
             request.expires_at_milliseconds.to_double(),
             verb,
             names,

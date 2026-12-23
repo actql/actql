@@ -77,7 +77,8 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   resolveSecret?: unknown) {
   return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
   maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
-  credential: SourceCredentialMaterial, expiresAt: number, verb: string,
+  credential: SourceCredentialMaterial, authentication: Readonly<{name: string; prefix: string}>,
+  expiresAt: number, verb: string,
   names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
   body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
   if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
@@ -124,7 +125,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     if (typeof token !== 'string' || token.length > maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
       throw new TypeError('SourceCredentialUnavailable');
     }
-    return ['authorization', 'Bearer ' + token];
+    return [authentication.name, authentication.prefix + token];
   });
   try {
     return await prepare(url, credential, expiresAt, verb, [...names], [...values], body);

@@ -187,6 +187,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(self : Self) -> Bool {
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @local.InstalledHttpSourceSecret
+  authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -232,6 +233,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   prepare({
     origin: definition.origin,
     secret: definition.secret,
+    authentication: definition.authentication,
     ca,
     max_response_bytes: definition.bounds.page.max_bytes,
     max_secret_bytes: definition.max_secret_bytes,

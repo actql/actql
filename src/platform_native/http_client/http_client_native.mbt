@@ -1029,6 +1029,7 @@ pub fn Client::request_with_bearer(
   before_send~ : () -> Bool = () => true,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
+  authentication~ : @io.RestAuth = Bearer,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -1059,6 +1060,8 @@ pub fn Client::request_with_bearer(
     @io.credential_response_header_names([]).unwrap(),
   )
   let ca = adopted_ca.unwrap_or(b"")
+  let (credential_name, prefix) = authentication.header()
+  let credential_line = @utf8.encode(credential_name + ": " + prefix)
   let capture = declaration.capture()
   match
     client_request_with_bearer_ffi(
@@ -1084,9 +1087,9 @@ pub fn Client::request_with_bearer(
       !declaration.names().is_empty(),
       capture,
       fn(state, line) { state.accept(line) },
-      native_bearer_header_line,
-      native_bearer_header_name_length,
-      native_bearer_header_line.length(),
+      credential_line,
+      credential_name.length(),
+      credential_line.length(),
       before_send,
       fn(check) { check() },
     ) {

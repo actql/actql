@@ -67,6 +67,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         adopted_ca=physical.ca,
         direct_origin=true,
         resolve_secret~,
+        authentication=physical.authentication,
       )
       let transport : @local_host.NativeLocalHttpSourceTransport[
         @http.NativeHttpIssue,

@@ -182,6 +182,12 @@ export async function startNativeBearerServers({host, key, cert, root,
         reply(response, authorized ? 200 : 403, {authorized});
         return;
       }
+      case 'GET /source/token': {
+        const authorized = request.headers['x-cybozu-api-token'] === 'native-secret'
+          && authorization === undefined;
+        reply(response, authorized ? 200 : 403, {authorized});
+        return;
+      }
       case 'POST /bearer/probe':
         probes += 1;
         if (authorization !== `Bearer ${expected}`) {

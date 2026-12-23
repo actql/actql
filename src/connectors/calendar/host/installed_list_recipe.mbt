@@ -194,6 +194,7 @@ pub fn admit_calendar_source_definition(
           public_key_path: site.public_key_path,
           ca_path: site.ca_path,
           secret: site.secret,
+          authentication: Bearer,
           connection: "calendar:" + profile.connector_id,
           registration: "calendar",
           revision: "calendar/0.1",

@@ -101,6 +101,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   ca_path : String?
   public_key_path : String?
   secret : InstalledHttpSourceSecret
+  authentication : @http.RestAuth
   connection : String
   registration : String
   revision : String
