@@ -33,7 +33,7 @@ export function inferPreparationFailureData(detail: unknown) {
   return Object.freeze(data);
 }
 
-// Reviewed labels from runtime-result/ordinary-source-managed and the public
+// Reviewed labels from runtime-result and the public
 // unpublished terminal state. A new or caller-selected label is omitted.
 const effectBoundaryCodes = new Set([
   'MoonBitHostFailure', 'InvalidHostRuntimeResult', 'ForeignInstalledSourceProducer',

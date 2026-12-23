@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {prepareOrdinarySourceManagedInstallation, prepareOrdinaryProjectSourceManagedInstallation}
-  from './ordinary-source-managed.mjs';
-import resources from './ordinary-node-resource-runtime.cjs';
-import {snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 import {sourceFreeTaskPlan, sourceFreePlanOriginal, localContractLimits, localOutputLimits}
   from './local-values-plan.mjs';
 import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
@@ -222,104 +218,6 @@ test('all original Source publication callers retain original evidence and funde
     assert.throws(() => invoke({...input, publicationOriginal: undefined}), /OriginalProgramRetentionOwnerRequired/);
   }
 });
-
-test('both actual Source entries open the same Request before snapshot and retain its original retirement', async () => {
-  // Actual exported managers, Request adapter and Resource owner; only Core
-  // results are explicit ports. No private producer/state/helper is reconstructed.
-  const ok = value => ({$tag: 1, _0: value});
-  for (const project of [false, true]) for (const kind of ['program', 'aql']) {
-    const originals = {}, parent = {}, prepared = {}, holder = {}, policy = {}, events = [];
-    const unused = () => assert.fail('unselected Core preparation');
-    let admission, retiring = false, returned = false;
-    const moon = {
-      clientLocalResourcePolicyOriginal: () => policy,
-      clientProgramRequestPreparationControl(value) {
-        assert.equal(value, policy); events.push('control'); return [1024n, 0n];
-      },
-      clientLocalPreparationResourceLimits(value) {
-        assert.equal(value, policy); return [10000n, 10000n, 10000n, 100000n, 100000n, 100000n];
-      },
-      clientProgramPrepareLocalPreparationAdmission(original, receipt) {
-        admission = {original, receipt, ports: resources.prepareOriginalLocalPreparationPorts(original, receipt)};
-        return ok(admission);
-      },
-      clientProgramBeginRequestPreparation(value, receipt, selected) {
-        assert.equal(value, admission); assert.equal(receipt, admission.receipt); assert.equal(selected, policy);
-        assert.equal(admission.ports.status(0), 0); events.push('begin'); return ok(parent);
-      },
-      clientProgramReserveRequestSnapshot(value, receipt) {
-        assert.equal(value, parent); assert.equal(receipt, admission.receipt);
-        assert.deepEqual(events, ['context', 'control', 'begin']); return ok(undefined);
-      },
-      clientProgramPrepareRequestNativeComputation(value, receipt) {
-        assert.equal(kind, 'program'); assert.equal(value, parent); assert.equal(receipt, admission.receipt);
-        return ok(undefined);
-      },
-      clientProgramPrepareRequestSourceComputation(value, receipt) {
-        assert.equal(kind, 'aql'); assert.equal(value, parent); assert.equal(receipt, admission.receipt);
-        return ok(undefined);
-      },
-      clientProgramFinishRequestComputation: () => ok('effect_free'),
-      clientProgramPrepareRequestProgramNormalization: () => ok(undefined),
-      clientProgramRequestProgramNormalizationIssueCode() {},
-      clientProgramPrepareRequestProgramAuthoringContext: () => ok({}),
-      clientProgramRequestProgramAuthoringContextIssueCode() {},
-      clientProgramPrepareRequestPolicySubjects: unused, clientProgramReadRequestPolicySubject: unused,
-      clientProgramBindRequestPolicySubject: unused, clientProgramFinishRequestPolicySubjects: unused,
-      clientProgramPrepareRequestProgramModuleBody: unused, clientProgramRequestProgramModuleIssueCode: unused,
-      clientProgramBorrowRequestProgramPlanInput(value, receipt) {
-        assert.equal(value, parent); assert.equal(receipt, admission.receipt); return ok(holder);
-      },
-      clientProgramPreparationBorrowRead(value) {assert.equal(value, holder); return prepared;},
-      clientProgramComposedInferOccurrences: () => ok([]), clientProgramSerializationOccurrences: () => [],
-      clientProgramAcquisitionCount(value) {assert.equal(value, prepared); return 1;},
-      clientProgramAdoptRequestProgramPreparation: unused,
-      clientProgramRequestParametersOriginal: () => ok({}),
-      clientProgramAbortRequestPreparation(value) {
-        assert.equal(value, parent); events.push('abort'); retiring = true;
-        if (returned) {
-          assert.equal(admission.ports.report(0, 0, 0, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0, 0, 0), 0);
-          assert.equal(admission.ports.status(2), 0);
-        }
-        return ok(undefined);
-      },
-      clientProgramPreparationBorrowRetirementStarted(value) {assert.equal(value, holder); return retiring;},
-      clientProgramPreparationBorrowReturn(value) {
-        assert.equal(value, holder); assert.equal(retiring, true); assert.equal(returned, false);
-        returned = true; events.push('return'); return ok(undefined);
-      },
-    };
-    const context = {runtime: moon, preparedEnvironment: {}, retainedRelationOutput: false};
-    originals.installation = {sequenceContractOriginal: {moon, admission: {}}};
-    const bundle = {sources: [{}]}, callbacks = {
-      validator(value) {assert.equal(value, originals);}, retainedValidator(value) {assert.equal(value, originals);},
-      async prepare(value) {assert.equal(value, originals);}, read: () => bundle,
-      preparationContext(value) {assert.equal(value, originals); events.push('context'); return context;},
-      retireInitialPreparation(value, body) {
-        assert.equal(value, originals); assert.equal(body, prepared); events.push('retire');
-      },
-    };
-    const view = project ? await prepareOrdinaryProjectSourceManagedInstallation(originals, callbacks)
-      : await prepareOrdinarySourceManagedInstallation(originals, callbacks, true);
-    const connection = Object.freeze({mode: 'local', owner: 'local', consentRefs: Object.freeze([]), runners: Object.freeze([])});
-    try {
-      const input = kind === 'program' ? {} : 'SELECT @original AS n';
-      const receipt = view.beforeSourceSnapshot(kind, input, {parameters: {original: 9}}, connection);
-      assert.deepEqual(events, ['context', 'control', 'begin']);
-      const body = view.captureSourceSnapshot(receipt, {kind, input, parameters: {original: 9}}, snapshotClientRequest);
-      view.bindSourceSnapshot(receipt, body); const request = {};
-      view.bindSourceRequest(receipt, body, request);
-      const result = await view.fundedPreparation(request, undefined);
-      assert.equal(result.prepared, prepared);
-      view.finishSourceProducer(receipt, 'failed');
-      assert.equal(returned, true); assert.equal(resources.ordinaryManagedRunStatus(admission.original).stopped, true);
-      assert.deepEqual(events, ['context', 'control', 'begin', 'abort', 'retire', 'return', 'abort']);
-    } finally {assert.deepEqual(await view.close(), {pending: false});}
-  }
-});
-
-
-
 test('DuckDB original evidence transfer retains the same issuer value and rejects pending or retired access', async t => {
   const original = {}, capture = {}, seen = [];
   const sourceRef = 'connector://fixture/main/records';

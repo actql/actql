@@ -16,7 +16,6 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import * as resultAccess from '../host-common/result-access.mjs';
 import {createResultDeliveryFixture} from '../../scripts/fixtures/result-delivery-acceptance.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;

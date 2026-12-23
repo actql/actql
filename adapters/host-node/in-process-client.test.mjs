@@ -19,7 +19,6 @@ import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
 import {createResultDeliveryFixture} from
   '../../scripts/fixtures/result-delivery-acceptance.mjs';
-import {openFundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;

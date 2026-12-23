@@ -2,12 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
 import type {Server} from 'node:http';
-import {readFile} from 'node:fs/promises';
 import {connect} from '../../packages/sdk/index.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -318,27 +316,12 @@ for (const transport of ['local', 'http-loopback']) {
       client = await connectInProcess({mode: 'local', owner: 'local'},
         createNodeInProcessClientHost({...operations, authenticate: () => 'inspect-test', maxRowBytes: 1024}));
     } else {
-      const moon = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-      const wire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
-      const body = JSON.parse(wire);
-      const environment = moon.clientProgramCheckEnvironment(wire.trimEnd(),
-        body.evidence_bundle_cid, false, false, true, true, false, false, false);
-      assert.ok(environment);
-      // The generated declarations describe fixed arities for unused Model
-      // entry points. The fixture verifies the installed preparation port.
-      type Runtime = Parameters<typeof fundedClientPreparation>[1]['moon'];
-      const runtime = moon as unknown as Runtime;
-      const {prepareRequest} = await fundedClientPreparation(t, {moon: runtime, environment, http: true});
-      type FixtureBody = Parameters<typeof prepareRequest>[1];
       const activeServer = createServer(createClientHttpHandler({...operations,
         authenticate: () => 'inspect-test', loopbackHttp: true,
         prepareRequest(operation, body) {
-          // These read-only operations only use the fixture's Request lifetime.
           assert(operation === 'connect' || operation === 'attach' || operation === 'inspect-run');
-          const original = prepareRequest(operation, body as FixtureBody);
-          return {...original, bindRequest: derived => original.bindRequest(derived as FixtureBody),
+          return {body, bindRequest() {},
             beforeReply() {
-              original.beforeReply();
               if (operation === 'inspect-run') {
                 assert.equal(inspecting, true, 'the original Inspect handler remains active at HTTP egress');
                 calls.inspectReplies++;

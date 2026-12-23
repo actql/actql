@@ -18,8 +18,6 @@ import {createInstalledRowEffect, retainInstalledRowEffectAdapter,
   installedRowEffectOwnerBinding, installedRowEffectUpdateObservation,
   validateInstalledUpdateOwnerSelections} from './installed-row-effect.mjs';
 import {installNodePublicSourcePreparation} from './public-source-preparation.mjs';
-import {fundedClientPreparation, fundedModelMaterialFixture} from './funded-client-preparation.fixture.mjs';
-import {readInstalledModelExecution} from './installed-model.mjs';
 import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -233,21 +231,20 @@ async function pluralOriginalOwnerFixture(t, count, physicalRuntimes) {
   const environment = admitted(installed.environmentWire);
   const publication = sourceAliasPublication(moon, environment, [], [],
     {updateTargets: installed.queryUpdateTargets});
-  const prepare = await fundedClientPreparation(t, {moon, environment,
-    allowEffects: true, sourcePublication: publication});
+  const preparation = installNodePublicSourcePreparation({moon, environment, publication, allowEffects: true});
   // A second logical member shares the first original physical owner.
   const targets = [...names, names[0]];
-  const prepared = await prepare({kind: 'program', parameters: null, input: {
-    version: 'actql/0.1', id: 'plural-current-original', stages: [{id: 'apply', inputs: {},
+  const program = {version: 'actql/0.1', id: 'plural-current-original', stages: [{id: 'apply', inputs: {},
       steps: [{values: {schema: {id: {type: 'string', nullable: false},
         name: {type: 'string', nullable: false}}, rows: [{id: 'original-id', name: 'Ada'}]},
       as: 'selected'}], results: {rows: {from: 'selected', fields: ['id', 'name']}},
       effects: Object.fromEntries(targets.map((name, index) => [`save${index}`, {update: {
         target: `connector://${name}/account`, mapping: `mapping:${name}.account.0.v1`,
         from: {result: 'rows'}, id: 'id', set: {Name: {field: 'name'}}}}]))}],
-    results: {updates: {from: {stage: 'apply', result: 'rows'}}},
-  }});
-  assert.equal(prepare.kindOf(prepared), 'effectful');
+    results: {updates: {from: {stage: 'apply', result: 'rows'}}}};
+  const outcome = preparation.prepareEffect({format: 'json', document: JSON.stringify(program)});
+  const prepared = moon.clientProgramEffectPreparationReady(outcome);
+  assert.ok(prepared, moon.clientProgramEffectPreparationIssueCode(outcome));
   const compilation = checked(moon.clientProgramCompileLocalEffects(prepared));
   const control = runtimeCore(moon).publicationControl;
   const limits = {maxWireBytes: 1_000_000, maxNodes: 100_000, maxDepth: 100};
@@ -489,97 +486,6 @@ test('plural current retains complete legacy fallback and refuses a partial type
   assert.equal(installedRowEffectUpdateObservation(physical.map(value => ({...value})), owner.cid), undefined);
   assert.equal(mixed.counts.prepares + complete.counts.prepares, 0);
   assert.equal(mixed.counts.credentials + complete.counts.credentials, 0);
-});
-
-test('actual JSON UPDATE preparation retains the installed selection in its original Run', async t => {
-  const f = await fixture(t);
-  const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
-  try {
-    const environment = admitted(installed.environmentWire);
-    const publication = sourceAliasPublication(moon, environment, [], [],
-      {updateTargets: installed.queryUpdateTargets});
-    const prepare = await fundedClientPreparation(t, {moon, environment,
-      allowEffects: true, sourcePublication: publication});
-    const prepared = await prepare({kind: 'program', parameters: null, input: {
-      version: 'actql/0.1', id: 'json-update-original', stages: [{id: 'apply', inputs: {},
-        steps: [{values: {schema: {id: {type: 'string', nullable: false},
-          name: {type: 'string', nullable: false}}, rows: [{id: 'original-id', name: 'Ada'}]},
-        as: 'selected'}],
-        results: {rows: {from: 'selected', fields: ['id', 'name']}},
-        effects: {save: {update: {target: 'connector://crm/account',
-          mapping: 'mapping:crm.account.0.v1', from: {result: 'rows'}, id: 'id',
-          set: {Name: {field: 'name'}}}}}}],
-      results: {updates: {from: {stage: 'apply', result: 'rows'}}},
-    }});
-    assert.equal(prepare.kindOf(prepared), 'effectful');
-    const control = runtimeCore(moon).publicationControl;
-    const originals = installUpdateTargetOriginals({moon, control, installedEffect: installed,
-      limits: {maxWireBytes: 1_000_000, maxNodes: 100_000, maxDepth: 100}});
-    const selection = originals.selectionsOf(prepared);
-    assert.equal(selection?.length, 1);
-    const compilation = checked(moon.clientProgramCompileLocalEffects(prepared));
-    const allowed = checked(moon.clientProgramIssueAllowedEffectRun(compilation,
-      cid('1'), cid('2'), '2099-01-01T00:00:00.000Z'));
-    const definition = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-      'json-update', 'json-update-run', '2026-10-16T00:00:00.000Z', '2099-01-01T00:00:00.000Z'));
-    const identity = moon.clientProgramEffectRequestIdentity(prepared,
-      cid('a'), 'json-update-request', moon.clientProgramSourceFreeInputIntentCid());
-    const original = originals.captureRun({prepared, compilation, allowed, definition, identity});
-    assert.equal(typeof original?.materialsWire, 'string');
-    assert.equal(JSON.parse(moon.strategyPublicationContractJson(definition)).effect_target_selections_cid,
-      originalUpdateTargetSelectionsCid(selection));
-    assert.equal(f.counts.prepares, 0);
-    assert.equal(f.counts.credentials, 0);
-  } finally { await installed.close(); }
-});
-
-test('actual JSON Model UPDATE preparation retains the nominal Model and target selections', async t => {
-  const {program, configuration} = await import('../../scripts/fixtures/installed-infer-fixture.mjs');
-  const selected = adapter();
-  const {installation} = configuration(JSON.parse(selected.environmentWire));
-  selected.environmentWire = installation.environmentWire;
-  const f = await fixture(t, {main: selected});
-  const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
-  try {
-    const environment = admitted(installed.environmentWire);
-    const publication = sourceAliasPublication(moon, environment, [], [],
-      {updateTargets: installed.queryUpdateTargets});
-    const prepare = await fundedClientPreparation(t, {moon, environment,
-      allowEffects: true, sourcePublication: publication});
-    const document = structuredClone(program);
-    document.stages[0].steps[0].values.schema.text.nullable = false;
-    document.stages[0].steps.splice(4, 2, {join: {with: 'unique', kind: 'inner',
-      cardinality: 'one_to_one', on: [{left: 'id', right: 'id'}],
-      select: {id: 'right.id', name: 'right.text'}}, as: 'selected'});
-    // The existing composed Model graph rejoins its immediate original
-    // uniqueness-checked prefix, as does the Common retained-material fixture.
-    document.stages[0].steps.splice(2, 1);
-    document.stages[0].results = {rows: {from: 'selected', fields: ['id', 'name']}};
-    document.stages[0].effects = {save: {update: {target: 'connector://crm/account',
-      mapping: 'mapping:crm.account.0.v1', from: {result: 'rows'}, id: 'id',
-      set: {Name: {field: 'name'}}}}};
-    document.results = {updates: {from: {stage: 'main', result: 'rows'}}};
-    // Match public startSource(..., {format: 'json'}), not the separate
-    // object-Program convenience route. Both must reach the same Effect Owner.
-    const prepared = await prepare({kind: 'aql', parameters: null,
-      input: {text: JSON.stringify(document), format: 'json'}});
-    assert.equal(prepare.kindOf(prepared), 'effectful');
-    const occurrence = moon.clientProgramEffectInferOccurrence(prepared);
-    assert.ok(occurrence);
-    const {execution} = readInstalledModelExecution(moon, prepared, installation, occurrence,
-      fundedModelMaterialFixture(moon, prepared));
-    const graph = checked(moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution));
-    const control = runtimeCore(moon).publicationControl;
-    const limits = {maxWireBytes: 1_000_000, maxNodes: 100_000, maxDepth: 100};
-    const originals = installUpdateTargetOriginals({moon, control, installedEffect: installed, limits});
-    assert.equal(originals.selectionsOf(prepared)?.length, 1);
-    assert.ok(graph);
-    const selection = originals.selectionsOf(prepared);
-    assert.equal(selection.length, 1);
-    assert.match(originalUpdateTargetSelectionsCid(selection), /^sha256:[a-f0-9]{64}$/u);
-    assert.equal(f.counts.prepares, 0);
-    assert.equal(f.counts.credentials, 0);
-  } finally { await installed.close(); }
 });
 
 test('same physical current uses real typed installation DATA without transporting its immutable wire again', async t => {

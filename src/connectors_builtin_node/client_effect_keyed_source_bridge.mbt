@@ -155,48 +155,6 @@ pub fn client_program_effect_single_keyed_acquisition(
 }
 
 ///|
-pub fn client_program_prepare_request_effect_keyed_plan(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  input : ClientLocalPreparationInputOriginal,
-  keyed : @publication_host.ClientKeyedAcquisition,
-  contracts : @client_local_host.ClientInstalledSequenceContracts,
-  declarations : Array[@client_row_source_host.RowDeclaration],
-) -> ClientNodeReply[
-  @publication_host.ClientEffectKeyedPlanGraph,
-  @client_local_host.ClientRequestProgramPlanIssue,
-] {
-  let result = Ok(
-    @client_local_host.prepare_request_effect_keyed_plan(
-      parent, input, keyed, contracts, declarations,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
-  ClientNodeReply(result)
-}
-
-///|
-#export_name("clientProgramPrepareRequestEffectKeyedOriginal")
-pub fn client_program_prepare_request_effect_keyed_original(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  input : ClientLocalPreparationInputOriginal,
-  plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  compilation : @publication_host.ClientEffectCompilation,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  keyed_plan : @publication_host.ClientEffectKeyedPlanGraph,
-  keyed : @publication_host.ClientKeyedAcquisition,
-) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
-  @client_local_host.prepare_request_effect_keyed_original(
-    parent, input, plan, compilation, compiled, definition, keyed_plan, keyed,
-  )
-}
-
-///|
 #export_name("clientProgramInstalledManagedEffectKeyedSourceRead")
 pub fn client_program_installed_managed_effect_keyed_source_read(
   value : @client_local_host.ClientInstalledManagedRun,
@@ -440,30 +398,6 @@ pub fn client_program_start_installed_effect_keyed_capture_input__js(
     js_arg_9,
     js_arg_10,
     js_arg_11,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramPrepareRequestEffectKeyedPlan")
-pub fn client_program_prepare_request_effect_keyed_plan__js(
-  js_arg_0 : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  js_arg_1 : ClientLocalPreparationInputOriginal,
-  js_arg_2 : @publication_host.ClientKeyedAcquisition,
-  js_arg_3 : @client_local_host.ClientInstalledSequenceContracts,
-  js_arg_4 : FixedArray[@client_row_source_host.RowDeclaration],
-) -> ClientNodeReply[
-  @publication_host.ClientEffectKeyedPlanGraph,
-  @client_local_host.ClientRequestProgramPlanIssue,
-] {
-  let js_boundary_export_result = client_program_prepare_request_effect_keyed_plan(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    Array::from_fixed_array(js_arg_4),
   )
   js_boundary_export_result
 }

@@ -37,7 +37,6 @@ import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {observeConfiguredSourceJournal} from './fixtures/configured-source-journal.fixture.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const moon = await import(pathToFileURL(join(repository,

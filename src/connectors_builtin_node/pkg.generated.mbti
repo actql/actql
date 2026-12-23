@@ -3354,8 +3354,6 @@ pub fn client_program_installed_managed_serialization_prefix_start(@client_local
 
 pub fn client_program_installed_managed_source_free_begin(@physical_resources.NodeManagedRunAdmission[@run_publication_host.PreparedClientProgram], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledManagedSourceFreePreparation) -> Result[@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_managed_source_occurrence(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(Int32, Int32, Int32), @client_local_host.ClientInstalledManagedRunIssue]
-
 pub fn client_program_installed_managed_whole_serialization_prefix_start(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledManagedSerializationPreparation, Array[@client_row_source_host.RowSourceCapture]) -> Result[@client_local_host.ClientSerializationPrefix, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_managed_whole_serialization_prefix_start__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledManagedSerializationPreparation, FixedArray[@client_row_source_host.RowSourceCapture]) -> Result[@client_local_host.ClientSerializationPrefix, @client_local_host.ClientInstalledManagedRunIssue]
@@ -4918,8 +4916,6 @@ pub fn client_program_preparation_ready(ClientProgramBridgeOutcome) -> @run_publ
 
 pub fn client_program_prepare_account_read_construction(@physical_resources.PreparationAccountRead, Int64, Int64) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
 
-pub fn client_program_prepare_and_adopt_request_capture(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, Bool, () -> FixedArray[ClientNodeCapturePlanInput], ((@run_publication_host.ClientRunCompilation) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?)?, () -> Unit, ((@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool)?) -> ClientNodeReply[@client_local_host.ClientInstalledManagedRun, ClientRequestProgramModuleBridgeIssue]
-
 pub fn client_program_prepare_capture(@client_local_host.ClientProgramPublication, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue]) -> Result[@client_local_host.ClientProgramCapture, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_prepare_captured_source_identity_scan(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceIdentityScan, @execution_query.CapturedSourceIdentityScanIssue]
@@ -5133,12 +5129,6 @@ pub fn client_program_prepare_request_computation_check__js(@client_local_host.C
 pub fn client_program_prepare_request_declared_file_model_graph(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @client_local_host.ClientInstalledSequenceContracts, Array[@client_row_source_host.RowDeclaration]) -> ClientNodeReply[@run_publication_host.ClientInferPlanGraph, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_prepare_request_declared_file_model_graph__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @client_local_host.ClientInstalledSequenceContracts, FixedArray[@client_row_source_host.RowDeclaration]) -> ClientNodeReply[@run_publication_host.ClientInferPlanGraph, ClientRequestProgramModuleBridgeIssue]
-
-pub fn client_program_prepare_request_effect_keyed_original(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientEffectCompilation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_prepare_request_effect_keyed_plan(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientKeyedAcquisition, @client_local_host.ClientInstalledSequenceContracts, Array[@client_row_source_host.RowDeclaration]) -> ClientNodeReply[@run_publication_host.ClientEffectKeyedPlanGraph, @client_local_host.ClientRequestProgramPlanIssue]
-
-pub fn client_program_prepare_request_effect_keyed_plan__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientKeyedAcquisition, @client_local_host.ClientInstalledSequenceContracts, FixedArray[@client_row_source_host.RowDeclaration]) -> ClientNodeReply[@run_publication_host.ClientEffectKeyedPlanGraph, @client_local_host.ClientRequestProgramPlanIssue]
 
 pub fn client_program_prepare_request_effect_model_read_scope(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientInstalledEffectManagedPlan) -> Result[@run_publication_host.ClientModelReadScope, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -9213,8 +9203,6 @@ pub suberror ClientRequestProgramModuleBridgeIssue {
   Manifests(@run_publication_host.ClientCompilationManifestIssue)
   Preparation(@client_local_host.ClientRequestProgramPlanIssue)
   Provider(@model_execution.ModelProviderAdmissionIssue)
-  Capture(@client_local_host.ClientInstalledManagedRunIssue)
-  CaptureJournal(@run_publication_host.ClientTaskRunMaterialsIssue)
 }
 
 pub suberror ClientRequestStaticExplanationBridgeIssue {
@@ -9450,9 +9438,6 @@ pub type ClientNodeCaptureInput
 
 #external
 pub type ClientNodeCaptureObservation
-
-#external
-pub type ClientNodeCapturePlanInput
 
 pub struct ClientNodeCatalogEffectSelection {
   // private fields

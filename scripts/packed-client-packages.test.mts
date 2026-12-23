@@ -30,17 +30,6 @@ function readOpeningImportRewriter(repository: string, path: string, installedHo
   return rewrite;
 }
 
-test('packed read-opening keeps its authored preparation import at the installed SDK export', async () => {
-  const repository = fileURLToPath(new URL('../', import.meta.url));
-  const path = 'adapters/host-node/funded-client-preparation.fixture.mjs';
-  const source = await readFile(join(repository, path), 'utf8');
-  const imported = source.split('\n').find(line => line.includes('sdk/internal/private-source-preparation.mjs'));
-  assert(imported);
-  const rewrite = readOpeningImportRewriter(repository, path, '/installed-local-node');
-  assert.match(rewrite(imported), /^import \{\s*freezeInput\s*\} from '@actql\/sdk\/_internal\/source-preparation';$/u);
-  const manifest = JSON.parse(await readFile(join(repository, 'packages/sdk/package.json'), 'utf8'));
-  assert.equal(manifest.exports['./_internal/source-preparation'], './internal/private-source-preparation.mjs');
-});
 
 test('packed read-opening uses the adopted entrances and retains the shared observation modules', async () => {
   const repository = fileURLToPath(new URL('../', import.meta.url));

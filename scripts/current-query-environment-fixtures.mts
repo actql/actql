@@ -108,7 +108,6 @@ const consumers = [
   "src/client_local_host/set_output_expression_whole_plan_wbtest.mbt",
   "src/client_local_host/three_source_capture_capacity_js_wbtest.mbt",
   "src/client_local_host/whole_serialization_capture_wbtest.mbt",
-  "src/connectors_builtin_node/client_whole_source_runtime_plan_wbtest.mbt",
   "src/client_local_host/single_source_free_capacity_wbtest.mbt",
   "src/client_local_host/installed_effect_managed_run_wbtest.mbt",
   "src/run_publication_host/client_effect_program_test.mbt",

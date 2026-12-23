@@ -1505,8 +1505,6 @@ pub suberror ClientRequestProgramModuleBridgeIssue {
   Manifests(@publication_host.ClientCompilationManifestIssue)
   Preparation(@client_local_host.ClientRequestProgramPlanIssue)
   Provider(@model.ModelProviderAdmissionIssue)
-  Capture(@client_local_host.ClientInstalledManagedRunIssue)
-  CaptureJournal(@publication_host.ClientTaskRunMaterialsIssue)
 }
 
 ///|

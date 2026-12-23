@@ -13,7 +13,6 @@ import {installResultAccessAuthority, installResultDescription} from '../host-co
 import {createNodeInProcessClientHost} from '../host-node/in-process-client.mjs';
 import {createClientHttpHandler} from '../host-node/client-http.mjs';
 import {createInstalledHostShutdown} from '../host-node/installed-host-cleanup.mjs';
-import {fundedClientPreparation} from '../host-node/funded-client-preparation.fixture.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
@@ -200,13 +199,10 @@ test('HTTP code redaction leaves the original semantic close duty on the same St
     headers: {'content-type': 'application/json'}});
   const response = Object.assign(new EventEmitter(), {headersSent: false,
     writeHead(code: number) {status = code;}, end(value: string) {body = value;}});
-  const moon = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-  const wire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const environment = moon.clientProgramCheckEnvironment(wire.trimEnd(),
-    JSON.parse(wire).evidence_bundle_cid, false, false, true, true, false, false, false);
-  assert.ok(environment);
-  const {prepareRequest} = await fundedClientPreparation(t, {moon: moon as unknown as Parameters<typeof fundedClientPreparation>[1]['moon'], environment, http: true});
-  await createClientHttpHandler({...f.operations, prepareRequest} as HttpOptions)(
+  await createClientHttpHandler({...f.operations, prepareRequest(operation, body) {
+    assert.equal(operation, 'result-describe');
+    return {body, bindRequest() {}, beforeReply() {}};
+  }} as HttpOptions)(
     requestStream as unknown as IncomingMessage, response as unknown as ServerResponse);
   assert.equal(status, 500); assert.deepEqual(JSON.parse(body), {code: 'ClientHostFailure'});
   assert.doesNotMatch(body, new RegExp(f.secret));

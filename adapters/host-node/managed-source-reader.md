@@ -37,14 +37,6 @@ Reading this artifact performs no current callback, re-encoding or compilation.
 The new source continuation does not replace the captured Plan constructor's
 required same-parent domain backing or the Host's still-required caller join.
 
-`clientProgramPrepareAndAdoptRequestCapture` uses the Request's existing
-reservation before calling the time and Source ports. The Request retains the
-selected Plan before the final current check and prepares the module with the
-original generated manifests, compilation limits and provider family. The
-journal visit and Run adoption follow successful module preparation. The Host
-keeps the original constructor borrow until the existing retirement returns it.
-Native uses the same module preparation on its scoped Request.
-
 ## Initial Source configuration and original bytes
 
 The candidate initializer creates its one existing Source service before its

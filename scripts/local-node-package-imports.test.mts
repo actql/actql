@@ -25,16 +25,6 @@ import y from "@actql/client-wire";`);
   assert.equal(rewriteLocalNodePackageImports(ordinary, 'adapter.mjs'), ordinary);
 });
 
-test('Source preparation custody rewrites to the private SDK module', () => {
-  const path = 'adapters/host-node/ordinary-source-request-custody.mjs';
-  const source = readFileSync(path, 'utf8');
-  const copied = rewriteLocalNodePackageImports(source, path);
-  assert.ok(copied.includes("'@actql/sdk/_internal/source-preparation'"));
-  assert.doesNotMatch(copied, /(?:\.\.\/)+packages\//u);
-  const manifest = JSON.parse(readFileSync('packages/sdk/package.json', 'utf8'));
-  assert.equal(manifest.exports['./_internal/source-preparation'],
-    './internal/private-source-preparation.mjs');
-});
 
 test('ordinary Host native filesystem fallbacks retain only the exact package-local assets', () => {
   const path = 'adapters/host-node/local-files-native.mjs';

@@ -2443,8 +2443,6 @@ pub fn client_program_preparation_issue_code(ClientProgramBridgeOutcome) -> Stri
 
 pub fn client_program_preparation_ready(ClientProgramBridgeOutcome) -> @run_publication_host.PreparedClientProgram?
 
-pub fn client_program_prepare_and_adopt_request_capture(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool, Bool, () -> FixedArray[ClientNodeCapturePlanInput], ((@run_publication_host.ClientRunCompilation) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?)?, () -> Unit, ((@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool)?) -> ClientNodeReply[@client_local_host.ClientInstalledManagedRun, ClientRequestProgramModuleBridgeIssue]
-
 pub fn client_program_prepare_captured_source_identity_scan(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceIdentityScan, @execution_query.CapturedSourceIdentityScanIssue]
 
 pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
@@ -5555,8 +5553,6 @@ pub suberror ClientRequestProgramModuleBridgeIssue {
   Manifests(@run_publication_host.ClientCompilationManifestIssue)
   Preparation(@client_local_host.ClientRequestProgramPlanIssue)
   Provider(@model_execution.ModelProviderAdmissionIssue)
-  Capture(@client_local_host.ClientInstalledManagedRunIssue)
-  CaptureJournal(@run_publication_host.ClientTaskRunMaterialsIssue)
 }
 
 pub suberror ClientRequestStaticExplanationBridgeIssue {
@@ -5733,9 +5729,6 @@ pub type ClientNodeCaptureInput
 
 #external
 pub type ClientNodeCaptureObservation
-
-#external
-pub type ClientNodeCapturePlanInput
 
 pub struct ClientNodeHostInitializationFlights {
   mut journal : NodeRunRequestPromise?

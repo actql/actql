@@ -147,7 +147,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-submission.test.mjs
 !/adapters/host-node/client-timestamp-pattern-refusal.test.mjs
 !/adapters/host-node/client-two-source-checkpoints.test.mjs
-!/adapters/host-node/client-values-capacity-custody.test.mjs
 !/adapters/host-node/client-values-fragment-capacity.test.mjs
 !/adapters/host-node/client-values-join-profile.test.mjs
 !/adapters/host-node/client-values-row-limit.fixture.mjs
@@ -173,7 +172,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/installation-metadata-site.fixture.mjs
 !/adapters/host-node/fixtures/installed-inventory-component.fixture.mjs
 !/adapters/host-node/fixtures/installed-source-initialization.mjs
-!/adapters/host-node/fixtures/local-publication-original.mjs
 !/adapters/host-node/fixtures/managed-content-source.fixture.mjs
 !/adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs
 !/adapters/host-node/fixtures/mock-project-effect-public.mjs
@@ -266,8 +264,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/ordinary-host-journal.test.mjs
 !/adapters/host-node/ordinary-mock-account-profile-history.test.mjs
 !/adapters/host-node/ordinary-private-evidence-initialization.test.mjs
-!/adapters/host-node/ordinary-project-source-managed.test.mjs
-!/adapters/host-node/ordinary-source-producer-lifetime.test.mjs
 !/adapters/host-node/original-retention-rebinding.test.mjs
 !/adapters/host-node/outbound-site-gateway.mjs
 !/adapters/host-node/outbound-site-gateway.test.mjs
@@ -280,7 +276,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/remote-acquisition-checkpoint.test.mjs
 !/adapters/host-node/remote-checkpoint-host.test.mjs
 !/adapters/host-node/request-content-caller.test.mjs
-!/adapters/host-node/request-domain-preparation.test.mjs
 !/adapters/host-node/request-domain-source-preflight.test.mjs
 !/adapters/host-node/request-model-caller-lifetime.test.mjs
 !/adapters/host-node/request-model-material-resources.test.mjs

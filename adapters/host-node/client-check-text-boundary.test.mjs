@@ -19,7 +19,6 @@ import {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const scratch = join(root, '_build', 'client-check-text-boundary');

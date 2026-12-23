@@ -1,11 +1,9 @@
 import {configuredPreparationOwner} from './test-configured-preparation-owner.mjs';
-import {constructRequestDomain} from './ordinary-source-model-materials.mjs';
 import assert from 'node:assert/strict';
 import {createContentInferenceControls} from '../host-common/runtime-content-inference-control.mjs';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {types} from 'node:util';
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
@@ -155,62 +153,6 @@ test('Local Model constructor failure keeps its issued Scope and original failur
   Reflect.apply(f.release, model, []); assert.equal(model.scope, undefined);
 });
 
-const managerSource = readFileSync(new URL('./ordinary-source-managed.mjs', import.meta.url), 'utf8');
-const managerHelpers = managerSource.slice(managerSource.indexOf('  function constructEffectMaterials('), managerSource.indexOf('  const view = Object.freeze({'));
-const methodStart = managerSource.indexOf('    prepareModelRun(');
-const methodEnd = managerSource.indexOf('    adoptModelPreparation(', methodStart);
-assert(methodStart >= 0 && methodEnd > methodStart);
-function managerFixture(refusal) {
-  const prepared = {}, request = {}, identity = {}, model = {graph: {}}, parent = {}, input = {}, compilation = {}, plan = {};
-  const state = {prepared, compilationFamily: 'model', parent}, producer = {preparation: state, receipt: input};
-  const calls = [], adopted = {};
-  const fail = code => {throw Object.assign(new Error(code), {code});};
-  let object;
-  const view = {
-    prepareModelCompilation(p, r, graph) {
-      assert.deepEqual([p, r, graph], [prepared, request, model.graph]); calls.push('compile'); return compilation;
-    },
-    adoptModelPreparation(p, i, value, actual) {
-      assert.deepEqual([p, i, value, actual], [prepared, identity, plan, model]);
-      assert.equal(state.preparing, false); calls.push('adopt'); return adopted;
-    },
-  };
-  object = Function('current', 'producerForRequest', 'fail', 'view', 'constructRequestDomain',
-    `const pendingRunRegistrations=new Set();${managerHelpers}return ({${managerSource.slice(methodStart, methodEnd).trim().replace(/,$/u, '')}});`)(
-    () => {}, r => {assert.equal(r, request); return producer;}, fail, view, constructRequestDomain);
-  const construct = (p, i, c) => {
-    assert.deepEqual([p, i, c], [parent, input, compilation]); assert.equal(state.preparing, true);
-    calls.push('construct');
-    assert.throws(() => object.prepareModelRun(prepared, request, identity, model, construct),
-      {code: 'ForeignInstalledSourceProducer'});
-    if (refusal) throw refusal; return plan;
-  };
-  return {state, calls, adopted, invoke: () => object.prepareModelRun(prepared, request, identity, model, construct)};
-}
-
-test('Model manager hands the same parent, input and original compiler to one guarded constructor before adoption', () => {
-  const f = managerFixture(); assert.equal(f.invoke(), f.adopted);
-  assert.deepEqual(f.calls, ['compile', 'construct', 'adopt']); assert.equal(f.state.preparing, false);
-});
-
-test('Model manager preserves a constructor refusal without reentering its compiler or adopter', () => {
-  const primary = new Error('original-constructor'), f = managerFixture(primary);
-  assert.throws(f.invoke, error => error === primary); assert.throws(f.invoke, error => error === primary);
-  assert.deepEqual(f.calls, ['compile', 'construct']); assert.equal(f.state.preparing, false);
-  assert.equal(f.state.preparationFailure, primary);
-});
-
-
-
-
-
-
-
-
-
-
-
-
 test('Model Source prepare forwards its original adopted Run and Request and rechecks current after the actual await', async () => {
   const push = outer.body.body.find(node => node.type === 'TryStatement').block.body
     .find(node => node.type === 'ForOfStatement').body.body
@@ -323,133 +265,6 @@ test('Mock Effect reader consumes the same planned original and retires physical
   assert.equal(retires, 1); assert.equal(reads, 1); assert.equal(closes, 2);
   assert.equal(run.mockSourceReads[0].raw, undefined); assert.equal(run.mockSourceReads[0].observedBytes, undefined);
 });
-
-const graphMethodStart = managerSource.indexOf('    prepareModelGraph(');
-const graphMethodEnd = managerSource.indexOf('    prepareModelCompilation(', graphMethodStart);
-assert(graphMethodStart >= 0 && graphMethodEnd > graphMethodStart);
-function requestGraphFixture({serialized = true, missingPort = false, replaceAfter = false, refuse,
-  effectful = false, foreignEffectBorrow = false, fileReadDeclarations, failFile = false} = {}) {
-  const prepared = {}, request = {}, parent = {}, input = {}, holder = {}, occurrence = {}, execution = {};
-  const component = serialized ? {} : undefined, graph = {}, admission = {}, calls = [];
-  const state = {prepared, parent, holder, contentGraph: component,
-    compilationFamily: effectful ? undefined : 'model',
-    compilationKind: effectful ? 'effectful' : 'effect_free'};
-  if (effectful) state.effectBorrowMethods = {clientProgramEffectPreparationInputRead(value) {
-    assert.equal(value, holder); return foreignEffectBorrow ? undefined : prepared;
-  }};
-  const producer = {preparation: state, receipt: input};
-  let object;
-  const fail = code => {throw Object.assign(new Error(code), {code});};
-  const moon = {
-    clientProgramPreparationBorrowRead(value) {
-      assert.equal(effectful, false, 'Effect never becomes a Program borrower');
-      assert.equal(value, holder); return prepared;
-    },
-    clientProgramRequestProgramModuleIssueCode() {assert.fail('No issue reclassification on success');},
-    clientProgramPrepareRequestModelGraph(...args) {
-      assert.equal(this, moon); assert.equal(serialized, false);
-      assert.deepEqual(args, [parent, input, occurrence, execution, admission]);
-      calls.push('original Model'); return {value: graph};
-    },
-    clientProgramPrepareRequestDeclaredFileModelGraph(...args) {
-      assert.equal(this, moon); assert.equal(serialized, false); assert.equal(effectful, true);
-      assert.deepEqual(args.slice(0, 5), [parent, input, occurrence, execution, admission]);
-      assert.equal(args[5], fileReadDeclarations);
-      assert.equal(state.preparing, true);
-      calls.push('same original file declarations');
-      if (failFile) throw refuse;
-      return {value: graph};
-    },
-    clientProgramPrepareRequestSerializedModelGraph(...args) {
-      assert.equal(this, moon); assert.equal(serialized, true);
-      assert.deepEqual(args, [parent, input, occurrence, component, execution, admission]);
-      assert.equal(state.preparing, true);
-      assert.throws(() => object.prepareModelGraph(prepared, request, occurrence, execution, component),
-        {code: 'ForeignInstalledSourceProducer'});
-      calls.push('same Request Content Model');
-      if (refuse) throw refuse;
-      return {value: graph};
-    },
-  };
-  if (missingPort) delete moon.clientProgramPrepareRequestSerializedModelGraph;
-  state.context = {runtime: moon};
-  const originals = {installation: {sequenceContractOriginal: {moon, admission}}};
-  object = Function('current', 'producerForRequest', 'fail', 'originals', 'checkedRequestProgramPreparation', 'types', 'constructRequestDomain',
-    `const pendingRunRegistrations=new Set();${managerHelpers}return ({${managerSource.slice(graphMethodStart, graphMethodEnd).trim().replace(/,$/u, '')}});`)(
-    () => {if (replaceAfter && state.modelGraph !== undefined) state.contentGraph = {};},
-    value => {assert.equal(value, request); return producer;}, fail, originals,
-    (actual, result, issue) => {assert.equal(actual, moon); assert.equal(issue, moon.clientProgramRequestProgramModuleIssueCode); return result.value;}, types, constructRequestDomain);
-  const constructSerialized = missingPort ? undefined : (...args) =>
-    Reflect.apply(moon.clientProgramPrepareRequestSerializedModelGraph, moon, args);
-  return {state, calls, graph, invoke: () => object.prepareModelGraph(prepared, request, occurrence, execution, component, constructSerialized, fileReadDeclarations),
-    foreign: () => object.prepareModelGraph(prepared, request, occurrence, execution, {}, constructSerialized)};
-}
-
-test('Request Effect Model Graph uses its original Effect borrower and same existing typed constructor', () => {
-  const f = requestGraphFixture({serialized: false, effectful: true});
-  assert.equal(f.invoke(), f.graph);
-  assert.equal(f.state.modelGraph, f.graph);
-  assert.equal(f.state.compilationFamily, undefined);
-  assert.deepEqual(f.calls, ['original Model']);
-  assert.equal(f.state.preparing, false);
-  // Plural original Graph construction stays in the typed Core's ordered
-  // occurrence checks. The Host closes this entrance once compilation exists.
-  f.state.modelCompilation = {};
-  assert.throws(f.invoke, {code: 'ForeignInstalledSourceProducer'});
-  assert.deepEqual(f.calls, ['original Model']);
-});
-
-test('Request Effect Model Graph refuses a foreign Effect borrower and keeps a post-current original for cleanup', () => {
-  const missing = requestGraphFixture({serialized: false, effectful: true, foreignEffectBorrow: true});
-  assert.throws(missing.invoke, {code: 'ForeignInstalledSourceProducer'});
-  assert.deepEqual(missing.calls, []);
-  const changed = requestGraphFixture({serialized: false, effectful: true, replaceAfter: true});
-  assert.throws(changed.invoke, {code: 'ForeignInstalledSourceProducer'});
-  assert.equal(changed.state.modelGraph, changed.graph);
-  assert.equal(changed.state.preparationFailed, true);
-  const failure = changed.state.preparationFailure;
-  assert.throws(changed.invoke, cause => cause === failure);
-  assert.deepEqual(changed.calls, ['original Model']);
-});
-
-test('Request Model Graph forwards the same retained Content original to one typed parent constructor', () => {
-  const original = requestGraphFixture();
-  assert.equal(original.invoke(), original.graph);
-  assert.equal(original.state.modelGraph, original.graph);
-  assert.deepEqual(original.calls, ['same Request Content Model']);
-  assert.equal(original.state.preparing, false);
-  const plain = requestGraphFixture({serialized: false});
-  assert.equal(plain.invoke(), plain.graph);
-  assert.deepEqual(plain.calls, ['original Model']);
-  const missing = requestGraphFixture({missingPort: true});
-  assert.throws(missing.invoke, {code: 'NodeManagedRunRuntimeUnavailable'});
-  assert.deepEqual(missing.calls, []);
-  const foreign = requestGraphFixture();
-  assert.throws(foreign.foreign, {code: 'ForeignInstalledSourceProducer'});
-  assert.deepEqual(foreign.calls, []);
-});
-
-test('Request Model Graph keeps constructor failure or changed Content on the same Request cleanup', () => {
-  const primary = new Error('original serialized Model constructor');
-  const refused = requestGraphFixture({refuse: primary});
-  assert.throws(refused.invoke, cause => cause === primary);
-  assert.throws(refused.invoke, cause => cause === primary);
-  assert.deepEqual(refused.calls, ['same Request Content Model']);
-  const changed = requestGraphFixture({replaceAfter: true});
-  assert.throws(changed.invoke, {code: 'ForeignInstalledSourceProducer'});
-  assert.equal(changed.state.modelGraph, changed.graph, 'Keep returned constructor original for same Request abort');
-  assert.equal(changed.state.preparationFailed, true);
-  const retained = changed.state.preparationFailure;
-  assert.throws(changed.invoke, cause => cause === retained);
-  assert.deepEqual(changed.calls, ['same Request Content Model']);
-});
-
-
-
-
-
-
-
 function sourceFreePreparationFixture({readFailure, captured = false} = {}) {
   const prepared = {}, selected = {graph: {}}, plan = {compiled: {}, runDefinition: {}}, scope = {}, read = {};
   const calls = [], host = {}, publication = {};
@@ -548,43 +363,6 @@ test('configured source-free Model keeps a refused original read and rejects a s
 
 
 
-
-
-// Actual adoption method with explicit nominal Core ports. The port records
-// the same selected declaration; it does not issue a Run or Model allowance.
-test('Model adoption forwards only the same selected quantity limits before Scope and Run binding', () => {
-  const begin = managerSource.indexOf('    adoptModelPreparation(');
-  const end = managerSource.indexOf('    selectDomainSourceInput(', begin);
-  assert(begin > 0 && end > begin);
-  const method = managerSource.slice(begin, end).trim().replace(/,$/u, '');
-  for (const quantities of [undefined, Object.freeze({tokens: 33n, costUnits: 0n, durationMs: 500n})]) {
-    const parent = {}, input = {}, prepared = {}, request = {}, identity = {}, plan = {}, scope = {}, active = {};
-    const events = [], holder = {}, model = {graph: {}, scope: undefined,
-      selection: Object.freeze({quantityCapacity: quantities === undefined ? undefined : Object.freeze({limits: quantities})})};
-    const ok = value => ({$tag: 1, _0: value});
-    const moon = {
-      clientProgramPreparationBorrowRead(value) {assert.strictEqual(value, holder); return prepared;},
-      clientProgramPrepareRequestModelReadScope(...args) {
-        assert.equal(quantities, undefined); assert.deepEqual(args, [parent, input, plan]); events.push('scope'); return ok(scope);
-      },
-      clientProgramPrepareRequestModelReadScopeWithQuantities(...args) {
-        assert(quantities); assert.deepEqual(args, [parent, input, plan, 33n, 0n, 500n]); events.push('quantities then scope'); return ok(scope);
-      },
-      clientProgramCompleteRequestModelPreparation(...args) {assert.deepEqual(args, [parent, input, plan]); assert.strictEqual(model.scope, scope); events.push('complete'); return ok(undefined);},
-      clientProgramAdoptRequestModelPreparation(...args) {assert.deepEqual(args, [parent, identity, scope]); events.push('adopt'); return ok(active);},
-    };
-    const state = {parent, prepared, compilationFamily: 'model', modelCompilation: {}, modelGraph: model.graph,
-      holder, context: {runtime: moon}, original: {}};
-    const producer = {preparation: state, receipt: input};
-    const object = Function('current', 'callbacks', 'originals', 'producerForRequest', 'types', 'fail', 'registerRequestRun', 'checked',
-      `return ({${method}});`)(() => {}, {request: () => request}, {}, () => producer,
-      {isProxy: () => false}, code => {throw new Error(code);}, (run, construct) => {run.value = construct();},
-      value => {assert.equal(value.$tag, 1); return value._0;});
-    const run = object.adoptModelPreparation(prepared, identity, plan, model);
-    assert.strictEqual(run.model, model); assert.strictEqual(run.value, active); assert.strictEqual(model.scope, scope);
-    assert.deepEqual(events, [quantities === undefined ? 'scope' : 'quantities then scope', 'complete', 'adopt']);
-  }
-});
 
 
 function sourceFreeGroupFixture({captured = false} = {}) {
@@ -697,92 +475,4 @@ test('complete captured Model caller opens the same original Host and all reads 
   assert.deepEqual(f.calls.slice(0, 5), ['source0', 'source1', 'one captured original Host', 'read1', 'read0']);
   f.finish(); assert.equal(await original.retire(), true);
   assert(f.model.components.every(member => member.scopeFinished));
-});
-
-
-
-test('complete Model group forwards one original installed quantity scope before all Scope and Run binding', () => {
-  const begin = managerSource.indexOf('    adoptModelPreparation(');
-  const end = managerSource.indexOf('    modelSourceCoordinates(', begin);
-  assert(begin > 0 && end > begin);
-  const method = managerSource.slice(begin, end).trim().replace(/,$/u, '');
-  for (const missingRoot of [false, true]) {
-    const parent = {}, input = {}, prepared = {}, request = {}, identity = {}, plan = {}, active = {}, holder = {};
-    const quantityCapacity = Object.freeze({limits: Object.freeze({tokens: 66n, costUnits: 0n, durationMs: 1000n})});
-    const selections = Object.freeze([0, 1].map(() => Object.freeze({graph: {}, quantityCapacity})));
-    const graph = Object.freeze(selections.map(value => value.graph)), scopes = [{}, {}], events = [];
-    const model = {graph, scope: undefined, scopes: undefined,
-      selection: Object.freeze({components: selections, quantityCapacity: missingRoot ? undefined : quantityCapacity})};
-    model.components = Object.freeze(selections.map(selection => ({group: model, selection, graph: selection.graph, scope: undefined})));
-    const ok = value => ({$tag: 1, _0: value});
-    const moon = {
-      clientProgramPreparationBorrowRead(value) {assert.equal(value, holder); return prepared;},
-      clientProgramPrepareRequestModelsReadScopesWithQuantities(...args) {
-        assert.equal(missingRoot, false);
-        assert.deepEqual(args, [parent, input, plan, 66n, 0n, 1000n]);
-        events.push('same quantities before scopes'); return ok(scopes);
-      },
-      clientProgramCompleteRequestModelPreparation(...args) {
-        assert.deepEqual(args, [parent, input, plan]); assert.equal(model.scopes, scopes);
-        assert(Object.isFrozen(scopes)); assert(model.components.every((member, index) => member.scope === scopes[index]));
-        events.push('complete'); return ok(undefined);
-      },
-      clientProgramAdoptRequestModelsPreparation(...args) {
-        assert.deepEqual(args, [parent, identity, scopes]); events.push('adopt'); return ok(active);
-      },
-    };
-    const state = {parent, prepared, compilationFamily: 'model', modelCompilation: {}, modelGraph: graph,
-      holder, context: {runtime: moon}, original: {}};
-    const producer = {preparation: state, receipt: input};
-    const object = Function('current', 'callbacks', 'originals', 'producerForRequest', 'types', 'fail', 'registerRequestRun', 'checked',
-      `return ({${method}});`)(() => {}, {request: () => request}, {}, () => producer,
-      {isProxy: () => false}, code => {throw new Error(code);}, (run, construct) => {run.value = construct();},
-      value => {assert.equal(value.$tag, 1); return value._0;});
-    if (missingRoot) {
-      assert.throws(() => object.adoptModelPreparation(prepared, identity, plan, model), /InstalledModelQuantityCapacityUnavailable/u);
-      assert.deepEqual(events, []); assert.equal(model.scope, undefined);
-    } else {
-      const run = object.adoptModelPreparation(prepared, identity, plan, model);
-      assert.equal(run.model, model); assert.equal(run.value, active); assert.equal(model.scope, scopes[0]);
-      assert.deepEqual(events, ['same quantities before scopes', 'complete', 'adopt']);
-    }
-  }
-});
-
-// A cold Host can have both installations after a prior ordinary operation.
-// Model consumers must use the same manager selected by requestPreparation /
-// fundedPreparation, never another manager merely because it also exists.
-
-
-
-test('declared-file Model Graph forwards the same installed declaration inventory without an Option ABI wrapper', () => {
-  const declarations = Object.freeze([Object.freeze({originalDeclaration: true})]);
-  const f = requestGraphFixture({serialized: false, effectful: true, fileReadDeclarations: declarations});
-  assert.equal(f.invoke(), f.graph);
-  assert.equal(f.state.modelGraph, f.graph);
-  assert.equal(f.state.preparing, false);
-  assert.deepEqual(f.calls, ['same original file declarations']);
-});
-
-test('declared-file Model Graph refuses mutable or proxy declaration inventories before any typed constructor', () => {
-  for (const declarations of [[], new Proxy(Object.freeze([]), {})]) {
-    const f = requestGraphFixture({serialized: false, effectful: true, fileReadDeclarations: declarations});
-    assert.throws(f.invoke, {code: 'ForeignInstalledSourceProducer'});
-    assert.deepEqual(f.calls, []);
-    assert.equal(f.state.modelGraph, undefined);
-  }
-});
-
-test('declared-file Model Graph keeps thrown undefined as its original sticky construction failure', () => {
-  const declarations = Object.freeze([{}]);
-  const f = requestGraphFixture({serialized: false, effectful: true,
-    fileReadDeclarations: declarations, failFile: true, refuse: undefined});
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let caught = false;
-    try { f.invoke(); } catch (cause) {caught = true;assert.equal(cause, undefined);}
-    assert.equal(caught, true);
-  }
-  assert.equal(f.state.preparationFailed, true);
-  assert.equal(f.state.modelGraph, undefined);
-  assert.deepEqual(f.calls, ['same original file declarations']);
 });

@@ -12,7 +12,6 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 
 const environmentWire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
 const environmentBody = JSON.parse(environmentWire);

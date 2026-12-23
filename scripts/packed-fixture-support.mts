@@ -79,7 +79,6 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/host-node/client-read-opening-https.test.mjs',
   'adapters/host-node/client-read-opening-installed.fixture.mjs',
   'adapters/host-node/client-read-opening-adopted.fixture.mjs',
-  'adapters/host-node/funded-client-preparation.fixture.mjs',
   'adapters/host-node/client-read-run-capacity.test.mjs',
   'adapters/host-node/client-read-terminator.test.mjs',
   'adapters/host-node/client-read-reorder.test.mjs',

@@ -28,12 +28,8 @@ import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {interceptContentDirectorySync, openCombinedWorkspaceContent}
   from '../adapters/host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {openNodeInferOperation} from '../adapters/host-node/infer-operation.mjs';
-import {openFundedClientPreparation, fundedAuthoringContextOriginalFixture} from
-  '../adapters/host-node/funded-client-preparation.fixture.mjs';
-import {inferTaskRunAdmission, inferTaskPublicationPlan} from
+import {inferTaskRunAdmission} from
   '../adapters/host-node/local-values-plan.mjs';
-import {inferPublicationExecution} from
-  '../adapters/host-node/infer-result-publication.mjs';
 
 import type {TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
@@ -177,10 +173,7 @@ type RuntimePorts = Parameters<typeof installModelProviders>[0] &
   Parameters<typeof createModelRawTransportPersistence>[0]['moon'] &
   Parameters<typeof admitInstalledModelProviderBinding>[0] &
   Parameters<typeof openNodeInferOperation>[0]['moon'] &
-  Parameters<typeof openNodeInferCaptureCustody>[0]['moon'] &
-  Parameters<typeof openFundedClientPreparation>[0]['moon'] &
-  Parameters<typeof fundedAuthoringContextOriginalFixture>[0] &
-  Parameters<typeof inferPublicationExecution>[0]['moon'];
+  Parameters<typeof openNodeInferCaptureCustody>[0]['moon'];
 const moon: InferCheckerMoon & RuntimePorts = originalMoon as typeof originalMoon & InferCheckerMoon & RuntimePorts;
 type ProgramStep = {
   as?: string; values?: {schema: Record<string, {type: string; nullable: boolean; [extra: string]: unknown}>; rows: ({id: string; text: string | null | number[]} & Record<string, unknown>)[]};
@@ -1333,83 +1326,6 @@ async function issueOwnedInferObservation(operation: InferOperation, control: Pu
     throw error;
   }
 }
-
-test('issued INFER output supplies its original Result to the retained publisher', async t => {
-  // Publication reads the journal and annotations retained by this SAME
-  // Request. A standalone checker token cannot supply either original.
-  const preparation = await openFundedClientPreparation({moon, environment: environment()});
-  t.after(preparation.close);
-  const originalPrepared = await preparation.prepare({kind: 'program', input: program(),
-    parameters: null, maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64} as Parameters<typeof preparation.prepare>[0]);
-  const fixture = supervisedInferFixture(undefined, undefined, undefined, undefined,
-    undefined, undefined, undefined, originalPrepared);
-  const {prepared, graph, operation} = fixture;
-  const core = runtimeCore(moon);
-  const control = core.publicationControl;
-  const scope = cid({fixture: 'retained-infer-output'});
-  const now = () => '2026-10-02T00:00:00.000Z';
-  const options = {moon, control, preparedProgram: prepared, inferGraph: graph,
-    publicationOriginal: {authoringContext: fundedAuthoringContextOriginalFixture(moon, prepared)},
-    namespaceId: 'infer-store', authorityScopeCid: scope,
-    storeAuthorityCid: scope, now};
-  const admitted = inferTaskRunAdmission(options);
-  const account = moon.executionAuthorizationAdmit(canonicalText({
-    version: 'actql-execution-account-config/0.1', account_id: 'model-account',
-    entries: [{entry_id: 'infer-policy', outcome: 'allow', principal: {all: true},
-      connection: {all: true}, resource: {all: true},
-      operation: {any_of: ['infer']}, exclusions: []}],
-  }));
-  let issued, publication;
-  try {
-    operation.bindRun(control, admitted);
-    operation.bindDispatch(control, {...admitted, account,
-      principalId: 'fixture-principal', at: now(),
-      observeAccount: () => account, observeAt: now});
-    await operation.run();
-    issued = await issueOwnedInferObservation(operation, control,
-      admitted.compiled, admitted.runDefinition);
-    const evidence = control.admitRunEvidence('model_invocation_evidence',
-      moon.strategyRunEvidenceJson(operation.invocationEvidence(0)),
-      {maxWireBytes: 16384, maxNodes: 1024, maxDepth: 20});
-    publication = inferTaskPublicationPlan({...options, admitted, operation,
-      issuance: issued.active, modelEvidence: [evidence]} as unknown as Parameters<typeof inferTaskPublicationPlan>[0]);
-    const execution = inferPublicationExecution({moon, core, operation,
-      binding: publication!.binding, compiled: admitted.compiled,
-      preparedProgram: prepared});
-    assert.deepEqual(execution.resultInventory.map(item => item.name), ['answer']);
-    const plan = publication.plan;
-    const retain = {...plan.results[0],
-      outputLimits: plan.outputLimits as Parameters<typeof execution.retainPublicationResult>[1]['outputLimits'],
-      contractLimits: plan.contractLimits, runDefinition: plan.runDefinition,
-      invocation: plan.invocation};
-    const beforeStorage = new Error('Stop after checking the issued Result');
-    const expected = [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}];
-    // The installed INFER test exercises the actual sealing and cold read.
-    // Stop at that boundary here rather than constructing a fake saved Run or binding.
-    await assert.rejects(execution.retainPublicationResult(0, retain, ({infer}, output, rows) => {
-      assert.ok(infer && output);
-      assert.equal(rows.rows, 1);
-      assert.deepEqual(rows.resultFields, ['id', 'outcome', 'value']);
-      assert.equal(rows.bytes, Buffer.byteLength(canonicalText(expected)));
-      assert.equal(rows.orderedRowsCid, cid(expected));
-      throw beforeStorage;
-    }), error => error === beforeStorage);
-    assert.equal(fixture.calls(), 1);
-  } catch (error) {
-    t.diagnostic(inspect(error, {depth: 5}));
-    await (error as CheckerFailure).cleanupHandle?.retry();
-    throw error;
-  } finally {
-    if (publication) moon.clientProgramReleaseInferInvocationBinding(publication!.binding);
-    if (issued) {
-      moon.clientProgramReleaseInferInvocationBinding(issued.binding);
-      assert.equal(checked(moon.clientProgramCleanupInferObservationIssuance(
-        issued.active)), true);
-    }
-    await operation.close();
-  }
-});
-
 test('Node Infer binds existing account authority and reads common issued attempt proofs', async () => {
   for (const outcome of ['allow', 'deny']) {
     const fixture = supervisedInferFixture(undefined, undefined, undefined,
