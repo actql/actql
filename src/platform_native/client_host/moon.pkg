@@ -19,7 +19,7 @@ import {
   "actql/actql/connectors/local" @compute_local,
   "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/connectors/mock/review" @mock_review,
-  "actql/actql/connectors/calendar/host" @calendar_host,
+  "actql/actql/connectors_builtin/http_sources",
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connector_io",
   "actql/actql/client_source_publication" @source_publication,

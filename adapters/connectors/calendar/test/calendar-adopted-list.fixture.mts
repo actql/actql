@@ -158,7 +158,17 @@ if (process.argv[2] === coldMode) {
       caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
     };
     const connection = `calendar:${connectorId}`;
+    const environment = await calendarEnvironment();
+    const sourceRef = `connector://${connectorId}/${resource}#records`;
+    const snapshots = JSON.parse(environment).schema_snapshots as {
+      source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
+    }[];
+    const snapshot = snapshots.find(value => value.source_ref === sourceRef);
+    assert.ok(snapshot, 'Calendar publishes the adopted view to static Check');
     const profile = {
+      queryAliases: [{name: 'calendar.calendars', sourceRef,
+        sourceViewContractCid: snapshot.source_view_contract_cid,
+        schemaContractCid: snapshot.carrier_schema_contract_cid}],
       version: 'actql-installed-calendar-source/0.1', connectorId,
       siteProfilePath: join(configuration, siteFile),
       accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
@@ -168,7 +178,7 @@ if (process.argv[2] === coldMode) {
     };
     const runtime = fileURLToPath(new URL('_build/local-runtime', localPackage));
     await adoptHttpsSiteForTest({directory, profile, site, siteFile,
-      environment: await calendarEnvironment(), artifactDirectory: runtime,
+      environment, artifactDirectory: runtime,
       realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
     assert.deepEqual(provider.seen(), []);
 
@@ -214,7 +224,8 @@ if (process.argv[2] === coldMode) {
     let sdkRef: RunReference;
     let sdkState: RunState;
     try {
-      const validation = await client.check(listProgram(sdkId), {format: 'json'});
+      const validation = await client.check(JSON.parse(listProgram(sdkId)),
+        {kind: 'program', scope: 'bound_input'});
       assert.equal(validation.outcome, 'completed');
       assert.equal(validation.report.verdict, 'verified');
       assert.deepEqual(requests(), expectedRequests);

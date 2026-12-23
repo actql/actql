@@ -663,6 +663,8 @@ fn command_preparation_cleanup_cause(
         MockProjectInput(refusal) => refusal.code()
         ConfigurationLimit => "ConfigurationLimit"
         Configuration(_) => "Configuration"
+        HttpSourceConfiguration(issue) =>
+          @local_host.local_http_source_configuration_code(issue)
         ForeignAccount => "ForeignAccount"
         UninstalledBootstrapProfile => "UninstalledBootstrapProfile"
         LegacyHostRootFormat => "LegacyHostRootFormat"

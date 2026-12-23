@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors_builtin/http_sources"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/decode_core",
+}
+
+// Values
+pub fn installed_http_source_admitter(String) -> ((@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue])?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub type InstalledHttpSourceAdmitter = (@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+// Traits

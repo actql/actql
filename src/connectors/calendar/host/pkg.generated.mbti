@@ -13,11 +13,11 @@ import {
 }
 
 // Values
-pub fn admit_calendar_source_definition(@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, CalendarSourceInstallationIssue]
+pub fn admit_calendar_source_definition(@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub fn admit_calendar_source_profile(@decode_core.Cursor) -> Result[CalendarSourceProfile, CalendarSourceInstallationIssue]
+pub fn admit_calendar_source_profile(@decode_core.Cursor) -> Result[CalendarSourceProfile, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub fn admit_calendar_source_site(@decode_core.Cursor) -> Result[CalendarSourceSite, CalendarSourceInstallationIssue]
+pub fn admit_calendar_source_site(@decode_core.Cursor) -> Result[CalendarSourceSite, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn calendar_list_operation_route() -> @declared_list.RequestSpec
 
@@ -35,7 +35,7 @@ pub struct CalendarInstalledList {
   target_bytes : Int32
 }
 pub fn CalendarInstalledList::codec(Self, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
-pub fn CalendarInstalledList::prepare(CalendarSourceProfile, CalendarSourceSite) -> Result[Self, CalendarSourceInstallationIssue]
+pub fn CalendarInstalledList::prepare(CalendarSourceProfile, CalendarSourceSite) -> Result[Self, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub(all) struct CalendarListPageRequest {
   operation : String
@@ -50,12 +50,6 @@ pub(all) struct CalendarListReadLimits {
   wire_bytes : Int32
   wire_nodes : Int32
   wire_depth : Int32
-}
-
-pub(all) enum CalendarSourceInstallationIssue {
-  Profile
-  Limits
-  Site
 }
 
 pub struct CalendarSourceProfile {

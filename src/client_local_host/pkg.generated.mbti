@@ -3270,6 +3270,12 @@ pub(all) struct InstalledHttpSourceDefinition {
   codec : (ClientInstalledOriginalSourceRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
 }
 
+pub(all) enum InstalledHttpSourceInstallationIssue {
+  Profile
+  Limits
+  Site
+}
+
 pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   SourceNotCurrent
   ForeignResponse

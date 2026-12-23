@@ -14,7 +14,7 @@ pub struct CalendarInstalledList {
 pub fn CalendarInstalledList::prepare(
   profile : CalendarSourceProfile,
   site : CalendarSourceSite,
-) -> Result[CalendarInstalledList, CalendarSourceInstallationIssue] {
+) -> Result[CalendarInstalledList, @local.InstalledHttpSourceInstallationIssue] {
   let read = profile.read
   let page = read.response
   let progress = read.progress
@@ -200,7 +200,7 @@ pub fn admit_calendar_source_definition(
   site : @decode.Cursor,
 ) -> Result[
   @local.InstalledHttpSourceDefinition,
-  CalendarSourceInstallationIssue,
+  @local.InstalledHttpSourceInstallationIssue,
 ] {
   let profile = admit_calendar_source_profile(profile)
   let site = admit_calendar_source_site(site)

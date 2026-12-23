@@ -6,6 +6,13 @@ pub(all) enum InstalledHttpSourceCodecIssue {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceInstallationIssue {
+  Profile
+  Limits
+  Site
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   site : @credential.InstalledCredentialSite
   origin : String

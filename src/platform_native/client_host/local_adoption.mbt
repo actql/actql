@@ -59,6 +59,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   MockProjectInput(NativeLocalMockProjectRefusal)
   ConfigurationLimit
   Configuration(@authorization.ConfigurationIssue)
+  HttpSourceConfiguration(@local.InstalledHttpSourceInstallationIssue)
   ForeignAccount
   UninstalledBootstrapProfile
   LegacyHostRootFormat

@@ -131,31 +131,42 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   let fund = Some((retained, execution) => {
     self.fund_saved_result_read_metadata(retained, execution)
   })
-  let site = @utf8.decode(document.site) catch { _ => return Err(CustodyLost) }
+  let site = @utf8.decode(document.site) catch {
+    _ => return Err(HttpSourceConfiguration(Site))
+  }
   let profile_cursor = native_local_operator_settings_cursor(
     fund,
     document.profile,
     max_input_bytes=65536,
   ) catch {
-    _ => return Err(ConfigurationLimit)
+    NativeLocalOperatorSettingsIssue("LocalCommandPreparationLayoutUnavailable") =>
+      return Err(ConfigurationLimit)
+    _ => return Err(HttpSourceConfiguration(Profile))
   }
   let site_cursor = native_local_operator_settings_cursor(
     fund,
     site,
     max_input_bytes=65536,
   ) catch {
-    _ => return Err(ConfigurationLimit)
+    NativeLocalOperatorSettingsIssue("LocalCommandPreparationLayoutUnavailable") =>
+      return Err(ConfigurationLimit)
+    _ => return Err(HttpSourceConfiguration(Site))
   }
-  let definition = match document.profile_version {
-    Some(version) if version == @calendar_host.calendar_source_profile_version =>
-      @calendar_host.admit_calendar_source_definition(
-        profile_cursor, site_cursor,
-      ).to_option()
-    _ => None
+  guard document.profile_version.bind(
+      @http_sources.installed_http_source_admitter,
+    )
+    is Some(admit) else {
+    return Err(HttpSourceConfiguration(Profile))
   }
-  guard definition is Some(definition) &&
-    definition.profile_site_path ==
-    host.session.source_path + "/" + document.site_file &&
+  let definition = match admit(profile_cursor, site_cursor) {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
+  guard definition.profile_site_path ==
+    host.session.source_path + "/" + document.site_file else {
+    return Err(HttpSourceConfiguration(Site))
+  }
+  let account = match
     @authorization.admit_account_configuration_json_prepared(
       definition.account_wire,
       construction => {
@@ -164,9 +175,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
         is Some(execution) &&
         self.fund_saved_result_read_metadata(retained, execution)
       },
-    )
-    is Some(Ok(account)) else {
-    return Err(CustodyLost)
+    ) {
+    Some(Ok(value)) => value
+    Some(Err(issue)) => return Err(Configuration(issue))
+    None => return Err(ConfigurationLimit)
   }
   Ok({
     principal: document.principal,
@@ -192,6 +204,17 @@ fn installed_http_source_codec_failure(
     HttpStatus(status) => HttpStatus(status)
     ResponseCapacity => HttpResponseLimit
     InvalidResponse => HttpInvalidResponse
+  }
+}
+
+///|
+pub fn local_http_source_configuration_code(
+  issue : @local.InstalledHttpSourceInstallationIssue,
+) -> String {
+  match issue {
+    Profile => "InvalidInstalledSourceProfile"
+    Limits => "InvalidInstalledSourceLimits"
+    Site => "InvalidInstalledSourceSite"
   }
 }
 
@@ -265,7 +288,8 @@ pub fn NativeLocalJournalCapture::bind_http_source_credential_in_original_read(
 pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
   self : Self,
 ) -> Bool {
-  self.profile_version == Some(@calendar_host.calendar_source_profile_version)
+  self.profile_version.bind(@http_sources.installed_http_source_admitter)
+  is Some(_)
 }
 
 ///|

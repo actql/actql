@@ -1,11 +1,4 @@
 ///|
-pub(all) enum CalendarSourceInstallationIssue {
-  Profile
-  Limits
-  Site
-}
-
-///|
 pub struct CalendarSourceProfile {
   connector_id : String
   site_path : String
@@ -39,9 +32,10 @@ fn calendar_profile_path(fields : @decode.ObjectView, name : String) -> String? 
 ///|
 pub fn admit_calendar_source_profile(
   profile : @decode.Cursor,
-) -> Result[CalendarSourceProfile, CalendarSourceInstallationIssue] {
+) -> Result[CalendarSourceProfile, @local.InstalledHttpSourceInstallationIssue] {
   guard @decode.closed_object(profile, [
       "version", "connectorId", "siteProfilePath", "accountConfigurationWire", "limits",
+      "queryAliases",
     ])
     is Ok(fields) &&
     calendar_profile_text(fields, "version") ==
@@ -124,7 +118,7 @@ pub fn admit_calendar_source_profile(
 ///|
 pub fn admit_calendar_source_site(
   site : @decode.Cursor,
-) -> Result[CalendarSourceSite, CalendarSourceInstallationIssue] {
+) -> Result[CalendarSourceSite, @local.InstalledHttpSourceInstallationIssue] {
   guard @decode.closed_object(site, [
       "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
       "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",

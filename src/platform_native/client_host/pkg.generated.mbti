@@ -200,6 +200,8 @@ pub fn issue_native_local_effect_publication_records(@run_publication_host.Clien
 
 pub fn journal_run_decode_working(@run_publication_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?
 
+pub fn local_http_source_configuration_code(@client_local_host.InstalledHttpSourceInstallationIssue) -> String
+
 pub fn local_native_file_source_declaration(String, String, String, String, String) -> Result[(@json.Json, @client_row_source_host.RowDeclaration, Array[LocalProjectMockFileBinding], String), @client_row_source_host.RowHostIssue]
 
 pub fn local_project_mock_file_bindings(String, @json.Json, @client_row_source_host.RowDeclaration, String) -> Result[Array[LocalProjectMockFileBinding], @client_row_source_host.RowHostIssue]
@@ -1789,6 +1791,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   MockProjectInput(NativeLocalMockProjectRefusal)
   ConfigurationLimit
   Configuration(@execution_authorization.ConfigurationIssue)
+  HttpSourceConfiguration(@client_local_host.InstalledHttpSourceInstallationIssue)
   ForeignAccount
   UninstalledBootstrapProfile
   LegacyHostRootFormat

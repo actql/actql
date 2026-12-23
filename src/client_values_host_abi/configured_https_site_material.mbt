@@ -399,6 +399,12 @@ async fn InstalledLocalRuntime::initialize_site_material(
       Some(context) =>
         match journal.prepare_shared_http_sources_in_original_read(context) {
           Ok(originals) => originals
+          Err(HttpSourceConfiguration(issue)) =>
+            return Err(
+              @installed_host.local_http_source_configuration_code(issue),
+            )
+          Err(Configuration(_)) => return Err("Configuration")
+          Err(ConfigurationLimit) => return Err("ConfigurationLimit")
           Err(_) => return Err("InstalledSourceInitializationUnavailable")
         }
       None => []
