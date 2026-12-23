@@ -2906,8 +2906,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLoc
 
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
-  credential_material : @credential_resource.NativeCredentialMaterial
-  credential_environment : String?
+  secret : @client_local_host.InstalledHttpSourceSecret
   ca : Bytes?
   max_response_bytes : Int32
   max_secret_bytes : Int32
@@ -3758,7 +3757,8 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
 
 pub(all) struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
-  read_source : async (NativeLocalEffectSiteSource, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, @query_planning.QueryRequirement, () -> Bool) -> NativeLocalSiteReadOutcome noraise
+  read_source : async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
+  live : () -> Bool
 }
 
 pub(all) enum NativeLocalRegisteredEffectTarget {

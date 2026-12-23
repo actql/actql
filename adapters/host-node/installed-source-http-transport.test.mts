@@ -23,7 +23,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const body = '{"filter":"e\u0301"}';
   const requestBytes = Buffer.byteLength(body);
   const transport = await prepare(server.ca, 4096, 128, requestBytes, server.origin,
-    server.origin + target, {$tag: 1}, Date.now() + 60_000, 'POST',
+    server.origin + target, {$tag: 2}, Date.now() + 60_000, 'POST',
     ['accept', 'content-type', 'user-agent', 'x-api-version'],
     ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body, scope, grant);
 
@@ -71,8 +71,8 @@ test('an adopted Source resolves its named environment only when no Host resolve
   };
   const prepare = (resolveSecret?: () => string) =>
     bindInstalledSourceHttp(files, resolveSecret)(server.ca, 4096, 128, 0, server.origin,
-      server.origin + '/page', {$tag: 1}, Date.now() + 60_000, 'GET', [], [], [], '',
-      scope, 'sha256:' + 'a'.repeat(64), variable);
+      server.origin + '/page', {$tag: 1, _0: variable}, Date.now() + 60_000, 'GET', [], [], [], '',
+      scope, 'sha256:' + 'a'.repeat(64));
 
   delete process.env[variable];
   await assert.rejects(prepare(), /SourceCredentialUnavailable/u);

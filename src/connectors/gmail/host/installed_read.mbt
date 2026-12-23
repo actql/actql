@@ -237,7 +237,7 @@ pub fn admit_gmail_source_definition(
     origin: site.origin,
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
-    secret: site.secret(),
+    secret: site.secret,
     connection: "gmail:" + profile.connector_id,
     registration: "gmail",
     revision: "gmail/0.1",

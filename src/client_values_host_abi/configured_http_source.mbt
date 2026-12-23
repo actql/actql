@@ -6,7 +6,7 @@ pub type JsPrepareInstalledHttpSource = (
   Int32,
   String,
   String,
-  @credential_resource.NativeCredentialMaterial,
+  @client.InstalledHttpSourceSecret,
   Double,
   String,
   FixedArray[String],
@@ -15,7 +15,6 @@ pub type JsPrepareInstalledHttpSource = (
   String,
   @credential_resource.NativeCredentialScope,
   String,
-  String?,
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
 ///|
@@ -69,7 +68,7 @@ fn configured_http_source_transport(
             request.max_request_bytes,
             physical.origin,
             request.url,
-            request.credential,
+            physical.secret,
             request.expires_at_milliseconds.to_double(),
             verb,
             names,
@@ -80,7 +79,6 @@ fn configured_http_source_transport(
             body,
             scope,
             request.grant_cid,
-            physical.credential_environment,
           )
         },
         transport => pending.val = Some(transport),

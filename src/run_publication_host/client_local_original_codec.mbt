@@ -274,10 +274,11 @@ pub fn[E] select_client_local_journal_settings_file(
   generation : (UInt64, UInt64, Int64),
   digest : (Bytes) -> Result[String, E],
   invalid : E,
+  max_bytes~ : Int64? = Some(65536L),
 ) -> Result[ClientLocalJournalSettingsFile, E] {
   let (device, inode, size) = generation
   if size != body.length().to_int64() ||
-    size > 65536L ||
+    (max_bytes is Some(bound) && size > bound) ||
     name.is_empty() ||
     name == "." ||
     name == ".." ||

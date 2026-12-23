@@ -365,34 +365,8 @@ async fn InstalledLocalSubmission::run_file_effect(
           .filter(_ => !site_sources.is_empty())
           .map(site => {
             sources: site_sources,
-            read_source: async fn(
-              source,
-              prepared,
-              request,
-              index,
-              managed,
-              ledger,
-              requirement,
-              current,
-            ) noraise {
-              (site.read)({
-                source: source.source_ref,
-                occurrence: EffectSourceRead(
-                  prepared,
-                  index,
-                  source.coordinates,
-                  requirement,
-                ),
-                identity: request,
-                definition: first.definition,
-                owner: managed,
-                ledger,
-                live: () => self.connection.is_open(),
-                current,
-                read_scope: None,
-                retain_returned_credential: None,
-              })
-            },
+            read_source: site.read,
+            live: () => self.connection.is_open(),
           }),
           target,
           stop: physical.site_stop.unwrap_or(() => ()),

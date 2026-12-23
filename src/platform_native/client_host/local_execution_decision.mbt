@@ -1,4 +1,31 @@
 ///|
+fn NativeLocalStoreOperation::registered_effect_original_access(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  policy : NativeLocalRunPolicyBinding,
+  definition : @publication.PublicationContract,
+) -> NativeLocalValuesOriginalAccess? {
+  guard self.receiver.originals(self.receiver.library, false) is Ok((host, _)) &&
+    physical_equal(host, policy.host) &&
+    physical_equal(host.journal, start.journal) &&
+    policy.scope == @host.client_request_authority_scope_cid(start.request) &&
+    start.definition_cid ==
+    @publication.publication_contract_identity(definition) else {
+    return None
+  }
+  Some({
+    operation: self,
+    host,
+    principal: policy.principal,
+    connection: policy.connection,
+    request: start.request,
+    configured_https: policy.https_write.map(write => write.authority),
+    source_delegation: None,
+    primary: None,
+  })
+}
+
+///|
 fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recorder(
   self : Self,
   start : NativeClientWorkFirstStart,
@@ -9,23 +36,9 @@ fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recor
   sources : Array[NativeLocalEffectSiteSource],
   owner_current : () -> Bool,
 ) -> Bool {
-  guard self.receiver.originals(self.receiver.library, false) is Ok((host, _)) &&
-    physical_equal(host, policy.host) &&
-    physical_equal(host.journal, start.journal) &&
-    policy.scope == @host.client_request_authority_scope_cid(start.request) &&
-    start.definition_cid ==
-    @publication.publication_contract_identity(definition) else {
+  guard self.registered_effect_original_access(start, policy, definition)
+    is Some(access) else {
     return false
-  }
-  let access : NativeLocalValuesOriginalAccess = {
-    operation: self,
-    host,
-    principal: policy.principal,
-    connection: policy.connection,
-    request: start.request,
-    configured_https: policy.https_write.map(write => write.authority),
-    source_delegation: None,
-    primary: None,
   }
   access.install_execution_decision_recorder(
     run,

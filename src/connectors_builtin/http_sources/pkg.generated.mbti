@@ -13,7 +13,7 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 
 // Types and methods
 pub(all) struct InstalledHttpSourceRegistration {
-  selected_files : (@decode_core.Cursor, @decode_core.Cursor) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+  selected_files : ((@decode_core.Cursor) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   admit : (@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 }
 

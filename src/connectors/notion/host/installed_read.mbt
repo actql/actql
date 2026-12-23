@@ -177,7 +177,7 @@ fn prepare_notion_source(
     origin: site.origin,
     ca_path: site.ca_path,
     public_key_path: site.public_key_path,
-    secret: site.secret(),
+    secret: site.secret,
     connection: "notion:" + profile.connector_id,
     registration: "notion",
     revision: "notion/0.1",

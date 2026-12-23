@@ -236,6 +236,57 @@ fn NativeLocalHttpSourceOriginal::read_scope(
 }
 
 ///|
+// Only a registered Source can select an additional document. The roster and
+// Root were chosen by the operator; a codec cannot add another path.
+fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
+  self : Self,
+  source_path : String,
+  names : Array[String],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[Array[String], NativeLocalAdoptionIssue] {
+  let additional : Array[String] = []
+  let prefix = source_path + "/"
+  for site in self.sites {
+    guard site.profile_version
+      .bind(@http_sources.installed_http_source_registration)
+      .bind(registration => registration.selected_files)
+      is Some(select) else {
+      continue
+    }
+    let profile = native_local_operator_settings_cursor(
+      Some(fund),
+      site.profile_wire,
+      max_input_bytes=65536,
+    ) catch {
+      NativeLocalOperatorSettingsIssue(
+        "LocalCommandPreparationLayoutUnavailable",
+      ) => return Err(ConfigurationLimit)
+      _ => return Err(HttpSourceConfiguration(Profile))
+    }
+    let paths = match select(profile) {
+      Ok(value) => value
+      Err(issue) => return Err(HttpSourceConfiguration(issue))
+    }
+    for path in paths {
+      guard path.strip_prefix(prefix) is Some(relative) else {
+        return Err(HttpSourceConfiguration(Profile))
+      }
+      let name = relative.to_owned()
+      guard local_adoption_name(name) &&
+        names.contains(name) &&
+        name != self.name &&
+        !self.sites.any(original => original.site_file == name) else {
+        return Err(HttpSourceConfiguration(Profile))
+      }
+      if !additional.contains(name) {
+        additional.push(name)
+      }
+    }
+  }
+  Ok(additional)
+}
+
+///|
 /// The same adopted document Read lends the catalog, configuration and
 /// provider limits. The opener may bind trusted physical ports afterwards.
 pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
@@ -277,9 +328,13 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(registration) else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  let files = match (registration.selected_files)(profile_cursor, site_cursor) {
-    Ok(value) => value
-    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  let files = match registration.selected_files {
+    None => []
+    Some(select) =>
+      match select(profile_cursor) {
+        Ok(value) => value
+        Err(issue) => return Err(HttpSourceConfiguration(issue))
+      }
   }
   let selected_files = Map([])
   let prefix = host.session.source_path + "/"
@@ -306,7 +361,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     let cursor = native_local_operator_settings_cursor(
       Some(fund),
       wire,
-      max_input_bytes=65536,
+      max_input_bytes=bytes.length(),
     ) catch {
       NativeLocalOperatorSettingsIssue(
         "LocalCommandPreparationLayoutUnavailable",

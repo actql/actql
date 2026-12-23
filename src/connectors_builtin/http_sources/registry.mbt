@@ -6,10 +6,10 @@ type InlineHttpSourceAdmitter = (@decode.Cursor, @decode.Cursor) -> Result[
 
 ///|
 pub(all) struct InstalledHttpSourceRegistration {
-  selected_files : (@decode.Cursor, @decode.Cursor) -> Result[
+  selected_files : ((@decode.Cursor) -> Result[
     Array[String],
     @local.InstalledHttpSourceInstallationIssue,
-  ]
+  ])?
   admit : (@local.InstalledHttpSourceAdoption) -> Result[
     @local.InstalledHttpSourceDefinition,
     @local.InstalledHttpSourceInstallationIssue,
@@ -21,7 +21,7 @@ fn installed_inline_http_source(
   admit : InlineHttpSourceAdmitter,
 ) -> InstalledHttpSourceRegistration {
   {
-    selected_files: (_, _) => Ok([]),
+    selected_files: None,
     admit: original => admit(original.profile, original.site),
   }
 }
