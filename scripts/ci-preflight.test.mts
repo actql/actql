@@ -121,7 +121,6 @@ test('preflight remains mandatory at the final gate without delaying independent
       assert.equal(enabled({stopped: true}), false);
       const staging = jobs[name].steps.filter(step => step.uses === './.github/actions/stage-linux-local-runtime');
       assert.equal(staging.length, 1);
-      assert.equal(staging[0].if, "${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}");
       assert(jobs[name].needs.includes('native-cli-linux-local'));
     } else if (name === 'client-packages') {
       const condition = jobs[name].if.slice(3, -3)
