@@ -19,8 +19,7 @@ import './public-star-replace-order.test.mjs';
 // Public binding-row retention, real Store reload and post-progress stop.
 import {installedEffectIdentity} from './installed-effect.mjs';
 import {installedSourceIdentity, loadInstalledSource} from './installed-source.mjs';
-import {prepareCapturedDuckDBSource, openCapturedDuckDBSource} from
-  './captured-duckdb-source.mjs';
+import {prepareCapturedDuckDBSource} from './captured-duckdb-source.mjs';
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
@@ -224,7 +223,7 @@ for (const field of ['database', 'schema', 'table']) {
   });
 }
 
-test('approval and pre-acquisition checks preserve the same exact physical target', async () => {
+test('held DuckDB preparation preserves the exact physical target', async () => {
   const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   const ok = value => ({$tag: 1, _0: value});
   const moon = {
@@ -239,18 +238,14 @@ test('approval and pre-acquisition checks preserve the same exact physical targe
     clientProgramPrepareDuckDBSourceEvidenceContext: () => ok({}),
     clientProgramAcquisitionCount: () => 1,
   };
-  let decisions = 0;
   const options = {moon, preparedProgram: {}, registry: '{}', values: '{}',
     fragment: '{}', ordered: '{}',
-    sourceAccess: {sourceRef: 'connector://crm/main/r#v', authorization: {
-      async authorize() { decisions++; return {action: 'deny', basis: 'account',
-        reason: 'explicit'}; },
-    }}, transportLimits: {maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
+    transportLimits: {maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
       maxSqlBytes: 10000, maxParameters: 10, maxColumns: 10,
       memoryBytes: 128 * 1024 * 1024, threads: 1}};
   for (const field of ['database', 'schema', 'table']) {
     const profile = identityProfile(field, targetNames[0]);
-    const access = {...options.sourceAccess, authorization: {
+    const access = {sourceRef: 'connector://crm/main/r#v', authorization: {
       async authorize() { return {action: 'waiting'}; },
     }};
     const input = {...options, ...{database: profile.database, schema: profile.schema,
@@ -259,19 +254,7 @@ test('approval and pre-acquisition checks preserve the same exact physical targe
     assert.deepEqual(preparedSource.physicalBinding,
       expectedTarget(profile, field, targetNames[0]));
     assert.ok(Object.isFrozen(preparedSource.physicalBinding.utf8_hex));
-    access.authorization = options.sourceAccess.authorization;
-    let ended;
-    await assert.rejects(openCapturedDuckDBSource({...input, preparedSource,
-      [field]: (field === 'database' ? '/' : '') + targetNames[1].text,
-      reportAcquisitionFailure: failure => { ended = failure; }}),
-    {message: 'InstalledSourcePreparationMismatch'});
-    assert.equal(ended.outcome, 'not_started');
-    assert.equal(decisions, 0);
-    // Exact unchanged target reaches the existing gate, which still refuses I/O.
-    await assert.rejects(openCapturedDuckDBSource({...input, preparedSource}),
-      {code: 'ExecutionAuthorizationDenied'});
-    assert.equal(decisions, 1);
-    decisions = 0;
+    assert.equal(preparedSource.selection, undefined);
   }
 });
 

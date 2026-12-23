@@ -13,15 +13,6 @@ export type SourceEvidenceOptions = Readonly<{
 export type EvidenceBinding = (capture: unknown, context: unknown, identity: unknown,
   logicalInput: unknown, authorityScopeCid: string, effectiveDataPolicyCid: string, observedAt: string) => unknown;
 
-export type OwnedSourceCapture = Readonly<{
-  prepare(options: SourceEvidenceOptions): Promise<void>;
-  issue(options: SourceEvidenceOptions): Promise<string>;
-  matches(identity: unknown): boolean;
-}>;
-
-// The same nominal registry serves direct connector clients and Common captures.
-export const ownedSourceCaptures = new WeakMap<object, OwnedSourceCapture>();
-
 // The existing physical capture retains this original typed evidence through
 // preparation and one synchronous transfer. This is payload custody only;
 // current authorization and issuance remain with that capture's original issuer.

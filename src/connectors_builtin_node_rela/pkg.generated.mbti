@@ -32,7 +32,6 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
-  "actql/actql/platform_native/remote_resident_host",
   "actql/actql/platform_native/remote_standard_host",
   "actql/actql/platform_node/journal",
   "actql/actql/program_check",
@@ -90,8 +89,6 @@ pub fn client_calendar_events_rows_wire__js(@actql/actql/connectors/calendar/cat
 pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
-
-pub fn client_captured_duckdb_query_window(@actql/actql/connectors/duckdb/host.CaptureConfiguration) -> (Int32, Int32)
 
 pub fn client_check_node_effect_submission_journal_capacity(@run_publication_host.PreparedClientEffectComputation, String, @run_publication_host.ClientSubmittedIntent, Bool) -> String?
 
@@ -428,8 +425,6 @@ pub fn client_node_validate_installed_model_capture_source(NodeModelCaptureInsta
 pub fn client_node_with_standard_account_subjects(String, NodeRunRequestValue, NodeRunRequestValue, NodeStandardAccountSubjectPorts, (NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_observe_source_declaration_profile(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], String) -> String
-
-pub fn client_open_captured_duckdb_query(@actql/actql/connectors/duckdb/host.CaptureConfiguration, Int32, String, String, String, String, String, String, @physical_resources.Ledger, String, Int64, Int64, Int64, (String, Int64, Int32, Int32, ((@actql/actql/connectors/duckdb/host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@actql/actql/connectors/duckdb/host_node.NodeSourceSettlement], () -> Bool) -> @js_async.Promise[Result[@remote_resident_host.ResidentBorrowedQueryCapture, (@remote_resident_host.ResidentSourceComputeIssue, () -> Bool)]]
 
 pub fn client_open_source_declaration_publication(String) -> @client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]
 

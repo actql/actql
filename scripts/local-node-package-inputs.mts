@@ -33,6 +33,8 @@ const hostAdapters = [
   'adapters/host-node/installed-effect-http-transport.mjs',
   'adapters/host-node/installed-source-http-transport.mjs',
   'adapters/host-node/verified-model-sdk.mjs',
+  // Local and HTTPS borrow this physical port through their installed entry URLs.
+  'adapters/connectors/duckdb/node/native-runtime.mjs',
   'adapters/host-node/captured-duckdb-source.mjs',
   'adapters/host-node/installed-source.mjs',
   'adapters/host-node/installed-effect.mjs',

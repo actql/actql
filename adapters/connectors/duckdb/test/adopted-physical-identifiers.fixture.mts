@@ -11,10 +11,11 @@ const queryConsumer = String.raw`
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import {registerHooks} from 'node:module';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-const [directory, input, handoff, phase, mode, certificate, key] = process.argv.slice(1);
+const [directory, input, handoff, phase, mode, certificate, key, targetChange] = process.argv.slice(1);
 
 async function readOriginal(options) {
   const client = await connect(options);
@@ -39,7 +40,31 @@ async function readOriginal(options) {
   } finally {await client.close();}
 }
 
-if (mode === 'local') {
+if (phase === 'changed-target') {
+  let starts = 0, driverResolutions = 0;
+  const hook = registerHooks({resolve(specifier, context, next) {
+    if (specifier.startsWith('@duckdb/')) driverResolutions++;
+    return next(specifier, context);
+  }});
+  try {
+    const client = await connect({mode: 'local', durability: 'durable', installation: {directory,
+      authorization: {observe(name) {if (name === 'physical_start_reserved') starts++;}}}});
+    try {
+      const config = join(directory, 'source/source-installation.json');
+      const original = await readFile(config, 'utf8');
+      const changed = JSON.parse(original);
+      Object.assign(changed.native.source, JSON.parse(targetChange));
+      await writeFile(config, JSON.stringify(changed));
+      try {
+        const program = JSON.parse(await readFile(input, 'utf8'));
+        await assert.rejects(client.start(program));
+        assert.equal(starts, 0);
+        assert.equal(driverResolutions, 0);
+      } finally {await writeFile(config, original);}
+    } finally {await client.close();}
+  } finally {hook.deregister();}
+  console.log(JSON.stringify({starts, driverResolutions}));
+} else if (mode === 'local') {
   await readOriginal({mode, durability: 'durable', installation: {directory}});
 } else {
   const [account, cert, privateKey] = await Promise.all(
@@ -266,6 +291,17 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
         environment: env, configuredHttps: mode === 'https',
         sources: [{database, schema: schemas[0], table: tables[0]},
           {database, schema: schemas[1], table: tables[1], sourceRef: secondBinding.source_ref}]}, packageDirectory);
+      if (sourcePath === 'query' && mode === 'local') {
+        const alternate = 'alternate.duckdb';
+        await copyFile(database, join(directory, alternate));
+        for (const changed of [{database_file: alternate}, {schema: schemas[1]}, {table: tables[1]}]) {
+          const observed = JSON.parse(execFileSync(process.execPath, [
+            '--input-type=module', '-e', queryConsumer, directory, input, handoff, 'changed-target',
+            mode, cert, key, JSON.stringify(changed),
+          ], {cwd: consumer, env, encoding: 'utf8', timeout: 30000}));
+          assert.deepEqual(observed, {starts: 0, driverResolutions: 0});
+        }
+      }
       const run = (phase: 'submit' | 'cold') => JSON.parse(execFileSync(process.execPath,
         ['--input-type=module', '-e', queryConsumer, directory, input, handoff, phase, mode, cert, key],
         {cwd: consumer, env, encoding: 'utf8', timeout: 30000}));

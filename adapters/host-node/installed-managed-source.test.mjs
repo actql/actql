@@ -243,7 +243,7 @@ test('dispatch retains an unreturned original Source preparation after physical 
 });
 
 test('DuckDB readonly metadata and explicit retained capture keep original bindings without acquisition', async () => {
-  const {prepareRetainedCapturedDuckDBSource, capturedDuckDBRequirement, openCapturedDuckDBSource} = await import('./captured-duckdb-source.mjs');
+  const {prepareRetainedCapturedDuckDBSource, capturedDuckDBRequirement} = await import('./captured-duckdb-source.mjs');
   const text = readFileSync(new URL('./installed-duckdb-source.mjs', import.meta.url), 'utf8');
   const node = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node =>
     node.declaration?.type === 'FunctionDeclaration' && node.declaration.id.name === 'createInstalledDuckDBSource').declaration;
@@ -304,10 +304,6 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
   const restored = adapter.prepareRetainedCapture(facts);
   assert.notEqual(restored, prepared); assert.equal(requirements, 2); assert.equal(capacities, 1);
   assert.deepEqual(adapter.retainedCapture(restored), {requirement, capacity: captureCapacity});
-  await assert.rejects(openCapturedDuckDBSource({moon, preparedProgram: program, preparedSource: restored,
-    requestIdentity: request, occurrence, registry: 'registry', values: 'values', fragment: 'fragment', ordered: 'ordered',
-    database: profile.database, schema: profile.schema, table: profile.table, sourceAccess: profile.sourceAccess,
-    transportLimits: profile.transportLimits}), error => error.cause?.message === 'InstalledSourcePreparationMismatch');
   assert.deepEqual(adapter.ordinaryRecoveryBinding(restored), adapter.ordinaryRecoveryBinding(prepared));
   assert.throws(() => adapter.retainedCapture(prepared), /InstalledSourcePreparationMismatch/u);
   adapter.close();

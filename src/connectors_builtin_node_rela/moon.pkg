@@ -73,8 +73,6 @@ import {
   "actql/actql/connectors/gcs/catalog" @gcs_catalog,
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
   "actql/actql/connectors/duckdb/adapter" @duckdb_input,
-  "actql/actql/platform_native/remote_resident_host" @resident,
-  "actql/actql/connectors/duckdb/host_node" @duckdb_node,
   "actql/actql/platform_node/journal" @node_journal,
   "actql/actql/stage_results" @effect_results,
   "actql/actql/source_frontend",

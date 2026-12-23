@@ -40,7 +40,6 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
-  "actql/actql/platform_native/remote_resident_host",
   "actql/actql/platform_native/remote_standard_host",
   "actql/actql/platform_node/effect_recipe",
   "actql/actql/platform_node/journal",
@@ -235,8 +234,6 @@ pub fn client_capture_node_model_cut_slot_originals(@journal.Journal, ClientNode
 pub fn client_captured_content_generation_count(@run_publication.PublicationContract) -> Result[Int32, String]
 
 pub fn client_captured_content_generation_storage(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32) -> Result[(String, String, String, Int64, FixedArray[(String, String, String, String)]), String]
-
-pub fn client_captured_duckdb_query_window(@actql/actql/connectors/duckdb/host.CaptureConfiguration) -> (Int32, Int32)
 
 pub fn client_check_node_effect_submission_journal_capacity(@run_publication_host.PreparedClientEffectComputation, String, @run_publication_host.ClientSubmittedIntent, Bool) -> String?
 
@@ -1053,8 +1050,6 @@ pub fn client_observe_node_values_run_availability(@run_publication_host.ClientL
 pub fn client_observe_source_declaration_profile(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], String) -> String
 
 pub fn client_offers_node_local_checkpoint_answer(Bool, Bool) -> Bool
-
-pub fn client_open_captured_duckdb_query(@actql/actql/connectors/duckdb/host.CaptureConfiguration, Int32, String, String, String, String, String, String, @physical_resources.Ledger, String, Int64, Int64, Int64, (String, Int64, Int32, Int32, ((@actql/actql/connectors/duckdb/host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@actql/actql/connectors/duckdb/host_node.NodeSourceSettlement], () -> Bool) -> @js_async.Promise[Result[@remote_resident_host.ResidentBorrowedQueryCapture, (@remote_resident_host.ResidentSourceComputeIssue, () -> Bool)]]
 
 pub fn client_open_node_catalog_effect_original(@journal.Journal, ClientNodeCatalogEffectSelection, String, String, String, UInt64, UInt64, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, Bool, Bool) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue]
 

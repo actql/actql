@@ -24,7 +24,6 @@ import {encodeManagedColumnFrame,
   managedColumnRowProvider} from './managed-column-codec.mjs';
 import type {LocalRetainedStore} from '../../../store-local/files.mjs';
 import type {OwnedResidentEnvironment, ResidentRuntime} from './resident-environment.mjs';
-import {ownedSourceCaptures, type SourceEvidenceOptions} from './source-evidence-original.mjs';
 import {sourceFieldsFrame as fieldsFrame, type SourceFields} from './source-acquisition.mjs';
 export {runManagedColumnStrategyHostCompute} from './managed-strategy-compute.mjs';
 export {encodeManagedColumnFrame,
@@ -145,22 +144,6 @@ const residentEnvironments = new WeakMap<object, OwnedResidentEnvironment>();
 const {openResidentStrategyEnvironment, importResidentStrategyInput} =
   residentStrategyEnvironment(loadRuntime, residentEnvironments, rows);
 export {openResidentStrategyEnvironment, importResidentStrategyInput};
-
-// Only a completed acquisition from this adapter has issuer custody. The
-// common owner checks exact source identity and liveness without rehashing.
-export function nativeSourceIdentityMatches(capture: unknown, identity: unknown) {
-  const owned = ownedSourceCaptures.get(capture as object);
-  return owned === undefined ? false : owned.matches(identity);
-}
-
-// Only connector-owned captures can issue evidence. The grant is never exposed
-// as a JSON authority token; the current read decision is checked at issuance.
-export async function issueNativeSourceEvidence(capture: unknown, options: SourceEvidenceOptions) {
-  const owned = ownedSourceCaptures.get(capture as object);
-  if (owned === undefined) throw new DuckDBTransportError('UnknownSourceCapture');
-  return owned.issue(options);
-}
-
 
 function logicalComparisonAccounting(values: unknown) {
   if (values == null) return Object.freeze({

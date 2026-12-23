@@ -60,7 +60,7 @@ export function checkRelaClientBridges(root: string, write = false) {
   } else if (!existsSync(outputPath) || readFileSync(outputPath, 'utf8') !== lean) {
     throw new Error(`RelA Node bridge is stale: ${outputPath}`);
   }
-  for (const file of ['client_duckdb_node_capacity_bridge.mbt', 'client_captured_duckdb_query.mbt', 'client_preparation_root_bridge.mbt',
+  for (const file of ['client_duckdb_node_capacity_bridge.mbt', 'client_preparation_root_bridge.mbt',
     'client_source_declaration_publication.mbt',
     'client_node_ordinary_asset_bridge.mbt',
     'local_managed_failure_bridge.mbt',
