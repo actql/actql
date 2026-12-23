@@ -3734,6 +3734,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
 pub(all) enum NativeLocalRegisteredModelAnswerIssue {
   RegisteredModelAnswerNotFound
   RegisteredModelAnswerCancelled
+  RegisteredModelAnswerInvalidBinding
   RegisteredModelAnswerInvalidProof
   RegisteredModelAnswerUnavailable
   RegisteredModelAnswerOriginal(NativeLocalAdoptionIssue)

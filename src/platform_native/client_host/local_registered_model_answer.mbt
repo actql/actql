@@ -2,6 +2,7 @@
 pub(all) enum NativeLocalRegisteredModelAnswerIssue {
   RegisteredModelAnswerNotFound
   RegisteredModelAnswerCancelled
+  RegisteredModelAnswerInvalidBinding
   RegisteredModelAnswerInvalidProof
   RegisteredModelAnswerUnavailable
   RegisteredModelAnswerOriginal(NativeLocalAdoptionIssue)
@@ -442,7 +443,15 @@ fn NativeLocalRegisteredModelReview::verify_registered_model_reviewer_answer(
           Err(RegisteredModelAnswerUnavailable)
         }
       },
-      _ => RegisteredModelAnswerUnavailable,
+      issue => {
+        match issue {
+          @host.Resolution(
+            @checkpoint.CheckpointBindingMismatch(_)
+            | @checkpoint.EvidenceMismatch("prepared_invocation_cid"),
+          ) => RegisteredModelAnswerInvalidBinding
+          _ => RegisteredModelAnswerUnavailable
+        }
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -517,6 +526,8 @@ fn NativeLocalRegisteredModelReview::admit_signed_model_reviewer_answer(
       .map_err(issue => ProofBody(issue))
     }) {
     Ok(value) => value
+    Err(ProofBody(@checkpoint.CheckpointBindingMismatch(_))) =>
+      return Err(RegisteredModelAnswerInvalidBinding)
     Err(issue) => return Err(RegisteredModelAnswerProof(issue))
   }
   self.verify_registered_model_reviewer_answer(

@@ -729,7 +729,12 @@ fn answer_selected_model_checkpoint(
           checkpoint_cid, "ResolutionAuthenticationFailed",
         ),
       )
-    Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerCancelled)) =>
+    Err(
+      CheckpointAnswer(
+        @installed_host.RegisteredModelAnswerCancelled
+        | @installed_host.RegisteredModelAnswerInvalidBinding,
+      ),
+    ) =>
       return Ok(
         refused_installed_model_checkpoint_answer(
           checkpoint_cid, "InvalidResolution",
