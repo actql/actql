@@ -22,15 +22,10 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const target = '/query?cursor=first%2Bpage';
   const body = '{"filter":"e\u0301"}';
   const requestBytes = Buffer.byteLength(body);
-  const borrow = (limit: number) => prepare(server.ca, 4096, 128, limit, server.origin,
+  const transport = await prepare(server.ca, 4096, 128, requestBytes, server.origin,
     server.origin + target, {$tag: 1}, Date.now() + 60_000, 'POST',
     ['accept', 'content-type'], ['application/json', 'application/json'], body, scope, grant);
 
-  await assert.rejects(borrow(requestBytes - 1));
-  assert.deepEqual(scopes, []);
-  assert.deepEqual(server.seen(), []);
-
-  const transport = await borrow(requestBytes);
   try {
     assert.deepEqual(server.seen(), []);
     const result = await transport.invoke();

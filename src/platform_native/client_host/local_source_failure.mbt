@@ -385,7 +385,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
-  ] = [],
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
@@ -768,6 +768,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     execution_unknown~,
     effect_failure~,
     model_failure~,
+    returned_source_credentials=[],
   )
   .map_err(issue => Journal(issue))
 }

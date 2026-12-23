@@ -65,7 +65,7 @@ struct NativeSourceReadGrant {
   grant : @credential.RemoteCredentialGrant
   key : String
   body : Bytes
-  attempts : Map[String, Unit]
+  attempts : Set[String]
   mut revision : Int64?
   mut returned : Bool
 }
@@ -151,7 +151,7 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
     grant,
     key: scope.dispatch_request_cid,
     body,
-    attempts: Map([]),
+    attempts: Set([]),
     revision: None,
     returned: false,
   })
@@ -182,7 +182,7 @@ pub fn NativeSourceReadGrant::retain_for_use(
       Err(issue) => return Err(Journal(issue))
     }
   }
-  self.attempts[use_id] = ()
+  self.attempts.insert(use_id)
   Ok(())
 }
 
@@ -243,13 +243,15 @@ pub fn NativeReturnedSourceReadGrant::retire_in_terminal_write(
   let uses = use_scope(grant_cid)
   let outcomes = outcome_scope(grant_cid)
   let mut all_confirmed = true
-  for key, _ in original.attempts {
+  for key in original.attempts {
     match self.retire_use(access, uses, outcomes, key) {
       Ok(confirmed) => all_confirmed = all_confirmed && confirmed
       Err(issue) => return Err(issue)
     }
   }
   if all_confirmed {
+    // The ordinal is the durable consumed-use fence for the signed grant.
+    // Removing a response does not make its claimed use or allowance reusable.
     (access.remove_exact)(
       SOURCE_READ_GRANTS,
       original.key,

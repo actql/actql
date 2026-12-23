@@ -32,7 +32,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   }
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
   let operations : Array[NativeLocalHttpSourceOperation] = []
-  let names : Map[String, Bool] = Map([])
+  let names : Set[String] = Set([])
   guard !self.definition.operations.is_empty() else {
     return Err(HttpSourceConfiguration(Profile))
   }
@@ -42,7 +42,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   for declared in self.definition.operations {
     guard !declared.name.is_empty() &&
       declared.name.length() <= 512 &&
-      names.get(declared.name) is None &&
+      !names.contains(declared.name) &&
       !declared.path.contains("?") &&
       @connector_io.credential_request_target(declared.path) is Some(_) else {
       return Err(HttpSourceConfiguration(Profile))
@@ -57,7 +57,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     guard declared.max_responses > 0 else {
       return Err(HttpSourceConfiguration(Limits))
     }
-    names[declared.name] = true
+    names.insert(declared.name)
     operations.push({
       request: {
         resource_origin: self.definition.origin,

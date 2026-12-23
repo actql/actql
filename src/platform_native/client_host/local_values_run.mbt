@@ -928,10 +928,10 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
   model_installed~ : Bool,
-  use_supplied_runtime_budget~ : Bool = false,
+  use_supplied_runtime_budget~ : Bool,
   source_free_max_work~ : Int32? = None,
-  site~ : Bool = false,
-  project_listing~ : Bool = false,
+  site~ : Bool,
+  project_listing~ : Bool,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)
   let model = @host.prepared_client_composed_infer_count(prepared)

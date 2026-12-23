@@ -119,10 +119,8 @@ fn[PhysicalIssue] native_local_http_source_exchange(
 ] {
   async fn(request, attempt, enter, meter) noraise {
     guard (match (operation.verb, request.verb) {
-        (@http.Get, @connector_io.Get) => request.body.is_empty()
-        (@http.Post, @connector_io.Post) =>
-          !request.body.is_empty() &&
-          request.body.length() <= operation.max_request_bytes
+        (@http.Get, @connector_io.Get) | (@http.Post, @connector_io.Post) =>
+          true
         _ => false
       }) &&
       request.operation == scope.operation &&

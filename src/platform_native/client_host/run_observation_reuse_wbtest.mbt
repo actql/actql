@@ -133,6 +133,7 @@ test "returned Source uses the recorded cancellation after the original start" {
           () => true,
           operations~,
           control=run.work_control(true),
+          returned_source_credentials=[],
         )
       },
       reads=Some(operations.reads),
@@ -212,6 +213,7 @@ test "Source failure waits for the same physical close before retrying its termi
           () => true,
           operations=operation,
           control=run.work_control(true),
+          returned_source_credentials=[],
         )
       },
       reads~,

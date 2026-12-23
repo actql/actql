@@ -67,9 +67,13 @@ pub(all) struct ReadFailure[Diagnostic, Cause] {
   unfetched : Unfetched
 }
 
+pub(all) struct ReadFollowup {
+  request : @connector_io.Request
+  key : String
+}
+
 pub(all) struct ReadFollowups {
-  requests : FixedArray[@connector_io.Request]
-  keys : FixedArray[String]
+  requests : FixedArray[ReadFollowup]
   after : Position
 }
 

@@ -531,7 +531,7 @@ test "the terminal Write removes returned read grants and preserves unknown uses
     grant: local_resource_test_remote_grant(scope, max_uses=6),
     key: scope.dispatch_request_cid,
     body: b"original returned grant",
-    attempts: Map([]),
+    attempts: Set([]),
     revision: None,
     returned: false,
   }
@@ -540,7 +540,7 @@ test "the terminal Write removes returned read grants and preserves unknown uses
     grant: local_resource_test_remote_grant(lost_scope, max_uses=6),
     key: lost_scope.dispatch_request_cid,
     body: b"original uncertain grant",
-    attempts: Map([]),
+    attempts: Set([]),
     revision: None,
     returned: false,
   }

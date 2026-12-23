@@ -83,10 +83,6 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       names.length !== values.length || expiresAt <= Date.now()) {
     throw new TypeError('InvalidInstalledSourceHttp');
   }
-  const bodyBytes = Buffer.byteLength(body);
-  if (bodyBytes > maxRequestBytes || (verb === 'GET' ? bodyBytes !== 0 : bodyBytes === 0)) {
-    throw new TypeError('InvalidInstalledSourceHttp');
-  }
   const chunkBytes = Math.min(4096, maxResponseBytes);
   const maxReads = Math.ceil(maxResponseBytes / chunkBytes) + 1;
   const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =

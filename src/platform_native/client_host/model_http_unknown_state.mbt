@@ -144,6 +144,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           model_failure=Some(proof),
+          returned_source_credentials=[],
         )
       RefusedModelActivation(start) =>
         capture.retain_original_work_failure_in_original_read(
@@ -153,6 +154,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           failure_message=Some("The current Account refused Model activation"),
+          returned_source_credentials=[],
         )
       UnknownModel(start, scope, slot, attempt) =>
         capture.retain_original_work_failure_in_original_read(
@@ -163,6 +165,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           at,
           execution_unknown=true,
           stopped_http_entry=Some((scope, slot, attempt)),
+          returned_source_credentials=[],
         )
       AcknowledgedCancellation =>
         capture.retain_acknowledged_model_cancellation(
@@ -198,6 +201,7 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
       }
     },
     model_settled=true,
+    returned_source_credentials=[],
   )
 }
 
@@ -643,6 +647,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               model_failure=proof,
               model_unknown~,
               control=Some(control),
+              returned_source_credentials=[],
             ) {
             Ok(_) if current() => Ok(proof)
             Ok(_) => Err(AuthorizationDenied)

@@ -310,6 +310,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         observed_at(),
         execution_unknown=!stopped,
         failure_message~,
+        returned_source_credentials=[],
       )
       .map(state => Some(state))
       .map_err(issue => StoreOperationCapture(issue))

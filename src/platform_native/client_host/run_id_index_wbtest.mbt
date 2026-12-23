@@ -251,6 +251,7 @@ test "unpublished observation is restored from the same submission without chang
             None,
             current,
             operations=standalone_journal_access(journal.database),
+            returned_source_credentials=[],
           )
       }
     })

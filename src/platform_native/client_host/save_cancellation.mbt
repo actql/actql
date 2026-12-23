@@ -163,7 +163,7 @@ pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read
   model~ : NativeClientMockModelWork? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
-  ] = [],
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard @host.check_client_compiled_run_definition(
       compiled,
@@ -251,7 +251,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   effect_recovery~ : CancelledEffectSaveRecovery? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
-  ] = [],
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(publisher.authority.host, host) &&
@@ -626,6 +626,7 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
       }
     },
     require_allocated=true,
+    returned_source_credentials=[],
   )
 }
 
@@ -1024,6 +1025,7 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original
         PendingOrEnteredEffect
       },
     ),
+    returned_source_credentials=[],
   )
 }
 

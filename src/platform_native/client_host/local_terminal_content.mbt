@@ -781,6 +781,7 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
         operation=Some(operation),
         terminal_content=custody,
         retain~,
+        returned_source_credentials=[],
       )
     Err(TerminalContentPublication(issue)) =>
       Err(Preparation(Prepare(Publication(issue))))

@@ -14,15 +14,20 @@ pub(all) enum Page[Payload] {
 }
 
 ///|
+pub(all) struct ReadFollowup {
+  request : @http.Request
+  key : String
+}
+
+///|
 pub(all) struct ReadFollowups {
-  requests : FixedArray[@http.Request]
-  keys : FixedArray[String]
+  requests : FixedArray[ReadFollowup]
   after : Position
 }
 
 ///|
 priv struct PendingReadFollowups {
-  requests : FixedArray[@http.Request]
+  requests : FixedArray[ReadFollowup]
   after : Position
   mut index : Int32
 }
@@ -228,7 +233,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         if (custody.current)() is Err(cause) {
           return Err(stop(Exchange(cause)))
         }
-        batch.requests[batch.index]
+        batch.requests[batch.index].request
       }
       None =>
         match (declared.next)(position()) {
@@ -282,14 +287,11 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         guard next.requests.length() <= spend.remaining_requests else {
           return Err(stop(Allowance(RequestLimit)))
         }
-        guard next.keys.length() == next.requests.length() else {
-          return Err(stop(DuplicateKey))
-        }
-        for identity in next.keys {
-          if child_keys.contains(identity) {
+        for child in next.requests {
+          if child_keys.contains(child.key) {
             return Err(stop(DuplicateKey))
           }
-          child_keys.insert(identity)
+          child_keys.insert(child.key)
         }
         if admit_page(0, next.after) is Err(issue) {
           return Err(issue)

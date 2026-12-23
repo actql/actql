@@ -253,6 +253,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       @host.client_compiled_run_result_names(compiled),
       now(),
       execution_unknown=true,
+      returned_source_credentials=[],
     )
     is Ok(observed) {
     failure.carrier_reconciliation_retained = true
@@ -268,6 +269,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       @host.client_compiled_run_result_names(compiled),
       now(),
       failure_message=message,
+      returned_source_credentials=[],
     )
     is Ok(confirmed) {
     if observe_values_failure is Some(observe) && diagnostic is Some(detail) {
@@ -326,7 +328,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     }
     Ok(CancelledValuesSave) =>
       self
-      .finish_original_pure_cancelled(publisher, reference, compiled)
+      .finish_original_pure_cancelled(publisher, reference, compiled, returned_source_credentials=[])
       .map(value => (value, None))
       .map_err(refuse)
     Err(issue) => Err(issue)
@@ -555,7 +557,7 @@ pub fn NativeLocalJournalCapture::finish_original_pure_cancelled(
   retain~ : (NativeLocalValuesPublicationStage) -> Unit = _ => (),
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
-  ] = [],
+  ],
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
@@ -945,6 +947,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                       managed: entry.managed,
                       failure: None,
                       placed: false,
+                      // Resident DuckDB does not borrow HTTP Source credentials.
                       returned_source_credentials: [],
                     },
                     publisher,
@@ -992,6 +995,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   managed: entry.managed,
                   failure: diagnostic,
                   placed: false,
+                  // Resident DuckDB does not borrow HTTP Source credentials.
                   returned_source_credentials: [],
                 }
                 if work.close() {
@@ -1294,7 +1298,13 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     Err(issue) if issue.save_was_cancelled() =>
       return return_original_read().bind(_ => {
         self
-        .finish_original_pure_cancelled(publisher, reference, compiled, model~)
+        .finish_original_pure_cancelled(
+          publisher,
+          reference,
+          compiled,
+          model~,
+          returned_source_credentials=[],
+        )
         .map_err(refuse)
       })
     Err(issue) => {

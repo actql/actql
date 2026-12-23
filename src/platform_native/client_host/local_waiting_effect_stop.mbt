@@ -288,6 +288,7 @@ fn NativeClientRunJournal::retain_returned_unsent_effect_cancellation(
           operations~,
           control=saved.work_control(true),
           advance_stop_revision=false,
+          returned_source_credentials=[],
         )
       })
       .map(value => Some(value))
@@ -421,6 +422,7 @@ fn NativeClientRunJournal::retain_effect_checkpoint_stop_locked(
     operations~,
     control=Some(control),
     advance_stop_revision=false,
+    returned_source_credentials=[],
   )
   .map(_ => ())
 }

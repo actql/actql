@@ -207,6 +207,7 @@ fn NativeClientRunJournal::retain_observed_run_state(
           Some(observed.original_manifest()),
           publication_current,
           operations~,
+          returned_source_credentials=[],
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -325,6 +326,7 @@ fn NativeClientRunJournal::retain_stopped_published_state_locked(
     current,
     operations~,
     control=Some(control),
+    returned_source_credentials=[],
   )
 }
 
@@ -362,7 +364,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   supersede_producer_stop~ : Bool = false,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
-  ] = [],
+  ],
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   if (manifest is Some(_) && model_failure is Some(_)) ||

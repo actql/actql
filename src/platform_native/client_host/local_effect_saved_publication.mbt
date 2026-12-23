@@ -601,6 +601,7 @@ pub fn NativeLocalEffectResumeOriginal::retain_cancelled_file_save_in_original_r
           )
           .map(_ => false)
         },
+        returned_source_credentials=[],
       )
       .map_err(issue => Publisher(Adoption(issue)))
   }

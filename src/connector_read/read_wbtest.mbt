@@ -194,14 +194,19 @@ async test "a listing consumes its receipt before the original children and next
         let projected = match ordinal {
           0 =>
             Followups({
-              requests: [first, second],
-              keys: ["first", "second"],
+              requests: [
+                { request: first, key: "first", },
+                { request: second, key: "second", },
+              ],
               after: Cursor("next"),
             })
           1 => Rows(["first"], 1, More, receipt.use_cid)
           2 => Rows(["second"], 1, More, receipt.use_cid)
           _ if repeated_child =>
-            Followups({ requests: [first], keys: ["first"], after: Done, })
+            Followups({
+              requests: [{ request: first, key: "first", }],
+              after: Done,
+            })
           _ => Rows([], 0, Done, receipt.use_cid)
         }
         Ok(projected)

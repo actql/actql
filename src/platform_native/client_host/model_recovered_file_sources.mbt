@@ -470,6 +470,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             run.compiled,
             model=Some(model),
             retain~,
+            returned_source_credentials=[],
           )
         Err(issue) => Err(issue)
       }
