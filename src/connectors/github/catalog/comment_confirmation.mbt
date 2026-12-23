@@ -119,6 +119,46 @@ pub fn admit_original_marked_comment_request(
 }
 
 ///|
+#derive(Eq)
+pub(all) struct OriginalCommentBinding {
+  version : String
+  origin : String
+  verb : String
+  path : String
+  subject_id : String
+  logical_body : String
+  request_tag : String
+}
+
+///|
+/// Verify the persisted request against the independently retained approval
+/// before lending the original immutable body to the common Effect driver.
+pub fn admit_bound_original_comment(
+  body : Bytes,
+  limits : PageLimits,
+  saved : OriginalCommentBinding,
+  approved : OriginalCommentBinding,
+  request_cid : String,
+) -> Result[Unit, GraphqlResponseIssue] {
+  guard saved == approved &&
+    approved.version == comment_request_version &&
+    approved.origin.has_prefix("https://") &&
+    approved.verb == "POST" &&
+    approved.path == "/graphql" else {
+    return Err(BindingChanged)
+  }
+  admit_original_marked_comment_request(
+    body,
+    limits,
+    approved.origin,
+    request_cid,
+    approved.subject_id,
+    approved.logical_body,
+    approved.request_tag,
+  )
+}
+
+///|
 /// The original provider identifiers after a fully matched read-back.
 #derive(Eq, Debug)
 pub struct ConfirmedComment {

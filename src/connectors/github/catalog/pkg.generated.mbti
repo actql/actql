@@ -15,6 +15,8 @@ pub let add_comment_mutation : String
 
 pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue]
 
+pub fn admit_bound_original_comment(Bytes, PageLimits, OriginalCommentBinding, OriginalCommentBinding, String) -> Result[Unit, GraphqlResponseIssue]
+
 pub fn admit_logical_comment(String, String, String, String) -> Result[LogicalComment, LogicalCommentIssue]
 
 pub fn admit_original_marked_comment_request(Bytes, PageLimits, String, String, String, String, String) -> Result[Unit, GraphqlResponseIssue]
@@ -496,6 +498,17 @@ pub struct LogicalComment {
 pub(all) enum LogicalCommentIssue {
   ForeignResource
   InvalidRequest
+}
+
+#derive(Eq)
+pub(all) struct OriginalCommentBinding {
+  version : String
+  origin : String
+  verb : String
+  path : String
+  subject_id : String
+  logical_body : String
+  request_tag : String
 }
 
 #derive(Eq, @debug.Debug)

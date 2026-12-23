@@ -19,30 +19,34 @@ pub fn github_original_marked_comment_request_json(
   approved_binding : FixedArray[String],
   request_cid : String,
 ) -> String {
-  guard approved_binding
-    is [version, origin, verb, path, subject_id, logical_body, request_tag] &&
-    saved_binding == approved_binding &&
-    version == @catalog.comment_request_version &&
-    origin.has_prefix("https://") &&
-    verb == "POST" &&
-    path == "/graphql" else {
+  guard read_original_comment_binding(saved_binding) is Some(saved) &&
+    read_original_comment_binding(approved_binding) is Some(approved) else {
     return (
       { "refused": @catalog.graphql_issue_diagnostic(BindingChanged) } : Json).stringify()
   }
   let json : Json = match
-    @catalog.admit_original_marked_comment_request(
+    @catalog.admit_bound_original_comment(
       body,
       { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      origin,
+      saved,
+      approved,
       request_cid,
-      subject_id,
-      logical_body,
-      request_tag,
     ) {
-    Ok(_) => { "original": { "subject_id": Json(subject_id) } }
+    Ok(_) => { "original": { "subject_id": Json(approved.subject_id) } }
     Err(issue) => { "refused": @catalog.graphql_issue_diagnostic(issue) }
   }
   json.stringify()
+}
+
+///|
+fn read_original_comment_binding(
+  binding : FixedArray[String],
+) -> @catalog.OriginalCommentBinding? {
+  guard binding
+    is [version, origin, verb, path, subject_id, logical_body, request_tag] else {
+    return None
+  }
+  Some({ version, origin, verb, path, subject_id, logical_body, request_tag, })
 }
 
 ///|

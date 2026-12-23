@@ -76,6 +76,42 @@ test "saved comment request preserves exact bytes and its original authorization
     ),
     Ok(()),
   )
+  let approved : OriginalCommentBinding = {
+    version: comment_request_version,
+    origin,
+    verb: "POST",
+    path: "/graphql",
+    subject_id: subject,
+    logical_body: logical,
+    request_tag: tag,
+  }
+  assert_eq(
+    admit_bound_original_comment(
+      body,
+      limits,
+      approved,
+      approved,
+      request.request_cid,
+    ),
+    Ok(()),
+  )
+  for
+    foreign in [
+      { ..approved, request_tag: "sha256:" + "b".repeat(64), },
+      { ..approved, origin: "https://foreign.example", },
+      { ..approved, logical_body: " é\r\n\u{1F600} ", },
+    ] {
+    assert_eq(
+      admit_bound_original_comment(
+        body,
+        limits,
+        foreign,
+        approved,
+        request.request_cid,
+      ),
+      Err(BindingChanged),
+    )
+  }
   let changed = @utf8.encode(request.body + " ")
   let roomy = { ..limits, max_bytes: changed.length(), }
   assert_eq(
