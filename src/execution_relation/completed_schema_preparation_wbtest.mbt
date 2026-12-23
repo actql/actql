@@ -41,7 +41,7 @@ test "publication metadata polls recursive schema before stream transfer and can
       Some(row_wire_limits()),
       Some({ max_fields: 1, max_bytes: 4000, max_nodes: 201, max_depth: 4, }),
       64,
-      24,
+      completed_export_preparation_workspace_slots(1).unwrap(),
     ).unwrap()
     let mut found = false
     for _ in 0..<10000 {

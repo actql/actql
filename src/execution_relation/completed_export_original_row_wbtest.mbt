@@ -196,6 +196,15 @@ test "Result export metadata cancellation cannot publish an open stream" {
 }
 
 ///|
+fn prepared_export_keys_extent(stream : CompletedOutputExport) -> Int64 {
+  // The prepared key array adds one reference to the stream. A key slot
+  // covers its array reference, Option, key record and escaped fragment.
+  let owner = 56L + 8L
+  let slot = 8L + 3L * 16L + 3L * 8L + 68L * 2L
+  owner + slot * stream.ascii_keys.capacity().to_int64()
+}
+
+///|
 test "Result export retains the original receipt and closed stream metadata once" {
   let owner = original_export_row_owner()
   let source = export_fixture(owner)
@@ -238,7 +247,9 @@ test "Result export retains the original receipt and closed stream metadata once
       stream.order.columns.capacity().to_int64() +
       stream.rows.columns.unwrap().capacity().to_int64()
     )
-  let bytes = execution_capacity_retained_bytes(receipt_only) + extra
+  let bytes = execution_capacity_retained_bytes(receipt_only) +
+    extra +
+    prepared_export_keys_extent(stream)
   assert_eq(execution_capacity_retained_bytes(retained), bytes)
   assert_eq(execution_capacity_execution_bytes(retained), bytes)
   cancel_completed_relation_export_receipt(receipt)
@@ -498,6 +509,7 @@ test "Result export admits the original row measurement before allocating its cu
   assert_eq(
     live_bytes,
     fixed +
+    prepared_export_keys_extent(first) +
     8L * (scalar_slots + reference_slots).to_int64() +
     2L * (schema.cid.length() + schema.wire.length()).to_int64(),
   )
