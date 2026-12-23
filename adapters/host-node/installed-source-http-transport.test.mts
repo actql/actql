@@ -29,7 +29,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const body = '{"filter":"e\u0301"}';
   const requestBytes = Buffer.byteLength(body);
   const transport = await prepare(server.ca, 4096, 128, requestBytes, server.origin,
-    server.origin + target, {$tag: 2}, {name: 'authorization', prefix: 'Bearer '}, Date.now() + 60_000, 'POST',
+    server.origin + target, {$tag: 2}, {name: 'authorization', prefix: 'Bearer '}, undefined, Date.now() + 60_000, 'POST',
     ['accept', 'content-type', 'user-agent', 'x-api-version'],
     ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body, scope, grant);
 
@@ -89,9 +89,10 @@ test('an adopted Source resolves its named environment only when no Host resolve
     operation: 'fixture:page:read', resource_origin: origin,
     site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture',
   };
+  const checkCredential = (bytes: Uint8Array) => Buffer.from(bytes).toString('ascii') === 'environment-token';
   const prepare = (resolveSecret?: () => string) =>
     bindInstalledSourceHttp(files, resolveSecret)(ca, 4096, 128, 0, origin,
-      origin + '/page', {$tag: 1, _0: variable}, {name: 'x-cybozu-api-token', prefix: ''},
+      origin + '/page', {$tag: 3, _0: variable}, {name: 'x-cybozu-api-token', prefix: ''}, checkCredential,
       Date.now() + 60_000, 'GET', [], [], [], '',
       scope, 'sha256:' + 'a'.repeat(64));
 
@@ -109,5 +110,6 @@ test('an adopted Source resolves its named environment only when no Host resolve
 
   // A supplied resolver is authoritative, including when it refuses a token.
   await assert.rejects(prepare(() => ''), /SourceCredentialUnavailable/u);
+  await assert.rejects(prepare(() => 'replacement-token'), {code: 'RemoteCredentialBindingChanged'});
   assert.deepEqual(authorized, [true]);
 });

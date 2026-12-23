@@ -67,7 +67,7 @@ export function createInstalledSourcePhysicalFiles() {
 }
 
 // InstalledHttpSourceSecret is selected in the adopted Source Site.
-type SourceCredentialMaterial = Readonly<{$tag: 0 | 1; _0: string} | {$tag: 2}>;
+type SourceCredentialMaterial = Readonly<{$tag: 0 | 1 | 3; _0: string} | {$tag: 2}>;
 
 type PreparedSourceTransport = Pick<
   Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'> &
@@ -78,11 +78,13 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
   maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
   credential: SourceCredentialMaterial, authentication: Readonly<{name: string; prefix: string}>,
+  checkCredential: ((bytes: Uint8Array) => boolean) | undefined,
   expiresAt: number, verb: string,
   names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
   body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
   if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
-      names.length !== values.length || expiresAt <= Date.now()) {
+      names.length !== values.length || expiresAt <= Date.now() ||
+      (credential.$tag === 3 && typeof checkCredential !== 'function')) {
     throw new TypeError('InvalidInstalledSourceHttp');
   }
   const chunkBytes = Math.min(4096, maxResponseBytes);
@@ -114,7 +116,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
           resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
           siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
         }), controller.signal);
-      } else if (selection.$tag === 1) {
+      } else if (selection.$tag === 1 || selection.$tag === 3) {
         token = process.env[selection._0];
       }
     } else {
@@ -124,6 +126,14 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     if (Date.now() >= expires) throw new TypeError('SourceCredentialExpired');
     if (typeof token !== 'string' || token.length > maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
       throw new TypeError('SourceCredentialUnavailable');
+    }
+    if (typeof checkCredential === 'function') {
+      const bytes = Buffer.from(token, 'ascii');
+      try {
+        if (!checkCredential(bytes)) {
+          throw Object.assign(new TypeError('RemoteCredentialBindingChanged'), {code: 'RemoteCredentialBindingChanged'});
+        }
+      } finally {bytes.fill(0);}
     }
     return [authentication.name, authentication.prefix + token];
   });

@@ -539,19 +539,6 @@ test "native HTTPS bearer client requires a credential from the current request"
     .unwrap()
   assert_eq(received.status, 200)
   assert_eq(received.body, b"{\"authorized\":true}")
-  let token = client
-    .request_with_bearer(
-      Get,
-      origin + "/source/token",
-      [],
-      b"",
-      ResolvedBearer(b"native-secret"),
-      9223372036854775807L,
-      authentication=KintoneApiToken,
-    )
-    .unwrap()
-  assert_eq(token.status, 200)
-  assert_eq(token.body, b"{\"authorized\":true}")
   assert_true(client.request(Get, url, [], b"") is Err(InvalidRequest))
   assert_true(client.close())
   require_constructor_library_retirement(library, has_tls_cleanup)

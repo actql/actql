@@ -32,16 +32,13 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     physical => {
       // The Library is loaned from the installed Runtime. Each Source owns
       // this Client until its original transport and request both return.
-      let (authentication, resolve_secret) : (
+      let (authentication, environment) : (
         @http.NativeHttpAuthentication,
-        (() -> Bytes?)?,
+        String?,
       ) = match physical.secret {
         File(path) => (Bearer(path), None)
-        Environment(name) =>
-          (
-            RequestBearer,
-            Some(local_http_environment_bearer(name, physical.max_secret_bytes)),
-          )
+        Environment(name) | AcquisitionEnvironment(name) =>
+          (RequestBearer, Some(name))
         Resolver => return Err(InvalidInput)
       }
       let client = match
@@ -61,57 +58,63 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         Err(RefusedBeforeAcquisition(_)) => return Err(CustodyLost)
       }
       cleanup.retain(() => client.close_checked() is Ok(_))
-      let exchange = @raw_resource.native_credential_http_exchange(
-        client,
-        physical.max_secret_bytes,
-        adopted_ca=physical.ca,
-        direct_origin=true,
-        resolve_secret~,
-        authentication=physical.authentication,
-      )
-      let transport : @local_host.NativeLocalHttpSourceTransport[
-        @http.NativeHttpIssue,
-      ] = {
-        exchange: (_, source) => {
-          fn(request, current) {
-            let entered = Ref(false)
-            match
-              source.with_original_read(capture, _ => {
-                exchange(request, () => {
-                  let admitted = current()
-                  entered.val = entered.val || admitted
-                  admitted
-                })
-              }) {
-              Ok(result) => result
-              Err(_) if entered.val =>
-                Err(
-                  @effect.PossiblySent(
-                    @http.Transport("Source Read return pending"),
-                  ),
-                )
-              Err(_) => Err(@effect.DefinitelyNotSent(@http.Closed))
+      Ok(() => {
+        let resolve_secret = environment.map(name => {
+          local_http_environment_bearer(
+            name,
+            physical.max_secret_bytes,
+            check=physical.secret.acquisition_check(),
+          )
+        })
+        let exchange = @raw_resource.native_credential_http_exchange(
+          client,
+          physical.max_secret_bytes,
+          adopted_ca=physical.ca,
+          direct_origin=true,
+          resolve_secret~,
+          authentication=physical.authentication,
+        )
+        @local_host.NativeLocalHttpSourceTransport::{
+          exchange: (_, source) => {
+            fn(request, current) {
+              let entered = Ref(false)
+              match
+                source.with_original_read(capture, _ => {
+                  exchange(request, () => {
+                    let admitted = current()
+                    entered.val = entered.val || admitted
+                    admitted
+                  })
+                }) {
+                Ok(result) => result
+                Err(_) if entered.val =>
+                  Err(
+                    @effect.PossiblySent(
+                      @http.Transport("Source Read return pending"),
+                    ),
+                  )
+                Err(_) => Err(@effect.DefinitelyNotSent(@http.Closed))
+              }
             }
-          }
-        },
-        close: () => true,
-        failure: issue => {
-          match issue {
-            CapacityExceeded => ResponseLimit
-            CredentialUnavailable | DeadlineExpired => CredentialDenied
-            InvalidRequest => InvalidResponse
-            _ => Unavailable
-          }
-        },
-        wait: async fn(delay) -> Result[Unit, @http.NativeHttpIssue] noraise {
-          if delay < 0L || delay > 2147483647L {
-            return Err(DeadlineExpired)
-          }
-          @async.sleep(delay.to_int())
-          Ok(())
-        },
-      }
-      Ok(() => transport)
+          },
+          close: () => true,
+          failure: issue => {
+            match issue {
+              CapacityExceeded => ResponseLimit
+              CredentialUnavailable | DeadlineExpired => CredentialDenied
+              InvalidRequest => InvalidResponse
+              _ => Unavailable
+            }
+          },
+          wait: async fn(delay) -> Result[Unit, @http.NativeHttpIssue] noraise {
+            if delay < 0L || delay > 2147483647L {
+              return Err(DeadlineExpired)
+            }
+            @async.sleep(delay.to_int())
+            Ok(())
+          },
+        }
+      })
     },
     sources=ports,
   )
@@ -122,12 +125,18 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
 fn local_http_environment_bearer(
   name : String,
   maximum_bytes : Int32,
+  check~ : ((Bytes) -> Bool)? = None,
 ) -> () -> Bytes? {
   () => {
     guard @env.get_env_var(name) is Some(value) &&
       @scalar.admit_utf8_length(value, maximum_bytes) is Ok(_) else {
       return None
     }
-    Some(@utf8.encode(value))
+    let bytes = @utf8.encode(value)
+    if check is Some(current) && !current(bytes) {
+      None
+    } else {
+      Some(bytes)
+    }
   }
 }
