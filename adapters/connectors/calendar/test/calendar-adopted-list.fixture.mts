@@ -3,16 +3,19 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 
@@ -119,80 +122,87 @@ async function readCold(inputPath: string) {
   process.stdout.write(JSON.stringify({pid: process.pid, runId, credentialReads}));
 }
 
+async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void>) {
+  const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(nativeBinary, 'Select the installed Native CLI platform package');
+  const runtime = dirname(dirname(nativeBinary));
+  const [nativeArtifact, sdkArtifact] = await Promise.all([
+    readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
+    readFile(new URL('_build/local-runtime/artifact.json', localPackage), 'utf8').then(JSON.parse),
+  ]);
+  assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
+  assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
+  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-adopted-',
+    label: 'Adopted Calendar List'});
+  const provider = await openHttpsExchangeFixture(t, {routes: [{method: 'GET', pathname: listPath,
+    async handle(request) {
+      assert(request.authorized, 'Calendar must use the adopted credential');
+      const page = pages[targets.indexOf(request.path ?? '')];
+      assert(page, `Unexpected Calendar target ${request.path}`);
+      if (request.path === targets[0]) await holdFirstReply?.();
+      return {body: page};
+    }}]});
+  t.after(() => scratch.close());
+  t.after(() => t.diagnostic(JSON.stringify({requests: provider.seen().map(({method, path}) => ({method, path}))})));
+
+  const directory = join(scratch.path, 'public-host');
+  const configuration = join(directory, 'source');
+  const siteFile = 'calendar-site.json';
+  const credentialPrivateKeyPath = join(scratch.path, 'credential-authority.key');
+  const credentialPublicKeyPath = join(scratch.path, 'credential-authority.pub');
+  const credentialSecretPath = join(scratch.path, 'provider-secret');
+  const keys = generateKeyPairSync('ed25519');
+  await Promise.all([
+    writeFile(credentialPrivateKeyPath, keys.privateKey.export({format: 'pem', type: 'pkcs8'}),
+      {mode: 0o600, flag: 'wx'}),
+    writeFile(credentialPublicKeyPath, keys.publicKey.export({format: 'pem', type: 'spki'}),
+      {mode: 0o600, flag: 'wx'}),
+    writeFile(credentialSecretPath, 'calendar-fixture-secret', {mode: 0o600, flag: 'wx'}),
+  ]);
+  const site = {
+    version: 'actql-installed-calendar-site/0.1', apiOrigin: provider.origin,
+    credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
+    credentialPrivateKeyPath, credentialPublicKeyPath, credentialSecretPath,
+    environment: 'test', namespaceId: 'fixture', siteKey: 'calendar-fixture', siteGeneration: 1,
+    caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
+  };
+  const connection = `calendar:${connectorId}`;
+  const environment = await calendarEnvironment();
+  const sourceRef = `connector://${connectorId}/${resource}#records`;
+  const snapshots = JSON.parse(environment).schema_snapshots as {
+    source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
+  }[];
+  const snapshot = snapshots.find(value => value.source_ref === sourceRef);
+  assert.ok(snapshot, 'Calendar publishes the adopted view to static Check');
+  const profile = {
+    queryAliases: [{name: 'calendar.calendars', sourceRef,
+      sourceViewContractCid: snapshot.source_view_contract_cid,
+      schemaContractCid: snapshot.carrier_schema_contract_cid}],
+    version: 'actql-installed-calendar-source/0.1', connectorId,
+    siteProfilePath: join(configuration, siteFile),
+    accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
+      entries: [{entry_id: 'calendar-read', outcome: 'allow', principal: {any_of: ['operator']},
+        connection: {any_of: [connection]}, resource: {any_of: [resource]},
+        operation: {any_of: ['read']}, exclusions: []}]}), limits,
+  };
+  // The launcher admits the Native package's original library paths.
+  const account = await adoptHttpsSiteForTest({directory, profile, site, siteFile,
+    environment, artifactDirectory: runtime,
+    realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
+  assert.deepEqual(provider.seen(), []);
+
+  const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
+  const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path, authorized}));
+  return {scratch, account, directory, configuration, requests, expectedRequests};
+}
+
 if (process.argv[2] === coldMode) {
   assert(process.argv[3]);
   await readCold(process.argv[3]);
 } else {
   test('Calendar Native and SDK each acquire once and the opposite launcher reads the retained Run', async t => {
     const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
-    const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-    assert(nativeBinary, 'Select the installed Native CLI platform package');
-    const runtime = dirname(dirname(nativeBinary));
-    const [nativeArtifact, sdkArtifact] = await Promise.all([
-      readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
-      readFile(new URL('_build/local-runtime/artifact.json', localPackage), 'utf8').then(JSON.parse),
-    ]);
-    assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
-    assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
-    const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-adopted-',
-      label: 'Adopted Calendar List'});
-    const provider = await openHttpsExchangeFixture(t, {routes: [{method: 'GET', pathname: listPath,
-      handle(request) {
-        assert(request.authorized, 'Calendar must use the adopted credential');
-        const page = pages[targets.indexOf(request.path ?? '')];
-        assert(page, `Unexpected Calendar target ${request.path}`);
-        return {body: page};
-      }}]});
-    t.after(() => t.diagnostic(JSON.stringify({requests: provider.seen().map(({method, path}) => ({method, path}))})));
-
-    const directory = join(scratch.path, 'public-host');
-    const configuration = join(directory, 'source');
-    const siteFile = 'calendar-site.json';
-    const credentialPrivateKeyPath = join(scratch.path, 'credential-authority.key');
-    const credentialPublicKeyPath = join(scratch.path, 'credential-authority.pub');
-    const credentialSecretPath = join(scratch.path, 'provider-secret');
-    const keys = generateKeyPairSync('ed25519');
-    await Promise.all([
-      writeFile(credentialPrivateKeyPath, keys.privateKey.export({format: 'pem', type: 'pkcs8'}),
-        {mode: 0o600, flag: 'wx'}),
-      writeFile(credentialPublicKeyPath, keys.publicKey.export({format: 'pem', type: 'spki'}),
-        {mode: 0o600, flag: 'wx'}),
-      writeFile(credentialSecretPath, 'calendar-fixture-secret', {mode: 0o600, flag: 'wx'}),
-    ]);
-    const site = {
-      version: 'actql-installed-calendar-site/0.1', apiOrigin: provider.origin,
-      credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
-      credentialPrivateKeyPath, credentialPublicKeyPath, credentialSecretPath,
-      environment: 'test', namespaceId: 'fixture', siteKey: 'calendar-fixture', siteGeneration: 1,
-      caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
-    };
-    const connection = `calendar:${connectorId}`;
-    const environment = await calendarEnvironment();
-    const sourceRef = `connector://${connectorId}/${resource}#records`;
-    const snapshots = JSON.parse(environment).schema_snapshots as {
-      source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
-    }[];
-    const snapshot = snapshots.find(value => value.source_ref === sourceRef);
-    assert.ok(snapshot, 'Calendar publishes the adopted view to static Check');
-    const profile = {
-      queryAliases: [{name: 'calendar.calendars', sourceRef,
-        sourceViewContractCid: snapshot.source_view_contract_cid,
-        schemaContractCid: snapshot.carrier_schema_contract_cid}],
-      version: 'actql-installed-calendar-source/0.1', connectorId,
-      siteProfilePath: join(configuration, siteFile),
-      accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
-        entries: [{entry_id: 'calendar-read', outcome: 'allow', principal: {any_of: ['operator']},
-          connection: {any_of: [connection]}, resource: {any_of: [resource]},
-          operation: {any_of: ['read']}, exclusions: []}]}), limits,
-    };
-    // The launcher admits the Native package's original library paths.
-    await adoptHttpsSiteForTest({directory, profile, site, siteFile,
-      environment, artifactDirectory: runtime,
-      realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
-    assert.deepEqual(provider.seen(), []);
-
-    const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
-    const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path, authorized}));
+    const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
     const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
       '--config-root', configuration, '--config-file', 'config.json', ...args],
     {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
@@ -259,7 +269,6 @@ if (process.argv[2] === coldMode) {
     assert.equal(observed.run_id, sdkState.run_id);
     assert.deepEqual(requests(), allRequests, 'Cold Native adds zero HTTP requests');
     scratch.passed();
-    scratch.close();
 
     async function readNative(originalRef: RunReference, submissionRef: SubmissionReference, label: string) {
       const refFile = `${label}-run.json`;
@@ -283,5 +292,111 @@ if (process.argv[2] === coldMode) {
       assert.deepEqual((await delivery).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
       return state;
     }
+  });
+
+  for (const transport of ['local', 'https'] as const) test(
+    `Calendar ${transport} reads the same active Source Run 128 times before publication`, async t => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const {scratch, account, directory, requests, expectedRequests} = await adoptCalendar(t, async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    const {connect} = await connectInstalled();
+
+    async function openClient() {
+      if (transport === 'local') {
+        const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+        return {client, close: () => client.close()};
+      }
+
+      const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
+        await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
+      const certificates = await fixtureCertificates(scratch.path);
+      const token = 'calendar-active-source-control';
+      const host = await openInstalledRemoteHttpHost({directory,
+        authenticate: value => value === `Bearer ${token}` ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
+          currentAccount: name => name === 'operator' ? account : undefined}});
+      const server = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
+      const priorCa = getCACertificates('default');
+      const closeHost = async () => {
+        try {
+          if (server.listening) {
+            server.closeAllConnections();
+            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+          }
+        } finally {
+          try {
+            await host.close();
+          } finally {
+            setDefaultCACertificates(priorCa);
+          }
+        }
+      };
+      try {
+        setDefaultCACertificates([...priorCa, certificates.ca.toString('utf8')]);
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(0, '127.0.0.1', resolve);
+        });
+        const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+        const client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
+        return {client, async close() {
+          try {
+            await client.close();
+          } finally {
+            await closeHost();
+          }
+        }};
+      } catch (failure) {
+        await closeHost();
+        throw failure;
+      }
+    }
+
+    const {client, close} = await openClient();
+    const signal = AbortSignal.timeout(30_000);
+    const id = `calendar-active-${transport}`;
+    const submissionRef = client.newSubmission({nonce: id});
+    const submitted = client.startSource(listProgram(id), {format: 'json', submissionRef, signal});
+    let observations = 0;
+    try {
+      await Promise.race([
+        entered.promise,
+        submitted.then(() => assert.fail('Source submit returned before the first reply was held')),
+      ]);
+      assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+      const accepted = await client.lookupSubmission(submissionRef, {signal});
+      assert.equal(accepted.kind, 'ready');
+      assert.deepEqual(accepted.submissionRef, submissionRef);
+      const run = await client.attach(accepted.admission.ref, {signal});
+      let runId: string | undefined;
+      while (observations < 128) {
+        const state = await run.status({signal});
+        assert.equal(state.status, 'running', `status observation ${observations + 1}`);
+        assert.equal(state.result_available, false);
+        runId ??= state.run_id;
+        assert.equal(state.run_id, runId);
+        observations++;
+      }
+      assert(runId);
+      assert.deepEqual(requests(), expectedRequests.slice(0, 1), 'Status reads cannot advance the held Source');
+      release.resolve();
+
+      const completed = await submitted;
+      assert.deepEqual(completed.ref, run.ref);
+      const state = await completed.wait({until: 'terminal', signal});
+      assert.equal(state.run_id, runId);
+      assertClean(state);
+      await assertSdkResult(completed);
+      assert.deepEqual(requests(), expectedRequests);
+    } finally {
+      t.diagnostic(JSON.stringify({transport, activeStatusReads: observations}));
+      release.resolve();
+      await submitted.catch(() => undefined);
+      await close();
+    }
+    scratch.passed();
   });
 }
