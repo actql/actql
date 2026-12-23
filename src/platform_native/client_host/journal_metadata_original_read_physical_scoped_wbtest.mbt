@@ -889,6 +889,30 @@ fn native_business_journal_loan_case(
       is Err(@sqlite.OperationRoutingBefore(_)),
     )
     let loaded = read_adoption().unwrap()
+    if repeat_metadata_reads {
+      let original = capture.original_resources.unwrap()
+      let coheld = original.metadata_retained()
+      let read = original.metadata_read.unwrap()
+      // A Store routed on the same Host does not own an independent audit.
+      assert_eq(operation.receiver.route(Some(library), 0), 0)
+      assert_true(operation.receiver.store_read_is_active(original))
+      original.metadata_read = None
+      defer {
+        original.metadata_read = Some(read)
+      }
+      for _ in 0..<128 {
+        let audit = original.lend_metadata()
+        assert_true(original.use_metadata(audit))
+        original.retain_metadata_total(coheld + 4096L)
+        original.finish_metadata_read(
+          audit,
+          Operation,
+          retain_installation=false,
+        )
+        assert_eq(original.metadata_retained(), coheld)
+      }
+      assert_eq(operation.receiver.route(Some(library), 3), 0)
+    }
     assert_false(operation.pending_scope().unwrap())
     operation.begin_captured_journal_read().unwrap() |> ignore
     assert_true(operation.begin_captured_journal_read() is Err(_))
@@ -1106,7 +1130,23 @@ fn native_business_journal_loan_case(
       assert_true(row.body.length() > 0)
       assert_eq(original.metadata_retained(), coheld)
     }
-    assert_true(capture.return_original_read_metadata(retained_delivery))
+    let (active_refused, delivery_returned, after_return, expected) = capture
+      .with_original_read(_ => {
+        let active = original.metadata_read.unwrap()
+        let before = original.metadata_retained()
+        let refused = !capture.return_original_read_metadata(active)
+        let returned = capture.return_original_read_metadata(retained_delivery)
+        (
+          refused,
+          returned,
+          original.metadata_retained(),
+          before - retained_delivery.retained,
+        )
+      })
+      .unwrap()
+    assert_true(active_refused)
+    assert_true(delivery_returned)
+    assert_eq(after_return, expected)
     assert_eq(original.metadata_retained(), opening)
     assert_false(capture.return_original_read_metadata(retained_delivery))
   }

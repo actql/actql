@@ -235,11 +235,8 @@ fn NativeLocalJournalOriginalResources::finish_metadata_read(
     return
   }
   self.metadata_read = None
-  if self.interrupted ||
-    self.active_phase is Some(_) ||
-    self.store_operation is Some(_) {
-    return
-  }
+  // The Read has released its own facts. An independently routed Store
+  // does not own them. A caller can retain its metadata with Borrowed.
   match ownership {
     Operation => ignore(self.return_metadata(metadata))
     Borrowed(_) => ()

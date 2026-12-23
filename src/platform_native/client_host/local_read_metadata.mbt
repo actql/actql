@@ -88,9 +88,5 @@ pub fn NativeLocalJournalCapture::return_original_read_metadata(
   self : Self,
   owner : NativeLocalReadMetadata,
 ) -> Bool {
-  self.original_resources is Some(original) &&
-  !original.interrupted &&
-  original.active_phase is None &&
-  original.store_operation is None &&
-  original.return_metadata(owner)
+  self.original_resources is Some(original) && original.return_metadata(owner)
 }
