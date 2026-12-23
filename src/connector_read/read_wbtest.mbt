@@ -323,3 +323,42 @@ async test "the common reader rejects duplicate keys before delivering the next 
     }
   }
 }
+
+///|
+async test "a common Source read stopped after receipt discloses no page and sends no continuation" {
+  let sent = []
+  let delivered = []
+  let current = Ref(true)
+  let outcome = read(
+    progressing_fixture(),
+    { max_requests: 2, max_rows: 2L, },
+    (request, ordinal) => {
+      sent.push((ordinal, request.body))
+      current.val = false
+      Ok({
+        response: { accepted: true, status: 200, headers: [], body: b"a", },
+        use_cid: "original-receipt",
+      })
+    },
+    {
+      current: () => if current.val { Ok(()) } else { Err("stopped") },
+      observe: () => Err("unexpected observation"),
+      consume: (rows, _) => {
+        delivered.append(rows)
+        Ok(())
+      },
+    },
+  )
+  assert_true(
+    outcome
+    is Err(
+      {
+        issue: Exchange("stopped"),
+        accepted: [],
+        unfetched: { after: None, page: 1, },
+      },
+    ),
+  )
+  assert_eq(sent, [(0, b"")])
+  assert_true(delivered.is_empty())
+}
