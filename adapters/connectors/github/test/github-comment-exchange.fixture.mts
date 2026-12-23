@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import type {TestContext} from 'node:test';
 import type {RunState} from '../../../../packages/sdk/index.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
@@ -10,6 +13,12 @@ type CommentState = World & {comments: NonNullable<World['comments']>; subjects:
 type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['faults'];
 type CommentRun = Pick<RunState, 'run_id' | 'status' | 'next_action'>;
 export type GithubCommentRow = Readonly<{node_id: string; comment: string}>;
+
+export function resolveGithubClientPackage(name: string): string {
+  const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;
+  if (consumer === undefined) return import.meta.resolve(name);
+  return pathToFileURL(createRequire(join(consumer, 'package.json')).resolve(name)).href;
+}
 
 export const loseCommentReply = {
   kind: 'apply-then-lose-reply', method: 'POST', pathname: '/graphql',

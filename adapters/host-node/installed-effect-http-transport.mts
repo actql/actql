@@ -30,6 +30,12 @@ type SiteCredential = Readonly<{
 type PreparedTransport = Pick<Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>,
   'invoke' | 'cleanup'>;
 
+export const installedEffectHttpSizing = Object.freeze({
+  response_header_bytes: httpsCredentialResponseHeaderByteLimit,
+  response_read_quantum: httpsCredentialResponseReadQuantum,
+  max_reads: standardOriginalModelAcquisitionLimits.maxReads,
+});
+
 export type InstalledEffectHttpExchange = Readonly<{
   prepare(url: string, secretPath: string, expiresAt: number, verb: string,
     names: readonly string[], values: readonly string[], body: string): Promise<PreparedTransport>;

@@ -92,6 +92,10 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     const files = sourceFiles ??= transport.createInstalledSourcePhysicalFiles();
     return {files, prepare: sourceHttp ??= transport.bindInstalledSourceHttp(files, ports?.resolveSecret)};
   };
+  const openTransport = async () => {
+    const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);
+    return physical.configuredHttpsSite(loaded, ports);
+  };
   const {installedConfigurationChunkBytes, installedRuntimeBundleCid} = await import('./source-profile-json.mjs');
   const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
     BigInt(installedConfigurationChunkBytes),
@@ -115,8 +119,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
       }
     }, async (input, runtimeIdentity) => {
       try {
-        const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);
-        site = physical.configuredHttpsSite(loaded, ports);
+        site = await openTransport();
         return await site.load(input, runtimeIdentity);
       }
       catch (cause) {failure = {cause}; return false;}
@@ -139,6 +142,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});
   }
+  if (initialized._0 && site === undefined) site = await openTransport();
   return {site: initialized._0 ? site : undefined,
     observeOperation: observer !== undefined && 'observeOperation' in observer ? observer.observeOperation : undefined};
 }

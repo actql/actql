@@ -152,7 +152,7 @@ async function selectInstallation(profile: unknown, connectorTable: unknown, moo
   const entry = registration !== undefined ? installedConnectorForRegistration(installedConnectors, 'effect', registration)
     : connectorTable === undefined ? await installedBuiltinConnectorForProfile(installedConnectors, 'effect', profile, moon)
       : installedConnectorForTable(connectorTable, 'effect', profile, 'InvalidInstalledEffectProfile');
-  return {entry, module: await loadInstalledEffectModule(entry)};
+  return {entry, module: await loadInstalledEffectModule(entry, 'publication')};
 }
 
 // Host-owned positive names are separate from the provider's closed profile.
@@ -297,6 +297,8 @@ async function loadEffect(path: unknown, {root, principalId, moon, runtimeUrl, r
         return Object.freeze({...construction.value, construction: held});
       })();
     const {entry, module} = await selectInstallation(profile, connectorTable, moon, adopted?.registration);
+    const load = module.load;
+    if (load === undefined) refuse('InstalledEffectExecutionUnavailable');
     const checked = construction === undefined ? module.check(providerProfile)
       : construction.construct(() => module.check(providerProfile));
     const observeRuntime = readRuntimeIdentity ?? (installationServices === undefined ? undefined
@@ -307,7 +309,7 @@ async function loadEffect(path: unknown, {root, principalId, moon, runtimeUrl, r
       : beginInstalledSourceInitialization(installationServices, entry, (checked as {connectorId?: unknown}).connectorId, baseEnvironmentWire, 'effect');
     let installed: LoadedEffect | undefined;
     try {
-      installed = await module.load(checked, {root,
+      installed = await load.call(module, checked, {root,
         principalId, moon, baseEnvironmentWire, resolveSecret, installation: entry,
         ledgerRoot: join(root, 'state', 'effects', 'ledger'),
         ...(adopted === undefined ? {} : {adopted: Object.freeze({

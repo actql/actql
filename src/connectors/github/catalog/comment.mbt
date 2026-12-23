@@ -83,6 +83,41 @@ pub fn add_comment_request(
 pub let comment_request_version : String = "actql-github-comment-create-request/0.1"
 
 ///|
+pub(all) enum LogicalCommentIssue {
+  ForeignResource
+  InvalidRequest
+}
+
+///|
+pub struct LogicalComment {
+  origin : String
+  subject_id : String
+  body : String
+}
+
+///|
+/// The configured Site supplies the original origin. The checked source row
+/// supplies scalar text, which the Effect will later bind to its DispatchKey.
+pub fn admit_logical_comment(
+  origin : String,
+  resource : String,
+  subject_id : String,
+  body : String,
+) -> Result[LogicalComment, LogicalCommentIssue] {
+  guard resource == CommentExchange::CreateComment.resource() else {
+    return Err(ForeignResource)
+  }
+  guard origin.has_prefix("https://") &&
+    !subject_id.is_empty() &&
+    @text.validate_scalar_text(origin) is Ok(_) &&
+    @text.validate_scalar_text(subject_id) is Ok(_) &&
+    @text.validate_scalar_text(body) is Ok(_) else {
+    return Err(InvalidRequest)
+  }
+  Ok({ origin, subject_id, body, })
+}
+
+///|
 /// Identity of the exact request body that the Effect Ledger claims. Encode
 /// each part as a decimal UTF-8 byte length, a colon and the original bytes.
 pub fn comment_request_cid(origin : String, body : String) -> String? {

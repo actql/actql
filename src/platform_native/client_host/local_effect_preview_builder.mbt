@@ -620,20 +620,25 @@ fn build_native_local_effect_preview(
           ).unwrap_or_else(() => {
             raise NativeLocalEffectPreviewIssue::InstallationUnavailable
           })
-          let capability = digest({
-            "version": "actql-installed-row-effect-capability/0.1",
-            "connector_registration": Json::string(registration),
-            "connector_revision": owner["connector_revision"],
-            "runtime_bundle_cid": owner["runtime_bundle_cid"],
-            "binding_cid": Json::string(selected.binding),
-            "connection": owner["connection"],
-            "resource": Json::string(selected.write.mapping.resource),
-            "mapping_cid": Json::string(descriptor.5),
-            "operation": Json::string(descriptor.2),
-            "route": "single_serial",
-            "idempotency": "unavailable",
-            "request_cids": Json::array(requests),
-          })
+          guard effect_preview_text(owner, "connector_revision")
+            is Some(revision) &&
+            effect_preview_text(owner, "runtime_bundle_cid") is Some(runtime) &&
+            effect_preview_text(owner, "connection") is Some(connection) else {
+            raise NativeLocalEffectPreviewIssue::InstallationUnavailable
+          }
+          let capability = digest(
+            @connector.installed_row_effect_capability_value(
+              registration,
+              revision,
+              runtime,
+              selected.binding,
+              connection,
+              selected.write.mapping.resource,
+              descriptor.5,
+              descriptor.2,
+              requests,
+            ),
+          )
           let scheme = digest({
             "version": "actql-installed-row-effect-identity-scheme/0.1",
             "connector_registration": Json::string(registration),
@@ -960,17 +965,13 @@ fn build_native_local_effect_preview(
 }
 
 ///|
-// Common assigns an occurrence to each original proposed value, including
-// repeated values. Only the physical request uses the derived storage key.
-fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
+fn NativeLocalEffectCaptureConstruction::fund_create_row_inventory(
   self : Self,
   rows : Array[(String, String)],
-  originals : (String, String, String, String),
-  pending : String,
   limits : @checkpoint.WireLimits,
   prior : Int64,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> (Array[Json], Array[Json], Int64) raise NativeLocalEffectPreviewIssue {
+) -> (Array[(Int32, String)], Int64) raise NativeLocalEffectPreviewIssue {
   let count = rows.length()
   if count == 0 || count > limits.max_nodes {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
@@ -1023,6 +1024,24 @@ fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
     .require_native_local_preview_proposal(report)
+  (inventory, retained)
+}
+
+///|
+// Common assigns an occurrence to each original proposed value, including
+// repeated values. Only the physical request uses the derived storage key.
+fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
+  self : Self,
+  rows : Array[(String, String)],
+  originals : (String, String, String, String),
+  pending : String,
+  limits : @checkpoint.WireLimits,
+  prior : Int64,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> (Array[Json], Array[Json], Int64) raise NativeLocalEffectPreviewIssue {
+  let (inventory, retained) = self.fund_create_row_inventory(
+    rows, limits, prior, report,
+  )
   let changes : Array[Json] = []
   let requests : Array[Json] = []
   let mut retained = retained

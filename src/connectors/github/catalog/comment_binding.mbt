@@ -57,23 +57,35 @@ pub fn comment_binding_cids(binding : CommentSiteBinding) -> (String, String)? {
     "credentialAuthorityId": Json(authority),
     "credentialKeyId": Json(key),
   }
+  try {
+    let units = bound.stringify().length()
+    let installed = @canonical.from_json(bound, 16, 2, units)
+    let exact = @canonical.cid_value(installed, 3 * units, 32, 2)
+    comment_boundary_cid(origin, repository_node, binding.repository_id).map(boundary => {
+      (exact, boundary)
+    })
+  } catch {
+    _ => None
+  }
+}
+
+///|
+/// Use the same narrower write boundary when restoring a saved mutation.
+fn comment_boundary_cid(
+  origin : String,
+  repository_node : String,
+  repository_id : Int64,
+) -> String? {
   let boundary : Json = {
     "version": "actql-github-comment-boundary/0.1",
     "api_origin": Json(origin),
-    "repository_id": Json::number(binding.repository_id.to_double()),
+    "repository_id": Json::number(repository_id.to_double()),
     "repository_node_id": Json(repository_node),
   }
   try {
-    let bound_units = bound.stringify().length()
-    let boundary_units = boundary.stringify().length()
-    let installed = @canonical.from_json(bound, 16, 2, bound_units)
-    let write = @canonical.from_json(boundary, 6, 1, boundary_units)
-    Some(
-      (
-        @canonical.cid_value(installed, 3 * bound_units, 32, 2),
-        @canonical.cid_value(write, 3 * boundary_units, 12, 1),
-      ),
-    )
+    let units = boundary.stringify().length()
+    let write = @canonical.from_json(boundary, 6, 1, units)
+    Some(@canonical.cid_value(write, 3 * units, 12, 1))
   } catch {
     _ => None
   }

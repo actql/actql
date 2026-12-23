@@ -28,7 +28,10 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
   let selected = registered_update_mapping_original(
     profile, source, mapping, "fixture", "companies",
   ).unwrap()
-  assert_eq(selected.path(), "/crm/v3/objects/companies%2B%C3%A9/batch/update")
+  assert_eq(
+    registered_update_mapping_path(selected),
+    "/crm/v3/objects/companies%2B%C3%A9/batch/update",
+  )
   assert_true(
     registered_update_mapping_original(
       profile, source, mapping, "other", "companies",
@@ -47,9 +50,9 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
   let request_wire =
     #|{"logical":{"version":"actql-installed-hubspot-update-request/0.1","connectorId":"fixture","origin":"https://hubspot.invalid","portalId":"7","resource":"companies","mappingRef":"mapping","mappingCid":"mapping-cid","markerProperty":"marker","valueWire":"value","selectorWire":"target"},"logicalCid":"logical","requestTag":"key","requestCid":"request","body":"checked body"}
   let request = parse(request_wire)
-  let expected : RegisteredUpdateApprovedRow = {
+  let expected : @connector.InstalledLinkedEffectApprovedRow = {
     connector_id: "fixture",
-    portal: "7",
+    site_scope: "7",
     origin: "https://hubspot.invalid",
     resource: "companies",
     mapping_ref: "mapping",
@@ -58,26 +61,26 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
     selector_wire: "target",
     dispatch_key_cid: "key",
   }
-  let bound = selected.bind_saved_request(request, expected).unwrap()
+  let bound = bind_registered_update_request(selected, request, expected).unwrap()
   assert_eq(bound.logical_cid, "logical")
   assert_eq(bound.request_cid, "request")
   assert_eq(bound.body, "checked body")
   assert_true(
-    selected.bind_saved_request(request, {
+    bind_registered_update_request(selected, request, {
       ..expected,
       selector_wire: "other target",
     })
     is None,
   )
   assert_true(
-    selected.bind_saved_request(request, {
+    bind_registered_update_request(selected, request, {
       ..expected,
       value_wire: "other value",
     })
     is None,
   )
   assert_true(
-    selected.bind_saved_request(request, {
+    bind_registered_update_request(selected, request, {
       ..expected,
       dispatch_key_cid: "foreign key",
     })

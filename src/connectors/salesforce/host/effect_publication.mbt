@@ -524,3 +524,58 @@ pub fn restore_salesforce_effect_publication(
   })
   { declaration, environment_cid, mappings, }
 }
+
+///|
+/// Restore the installed publication before authorizing the provider-specific
+/// check for an absent Upsert target.
+pub fn admit_installed_salesforce_effect_target(
+  input : @connector.InstalledHttpEffectPublishedTargetInput,
+) -> Result[
+  @connector.InstalledHttpEffectMissingTarget?,
+  @connector.InstalledHttpEffectDeclarationIssue,
+] {
+  guard decode_salesforce_effect_site(input.site, input.principal)
+    is Some((site, authority, _)) &&
+    authority == input.authority &&
+    input.connection == "salesforce:" + site.org_id &&
+    input.origin == site.resource_origin else {
+    return Err(InvalidConfiguration)
+  }
+  let restored = restore_salesforce_effect_publication(
+    site,
+    input.profile,
+    input.publication,
+    input.environment_cid,
+    { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
+    { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
+    quote => {
+      (input.fund)(
+        @execution.execution_capacity_retained_bytes(quote),
+        @execution.execution_capacity_execution_bytes(quote),
+      )
+    },
+  ) catch {
+    SalesforceEffectPublicationCapacity => return Err(ConfigurationCapacity)
+    _ => return Err(InvalidConfiguration)
+  }
+  guard restored.matches_environment(input.environment) &&
+    (input.members_match)((kind, reference, cid) => {
+      guard restored.mapping(reference, cid) is Some(mapping) else {
+        return false
+      }
+      match (kind, mapping.operation) {
+        ("create", @catalog.WriteCreate)
+        | ("update", @catalog.WriteUpdateById)
+        | ("upsert", @catalog.WriteUpsertByExternalId(_)) => true
+        _ => false
+      }
+    }) else {
+    return Err(InvalidConfiguration)
+  }
+  Ok(
+    @catalog.registered_missing_target_read(input.operation, input.path).map(read => {
+      operation: read.operation,
+      path: read.path,
+    }),
+  )
+}

@@ -100,7 +100,7 @@ export function finalizedRowHttpRecovery(driver: object) {
 
 // Standard CREATE plumbing for the SAME Row Effect, not another lifecycle.
 export function deriveInstalledRowWrite(write: unknown, connectorRegistration: unknown,
-  validation?: HttpRequestValidation) {
+  runtimeBundleCid: string, validation?: HttpRequestValidation) {
   const fail: () => never = () => { throw Object.assign(new TypeError('InvalidInstalledRowWrite'),
     {code: 'InvalidInstalledRowWrite'}); };
   const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value);
@@ -124,7 +124,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
     return value;
   }
 
-  if (data(write, 'kind') !== 'create' || !text(connectorRegistration)) fail();
+  if (data(write, 'kind') !== 'create' || !text(connectorRegistration) || !cid(runtimeBundleCid)) fail();
   const operation = data(write, 'operation'), resourceKind = data(write, 'resourceKind');
   const secretPath = data(write, 'secretPath', true);
   if (secretPath !== undefined && (!text(secretPath) || secretPath.length > 4096 || secretPath.includes(String.fromCharCode(0)))) fail();
@@ -416,7 +416,8 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
           wireCid(saved[0].wire) !== saved[0].observationCid) fail();
       const envelope = JSON.parse(saved[0].wire);
       freezeRequestData(envelope);
-      if (!Array.isArray(envelope) || envelope.length !== 2 ||
+      if (!Array.isArray(envelope) ||
+          envelope.length !== 3 || envelope[2] !== runtimeBundleCid ||
           JSON.stringify(envelope) !== saved[0].wire ||
           JSON.stringify(envelope[0]) !== JSON.stringify(recoveryBinding(member.resource)) ||
           !Array.isArray(envelope[1])) fail();
@@ -509,14 +510,15 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       });
       freezeRequestData([bindingValue, selectedRows]);
       const binding = JSON.stringify(bindingValue);
-      let bytes = Buffer.byteLength(binding) + 5;
+      const runtime = JSON.stringify(runtimeBundleCid);
+      let bytes = Buffer.byteLength(binding) + Buffer.byteLength(runtime) + 6;
       const rows = selectedRows.map(row => {
         const wire = JSON.stringify(row);
         bytes += Buffer.byteLength(wire) + 1;
         if (bytes > localContractLimits.maxWireBytes) fail();
         return wire;
       });
-      const wire = `[${binding},[${rows.join(',')}]]`;
+      const wire = `[${binding},[${rows.join(',')}],${runtime}]`;
       return Object.freeze({kind: recoveryKind, observationCid: wireCid(wire), wire});
     },
     recoverRequests(context: RecoveryContext) {

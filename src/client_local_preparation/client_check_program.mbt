@@ -732,6 +732,7 @@ pub fn client_program_project_original_static_effect_check(
   parameters_revision : String?,
   parameters_bytes : Int32,
   correlation_ref : String,
+  create_mappings~ : Array[String] = [],
 ) -> String {
   let findings : Array[CheckFinding] = []
   if !physical_equal(
@@ -765,8 +766,8 @@ pub fn client_program_project_original_static_effect_check(
   for index in 0..<@syntax.effect_header_count(headers) {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     let kind = @syntax.effect_header_kind(header)
-    let delete_mapping = match result {
-      Ok(complete) if kind == "delete" => {
+    let mapping = match result {
+      Ok(complete) if kind == "delete" || kind == "create" => {
         // Use the completed rule for this exact retained Effect header.
         let rules = @effect_results.effect_static_candidate_mapping_rules(
           @checked.effect_program_static_effects(complete),
@@ -781,10 +782,11 @@ pub fn client_program_project_original_static_effect_check(
             @effect_results.effect_result_binding_result(binding) is Some(_) else {
             return None
           }
-          let (kind, selector, fields) = @environment.mapping_permission_rule(
+          let (operation, selector, fields) = @environment.mapping_permission_rule(
             @effect_results.effect_mapping_rule_selection(rule),
           )
-          guard kind == "delete" && selector == "id" && fields.is_empty() else {
+          guard operation == kind &&
+            (kind != "delete" || (selector == "id" && fields.is_empty())) else {
             return None
           }
           Some(
@@ -796,7 +798,12 @@ pub fn client_program_project_original_static_effect_check(
       }
       _ => None
     }
-    if kind != "update" && delete_mapping is None {
+    let visible_create = kind == "create" &&
+      matched &&
+      mapping.map(cid => create_mappings.contains(cid)).unwrap_or(false)
+    if kind != "update" &&
+      !(kind == "delete" && mapping is Some(_)) &&
+      !visible_create {
       // This header retains its original Program stage, not a lowered Query
       // position. Only authored structured input may expose that effects node.
       findings.push(
@@ -815,34 +822,35 @@ pub fn client_program_project_original_static_effect_check(
       )
       continue
     }
-    let visible = match update {
-      None => false
-      Some(update) => {
-        let body = @decode.open_object(@syntax.effect_header_body(header)).unwrap()
-        let target = @decode.text(@decode.lookup(body, "target").unwrap()).unwrap()
-        match
-          @query.resolve_concrete_update_target_binding(
-            update,
-            target,
-            @syntax.effect_header_contract_ref(header),
-            1000000,
-            effect_kind=kind,
-            match_tuple=@decode.lookup(body, "match_tuple") is Some(_),
-          ) {
-          Ok(resolved) =>
-            delete_mapping
-            .map(expected => {
-              @query.resolved_update_target_identity(resolved).1 == expected
-            })
-            .unwrap_or(true)
-          Err(WorkLimit) => {
-            findings.push(Limit("analysis_budget_exhausted"))
-            false
+    let visible = visible_create ||
+      (match update {
+        None => false
+        Some(update) => {
+          let body = @decode.open_object(@syntax.effect_header_body(header)).unwrap()
+          let target = @decode.text(@decode.lookup(body, "target").unwrap()).unwrap()
+          match
+            @query.resolve_concrete_update_target_binding(
+              update,
+              target,
+              @syntax.effect_header_contract_ref(header),
+              1000000,
+              effect_kind=kind,
+              match_tuple=@decode.lookup(body, "match_tuple") is Some(_),
+            ) {
+            Ok(resolved) =>
+              mapping
+              .map(expected => {
+                @query.resolved_update_target_identity(resolved).1 == expected
+              })
+              .unwrap_or(true)
+            Err(WorkLimit) => {
+              findings.push(Limit("analysis_budget_exhausted"))
+              false
+            }
+            Err(_) => false
           }
-          Err(_) => false
         }
-      }
-    }
+      })
     if !visible {
       findings.push(Unresolved("source_resolution"))
       continue

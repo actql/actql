@@ -10,57 +10,21 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 ///|
 fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
   match local_operator_http_effect_registration(cursor) {
-    Some("github") => Some("github")
-    Some("gcs") => Some("gcs")
-    Some("salesforce") if @salesforce_host.salesforce_catalog_effect_profile(
-        cursor,
-      ) => Some("salesforce")
+    Some(registration) if @http_effects.installed_create_registration(
+        registration,
+      )
+      is Some(_) => Some(registration)
+    Some(registration) if @http_effects.installed_saved_effect_original(
+        registration,
+      )
+      is Some(_) => Some(registration)
+    Some(registration) if @http_effects.installed_published_effect_mutation(
+        registration,
+      )
+      is Some(mutation) &&
+      (mutation.has_profile)(cursor) => Some(registration)
     _ => None
   }
-}
-
-///|
-fn check_local_github_effect_originals(
-  connector : String,
-  site : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
-  issuer : NativeLocalSelectedFile?,
-  fund : (Int64, Int64) -> Bool,
-  issuer_subject : (String, String)?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  let site_cursor = match local_operator_http_effect_cursor(site.body, fund) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard @github.read_installed_site(
-      site_cursor,
-      origin => @credential.valid_origin(origin) && !origin.contains("\\"),
-      path => path.has_prefix("/"),
-    )
-    is Ok(identity) else {
-    return Err(CustodyLost)
-  }
-  let published = match
-    local_operator_http_effect_cursor(publication.body, fund, max_nodes=1024) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard @github.read_installed_repository_publication(
-      published,
-      identity.origin,
-      identity.owner,
-      identity.repo,
-      connector,
-    )
-    is Ok(_) else {
-    return Err(CustodyLost)
-  }
-  check_local_http_effect_issuer(
-    issuer,
-    identity.authority,
-    fund,
-    issuer_subject,
-  )
 }
 
 ///|
@@ -95,7 +59,8 @@ fn check_local_http_effect_issuer(
 }
 
 ///|
-fn read_local_gcs_effect_originals(
+fn read_local_saved_effect_originals(
+  admit : @connector.InstalledHttpEffectSavedOriginalAdmitter,
   cursor : @decode.Cursor,
   source_path : String,
   account : Bytes,
@@ -104,7 +69,10 @@ fn read_local_gcs_effect_originals(
   issuer : NativeLocalSelectedFile?,
   fund : (Int64, Int64) -> Bool,
   issuer_subject : (String, String)?,
-) -> Result[@gcs.GcsInstalledEffectOriginal, NativeLocalAdoptionIssue] {
+) -> Result[
+  @connector.InstalledHttpEffectSavedOriginal,
+  NativeLocalAdoptionIssue,
+] {
   // The paths are projected from the same already selected directory and
   // file names. The validator cannot open a path or reselect another Site.
   let path_units = 2L * source_path.length().to_int64() +
@@ -120,13 +88,19 @@ fn read_local_gcs_effect_originals(
     return Err(ConfigurationLimit)
   }
   match
-    @gcs.read_funded_installed_gcs_effect_original(
+    admit(
       cursor,
       account,
-      (source_path + "/" + site.name, site.body, site.content_cid),
-      (source_path + "/" + publication.name, publication.body),
-      { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
-      100000,
+      {
+        path: source_path + "/" + site.name,
+        body: site.body,
+        content_cid: site.content_cid,
+      },
+      {
+        path: source_path + "/" + publication.name,
+        body: publication.body,
+        content_cid: publication.content_cid,
+      },
       fund,
     ) {
     Ok(original) =>
@@ -136,8 +110,8 @@ fn read_local_gcs_effect_originals(
         fund,
         issuer_subject,
       ).map(_ => original)
-    Err(ConstructionLimit) => Err(ConfigurationLimit)
-    Err(_) => Err(CustodyLost)
+    Err(ConfigurationCapacity) => Err(ConfigurationLimit)
+    Err(InvalidConfiguration) => Err(CustodyLost)
   }
 }
 
@@ -192,8 +166,8 @@ pub struct NativeLocalLinkedEffectSource {
   priv issuer : NativeLocalCredentialIssuerSelection
   priv read_resources : (String, String)
   priv connector_id : String
-  priv portal : String
-  priv original_site : @hubspot.InstalledUpdateSiteOriginal
+  priv site_scope : String
+  priv original_site : @connector.InstalledLinkedEffectSite
 }
 
 ///|
@@ -222,19 +196,20 @@ fn NativeLocalLinkedEffectSource::check_issuer_subject(
 
 ///|
 fn linked_effect_configuration_issue(
-  issue : @hubspot.InstalledUpdateConfigurationIssue,
+  issue : @connector.InstalledLinkedEffectConfigurationIssue,
 ) -> NativeLocalAdoptionIssue {
   match issue {
     ForeignAccount => ForeignAccount
-    InvalidProfile | InvalidSource | InvalidSite | InvalidPublication =>
-      InvalidInput
+    InvalidConfiguration => InvalidInput
   }
 }
 
 ///|
 fn read_local_linked_effect_source(
   effect : NativeLocalHttpEffectFiles,
-  selected : @hubspot.InstalledUpdateSourceReference,
+  registration : String,
+  selected : @connector.InstalledLinkedEffectSourceReference,
+  mutation : @http_effects.InstalledLinkedMutationRegistration,
   settings : NativeLocalConfigurationSelection,
   source_path : String,
   account : Bytes,
@@ -265,7 +240,8 @@ fn read_local_linked_effect_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reference = match selected.read_site_reference(source_cursor, account) {
+  let reference = match
+    (mutation.site_reference)(selected, source_cursor, account) {
     Ok(value) => value
     Err(issue) => return Err(linked_effect_configuration_issue(issue))
   }
@@ -292,7 +268,7 @@ fn read_local_linked_effect_source(
     Err(issue) => return Err(issue)
   }
   let original = match
-    selected.read_site_original(reference, site_cursor, metadata) {
+    (mutation.original_site)(selected, reference, site_cursor, metadata) {
     Ok(value) => value
     Err(issue) => return Err(linked_effect_configuration_issue(issue))
   }
@@ -320,10 +296,10 @@ fn read_local_linked_effect_source(
   let retained_units = selected.source_path.length().to_int64() +
     reference.site_path.length().to_int64() +
     reference.metadata_path.length().to_int64() +
-    reference.account_resource.length().to_int64() +
-    reference.properties_resource.length().to_int64() +
+    reference.read_resources.0.length().to_int64() +
+    reference.read_resources.1.length().to_int64() +
     selected.connector_id.length().to_int64() +
-    reference.portal_id.length().to_int64() +
+    reference.scope.length().to_int64() +
     original.origin.length().to_int64() +
     original.authority.length().to_int64() +
     original.secret_path.length().to_int64() +
@@ -343,11 +319,11 @@ fn read_local_linked_effect_source(
     site_path: reference.site_path,
     publication_path: reference.metadata_path,
     selected: effect,
-    registration: selected.registration,
+    registration,
     issuer: credential_issuer,
-    read_resources: (reference.account_resource, reference.properties_resource),
+    read_resources: reference.read_resources,
     connector_id: selected.connector_id,
-    portal: reference.portal_id,
+    site_scope: reference.scope,
     original_site: original,
   }
   linked.check_issuer_subject(issuer_subject).map(_ => linked)
@@ -364,7 +340,7 @@ priv struct NativeLocalOperatorHttpEffectSelection {
 ///|
 priv enum NativeLocalOperatorHttpEffectCustody {
   ProfileDocuments
-  ObjectStorageEffect(@gcs.GcsInstalledEffectOriginal)
+  SavedTargetEffect(String, @connector.InstalledHttpEffectSavedOriginal)
   LinkedSourceEffect(NativeLocalLinkedEffectSource)
 }
 
@@ -408,51 +384,24 @@ fn select_local_operator_http_effect_originals(
     Err(issue) => return Err(issue)
   }
   let registration = local_operator_http_effect_registration(cursor)
-  match @hubspot.select_registered_update_source(registration, cursor) {
-    Ok(Some(selected)) =>
-      return read_local_linked_effect_source(
-        effect, selected, settings, source_path, account, site, publication, fund,
-        issuer_subject,
-      ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
-    Ok(None) => ()
-    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+  if registration is Some(name) &&
+    @http_effects.installed_linked_effect_mutation(name) is Some(mutation) {
+    return (mutation.select_source)(cursor)
+      .map_err(linked_effect_configuration_issue)
+      .bind(selected => {
+        read_local_linked_effect_source(
+          effect, name, selected, mutation, settings, source_path, account, site,
+          publication, fund, issuer_subject,
+        ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
+      })
   }
-  let github = match registration {
-    Some("github") => {
-      guard @github.read_installed_comment_profile(cursor, account)
-        is Some(github) else {
-        return Err(CustodyLost)
-      }
-      Some(github)
+  if registration.bind(@http_effects.installed_create_registration)
+    is Some(create) {
+    guard (create.originals)(cursor, account) is Some(admitted) &&
+      admitted.site_path == source_path + "/" + effect.site &&
+      admitted.publication_path == source_path + "/" + effect.publication else {
+      return Err(CustodyLost)
     }
-    Some("salesforce") => None
-    Some("gcs") => {
-      let issuer = match effect.issuer {
-        None => None
-        Some(name) => {
-          guard settings.http_effect_file(name) is Some(file) else {
-            return Err(CustodyLost)
-          }
-          Some(file)
-        }
-      }
-      return read_local_gcs_effect_originals(
-        cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
-      ).map(gcs => { ..original, custody: ObjectStorageEffect(gcs), })
-    }
-    _ => return Err(CustodyLost)
-  }
-  let paths = match github {
-    Some(github) => Some((github.site_path, github.publication_path))
-    None =>
-      @salesforce_host.salesforce_effect_profile_references(cursor, account)
-  }
-  guard paths is Some((site_path, publication_path)) &&
-    site_path == source_path + "/" + effect.site &&
-    publication_path == source_path + "/" + effect.publication else {
-    return Err(CustodyLost)
-  }
-  if github is Some(github) {
     let issuer = match effect.issuer {
       None => None
       Some(name) => {
@@ -462,18 +411,52 @@ fn select_local_operator_http_effect_originals(
         Some(file)
       }
     }
-    match
-      check_local_github_effect_originals(
-        github.connector_id,
-        site,
-        publication,
-        issuer,
-        fund,
-        issuer_subject,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
+    return local_operator_http_effect_cursor(site.body, fund).bind(site => {
+      local_operator_http_effect_cursor(publication.body, fund, max_nodes=1024).bind(published => {
+          guard (admitted.credential_authority)(site, published)
+            is Some(authority) else {
+            return Err(CustodyLost)
+          }
+          check_local_http_effect_issuer(
+            issuer, authority, fund, issuer_subject,
+          ).map(_ => original)
+        },
+      )
+    })
+  }
+  match registration {
+    Some(registration) if @http_effects.installed_published_effect_mutation(
+        registration,
+      )
+      is Some(mutation) => {
+      guard (mutation.references)(cursor, account)
+        is Some((site_path, publication_path)) &&
+        site_path == source_path + "/" + effect.site &&
+        publication_path == source_path + "/" + effect.publication else {
+        return Err(CustodyLost)
+      }
     }
+    Some(registration) if @http_effects.installed_saved_effect_original(
+        registration,
+      )
+      is Some(admit) => {
+      let issuer = match effect.issuer {
+        None => None
+        Some(name) => {
+          guard settings.http_effect_file(name) is Some(file) else {
+            return Err(CustodyLost)
+          }
+          Some(file)
+        }
+      }
+      return read_local_saved_effect_originals(
+        admit, cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
+      ).map(saved => {
+        ..original,
+        custody: SavedTargetEffect(registration, saved),
+      })
+    }
+    _ => return Err(CustodyLost)
   }
   Ok(original)
 }
@@ -571,9 +554,10 @@ fn loan_local_sdk_https_effects(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      if @hubspot.registered_update_has_linked_source(
-          local_operator_http_effect_registration(cursor),
-        ) {
+      if local_operator_http_effect_registration(cursor).bind(
+          @http_effects.installed_linked_effect_mutation,
+        )
+        is Some(_) {
         return Err(CustodyLost)
       }
       match local_sdk_https_effect_registration(cursor) {

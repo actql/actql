@@ -380,10 +380,11 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   installation : @local.ClientLocalRunInstallationData,
   continuation : NativeLocalEffectResumeOriginal,
   now : () -> Double,
-  borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
+  transport : NativeRegisteredCreateTransport[Cause],
+  legacy~ : ((NativeRegisteredEffectRecoveryRead) -> Result[
     NativeRegisteredEffectApplication[Cause],
     NativeLocalInitialHostAttestationIssue,
-  ],
+  ])? = None,
   stop~ : (() -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
   let original = adopted_saved_effect_original(policy, installation)
@@ -414,7 +415,9 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .map_err(issue => SavedEffectAnswerPublication(issue)),
     )
     let (physical, row_count) = require_saved_effect_answer(
-      continuation.borrow_saved_registered_effect(approval, journal, borrow),
+      continuation.borrow_saved_registered_effect(
+        approval, journal, transport, legacy,
+      ),
     )
     guard self.application is Some(work) &&
       self.scope.retained_execution() is Some(execution) &&
@@ -553,7 +556,7 @@ pub(all) enum NativeLocalConfiguredEffectAction {
 
 ///|
 priv enum NativeLocalSavedEffectAction[Reply] {
-  ConfiguredAnswer(Bool, (String) -> Reply)
+  ConfiguredAnswer(Bool, (NativeLocalSavedEffectAnswerResult) -> Reply)
   SignedAnswer(
     String,
     String?,
@@ -690,12 +693,19 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard reply is Some(state) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
-        let state = if self.continuation is Some(_) {
-          self.finish(journal, operation, store, original, now).wire()
-        } else {
-          state
+        if self.continuation is Some(_) {
+          if registered {
+            return Ok(emit(SavedEffectApprovedForDispatch(state, selected)))
+          }
+          return Ok(
+            emit(
+              SavedEffectAnswered(
+                self.finish(journal, operation, store, original, now).wire(),
+              ),
+            ),
+          )
         }
-        Ok(emit(state))
+        Ok(emit(SavedEffectAnswered(state)))
       }
     }
   } catch {
@@ -751,11 +761,14 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   selected : NativeLocalCheckpointSelection,
   action : NativeLocalConfiguredEffectAction,
   now : Double,
-) -> Result[String, NativeLocalSavedEffectAnswerIssue] {
+) -> Result[
+  NativeLocalSavedEffectAnswerResult,
+  NativeLocalSavedEffectAnswerIssue,
+] {
   let answer = match action {
-    Approve => ConfiguredAnswer(true, wire => wire)
-    Reject => ConfiguredAnswer(false, wire => wire)
-    Reconcile => Settlement(state => state.wire())
+    Approve => ConfiguredAnswer(true, reply => reply)
+    Reject => ConfiguredAnswer(false, reply => reply)
+    Reconcile => Settlement(state => SavedEffectAnswered(state.wire()))
   }
   self.perform_action(
     limits, journal, operation, store, runtime, original, selected, answer, now,

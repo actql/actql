@@ -94,7 +94,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     }
     match adopted {
       Ok((_, run)) => business.request_run = Some(run)
-      Err(Body(_) | Adoption(_)) => stop("LocalOriginalEffectPlanUnavailable")
+      Err(Plan(_) | Body(_) | Adoption(_)) =>
+        stop("LocalOriginalEffectPlanUnavailable")
       Err(ModelBounds) => stop("LocalOriginalModelBoundsUnavailable")
       Err(ModelScope(_)) => stop("LocalOriginalModelScopeUnavailable")
     }
@@ -103,4 +104,63 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     business.request_input = None
     business.request_intent = None
   })
+}
+
+///|
+fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
+  self : Self,
+  first : @local_host.NativeLocalEffectCompilation,
+  selected : @local_host.NativeRegisteredCreatePlan,
+) -> Bool raise ClientStop {
+  guard self.original.runtime is Some(runtime) &&
+    runtime.installed_assets() is Ok((assets, _)) &&
+    self.original.business is Some(business) &&
+    business.request_parent is Some(parent) &&
+    business.request_input is Some(input) &&
+    business.request_body is Some(@local_host.Effect(body)) &&
+    business.effect_model is None &&
+    business.request_run is None &&
+    first._retained_models.is_empty() else {
+    stop("LocalOriginalEffectPlanUnavailable")
+  }
+  let query_contracts = if first._retained_sources.is_empty() {
+    None
+  } else {
+    match runtime.query_contract_assets() {
+      Ok(contracts) => contracts
+      Err(issue) => {
+        self.original.retain_primary(CommandRuntime(issue))
+        stop("PackagedLocalRuntimeChanged")
+      }
+    }
+  }
+  self.original.with_business_request(self.capture, () => {
+    match
+      selected.adopt_work(
+        first,
+        parent,
+        input,
+        body,
+        [],
+        query_contracts,
+        self.installed_contracts,
+        assets,
+        work => business.effect_model = Some(work),
+        () => business.request_body = None,
+      ) {
+      Ok((_, run)) => business.request_run = Some(run)
+      Err(Plan(issue)) => {
+        self.original.retain_primary(
+          CommandBusinessEffectProposals(Managed(issue)),
+        )
+        stop("LocalOriginalEffectPlanUnavailable")
+      }
+      Err(_) => stop("LocalOriginalEffectPlanUnavailable")
+    }
+    business.request_parent = None
+    business.request_initial = None
+    business.request_input = None
+    business.request_intent = None
+  })
+  true
 }

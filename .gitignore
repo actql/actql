@@ -214,7 +214,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/installed-hubspot-returned-capacity.actual.test.mjs
 !/adapters/host-node/installed-managed-source.test.mjs
 !/adapters/host-node/installed-model-registration-snapshot.test.mjs
-!/adapters/host-node/installed-row-effect-confirmation.test.mjs
 !/adapters/host-node/installed-row-effect-create-occurrence.test.mjs
 !/adapters/host-node/installed-row-effect-routing.test.mjs
 !/adapters/host-node/installed-row-json.test.mjs

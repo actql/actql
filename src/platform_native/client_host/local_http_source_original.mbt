@@ -383,11 +383,29 @@ pub fn NativeLocalJournalCapture::bind_http_source_credential_in_original_read(
   (@credential_resource.NativeSourceReadCredentialIssuer, () -> Bool),
   NativeLocalAdoptionIssue,
 ] {
+  self.bind_read_credential_in_original_read(
+    source.definition.site,
+    crypto,
+    key,
+    public_key_pem,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::bind_read_credential_in_original_read(
+  self : Self,
+  site : @credential.InstalledCredentialSite,
+  crypto : @crypto.Library,
+  key : @filesystem.PrivateFileProjection,
+  public_key_pem : String,
+) -> Result[
+  (@credential_resource.NativeSourceReadCredentialIssuer, () -> Bool),
+  NativeLocalAdoptionIssue,
+] {
   guard self.opening is JournalAcquired(host) &&
     self.check_current_in_original_read() is Ok(_) else {
     return Err(CustodyLost)
   }
-  let site = source.definition.site
   @credential_resource.bind_native_source_read_original_key(
     host.database,
     crypto,

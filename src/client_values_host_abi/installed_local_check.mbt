@@ -156,6 +156,7 @@ fn InstalledLocalRuntime::check_observation(
   scope : String,
   environment : @checked.CheckEnvironment,
   publication_wire : String,
+  create_mappings~ : Array[String] = [],
 ) -> @client.LocalBoundCheckObservation? {
   if self.check_context_key is None {
     self.check_context_key = self.crypto.random_bytes(32).to_option()
@@ -174,6 +175,7 @@ fn InstalledLocalRuntime::check_observation(
       parameters: input.parameters,
     },
     publication_wire,
+    create_mappings~,
   )
 }
 
@@ -316,6 +318,7 @@ fn InstalledLocalCheckWork::run(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
   static_read~ : InstalledLocalStaticRead? = None,
+  create_mappings~ : Array[String] = [],
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
   let limits = original.request_limits
@@ -446,7 +449,13 @@ fn InstalledLocalCheckWork::run(
         return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
   }
-  guard original.check_observation(input, scope, environment, publication_wire)
+  guard original.check_observation(
+      input,
+      scope,
+      environment,
+      publication_wire,
+      create_mappings~,
+    )
     is Some(observation) else {
     return Err("ClientHostFailure")
   }
@@ -749,6 +758,7 @@ fn InstalledLocalRuntime::check_installed_request(
       effect_mapping: None,
     }
     original.static_check = Some(check)
+    let create_mappings = Ref([])
     let request_context = borrow_effect_check_context(
       site,
       context,
@@ -757,6 +767,11 @@ fn InstalledLocalRuntime::check_installed_request(
       loan => check.effect_mapping = Some(loan),
       read_visibility=https_visibility,
       checking=true,
+      observe_creates=if static_read is None {
+        Some(mappings => create_mappings.val = mappings)
+      } else {
+        None
+      },
     ).bind(context => {
       check.file
       .prepare_adopted_source_context(
@@ -788,6 +803,7 @@ fn InstalledLocalRuntime::check_installed_request(
       publication,
       publication_wire,
       static_read~,
+      create_mappings=create_mappings.val,
     )
     let cleanup = original.return_static_check(check)
     let returned = journal.resume_original_read_after_preparation()

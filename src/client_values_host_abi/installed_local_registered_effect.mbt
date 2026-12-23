@@ -3,7 +3,7 @@
 /// uncertain physical close until the connector returns them.
 priv struct InstalledRegisteredEffectWork {
   site : NodeConfiguredHttpsSite
-  mapping : InstalledEffectMappingBorrow
+  mut mapping : InstalledEffectMappingBorrow?
   mut active : Bool
   mut transport : @js_http.JsOriginalHttpTransport?
   mut returning : @js_async.Promise[Bool]?
@@ -48,7 +48,7 @@ fn InstalledRegisteredEffectWork::close(self : Self) -> Bool {
   if self.start_transport_return() is Some(_) {
     return false
   }
-  self.mapping.release()
+  self.mapping.map(mapping => mapping.release()).unwrap_or(true)
 }
 
 ///|
@@ -553,8 +553,11 @@ fn InstalledRegisteredEffectWork::borrow(
   ],
   @installed_host.NativeLocalInitialHostAttestationIssue,
 ] {
+  guard self.mapping is Some(mapping) else {
+    return Err(HostAttestationUnavailable)
+  }
   let binding_issue = Ref(None)
-  let rows = self.mapping.borrow_saved_rows(input, documents => {
+  let rows = mapping.borrow_saved_rows(input, documents => {
     match (input.bind_profile)(documents) {
       Ok(profile) =>
         Some({
@@ -635,6 +638,177 @@ fn InstalledRegisteredEffectWork::borrow(
     project: (ordinal, response) => self.project(rows, ordinal, response),
     return_transport: () => self.return_transport(),
   })
+}
+
+///|
+priv struct InstalledCreateJsHttpSizing {
+  response_header_bytes : Int32
+  response_read_quantum : Int32
+  max_reads : Int32
+}
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::adopted_create_http_sizing(
+  self : Self,
+) -> InstalledCreateJsHttpSizing = "site => site.effectHttpSizing"
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::has_create_transport(
+  self : Self,
+) -> Bool = "site => typeof site?.prepareAdoptedCreateHttp === 'function'"
+
+///|
+fn NodeConfiguredHttpsSite::registered_create_sizing(
+  self : Self,
+) -> @installed_host.NativeSavedCreateTransportSizing {
+  let sizing = self.adopted_create_http_sizing()
+  {
+    secret_bytes: @host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
+    response_header_bytes: sizing.response_header_bytes,
+    response_read_quantum: sizing.response_read_quantum,
+  }
+}
+
+///|
+priv struct InstalledCreateHttpRequest {
+  origin : String
+  credential_environment : String
+  ca : Bytes?
+  max_secret_bytes : Int32
+  max_response_bytes : Int32
+  url : String
+  path : String
+  operation : String
+  max_request_bytes : Int32
+  grant_cid : String
+  expires_at_milliseconds : Double
+  principal : String
+  connector_registration : String
+  verb : String
+  headers : FixedArray[@physical_http.NativeHttpHeader]
+  response_headers : FixedArray[String]
+  names : FixedArray[String]
+  values : FixedArray[String]
+  body : String
+}
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::prepare_adopted_create_http(
+  self : Self,
+  request : InstalledCreateHttpRequest,
+) -> @js_async.Promise[@js_http.JsOriginalHttpTransport] = "(site, request) => site.prepareAdoptedCreateHttp(request)"
+
+///|
+fn InstalledRegisteredEffectWork::lend_adopted_create_http(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  original : InstalledLocalRuntime,
+  physical : @installed_host.NativeRegisteredCreateHttp,
+  secret_bytes : Int32,
+  sizing : InstalledCreateJsHttpSizing,
+) -> Result[
+  @credential_resource.NativeLocalCredentialExchange[
+    @js_http.JsOriginalHttpIssue,
+  ],
+  @installed_host.NativeLocalInitialHostAttestationIssue,
+] {
+  let ca = match physical.certificate_authority_path {
+    None => None
+    Some(path) =>
+      match
+        original.http_source_cleanup.read_configured_file(
+          journal,
+          path,
+          None,
+          original.diagnostic_ceiling,
+          primitives=original.root_primitives,
+        ) {
+        Ok(bytes) if !bytes.is_empty() => Some(bytes)
+        Ok(_) => return Err(HostAttestationOriginal(InvalidInput))
+        Err(issue) => return Err(HostAttestationOriginal(issue))
+      }
+  }
+  let exchange = original_credential_http_exchange(
+    (request, verb, names, values, body) => {
+      self.site.prepare_adopted_create_http({
+        origin: physical.origin,
+        credential_environment: physical.credential_environment,
+        ca,
+        max_secret_bytes: secret_bytes,
+        max_response_bytes: physical.max_response_bytes,
+        url: request.url,
+        path: request.path,
+        operation: request.operation,
+        max_request_bytes: request.max_request_bytes,
+        grant_cid: request.grant_cid,
+        expires_at_milliseconds: request.expires_at_milliseconds.to_double(),
+        principal: physical.principal,
+        connector_registration: physical.registration,
+        verb,
+        headers: request.request_headers
+        .map(headers => {
+          FixedArray::from_array(
+            headers
+            .entries()
+            .map(pair => @physical_http.NativeHttpHeader::{
+              name: pair.0,
+              value: pair.1,
+            }),
+          )
+        })
+        .unwrap_or([]),
+        response_headers: request.response_headers
+        .map(headers => FixedArray::from_array(headers.names()))
+        .unwrap_or([]),
+        names,
+        values,
+        body,
+      })
+    },
+    pending => self.transport = Some(pending),
+    physical.max_response_bytes,
+    Int32::min(sizing.response_read_quantum, physical.max_response_bytes),
+    sizing.max_reads,
+  )
+  Ok(async fn(request, current) noraise {
+    guard request.local_scope
+      .map(scope => {
+        scope.principal == physical.principal &&
+        scope.connector_registration == physical.registration
+      })
+      .unwrap_or(true) &&
+      request.credential is HostResolver &&
+      request.url == physical.origin + request.path else {
+      return Err(@effect.DefinitelyNotSent(InvalidOriginalHttpRequest))
+    }
+    exchange(request, current)
+  })
+}
+
+///|
+fn InstalledRegisteredEffectWork::create_transport(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  original : InstalledLocalRuntime,
+) -> @installed_host.NativeRegisteredCreateTransport[
+  @js_http.JsOriginalHttpIssue,
+] {
+  let http = self.site.adopted_create_http_sizing()
+  let sizing = self.site.registered_create_sizing()
+  {
+    sizing,
+    lend: physical => {
+      self.lend_adopted_create_http(
+        journal,
+        original,
+        physical,
+        sizing.secret_bytes,
+        http,
+      )
+    },
+    unsent: InvalidOriginalHttpRequest,
+    return_transport: () => self.return_transport(),
+  }
 }
 
 ///|
@@ -719,9 +893,17 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           Ok(continuation) => continuation
           Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
         }
-        defer (if work.registered_effect is Some(registered) {
+        let registered = {
+          site,
+          mapping: None,
+          active: true,
+          transport: None,
+          returning: None,
+        }
+        work.registered_effect = Some(registered)
+        defer {
           registered.active = false
-        })
+        }
         saved
         .continue_application_in_original_read(
           journal,
@@ -731,23 +913,17 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           installation,
           continuation,
           now,
-          input => {
+          registered.create_transport(journal, original),
+          legacy=Some(input => {
             let mapping = site.borrow_effect_mapping(
               policy.source_diagnostic_visibility(journal),
             )
             guard mapping.supplied() else {
               return Err(HostAttestationUnavailable)
             }
-            let registered = {
-              site,
-              mapping,
-              active: true,
-              transport: None,
-              returning: None,
-            }
-            work.registered_effect = Some(registered)
+            registered.mapping = Some(mapping)
             registered.borrow(input)
-          },
+          }),
           stop=site.stop_port(),
         )
         .map_err(installed_saved_effect_answer_issue)

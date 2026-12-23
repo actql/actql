@@ -64,6 +64,7 @@ priv struct InstalledLocalSubmission {
   mut managed : @client.ClientInstalledManagedRun?
   mut work : @installed_host.NativeClientValuesWork?
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
+  mut registered_create : @installed_host.NativeRegisteredCreateSubmission?
   mut effect_work : @installed_host.NativeLocalFileEffectWork?
   mut effect_mapping : InstalledEffectMappingBorrow?
   resident : @installed_host.NativeLocalResidentSourceRun
@@ -177,6 +178,12 @@ fn InstalledLocalSubmission::close(
 async fn InstalledLocalSubmission::close_after_physical_children(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
+  if self.registered_create is Some(create) {
+    if !create.return_observation() {
+      return Err(PublicationUnavailable)
+    }
+    self.registered_create = None
+  }
   if self.effect_mapping is Some(mapping) {
     let returned = mapping.return_targets().wait() catch { _ => false }
     if !returned {
@@ -477,18 +484,23 @@ fn InstalledLocalSubmission::prepare(
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
       let infer_count = @host.prepared_client_effect_infer_count(effect)
-      let installed = match file_sources {
-        Some(files) =>
-          !files.effect_writes.is_empty() &&
-          (
-            infer_count == Some(0) ||
+      let registered = infer_count == Some(0) &&
+        owner.retained
+        .map(original => original.has_operator_http_effect())
+        .unwrap_or(false)
+      let installed = registered ||
+        (match file_sources {
+          Some(files) =>
+            !files.effect_writes.is_empty() &&
             (
-              infer_count == Some(1) &&
-              (model_http || journal.sdk_mock_project_selected())
+              infer_count == Some(0) ||
+              (
+                infer_count == Some(1) &&
+                (model_http || journal.sdk_mock_project_selected())
+              )
             )
-          )
-        None => self.effect_mapping is Some(_) && infer_count == Some(0)
-      }
+          None => infer_count == Some(0) && self.effect_mapping is Some(_)
+        })
       if !installed {
         return Err(UnsupportedProfile)
       }
@@ -1127,6 +1139,7 @@ async fn InstalledLocalSubmission::run_computation(
         journal,
         runtime,
         host,
+        owner,
         configured.unwrap_or([][:]),
         root_primitives,
         runtime_assets.1,
@@ -2522,6 +2535,7 @@ fn new_installed_local_submission(
     file: @installed_host.NativeLocalFileRun::new(),
     work: None,
     work_failure: None,
+    registered_create: None,
     effect_work: None,
     effect_mapping: None,
     pending: None,

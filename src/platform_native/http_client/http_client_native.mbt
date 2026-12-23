@@ -168,6 +168,7 @@ extern "C" fn create_authenticated_client_ffi(
   max_response_bytes : Int64,
   connect_timeout_ms : Int32,
   operation_timeout_ms : Int32,
+  request_bearer : Bool,
 ) -> Client = "actql_native_http_create_authenticated_client"
 
 ///|
@@ -242,8 +243,8 @@ extern "C" fn client_request_adopted_mtls_ffi(
 ) -> Int32 = "actql_native_http_client_request_adopted_mtls"
 
 ///|
-#borrow(client, verb, url, target, headers, body, secret_path, capture, credential_line, before_send, ca)
-extern "C" fn client_request_bearer_file_ffi(
+#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, before_send, ca)
+extern "C" fn client_request_with_bearer_ffi(
   client : Client,
   verb : Bytes,
   verb_length : Int32,
@@ -255,8 +256,9 @@ extern "C" fn client_request_bearer_file_ffi(
   headers_length : Int32,
   body : Bytes,
   body_length : Int32,
-  secret_path : Bytes,
-  secret_path_length : Int32,
+  operand : Bytes,
+  operand_length : Int32,
+  resolved : Bool,
   max_secret_bytes : Int32,
   ca : Bytes,
   ca_length : Int32,
@@ -270,7 +272,7 @@ extern "C" fn client_request_bearer_file_ffi(
   credential_line_length : Int32,
   before_send : () -> Bool,
   authorize : FuncRef[(() -> Bool) -> Bool],
-) -> Int32 = "actql_native_http_client_request_bearer_file"
+) -> Int32 = "actql_native_http_client_request_with_bearer"
 
 ///|
 #borrow(client, verb, url, headers, body, secret_path, credential_line)
@@ -600,7 +602,7 @@ pub fn Library::create_adopted_mtls_client_with_custody(
 
 ///|
 /// Create a client that authenticates by client certificate, by a bearer
-/// credential file read for every request, or by both.
+/// credential file read for every request, both, or a bearer lent at send time.
 pub fn Library::create_authenticated_client(
   self : Library,
   ca_path : String,
@@ -639,6 +641,7 @@ pub fn Library::create_authenticated_client_with_custody(
     MutualTls(certificate, key) =>
       (certificate, key, "", valid_path(certificate) && valid_path(key))
     Bearer(bearer) => ("", "", bearer, valid_path(bearer))
+    RequestBearer => ("", "", "", true)
     MutualTlsAndBearer(certificate, key, bearer) =>
       (
         certificate,
@@ -676,6 +679,7 @@ pub fn Library::create_authenticated_client_with_custody(
     max_response_bytes,
     connect_timeout_ms,
     operation_timeout_ms,
+    authentication is RequestBearer,
   )
   http_client_create_result_with_custody(self, client)
 }
@@ -994,10 +998,41 @@ pub fn Client::request_bearer_file(
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  self.request_with_bearer(
+    verb,
+    url,
+    headers,
+    body,
+    BearerFile(secret_path),
+    expires_at_milliseconds,
+    request_target~,
+    response_headers~,
+    max_secret_bytes~,
+    before_send~,
+    adopted_ca~,
+    direct_origin~,
+  )
+}
+
+///|
+pub fn Client::request_with_bearer(
+  self : Client,
+  verb : NativeHttpMethod,
+  url : String,
+  headers : Array[NativeHttpHeader],
+  body : Bytes,
+  credential : NativeHttpBearer,
+  expires_at_milliseconds : Int64,
+  request_target~ : @io.CredentialRequestTarget? = None,
+  response_headers~ : @io.CredentialResponseHeaderNames? = None,
+  max_secret_bytes~ : Int32 = 8192,
+  before_send~ : () -> Bool = () => true,
+  adopted_ca~ : Bytes? = None,
+  direct_origin~ : Bool = false,
+) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
     url.contains("\u{0}") ||
-    !valid_path(secret_path) ||
     max_secret_bytes <= 0 ||
     max_secret_bytes > 8192 ||
     expires_at_milliseconds < 1L ||
@@ -1013,14 +1048,20 @@ pub fn Client::request_bearer_file(
   let encoded_target = request_target
     .map(target => @utf8.encode(target.text()))
     .unwrap_or(b"")
-  let encoded_secret_path = @utf8.encode(secret_path)
+  let (operand, resolved) = match credential {
+    BearerFile(path) => {
+      guard valid_path(path) else { return Err(InvalidRequest) }
+      (@utf8.encode(path), false)
+    }
+    ResolvedBearer(secret) => (secret, true)
+  }
   let declaration = response_headers.unwrap_or(
     @io.credential_response_header_names([]).unwrap(),
   )
   let ca = adopted_ca.unwrap_or(b"")
   let capture = declaration.capture()
   match
-    client_request_bearer_file_ffi(
+    client_request_with_bearer_ffi(
       self,
       encoded_method,
       encoded_method.length(),
@@ -1032,8 +1073,9 @@ pub fn Client::request_bearer_file(
       encoded_headers.length(),
       body,
       body.length(),
-      encoded_secret_path,
-      encoded_secret_path.length(),
+      operand,
+      operand.length(),
+      resolved,
       max_secret_bytes,
       ca,
       ca.length(),

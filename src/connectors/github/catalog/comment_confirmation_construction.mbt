@@ -2,14 +2,14 @@
 // Same subject-node request forest and TWO stringify calls as the existing
 // subject request. Only the fixed, unescaped GraphQL document grows. Keep the
 // old whole envelope when it dominates; no constructor runs while quoting.
-fn github_comment_confirmation_request_inventory() -> @execution.PreparationRepresentationUnits? {
+pub fn github_comment_confirmation_request_inventory() -> @execution.PreparationRepresentationUnits? {
   guard github_comment_request_construction_inventory(true) is Some(original) else {
     return None
   }
   let delta = Int64::max(
     0L,
-    @catalog.comment_confirmation_query.length().to_int64() -
-    @catalog.comment_subject_query.length().to_int64(),
+    comment_confirmation_query.length().to_int64() -
+    comment_subject_query.length().to_int64(),
   )
   @execution.compose_preparation_representation([
     original,
@@ -53,8 +53,8 @@ fn github_comment_confirmation_request_capacity() -> @execution.ExecutionCapacit
 fn github_comment_confirmation_semantic_workspace(
   saved_request : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
-  let nodes = @catalog.comment_page_limits.max_nodes
-  let depth = @catalog.comment_page_limits.max_depth
+  let nodes = comment_page_limits.max_nodes
+  let depth = comment_page_limits.max_depth
   guard @decode.open_object_construction_extent(nodes) is Some(opened) &&
     @decode.closed_object_field_construction_extent(
       Some(nodes),
@@ -95,7 +95,7 @@ fn github_comment_confirmation_semantic_workspace(
   let marker_units = "\n\n<!-- actql:effect:".length().to_int64() +
     71L +
     " -->".length().to_int64()
-  let text = 2L * @catalog.max_comment_characters.to_int64() + marker_units
+  let text = 2L * max_comment_characters.to_int64() + marker_units
   let units : Array[@execution.PreparationRepresentationUnits] = [
     {
       record_headers: object_headers,
@@ -130,7 +130,7 @@ fn github_comment_confirmation_semantic_workspace(
       record_headers: 2L,
       reference_slots: 2L,
       scalar_words: 1L,
-      owned_utf16_units: 3L * @catalog.max_comment_database_id_units.to_int64(),
+      owned_utf16_units: 3L * max_comment_database_id_units.to_int64(),
       owned_wire_bytes: 0L,
     })
   }
@@ -192,8 +192,8 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
   let (_, old_wire) = github_comment_request_wire_bounds(true)
   let delta = Int64::max(
     0L,
-    @catalog.comment_confirmation_query.length().to_int64() -
-    @catalog.comment_subject_query.length().to_int64(),
+    comment_confirmation_query.length().to_int64() -
+    comment_subject_query.length().to_int64(),
   )
   let request_output : @source.ParseLimits = {
     max_input_bytes: (3L * (old_wire + delta)).to_int(),
@@ -201,9 +201,9 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     max_depth: 1,
   }
   let saved_input : @source.ParseLimits = {
-    max_input_bytes: @catalog.comment_http_request_bytes,
-    max_nodes: @catalog.comment_page_limits.max_nodes,
-    max_depth: @catalog.comment_page_limits.max_depth,
+    max_input_bytes: comment_http_request_bytes,
+    max_nodes: comment_page_limits.max_nodes,
+    max_depth: comment_page_limits.max_depth,
   }
   Some([
     original[0],
@@ -214,17 +214,4 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     (response, response_input, response_output),
     (saved, Some(saved_input), response_output),
   ])
-}
-
-///|
-#export_name("installedStandardCreateConfirmedConstructionProfile")
-pub fn installed_standard_create_confirmed_construction_profile__js() -> FixedArray[
-  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
-]? {
-  let js_boundary_export_result = installed_standard_create_confirmed_construction_profile()
-  match js_boundary_export_result {
-    Some(js_boundary_present_0) =>
-      Some(FixedArray::from_array(js_boundary_present_0[:]))
-    None => None
-  }
 }

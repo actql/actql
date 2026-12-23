@@ -178,17 +178,27 @@ fn borrow_effect_check_context(
   retain : (InstalledEffectMappingBorrow) -> Unit,
   read_visibility~ : ((String, String) -> Bool)? = None,
   checking~ : Bool = false,
+  observe_creates~ : ((Array[String]) -> Unit)? = None,
 ) -> Result[@installed_host.NativeLocalAdoptedRequestEnvironment, String] {
+  let visible = match read_visibility {
+    Some(visible) => visible
+    None => policy.source_diagnostic_visibility(journal)
+  }
+  let context = match
+    journal.registered_effect_request_environment_in_original_read(
+      context,
+      visible,
+      observe_creates~,
+    ) {
+    Ok(context) => context
+    Err(_) => return Err("ClientHostFailure")
+  }
   guard site is Some(site) &&
     (
       context.source is None ||
       context.source is Some(@installed_host.HttpsSite(_))
     ) else {
     return Ok(context)
-  }
-  let visible = match read_visibility {
-    Some(visible) => visible
-    None => policy.source_diagnostic_visibility(journal)
   }
   let loan = site.borrow_effect_mapping(visible, checking~)
   guard loan.supplied() else { return Ok(context) }
@@ -388,10 +398,17 @@ async fn InstalledLocalRuntime::initialize_site_material(
     guard journal.adopted_sdk_https_effects_in_original_read() is Ok(effects) else {
       return Err("InstalledEffectInitializationUnavailable")
     }
+    let has_registered_effect = effects.any(document => {
+      document.uses_installed_create()
+    })
+    let effects = effects.filter(document => !document.uses_installed_create())
     let sources = context.bind(adopted => adopted.https_sites).unwrap_or([])
     let effect = effects.get(0)
     if sources.is_empty() && effect is None {
-      return Ok(false)
+      if has_registered_effect {
+        original.site_close = Some(close)
+      }
+      return Ok(has_registered_effect)
     }
     let shared = match context {
       Some(context) =>
@@ -418,7 +435,10 @@ async fn InstalledLocalRuntime::initialize_site_material(
     }
     let sources = sources.filter(source => !source.uses_shared_http_source())
     if sources.is_empty() && effect is None {
-      return Ok(false)
+      if has_registered_effect {
+        original.site_close = Some(close)
+      }
+      return Ok(has_registered_effect)
     }
     let runtime_cid = match
       original.observe_configured_https_runtime(runtime_window, observe_runtime) {

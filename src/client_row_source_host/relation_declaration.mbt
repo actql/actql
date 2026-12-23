@@ -638,6 +638,63 @@ fn finish_relation_restore(
 }
 
 ///|
+pub fn[E] restore_funded_relation_row_declaration(
+  connector_id : String,
+  registration : String,
+  version : String,
+  wire : String,
+  expected_catalog_cid : String?,
+  prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
+  refusal : (RowHostIssue) -> E,
+) -> Result[RowDeclaration, E] {
+  guard relation_restore_wire_geometry(wire) is Some(outer) &&
+    relation_restore_inputs_read_inventory(outer) is Some(read) else {
+    return Err(refusal(InvalidSpecification))
+  }
+  if prepare(read) is Err(issue) {
+    return Err(issue)
+  }
+  let originals = match read_relation_restore_inputs(wire, declaration_limits) {
+    Ok(value) => value
+    Err(issue) => return Err(refusal(issue))
+  }
+  let views = originals.specs.length()
+  if views < 1 || views > declaration_limits.max_views {
+    return Err(refusal(InvalidSpecification))
+  }
+  if prepare(relation_restore_inputs_quote_inventory(views)) is Err(issue) {
+    return Err(issue)
+  }
+  guard relation_restore_inputs_inventory(
+      connector_id,
+      registration,
+      version,
+      views,
+      index => {
+        let view = originals.specs[index]
+        (
+          view.resource,
+          view.resource_kind,
+          view.schema_wire,
+          view.request_schema_wire,
+          view.facts_wire,
+          view.acquisition_wire,
+          originals.resource_identities[index],
+        )
+      },
+    )
+    is Some(generation) else {
+    return Err(refusal(InvalidSpecification))
+  }
+  if prepare(generation) is Err(issue) {
+    return Err(issue)
+  }
+  finish_relation_restore(
+    connector_id, registration, version, originals, expected_catalog_cid,
+  ).map_err(refusal)
+}
+
+///|
 /// Compile the original catalogue entry with the same Relation restore and
 /// UPDATE Mapping constructor as the Native Project reader. All phases are
 /// admitted by the owner of the same retained input before construction.
@@ -679,54 +736,18 @@ pub fn[E] prepare_funded_project_mock_source_declarations(
     Ok(value) => value
     Err(issue) => return Err(refusal(issue))
   }
-  guard relation_restore_wire_geometry(wire) is Some(outer) &&
-    relation_restore_inputs_read_inventory(outer) is Some(read) else {
-    return Err(refusal(InvalidSpecification))
-  }
-  if prepare(read) is Err(issue) {
-    return Err(issue)
-  }
-  let originals = match read_relation_restore_inputs(wire, declaration_limits) {
-    Ok(value) => value
-    Err(issue) => return Err(refusal(issue))
-  }
-  let views = originals.specs.length()
-  if views < 1 || views > declaration_limits.max_views {
-    return Err(refusal(InvalidSpecification))
-  }
-  if prepare(relation_restore_inputs_quote_inventory(views)) is Err(issue) {
-    return Err(issue)
-  }
-  let registration = "declared_file"
-  let version = "declared_file/0.1"
-  guard relation_restore_inputs_inventory(
-      connection,
-      registration,
-      version,
-      views,
-      index => {
-        let view = originals.specs[index]
-        (
-          view.resource,
-          view.resource_kind,
-          view.schema_wire,
-          view.request_schema_wire,
-          view.facts_wire,
-          view.acquisition_wire,
-          originals.resource_identities[index],
-        )
-      },
-    )
-    is Some(generation) else {
-    return Err(refusal(InvalidSpecification))
-  }
-  if prepare(generation) is Err(issue) {
-    return Err(issue)
-  }
   let declaration = match
-    finish_relation_restore(connection, registration, version, originals, None) {
+    restore_funded_relation_row_declaration(
+      connection,
+      "declared_file",
+      "declared_file/0.1",
+      wire,
+      None,
+      prepare,
+      refusal,
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(refusal(issue))
+    Err(issue) => return Err(issue)
   }
   guard relation_restore_wire_geometry(entry_wire) is Some(geometry) else {
     return Err(refusal(InvalidSpecification))

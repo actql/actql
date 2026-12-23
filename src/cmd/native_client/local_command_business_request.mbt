@@ -403,6 +403,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   request : @run_host.ClientRequestIdentity,
   current_time : () -> String,
   http_installations : Array[LocalModelHttpInstallationSettings]?,
+  registered_mapping~ : Bool = false,
 ) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
@@ -524,6 +525,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       models~,
       request=Some(request),
       source_inputs~,
+      registered_mapping~,
     )
     if !models.is_empty() {
       guard business.model_work.is_empty() else {

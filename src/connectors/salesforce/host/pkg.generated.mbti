@@ -18,6 +18,8 @@ import {
 // Values
 pub fn accept_managed_query_page(ManagedQuery, String, Bytes) -> Result[@catalog.QueryPage, ManagedQueryIssue]
 
+pub fn admit_installed_salesforce_effect_target(@connector_sdk.InstalledHttpEffectPublishedTargetInput) -> Result[@connector_sdk.InstalledHttpEffectMissingTarget?, @connector_sdk.InstalledHttpEffectDeclarationIssue]
+
 pub fn cancel_managed_query(ManagedQuery) -> Bool
 
 pub fn decode_salesforce_effect_site(@decode_core.Cursor, String) -> (InstalledSalesforceSite, String, String)?
@@ -52,6 +54,8 @@ pub fn initialization_observation_construction_capacity(Array[String?], Int32, A
 
 pub fn initialization_original_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_catalog_connection(@catalog.CatalogObservationBinding) -> String?
+
 pub fn installed_salesforce_row_declaration(InstalledSalesforceDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
 pub fn installed_salesforce_site(String, String, String, String, String, String, Int32, String) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue]
@@ -77,6 +81,8 @@ pub fn prepare_installed_salesforce_row_acquisition(InstalledSalesforceDeclarati
 pub fn prepare_managed_query(@catalog.ReadProjection, String, @catalog.QueryPageLimits, Int32, Int64, @execution_relation.ManagedOutputValues) -> Result[ManagedQuery, ManagedQueryIssue]
 
 pub fn prepare_salesforce_row_projection(@query_planning.QueryRequirement, @catalog.ReadProjection, String, @catalog.StaticDeclaration) -> Result[SalesforceReadPreparation, SalesforceReadPreparationIssue]
+
+pub fn project_installed_effect_catalog(@catalog.CatalogSync, @catalog.LocalCatalogObservationBinding, String, String, String, String, Int32) -> @catalog.CatalogObservation?
 
 pub fn[T] project_write_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, @catalog.WriteCapabilityEvidence) -> Result[@connector_sdk.EffectDeclaration[T], @connector_sdk.EffectDeclarationIssue]
 

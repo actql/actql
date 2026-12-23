@@ -37,6 +37,15 @@ fn comment_confirmation_tag_valid(tag : String) -> Bool {
 }
 
 ///|
+const COMMENT_STAMP_SEPARATOR = "\n\n"
+
+///|
+const COMMENT_STAMP_PREFIX = "<!-- actql:effect:"
+
+///|
+const COMMENT_STAMP_SUFFIX = " -->"
+
+///|
 // Exact original DATA only; the caller independently binds this tag to the
 // admitted Preview/DispatchKey. No CID, request or signing authority is issued.
 fn original_comment_marked_body(
@@ -50,9 +59,10 @@ fn original_comment_marked_body(
     return Err(BudgetExceeded)
   }
   let expected_body = logical_body +
-    "\n\n<!-- actql:effect:" +
+    COMMENT_STAMP_SEPARATOR +
+    COMMENT_STAMP_PREFIX +
     request_tag +
-    " -->"
+    COMMENT_STAMP_SUFFIX
   let mut characters = 0
   for _ in expected_body {
     characters += 1
@@ -116,6 +126,46 @@ pub fn admit_original_marked_comment_request(
     return Err(BindingChanged)
   }
   Ok(())
+}
+
+///|
+#derive(Eq)
+pub(all) struct OriginalCommentBinding {
+  version : String
+  origin : String
+  verb : String
+  path : String
+  subject_id : String
+  logical_body : String
+  request_tag : String
+}
+
+///|
+/// Verify the persisted request against the independently retained approval
+/// before lending the original immutable body to the common Effect driver.
+pub fn admit_bound_original_comment(
+  body : Bytes,
+  limits : PageLimits,
+  saved : OriginalCommentBinding,
+  approved : OriginalCommentBinding,
+  request_cid : String,
+) -> Result[Unit, GraphqlResponseIssue] {
+  guard saved == approved &&
+    approved.version == comment_request_version &&
+    approved.origin.has_prefix("https://") &&
+    approved.verb == "POST" &&
+    approved.path == "/graphql" else {
+    return Err(BindingChanged)
+  }
+  admit_original_marked_comment_request(
+    body,
+    limits,
+    approved.origin,
+    request_cid,
+    approved.subject_id,
+    approved.logical_body,
+    approved.request_tag,
+  )
 }
 
 ///|

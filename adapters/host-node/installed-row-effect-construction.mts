@@ -182,7 +182,7 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
     const declaredUpdate = write !== null && typeof write === 'object' && !nodeTypes.isProxy(write) &&
       Object.getOwnPropertyDescriptor(write, 'kind')?.value === 'update';
     const standard = write !== undefined && !declaredUpdate
-      ? deriveInstalledRowWrite(write, connectorRegistration, ownRuntimeRequestValidation(moon))
+      ? deriveInstalledRowWrite(write, connectorRegistration, runtimeBundleCid, ownRuntimeRequestValidation(moon))
       : undefined;
     const standardText = declaredUpdate ? deriveInstalledRowTextUpdate(moon, write) : undefined;
     const candidate = write === undefined ? driver : standard?.driver ?? standardText?.owned ?? write;

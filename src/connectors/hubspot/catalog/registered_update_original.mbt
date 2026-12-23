@@ -1,15 +1,18 @@
 ///|
-pub struct RegisteredUpdateMappingOriginal {
-  priv object_type : String
-  priv marker : String
-}
-
-///|
 pub fn registered_update_transport(
   revision : String,
   operation : String,
+  verb : String,
+  request_headers : @http.CredentialRequestHeaders?,
+  response_headers : @http.CredentialResponseHeaderNames?,
 ) -> Bool {
-  revision == "hubspot/0.1" && operation == "hubspot:objects:batch-update"
+  revision == "hubspot/0.1" &&
+  operation == "hubspot:objects:batch-update" &&
+  verb == "POST" &&
+  request_headers is Some(request) &&
+  request.entries() == [("accept", "application/json")] &&
+  response_headers is Some(response) &&
+  response.names().is_empty()
 }
 
 ///|
@@ -45,7 +48,7 @@ pub fn registered_update_mapping_original(
   mapping : @decode.Cursor,
   connector_id : String,
   resource : String,
-) -> RegisteredUpdateMappingOriginal? {
+) -> @connector.InstalledLinkedEffectMapping? {
   guard installed_update_resource(profile, "writes", resource) is Some(write) &&
     installed_update_resource(source, "resources", resource) is Some(selected) &&
     installed_update_text(selected, "objectType") is Some(object_type) &&
@@ -88,7 +91,7 @@ pub fn registered_update_mapping_original(
       return None
     }
   }
-  Some({ object_type, marker, })
+  Some({ resource_type: object_type, marker_field: marker, })
 }
 
 ///|
@@ -117,9 +120,14 @@ pub fn registered_update_path(object_type : String) -> String {
 }
 
 ///|
-pub fn RegisteredUpdateMappingOriginal::path(self : Self) -> String {
-  registered_update_path(self.object_type)
+pub fn registered_update_mapping_path(
+  mapping : @connector.InstalledLinkedEffectMapping,
+) -> String {
+  registered_update_path(mapping.resource_type)
 }
+
+///|
+pub let registered_update_recovery_kind : String = "hubspot-update-requests"
 
 ///|
 pub fn registered_update_recovery_rows(
@@ -148,33 +156,13 @@ pub fn registered_update_recovery_rows(
 }
 
 ///|
-pub(all) struct RegisteredUpdateApprovedRow {
-  connector_id : String
-  portal : String
-  origin : String
-  resource : String
-  mapping_ref : String
-  mapping_cid : String
-  value_wire : String
-  selector_wire : String
-  dispatch_key_cid : String
-}
-
-///|
-pub struct BoundRegisteredUpdateRequest {
-  logical_cid : String
-  request_cid : String
-  body : String
-}
-
-///|
 /// Lend the original request only when it belongs to this approved row.
 /// The caller authenticates the review before passing its retained wire.
-pub fn RegisteredUpdateMappingOriginal::bind_saved_request(
-  self : Self,
+pub fn bind_registered_update_request(
+  mapping : @connector.InstalledLinkedEffectMapping,
   request : @decode.Cursor,
-  approved : RegisteredUpdateApprovedRow,
-) -> BoundRegisteredUpdateRequest? {
+  approved : @connector.InstalledLinkedEffectApprovedRow,
+) -> @connector.InstalledLinkedEffectBoundRow? {
   guard @decode.closed_object(request, [
       "logical", "logicalCid", "requestTag", "requestCid", "body",
     ])
@@ -195,11 +183,12 @@ pub fn RegisteredUpdateMappingOriginal::bind_saved_request(
     Some("actql-installed-hubspot-update-request/0.1") &&
     installed_update_text(logical, "connectorId") == Some(approved.connector_id) &&
     installed_update_text(logical, "origin") == Some(approved.origin) &&
-    installed_update_text(logical, "portalId") == Some(approved.portal) &&
+    installed_update_text(logical, "portalId") == Some(approved.site_scope) &&
     installed_update_text(logical, "resource") == Some(approved.resource) &&
     installed_update_text(logical, "mappingRef") == Some(approved.mapping_ref) &&
     installed_update_text(logical, "mappingCid") == Some(approved.mapping_cid) &&
-    installed_update_text(logical, "markerProperty") == Some(self.marker) &&
+    installed_update_text(logical, "markerProperty") ==
+    Some(mapping.marker_field) &&
     installed_update_text(logical, "valueWire") == Some(approved.value_wire) &&
     installed_update_text(logical, "selectorWire") ==
     Some(approved.selector_wire) else {

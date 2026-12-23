@@ -18,6 +18,15 @@ pub(all) struct NativeRegisteredEffectRecoveryRow {
 }
 
 ///|
+priv struct NativeRegisteredEffectSavedCreateMaterial {
+  registration : String
+  profile : NativeRegisteredEffectProfileSelection
+  codec : @connector.InstalledHttpEffectCreate
+  recovery : @decode.Cursor
+  runtime_bundle_cid : String
+}
+
+///|
 /// Lend the admitted member and its rows in original dispatch order.
 /// The caller reserves the recovery extent before projecting row values.
 pub(all) struct NativeRegisteredEffectRecoveryRead {
@@ -25,7 +34,9 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   recovery : @mock_review.EffectConnectorRecovery
   rows : FixedArray[NativeRegisteredEffectRecoveryRow]
   after_value_wire : (Int32) -> String?
+  after_value : (Int32) -> @canonical.CanonicalValue?
   preview_wire : String
+  wire_limits : @checkpoint.WireLimits
   checked_preview : () -> @publication.EffectPreviewIdentity?
   bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
     NativeRegisteredEffectProfileSelection,
@@ -106,10 +117,11 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   journal : NativeLocalJournalCapture,
-  borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
+  transport : NativeRegisteredCreateTransport[Cause],
+  legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
     NativeRegisteredEffectApplication[Cause],
     NativeLocalInitialHostAttestationIssue,
-  ],
+  ])?,
 ) -> Result[
   (NativeRegisteredEffectApplication[Cause], Int32),
   NativeLocalSavedEffectAnswerIssue,
@@ -226,19 +238,24 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     mapping_cid,
   }
   let rows = FixedArray::from_array(rows)
-  borrow({
+  let after_value = ordinal => {
+    guard reserved &&
+      !self.retired &&
+      original.ordered_row_original(0, ordinal) is Some(change) &&
+      @canonical.object_field(change, "after") is Some(after) else {
+      return None
+    }
+    @canonical.object_field(after, "value")
+  }
+  let input : NativeRegisteredEffectRecoveryRead = {
     selected_effect,
     recovery,
     rows,
     preview_wire: original.preview_wire,
+    wire_limits: original.wire_limits,
+    after_value,
     after_value_wire: ordinal => {
-      guard reserved &&
-        !self.retired &&
-        original.ordered_row_original(0, ordinal) is Some(change) &&
-        @canonical.object_field(change, "after") is Some(after) &&
-        @canonical.object_field(after, "value") is Some(value) else {
-        return None
-      }
+      guard after_value(ordinal) is Some(value) else { return None }
       let limits = original.wire_limits
       Some(
         @canonical.stringify_value(
@@ -266,7 +283,24 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     },
     current: () => !self.retired,
     reserve,
-  })
+  }
+  let material = match
+    journal.select_saved_create_in_original_read(
+      selected_effect, original, rows, recovery,
+    ) {
+    Ok(material) => material
+    Err(issue) =>
+      return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
+  }
+  let application = match material {
+    Some(saved) => input.prepare_saved_create(saved, transport)
+    None =>
+      match legacy {
+        Some(borrow) => borrow(input)
+        None => Err(HostAttestationUnavailable)
+      }
+  }
+  application
   .bind(physical => {
     let mut targets = 0
     for check in physical.row_checks {

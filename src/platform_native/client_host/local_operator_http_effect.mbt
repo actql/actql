@@ -8,7 +8,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
-  missing_target_read : @catalog.RegisteredMissingTargetRead?
+  missing_target_read : @connector.InstalledHttpEffectMissingTarget?
   priv read_resources : (String, @connector_io.Request)?
   priv custody : NativeLocalOperatorHttpEffectCustody
 }
@@ -16,7 +16,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
 ///|
 priv struct NativeOperatorEffectReadResources {
   target : (String, @connector_io.Request)?
-  missing_target : @catalog.RegisteredMissingTargetRead?
+  missing_target : @connector.InstalledHttpEffectMissingTarget?
 }
 
 ///|
@@ -225,12 +225,13 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
           }
           Ok(default_operator_effect_read_resources)
         }
-        ObjectStorageEffect(original) =>
-          validate_registered_object_storage_profile(
-            original,
-            registered.saved_member,
-            row,
-          ).map(_ => default_operator_effect_read_resources)
+        SavedTargetEffect(registration, original) => {
+          guard row.registration == registration &&
+            (original.matches_target)(registered.saved_member.saved_target(row)) else {
+            return Err(CustodyLost)
+          }
+          Ok(default_operator_effect_read_resources)
+        }
         ProfileDocuments =>
           validate_registered_effect_profile(
             registered.saved_member,
@@ -287,33 +288,70 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
 }
 
 ///|
-fn validate_registered_object_storage_profile(
-  original : @gcs.GcsInstalledEffectOriginal,
-  saved_member : NativeRegisteredEffectRecoveryMember,
+fn NativeRegisteredEffectRecoveryMember::saved_target(
+  self : Self,
   row : NativeRegisteredEffectHttpRow,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard saved_member.kind == "delete" &&
-    row.registration == "gcs" &&
-    row.resource == "objects" &&
-    row.connection == original.connection &&
-    row.authority == original.authority &&
-    row.operation.credential == SecretFile(original.secret_path) &&
-    row.operation.resource_origin == original.resource_origin &&
-    row.operation.operation == "gcs:object:delete" &&
-    row.request.operation == row.operation.operation &&
-    row.request.verb == "DELETE" &&
-    row.request.body.is_empty() &&
-    original.members
-    .iter()
-    .any(mapping => {
-      mapping.kind is DeleteObject &&
-      mapping.target == saved_member.target &&
-      mapping.mapping_ref == saved_member.mapping &&
-      mapping.mapping_cid == saved_member.mapping_cid
-    }) else {
-    return Err(CustodyLost)
+) -> @connector.InstalledHttpEffectSavedTarget {
+  {
+    kind: self.kind,
+    target: self.target,
+    mapping_ref: self.mapping,
+    mapping_cid: self.mapping_cid,
+    connection: row.connection,
+    authority: row.authority,
+    resource: row.resource,
+    origin: row.operation.resource_origin,
+    credential_file: match row.operation.credential {
+      SecretFile(path) => Some(path)
+      _ => None
+    },
+    operation: row.operation.operation,
+    request_operation: row.request.operation,
+    request_method: row.request.verb,
+    request_body_empty: row.request.body.is_empty(),
   }
-  Ok(())
+}
+
+///|
+fn registered_effect_original_mapping(
+  environment : @environment.WireEnvironment,
+  mapping_cid : String,
+  profile_units : Int32,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  let count = @environment.member_count(environment, MappingContracts)
+  let working = operator_metadata_price(
+    operator_metadata_units(
+      8L * count.to_int64(),
+      24L * count.to_int64(),
+      0L,
+      0L,
+    ),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  let text = local_account_file_read_construction(
+      profile_units.to_int64(),
+      false,
+    ).execution
+  guard local_account_construction_cost(text) is Some(bytes) &&
+    fund(0L, working + bytes) else {
+    return Err(ConfigurationLimit)
+  }
+  for index in 0..<count {
+    guard @environment.member_at(environment, MappingContracts, index)
+      is Some(mapping) else {
+      continue
+    }
+    let body = @environment.member_body(mapping)
+    if @decode.lookup_original_field(body, "mapping_contract_cid").bind(value => {
+        @decode.text(value).to_option()
+      }) ==
+      Some(mapping_cid) {
+      return Ok(body)
+    }
+  }
+  Err(CustodyLost)
 }
 
 ///|
@@ -333,87 +371,71 @@ fn validate_registered_effect_profile(
   local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {
     local_operator_http_effect_cursor(site.body, fund).bind(site_cursor => {
       match local_operator_http_effect_registration(profile_cursor) {
-        Some("github") => {
+        Some(registration) if @http_effects.installed_create_registration(
+            registration,
+          )
+          is Some(create) => {
           guard saved_member.kind == "create" &&
-            row.registration == "github" &&
-            @github.read_installed_site(
-              site_cursor,
-              origin => {
-                @credential.valid_origin(origin) && !origin.contains("\\")
-              },
-              path => path.has_prefix("/"),
-            )
-            is Ok(identity) &&
-            identity.authority == row.authority &&
-            identity.connection == row.connection &&
-            identity.origin == row.operation.resource_origin &&
-            @github.read_installed_comment_profile(profile_cursor, account)
+            row.registration == registration &&
+            (create.target)({
+              profile: profile_cursor,
+              site: site_cursor,
+              account,
+              authority: row.authority,
+              connection: row.connection,
+              origin: row.operation.resource_origin,
+              resource: row.resource,
+            })
             is Some(original) else {
             return Err(CustodyLost)
           }
-          let count = @environment.member_count(environment, MappingContracts)
-          let working = operator_metadata_price(
-            operator_metadata_units(
-              8L * count.to_int64(),
-              24L * count.to_int64(),
-              0L,
-              0L,
-            ),
-          ) catch {
-            _ => return Err(ConfigurationLimit)
-          }
-          let text = local_account_file_read_construction(
-              profile.body.length().to_int64(),
-              false,
-            ).execution
-          guard local_account_construction_cost(text) is Some(bytes) &&
-            fund(0L, working + bytes) else {
-            return Err(ConfigurationLimit)
-          }
-          for index in 0..<count {
-            guard @environment.member_at(environment, MappingContracts, index)
-              is Some(mapping) else {
-              continue
+          registered_effect_original_mapping(
+            environment,
+            saved_member.mapping_cid,
+            profile.body.length(),
+            fund,
+          ).bind(mapping => {
+            if (original.owns_mapping)(mapping) {
+              Ok({ target: original.read_resource, missing_target: None, })
+            } else {
+              Err(CustodyLost)
             }
-            let body = @environment.member_body(mapping)
-            guard @decode.lookup_original_field(body, "mapping_contract_cid").bind(value => {
-                  @decode.text(value).to_option()
-                },
-              ) ==
-              Some(saved_member.mapping_cid) else {
-              continue
-            }
-            if original.owns_create_mapping(row.resource, body) {
-              return Ok({
-                target: @github.comment_effect_read_resources(row.resource),
-                missing_target: None,
-              })
-            }
-            return Err(CustodyLost)
-          }
-          Err(CustodyLost)
+          })
         }
-        Some("salesforce") => {
-          guard row.registration == "salesforce" &&
-            @salesforce_host.decode_salesforce_effect_site(
-              site_cursor, principal,
-            )
-            is Some((site, authority, _)) &&
-            authority == row.authority &&
-            row.connection == "salesforce:" + site.org_id &&
-            row.operation.resource_origin == site.resource_origin else {
+        Some(registration) if @http_effects.installed_published_effect_mutation(
+            registration,
+          )
+          is Some(mutation) => {
+          guard row.registration == registration else {
             return Err(CustodyLost)
           }
-          local_operator_http_effect_cursor(publication.body, fund).bind(publication_cursor => {
-            restore_operator_salesforce_effect_publication(
-              site, profile_cursor, publication_cursor, prepared, fund,
-            ).map(_ => {
-              target: None,
-              missing_target: @catalog.registered_missing_target_read(
-                row.operation.operation,
-                row.operation.path,
+          local_operator_http_effect_cursor(publication.body, fund).bind(published => {
+            (mutation.admit_target)({
+              profile: profile_cursor,
+              site: site_cursor,
+              publication: published,
+              principal,
+              authority: row.authority,
+              connection: row.connection,
+              origin: row.operation.resource_origin,
+              operation: row.operation.operation,
+              path: row.operation.path,
+              environment_cid: @host.prepared_client_effect_computation_environment_cid(
+                prepared,
               ),
+              environment,
+              members_match: matches => {
+                registered_publication_members_match(prepared, matches)
+              },
+              fund,
             })
+            .map_err(issue => {
+              match issue {
+                ConfigurationCapacity => ConfigurationLimit
+                InvalidConfiguration => CustodyLost
+              }
+            })
+            .map(missing_target => { target: None, missing_target, })
           })
         }
         _ => Err(CustodyLost)
@@ -423,18 +445,13 @@ fn validate_registered_effect_profile(
 }
 
 ///|
-/// Resolve each member of the same checked Program. The mapping reference,
-/// CID and operation are checked before a physical port can be constructed.
-fn operator_salesforce_publication_matches_program(
-  restored : @salesforce_host.SalesforceEffectPublication,
+/// Visit the original Program members when the registered target checks its
+/// published Mapping. No provider gets to replace the checked Program.
+fn registered_publication_members_match(
   prepared : @host.PreparedClientEffectComputation,
+  matches : (String, String, String) -> Bool,
 ) -> Bool {
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
-  guard restored.matches_environment(
-    @checked.effect_program_static_environment(candidate),
-  ) else {
-    return false
-  }
   let headers = @checked.effect_program_static_headers(candidate)
   let count = @syntax.effect_header_count(headers)
   if count < 1 || count > 16 {
@@ -449,51 +466,245 @@ fn operator_salesforce_publication_matches_program(
         10000,
       )
       is Ok((_, _, kind, _, reference, cid, Some(_), _, _)) &&
-      restored.mapping(reference, cid) is Some(mapping) else {
+      matches(kind, reference, cid) else {
       return false
-    }
-    match (kind, mapping.operation) {
-      ("create", @catalog.WriteCreate)
-      | ("update", @catalog.WriteUpdateById)
-      | ("upsert", @catalog.WriteUpsertByExternalId(_)) => ()
-      _ => return false
     }
   }
   true
 }
 
 ///|
-fn restore_operator_salesforce_effect_publication(
-  site : @salesforce_host.InstalledSalesforceSite,
-  profile : @decode.Cursor,
-  publication : @decode.Cursor,
+/// Select the portable contract from the original Mapping in the checked
+/// computation and the matching adopted documents.
+fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
+  self : Self,
+  documents : NativeLocalAdoptedHttpsEffectDocuments,
   prepared : @host.PreparedClientEffectComputation,
-  fund : (Int64, Int64) -> Bool,
+  target : String,
+  mapping_cid : String,
+) -> Result[@connector.InstalledHttpEffectCreate?, NativeLocalAdoptionIssue] {
+  guard documents.linked_source is None &&
+    @http_effects.installed_create_registration(documents.registration)
+    is Some(create) else {
+    return Err(CustodyLost)
+  }
+  guard self.managed_root_path_in_original_read() is Ok(Some(installation_root)) else {
+    return Err(CustodyLost)
+  }
+  self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard physical_equal(
+        documents.settings_original,
+        host.session.settings.original,
+      ) &&
+      documents.selected.select_originals(host.session.settings)
+      is Some((profile, site, publication)) else {
+      return Err(CustodyLost)
+    }
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
+      return Err(ConfigurationLimit)
+    }
+    let candidate = @host.prepared_client_effect_computation_candidate(prepared)
+    let environment = @checked.effect_program_static_environment(candidate)
+    let mapping = registered_effect_original_mapping(
+      environment,
+      mapping_cid,
+      profile.body.length(),
+      fund,
+    )
+    mapping.bind(mapping => {
+      local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
+        local_operator_http_effect_cursor(site.body, fund).bind(site => {
+          local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
+            Ok(
+              (create.admit)({
+                profile,
+                site,
+                publication,
+                account: host.session.source_body,
+                installation_root,
+                registration: documents.registration,
+                principal: documents.principal,
+                selected_target: target,
+                mapping,
+              }),
+            )
+          })
+        })
+      })
+    })
+  })
+}
+
+///|
+priv enum NativeRegisteredCreateOrigin {
+  PlannedCreate
+  ApprovedCreate(String, String)
+}
+
+///|
+fn NativeLocalJournalCapture::select_registered_create_in_original_read(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  target : String,
+  mapping_cid : String,
+  origin : NativeRegisteredCreateOrigin,
 ) -> Result[
-  @salesforce_host.SalesforceEffectPublication,
+  (NativeLocalAdoptedHttpsEffectDocuments, @connector.InstalledHttpEffectCreate)?,
   NativeLocalAdoptionIssue,
 ] {
-  let restored = @salesforce_host.restore_salesforce_effect_publication(
-    site,
-    profile,
-    publication,
-    @host.prepared_client_effect_computation_environment_cid(prepared),
-    { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
-    { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
-    quote => {
-      fund(
-        @execution.execution_capacity_retained_bytes(quote),
-        @execution.execution_capacity_execution_bytes(quote),
-      )
-    },
-  ) catch {
-    @salesforce_host.SalesforceEffectPublicationCapacity =>
-      return Err(ConfigurationLimit)
-    _ => return Err(CustodyLost)
+  let documents = match self.adopted_sdk_https_effects_in_original_read() {
+    Ok(documents) => documents
+    Err(issue) => return Err(issue)
   }
-  if operator_salesforce_publication_matches_program(restored, prepared) {
-    Ok(restored)
-  } else {
-    Err(CustodyLost)
+  let mut selected = None
+  for document in documents {
+    if document.linked_source is Some(_) ||
+      @http_effects.installed_create_registration(document.registration) is None {
+      continue
+    }
+    if origin is ApprovedCreate(registration, _) &&
+      document.registration != registration {
+      continue
+    }
+    match
+      self.admit_registered_create_in_original_read(
+        document, prepared, target, mapping_cid,
+      ) {
+      Ok(Some(codec)) => {
+        if origin is ApprovedCreate(_, binding_cid) &&
+          codec.binding_cid != binding_cid {
+          continue
+        }
+        guard selected is None else { return Err(CustodyLost) }
+        selected = Some((document, codec))
+      }
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
+    }
   }
+  Ok(selected)
+}
+
+///|
+pub struct NativeRegisteredCreatePlan {
+  installation : NativeLocalAdoptedHttpsEffectDocuments
+  codec : @connector.InstalledHttpEffectCreate
+  demand : @local.ClientInstalledEffectOperationDemand
+  mapping_cid : String
+}
+
+///|
+pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  sizing : NativeSavedCreateTransportSizing,
+) -> Result[NativeRegisteredCreatePlan?, NativeLocalAdoptionIssue] {
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  guard @syntax.effect_header_count(headers) == 1 &&
+    @syntax.effect_header_at(headers, 0) is Some(header) else {
+    return Ok(None)
+  }
+  let stage_index = @syntax.effect_header_stage(header)
+  let effect_id = @syntax.effect_header_id(header)
+  guard @host.client_effect_member_descriptor(
+      prepared,
+      stage_index,
+      effect_id,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok((_, _, kind, target, _, mapping_cid, _, _, _)) else {
+    return Err(CustodyLost)
+  }
+  guard kind == "create" else { return Ok(None) }
+  self
+  .select_registered_create_in_original_read(
+    prepared,
+    target,
+    mapping_cid,
+    PlannedCreate,
+  )
+  .bind(selected => {
+    guard selected is Some((installation, codec)) else { return Ok(None) }
+    prepare_registered_create_operation_demand(
+      prepared,
+      stage_index,
+      effect_id,
+      codec,
+      native_checkpoint_limits(),
+      sizing,
+    )
+    .map(demand => Some({ installation, codec, demand, mapping_cid, }))
+    .map_err(_ => ConfigurationLimit)
+  })
+}
+
+///|
+/// A recognized saved Create is resolved by the Host. Failure to re-admit its
+/// installation does not transfer the original to the transitional driver.
+fn NativeLocalJournalCapture::select_saved_create_in_original_read(
+  self : Self,
+  saved_member : NativeRegisteredEffectRecoveryMember,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+  rows : FixedArray[NativeRegisteredEffectRecoveryRow],
+  recovery : @mock_review.EffectConnectorRecovery,
+) -> Result[
+  NativeRegisteredEffectSavedCreateMaterial?,
+  NativeLocalAdoptionIssue,
+] {
+  guard saved_member.kind == "create" && recovery.kind == "standard_row_write" else {
+    return Ok(None)
+  }
+  guard @sha.text_hex(recovery.wire).map(digest => "sha256:" + digest) ==
+    Ok(recovery.observation_cid) else {
+    return Err(CustodyLost)
+  }
+  let (record, registration, runtime_bundle_cid) = match
+    self.with_current_adoption_material_in_original_read((_, _, operations) => {
+      guard operations.reads.http_effect_original_funding() is Some(fund) else {
+        return Err(ConfigurationLimit)
+      }
+      registered_linked_effect_wire_cursor(
+        recovery.wire,
+        approval.wire_limits,
+        fund,
+      ).bind(record => {
+        guard @decode.elements(record) is Ok([binding, _, runtime]) &&
+          @decode.element_at(binding, 0) is Some(registration) &&
+          @decode.text(registration) is Ok(registration) &&
+          @decode.text(runtime) is Ok(runtime) &&
+          @connector.valid_content_cid(runtime) else {
+          return Err(CustodyLost)
+        }
+        Ok((record, registration, runtime))
+      })
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @http_effects.installed_create_registration(registration) is Some(_) else {
+    return Ok(None)
+  }
+  self
+  .select_registered_create_in_original_read(
+    approval.materials.prepared,
+    saved_member.target,
+    saved_member.mapping_cid,
+    ApprovedCreate(registration, saved_member.binding_cid),
+  )
+  .bind(selected => {
+    guard selected is Some((document, codec)) else { return Err(CustodyLost) }
+    self
+    .bind_registered_effect_profile(document, saved_member, approval, rows)
+    .map(profile => {
+      Some({
+        registration,
+        profile,
+        codec,
+        recovery: record,
+        runtime_bundle_cid,
+      })
+    })
+  })
 }

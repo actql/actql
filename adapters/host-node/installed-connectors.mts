@@ -38,8 +38,10 @@ type EntryInput = {name?: unknown; registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; implementationFiles?: unknown;
   source?: RoleInput | null; effect?: RoleInput | null};
 type InstallationModule = {check(...args: unknown[]): unknown; identityParts(...args: unknown[]): unknown;
-  load(...args: unknown[]): unknown; publish?: (...args: unknown[]) => unknown;
+  load?(...args: unknown[]): unknown; publish?: (...args: unknown[]) => unknown;
   publishedEnvironment?(checked: unknown): Readonly<{sourceRef: unknown; wire: unknown}>};
+type ExecutableInstallationModule = InstallationModule & Required<Pick<InstallationModule, 'load'>>;
+type EffectModuleEntry = {effect?: {load(): unknown}};
 type ModuleInput = {check?: unknown; identityParts?: unknown; load?: unknown; publish?: unknown; publishedEnvironment?: unknown};
 type ConnectorTable = ReadonlyMap<string, DeclaredEntry>;
 
@@ -189,16 +191,24 @@ export function installedEffectTable(entries: unknown) {
   return table;
 }
 
-// Load the selected connector's Effect installation module.
-export async function loadInstalledEffectModule(entry: {effect?: {load(): unknown}}) {
-  return checkInstalledModule(await entry.effect!.load() as ModuleInput);
+// A connector whose Effect is implemented by the shared Host can still
+// publish an installation without a Node execution entry.
+export function loadInstalledEffectModule(entry: EffectModuleEntry): Promise<ExecutableInstallationModule>;
+export function loadInstalledEffectModule(entry: EffectModuleEntry, purpose: 'publication'): Promise<InstallationModule>;
+export async function loadInstalledEffectModule(entry: EffectModuleEntry, purpose?: 'publication') {
+  const module = await entry.effect!.load() as ModuleInput;
+  return purpose === 'publication' ? checkInstalledModule(module, false) : checkInstalledModule(module, true);
 }
 
-function checkInstalledModule(module: ModuleInput) {
+function checkInstalledModule(module: ModuleInput, execution: true): ExecutableInstallationModule;
+function checkInstalledModule(module: ModuleInput, execution: false): InstallationModule;
+function checkInstalledModule(module: ModuleInput, execution: boolean) {
   if (!module || typeof module !== 'object' ||
       typeof module.check !== 'function' ||
       typeof module.identityParts !== 'function' ||
-      typeof module.load !== 'function' ||
+      (module.load === undefined
+        ? execution || typeof module.publish !== 'function'
+        : typeof module.load !== 'function') ||
       (module.publish !== undefined && typeof module.publish !== 'function')) {
     fail('InvalidInstalledConnectorModule');
   }
@@ -268,7 +278,7 @@ export function providerBundleUrl(entry: Pick<DeclaredEntry, 'providerBundle'>, 
 // Load the selected connector's source installation module and check that
 // it is one: every required entry is a function.
 export async function loadInstalledConnectorModule(entry: {source?: {load(): unknown}}) {
-  const module = checkInstalledModule(await entry.source!.load() as ModuleInput);
+  const module = checkInstalledModule(await entry.source!.load() as ModuleInput, true);
   if (module.publishedEnvironment !== undefined && typeof module.publishedEnvironment !== 'function') {
     fail('InvalidInstalledConnectorModule');
   }

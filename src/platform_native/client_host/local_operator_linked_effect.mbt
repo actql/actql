@@ -87,11 +87,13 @@ fn bind_registered_linked_requests(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredLinkedEffectRequests, NativeLocalAdoptionIssue] {
   let prefix = "connector://" + linked.connector_id + "/"
-  guard saved.kind == "update" &&
+  guard @http_effects.installed_linked_effect_mutation(linked.registration)
+    is Some(mutation) &&
+    saved.kind == "update" &&
     saved.matches_preview(approval, 0) &&
     saved.target.has_prefix(prefix) &&
     approval.connector_recovery is [recovery] &&
-    recovery.kind == "hubspot-update-requests" else {
+    recovery.kind == mutation.recovery_kind else {
     return Err(CustodyLost)
   }
   let resource = saved.target.unsafe_substring(
@@ -108,7 +110,7 @@ fn bind_registered_linked_requests(
   }
   let mapping = match
     registered_linked_mapping(
-      linked, saved, approval, profile, source, resource,
+      linked, mutation, saved, approval, profile, source, resource,
     ) {
     Some(value) => value
     None => return Err(CustodyLost)
@@ -122,7 +124,7 @@ fn bind_registered_linked_requests(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @hubspot.registered_update_recovery_rows(
+  guard (mutation.recovery_rows)(
       recovery,
       saved.binding_cid,
       saved.effect_id,
@@ -165,9 +167,9 @@ fn bind_registered_linked_requests(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard mapping.bind_saved_request(cursor, {
+    guard (mutation.bind_row)(mapping, cursor, {
         connector_id: linked.connector_id,
-        portal: linked.portal,
+        site_scope: linked.site_scope,
         origin: site.origin,
         resource,
         mapping_ref: saved.mapping,
@@ -192,7 +194,7 @@ fn bind_registered_linked_requests(
     source: linked,
     preview: approval.preview,
     resource,
-    path: mapping.path(),
+    path: (mutation.mapping_path)(mapping),
     rows: FixedArray::from_array(bound),
   })
 }
@@ -200,12 +202,13 @@ fn bind_registered_linked_requests(
 ///|
 fn registered_linked_mapping(
   linked : NativeLocalLinkedEffectSource,
+  mutation : @http_effects.InstalledLinkedMutationRegistration,
   saved : NativeRegisteredEffectRecoveryMember,
   approval : NativeLocalSavedEffectApprovalOriginal,
   profile : @decode.Cursor,
   source : @decode.Cursor,
   resource : String,
-) -> @hubspot.RegisteredUpdateMappingOriginal? {
+) -> @connector.InstalledLinkedEffectMapping? {
   let candidate = @host.prepared_client_effect_computation_candidate(
     approval.materials.prepared,
   )
@@ -223,7 +226,7 @@ fn registered_linked_mapping(
       epoch_text(fields, "target_ref") == Some(saved.target) else {
       continue
     }
-    return @hubspot.registered_update_mapping_original(
+    return (mutation.mapping)(
       profile,
       source,
       mapping,
@@ -246,19 +249,22 @@ fn NativeRegisteredLinkedEffectRequests::matches(
   let site = linked.original_site
   physical_equal(self.source, linked) &&
   row.registration == linked.registration &&
-  @hubspot.registered_update_transport(row.revision, row.operation.operation) &&
+  @http_effects.installed_linked_effect_mutation(linked.registration)
+  is Some(mutation) &&
+  (mutation.transports)(
+    row.revision,
+    row.operation.operation,
+    row.request.verb,
+    row.operation.request_headers,
+    row.operation.response_headers,
+  ) &&
   row.connection == linked.registration + ":" + linked.connector_id &&
   row.resource == self.resource &&
   row.authority == site.authority &&
   row.operation.resource_origin == site.origin &&
   row.operation.credential == SecretFile(site.secret_path) &&
   row.request.operation == row.operation.operation &&
-  row.operation.verb is Post &&
-  row.request.verb == "POST" &&
-  row.operation.request_headers is Some(headers) &&
-  headers.entries() == [("accept", "application/json")] &&
-  row.operation.response_headers is Some(response_headers) &&
-  response_headers.names().is_empty() &&
+  row.request.physical_method() == Some(row.operation.verb) &&
   row.request.path == row.operation.path &&
   row.request.path == self.path &&
   self.rows.get(ordinal) is Some(original) &&

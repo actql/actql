@@ -60,11 +60,11 @@ fn NativeLocalHttpSourceCleanup::open_named_file(
 }
 
 ///|
-fn NativeLocalHttpSourceCleanup::read_configured_file(
+pub fn NativeLocalHttpSourceCleanup::read_configured_file(
   self : Self,
   journal : NativeLocalJournalCapture,
   path : String,
-  max_bytes : Int32,
+  max_bytes : Int64?,
   diagnostic_ceiling : Int32,
   primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
@@ -74,10 +74,10 @@ fn NativeLocalHttpSourceCleanup::read_configured_file(
   .bind(pair => {
     let (root, name) = pair
     match
-      local_adoption_read(
+      local_adoption_read_observed(
         root,
         name,
-        max_bytes.to_int64(),
+        max_bytes,
         prepare=Some(bytes => {
           journal.fund_saved_result_read_metadata(2L * bytes, 3L * bytes)
         }),
@@ -108,19 +108,42 @@ fn NativeLocalHttpSourceCleanup::bind_key(
   @credential_resource.NativeSourceReadCredentialIssuer,
   NativeLocalAdoptionIssue,
 ] {
+  let configuration = original.physical_configuration()
+  self.bind_read_key(
+    journal,
+    configuration.site,
+    configuration.public_key_path,
+    crypto,
+    diagnostic_ceiling,
+    primitives?,
+  )
+}
+
+///|
+fn NativeLocalHttpSourceCleanup::bind_read_key(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  site : @credential.InstalledCredentialSite,
+  public_key_path : String?,
+  crypto : @crypto.Library,
+  diagnostic_ceiling : Int32,
+  primitives? : @filesystem.LocalRootPrimitives,
+) -> Result[
+  @credential_resource.NativeSourceReadCredentialIssuer,
+  NativeLocalAdoptionIssue,
+] {
   match journal.check_current_in_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let configuration = original.physical_configuration()
-  let expected = match configuration.public_key_path {
+  let expected = match public_key_path {
     None => None
     Some(path) =>
       match
         self.read_configured_file(
           journal,
           path,
-          8192,
+          Some(8192L),
           diagnostic_ceiling,
           primitives?,
         ) {
@@ -132,12 +155,7 @@ fn NativeLocalHttpSourceCleanup::bind_key(
       }
   }
   self
-  .open_named_file(
-    configuration.site.signing_key_path,
-    diagnostic_ceiling,
-    true,
-    primitives,
-  )
+  .open_named_file(site.signing_key_path, diagnostic_ceiling, true, primitives)
   .bind(pair => {
     pair.0
     .adopt_private_file_projection(pair.1)
@@ -150,9 +168,7 @@ fn NativeLocalHttpSourceCleanup::bind_key(
     })
     .map_err(issue => NativeLocalAdoptionIssue::Crypto(issue))
     .bind(pem => {
-      journal.bind_http_source_credential_in_original_read(
-        original, crypto, key, pem,
-      )
+      journal.bind_read_credential_in_original_read(site, crypto, key, pem)
     })
   })
   .map(pair => {
@@ -199,7 +215,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
         self.read_configured_file(
           journal,
           path,
-          definition.max_ca_bytes,
+          Some(definition.max_ca_bytes.to_int64()),
           diagnostic_ceiling,
           primitives?,
         ) {

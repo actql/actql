@@ -1,0 +1,188 @@
+///|
+async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
+  self : Self,
+  configuration : LocalCommandConfiguration,
+  selected : @local_host.NativeLocalCheckpointSelection,
+) -> String raise ClientStop {
+  command_preparation_result(self.prepare_run_observation_operation())
+  self.present_command((_, capture) => {
+    guard self.host is Some(host) &&
+      self.runtime is Some(runtime) &&
+      self.business is Some(business) &&
+      self.run_observation is Some(observation) &&
+      observation.saved_effect_answer is None &&
+      configuration.settings.run_file is Some(run_file) else {
+      stop("LocalCheckpointContinuationUnavailable")
+    }
+    let policy = local_registered_checkpoint_policy(capture, configuration)
+    local_host_result(
+      capture.bind_adopted_sdk_runtime_in_original_read(runtime, policy),
+    )
+    |> ignore
+    let run = configuration.run_installation(
+      run_file,
+      local_host_result(
+        capture.selected_configuration_in_original_read(run_file),
+      ),
+    )
+    let (store, operation) = self.open_admitted_run_observation_store(
+      capture, run,
+    )
+    let saved = @local_host.NativeLocalSavedEffectAnswer::new(
+      host.prepare_local_request_scope(()),
+    )
+    observation.saved_effect_answer = Some(saved)
+    let when = () => @env.now().to_double()
+    let original = command_preparation_result(
+      saved
+      .restore_application_in_original_read(
+        business.profile.limits,
+        capture,
+        operation,
+        store,
+        runtime,
+        policy,
+        run,
+        selected,
+        when(),
+      )
+      .map_err(local_saved_effect_answer_issue),
+    )
+    let state = command_preparation_result(
+      saved
+      .continue_application_in_original_read(
+        capture,
+        operation,
+        store,
+        policy,
+        run,
+        original,
+        when,
+        self.registered_create_transport(capture, runtime),
+      )
+      .map_err(local_saved_effect_answer_issue),
+    )
+    PresentedCommand(state.wire())
+  })
+}
+
+///|
+fn local_registered_checkpoint_policy(
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+) -> @local_host.NativeLocalRunPolicyBinding raise ClientStop {
+  match configuration.adopted_sdk() {
+    Some(adopted) => adopted.policy
+    None =>
+      local_host_result(capture.bind_adopted_sdk_run_policy_in_original_read())
+  }
+}
+
+///|
+fn native_registered_create_sizing() -> @local_host.NativeSavedCreateTransportSizing {
+  {
+    secret_bytes: @run_host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
+    response_header_bytes: @connector_io.CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES,
+    response_read_quantum: 1,
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::registered_create_transport(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+) -> @local_host.NativeRegisteredCreateTransport[@http.NativeHttpIssue] {
+  let returned = Ref(None)
+  let close = () => {
+    match returned.val {
+      None => true
+      Some(action) if action() => {
+        returned.val = None
+        true
+      }
+      Some(_) => false
+    }
+  }
+  self.http_sources.retain(close)
+  let sizing = native_registered_create_sizing()
+  {
+    sizing,
+    lend: physical => {
+      self.lend_registered_effect_http(
+        capture,
+        runtime,
+        physical,
+        sizing.secret_bytes,
+        returned,
+      )
+    },
+    unsent: @http.Closed,
+    return_transport: () => close(),
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::lend_registered_effect_http(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+  physical : @local_host.NativeRegisteredCreateHttp,
+  secret_bytes : Int32,
+  returned : Ref[(() -> Bool)?],
+) -> Result[
+  @raw_resource.NativeLocalCredentialExchange[@http.NativeHttpIssue],
+  @local_host.NativeLocalInitialHostAttestationIssue,
+] {
+  let ceiling = self.profile.diagnostic_ceiling
+  let ca = match physical.certificate_authority_path {
+    None => None
+    Some(path) =>
+      match
+        self.http_sources.read_configured_file(capture, path, None, ceiling) {
+        Ok(bytes) if !bytes.is_empty() => Some(bytes)
+        Ok(_) => return Err(HostAttestationOriginal(InvalidInput))
+        Err(issue) => return Err(HostAttestationOriginal(issue))
+      }
+  }
+  let library = match runtime.borrow_model_http_library(ceiling) {
+    Ok(library) => library
+    Err(_) => return Err(HostAttestationUnavailable)
+  }
+  Ok(fn(request, current) {
+    guard returned.val is None else {
+      return Err(@effect.DefinitelyNotSent(@http.Closed))
+    }
+    let client = match
+      library.create_authenticated_client_with_custody(
+        "",
+        RequestBearer,
+        physical.max_response_bytes.to_int64(),
+        5000,
+        30000,
+        system_roots=true,
+      ) {
+      Ok(value) => value
+      Err(CleanupRequired(pending)) => {
+        returned.val = Some(() => pending.retry_cleanup() is Ok(_))
+        return Err(@effect.DefinitelyNotSent(@http.Closed))
+      }
+      Err(RefusedBeforeAcquisition(issue)) =>
+        return Err(@effect.DefinitelyNotSent(issue))
+    }
+    returned.val = Some(() => client.close_checked() is Ok(_))
+    @raw_resource.native_credential_http_exchange(
+      client,
+      secret_bytes,
+      adopted_ca=ca,
+      direct_origin=true,
+      resolve_secret=Some(() => {
+        guard @env.get_env_var(physical.credential_environment) is Some(value) &&
+          @scalar.admit_utf8_length(value, secret_bytes) is Ok(_) else {
+          return None
+        }
+        Some(@utf8.encode(value))
+      }),
+    )(request, current)
+  })
+}

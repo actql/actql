@@ -107,7 +107,14 @@ async fn execute_native_local(
     operation == "aql" ||
     (
       local_checkpoint_action_selected(matches, operation) &&
-      local_project_explicit_operator_selected(matches)
+      (
+        local_project_explicit_operator_selected(matches) ||
+        (
+          optional(matches, "config") is None &&
+          matches.sources.get("config-file") is Some(@argparse.Argv) &&
+          matches.sources.get("config-root") is Some(@argparse.Argv)
+        )
+      )
     ) {
     return execute_native_local_adoption(matches, operation, child)
   }

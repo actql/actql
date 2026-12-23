@@ -220,6 +220,13 @@ typedef struct {
 #endif
 } actql_native_http_library;
 
+typedef enum {
+  ACTQL_HTTP_AUTH_CONFIGURED,
+  ACTQL_HTTP_AUTH_PROJECTED_BEARER,
+  ACTQL_HTTP_AUTH_REQUEST_BEARER,
+  ACTQL_HTTP_AUTH_ADOPTED_MTLS,
+} actql_http_authentication;
+
 typedef struct {
   actql_native_http_library *library;
   char *ca_path;
@@ -244,8 +251,7 @@ typedef struct {
   bool capacity_exceeded;
   actql_native_http_transfer *transfer;
   bool incremental_started;
-  bool projected_bearer_only;
-  bool adopted_mtls_only;
+  actql_http_authentication authentication;
   bool constructor_failed;
   bool constructor_metadata_retired;
   int32_t test_retire_failures;
@@ -1076,6 +1082,21 @@ static actql_http_credential_header actql_http_borrow_credential_header(
   };
 }
 
+static bool actql_borrow_secret_header(
+  const actql_http_credential_header *header, const unsigned char *secret, size_t secret_length,
+  char **authorization_out, size_t *authorization_length_out
+) {
+  size_t length = header->prefix_length + secret_length;
+  char *authorization = malloc(length + 1);
+  if (authorization == NULL) return false;
+  memcpy(authorization, header->line_prefix, header->prefix_length);
+  memcpy(authorization + header->prefix_length, secret, secret_length);
+  authorization[length] = '\0';
+  *authorization_out = authorization;
+  *authorization_length_out = length;
+  return true;
+}
+
 // Appends the value from the exact private file to the selected header prefix
 // for one request. The checks apply to the opened descriptor: a regular file owned by
 // this process's user, not readable or writable by group or others, the same
@@ -1198,23 +1219,13 @@ static bool actql_read_credential_header(actql_native_http_client *client,
       secret_valid = false;
     }
   }
-  size_t authorization_length = header->prefix_length + secret_length;
-  char *authorization = secret_valid
-    ? malloc(authorization_length + 1)
-    : NULL;
-  if (authorization != NULL) {
-    memcpy(authorization, header->line_prefix, header->prefix_length);
-    memcpy(authorization + header->prefix_length, secret, secret_length);
-    authorization[authorization_length] = '\0';
-  }
+  bool result = secret_valid && actql_borrow_secret_header(
+    header, secret, secret_length, authorization_out, authorization_length_out);
   if (secret != NULL) {
     actql_clear_secret(secret, buffer_bytes);
     free(secret);
   }
-  if (authorization == NULL) return false;
-  *authorization_out = authorization;
-  *authorization_length_out = authorization_length;
-  return true;
+  return result;
 }
 
 static void actql_forget_authorization(char *authorization, size_t length) {
@@ -1315,15 +1326,17 @@ static void *actql_http_create_authenticated_client(
   int64_t max_response_bytes,
   int32_t connect_timeout_ms,
   int32_t operation_timeout_ms,
-  bool projected_bearer_only
+  actql_http_authentication authentication
 ) {
   actql_native_http_client *client = actql_http_new_client(library,
     max_response_bytes, connect_timeout_ms, operation_timeout_ms);
   if (client->constructor_failed) return client;
-  client->projected_bearer_only = projected_bearer_only;
+  client->authentication = authentication;
   bool mutual = certificate_path_length > 0 || key_path_length > 0;
   bool bearer = bearer_path_length > 0;
-  if ((projected_bearer_only ? (!library->multi.init || mutual || bearer) : (!mutual && !bearer)) ||
+  bool request_credential = authentication != ACTQL_HTTP_AUTH_CONFIGURED;
+  if (request_credential == (mutual || bearer) ||
+      (authentication == ACTQL_HTTP_AUTH_PROJECTED_BEARER && !library->multi.init) ||
       (mutual && (certificate_path_length <= 0 || key_path_length <= 0))) {
     actql_set_client_constructor_error(client, "invalid HTTP client configuration");
     return client;
@@ -1362,12 +1375,13 @@ void *actql_native_http_create_authenticated_client(
   int32_t bearer_path_length,
   int64_t max_response_bytes,
   int32_t connect_timeout_ms,
-  int32_t operation_timeout_ms
+  int32_t operation_timeout_ms, bool request_bearer_only
 ) {
   return actql_http_create_authenticated_client(library, ca_path, ca_path_length,
     certificate_path, certificate_path_length, key_path, key_path_length,
     bearer_path, bearer_path_length, max_response_bytes, connect_timeout_ms,
-    operation_timeout_ms, false);
+    operation_timeout_ms, request_bearer_only ? ACTQL_HTTP_AUTH_REQUEST_BEARER :
+      ACTQL_HTTP_AUTH_CONFIGURED);
 }
 
 // This constructor retains only the CA path. Authentication must arrive
@@ -1378,7 +1392,7 @@ void *actql_native_http_create_projected_bearer_client(
 ) {
   return actql_http_create_authenticated_client(library, ca_path, ca_path_length,
     NULL, 0, NULL, 0, NULL, 0, max_response_bytes, connect_timeout_ms,
-    operation_timeout_ms, true);
+    operation_timeout_ms, ACTQL_HTTP_AUTH_PROJECTED_BEARER);
 }
 
 int32_t actql_native_http_adopted_mtls_supported(actql_native_http_library *library) {
@@ -1391,7 +1405,7 @@ void *actql_native_http_create_adopted_mtls_client(
 ) {
   actql_native_http_client *client = actql_http_new_client(library,
     max_response_bytes, connect_timeout_ms, operation_timeout_ms);
-  client->adopted_mtls_only = true;
+  client->authentication = ACTQL_HTTP_AUTH_ADOPTED_MTLS;
   return client;
 }
 
@@ -1424,7 +1438,7 @@ static int32_t actql_native_http_client_post_json_owned(
   const actql_http_credential_header *credential_header
 ) {
   if (client == NULL || client->closed) return 3;
-  if (client->projected_bearer_only || client->adopted_mtls_only) return 6;
+  if (client->authentication != ACTQL_HTTP_AUTH_CONFIGURED) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
   if (client->bearer_path != NULL &&
       (credential_header == NULL || credential_header->line_prefix == NULL)) return 6;
@@ -1741,6 +1755,8 @@ typedef struct {
   int32_t max_secret_bytes;
   actql_http_pem_blob ca;
   bool direct_origin;
+  const unsigned char *resolved_bearer;
+  size_t resolved_bearer_length;
 } actql_http_send_guard;
 
 static int32_t actql_native_http_client_request_owned(
@@ -1766,8 +1782,10 @@ static int32_t actql_native_http_client_request_owned(
 ) {
   actql_native_http_library *library = client ? client->library : NULL;
   if (client == NULL || client->closed) return 3;
-  if (client->projected_bearer_only && (!incremental || !credential_projection)) return 6;
-  if (client->adopted_mtls_only != (adopted_mtls != NULL)) return 6;
+  if (client->authentication == ACTQL_HTTP_AUTH_PROJECTED_BEARER && (!incremental || !credential_projection)) return 6;
+  if (client->authentication == ACTQL_HTTP_AUTH_REQUEST_BEARER && (!before_send || !credential_header ||
+      (!before_send->resolved_bearer && !bearer_path))) return 6;
+  if ((client->authentication == ACTQL_HTTP_AUTH_ADOPTED_MTLS) != (adopted_mtls != NULL)) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
   if (credential_header != NULL && credential_header->line_prefix == NULL) return 6;
   actql_clear_response(client);
@@ -1802,16 +1820,15 @@ static int32_t actql_native_http_client_request_owned(
   if (credential_header != NULL) {
     char *authorization = NULL;
     size_t authorization_length = 0;
-    if (!actql_read_credential_header(client,
-          bearer_path,
-          credential_projection,
-          credential_header,
-          before_send ? before_send->max_secret_bytes :
+    bool credential_ready = before_send && before_send->resolved_bearer
+      ? actql_borrow_secret_header(credential_header, before_send->resolved_bearer,
+          before_send->resolved_bearer_length, &authorization, &authorization_length)
+      : actql_read_credential_header(client, bearer_path, credential_projection,
+          credential_header, before_send ? before_send->max_secret_bytes :
             (require_deadline ? 8192 : ACTQL_BEARER_FILE_MAX_BYTES),
           credential_projection != NULL || !require_deadline,
-          &authorization,
-          &authorization_length
-        )) {
+          &authorization, &authorization_length);
+    if (!credential_ready) {
       client->library->slist_free_all(headers);
       free(method_text);
       free(url_text);
@@ -2106,7 +2123,8 @@ int32_t actql_native_http_client_request_adopted_mtls(
     original.fingerprint[i] = (unsigned char)((high << 4) | low);
   }
   if (!actql_http_begin_request(client)) return 3;
-  int32_t result = client->adopted_mtls_only && client->library->configure_peer_pin ?
+  int32_t result = client->authentication == ACTQL_HTTP_AUTH_ADOPTED_MTLS &&
+    client->library->configure_peer_pin ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, NULL, headers, headers_length, body, body_length,
       NULL, NULL, NULL, false, 0, NULL, false, &original, NULL) : 6;
@@ -2114,14 +2132,14 @@ int32_t actql_native_http_client_request_adopted_mtls(
   return result;
 }
 
-int32_t actql_native_http_client_request_bearer_file(
+int32_t actql_native_http_client_request_with_bearer(
   actql_native_http_client *client,
   moonbit_bytes_t method, int32_t method_length,
   moonbit_bytes_t url, int32_t url_length,
   moonbit_bytes_t target, int32_t target_length,
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
-  moonbit_bytes_t secret_path, int32_t secret_path_length,
+  moonbit_bytes_t operand, int32_t operand_length, bool resolved,
   int32_t max_secret_bytes,
   moonbit_bytes_t ca, int32_t ca_length, bool direct_origin,
   int64_t expires_at_milliseconds,
@@ -2135,17 +2153,27 @@ int32_t actql_native_http_client_request_bearer_file(
     credential_line, credential_name_length, credential_line_length);
   actql_http_header_capture capture = {header_state, feed_header};
   actql_http_send_guard guard = {
-    before_send, authorize_send, max_secret_bytes,
-    {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, direct_origin
+    .state = before_send, .authorize = authorize_send, .max_secret_bytes = max_secret_bytes,
+    .ca = {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, .direct_origin = direct_origin,
   };
   if (!before_send || !authorize_send || max_secret_bytes <= 0 ||
-      client->projected_bearer_only || (capture_headers && (!header_state || !feed_header))) {
+      client->authentication == ACTQL_HTTP_AUTH_PROJECTED_BEARER || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
     return 6;
   }
-  char *path = actql_copy_text(secret_path, secret_path_length);
+  if (resolved) {
+    if (operand_length <= 0 || operand_length > max_secret_bytes ||
+        operand_length > Moonbit_array_length(operand) ||
+        !actql_bearer_b64token(operand, (size_t)operand_length)) {
+      actql_http_end_request(client);
+      return 5;
+    }
+    guard.resolved_bearer = operand;
+    guard.resolved_bearer_length = (size_t)operand_length;
+  }
+  char *path = resolved ? NULL : actql_copy_text(operand, operand_length);
   char *request_target = target_length > 0 ? actql_copy_text(target, target_length) : NULL;
-  int32_t result = path && (target_length == 0 || request_target) ?
+  int32_t result = (resolved || path) && (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, path, NULL, &selected,
       true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL, &guard) : 6;
@@ -2169,7 +2197,7 @@ int32_t actql_native_http_client_start_bearer_post(
   if (!actql_http_begin_request(client)) return 3;
   actql_http_credential_header selected = actql_http_borrow_credential_header(
     credential_line, credential_name_length, credential_line_length);
-  if (client->projected_bearer_only) {
+  if (client->authentication == ACTQL_HTTP_AUTH_PROJECTED_BEARER) {
     actql_http_end_request(client);
     return 6;
   }

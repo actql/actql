@@ -1748,9 +1748,9 @@ pub fn[I] project_local_bound_check(ClientRequestPreparation[I], I, Result[Unit,
 
 pub fn[I] project_local_template_check(ClientRequestPreparation[I], I, String, @source_frontend.Format, String?, @program_check.CheckEnvironment, LocalBoundCheckObservation) -> Result[String, ClientRequestPreparationIssue]
 
-pub fn[I] project_request_check_outcome(ClientRequestPreparation[I], I, ClientRequestTerminalIssue, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, source_namespace? : @client_local_preparation.ClientCheckSourceNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format) -> Result[String?, ClientRequestPreparationIssue]
+pub fn[I] project_request_check_outcome(ClientRequestPreparation[I], I, ClientRequestTerminalIssue, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, source_namespace? : @client_local_preparation.ClientCheckSourceNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format, create_mappings? : Array[String]) -> Result[String?, ClientRequestPreparationIssue]
 
-pub fn[I] project_request_completed_check_outcome(ClientRequestPreparation[I], I, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format) -> Result[String?, ClientRequestPreparationIssue]
+pub fn[I] project_request_completed_check_outcome(ClientRequestPreparation[I], I, String, String, String, String, Int32, String?, Int32, String?, Int32, String, @client_local_preparation.ClientCheckSourceSelectorNamespace?, original_parameters? : String?, original_document? : String?, document_format? : @stage_syntax.Format, create_mappings? : Array[String]) -> Result[String?, ClientRequestPreparationIssue]
 
 pub fn publication_capacity_failure(@physical_resources.PublicationByteRefusal) -> (String, String)?
 
@@ -3641,6 +3641,7 @@ pub(all) struct LocalBoundCheckObservation {
   declarations_revision : String?
   parameters_revision : String?
   correlation : String
+  create_mappings : Array[String]
 }
 
 pub(all) struct LocalBoundQueryDocuments {

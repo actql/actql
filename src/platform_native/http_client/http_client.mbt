@@ -89,6 +89,8 @@ pub(all) enum NativeHttpAuthentication {
   MutualTls(String, String)
   /// Bearer credential file path.
   Bearer(String)
+  /// Borrow the bearer credential from the current authorized request.
+  RequestBearer
   /// Client certificate, key and bearer credential file paths.
   MutualTlsAndBearer(String, String, String)
 }
@@ -105,4 +107,12 @@ pub(all) enum NativeHttpLibraryLoadError {
 pub(all) enum NativeHttpClientCreateError {
   RefusedBeforeAcquisition(NativeHttpIssue)
   CleanupRequired(NativeHttpClientCreateFailure)
+}
+
+///|
+/// The one request borrows either a private file or a secret resolved by its
+/// configured owner. Both pass through the same destination and send checks.
+pub(all) enum NativeHttpBearer {
+  BearerFile(String)
+  ResolvedBearer(Bytes)
 }

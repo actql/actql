@@ -18,7 +18,7 @@ struct NumericReductionSupport {
 }
 
 ///|
-fn valid_content_cid(value : String) -> Bool {
+pub fn valid_content_cid(value : String) -> Bool {
   if value.length() != 71 || !value.has_prefix("sha256:") {
     return false
   }

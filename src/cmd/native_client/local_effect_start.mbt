@@ -61,6 +61,7 @@ fn local_effect_first_compilation(
   models~ : Array[@local_host.NativeLocalEffectModelInput] = [],
   request~ : @run_host.ClientRequestIdentity? = None,
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
+  registered_mapping~ : Bool = false,
 ) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   local_effect_compilation_result(
     @local_host.compile_native_local_effect(
@@ -75,6 +76,7 @@ fn local_effect_first_compilation(
       infers~,
       models~,
       source_inputs~,
+      registered_mapping~,
     ),
   )
 }
@@ -212,6 +214,17 @@ async fn local_effect_prepare_start_with_clocks(
       Some(original) => original.capture.configuration_in_original_read()
     },
   ).configuration_cid()
+  let registered_create = match
+    (business, @local_host.native_client_submitted_preparation(preparation)) {
+    (Some(selected), EffectComputation(prepared)) =>
+      local_host_result(
+        selected.capture.prepare_registered_create_in_original_read(
+          prepared,
+          native_registered_create_sizing(),
+        ),
+      )
+    _ => None
+  }
   let original = match business {
     None =>
       local_effect_first_compilation(
@@ -235,6 +248,7 @@ async fn local_effect_prepare_start_with_clocks(
         request,
         utc_now,
         settings.model_http_installations,
+        registered_mapping=registered_create is Some(_),
       )
   }
   // This existing Owner only checks the exact installed Values/normalization
@@ -254,7 +268,9 @@ async fn local_effect_prepare_start_with_clocks(
   if original.request != request {
     stop("LocalEffectSourceExecutionProfileNotSupported")
   }
-  let native_mock = match business {
+  let native_effect = match business {
+    Some(selected) if registered_create is Some(plan) =>
+      selected.prepare_registered_effect_plan(original, plan)
     Some(selected) if original._retained_models.length() == 1 ||
       (
         original._retained_models.is_empty() &&
@@ -273,15 +289,44 @@ async fn local_effect_prepare_start_with_clocks(
   if !local_submit_allowed(host, settings, crypto, scope, business~) {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  if native_mock && business is Some(selected) && policy is Some(binding) {
+  if native_effect && business is Some(selected) && policy is Some(binding) {
     let submission : @local_host.NativeLocalFileEffectSubmission = {
       reference,
       preparation,
       issued_at: now,
       now: epoch_now(),
     }
-    selected.run_mock_file_effect(run, binding, submission)
+    selected.run_file_effect(run, binding, submission, registered_create~)
     return AlreadyAccepted
   }
   AuthoritySupplierUnavailable
+}
+
+///|
+fn local_command_registered_effect_check(
+  capture : @local_host.NativeLocalJournalCapture?,
+  settings : LocalHostSettings,
+  environment : @checked.CheckEnvironment,
+  observing~ : Bool = false,
+) -> @local_host.NativeLocalRegisteredEffectCheck raise ClientStop {
+  guard capture is Some(original) else {
+    return @local_host.NativeLocalRegisteredEffectCheck::without_creates(
+      environment,
+    )
+  }
+  local_host_result(
+    original.registered_effect_check_in_original_read(
+      environment,
+      (connection, resource) => {
+        original.authorize_in_original_read({
+          principal: settings.principal,
+          connection,
+          resource,
+          operation: "read",
+        })
+        is Ok(Allow(_))
+      },
+      observing~,
+    ),
+  )
 }

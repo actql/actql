@@ -209,6 +209,77 @@ pub fn InstalledCommentProfile::owns_create_mapping(
 }
 
 ///|
+fn selected_installed_comment_site(
+  profile : @decode.Cursor,
+  site : @decode.Cursor,
+  account : Bytes,
+) -> (InstalledSiteIdentity, InstalledCommentProfile)? {
+  guard read_installed_site(
+      site,
+      origin => @credential.valid_origin(origin) && !origin.contains("\\"),
+      path => path.has_prefix("/"),
+    )
+    is Ok(site) &&
+    read_installed_comment_profile(profile, account) is Some(profile) else {
+    return None
+  }
+  Some((site, profile))
+}
+
+///|
+pub fn admit_installed_comment_originals(
+  cursor : @decode.Cursor,
+  account : Bytes,
+) -> @connector.InstalledHttpEffectOriginals? {
+  read_installed_comment_profile(cursor, account).map(profile => {
+    site_path: profile.site_path,
+    publication_path: profile.publication_path,
+    credential_authority: (site, published) => {
+      guard read_installed_site(
+          site,
+          origin => @credential.valid_origin(origin) && !origin.contains("\\"),
+          path => path.has_prefix("/"),
+        )
+        is Ok(identity) &&
+        read_installed_repository_publication(
+          published,
+          identity.origin,
+          identity.owner,
+          identity.repo,
+          profile.connector_id,
+        )
+        is Ok(_) else {
+        return None
+      }
+      Some(identity.authority)
+    },
+  })
+}
+
+///|
+pub fn admit_installed_comment_target(
+  input : @connector.InstalledHttpEffectTargetInput,
+) -> @connector.InstalledHttpEffectTarget? {
+  guard selected_installed_comment_site(
+      input.profile,
+      input.site,
+      input.account,
+    )
+    is Some((site, profile)) &&
+    site.authority == input.authority &&
+    site.connection == input.connection &&
+    site.origin == input.origin else {
+    return None
+  }
+  Some({
+    owns_mapping: mapping => {
+      profile.owns_create_mapping(input.resource, mapping)
+    },
+    read_resource: comment_effect_read_resources(input.resource),
+  })
+}
+
+///|
 fn installed_repository_field_text(
   cursor : @decode.Cursor,
   field : String,
@@ -216,4 +287,74 @@ fn installed_repository_field_text(
   @decode.lookup_original_field(cursor, field).bind(value => {
     @decode.text(value).to_option()
   })
+}
+
+///|
+pub fn installed_comment_declaration(
+  profile : @decode.Cursor,
+  site : @decode.Cursor,
+  publication : @decode.Cursor,
+  account : Bytes,
+  visible : (String, String) -> Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  (@rows.RowDeclaration, Array[@rows.RowMapping])?,
+  @connector.InstalledHttpEffectDeclarationIssue,
+] {
+  guard selected_installed_comment_site(profile, site, account)
+    is Some((site, profile)) &&
+    read_installed_repository_publication(
+      publication,
+      site.origin,
+      site.owner,
+      site.repo,
+      profile.connector_id,
+    )
+    is Ok(publication) else {
+    return Err(InvalidConfiguration)
+  }
+  let writes = profile.writes.filter(write => {
+    visible(site.connection, write.resource)
+  })
+  if writes.is_empty() {
+    return Ok(None)
+  }
+  let declaration = match
+    @rows.restore_funded_relation_row_declaration(
+      profile.connector_id,
+      "github",
+      "github/0.1",
+      installed_comment_source_views,
+      Some(publication.catalog_cid),
+      units => {
+        guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+          fund(bytes, bytes) else {
+          return Err(@connector.ConfigurationCapacity)
+        }
+        Ok(())
+      },
+      _ => @connector.InvalidConfiguration,
+    ) {
+    Ok(declaration) => declaration
+    Err(issue) => return Err(issue)
+  }
+  let mappings = Array(capacity=writes.length())
+  for write in writes {
+    let sources : Array[@rows.RowMappingSource] = write.sources.map(source => {
+      target: source.target,
+      field: source.field,
+      null_behavior: source.null_behavior,
+    })
+    guard @rows.prepare_row_mapping(
+        declaration,
+        installed_comment_writes,
+        write.resource,
+        sources,
+      )
+      is Ok(mapping) else {
+      return Err(InvalidConfiguration)
+    }
+    mappings.push(mapping)
+  }
+  Ok(Some((declaration, mappings)))
 }

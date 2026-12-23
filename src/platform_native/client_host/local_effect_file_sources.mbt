@@ -16,6 +16,14 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 }
 
 ///|
+fn LocalProjectMockEffectSourceInput::page_bytes(self : Self) -> Int64 {
+  match self._retained_reader {
+    Rows(row) => row.limits.page.max_bytes.to_int64()
+    Files(_, _) => local_project_mock_file_limits().page.max_bytes.to_int64()
+  }
+}
+
+///|
 /// Bind the checked acquisition occurrences to their adopted file readers.
 pub fn prepare_native_local_file_effect_sources(
   prepared : @host.PreparedClientEffectComputation,
@@ -193,19 +201,31 @@ pub fn prepare_native_local_registered_effect_plan(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   operations : FixedArray[@local.ClientInstalledEffectOperationDemand],
+  files~ : Array[LocalProjectMockEffectSourceInput] = [],
 ) -> Result[
   @local.ClientInstalledEffectManagedPlan,
   @local.ClientInstalledManagedRunIssue,
 ] {
+  guard files.is_empty() || sources.is_empty() else { return Err(Unsupported) }
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
+  let (inputs, transfer, execution) = if files.is_empty() {
+    (
+      sources.map(value => value.input),
+      sources.map(value => value.profile.transfer_bytes),
+      sources.map(value => value.profile.execution_bytes),
+    )
+  } else {
+    let bytes = files.map(value => value.page_bytes())
+    (files.map(value => value._retained_input), bytes, bytes)
+  }
   @local.prepare_installed_effect_managed_source_plan(
     prepared,
     request,
-    sources.map(value => value.input),
+    inputs,
     query,
     evidence,
-    sources.map(value => value.profile.transfer_bytes),
-    sources.map(value => value.profile.execution_bytes),
+    transfer,
+    execution,
     contracts,
     assets.values,
     Some(assets.fragment),
@@ -214,6 +234,49 @@ pub fn prepare_native_local_registered_effect_plan(
     provider_factory=native_local_request_provider_factory(),
     runtime_admission=true,
   )
+}
+
+///|
+/// Build and adopt the installed Create's managed Work under the same
+/// Request. Both entry points retain the Work before returning its body.
+pub fn[I] NativeRegisteredCreatePlan::adopt_work(
+  self : Self,
+  first : NativeLocalEffectCompilation,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
+  sources : Array[NativeLocalEffectSiteSource],
+  query_contracts : (String, String)?,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  retain : (NativeLocalFileEffectWork) -> Unit,
+  body_returned : () -> Unit,
+) -> Result[
+  (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
+  NativeLocalFileEffectAdoptionIssue,
+] {
+  prepare_native_local_registered_effect_plan(
+    sources,
+    first.materials.prepared,
+    first.request,
+    query_contracts,
+    contracts,
+    assets,
+    [self.demand],
+    files=first._retained_sources,
+  )
+  .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
+  .bind(plan => {
+    first.adopt_effect_work_in_original_read(
+      parent,
+      input,
+      body,
+      plan,
+      [],
+      retain,
+      body_returned,
+    )
+  })
 }
 
 ///|
@@ -445,7 +508,8 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
   namespace_id : String,
-  physical : NativeLocalRegisteredEffectPorts,
+  physical : NativeLocalRegisteredEffectSourcePorts,
+  stop : () -> Unit,
   authorize : (String, String) -> Unit raise Error,
   progress : () -> Unit raise Error,
 ) -> Unit raise Error {
@@ -506,7 +570,7 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
           Ok(obtained)
         },
         issue => NativeLocalDirectFileEffectIssue::Store(issue),
-        stop=Some(physical.stop),
+        stop=Some(stop),
       ) {
       Ok(value) => value
       Err(issue) => raise issue

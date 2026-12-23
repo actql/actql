@@ -44,7 +44,7 @@ fn classify_read_stop(
       }
     }
     Provider(Decode(issue), quota) => {
-      extra["refusal"] = graphql_issue_name(issue)
+      extra["refusal"] = @catalog.graphql_issue_diagnostic(issue)
       match issue {
         RateLimited => {
           if quota is Some(basis) {

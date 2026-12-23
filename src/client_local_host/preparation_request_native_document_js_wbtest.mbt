@@ -129,6 +129,7 @@ test "static Native query preserves independent findings at the supplied-value a
         declarations_revision: None,
         parameters_revision: Some("rev:" + "c".repeat(64)),
         correlation: "corr:" + "d".repeat(32),
+        create_mappings: [],
       },
     ).unwrap()
     guard @json.parse(report) is Object(response) &&

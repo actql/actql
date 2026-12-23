@@ -174,6 +174,7 @@ pub fn[I] project_request_check_outcome(
   original_parameters~ : String? = None,
   original_document~ : String? = None,
   document_format~ : @syntax.Format = Json,
+  create_mappings~ : Array[String] = [],
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if terminal is Preparation(ProgramCheck(EffectCompilation(issue))) &&
     owner.program_check is Some(child) &&
@@ -183,7 +184,7 @@ pub fn[I] project_request_check_outcome(
     return project_request_static_effect_observation(
       owner, input, visible_publication, context_ref, input_kind, input_revision,
       input_bytes, declarations_revision, declarations_bytes, parameters_revision,
-      parameters_bytes, correlation_ref,
+      parameters_bytes, correlation_ref, create_mappings,
     )
   }
   if terminal is Preparation(ProgramJson(Syntax(issue))) {
@@ -403,6 +404,7 @@ pub fn[I] project_request_completed_check_outcome(
   original_parameters~ : String? = None,
   original_document~ : String? = None,
   document_format~ : @syntax.Format = Json,
+  create_mappings~ : Array[String] = [],
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if owner.program_check is Some(child) &&
     child.static_effect_check is Some(selected) &&
@@ -410,7 +412,7 @@ pub fn[I] project_request_completed_check_outcome(
     return project_request_static_effect_observation(
       owner, input, visible_publication, context_ref, input_kind, input_revision,
       input_bytes, declarations_revision, declarations_bytes, parameters_revision,
-      parameters_bytes, correlation_ref,
+      parameters_bytes, correlation_ref, create_mappings,
     )
   }
   guard owner.program_check is Some(child) &&
@@ -695,6 +697,7 @@ fn[I] project_request_static_effect_observation(
   parameters_revision : String?,
   parameters_bytes : Int32,
   correlation_ref : String,
+  create_mappings : Array[String],
 ) -> Result[String?, ClientRequestPreparationIssue] {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(held) &&
@@ -827,6 +830,7 @@ fn[I] project_request_static_effect_observation(
             parameters_revision,
             parameters_bytes,
             correlation_ref,
+            create_mappings~,
           ),
         ),
       )

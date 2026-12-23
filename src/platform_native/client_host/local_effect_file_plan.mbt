@@ -651,12 +651,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
   )
   let assets = @host.client_local_product_assets()
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
-  let page_bytes = sources.map(value => {
-    match value._retained_reader {
-      Rows(row) => row.limits.page.max_bytes.to_int64()
-      Files(_, _) => local_project_mock_file_limits().page.max_bytes.to_int64()
-    }
-  })
+  let page_bytes = sources.map(value => value.page_bytes())
   match
     @local.prepare_installed_effect_managed_source_plan(
       prepared,
@@ -682,6 +677,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
 
 ///|
 pub(all) enum NativeLocalFileEffectAdoptionIssue {
+  Plan(@local.ClientInstalledManagedRunIssue)
   Body(@resources.PreparationCapacityIssue)
   ModelBounds
   ModelScope(@local.ClientInstalledManagedRunIssue)

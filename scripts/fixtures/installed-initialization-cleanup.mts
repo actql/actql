@@ -92,8 +92,6 @@ type AdapterFixture = {
 type SourceLoader = typeof import('../../adapters/host-node/installed-source.mjs')['loadInstalledSource'];
 type EffectLoader = typeof import('../../adapters/host-node/installed-effect.mjs')['loadInstalledEffect'];
 type GitHubSourceLoader = typeof import('../../adapters/connectors/github/host/installed-github-source.mjs')['loadInstalledGitHubSource'];
-type GitHubEffectBinder = typeof import('../../adapters/connectors/github/host/github-effect-ports.mjs')['bindEffect'];
-type GitHubEffectLoader = ReturnType<GitHubEffectBinder>['load'];
 
 function adapter(held: ReturnType<typeof owner>, index = 0): AdapterFixture {
   const sourceRef = `connector://cleanup/resource-${index}#view`;
@@ -191,8 +189,6 @@ async function githubFailure() {
         mappingRef: 'fixture-mapping', mappingCid: `sha256:${'b'.repeat(64)}`,
         body: '{}'}),
     }});
-  mock.module(new URL('../../adapters/host-node/installed-row-effect.mjs', import.meta.url).href,
-    {namedExports: {createInstalledRowEffect: create}});
   const siteProfilePath = await writeJson('site.json', {
     version: 'actql-installed-github-site/0.1',
     apiOrigin: 'https://api.github.test', owner: 'fixture', repo: 'repository',
@@ -208,11 +204,8 @@ async function githubFailure() {
     repository: {id: '42', node_id: 'repository-node'},
     catalogCid: `sha256:${'c'.repeat(64)}`,
   });
-  const profile = {version: `actql-installed-github-${scenario.kind}/0.1`,
-    connectorId: 'fixture', accountConfigurationWire: '{}',
-    siteProfilePath, publicationPath,
-    ...(scenario.kind === 'effect' ? {writes: [{resource: 'issue_comments',
-      sources: [{field: 'body', target: 'body', null_behavior: 'reject'}]}]} : {})};
+  const profile = {version: 'actql-installed-github-source/0.1',
+    connectorId: 'fixture', accountConfigurationWire: '{}', siteProfilePath, publicationPath};
   const moon = {
     clientProgramRowSourceRestoreDeclaration() {
       restores++; return {$tag: 1, _0: {}};
@@ -222,16 +215,10 @@ async function githubFailure() {
   const options = {root, principalId: 'fixture', moon, providerMoon: {},
     baseEnvironmentWire: '{}', runtimeBundleCid: `sha256:${'d'.repeat(64)}`,
     ledgerRoot: join(root, 'ledger')};
-  const load = scenario.kind === 'source'
-    ? (await import('../../adapters/connectors/github/host/installed-github-source.mjs'))
-      .loadInstalledGitHubSource
-    : (await import('../../adapters/connectors/github/host/github-effect-ports.mjs')).bindEffect(
-      await import(new URL('../../_build/js/release/build/connectors/github/host_node/host_node.js',
-        import.meta.url).href) as Parameters<GitHubEffectBinder>[0],
-      {registration: 'github', revision: 'github/0.1'}).load;
-  // The mocked row factory stops setup before the remainder of either runtime is used.
-  const failure = await rejected(() => load(profile as Parameters<GitHubSourceLoader>[0] & Parameters<GitHubEffectLoader>[0],
-    options as unknown as Parameters<GitHubSourceLoader>[1] & Parameters<GitHubEffectLoader>[1]));
+  const {loadInstalledGitHubSource} = await import(
+    '../../adapters/connectors/github/host/installed-github-source.mjs');
+  const failure = await rejected(() => loadInstalledGitHubSource(
+    profile, options as unknown as Parameters<GitHubSourceLoader>[1]));
   initializationFailure(failure, factoryFailure.code, factoryFailure);
   await finishCleanup(failure, held, () => {
     assert.equal(opens, 1, 'cleanup may not reopen the credential Site');

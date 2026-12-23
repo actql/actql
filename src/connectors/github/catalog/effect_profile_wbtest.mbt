@@ -38,21 +38,50 @@ test "profiles sharing one GitHub repository only own their authored Mapping" {
   let profile = body => {
     let wire =
       $|{"version":"actql-installed-github-effect/0.1","connectorId":"gh-shared","accountConfigurationWire":"{}","siteProfilePath":"/test/site.json","publicationPath":"/test/publication.json","writes":[{"resource":"issue_comments","sources":[{"target":"subject_id","field":"node_id","null_behavior":"reject"},{"target":"body","field":"\{body}","null_behavior":"reject"}]}]}
-    read_installed_comment_profile(cursor(wire), b"{}").unwrap()
+    cursor(wire)
   }
   let mapping = body => {
     let wire =
       $|{"target_ref":"connector://gh-shared/issue_comments","row_mapping":{"body":{"field":"\{body}","null_behavior":"reject"},"subject_id":{"field":"node_id","null_behavior":"reject"}}}
     cursor(wire)
   }
-  let first = profile("comment")
-  let second = profile("other_comment")
-  assert_true(first.owns_create_mapping("issue_comments", mapping("comment")))
-  assert_false(
-    first.owns_create_mapping("issue_comments", mapping("other_comment")),
+  let site = cursor(
+    (
+      #|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://api.github.com","owner":"example","repo":"project","namespaceId":"workspace","environment":"test","siteKey":"site","siteGeneration":1,"credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/test/key","journalRoot":"/test/journal","tokenEnvironment":"GITHUB_TOKEN"}
+    ),
+  )
+  let target : @connector.InstalledHttpEffectTargetInput = {
+    profile: profile("comment"),
+    site,
+    account: b"{}",
+    authority: "issuer",
+    connection: "github:api.github.com/example/project",
+    origin: "https://api.github.com",
+    resource: "issue_comments",
+  }
+  let first = admit_installed_comment_target(target).unwrap()
+  let second = admit_installed_comment_target({
+    ..target,
+    profile: profile("other_comment"),
+  }).unwrap()
+  assert_true((first.owns_mapping)(mapping("comment")))
+  assert_false((first.owns_mapping)(mapping("other_comment")))
+  assert_true((second.owns_mapping)(mapping("other_comment")))
+  assert_false((second.owns_mapping)(mapping("comment")))
+  let (resource, read) = first.read_resource.unwrap()
+  assert_eq(resource, "issues")
+  assert_eq(read.operation, "github:graphql:read")
+  assert_true(
+    admit_installed_comment_target({ ..target, account: b"[]", }) is None,
   )
   assert_true(
-    second.owns_create_mapping("issue_comments", mapping("other_comment")),
+    admit_installed_comment_target({ ..target, authority: "other", }) is None,
   )
-  assert_false(second.owns_create_mapping("issue_comments", mapping("comment")))
+  assert_true(
+    admit_installed_comment_target({ ..target, connection: "other", }) is None,
+  )
+  assert_true(
+    admit_installed_comment_target({ ..target, origin: "https://other.test", })
+    is None,
+  )
 }

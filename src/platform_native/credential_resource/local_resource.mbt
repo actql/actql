@@ -103,6 +103,7 @@ pub fn install_native_local_credential_exchange_service(
     operations,
     _ => false,
     () => @env.now().reinterpret_as_int64(),
+    host_resolver=true,
     authorize_local=Some(authorize),
   )
 }
@@ -113,6 +114,7 @@ pub fn install_native_local_credential_exchange_service(
 pub(all) struct NativeLocalCredentialExchangeRequest {
   grant_cid : String
   use_cid : String
+  local_scope : @credential.LocalCredentialScope?
   verb : @http.NativeHttpMethod
   operation : String
   max_request_bytes : Int32
@@ -266,6 +268,10 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
   let request : NativeLocalCredentialExchangeRequest = {
     grant_cid: prepared.grant_cid,
     use_cid: prepared.use_cid,
+    local_scope: match scope {
+      LocalScope(bound) => Some(bound)
+      RemoteScope(_) | PreparationScope(_) | SigningScope(_) => None
+    },
     verb,
     operation: operation.operation,
     max_request_bytes: operation.max_request_bytes,
@@ -348,16 +354,23 @@ pub fn native_credential_http_exchange(
   max_secret_bytes : Int32,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
+  resolve_secret~ : (() -> Bytes?)? = None,
 ) -> (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[
   @http.NativeHttpResponse,
   @effect.EffectSendFailure[@http.NativeHttpIssue],
 ] {
   (request, current) => {
-    guard request.credential is SecretFile(path) else {
-      return Err(@effect.DefinitelyNotSent(@http.InvalidRequest))
+    let credential : @http.NativeHttpBearer = match request.credential {
+      SecretFile(path) => BearerFile(path)
+      HostResolver => {
+        guard resolve_secret is Some(resolve) && resolve() is Some(secret) else {
+          return Err(@effect.DefinitelyNotSent(@http.CredentialUnavailable))
+        }
+        ResolvedBearer(secret)
+      }
     }
     let entered = Ref(false)
-    let observed = client.request_bearer_file(
+    let observed = client.request_with_bearer(
       request.verb,
       request.url,
       @http.native_credential_request_headers(
@@ -365,7 +378,7 @@ pub fn native_credential_http_exchange(
         request.verb,
       ),
       request.body,
-      path,
+      credential,
       request.expires_at_milliseconds,
       request_target=@io.credential_request_target(request.path),
       response_headers=request.response_headers,

@@ -2,11 +2,18 @@
 package "actql/actql/connector_sdk"
 
 import {
+  "actql/actql/canonical_json",
+  "actql/actql/check_environment",
+  "actql/actql/connector_io",
+  "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
+  "actql/actql/remote_credential",
+  "actql/actql/source_value",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -117,6 +124,12 @@ pub fn[A, C, E] installed_bundle_registry(InstalledBundles[A, C, E]) -> Capabili
 pub fn[A, C, E] installed_compute_implementations(InstalledBundles[A, C, E]) -> CapabilityImplementations[C]
 
 pub fn[A, C, E] installed_effect_implementations(InstalledBundles[A, C, E]) -> CapabilityImplementations[E]
+
+pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
+
+pub fn installed_http_effect_value_cid(@json.Json) -> String?
+
+pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
 
 pub fn[T] managed_fixed_compute_candidate_duration(ManagedFixedComputeCandidate[T]) -> @physical_cost.DurationEstimate
 
@@ -233,6 +246,8 @@ pub fn synchronous_compute_candidate(SynchronousCompute) -> FixedComputeCandidat
 pub fn synchronous_compute_capacity(SynchronousCompute) -> SynchronousComputeCapacity
 
 pub fn synchronous_compute_join_output_ceiling(SynchronousCompute, Int32) -> Int64?
+
+pub fn valid_content_cid(String) -> Bool
 
 pub fn valid_quantity(Int64?) -> Bool
 
@@ -415,6 +430,194 @@ pub struct InstalledCapabilityProfiles[I] {
 }
 pub fn[I] InstalledCapabilityProfiles::select(Self[I], String) -> I?
 
+pub(all) struct InstalledHttpEffectCreate {
+  revision : String
+  binding_cid : String
+  resource : String
+  authority : String
+  connection : String
+  origin : String
+  credential_environment : String
+  credential_site : @remote_credential.InstalledCredentialSite
+  permissions : Array[String]
+  approval : String
+  footprint : @json.Json
+  ca_path : String?
+  recipe : InstalledHttpEffectSavedCreateRecipe
+  recovery_binding : @json.Json
+  prepare_row : (@canonical_json.CanonicalValue) -> InstalledHttpEffectCreateRow?
+  restore_row : (@decode_core.Cursor, Int32, Int32, @canonical_json.CanonicalValue, String) -> InstalledHttpEffectSavedCreateRow?
+}
+
+pub(all) struct InstalledHttpEffectCreateConfirmation {
+  resource : String
+  request : @connector_io.Request
+  project : (@connector_io.Response) -> @json.Json?
+}
+
+pub(all) struct InstalledHttpEffectCreateInput {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  publication : @decode_core.Cursor
+  account : Bytes
+  installation_root : String
+  registration : String
+  principal : String
+  selected_target : String
+  mapping : @decode_core.Cursor
+}
+
+pub(all) enum InstalledHttpEffectCreateReply {
+  Terminal(@json.Json)
+  Confirm(InstalledHttpEffectCreateConfirmation)
+  Unresolved
+}
+
+pub(all) struct InstalledHttpEffectCreateRow {
+  logical_request_cid : String
+  target_resource : String
+  target_read : @connector_io.Request
+  target_current : (@connector_io.Response) -> Bool?
+  finalize : (String) -> (String, @json.Json)?
+}
+
+pub(all) enum InstalledHttpEffectDeclarationIssue {
+  InvalidConfiguration
+  ConfigurationCapacity
+}
+
+pub(all) struct InstalledHttpEffectMissingTarget {
+  operation : String
+  path : String
+}
+
+pub(all) struct InstalledHttpEffectOriginalDocument {
+  path : String
+  body : Bytes
+  content_cid : String
+}
+
+pub(all) struct InstalledHttpEffectOriginals {
+  site_path : String
+  publication_path : String
+  credential_authority : (@decode_core.Cursor, @decode_core.Cursor) -> String?
+}
+
+pub(all) struct InstalledHttpEffectPublishedTargetInput {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  publication : @decode_core.Cursor
+  principal : String
+  authority : String
+  connection : String
+  origin : String
+  operation : String
+  path : String
+  environment_cid : String
+  environment : @check_environment.WireEnvironment
+  members_match : ((String, String, String) -> Bool) -> Bool
+  fund : (Int64, Int64) -> Bool
+}
+
+pub(all) struct InstalledHttpEffectSavedCreateRecipe {
+  constructors : Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]
+  write : @connector_io.Request
+  target_read : @connector_io.Request
+  metadata_units : Int64
+}
+
+pub(all) struct InstalledHttpEffectSavedCreateRow {
+  request_cid : String
+  logical_request_cid : String
+  request : @connector_io.Request
+  target_resource : String
+  target_read : @connector_io.Request
+  target_current : (@connector_io.Response) -> Bool?
+  project : (Int32, Array[(String, String)]?, Bytes) -> InstalledHttpEffectCreateReply
+}
+
+pub(all) struct InstalledHttpEffectSavedOriginal {
+  authority : String
+  matches_target : (InstalledHttpEffectSavedTarget) -> Bool
+}
+
+pub(all) struct InstalledHttpEffectSavedTarget {
+  kind : String
+  target : String
+  mapping_ref : String
+  mapping_cid : String
+  connection : String
+  authority : String
+  resource : String
+  origin : String
+  credential_file : String?
+  operation : String
+  request_operation : String
+  request_method : String
+  request_body_empty : Bool
+}
+
+pub(all) struct InstalledHttpEffectTarget {
+  owns_mapping : (@decode_core.Cursor) -> Bool
+  read_resource : (String, @connector_io.Request)?
+}
+
+pub(all) struct InstalledHttpEffectTargetInput {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  account : Bytes
+  authority : String
+  connection : String
+  origin : String
+  resource : String
+}
+
+pub(all) struct InstalledLinkedEffectApprovedRow {
+  connector_id : String
+  site_scope : String
+  origin : String
+  resource : String
+  mapping_ref : String
+  mapping_cid : String
+  value_wire : String
+  selector_wire : String
+  dispatch_key_cid : String
+}
+
+pub(all) struct InstalledLinkedEffectBoundRow {
+  logical_cid : String
+  request_cid : String
+  body : String
+}
+
+pub(all) enum InstalledLinkedEffectConfigurationIssue {
+  InvalidConfiguration
+  ForeignAccount
+}
+
+pub(all) struct InstalledLinkedEffectMapping {
+  resource_type : String
+  marker_field : String
+}
+
+pub(all) struct InstalledLinkedEffectSite {
+  origin : String
+  authority : String
+  secret_path : String
+}
+
+pub(all) struct InstalledLinkedEffectSiteReference {
+  scope : String
+  site_path : String
+  metadata_path : String
+  read_resources : (String, String)
+}
+
+pub(all) struct InstalledLinkedEffectSourceReference {
+  connector_id : String
+  source_path : String
+}
+
 type ManagedFixedComputeCandidate[T]
 
 type ManagedFixedComputeChoice[T]
@@ -471,5 +674,12 @@ pub(all) enum SynchronousComputeFailure {
 }
 
 // Type aliases
+pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> InstalledHttpEffectCreate?
+
+pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor, Bytes) -> InstalledHttpEffectOriginals?
+
+pub type InstalledHttpEffectSavedOriginalAdmitter = (@decode_core.Cursor, Bytes, InstalledHttpEffectOriginalDocument, InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[InstalledHttpEffectSavedOriginal, InstalledHttpEffectDeclarationIssue]
+
+pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
 
 // Traits

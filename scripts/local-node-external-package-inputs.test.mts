@@ -282,7 +282,7 @@ async function externalFixtureLoader(role: string, ports: FakeModule): Promise<(
 // explicit typed Core ports and the compiled Common HTTP policy. No Resource or ordinary acceptance.
 async function assertExternalStandardPlan(options: {write: {operation: string}; providerMoon: StandardPlan['providerMoon']}, profile: object) {
   const {deriveInstalledRowWrite} = await import('../adapters/host-node/installed-row-effect-standard-write.mjs');
-  const standard = deriveInstalledRowWrite(options.write, 'external_effect', fixtureHttpValidation);
+  const standard = deriveInstalledRowWrite(options.write, 'external_effect', 'sha256:' + 'd'.repeat(64), fixtureHttpValidation);
   const quantities = Array.from({length:5},()=>Object.freeze({}));
   const capture = Object.freeze({}), request = Object.freeze({}), write = Object.freeze({});
   const originalPlan = Object.freeze({}), demand = Object.freeze({});

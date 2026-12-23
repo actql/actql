@@ -61,6 +61,24 @@ pub(all) enum CommentSubjectFailure {
 }
 
 ///|
+pub fn CommentSubjectFailure::definitive(self : Self) -> Bool {
+  match self {
+    Exchange(PermissionDenied | NotFound | Gone) => true
+    Graphql(
+      WrongType(_)
+      | SubjectUnavailable
+      | Errors("NOT_FOUND")
+      | Errors("FORBIDDEN")
+      | ForeignSubject
+      | ForeignRepository
+      | IdRepresentationChanged
+      | BindingChanged,
+    ) => true
+    _ => false
+  }
+}
+
+///|
 /// Observe the original, authorized subject check. A repository mismatch
 /// cannot be repaired by choosing a different Issue or repository.
 pub fn observe_comment_subject(

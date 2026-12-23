@@ -64,6 +64,14 @@ test('a selected module must export the installation entries', async () => {
   }
 });
 
+test('an Effect publisher cannot supply a Node execution entry', async () => {
+  const publisher = {check: (profile: unknown) => profile,
+    identityParts: (profile: unknown) => [profile], publish() {}};
+  const selected = entry({effect: {load: async () => publisher}});
+  assert.equal(await loadInstalledEffectModule(selected, 'publication'), publisher);
+  await assert.rejects(loadInstalledEffectModule(selected), {code: 'InvalidInstalledConnectorModule'});
+});
+
 test('declared registration is verified against the loaded implementation', () => {
   const declared = entry();
   const adapter = {connectorRegistration: 'example', connectorRevision: 'example/0.1'};

@@ -1417,6 +1417,15 @@ jobs:
           export ACTQL_TEST_NOTION_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_NOTION_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test adapters/connectors/notion/test/notion-adopted-users.fixture.mjs
+      - name: Exercise installed GitHub comments through the CLI, SDK, and HTTPS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_GITHUB_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_GITHUB_SOURCE_SHA="$(git rev-parse HEAD)"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GITHUB_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test \
+            --test-name-pattern='^(Native CLI (approval|submits)|each adopted GitHub Mapping|a declared File feeds|a registered GitHub CREATE (refuses a moved Issue|keeps an unknown reply))' \
+            adapters/connectors/github/test/github-comment-effect.integration.test.mjs
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
