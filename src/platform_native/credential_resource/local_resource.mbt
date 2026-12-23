@@ -182,7 +182,7 @@ pub async fn[Cause] observe_native_local_credential_exchange(
     LocalGrant(grant),
     use_id,
     LocalScope(scope),
-    Some(scope.request_path),
+    FixedPath(scope.request_path),
     body,
     current,
     exchange,
@@ -213,12 +213,11 @@ pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
     RemoteGrant(grant),
     use_id,
     RemoteScope(scope),
-    None,
+    DeclaredReadTarget(target),
     body,
     current,
     exchange,
     allow_missing_target=false,
-    read_target=Some(target),
     observe_body~,
   )
 }
@@ -229,12 +228,11 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   scope : NativeOwnedCredentialScope,
-  expected_path : String?,
+  target : NativeCredentialTargetSelection,
   body : Bytes,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
   allow_missing_target~ : Bool,
-  read_target~ : @io.CredentialRequestTarget? = None,
   observe_body~ : (Bytes) -> Observation,
 ) -> Result[
   (NativeCredentialResponse, Observation),
@@ -250,11 +248,10 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
       grant,
       use_id,
       scope,
-      expected_path,
+      target,
       verb,
       body,
       Some(current),
-      read_target~,
     ) {
     Ok(value) => value
     Err(UseAlreadyClaimed) =>
@@ -298,7 +295,7 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
       service,
       prepared.grant,
       prepared.use_id,
-      read_target~,
+      target=Some(target),
     )
     is Ok(original) &&
     owned_credential_use_cid(original) == prepared.use_cid &&
@@ -318,7 +315,7 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
         prepared,
         response,
         allow_missing_target~,
-        allow_read_retry=read_target is Some(_),
+        allow_read_retry=target is DeclaredReadTarget(_),
       )
       .map(receipt => (receipt, observed))
       .map_err(issue => @effect.PossiblySent(CredentialExchangeOwner(issue)))

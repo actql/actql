@@ -234,6 +234,7 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
   let stages = []
   let sent = []
   let allowed = Ref(true)
+  let now = Ref(1L)
   let service = install_native_credential_resource_service_with_clock(
     database,
     None,
@@ -253,7 +254,7 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
       stages.push(authorization.stage)
       allowed.val
     },
-    () => 1L,
+    () => now.val,
     claim_initial_remote_use=Some((_, _, _) => Ok(())),
     retain_remote_use=Some(_ => Ok(())),
   ).unwrap()
@@ -292,7 +293,57 @@ async test "declared HTTP read spends one ordinal on each exact authorised page"
   allowed.val = true
   assert_eq(send("first", "/records?cursor=a", 429).unwrap().0.status, 429)
   assert_eq(send("second", "/records?cursor=b", 200).unwrap().0.status, 200)
-  assert_true(send("second", "/records?cursor=c", 200) is Err(_))
+  assert_true(
+    send("second", "/records?cursor=c", 200)
+    is Err(@effect.PossiblySent(CredentialExchangeOwner(UseAlreadyClaimed))),
+  )
+  let original = database.read(use_scope(grant_cid), "second").unwrap()
+  assert_true(
+    read_owned_credential_use(
+      service,
+      RemoteGrant(grant),
+      "second",
+      target=Some(FixedPath("/records")),
+    )
+    is Err(Journal(@sqlite.Collision)),
+  )
+  assert_true(
+    read_owned_credential_use(
+      service,
+      RemoteGrant(grant),
+      "second",
+      target=Some(
+        DeclaredReadTarget(
+          @io.credential_request_target("/records?cursor=c").unwrap(),
+        ),
+      ),
+    )
+    is Err(Journal(@sqlite.Collision)),
+  )
+  now.val = native_credential_scope_expiry(grant, scope).unwrap()
+  assert_true(
+    send("second", "/records?cursor=b", 200)
+    is Err(
+      @effect.DefinitelyNotSent(
+        CredentialExchangeOwner(Credential(@credential.CredentialGrantInactive)),
+      ),
+    ),
+  )
+  assert_true(
+    send("after-expiry", "/records?cursor=c", 200)
+    is Err(
+      @effect.DefinitelyNotSent(
+        CredentialExchangeOwner(Credential(@credential.CredentialGrantInactive)),
+      ),
+    ),
+  )
+  assert_eq(
+    database.lookup_claim_ordinal(use_scope(grant_cid), "after-expiry").unwrap(),
+    None,
+  )
+  let retained = database.read(use_scope(grant_cid), "second").unwrap()
+  assert_eq(retained.revision, original.revision)
+  assert_eq(retained.body, original.body)
   assert_eq(sent, ["/records?cursor=a", "/records?cursor=b"])
   assert_eq(stages, [
     "claim", "claim", "send", "http-return", "claim", "send", "http-return", "claim",

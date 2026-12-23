@@ -85,6 +85,13 @@ pub(all) struct NativeCredentialUseStatus {
 }
 
 ///|
+priv enum NativeCredentialTargetSelection {
+  InstalledPath
+  FixedPath(String)
+  DeclaredReadTarget(@io.CredentialRequestTarget)
+}
+
+///|
 struct NativeCredentialResourceService {
   database : @sqlite.Database
   client : @http.Client?
@@ -641,9 +648,13 @@ fn call_native_credential_resource_owned_scope(
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   guard service.client is Some(client) else { return Err(InvalidConfiguration) }
+  let target = match expected_path {
+    None => InstalledPath
+    Some(path) => FixedPath(path)
+  }
   let prepared = match
     prepare_native_credential_resource_owned_scope(
-      service, grant, use_id, scope, expected_path, verb, body, current,
+      service, grant, use_id, scope, target, verb, body, current,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -707,19 +718,22 @@ fn prepare_native_credential_resource_owned_scope(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   scope : NativeOwnedCredentialScope,
-  expected_path : String?,
+  target : NativeCredentialTargetSelection,
   verb : @http.NativeHttpMethod,
   body : Bytes,
   current : (() -> Bool)?,
-  read_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativePreparedCredentialHttp, NativeCredentialResourceIssue] {
   guard owned_operation_for(service, scope) is Some(configured) &&
     configured.verb == verb else {
     return Err(AccessDenied)
   }
-  let operation = match read_target {
-    None => configured
-    Some(target) => {
+  let operation = match target {
+    InstalledPath => configured
+    FixedPath(path) => {
+      guard path == configured.path else { return Err(AccessDenied) }
+      configured
+    }
+    DeclaredReadTarget(target) => {
       guard scope is RemoteScope(_) &&
         verb is @http.Get &&
         !configured.path.contains("?") &&
@@ -768,9 +782,6 @@ fn prepare_native_credential_resource_owned_scope(
     verb,
     path: operation.path,
     body: saved_body,
-  }
-  if expected_path is Some(path) {
-    guard path == operation.path else { return Err(AccessDenied) }
   }
   let trusted_now_ms = match observe_trusted_clock(service) {
     Ok(value) => value
@@ -826,7 +837,7 @@ fn prepare_native_credential_resource_owned_scope(
         // The callback can persist a claim, lose current permission or outlive
         // the grant. Keep its original responsibility but consume no Resource
         // ordinal after a refused current authorization/lifetime/revocation.
-        if read_target is None &&
+        if !(target is DeclaredReadTarget(_)) &&
           !authorize_owned_credential(service, scope, {
             stage: "claim",
             grant_cid,
@@ -866,7 +877,7 @@ fn prepare_native_credential_resource_owned_scope(
       revoked,
       scope,
       max_uses,
-      read_target~,
+      target~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -908,7 +919,7 @@ fn prepare_native_credential_resource_owned_scope(
   }
   // A declared read target always enters through guarded exchange, which
   // authorizes after physical preparation and immediately before its send.
-  if read_target is Some(_) {
+  if target is DeclaredReadTarget(_) {
     return Ok(prepared)
   }
   let send_time = match observe_trusted_clock(service) {
@@ -1234,14 +1245,9 @@ fn read_owned_credential_use(
   service : NativeCredentialResourceService,
   grant : NativeOwnedCredentialGrant,
   use_id : String,
-  read_target~ : @io.CredentialRequestTarget? = None,
+  target~ : NativeCredentialTargetSelection? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
-  read_owned_credential_use_record(
-    service.database,
-    grant,
-    use_id,
-    read_target~,
-  )
+  read_owned_credential_use_record(service.database, grant, use_id, target~)
 }
 
 ///|
@@ -1250,7 +1256,7 @@ fn read_owned_credential_use_record(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
-  read_target~ : @io.CredentialRequestTarget? = None,
+  target~ : NativeCredentialTargetSelection? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let grant_cid = owned_credential_grant_cid(grant)
   let use_record = match
@@ -1263,7 +1269,7 @@ fn read_owned_credential_use_record(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  admit_owned_credential_use_record(grant, use_id, use_record, read_target~)
+  admit_owned_credential_use_record(grant, use_id, use_record, target~)
 }
 
 ///|
@@ -1273,7 +1279,7 @@ fn admit_owned_credential_use_record(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   use_record : @sqlite.NativeJournalValue,
-  read_target~ : @io.CredentialRequestTarget? = None,
+  target~ : NativeCredentialTargetSelection? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let use_record_text = @utf8.decode(use_record.body) catch {
     _ => return Err(Journal(@sqlite.Collision))
@@ -1282,12 +1288,13 @@ fn admit_owned_credential_use_record(
     .split("\n")
     .map(value => value.to_owned())
     .collect()
-  let (use_cid, use_json) = match fields {
-    [cid, json] if read_target is None => (cid, json)
-    [cid, json, target] if grant is RemoteGrant(_) &&
-      @io.credential_request_target(target) is Some(_) &&
-      read_target.map(expected => expected.text() == target).unwrap_or(true) =>
-      (cid, json)
+  let (use_cid, use_json) = match (fields, target) {
+    ([cid, json], None | Some(InstalledPath | FixedPath(_))) => (cid, json)
+    ([cid, json, path], None) if grant is RemoteGrant(_) &&
+      @io.credential_request_target(path) is Some(_) => (cid, json)
+    ([cid, json, path], Some(DeclaredReadTarget(expected))) if grant
+      is RemoteGrant(_) &&
+      path == expected.text() => (cid, json)
     _ => return Err(Journal(@sqlite.Collision))
   }
   let admitted_use = match
