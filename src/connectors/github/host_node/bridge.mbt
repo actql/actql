@@ -35,17 +35,6 @@ fn optional_number(value : Int64?) -> Json {
 }
 
 ///|
-fn issue_text(issue : @catalog.IssuePageIssue) -> Json {
-  match issue {
-    MissingRequiredField(field) =>
-      { "issue": "MissingRequiredField", "field": Json(field) }
-    NullRequiredField(field) =>
-      { "issue": "NullRequiredField", "field": Json(field) }
-    InvalidField(field) => { "issue": "InvalidField", "field": Json(field) }
-  }
-}
-
-///|
 fn basis_json(basis : @catalog.RateLimitBasis) -> Json {
   {
     "retryAfterSeconds": optional_number(basis.retry_after_seconds),
@@ -232,25 +221,6 @@ pub fn github_comment_effect_outcome_json(
     headers_observed,
   )
   @catalog.comment_effect_outcome(status, outcome).stringify()
-}
-
-///|
-fn graphql_issue_name(issue : @catalog.GraphqlResponseIssue) -> Json {
-  match issue {
-    InvalidResponse => { "kind": "InvalidResponse" }
-    RateLimited => { "kind": "RateLimited" }
-    Errors(kind) => { "kind": "Errors", "type": Json(kind) }
-    RepositoryUnavailable => { "kind": "RepositoryUnavailable" }
-    SubjectUnavailable => { "kind": "SubjectUnavailable" }
-    ForeignSubject => { "kind": "ForeignSubject" }
-    WrongType(name) => { "kind": "WrongType", "type": Json(name) }
-    ForeignRepository => { "kind": "ForeignRepository" }
-    IdRepresentationChanged => { "kind": "IdRepresentationChanged" }
-    BindingChanged => { "kind": "BindingChanged" }
-    MissingCursor => { "kind": "MissingCursor" }
-    BudgetExceeded => { "kind": "BudgetExceeded" }
-    Row(row) => { "kind": "Row", "row": issue_text(row) }
-  }
 }
 
 ///|

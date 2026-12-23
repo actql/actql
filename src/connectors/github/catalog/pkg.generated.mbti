@@ -4,6 +4,8 @@ package "actql/actql/connectors/github/catalog"
 import {
   "actql/actql/connector_io",
   "actql/actql/decode_core",
+  "actql/actql/execution_relation",
+  "actql/actql/source_value",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -63,6 +65,18 @@ pub fn confirmed_comment_effect_outcome(ConfirmedComment) -> @json.Json
 
 pub fn finalize_comment_request(String, String, String, String) -> Result[FinalizedCommentRequest, CommentRequestIssue]
 
+pub fn github_add_comment_request_construction_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn github_comment_confirmation_request_inventory() -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn github_comment_request_construction_inventory(Bool) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn github_comment_request_wire_bounds(Bool) -> (Int64, Int64)
+
+pub fn github_comment_subject_request_construction_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn graphql_issue_diagnostic(GraphqlResponseIssue) -> @json.Json
+
 pub fn header_value(HeaderObservation, String) -> String?
 
 pub let installed_comment_profile_version : String
@@ -70,6 +84,12 @@ pub let installed_comment_profile_version : String
 pub let installed_repository_publication_version : String
 
 pub let installed_site_version : String
+
+pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
+pub fn installed_standard_create_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
+pub fn installed_standard_create_http_limits() -> Array[Int32]
 
 pub fn issue_comment_subjects_request(String, String, Int32, String?) -> Result[String, GraphqlRequestIssue]
 
@@ -90,6 +110,8 @@ pub fn issue_page_read_close(IssuePageRead) -> Unit
 pub fn issue_page_read_finish(IssuePageRead) -> Result[GraphqlIssuePage, GraphqlResponseIssue]
 
 pub fn issue_page_read_next_request(IssuePageRead, Int32) -> Result[String?, GraphqlResponseIssue]
+
+pub fn issue_row_diagnostic(IssuePageIssue) -> @json.Json
 
 pub let issues_query : String
 

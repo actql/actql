@@ -26,7 +26,8 @@ pub fn github_original_marked_comment_request_json(
     origin.has_prefix("https://") &&
     verb == "POST" &&
     path == "/graphql" else {
-    return ({ "refused": graphql_issue_name(BindingChanged) } : Json).stringify()
+    return (
+      { "refused": @catalog.graphql_issue_diagnostic(BindingChanged) } : Json).stringify()
   }
   let json : Json = match
     @catalog.admit_original_marked_comment_request(
@@ -39,7 +40,7 @@ pub fn github_original_marked_comment_request_json(
       request_tag,
     ) {
     Ok(_) => { "original": { "subject_id": Json(subject_id) } }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
+    Err(issue) => { "refused": @catalog.graphql_issue_diagnostic(issue) }
   }
   json.stringify()
 }
@@ -69,7 +70,8 @@ pub fn github_comment_confirmation_json(
     repository_database_id >= 1.0 &&
     repository_database_id <= 2147483647.0 &&
     repository_database_id.to_int().to_double() == repository_database_id else {
-    return ({ "refused": graphql_issue_name(InvalidResponse) } : Json).stringify()
+    return (
+      { "refused": @catalog.graphql_issue_diagnostic(InvalidResponse) } : Json).stringify()
   }
   let json : Json = match
     @catalog.project_comment_confirmation_response(
@@ -91,7 +93,7 @@ pub fn github_comment_confirmation_json(
         "subject_id": Json(comment.subject_id),
         "observation": @catalog.confirmed_comment_effect_outcome(comment),
       }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
+    Err(issue) => { "refused": @catalog.graphql_issue_diagnostic(issue) }
   }
   json.stringify()
 }

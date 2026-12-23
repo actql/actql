@@ -64,8 +64,8 @@ test "GitHub CREATE native inventory covers both escaped request Strings before 
   let body = "\u{1}".repeat(65536)
   let original = @catalog.add_comment_request(subject, body).unwrap()
   let exported = github_add_comment_request_json(subject, body)
-  let inventory = github_comment_request_construction_inventory(false).unwrap()
-  let (inner, outer) = github_comment_request_wire_bounds(false)
+  let inventory = @catalog.github_comment_request_construction_inventory(false).unwrap()
+  let (inner, outer) = @catalog.github_comment_request_wire_bounds(false)
   assert_eq(original.length().to_int64(), inner)
   assert_eq(exported.length().to_int64(), outer)
   assert_true(inner > 300000L)
@@ -86,7 +86,7 @@ test "GitHub CREATE constructor inventory does not change original Unicode or re
   let body = "\u{1F600}".repeat(65536)
   let original = @catalog.add_comment_request(subject, body).unwrap()
   let exported = github_add_comment_request_json(subject, body)
-  let (inner, outer) = github_comment_request_wire_bounds(false)
+  let (inner, outer) = @catalog.github_comment_request_wire_bounds(false)
   assert_true(original.length().to_int64() < inner)
   assert_true(exported.length().to_int64() < outer)
   assert_eq(@json.parse(exported), ({ "body": Json(original) } : Json))
@@ -109,7 +109,7 @@ test "GitHub subject-check inventory is separate and prices the same original ex
   let subject = "\u{1}".repeat(256)
   let original = @catalog.comment_subject_request(subject).unwrap()
   let exported = github_comment_subject_request_json(subject)
-  let (inner, outer) = github_comment_request_wire_bounds(true)
+  let (inner, outer) = @catalog.github_comment_request_wire_bounds(true)
   assert_eq(original.length().to_int64(), inner)
   assert_eq(exported.length().to_int64(), outer)
   assert_eq(@json.parse(exported), ({ "body": Json(original) } : Json))
@@ -253,7 +253,9 @@ test "standard CREATE response geometry admits original success and nested refus
   assert_true(@source.parse_json(failed, limits) is Ok(_))
   // Use the ORIGINAL nominal refusal projection, including nested Row output.
   let refused : Json = {
-    "refused": graphql_issue_name(Row(MissingRequiredField("original"))),
+    "refused": @catalog.graphql_issue_diagnostic(
+      Row(MissingRequiredField("original")),
+    ),
   }
   assert_true(
     @source.parse_json(refused.stringify(), profile[3].2.unwrap()) is Ok(_),

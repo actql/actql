@@ -22,7 +22,7 @@ fn subject_exchange_refusal(issue : @catalog.CommentSubjectFailure) -> Json {
         RateLimited => ("GitHubRateLimited", false)
         _ => ("GitHubCommentSubjectRefused", false)
       }
-      (code, definitive, "refusal", graphql_issue_name(issue))
+      (code, definitive, "refusal", @catalog.graphql_issue_diagnostic(issue))
     }
   }
   let fields = { "code": Json(code), "definitive": Json(definitive) }
