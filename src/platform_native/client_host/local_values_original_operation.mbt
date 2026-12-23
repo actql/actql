@@ -611,9 +611,8 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
       let progress : Result[
         (@local.LocalValuesExecution, Array[(Int32, Double)]),
         (@local.LocalValuesExecutionFailure, Unit?),
-      ] = @local.drive_scheduled_local_task_execution(
+      ] = @local.drive_scheduled_local_tasks(
         original_tasks.tasks,
-        1024,
         _ => Ok(()),
         schedule_clock,
         yield_turn,

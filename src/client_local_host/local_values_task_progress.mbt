@@ -1,4 +1,7 @@
 ///|
+const LOCAL_TASK_COMPUTE_QUANTUM : Int32 = 8192
+
+///|
 priv enum LocalValuesTaskContinuation {
   NextTask
   StartTask(LocalComputeTaskPlan)
@@ -139,10 +142,12 @@ pub fn[Output] drive_local_task_execution_scope(
   scope : LocalValuesTaskExecutionScope[Output],
 ) -> Result[Output, LocalValuesExecutionFailure] {
   let slots = @strategy.host_task_steps(scope.first, scope.count)
-  // A blocking caller has already admitted this scope. It services turns
-  // immediately, with the original managed driver's 1024-unit slice.
+  // A blocking caller has already admitted this scope and services turns immediately.
   for step = NextTask {
-    match scope.drive_until_wait(slots, 1024, step, _ => (), _ => ()) {
+    match
+      scope.drive_until_wait(slots, LOCAL_TASK_COMPUTE_QUANTUM, step, _ => (), _ => {
+        ()
+      }) {
       Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
       Ok(AwaitSourceInputs(_, _)) =>
@@ -155,6 +160,28 @@ pub fn[Output] drive_local_task_execution_scope(
       Err(issue) => return Err(issue)
     }
   }
+}
+
+///|
+/// Drive the admitted scope with the ordinary Local compute quantum.
+pub async fn[Output, Cause] drive_scheduled_local_tasks(
+  scope : LocalValuesTaskExecutionScope[Output],
+  authorize : async (Int32) -> Result[Unit, Cause] noraise,
+  now : () -> Double,
+  yield_turn : async () -> Bool noraise,
+  observe_task~ : ((Int32, Double?) -> Unit)? = None,
+) -> Result[
+  (Output, Array[(Int32, Double)]),
+  (LocalValuesExecutionFailure, Cause?),
+] noraise {
+  drive_scheduled_local_task_execution(
+    scope,
+    LOCAL_TASK_COMPUTE_QUANTUM,
+    authorize,
+    now,
+    yield_turn,
+    observe_task~,
+  )
 }
 
 ///|

@@ -671,9 +671,8 @@ pub async fn NativeClientSourceWork::execute_compute_cooperative(
   }
   let failure : Ref[NativeLocalSourceTaskFailure?] = Ref(None)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
-  @local.drive_scheduled_local_task_execution(
+  @local.drive_scheduled_local_tasks(
     self.compute_task_scope(physical, failure),
-    1024,
     authorize,
     () => @env.now().to_double(),
     yield_turn,

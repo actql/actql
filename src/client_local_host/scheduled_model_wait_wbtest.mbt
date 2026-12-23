@@ -110,13 +110,9 @@ async test "a selected Model wait resumes the same admitted task and currentness
       assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
       continue
     }
-    let outcome = drive_scheduled_local_task_execution(
-      scope,
-      64,
-      authorize,
-      () => 0.0,
-      () => true,
-    )
+    let outcome = drive_scheduled_local_tasks(scope, authorize, () => 0.0, () => {
+      true
+    })
     assert_eq(selected.val, 1)
     assert_eq(physical_waits.val, 1)
     match (mode, outcome) {

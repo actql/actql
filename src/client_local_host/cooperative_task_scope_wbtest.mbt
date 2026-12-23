@@ -44,9 +44,7 @@ async test "a refused physical task keeps its cleanup and never starts the next 
     let failure = if blocking {
       drive_local_task_execution_scope(scope)
     } else {
-      drive_scheduled_local_task_execution(scope, 1024, authorize, () => 0.0, () => {
-        true
-      })
+      drive_scheduled_local_tasks(scope, authorize, () => 0.0, () => true)
       .map(_ => ())
       .map_err(error => error.0)
     }

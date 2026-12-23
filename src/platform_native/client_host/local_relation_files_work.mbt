@@ -1137,9 +1137,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let progress = match tasks {
     Err(failure) => Err(failure)
     Ok(scope) =>
-      @local.drive_scheduled_local_task_execution(
+      @local.drive_scheduled_local_tasks(
         scope,
-        1024,
         fn(_) -> Result[Unit, Unit] { Ok(()) },
         () => 0.0,
         yield_turn,

@@ -65,9 +65,8 @@ async fn NativeClientSourceWork::execute_installed_captured_tasks(
   let executed = match scope {
     Err(issue) => Err(issue)
     Ok(scope) =>
-      @local.drive_scheduled_local_task_execution(
+      @local.drive_scheduled_local_tasks(
         scope,
-        1024,
         authorize,
         () => @env.now().to_double(),
         yield_turn,
