@@ -288,10 +288,10 @@ fn resident_provider_observe(
         max_request_bytes: 0,
         request_headers: None,
         response_headers: None,
-        credential: SecretFile(retained_runtime_required_env(
-          "ACTQL_TEST_NATIVE_HTTP_BEARER_ROOT",
-        ) +
-        "/control"),
+        credential: SecretFile(
+          retained_runtime_required_env("ACTQL_TEST_NATIVE_HTTP_BEARER_ROOT") +
+          "/control",
+        ),
       },
     ],
     authorization => {

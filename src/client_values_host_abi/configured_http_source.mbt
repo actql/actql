@@ -23,8 +23,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   prepare : JsPrepareInstalledHttpSource,
 ) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] {
-  self.http_source_cleanup
-  .assemble_sources(
+  self.http_source_cleanup.assemble_sources(
     journal,
     runtime,
     originals,

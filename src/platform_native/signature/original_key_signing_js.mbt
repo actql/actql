@@ -47,7 +47,9 @@ fn Library::prepare_original_key_operation(
   material : (@filesystem.PrivateFileProjection, Bytes, Bytes)?,
   operation_available : Bool,
 ) -> Result[OriginalKeySigningAttempt, NativeSignatureIssue] {
-  self.require_current().bind(_ => {
+  self
+  .require_current()
+  .bind(_ => {
     guard operation_available else { return Err(UnsupportedTarget) }
     guard self.active_signatures < 2147483647 else {
       return Err(CleanupPending)
@@ -108,7 +110,8 @@ fn[T] OriginalKeySigningAttempt::read_private_original(
           .bind(_ => self.library.require_current())
           .bind(_ => operate(signing_bytes_view(buffer, used)))
           .bind(output => {
-            key.check_reader(reader)
+            key
+            .check_reader(reader)
             .map_err(original_signing_file_issue)
             .map(_ => output)
           })
@@ -146,23 +149,28 @@ fn[T] OriginalKeySigningAttempt::operate_on_original(
   operate : (Bytes) -> Result[T, NativeSignatureIssue],
 ) -> Result[T, NativeSignatureIssue] {
   self.active = true
-  defer { self.active = false }
-  let observed = self.library.require_current().bind(_ => {
-    match key.open_reader_with_custody() {
-      Err(failure) => {
-        self.reader = Some(OpenFailed(failure))
-        Err(original_signing_file_issue(failure.issue()))
+  defer {
+    self.active = false
+  }
+  let observed = self.library
+    .require_current()
+    .bind(_ => {
+      match key.open_reader_with_custody() {
+        Err(failure) => {
+          self.reader = Some(OpenFailed(failure))
+          Err(original_signing_file_issue(failure.issue()))
+        }
+        Ok(reader) => {
+          self.reader = Some(Opened(reader))
+          self.read_private_original(key, reader, operate)
+        }
       }
-      Ok(reader) => {
-        self.reader = Some(Opened(reader))
-        self.read_private_original(key, reader, operate)
-      }
-    }
-  })
+    })
   if observed is Err(issue) {
     self.primary = Some(issue)
   }
-  self.retire_reader()
+  self
+  .retire_reader()
   .bind(_ => observed)
   .bind(output => self.library.require_current().map(_ => output))
 }
@@ -171,7 +179,9 @@ fn[T] OriginalKeySigningAttempt::operate_on_original(
 pub fn OriginalKeySigningAttempt::sign_once(
   self : Self,
 ) -> Result[String, NativeSignatureIssue] {
-  self.require_original_owner().bind(_ => {
+  self
+  .require_original_owner()
+  .bind(_ => {
     guard self.material is Some((key, expected, message)) else {
       return Err(Signing("original signing attempt already spent"))
     }
@@ -179,14 +189,16 @@ pub fn OriginalKeySigningAttempt::sign_once(
     guard self.library.primitives.sign_original_ed25519 is Some(sign) else {
       return Err(UnsupportedTarget)
     }
-    self.operate_on_original(key, bytes => {
+    self
+    .operate_on_original(key, bytes => {
       sign(bytes, expected, message).bind(signature => {
         guard signature.length() == 64 else {
           return Err(Signing("physical signing result unavailable"))
         }
         Ok(signature)
       })
-    }).map(signature => {
+    })
+    .map(signature => {
       self.signature = Some(signature)
       @base64.encode(signature, padding=false, url_safe=true)
     })
@@ -202,7 +214,9 @@ fn Library::project_original_ed25519_raw32(
   guard self.primitives.project_original_ed25519 is Some(project) else {
     return Err(UnsupportedTarget)
   }
-  self.prepare_original_key_operation(None, true).bind(original => {
+  self
+  .prepare_original_key_operation(None, true)
+  .bind(original => {
     let projected = original.operate_on_original(key, project)
     if original.close_checked() is Ok(_) {
       projected

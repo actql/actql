@@ -116,22 +116,44 @@ fn NativeLocalHttpSourceCleanup::bind_key(
   let expected = match configuration.public_key_path {
     None => None
     Some(path) =>
-      match self.read_configured_file(journal, path, 8192, diagnostic_ceiling, primitives?) {
-        Ok(bytes) => Some(@utf8.decode(bytes)) catch { _ => return Err(InvalidInput) }
+      match
+        self.read_configured_file(
+          journal,
+          path,
+          8192,
+          diagnostic_ceiling,
+          primitives?,
+        ) {
+        Ok(bytes) =>
+          Some(@utf8.decode(bytes)) catch {
+            _ => return Err(InvalidInput)
+          }
         Err(issue) => return Err(issue)
       }
   }
   self
-  .open_named_file(configuration.site.signing_key_path, diagnostic_ceiling, true, primitives)
+  .open_named_file(
+    configuration.site.signing_key_path,
+    diagnostic_ceiling,
+    true,
+    primitives,
+  )
   .bind(pair => {
     pair.0
     .adopt_private_file_projection(pair.1)
     .map_err(issue => Filesystem(issue))
   })
   .bind(key => {
-    crypto.project_original_ed25519_public_spki(key, expected, close => self.retain(close))
+    crypto
+    .project_original_ed25519_public_spki(key, expected, close => {
+      self.retain(close)
+    })
     .map_err(issue => NativeLocalAdoptionIssue::Crypto(issue))
-    .bind(pem => journal.bind_http_source_credential_in_original_read(original, crypto, key, pem))
+    .bind(pem => {
+      journal.bind_http_source_credential_in_original_read(
+        original, crypto, key, pem,
+      )
+    })
   })
   .map(pair => {
     self.retain(pair.1)
@@ -173,13 +195,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   let definition = original.physical_configuration()
   let issuer = match
-    self.bind_key(
-      journal,
-      original,
-      crypto,
-      diagnostic_ceiling,
-      primitives?,
-    ) {
+    self.bind_key(journal, original, crypto, diagnostic_ceiling, primitives?) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -224,7 +240,9 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[Issue],
+    (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
+      Issue,
+    ],
     NativeLocalAdoptionIssue,
   ],
   sources~ : Array[NativeLocalSiteSources],
@@ -232,14 +250,17 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for original in originals {
-    let credential : @credential_resource.NativeCredentialMaterial = match original.physical_configuration().secret_path {
+    let credential : @credential_resource.NativeCredentialMaterial = match
+      original.physical_configuration().secret_path {
       Some(path) => SecretFile(path)
       None if host_resolver => HostResolver
       None => return Err(InvalidInput)
     }
-    match self.assemble_source(
-      journal, runtime, original, crypto, credential, diagnostic_ceiling, prepare, primitives,
-    ) {
+    match
+      self.assemble_source(
+        journal, runtime, original, crypto, credential, diagnostic_ceiling, prepare,
+        primitives,
+      ) {
       Ok(source) => sources.push(source)
       Err(issue) => return Err(issue)
     }

@@ -22,7 +22,8 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
   }
   let cleanup = self.http_sources
   let ports = []
-  cleanup.assemble_sources(
+  cleanup
+  .assemble_sources(
     capture,
     runtime.physical,
     originals,
@@ -80,5 +81,6 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
       Ok(_ => transport)
     },
     sources=ports,
-  ).map(_ => @local_host.combine_native_local_site_sources(ports, None))
+  )
+  .map(_ => @local_host.combine_native_local_site_sources(ports, None))
 }

@@ -26,10 +26,24 @@ test "Native original private-key signing keeps its same physical child and spen
     "-----END PUBLIC KEY-----\n"
   let pending = Ref(0)
   let retain_pending = _ => pending.val += 1
-  assert_eq(library.project_original_ed25519_public_spki(key, None, retain_pending), Ok(public_one))
-  assert_eq(library.project_original_ed25519_public_spki(key, Some(public_one), retain_pending), Ok(public_one))
+  assert_eq(
+    library.project_original_ed25519_public_spki(key, None, retain_pending),
+    Ok(public_one),
+  )
+  assert_eq(
+    library.project_original_ed25519_public_spki(
+      key,
+      Some(public_one),
+      retain_pending,
+    ),
+    Ok(public_one),
+  )
   assert_true(
-    library.project_original_ed25519_public_spki(key, Some(public_two), retain_pending)
+    library.project_original_ed25519_public_spki(
+      key,
+      Some(public_two),
+      retain_pending,
+    )
     is Err(InvalidPrivateKey(_)),
   )
   assert_eq(pending.val, 0)

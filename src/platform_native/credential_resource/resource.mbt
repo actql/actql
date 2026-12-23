@@ -134,7 +134,10 @@ fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
 }
 
 ///|
-fn valid_operation(value : NativeCredentialOperation, host_resolver~ : Bool = false) -> Bool {
+fn valid_operation(
+  value : NativeCredentialOperation,
+  host_resolver~ : Bool = false,
+) -> Bool {
   @io.valid_credential_request_bytes(
     connector_http_method(value.verb),
     0,
@@ -146,7 +149,8 @@ fn valid_operation(value : NativeCredentialOperation, host_resolver~ : Bool = fa
   value.operation.length() <= 512 &&
   @io.credential_request_target(value.path) is Some(_) &&
   (match value.credential {
-    SecretFile(path) => !path.is_empty() && path.length() <= 4096 && !path.contains("\u{0}")
+    SecretFile(path) =>
+      !path.is_empty() && path.length() <= 4096 && !path.contains("\u{0}")
     HostResolver => host_resolver && value.verb is @http.Get
   })
 }
