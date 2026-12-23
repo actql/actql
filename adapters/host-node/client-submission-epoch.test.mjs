@@ -6,7 +6,6 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
@@ -46,27 +45,6 @@ function combinedEpoch(t, databasePath = ':memory:') {
       WHERE namespace = 'client_submission_epoch'`).get().n});
 }
 
-test('Node epoch issuance passes boolean authorization and rejects truthy non-booleans', async t => {
-  const original = combinedEpoch(t);
-  const epoch = await issueNodeClientSubmissionEpoch({
-    moon,
-    authorizedScope: () => ({authorityScopeCid, namespaceId: 'epoch-scope'}),
-    journal: {
-      issueSubmissionEpoch(fields, runtime) {
-        assert.equal(fields.currentAuthorization, true);
-        assert.equal(runtime, moon);
-        return original.issue(fields);
-      },
-    },
-  }, {principalId: 'epoch-user',
-    connection: {mode: 'local', owner: 'local', durability: 'durable', consentRefs: [], runners: []}});
-  assert.equal(original.verify(epoch).validity, 'admissible');
-  for (const currentAuthorization of [false, 1, 'true', {}]) {
-    assert.throws(() => original.issue({authorityScopeCid, currentAuthorization}),
-      {code: 'ClientSubmissionEpochUnauthorized'});
-  }
-  assert.equal(original.count(), 1);
-});
 test('submission epoch authentication binds authority, interval and issuing Host', t => {
   const original = combinedEpoch(t);
   const other = combinedEpoch(t);

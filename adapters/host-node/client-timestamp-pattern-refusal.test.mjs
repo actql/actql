@@ -8,15 +8,9 @@ import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {clientValuesDiscloseSubmitProblem} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {createSubmissionDisclosure} from './client-submission.mjs';
 import {checkedRequestProgramPreparation, requestProgramPreparationProblemCode,
   requestProgramPreparationRefusalCode} from './client-program-preparation.mjs';
 const problemCode = 'ClientProgramTimestampPatternInvalid';
-// An explicit audience-bound report port isolates disclosure from the original
-// typed cause. The actual Request/parser test owns that cause qualification.
-const invalid = JSON.parse(await readFile(new URL(
-  '../../packages/client-wire/fixtures/check-default-type.invalid.json', import.meta.url), 'utf8'));
 function originalRefusal(category = problemCode) {
   const issue = {}, result = {$tag: 0, _0: issue};
   let calls = 0;
@@ -117,33 +111,4 @@ test('combined Local Host retains the original preparation refusals across reope
   }
   assert.deepEqual(census(), {runs: 0, submissions: 3});
   assert.equal(dispatches, 0);
-});
-
-test('current disclosure preserves exact preparation causes only for the original checked audience', async () => {
-  const actor = {principalId: 'original', connection: {}};
-  const scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'original'};
-  let current = true, checks = 0;
-  const disclose = createSubmissionDisclosure(clientValuesDiscloseSubmitProblem, async () => {checks++; return invalid;},
-    async (selectedActor, selectedScope) => {
-      assert.strictEqual(selectedActor, actor);
-      assert.strictEqual(selectedScope, scope);
-      if (!current) throw Object.assign(Error('Scope changed'), {code: 'ClientRequestLookupDenied'});
-    });
-  for (const [code, classification, text] of causes) {
-    const intent = {intentWire: JSON.stringify({kind: 'aql', input: {format: 'sql', text}, parameters: null})};
-    for (const kind of ['not_accepted', 'preparation_failed']) {
-      const outcome = {kind, problem: {code, classification}};
-      const before = checks;
-      assert.deepEqual(await disclose(actor, outcome, scope, intent, invalid), outcome);
-      assert.deepEqual(await disclose(actor, outcome, scope, intent, null), {kind,
-        problem: {code: 'ClientProgramRejected', classification: 'operation_failed'}});
-      assert.equal(checks, before);
-      assert.deepEqual(await disclose(actor, outcome, scope, intent), outcome);
-      assert.equal(checks, before + 1);
-      current = false;
-      await assert.rejects(disclose(actor, outcome, scope, intent, invalid), {code: 'ClientRequestLookupDenied'});
-      await assert.rejects(disclose(actor, outcome, scope, intent), {code: 'ClientRequestLookupDenied'});
-      current = true;
-    }
-  }
 });

@@ -6,7 +6,6 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {open} from '../../packages/node/index.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
 import {CapturedRunExecutionError, CapturedRunPublicationError} from './entry.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
@@ -69,11 +68,6 @@ function records(directory) {
     };
   } finally {journal.close();}
 }
-
-test('Node Local submission requires the Journal capacity check', () => {
-  assert.throws(() => installNodeClientSubmission({values: {}, prepareSubmit() {}}),
-    {code: 'ClientSubmissionJournalCapacityUnavailable'});
-});
 
 // Measure the saved wire at the reserved revision widths, keeping the actual
 // Result observations unless the caller selects the all-unknown observation.

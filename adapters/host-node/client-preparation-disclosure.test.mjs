@@ -6,8 +6,6 @@ import {readFile} from 'node:fs/promises';
 import {installNodeClientProgramPreparation, checkedRequestProgramPreparation,
   checkedRequestSnapshotPreparation, requestProgramCapacityRefusal, retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 import {createDiagnosticObserver} from '../host-common/diagnostic-observer.mjs';
-import {clientValuesDiscloseSubmitProblem, clientValuesSupportsSubmittedCheck} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {createSubmissionDisclosure, observeSubmittedCheck} from './client-submission.mjs';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 
 const invalid = JSON.parse(await readFile(new URL('../../packages/client-wire/fixtures/check-default-type.invalid.json', import.meta.url), 'utf8'));
@@ -103,9 +101,7 @@ test('prepared submission catch uses existing bounded observer without awaiting 
   assert.equal(observer.status().active, 0); observer.close();
 });
 
-// Typed result ports isolate JS refusal transport. The actual audience-bound
-// same-Request projection below is exercised separately, never fabricated by
-// attaching one of these report fixtures to the error or repeating preparation.
+// Typed result ports isolate JS refusal transport.
 function installation(category) {
   let checks = 0, preparations = 0;
   const issue = {private: 'original Request preparation issue'}, result = {$tag: 0, _0: issue};
@@ -163,69 +159,4 @@ test('successful original Request keeps its owner without serializing or consult
   prepare.assertOwned(prepared); assert.equal(prepare.kindOf(prepared), 'effect_free');
   assert.strictEqual(prepare.originalInputs(prepared).parametersCursor, cursor);
   assert.throws(() => prepare.assertOwned({}), /Foreign/);
-});
-
-// Use the current preparation and lookup observations without a standalone
-// Journal record. The installed SDK tests exercise the durable boundary.
-function refusalDisclosure({report = invalid, throwObservation = false, changeScope = false} = {}) {
-  const scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'unit'};
-  const intent = {intentWire: JSON.stringify({
-    kind: sourceRequest.kind, input: sourceRequest.input, parameters: sourceRequest.parameters,
-  })};
-  const outcome = {kind: 'not_accepted',
-    problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}};
-  const failure = Object.assign(new Error('original typed refusal'), {code: 'ClientProgramInvalidInput'});
-  let observes = 0, checks = 0;
-  const disclose = createSubmissionDisclosure(clientValuesDiscloseSubmitProblem, async actual => {
-    assert.deepEqual(actual, {principalId: sourceRequest.principalId, connection: sourceRequest.connection,
-      kind: 'text', scope: 'bound_input', input: sourceRequest.input, parameters: sourceRequest.parameters});
-    checks++;
-    return report;
-  }, async (actual, selected) => {
-    assert.strictEqual(actual, sourceRequest);
-    assert.strictEqual(selected, scope);
-    if (changeScope && observes > 0) throw Object.assign(Error('Scope changed'), {code: 'ClientRequestLookupDenied'});
-  });
-  const observe = () => observeSubmittedCheck(clientValuesSupportsSubmittedCheck, (error, actual) => {
-    assert.strictEqual(error, failure);
-    assert.strictEqual(actual, sourceRequest);
-    observes++;
-    if (throwObservation) throw Error('Reporting unavailable');
-    return report;
-  }, failure, sourceRequest);
-  return {outcome, observe, disclose: observation => disclose(sourceRequest, outcome, scope, intent, observation),
-    counts: () => ({observes, checks})};
-}
-
-test('fresh original refusal projects the same checked result without a semantic recheck', async () => {
-  const report = structuredClone(invalid);
-  const f = refusalDisclosure({report});
-  const original = await f.observe();
-  assert.strictEqual(original, report);
-  assert.strictEqual(await f.disclose(original), f.outcome);
-  assert.deepEqual(f.counts(), {observes: 1, checks: 0});
-});
-
-for (const missing of ['unavailable', 'throw']) {
-  test(`fresh original ${missing} projection cannot select a public semantic recheck`, async () => {
-    const f = refusalDisclosure({report: null, throwObservation: missing === 'throw'});
-    const original = await f.observe();
-    assert.equal(original, null);
-    const result = await f.disclose(original);
-    assert.deepEqual(result, {kind: 'not_accepted',
-      problem: {code: 'ClientProgramRejected', classification: 'operation_failed'}});
-    assert.deepEqual(f.counts(), {observes: 1, checks: 0});
-  });
-}
-
-test('fresh original audience change refuses disclosure and never rechecks the Program', async () => {
-  const f = refusalDisclosure({changeScope: true});
-  await assert.rejects(f.disclose(await f.observe()), {code: 'ClientRequestLookupDenied'});
-  assert.deepEqual(f.counts(), {observes: 1, checks: 0});
-});
-
-test('retained disclosure remains a separate current-audience check-only boundary', async () => {
-  const f = refusalDisclosure();
-  assert.strictEqual(await f.disclose(), f.outcome);
-  assert.deepEqual(f.counts(), {observes: 0, checks: 1});
 });

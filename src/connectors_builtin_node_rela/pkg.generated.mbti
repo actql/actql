@@ -3733,31 +3733,7 @@ pub fn client_submit_attempt_rejected(String) -> Bool
 
 pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
 
-pub fn client_values_can_record_unadmitted_failure(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, () -> Bool) -> Bool
-
-pub fn client_values_check_effect_submit_admission(ExplorerHostValue, ExplorerHostValue) -> Unit
-
-pub fn client_values_classify_submit_problem(String) -> String
-
-pub fn client_values_disclose_submit_problem(ExplorerHostValue, ExplorerHostValue, () -> ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Bool, () -> @js_async.Promise[Unit], (ExplorerHostValue) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
-
 pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
-
-pub fn client_values_observe_submission(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], () -> @js_async.Promise[Unit], () -> ExplorerHostValue, () -> ExplorerHostValue, (ExplorerHostValue) -> ExplorerHostValue, (ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
-
-pub fn client_values_project_named_preparing(ExplorerHostValue) -> ExplorerHostValue
-
-pub fn client_values_project_named_submit_attempt(ExplorerHostValue, String, String, ExplorerHostValue) -> ExplorerHostValue
-
-pub fn client_values_project_preparation_problem(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue
-
-pub fn client_values_project_ready_submission(ExplorerHostValue, String, ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue
-
-pub fn client_values_project_submit_attempt(ExplorerHostValue, String, ExplorerHostValue) -> ExplorerHostValue
-
-pub fn client_values_project_submit_refusal(ExplorerHostValue, String) -> ExplorerHostValue
-
-pub fn client_values_submission_clock() -> NodeExplorerSubmitClock
 
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
 
@@ -3765,13 +3741,9 @@ pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, Stri
 
 pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
 
-pub fn client_values_submit_flight_control() -> NodeExplorerSubmitFlights
-
 pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
-
-pub fn client_values_supports_submitted_check(ExplorerHostValue) -> Bool
 
 pub fn create_ordinary_asset_budget() -> @initial_control_bootstrap.OrdinaryAssetBudget
 
@@ -5970,12 +5942,6 @@ type NodeDuckDBWholeGrant
 pub type NodeDuckDBWholeMeasurement
 
 type NodeDuckDBWholeReadReply
-
-#external
-pub type NodeExplorerSubmitClock
-
-#external
-pub type NodeExplorerSubmitFlights
 
 type NodeInspectProjection
 
