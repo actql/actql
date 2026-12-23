@@ -265,3 +265,14 @@ test "recovered comment responses cannot turn an unobserved 403 into a refusal" 
     Created(id=7L, node_id="IC_7"),
   )
 }
+
+///|
+test "a registered comment CREATE declares only its original Issue read" {
+  let (resource, request) = comment_effect_read_resources("issue_comments").unwrap()
+  let exchange = comment_http_exchange(CheckSubject)
+  assert_eq(resource, "issues")
+  assert_eq(request.operation, exchange.operation)
+  assert_eq(request.path, exchange.path)
+  assert_eq(request.verb.name(), exchange.verb.name())
+  assert_true(comment_effect_read_resources("issues") is None)
+}

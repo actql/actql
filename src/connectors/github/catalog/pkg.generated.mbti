@@ -39,6 +39,8 @@ pub fn comment_confirmation_request(String) -> Result[String, CommentRequestIssu
 
 pub fn comment_effect_outcome(Int32, CommentOutcome) -> @json.Json
 
+pub fn comment_effect_read_resources(String) -> (String, @connector_io.Request)?
+
 pub fn comment_http_exchange(CommentExchange) -> @connector_io.Request
 
 pub let comment_http_request_bytes : Int32
@@ -160,6 +162,7 @@ pub(all) enum CommentExchange {
   CheckSubject
   CreateComment
 }
+pub fn CommentExchange::resource(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentOutcome {

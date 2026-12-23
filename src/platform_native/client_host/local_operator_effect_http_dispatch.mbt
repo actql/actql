@@ -92,24 +92,20 @@ fn registered_effect_check_resource_matches(
 }
 
 ///|
-// The admitted GitHub Comment mapping checks the original Issue before writing.
-fn registered_github_comment_subject_read_matches(
+fn registered_declared_target_read_matches(
   occurrence : NativeRegisteredEffectCheckOccurrence,
-  row : NativeRegisteredEffectHttpRow,
-  resource : String,
-  operation : @credential_resource.NativeCredentialOperation,
+  read_resource : String,
+  read_request : NativeOperatorEffectHttpRequest,
+  read_resources : (String, @connector_io.Request)?,
 ) -> Bool {
   guard occurrence is RowCheck(_, checks_target=true) &&
-    row.profile_selection is Some(profile) &&
-    profile.documents.registration == "github" &&
-    row.resource == "issue_comments" &&
-    resource == "issues" else {
+    read_resources is Some((resource, request)) else {
     return false
   }
-  let subject = @github.comment_http_exchange(CheckSubject)
-  operation.operation == subject.operation &&
-  operation.path == subject.path &&
-  operation.verb is @http.Post
+  resource == read_resource &&
+  request.operation == read_request.operation &&
+  request.path == read_request.path &&
+  request.verb.name() == read_request.verb
 }
 
 ///|
@@ -863,11 +859,11 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
                     read.resource,
                     resources,
                   ) ||
-                  registered_github_comment_subject_read_matches(
+                  registered_declared_target_read_matches(
                     occurrence,
-                    row,
                     read.resource,
-                    read.operation,
+                    read.request,
+                    selected.read_resources,
                   ) else {
                   return Err(AuthorizationDenied)
                 }

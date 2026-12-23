@@ -565,3 +565,47 @@ test "adopted SDK lends named Salesforce record write profiles" {
     assert_eq(registration(wire), None)
   }
 }
+
+///|
+test "registered Effect target checks only borrow the exact declared resource and exchange" {
+  let declaration : @connector_io.Request = {
+    operation: "provider:subject:read",
+    verb: Post,
+    path: "/subject",
+    headers: [],
+    response_headers: [],
+    body: b"",
+    max_request_bytes: 128,
+    max_response_bytes: 128,
+  }
+  let request : NativeOperatorEffectHttpRequest = {
+    operation: declaration.operation,
+    verb: declaration.verb.name(),
+    path: declaration.path,
+    body: "{}",
+  }
+  let authorized = registered_declared_target_read_matches
+  let target = RowCheck(0, checks_target=true)
+  let declared = Some(("subject", declaration))
+  assert_true(authorized(target, "subject", request, declared))
+  assert_false(authorized(target, "subject", request, None))
+  assert_false(authorized(target, "other", request, declared))
+  assert_false(authorized(MemberCheck(0), "subject", request, declared))
+  assert_false(
+    authorized(RowCheck(0, checks_target=false), "subject", request, declared),
+  )
+  assert_false(
+    authorized(
+      target,
+      "subject",
+      { ..request, operation: "provider:write", },
+      declared,
+    ),
+  )
+  assert_false(
+    authorized(target, "subject", { ..request, path: "/other", }, declared),
+  )
+  assert_false(
+    authorized(target, "subject", { ..request, verb: "GET", }, declared),
+  )
+}

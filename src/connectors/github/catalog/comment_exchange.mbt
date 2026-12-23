@@ -16,6 +16,25 @@ pub(all) enum CommentExchange {
 }
 
 ///|
+pub fn CommentExchange::resource(self : Self) -> String {
+  match self {
+    CheckSubject => "issues"
+    CreateComment => "issue_comments"
+  }
+}
+
+///|
+/// An installed comment CREATE reads the original Issue before the mutation.
+pub fn comment_effect_read_resources(
+  write_resource : String,
+) -> (String, @http.Request)? {
+  let write = CreateComment
+  let read = CheckSubject
+  guard write_resource == write.resource() else { return None }
+  Some((read.resource(), comment_http_exchange(read)))
+}
+
+///|
 /// The Host supplies the exact admitted body and lends the original grant
 /// to this declared operation at the physical boundary.
 pub fn comment_http_exchange(exchange : CommentExchange) -> @http.Request {

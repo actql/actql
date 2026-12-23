@@ -1,15 +1,15 @@
 ///|
 #export_name("githubCommentExchangeJson")
 pub fn github_comment_exchange_json(origin : String, create : Bool) -> String {
-  let request = @catalog.comment_http_exchange(
-    if create {
-      CreateComment
-    } else {
-      CheckSubject
-    },
-  )
+  let exchange : @catalog.CommentExchange = if create {
+    CreateComment
+  } else {
+    CheckSubject
+  }
+  let request = @catalog.comment_http_exchange(exchange)
   (
     {
+      "resource": Json(exchange.resource()),
       "operation": Json(request.operation),
       "http": {
         "origin": Json(origin),

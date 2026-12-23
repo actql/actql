@@ -9,7 +9,20 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   publication : (Bytes, String)
   issuer : String?
   missing_target_read : @catalog.RegisteredMissingTargetRead?
+  priv read_resources : (String, @connector_io.Request)?
   priv custody : NativeLocalOperatorHttpEffectCustody
+}
+
+///|
+priv struct NativeOperatorEffectReadResources {
+  target : (String, @connector_io.Request)?
+  missing_target : @catalog.RegisteredMissingTargetRead?
+}
+
+///|
+let default_operator_effect_read_resources : NativeOperatorEffectReadResources = {
+  target: None,
+  missing_target: None,
 }
 
 ///|
@@ -202,7 +215,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
       Err(issue) => return Err(issue)
     }
     let { profile, site, publication, custody, } = originals
-    let missing_target_read = if selection
+    let reads = if selection
       is AdoptedRegisteredProfile(registered, approval, row, ordinal) {
       let checked = match custody {
         LinkedSourceEffect(linked) => {
@@ -210,14 +223,14 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
             requests.matches(linked, row, ordinal) else {
             return Err(CustodyLost)
           }
-          Ok(None)
+          Ok(default_operator_effect_read_resources)
         }
         ObjectStorageEffect(original) =>
           validate_registered_object_storage_profile(
             original,
             registered.saved_member,
             row,
-          ).map(_ => None)
+          ).map(_ => default_operator_effect_read_resources)
         ProfileDocuments =>
           validate_registered_effect_profile(
             registered.saved_member,
@@ -236,7 +249,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
         Err(issue) => return Err(issue)
       }
     } else {
-      None
+      default_operator_effect_read_resources
     }
     let run = match
       host.lookup_submitted_run_original_by_id_with_operations(
@@ -260,7 +273,14 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
       site: (site.body, site.content_cid),
       publication: (publication.body, publication.content_cid),
       issuer: effect.issuer,
-      missing_target_read,
+      missing_target_read: reads.missing_target,
+      read_resources: if selection
+        is AdoptedRegisteredProfile(registered, _, row, _) &&
+        registered.documents.registration == row.registration {
+        reads.target
+      } else {
+        None
+      },
       custody,
     })
   })
@@ -307,7 +327,7 @@ fn validate_registered_effect_profile(
   account : Bytes,
   principal : String,
   fund : (Int64, Int64) -> Bool,
-) -> Result[@catalog.RegisteredMissingTargetRead?, NativeLocalAdoptionIssue] {
+) -> Result[NativeOperatorEffectReadResources, NativeLocalAdoptionIssue] {
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
   let environment = @checked.effect_program_static_environment(candidate)
   local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {
@@ -364,7 +384,10 @@ fn validate_registered_effect_profile(
               continue
             }
             if original.owns_create_mapping(row.resource, body) {
-              return Ok(None)
+              return Ok({
+                target: @github.comment_effect_read_resources(row.resource),
+                missing_target: None,
+              })
             }
             return Err(CustodyLost)
           }
@@ -385,10 +408,11 @@ fn validate_registered_effect_profile(
             restore_operator_salesforce_effect_publication(
               site, profile_cursor, publication_cursor, prepared, fund,
             ).map(_ => {
-              @catalog.registered_missing_target_read(
+              target: None,
+              missing_target: @catalog.registered_missing_target_read(
                 row.operation.operation,
                 row.operation.path,
-              )
+              ),
             })
           })
         }

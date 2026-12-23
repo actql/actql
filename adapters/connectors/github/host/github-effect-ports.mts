@@ -70,7 +70,7 @@ type Configuration = ReturnType<typeof captureConfigurationReaders> &
 type LegacyMapping = ReturnType<typeof rowSourceMapping> & Readonly<{resource: string}>;
 type Prepared = Readonly<{mappings: NonNullable<EffectOptions['mappings']>;
   environment?: Readonly<{wire: string}>}>;
-type CommentExchange = Readonly<{operation: string; http: Readonly<{
+type CommentExchange = Readonly<{resource: string; operation: string; http: Readonly<{
   origin: string; method: 'POST'; path: string; headers: readonly (readonly [string, string])[];
   responseHeaders: readonly string[]; maxRequestBytes: number; maxResponseBytes: number;
 }>}>;
@@ -188,8 +188,10 @@ export function commentWrite(providerMoon: CommentProvider, origin: string,
   repository: Parameters<typeof projectGitHubCommentConfirmation>[0]['repository'],
   commentLimits: Parameters<typeof projectGitHubCommentConfirmation>[0]['limits'], boundaryCid: string,
   secretPath?: string): NonNullable<EffectOptions['write']> {
-  const createExchange = JSON.parse(providerMoon.githubCommentExchangeJson(origin, true)) as CommentExchange;
-  const readExchange = JSON.parse(providerMoon.githubCommentExchangeJson(origin, false)) as CommentExchange;
+  const {resource: writeResource, ...createExchange} =
+    JSON.parse(providerMoon.githubCommentExchangeJson(origin, true)) as CommentExchange;
+  const {resource: readResource, ...readExchange} =
+    JSON.parse(providerMoon.githubCommentExchangeJson(origin, false)) as CommentExchange;
   return {
     kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
     ...(secretPath === undefined ? {} : {secretPath}),
@@ -201,11 +203,11 @@ export function commentWrite(providerMoon: CommentProvider, origin: string,
       finalize: ({request, requestTag}: Finalize) => finalizeGitHubCommentRequest({moon: providerMoon, request, requestTag}),
       restore: ({request, logical, requestTag}: Restore) => restoreGitHubCommentRequest({moon: providerMoon,
         request, logical, requestTag, limits: commentLimits})},
-    confirmation: {resource: 'issue_comments', ...readExchange,
+    confirmation: {resource: writeResource, ...readExchange,
       body: ({providerEvidence}: ConfirmationRequest) => prepareGitHubCommentConfirmationRequest({moon: providerMoon, providerEvidence}),
       project: ({request, providerEvidence, observation, accepted}: Confirmation) => projectGitHubCommentConfirmation({
         moon: providerMoon, request, providerEvidence, repository, limits: commentLimits, observation, accepted})},
-    check: {resource: 'issues', ...readExchange,
+    check: {resource: readResource, ...readExchange,
       body: ({request}: SubjectRequest) => prepareGitHubCommentSubjectRequest({moon: providerMoon,
         subjectId: request.subjectId, repository, limits: commentLimits}),
       project({request, observation, headers, accepted}: SubjectObservation) {
