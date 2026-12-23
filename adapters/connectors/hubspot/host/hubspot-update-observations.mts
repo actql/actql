@@ -7,7 +7,7 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownHttpRequest, type HttpRequestValidation} from '../../../host-common/http-exchange.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
-import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
+import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-properties-operation.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
 import type {HubSpotAccountProjector, HubSpotResourceInput, HubSpotResponse, HubSpotObservationCause} from '../site/hubspot-account-read.mjs';
 import type {createHubSpotUpdateRequestAdapter, HubSpotUpdateMember, InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';

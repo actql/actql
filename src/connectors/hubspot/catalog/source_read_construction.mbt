@@ -1,4 +1,36 @@
 ///|
+/// Size the original aggregate response and encoded request target from the
+/// declared reader limits and the complete admitted property names.
+pub fn source_read_sequence_bounds(
+  requests : Int32,
+  response_bytes : Int32,
+  origin_units : Int32,
+  portal_units : Int32,
+  object_units : Int32,
+  field_units : Int64,
+) -> (Int32, Int32)? {
+  guard requests > 0 &&
+    response_bytes > 0 &&
+    origin_units > 0 &&
+    portal_units > 0 &&
+    object_units > 0 else {
+    return None
+  }
+  let total = requests.to_int64() * response_bytes.to_int64()
+  let prefix = origin_units.to_int64() +
+    portal_units.to_int64() +
+    object_units.to_int64()
+  guard total <= 2147483647L &&
+    @execution.checked_preparation_add_product(prefix, field_units, 1L)
+    is Some(units) &&
+    @execution.checked_preparation_add_product(1024L, units, 6L) is Some(target) &&
+    target < 2147483647L else {
+    return None
+  }
+  Some((total.to_int(), target.to_int()))
+}
+
+///|
 /// HubSpot's original metadata/page sequence only. The shared Reader quotes
 /// physical originals, Credential and RowRun controls separately. No provider
 /// opaque value or authority is accepted by this quantity projection.

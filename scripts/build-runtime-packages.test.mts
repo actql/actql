@@ -67,22 +67,15 @@ test('metadata child regressions use the existing prepared Site gate with a boun
   assert(owners.includes('connectors/hubspot/host_node'));
   const commands = pkg.scripts['test:remote-site-runtime'].split(' && ');
   assert(commands.some(command => command.startsWith('node --test ') &&
-    command.includes('adapters/connectors/hubspot/test/hubspot-managed-sequence.test.mjs') &&
     command.includes('adapters/host-node/installed-credential-source-reader.test.mjs')));
   const prefix = 'node scripts/local-checks.mjs test node --timeout-seconds 120 -- --test-name-pattern ';
   const metadataCommands = commands.filter(command => command.startsWith(prefix) &&
-    command.includes('adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs'));
+    command.includes('adapters/host-node/installed-source-resource-child.test.mjs'));
   assert.equal(metadataCommands.length, 1, 'one intended bounded metadata selection');
   const selection = metadataCommands[0].slice(prefix.length).match(/^'([^']+)' (.+)$/u);
   assert(selection);
   const pattern = new RegExp(selection[1], 'u');
   const controls = {
-    'adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs': [
-      'managed metadata children retain the same parent target and their independent current decisions',
-      'metadata current loss after its first observation cannot send the later property recheck',
-      'metadata authorization retains the Reader cancellation signal across its original await',
-      'a data read grant cannot authorize identity or property metadata',
-    ],
     'adapters/host-node/installed-source-resource-child.test.mjs': [
       'resource child is bound once under the same reader and joins its own close and retirement',
       'undeclared or foreign resource child credentials refuse before physical send',

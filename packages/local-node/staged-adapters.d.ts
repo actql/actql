@@ -400,14 +400,10 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientProgramSourceCaptureExportRequirement(value: unknown): string;
   export function clientProgramSourceCaptureOriginalRead(value: unknown): unknown;
 
-  type HubSpotInstallation = import('../../adapters/connectors/hubspot/host/installed-hubspot-source.mjs').HubSpotReadCapacityMethods;
   type TargetSelection = Required<import('../../adapters/host-node/update-target-original-shape.mjs').UpdateTargetRuntime>;
   type EffectRecovery = Required<Parameters<typeof import('../../adapters/host-node/effect-capture-resources.mjs').prepareEffectCaptureResources>[0]['moon']>;
   type PreparationIssue = Required<Parameters<typeof import('../../adapters/host-node/client-program-preparation.mjs').checkedRequestProgramPreparation>[0]>;
 
-  export const clientProgramHubSpotMetadataIdentityCapacity: HubSpotInstallation['clientProgramHubSpotMetadataIdentityCapacity'];
-  export const clientProgramHubSpotReadTargetCapacity: HubSpotInstallation['clientProgramHubSpotReadTargetCapacity'];
-  export const clientProgramHubSpotReadSequenceBounds: HubSpotInstallation['clientProgramHubSpotReadSequenceBounds'];
   export const clientProgramPreparationBorrowRetirementStarted: EffectRecovery['clientProgramPreparationBorrowRetirementStarted'];
   export const clientProgramPreparationBorrowReturn: EffectRecovery['clientProgramPreparationBorrowReturn'];
   export const clientProgramRequestPreparationIssueCode: PreparationIssue['clientProgramRequestPreparationIssueCode'];
@@ -557,12 +553,11 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
 }
 
 declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.js' {
-  type Installation = Parameters<typeof import('../../adapters/connectors/hubspot/host/installed-hubspot-source.mjs').loadInstalledHubSpotSource>[1]['providerMoon'];
+  type Installation = import('../../adapters/connectors/hubspot/host/installed-hubspot-effect-materials.mjs').HubSpotEffectMaterialProvider;
   type TargetRead = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-target-read.mjs').readHubSpotRecordTargets>[0]['moon'];
   type RecordWrite = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').sendRawHubSpotRecordBatch>[0]['moon'];
   type WriteObservation = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').projectHubSpotRecordWriteObservation>[0]['moon'];
 
-  type ObjectRead = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-object-read.mjs').readHubSpotObjects>[0]['moon'];
   type EffectHttp = import('../../adapters/connectors/hubspot/host/hubspot-update-observations.mjs').HubSpotEffectHttpRead;
   type Account = import('../../adapters/connectors/hubspot/site/hubspot-account-read.mjs').HubSpotAccountRuntime;
 
@@ -585,18 +580,9 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
     max_fields: number, max_name_bytes: number, max_bytes: number, max_nodes: number, max_depth: number):
     unknown;
   export function hubspotMappingSource(target: string, field: string, null_behavior: string): unknown;
-  export const hubspotObjectPageProgress: ObjectRead['hubspotObjectPageProgress'];
-  export const hubspotObjectPageRowsWire: ObjectRead['hubspotObjectPageRowsWire'];
-  export const hubspotProjectObjectPage: ObjectRead['hubspotProjectObjectPage'];
-  export const hubspotPropertyCatalogObjectType: ObjectRead['hubspotPropertyCatalogObjectType'];
-  export const hubspotRecheckPropertyCatalog: ObjectRead['hubspotRecheckPropertyCatalog'];
-  export const hubspotOpenManagedHttpRead: Installation['hubspotOpenManagedHttpRead'];
-  export const hubspotManagedHttpReadCurrent: Installation['hubspotManagedHttpReadCurrent'];
-  export const hubspotManagedHttpCapacity: Installation['hubspotManagedHttpCapacity'];
-  export const hubspotProjectManagedHttpResponse: Installation['hubspotProjectManagedHttpResponse'];
+  export const hubspotPropertyCatalogObjectType: TargetRead['hubspotPropertyCatalogObjectType'];
+  export const hubspotRecheckPropertyCatalog: TargetRead['hubspotRecheckPropertyCatalog'];
   export const hubspotRequireHttpReadStatus: EffectHttp['hubspotRequireHttpReadStatus'];
-  export const hubspotRunManagedHttpRead: Installation['hubspotRunManagedHttpRead'];
-  export const hubspotRetireManagedHttpRead: Installation['hubspotRetireManagedHttpRead'];
   export const hubspotHttpAccountRequest: EffectHttp['hubspotHttpAccountRequest'];
   export const hubspotHttpPropertiesRequest: EffectHttp['hubspotHttpPropertiesRequest'];
   export const hubspotHttpTargetRequest: EffectHttp['hubspotHttpTargetRequest'];

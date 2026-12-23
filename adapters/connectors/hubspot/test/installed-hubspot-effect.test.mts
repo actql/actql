@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {installedHubSpotSiteBinding} from '../host/installed-hubspot-source.mjs';
+import {installedHubSpotSiteBinding} from '../host/installed-hubspot-effect-materials.mjs';
 import {verifyInstalledConnectorBindings} from '../../../host-node/installed-check-environment.mjs';
 import {checkInstalledHubSpotEffectProfile, installedHubSpotEffectIdentityParts,
   installedHubSpotTargetReadInventory, loadInstalledHubSpotEffect} from '../host/installed-hubspot-effect.mjs';

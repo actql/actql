@@ -1,0 +1,95 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/hubspot/host"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
+  "actql/actql/connectors/hubspot/catalog",
+  "actql/actql/decode_core",
+  "actql/actql/execution_relation",
+}
+
+// Values
+pub fn admit_hubspot_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn hubspot_reader_sizing(HubSpotInstalledProfile, HubSpotInstalledReadRoutes) -> HubSpotReaderSizing
+
+pub let hubspot_source_profile_version : String
+
+pub fn hubspot_source_selected_files(@decode_core.Cursor) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn load_hubspot_source_original(HubSpotInstalledProfile, @client_local_host.InstalledHttpSourceAdoption, String) -> Result[Array[HubSpotInstalledObject], @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn prepare_hubspot_read_routes(HubSpotInstalledProfile, String, Array[HubSpotInstalledObject]) -> Result[HubSpotInstalledReadRoutes, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn prepare_hubspot_source_read(HubSpotInstalledProfile, @catalog.PropertyCatalog, Array[String], Int32) -> Result[HubSpotSourceRead, @client_local_host.InstalledHttpSourceCodecIssue]
+
+pub fn read_hubspot_source_profile(@decode_core.Cursor) -> Result[HubSpotInstalledProfile, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+// Errors
+
+// Types and methods
+pub struct HubSpotInstalledObject {
+  resource : String
+  schema_wire : String
+  catalog : @catalog.PropertyCatalog
+  columns : Int32
+  field_units : Int64
+}
+
+pub struct HubSpotInstalledProfile {
+  connector_id : String
+  portal_id : String
+  site_path : String
+  metadata_path : String
+  account_resource : String
+  properties_resource : String
+  account_wire : String
+  resources : Map[String, String]
+  metadata_limits : @catalog.PropertyLimits
+  page_limits : @catalog.ObjectPageLimits
+  max_pages : Int32
+  max_rows : Int32
+  max_requests : Int32
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
+  declaration_bytes : Int32
+  declaration_nodes : Int32
+  secret_bytes : Int32
+}
+
+pub struct HubSpotInstalledReadRoutes {
+  views : Array[@client_row_source_host.RowRelationViewSpec]
+  operations : FixedArray[@client_local_host.InstalledHttpSourceOperation]
+  transfer_bytes : Int64
+  target_bytes : Int32
+  columns : Int32
+}
+
+pub struct HubSpotReaderSizing {
+  // private fields
+}
+pub fn HubSpotReaderSizing::initial_capacity(Self) -> @execution_relation.ExecutionCapacity?
+
+pub struct HubSpotSourcePage {
+  rows_wire : String
+  row_keys : Array[String]
+  next_after : String?
+}
+
+pub struct HubSpotSourceRead {
+  // private fields
+}
+pub fn HubSpotSourceRead::account_request(Self) -> Result[@connector_io.Request, @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn HubSpotSourceRead::codec(Self, HubSpotReaderSizing) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn HubSpotSourceRead::observe_account(Self, @connector_io.Response) -> Result[Unit, @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn HubSpotSourceRead::observe_page(Self, @connector_io.Response, Int64) -> Result[HubSpotSourcePage, @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn HubSpotSourceRead::observe_properties(Self, @connector_io.Response) -> Result[Unit, @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn HubSpotSourceRead::page_request(Self, String?, Int64) -> Result[@connector_io.Request, @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn HubSpotSourceRead::properties_request(Self) -> Result[@connector_io.Request, @client_local_host.InstalledHttpSourceCodecIssue]
+
+// Type aliases
+
+// Traits

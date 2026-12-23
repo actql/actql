@@ -37,6 +37,13 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       installed_inline_http_source(@gmail.admit_gmail_source_definition),
     ),
     (
+      @hubspot.hubspot_source_profile_version,
+      {
+        selected_files: Some(@hubspot.hubspot_source_selected_files),
+        admit: @hubspot.admit_hubspot_source_definition,
+      },
+    ),
+    (
       @notion.notion_source_profile_version,
       installed_inline_http_source(@notion.admit_notion_source_definition),
     ),

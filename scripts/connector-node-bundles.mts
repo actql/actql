@@ -125,8 +125,10 @@ const declaredReads = buildInputs === undefined ? installations.flatMap(entry =>
   const input = `src/connectors/${entry.name}/read-requests.json`;
   if (!entry.assets.includes(input)) return [];
   if (entry.providerBundle === undefined) throw new Error(`Missing provider package: ${input}`);
-  return [{input: join(root, input),
-    output: join(sourceRoot, entry.providerBundle, 'read_requests.generated.mbt')}];
+  const portable = entry.name === 'hubspot';
+  const requestPackage = portable ? 'connectors/hubspot/catalog' : entry.providerBundle;
+  return [{input: join(root, input), portable,
+    output: join(sourceRoot, requestPackage, 'read_requests.generated.mbt')}];
 }) : [];
 const outputs = [output, ...portableSources.map(entry => entry.output),
   ...declaredLists.map(list => list.output),
@@ -165,7 +167,7 @@ for (let index = 0; index < outputs.length; index++) {
 for (const {input, output, name} of declaredLists) {
   checkDeclaredList(input, output, name, write);
 }
-for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write);
+for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write, entry.portable);
 const installationSource = withInstallations
   ? generateInstallations(installations, installationOutput, root) : undefined;
 const installationTypes = withInstallations

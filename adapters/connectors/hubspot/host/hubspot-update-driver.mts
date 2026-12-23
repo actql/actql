@@ -12,7 +12,7 @@ import {assertInstalledRowUpdateClaim, installedRowUpdateRequestWires, packInsta
 import {createHubSpotUpdateRequestAdapter} from './hubspot-update-request.mjs';
 import {createHubSpotUpdateObservationAdapter} from './hubspot-update-observations.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
-import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
+import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-properties-operation.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
 import type {RowEffectMember, RowEffectKind} from '../../../../packages/local-node/connector-installation.js';
 import type {HubSpotUpdateMember, InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';

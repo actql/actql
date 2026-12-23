@@ -1,4 +1,11 @@
 ///|
+/// The top-level provider record id is the declared candidate key. Only the
+/// shared reader can accept its actual uniqueness across pages.
+pub fn object_relation_facts_wire() -> String {
+  "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+}
+
+///|
 /// Project selected observed properties into Common's full relation field-map
 /// wire. Decimal and array carriers come from property_contract, never a second
 /// provider type table. This is declaration DATA, not an installed Source,

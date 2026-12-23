@@ -97,47 +97,23 @@ The selected endpoint/shape is research input, not evidence of live token scope,
 account rights, server enforcement, or support for another API version.
 
 
-`hubspot-object-read.mjs` sequences the same private binding's explicit identity,
-properties and object-list operations. Every operation needs its own originally
-authorized nominal use and current Host check; data access does not imply an
-identity or schema grant. The original complete properties observation is
-rechecked before the first page and after the last one through its metadata
-Owner. Property-list ordering and display labels do not substitute for internal
-names/types/options, uniqueness or write facts. Derived metadata equality covers
-all admitted fields; it does not assert permission or provider snapshot isolation.
+The installed Source is registered in the shared MoonBit HTTP Source Host.
+The HubSpot codec selects the account details, initial property Catalog, object
+pages and final property verification. Each request uses the adopted resource
+and its current Account decision. The data resource cannot authorize either
+metadata operation. Property equality compares the admitted internal names,
+types, options and write facts with the original Catalog.
 
-Each complete response is charged to the original accounted RowRun before
-projection. Observation tickets are consumed without fabricating data pages;
-projected data pages consume their exact original tickets. The bounded wire uses
-Common's existing value emitter, preserving fixed-scale decimal strings, exact
-record IDs and array values across the JS boundary. The existing Host alone owns
-finish, physical transport verification, capture and cleanup. This driver never
-returns an acquired Source or makes a close ACK.
+The shared Reader charges each response against the original RowRun before
+projection and owns the receipt, cancellation, retirement and capture. The
+connector preserves complete decimal strings, record IDs and arrays. Every page
+uses the smaller of the per-page limit and the remaining row allowance for
+both the request and decoder. Only bounded continuation cursors are used on
+the original path. Repeated keys or cursors, schema drift and exhausted limits
+refuse completion. The final property verification is a separately authorized
+and accounted request after the last accepted page.
 
-The installer supplies independent positive response, parse, value/output,
-request/page/row and cursor limits. Identity and both schema observations count
-as real requests in that same bound. Returned continuation URLs are ignored;
-only bounded opaque cursors are used on the original origin/object path. A
-cycle, duplicate record, drift, bound failure or authority loss stops without
-retry, deduplication, fallback or a successful partial result. Original complete
-responses remain on the private failure carrier. A lost response remains the
-Credential journal's original Unknown; no unobserved byte count or full funding
-proof is fabricated. Simultaneous original bodies, page wire/parsed rows,
-metadata/maps and error-carrier aliases still require the normal wholephase
-supplier. These component paths do not adopt a numerical profile or ordinary
-installed/public/live-service support.
-
-
-The normal installation table now selects the private explicit row Source
-factory in `adapters/connectors/hubspot/host/installed-hubspot-source.mjs`.
-Its [boundary contract](../../../adapters/connectors/hubspot/host/README.md)
-keeps metadata permissions, original Credential binding and accounted RowRun
-cleanup with the standard Host. Full original property contracts (including
-arrays and decimal38) are restored without sampled schema inference. The
-original top-level record id supplies only a conditional Source key: same-page
-and cross-page duplicates refuse completion. These source/component connections
-are distinct from ordinary distribution acceptance, normal wholephase funding,
-public Cloud acceptance and the remaining record/association/enrolment Effects.
+See the [installed Source and Effect boundaries](../../../adapters/connectors/hubspot/host/README.md).
 
 The [execution Mapping projection](catalog/execution-mapping.md) derives the existing
 Mapping contract from full original property types for create/update/upsert.
