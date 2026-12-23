@@ -11,6 +11,14 @@ pub(all) enum LocalWorkPolicy {
 }
 
 ///|
+priv enum LocalDispatchPolicy {
+  Prepaid
+  PrepaidSourceFree
+  MeteredTransfers
+  MeteredTransfersSourceFree
+}
+
+///|
 struct LocalDispatchPreparation {
   graph : @strategy.CheckedDAG
   registry : @connector.CapabilityRegistry
@@ -24,8 +32,7 @@ struct LocalDispatchPreparation {
   task_capacity : Array[@strategy.PhysicalEnvelope?]
   retained_bytes : Int64?
   transfer_bytes : Int64?
-  work_policy : LocalWorkPolicy
-  meter_input_transfers : Bool
+  policy : LocalDispatchPolicy
 }
 
 ///|
@@ -36,14 +43,14 @@ let local_dispatch_work_policy_field_capacity : @execution.ExecutionCapacity = {
   let retained = @execution.preparation_representation_cost({
     record_headers: 0L,
     reference_slots: 0L,
-    scalar_words: 3L,
+    scalar_words: 2L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
   let execution = @execution.preparation_representation_cost({
     record_headers: 0L,
     reference_slots: 0L,
-    scalar_words: 6L,
+    scalar_words: 4L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
@@ -61,7 +68,15 @@ pub fn local_dispatch_preparation_work_policy_capacity() -> @execution.Execution
 pub fn local_dispatch_preparation_work_policy(
   original : LocalDispatchPreparation,
 ) -> LocalWorkPolicy {
-  original.work_policy
+  match original.policy {
+    Prepaid | MeteredTransfers => Unspecified
+    PrepaidSourceFree | MeteredTransfersSourceFree => SourceFreeInstallation
+  }
+}
+
+///|
+fn LocalDispatchPreparation::meters_input_transfers(self : Self) -> Bool {
+  self.policy is (MeteredTransfers | MeteredTransfersSourceFree)
 }
 
 ///|
@@ -212,8 +227,12 @@ pub fn prepare_local_dispatch_plan(
     task_capacity: [],
     retained_bytes: None,
     transfer_bytes: None,
-    work_policy,
-    meter_input_transfers,
+    policy: match (work_policy, meter_input_transfers) {
+      (Unspecified, false) => Prepaid
+      (SourceFreeInstallation, false) => PrepaidSourceFree
+      (Unspecified, true) => MeteredTransfers
+      (SourceFreeInstallation, true) => MeteredTransfersSourceFree
+    },
   }
   Ok(
     local_dispatch_preparation_policies(
@@ -329,7 +348,7 @@ fn local_dispatch_preparation_policies(
         metadata_bytes,
         imported,
         exported,
-        if original.meter_input_transfers {
+        if original.meters_input_transfers() {
           0L
         } else {
           inputs.map(value => value.0.wire.max_bytes.to_int64()).unwrap_or(0L)

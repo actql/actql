@@ -14,6 +14,7 @@ fn whole_source_result_publication_fixture(
   native_retention~ : Bool = false,
   producer_result~ : Bool = false,
   projected_file~ : Bool = false,
+  file_query~ : (String, String)? = None,
 ) -> Unit raise {
   let declaration = if numeric_case {
     installed_usage_table_declaration(
@@ -24,7 +25,9 @@ fn whole_source_result_publication_fixture(
   } else {
     pure_provider_declaration()
   }
-  let document = if numeric_case {
+  let document = if file_query is Some((query, _)) {
+    query
+  } else if numeric_case {
     "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d"
   } else if producer_result {
     (
@@ -183,13 +186,10 @@ fn whole_source_result_publication_fixture(
     declaration,
     contracts,
     if projected_file {
-      installed_row_input_policy(
-        128,
-        projection_window.max_bytes,
-        projection_window.max_nodes,
-        projection_window.max_depth,
-        projection_window.max_rows,
-      )
+      installed_projected_file_input_policy({
+        ..projection_window,
+        max_rows: 4096,
+      })
     } else if native_identity {
       // The actual Native mock File profile, through its existing policy.
       installed_row_input_policy(100, 1048576, 4096, 32, 100)
@@ -236,6 +236,7 @@ fn whole_source_result_publication_fixture(
     ordered_body,
     retained_output~,
     provider_factory=_ => [],
+    runtime_admission=projected_file,
   ).unwrap()
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)
@@ -1046,12 +1047,15 @@ fn whole_source_result_publication_fixture(
       ),
     )
   }
+  let expected_rows = file_query
+    .map(query => query.1)
+    .unwrap_or("[{\"total\":16,\"average\":8}]")
   if numeric_case {
-    // Match the original ordinary observer's independent JSON value oracle;
-    // object property order is not part of that caller's assertion.
-    assert_eq(execution.rows().unwrap().map(row => @json.parse(row)), [
-      @json.parse("{\"total\":16,\"average\":8}"),
-    ])
+    // Match the original File observer's independent JSON value oracle.
+    assert_eq(
+      Json::array(execution.rows().unwrap().map(row => @json.parse(row))),
+      @json.parse(expected_rows),
+    )
   } else {
     assert_eq(
       execution.rows().unwrap(),
@@ -1158,10 +1162,7 @@ fn whole_source_result_publication_fixture(
   // No authored/inherited order exists: the checked Result uses its
   // canonical field ordering, independently of physical input arrival.
   if numeric_case {
-    assert_eq(
-      @json.parse(wire.to_string()),
-      @json.parse("[{\"total\":16,\"average\":8}]"),
-    )
+    assert_eq(@json.parse(wire.to_string()), @json.parse(expected_rows))
   } else {
     assert_eq(
       wire.to_string(),
@@ -1461,6 +1462,36 @@ test "declared File projection returns its original response workspace before Wh
 }
 
 ///|
+test "declared File controls use the source window without prepaying the full output policy" {
+  for
+    query in [
+      (
+        "SELECT trend, 1 AS n FROM warehouse.usage_30d", "[{\"trend\":\"down\",\"n\":1},{\"trend\":\"flat\",\"n\":1}]",
+      ),
+      ("SELECT COUNT(*) AS n FROM warehouse.usage_30d", "[{\"n\":2}]"),
+      (
+        "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total FROM warehouse.usage_30d",
+        "[{\"total\":16}]",
+      ),
+      (
+        "SELECT AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d",
+        "[{\"average\":8}]",
+      ),
+    ] {
+    whole_source_result_publication_fixture(
+      false,
+      selected_result=true,
+      native_geometry=true,
+      native_execution=true,
+      numeric_case=true,
+      native_identity=true,
+      projected_file=true,
+      file_query=Some(query),
+    )
+  }
+}
+
+///|
 test "Native original CASE16 AVG8 retains original finite bounds under resolved Source policy" {
   whole_source_result_publication_fixture(
     false,
@@ -1475,4 +1506,4 @@ test "Native original CASE16 AVG8 retains original finite bounds under resolved 
 
 ///|
 // Exact authored mock/data.json from the tracked churn-risk-mock template.
-let whole_native_numeric_source_document : String = "{\n  \"salesforce\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"warehouse\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"
+let whole_native_numeric_source_document : String = "{\n  \"crm\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"warehouse\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"

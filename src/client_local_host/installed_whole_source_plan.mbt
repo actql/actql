@@ -247,7 +247,7 @@ pub fn installed_projected_file_input_policy(
     bytes,
     bytes,
     window.max_depth,
-    rows,
+    window.max_rows,
   )
   {
     ..original,

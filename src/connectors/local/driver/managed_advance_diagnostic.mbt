@@ -249,14 +249,19 @@ fn local_managed_provider_failure_for_sequence(
         original,
       ) =>
       match @execution.generated_sequence_logical_work_limit(sequence, step) {
-        Some(limit) => LogicalWorkLimit(step, limit, preparation.work_policy)
+        Some(limit) =>
+          LogicalWorkLimit(
+            step,
+            limit,
+            local_dispatch_preparation_work_policy(preparation),
+          )
         None => Configuration(issue)
       }
     _ =>
       local_managed_provider_failure(
         issue,
         initial_work_limit,
-        work_policy=preparation.work_policy,
+        work_policy=local_dispatch_preparation_work_policy(preparation),
       )
   }
 }

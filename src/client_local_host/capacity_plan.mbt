@@ -48,6 +48,7 @@ fn client_local_capacity_plan(
   source_free_max_work~ : Int32? = None,
   meter_unbounded_inner_join~ : Bool = false,
   runtime_admission~ : Bool = false,
+  metered_rows~ : Int32? = None,
 ) -> ClientLocalCapacityPlan {
   let ordinary_inventory = if scalar_values {
     client_local_schema_proof_inventory(sequences, graph~, graph_offset~)
@@ -199,7 +200,6 @@ fn client_local_capacity_plan(
                 original,
                 values.max_text_bytes,
               )
-            None if runtime_admission => None
             None =>
               client_local_decimal_text_bound(
                 sequences,
@@ -425,8 +425,15 @@ fn client_local_capacity_plan(
       ),
     )
   }
-  let (values, execution, measurement, imports, exports) = if runtime_admission {
-    let values = materialized_local_value_limits(values)
+  let (values, imports, exports) = if runtime_admission {
+    let actual = materialized_local_value_limits(values)
+    // A whole closed-graph bound can still size transport references. A
+    // projected File's page window says nothing about the total rows.
+    let values = if metered_rows is None && value_node_demand is Some(demand) {
+      { ..actual, max_nodes: demand.nodes, }
+    } else {
+      actual
+    }
     let bytes = client_local_retained_byte_ceiling().to_int()
     let transport = content_wire
       .map(cap => Int32::min(cap, bytes))
@@ -434,26 +441,24 @@ fn client_local_capacity_plan(
     (
       values,
       {
-        ..execution,
-        rows: { ..execution.rows, input_values: values, output_values: values, },
-      },
-      { ..measurement, max_bytes: bytes, max_nodes: bytes, },
-      {
         ..imports,
+        max_rows: metered_rows.unwrap_or(max_rows),
         values,
         wire: { ..imports.wire, max_bytes: transport, max_nodes: bytes, },
       },
       {
         ..exports,
+        max_rows: metered_rows.unwrap_or(max_rows),
         values,
         wire: { ..exports.wire, max_bytes: transport, max_nodes: bytes, },
       },
     )
   } else {
-    (values, execution, measurement, imports, exports)
+    (values, imports, exports)
   }
+  let result_rows = exports.max_rows
   let result_envelope = match graph {
-    Some(original) => client_local_result_envelope(original, max_rows)
+    Some(original) => client_local_result_envelope(original, result_rows)
     None => None
   }
   let publication = match graph {
@@ -461,7 +466,7 @@ fn client_local_capacity_plan(
       Some(
         client_local_result_publication_plan(
           original,
-          max_rows,
+          result_rows,
           result_envelope,
           execution.max_work,
         ),

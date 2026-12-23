@@ -63,6 +63,16 @@ fn prepare_installed_compute_preparation(
         tail.push(sequences[task])
       }
       let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
+      let mut metered_rows = 0
+      let projected_files = runtime_admission &&
+        owner is Pure(_) &&
+        !whole_capacities.is_empty() &&
+        whole_capacities.all(source => {
+          @row_source_host.row_input_projected_document_limits(
+            source.acquisition,
+          )
+          is Some(_)
+        })
       // The same Source policy also bounds its receiving Compute. Preserve
       // that original input envelope before quoting and configuring this Plan.
       for capture in captures {
@@ -79,10 +89,17 @@ fn prepare_installed_compute_preparation(
         }
       }
       for source in whole_capacities {
-        max_rows = Int32::max(
-          max_rows,
-          @row_source_host.row_input_acquisition_max_rows(source.acquisition),
+        let limits = @row_source_host.row_input_acquisition_limits(
+          source.acquisition,
         )
+        if projected_files {
+          // The page window quotes the prepaid constructor. The selected
+          // projected reader and metered workspace own the aggregate rows.
+          max_rows = Int32::max(max_rows, limits.page.max_rows)
+          metered_rows = Int32::max(metered_rows, limits.max_rows)
+        } else {
+          max_rows = Int32::max(max_rows, limits.max_rows)
+        }
       }
       for source in whole_sources {
         if source is Some((_, original)) {
@@ -103,17 +120,12 @@ fn prepare_installed_compute_preparation(
         scalar_values=true,
         graph=Some(graph),
         graph_offset=first,
-        // Only projected File inputs have completed the transfer inventory
-        // migration. Other captures still quote their selected wire envelope.
-        runtime_admission=runtime_admission &&
-          owner is Pure(_) &&
-          !whole_capacities.is_empty() &&
-          whole_capacities.all(source => {
-            @row_source_host.row_input_projected_document_limits(
-              source.acquisition,
-            )
-            is Some(_)
-          }),
+        runtime_admission=projected_files,
+        metered_rows=if projected_files {
+          Some(Int32::max(max_rows, metered_rows))
+        } else {
+          None
+        },
       )
       let inputs = Array::make(tail.length(), 0)
       for task in first..<sequences.length() {

@@ -255,7 +255,11 @@ pub fn reserve_program_publication(
     retiring: false,
     publication_definition: owner.publication_definition,
     publication_invocation: owner.publication_invocation,
-    row_bound: Some(rows),
+    row_bound: if plan.runtime_admission {
+      plan.publication.map(original => original.rows)
+    } else {
+      Some(rows)
+    },
     snapshot_prequoted,
     sealed_replay,
     replay_workspace: 0L,
