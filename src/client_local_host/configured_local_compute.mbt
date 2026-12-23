@@ -20,6 +20,7 @@ pub fn prepare_local_compute_dispatch(
   output~ : (@local.LocalExportLimits, Int64?)? = None,
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
   with_duckdb~ : Bool = false,
+  meter_input_transfers~ : Bool = false,
 ) -> Result[
   (@connector.CapabilityRegistry, @local_driver.LocalDispatchPreparation),
   LocalComputePreparationIssue,
@@ -54,6 +55,7 @@ pub fn prepare_local_compute_dispatch(
     metadata~,
     output~,
     work_policy~,
+    meter_input_transfers~,
   )
   .map(plan => (registry, plan))
   .map_err(issue => LocalComputePreparationIssue::Dispatch(issue))

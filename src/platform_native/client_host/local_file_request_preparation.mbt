@@ -509,6 +509,7 @@ fn native_local_whole_file_inputs(
       listing_report,
       transfer_bytes,
       execution_bytes,
+      projected_document,
     ) = if site is Some(site) {
       guard @planning.source_acquisition_evidence_facts(source) is Some(facts) &&
         (site.describe)(facts.source_ref) is Some(profile) else {
@@ -540,6 +541,7 @@ fn native_local_whole_file_inputs(
         profile.listing_report,
         profile.transfer_bytes,
         profile.execution_bytes,
+        false,
       )
     } else {
       guard declared_files is Some(file_sources) else {
@@ -578,13 +580,25 @@ fn native_local_whole_file_inputs(
       }
       let page = file_limits.page
       let bytes = page.max_bytes.to_int64()
-      let limits = @local.installed_row_input_policy(
-        page.max_rows,
-        page.max_bytes,
-        page.max_nodes,
-        page.max_depth,
-        page.max_rows,
-      )
+      let projected_document = listing is None && !provider.has_ordered_key()
+      let limits = if projected_document {
+        @local.installed_projected_file_input_policy(page)
+      } else {
+        @local.installed_row_input_policy(
+          page.max_rows,
+          page.max_bytes,
+          page.max_nodes,
+          page.max_depth,
+          page.max_rows,
+        )
+      }
+      let provider = if projected_document {
+        provider
+        .projected_read()
+        .unwrap_or_else(() => raise FilePreparationStop(Capacity))
+      } else {
+        provider
+      }
       (
         declaration._retained_declaration,
         FileInput(provider, selection, file_limits, listing),
@@ -593,8 +607,17 @@ fn native_local_whole_file_inputs(
           listing.map(value => value.capacity()).unwrap_or(provider.capacity()),
         ),
         None,
-        bytes,
-        bytes,
+        if projected_document {
+          0L
+        } else {
+          bytes
+        },
+        if projected_document {
+          0L
+        } else {
+          bytes
+        },
+        projected_document,
       )
     }
     let capacity = match
@@ -607,6 +630,7 @@ fn native_local_whole_file_inputs(
         provider_capacity,
         listing_report~,
         serialization~,
+        projected_document~,
       ) {
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(WholeCapacity(issue))

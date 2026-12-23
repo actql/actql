@@ -84,7 +84,7 @@ pub fn start_captured_source_cell_identity(
   max_workspace_slots : Int32,
   body_limit : Int32,
 ) -> Result[CapturedSourceCellIdentityScan, CapturedSourceIssue] {
-  if body_limit < 1 || body_limit > 16777216 {
+  if body_limit < 0 || body_limit > 16777216 {
     return Err(DependencyBodyLimit)
   }
   // The original Core scan observes the restricted output's current before
@@ -103,7 +103,7 @@ pub fn start_captured_source_cell_identity(
     max_work,
     max_workspace_slots,
     incremental_metadata=true,
-    retain_body=true,
+    retain_body=body_limit > 0,
     source_input=input,
   )
   .map_err(issue => CapturedSourceIssue::Export(issue))
@@ -212,39 +212,42 @@ pub fn finish_captured_source_cell_identity(
   if value.stopped {
     return Err(Unavailable)
   }
-  guard @execution.completed_relation_identity_scan_body(scan, receipt)
-    is Some(body) else {
-    return Err(DependencyBodyLimit)
-  }
   let logical_identity = @execution.completed_relation_export_identity(receipt)
   let schema_identity = @execution.completed_relation_export_schema_identity(
     receipt,
   )
-  let schema = @execution.relation_schema_wire(schema_identity)
-  // The SAME receipt already measured both exact canonical preimages. Do not
-  // encode/count the retained strings again to apply this byte refusal bound.
-  let (body_bytes, logical_nodes, _) = @execution.logical_relation_usage(
-    logical_identity,
-  )
-  let (schema_bytes, schema_nodes, _) = @execution.relation_schema_usage(
-    schema_identity,
-  )
-  if body_bytes > value.body_limit ||
-    schema_bytes > value.body_limit - body_bytes {
-    return Err(DependencyBodyLimit)
+  let dependency_bodies = if value.body_limit == 0 {
+    None
+  } else {
+    guard @execution.completed_relation_identity_scan_body(scan, receipt)
+      is Some(body) else {
+      return Err(DependencyBodyLimit)
+    }
+    let schema = @execution.relation_schema_wire(schema_identity)
+    let (body_bytes, logical_nodes, _) = @execution.logical_relation_usage(
+      logical_identity,
+    )
+    let (schema_bytes, schema_nodes, _) = @execution.relation_schema_usage(
+      schema_identity,
+    )
+    if body_bytes > value.body_limit ||
+      schema_bytes > value.body_limit - body_bytes {
+      return Err(DependencyBodyLimit)
+    }
+    Some({
+      bodies: Some((body, schema)),
+      logical_bytes: body_bytes,
+      logical_nodes,
+      schema_bytes,
+      schema_nodes,
+    })
   }
   let identity : CapturedSourceRelationIdentity = {
     origin,
     logical_relation_cid: @execution.logical_relation_cid(logical_identity),
     schema_cid: @execution.relation_schema_cid(schema_identity),
     row_count: @execution.completed_relation_export_measurement(receipt).row_count,
-    dependency_bodies: Some({
-      bodies: Some((body, schema)),
-      logical_bytes: body_bytes,
-      logical_nodes,
-      schema_bytes,
-      schema_nodes,
-    }),
+    dependency_bodies,
   }
   // Cancellation cuts the scan's aliases, never the returned identity or the
   // original Source/Read. No physical capacity is released by this operation.

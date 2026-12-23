@@ -83,6 +83,7 @@ test('typed census refuses an old snapshot Map or changed cursor workspace owner
   const root = fileURLToPath(new URL('../../', import.meta.url));
   for (const [suffix, before, after] of [
     ['bounded_binding_rows.mbt', 'snapshot : Array[(String, Value)]', 'snapshot : Map[String, Value]'],
+    ['bounded_binding_rows.mbt', 'measure_projected_capture_once : Bool', 'measure_projected_capture_once : Array[Bool]'],
     ['row_metadata_cursor.mbt', 'workspace : RowWorkspace', 'workspace : RowWorkspace?'],
     ['row_name_charge.mbt', 'closed : Bool', 'closed : Int'],
     ['trusted_output.mbt', 'mut bytes : Int32', 'mut bytes : Int64'],

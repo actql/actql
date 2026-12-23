@@ -91,20 +91,31 @@ test "closed text UNION keeps its checked finite demand through installed prepar
   let original = original.unwrap()
   let retained_plan = original.capacity_plan
   assert_eq(retained_plan.execution.rows.max_rows, 4)
-  // This flat checked representation uses its SAME finite ValueBudget text
-  // counter and the existing escaping formula, not an unrelated byte cap.
-  assert_eq(retained_plan.values.max_work, 20000000)
-  assert_eq(retained_plan.values.max_text_bytes, 20000000)
-  assert_eq(retained_plan.imports.wire.max_bytes, 120004441)
-  assert_eq(retained_plan.exports.wire.max_bytes, 120004441)
+  assert_eq(retained_plan.execution.max_work, 20000000)
+  assert_eq(
+    retained_plan.values.max_text_bytes,
+    retained_plan.execution.max_work,
+  )
+  assert_true(
+    retained_plan.imports.values.max_text_bytes >
+    retained_plan.values.max_text_bytes,
+  )
+  assert_eq(
+    retained_plan.imports.wire.max_bytes,
+    client_local_retained_byte_ceiling().to_int(),
+  )
+  assert_eq(
+    retained_plan.exports.wire.max_bytes,
+    retained_plan.imports.wire.max_bytes,
+  )
   assert_true(
     client_local_capacity_plan_matches(retained_plan, original.sequences, rows),
   )
   let demand = retained_plan.value_node_demand.unwrap()
   assert_false(
     client_local_capacity_plan_matches(
-      { ..retained_plan, value_node_demand: None, },
-      original.sequences,
+      { ..plan, value_node_demand: None, },
+      sequences,
       rows,
     ),
   )

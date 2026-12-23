@@ -17,6 +17,7 @@ pub(all) enum RowHostIssue {
   Consumer(@query.CapturedSourceIssue)
   SourceEvidence(RowSourceEvidenceIssue)
   Physical(@resources.LedgerIssue)
+  PhysicalCapacity(@resources.PublicationByteRefusal)
   Residual(@connector.FixedComputeIssue)
   ResidualWork(@local.ManagedProviderWorkIssue)
   InputValidationWork(@bounded.Issue)
@@ -799,6 +800,7 @@ pub fn charge_row_run_page(
         physical.ledger,
         physical.reservation,
         body.length().to_int64(),
+        grow=row_run_projected_document(run),
       ) {
       Ok(_) => ()
       Err(issue) => {
@@ -818,6 +820,12 @@ pub fn charge_row_run_page(
   }
   run.page_charge = Some(charge)
   Ok(charge)
+}
+
+///|
+fn row_run_projected_document(run : RowRun) -> Bool {
+  run.configuration is InputConfiguration(acquisition) &&
+  acquisition.preparation.projected_document
 }
 
 ///|

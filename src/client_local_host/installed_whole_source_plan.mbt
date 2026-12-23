@@ -197,6 +197,9 @@ fn select_installed_source_input_graph(
 }
 
 ///|
+const INSTALLED_ROW_WIRE_BYTES = 1000000
+
+///|
 /// The existing installed Row input profile, shared by Pure and Effect
 /// constructors. Source row/page policy is retained exactly as configured;
 /// this DATA neither admits resources nor grants a physical read.
@@ -224,10 +227,39 @@ pub fn installed_row_input_policy(
     wire: {
       max_columns: 100,
       max_order_work: 100000,
-      max_bytes: 1000000,
+      max_bytes: INSTALLED_ROW_WIRE_BYTES,
       max_nodes: 100000,
       max_depth: 100,
     },
+  }
+}
+
+///|
+/// A declared relation document uses the ordinary work and memory budgets.
+/// Its RowRun funds the live syntax and actual admitted rows as they grow.
+pub fn installed_projected_file_input_policy(
+  window : @row_source_host.RowPageLimits,
+) -> @row_source_host.RowInputLimits {
+  let (values, _, _) = client_local_execution_limits()
+  let rows = client_local_materialized_row_ceiling(
+    client_local_resource_policy(),
+  ).unwrap()
+  let bytes = client_local_retained_byte_ceiling().to_int()
+  let original = installed_row_input_policy(
+    rows,
+    bytes,
+    bytes,
+    window.max_depth,
+    window.max_rows,
+  )
+  {
+    ..original,
+    retention: {
+      ..materialized_local_value_limits(values),
+      // Parsing and identity have their own existing work budget.
+      max_work: values.max_work,
+    },
+    wire: { ..original.wire, max_bytes: bytes, max_nodes: bytes, },
   }
 }
 
@@ -282,6 +314,7 @@ pub fn prepare_installed_whole_source_capacity(
   provider : @execution.ExecutionCapacity?,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
   listing_report~ : @execution.ExecutionCapacity? = None,
+  projected_document~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   prepare_installed_whole_source_capacity_original(
     prepared,
@@ -292,6 +325,7 @@ pub fn prepare_installed_whole_source_capacity(
     provider,
     serialization~,
     listing_report~,
+    projected_document~,
   )
 }
 
@@ -344,6 +378,7 @@ fn prepare_installed_whole_source_capacity_original(
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
   input_only~ : Bool = false,
   listing_report~ : @execution.ExecutionCapacity? = None,
+  projected_document~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   let stage = @sourceviews.declaration(
       @sourceviews.mode_input(@sourceviews.source_acquisition_mode(original)),
@@ -460,6 +495,7 @@ fn prepare_installed_whole_source_capacity_original(
           declaration,
           limits,
           listing_policy=policy,
+          projected_document~,
         )
       Catalog(registration) =>
         @row_source_host.prepare_catalog_row_input_acquisition(
@@ -502,6 +538,21 @@ pub fn installed_whole_source_acquisition(
   value : ClientInstalledWholeSourceCapacity,
 ) -> @row_source_host.RowInputAcquisition {
   value.acquisition
+}
+
+///|
+/// Borrow the existing dependency-body policy from this Whole acquisition.
+/// Projected File widens the input scan, while Model retains its original
+/// complete dependency-body ceiling.
+pub fn installed_whole_source_dependency_body_limit(
+  value : ClientInstalledWholeSourceCapacity,
+) -> Int32 {
+  if @row_source_host.row_input_projected_document_limits(value.acquisition)
+    is Some(_) {
+    INSTALLED_ROW_WIRE_BYTES
+  } else {
+    @row_source_host.row_input_acquisition_limits(value.acquisition).wire.max_bytes
+  }
 }
 
 ///|

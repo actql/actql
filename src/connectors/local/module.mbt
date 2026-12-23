@@ -1377,8 +1377,9 @@ fn local_module_default_output_start_capacity(
           // constructor. Keep that complete quote. Parameter Values retain
           // the original general DATA envelope, which this same before-row
           // charge replaces with actual retained output on the Task.
-          Some(node) if @lower.node_values_literal_text_bytes(node) is Some(_) =>
-            0L
+          Some(node) if @lower.node_relation_schema(node) is Some(schema) &&
+            @execution.bounded_values_literal_output_inventory(node, schema)
+            is Some(_) => 0L
           _ => data
         }
       }

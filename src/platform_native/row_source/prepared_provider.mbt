@@ -125,6 +125,42 @@ pub fn NativeRelationFilePreparedProvider::has_ordered_key(self : Self) -> Bool 
 }
 
 ///|
+fn file_projected_read_capacity(
+  provider : NativeRelationFilePreparedProvider,
+  received : Int32,
+) -> @execution.ExecutionCapacity? {
+  let limits = provider.limits
+  guard local_file_read_transport_capacity(
+      provider.selection,
+      { ..limits, page: { ..limits.page, max_bytes: received, }, },
+      measured_transport_bytes=Some(received),
+    )
+    is Some(transport) &&
+    @execution.checked_preparation_add_product(
+      transport,
+      received.to_int64(),
+      2L,
+    )
+    is Some(total) else {
+    return None
+  }
+  // The original receives bytes into its one buffer, and the parser retains
+  // one decoded input String. The RowRun funds live syntax and typed rows.
+  @execution.execution_capacity(total, total)
+}
+
+///|
+/// Select the existing projected reader's initial transport on the checked
+/// provider. Its locator, column contract and reader remain the originals.
+pub fn NativeRelationFilePreparedProvider::projected_read(self : Self) -> Self? {
+  guard self.ordered_key is None &&
+    file_projected_read_capacity(self, 0) is Some(capacity) else {
+    return None
+  }
+  Some({ ..self, capacity, })
+}
+
+///|
 fn NativeRelationFilePreparedProvider::read_projection_backing_page(
   self : Self,
   response_bytes : Int32?,

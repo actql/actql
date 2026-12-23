@@ -175,7 +175,7 @@ pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int32, Array[Pr
 
 pub fn anchor_completed_output_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> CompletedOutput?
 
-pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue]) -> Result[Unit, CaptureIssue]
+pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue], fund? : ((Int64) -> Bool)?) -> Result[Unit, CaptureIssue]
 
 pub fn append_admitted_input_presence(AdmittedInput, AdmittedRelationRow) -> Result[Unit, CaptureIssue]
 
@@ -339,6 +339,8 @@ pub fn bounded_unpivot_cleanup_pending(BoundedUnpivotExecution) -> Bool
 
 pub fn bounded_values_cleanup_pending(BoundedValuesExecution) -> Bool
 
+pub fn bounded_values_literal_output_inventory(@lowering_relation.PreparedNode, @relation_schema.Schema) -> (Int64, Int64)?
+
 pub fn cancel_admitted_input(AdmittedInput) -> Bool
 
 pub fn cancel_admitted_output(AdmittedOutput) -> Bool
@@ -416,6 +418,8 @@ pub fn capture_supplied_source_input(RegisteredRelationContracts, @lowering_rela
 pub fn capture_values(@lowering_relation.BoundPrepared, Int32, max_rows~ : Int32, ValueLimits) -> Result[CapturedRows, CaptureIssue]
 
 pub fn captured_cell(CapturedRows, Int32, Int32) -> @value_admission.Value?
+
+pub fn captured_input_validation_key_width(CapturedRows) -> Int32
 
 pub fn captured_origin(CapturedRows) -> CaptureOrigin
 
@@ -1154,6 +1158,8 @@ pub fn[T] managed_publication_bridge_import_usage(ManagedPublicationBridge[T]) -
 pub fn[T] managed_publication_bridge_matches_result_export(ManagedPublicationBridge[T], ManagedCompletedOutput[T], CompletedResultRelationExportPreparation, ManagedResultOccurrence) -> Bool
 
 pub fn[T] managed_publication_bridge_matches_table_input_export(ManagedPublicationBridge[T], ManagedCompletedOutput[T], CompletedTableInputRelationExportPreparation, ManagedTableInputOccurrence) -> Bool
+
+pub fn[T] managed_publication_bridge_result_geometry(ManagedCompletedOutput[T], ManagedRetainedOutput[T], ManagedResultOccurrence, Int32, Int32) -> (ManagedPublicationBridgeLimits, Int32?)?
 
 pub fn[T] managed_publication_bridge_retained(ManagedPublicationBridge[T]) -> Bool
 

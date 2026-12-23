@@ -118,6 +118,11 @@ test "original few long Values retain their complete text working demand" {
     false,
   ).unwrap()
   assert_eq(original.capacity_plan.values.max_text_bytes, text)
+  assert_eq(original.capacity_plan.imports.values.max_text_bytes, text)
+  assert_eq(
+    original.capacity_plan.imports.row.max_bytes,
+    plan.imports.row.max_bytes,
+  )
   assert_true(
     client_local_capacity_plan_matches(
       original.capacity_plan,

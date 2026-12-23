@@ -97,6 +97,7 @@ fn relation_work_row_issue(issue : @rows.RowHostIssue) -> String {
     Consumer(_) => "Consumer (original retained)"
     SourceEvidence(_) => "SourceEvidence (original retained)"
     Physical(reason) => "Physical: " + @debug.to_string(reason)
+    PhysicalCapacity(_) => "PhysicalCapacity (original retained)"
     Residual(_) => "Residual (original retained)"
     ResidualWork(_) => "ResidualWork (original retained)"
     InputValidationWork(reason) =>

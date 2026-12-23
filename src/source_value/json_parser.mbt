@@ -45,11 +45,56 @@ priv struct JsonDocument {
   mut need_value : Bool
   mut completed : Node?
   mut string : (JsonString, Bool)?
+  mut projection : JsonArrayProjection?
+}
+
+///|
+/// The selected array keeps its position in the enclosing syntax. Only its
+/// current element is materialized. Its index still belongs to parse errors.
+priv struct JsonArrayProjection {
+  path : Array[String]
+  mut depth : Int32
+  mut index : Int32
+  mut element_start : Int32
+  mut consumed_through : Int32
+  mut item : Node?
+}
+
+///|
+priv struct JsonProjectionWindow {
+  mut nodes : Int32
+  mut bytes : Int32
+  mut retired_nodes : Int32
+  mut retired_bytes : Int32
+  fund : ((Int32, Int32) -> Bool)?
 }
 
 ///|
 fn JsonDocument::make(parser : Parser) -> JsonDocument {
-  { parser, frames: [], need_value: true, completed: None, string: None, }
+  {
+    parser,
+    frames: [],
+    need_value: true,
+    completed: None,
+    string: None,
+    projection: None,
+  }
+}
+
+///|
+fn json_array_projection_path_matches(
+  path : Array[PathSegment],
+  selected : Array[String],
+) -> Bool {
+  if path.length() != selected.length() {
+    return false
+  }
+  for index in 0..<path.length() {
+    if path[index] != Key(selected[index]) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -117,6 +162,15 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     if self.nodes >= self.limits.max_nodes {
       self.fail(NodeLimit, self.path)
     }
+    if self.projection_window is Some(window) {
+      let needed = self.nodes - window.retired_nodes + 1
+      if needed > window.nodes {
+        guard window.fund is Some(fund) && fund(needed, window.bytes) else {
+          self.fail(NodeLimit, self.path)
+        }
+        window.nodes = needed
+      }
+    }
     self.nodes += 1
     let start = self.point()
     document.need_value = false
@@ -127,6 +181,11 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
         }
         self.deepest = Int32::max(self.deepest, frames.length() + 1)
         let container = if lookahead == Some(0x5b) {
+          if document.projection is Some(projection) &&
+            json_array_projection_path_matches(self.path, projection.path) {
+            projection.depth = frames.length() + 1
+            projection.consumed_through = self.byte_offset + 1
+          }
           ArrayItems([])
         } else {
           ObjectFields([], @shape.key_admission())
@@ -176,8 +235,23 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
       return Some(node)
     }
     let parent = frames[frames.length() - 1]
+    let mut yielded = false
     match parent.container {
-      ArrayItems(items) => items.push(node)
+      ArrayItems(items) =>
+        if document.projection is Some(projection) &&
+          projection.depth == frames.length() {
+          projection.item = Some(node)
+          projection.index += 1
+          // Ignore delimiters/whitespace already consumed between items. The
+          // enclosing document and current unconsumed item stay in the window.
+          let window = self.projection_window.unwrap()
+          window.retired_nodes += self.nodes - projection.element_start
+          window.retired_bytes += self.byte_offset - projection.consumed_through
+          projection.consumed_through = self.byte_offset
+          yielded = true
+        } else {
+          items.push(node)
+        }
       ObjectFields(fields, _) => {
         let (key, key_span) = parent.key.unwrap()
         if !parent.skip_key {
@@ -190,6 +264,9 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     ignore(self.path.pop())
     parent.phase = AfterValue
     document.completed = None
+    if yielded {
+      return None
+    }
   }
   let frame = frames[frames.length() - 1]
   let closing = match frame.container {
@@ -200,6 +277,10 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     lookahead == Some(closing) {
     ignore(self.advance_scalar(self.path))
     ignore(frames.pop())
+    if document.projection is Some(projection) &&
+      projection.depth == frames.length() + 1 {
+      projection.depth = 0
+    }
     let value = match frame.container {
       ArrayItems(items) => Array(items)
       ObjectFields(fields, _) => Object(fields)
@@ -220,7 +301,14 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     return None
   }
   match frame.container {
-    ArrayItems(items) => self.path.push(Index(items.length()))
+    ArrayItems(items) =>
+      if document.projection is Some(projection) &&
+        projection.depth == frames.length() {
+        projection.element_start = self.nodes
+        self.path.push(Index(projection.index))
+      } else {
+        self.path.push(Index(items.length()))
+      }
     ObjectFields(_, _) => {
       document.string = Some((self.start_string(self.path, key=true), true))
       return None

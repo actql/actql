@@ -129,12 +129,27 @@ fn input_key_cursor(
     workspace.live > workspace.limit {
     return Err(InvalidLimits)
   }
-  guard input.origin is SuppliedInput(index) else { return Err(WrongOrigin) }
-  let keys = @lower.preparation_input_keys(
-    @lower.bound_preparation(input.owner),
-    index,
-  )
+  guard input.origin is SuppliedInput(_) else { return Err(WrongOrigin) }
+  let keys = captured_input_key_set(input)
   input_key_rows_cursor(CapturedKeyRows(input), keys, None, control, workspace)
+}
+
+///|
+fn captured_input_key_set(input : CapturedRows) -> @evidence.KeySet? {
+  guard input.origin is SuppliedInput(index) else { return None }
+  @lower.preparation_input_keys(@lower.bound_preparation(input.owner), index)
+}
+
+///|
+/// One checked key at a time is retained by the supplied input validator.
+pub fn captured_input_validation_key_width(input : CapturedRows) -> Int32 {
+  guard captured_input_key_set(input) is Some(keys) else { return 0 }
+  let mut width = 0
+  for index in 0..<@evidence.key_witness_count(keys) {
+    let key = @evidence.key_witness_at(keys, index).unwrap()
+    width = Int32::max(width, @evidence.key_field_count(key))
+  }
+  width
 }
 
 ///|

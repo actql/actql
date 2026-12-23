@@ -969,14 +969,22 @@ fn prepare_native_relation_file_capture_original(
           @execution.execution_capacity_execution_bytes(capacity) {
           raise FileCaptureStop(ForeignOriginal)
         }
+        let initial_transport = if @rows.row_input_projected_document_limits(
+            acquisition,
+          )
+          is Some(_) {
+          0L
+        } else {
+          limits.page.max_bytes.to_int64()
+        }
         file_require(
           @local.start_installed_whole_source_read_rows(
             read,
             acquisition,
             nonce,
             attempt => owner.verify(attempt),
-            limits.page.max_bytes.to_int64(),
-            limits.page.max_bytes.to_int64(),
+            initial_transport,
+            initial_transport,
             expected_ledger=Some(ledger),
           ).map_err(issue => ManagedRead(issue)),
         )
@@ -1038,11 +1046,16 @@ fn prepare_native_relation_file_capture_original(
       )
       owner.listing_rows = Some(rows)
     } else {
+      let document = owner
+        .projected_file_input()
+        .bind(@rows.row_input_projected_document_limits)
       file_require(
         @rows.begin_row_run_with_page_limits(
           run,
-          limits.page,
-          limits.page.max_rows,
+          document.map(original => original.page).unwrap_or(limits.page),
+          document
+          .map(original => original.max_rows)
+          .unwrap_or(limits.page.max_rows),
         ).map_err(issue => Row(issue)),
       )
       let borrowed = match original {
@@ -1087,6 +1100,18 @@ fn prepare_native_relation_file_capture_original(
   } catch {
     FileCaptureStop(issue) => Err(owner.fail(issue))
   }
+}
+
+///|
+fn NativeRelationFileCapture::projected_file_input(
+  self : Self,
+) -> @rows.RowInputAcquisition? {
+  guard self.acquisition
+    is Some(ManagedFileInputAcquisition(acquisition, _, _, _)) &&
+    @rows.row_input_projected_document_limits(acquisition) is Some(_) else {
+    return None
+  }
+  Some(acquisition)
 }
 
 ///|
@@ -1158,9 +1183,34 @@ fn NativeRelationFileCapture::open_file(
   let generation = file_require(
     observation.generation().map_err(issue => Filesystem(issue)),
   )
+  let projected = self
+    .projected_file_input()
+    .bind(@rows.row_input_projected_document_limits)
   if generation.size < 0L ||
-    generation.size > self.limits.page.max_bytes.to_int64() {
+    generation.size >
+    projected
+    .map(original => original.page.max_bytes)
+    .unwrap_or(self.limits.page.max_bytes)
+    .to_int64() {
     raise FileCaptureStop(FileLimit)
+  }
+  if projected is Some(_) {
+    let capacity = match
+      self.response_provider.bind(provider => {
+        file_projected_read_capacity(provider, generation.size.to_int())
+      }) {
+      Some(value) => value
+      None => raise FileCaptureStop(Capacity)
+    }
+    file_require(
+      @rows.grow_row_run_response_construction_capacity(
+        self.responses.unwrap(),
+        capacity,
+      ).map_err(issue => Row(issue)),
+    )
+    if !self.current() {
+      raise FileCaptureStop(Unavailable)
+    }
   }
   let reader = match observation.open_reader_with_custody() {
     Ok(reader) => {
@@ -1296,6 +1346,28 @@ fn NativeRelationFileCapture::admit_response(
   // Every Reader chunk extended this same original ticket. Its complete byte
   // count must match the completed document; admission never charges it again.
   guard self.charge is Some(_) else { raise FileCaptureStop(Unavailable) }
+  if self.projected_file_input() is Some(acquisition) &&
+    @rows.row_input_projected_document_limits(acquisition) is Some(limits) &&
+    self.response_provider is Some(provider) {
+    file_require(
+      @rows.accept_charged_projected_relation_input(
+        run,
+        self.charge.unwrap(),
+        acquisition,
+        provider.prepared_contract,
+        bytes,
+        provider.selection.items_path,
+        provider.selection.key_path,
+        limits.page,
+      ).map_err(issue => Row(issue)),
+    )
+    |> ignore
+    self.charge = None
+    file_require(@rows.finish_row_run(run).map_err(issue => Row(issue)))
+    self.bytes = None
+    self.phase = Parsed
+    return
+  }
   if self.response_provider is Some(provider) &&
     provider.response_measured &&
     self.responses is Some(original) {
@@ -1658,6 +1730,14 @@ fn NativeRelationFileCapture::advance_original(
         }
       Parsed => {
         self.transient_retired = true
+        if self.projected_file_input() is Some(_) {
+          file_require(
+            @rows.retire_row_run_response_workspace(self.responses.unwrap()).map_err(issue => {
+                Row(issue)
+              },
+            ),
+          )
+        }
         if self.acquisition is Some(ManagedFileKeyedAcquisition(_, _, _, _)) {
           self.keyed_result = Some(
             file_require(

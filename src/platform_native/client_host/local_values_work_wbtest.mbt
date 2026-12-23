@@ -116,28 +116,52 @@ test "Native Local Values preserves the original demanded arithmetic failure" {
   )
   assert_true(failure.close())
   assert_eq(
-    original_values_failure_message(failure.issue),
-    Some("evaluation.arithmetic_failure"),
+    original_values_terminal_failure(failure.issue).diagnostic(),
+    (None, Some("evaluation.arithmetic_failure")),
   )
   assert_false(journal.claim_physical_start(request, true).unwrap())
 }
 
 ///|
-test "Capture work diagnostic uses the original work policy" {
+test "Values terminal preserves the original memory and Capture work diagnostics" {
   let configured : NativeClientValuesWorkIssue = Execution(
     Driver(CaptureWorkRefusal(4, 100000, 7, SourceFreeInstallation)),
   )
   let acquired : NativeClientValuesWorkIssue = Execution(
     Driver(CaptureWorkRefusal(4, 100000, 7, Unspecified)),
   )
+  let (work_code, work_message) = original_values_terminal_failure(configured).diagnostic()
+  assert_eq(work_code, None)
   assert_true(
-    original_values_failure_message(configured)
+    work_message
     .unwrap()
     .contains(
       "requested_delta=>=8; remaining=7; policy=100000; unit=work_units; setting=installation.sourceFreeMaxWork",
     ),
   )
-  assert_eq(original_values_failure_message(acquired), None)
+  assert_eq(
+    original_values_terminal_failure(acquired).diagnostic(),
+    (None, None),
+  )
+  let refused : NativeClientValuesWorkIssue = Execution(
+    Driver(
+      ExecutionCapacityRefusal(
+        @resources.ExecutionLimit,
+        1372L,
+        1152L,
+        50331648L,
+      ),
+    ),
+  )
+  let (code, message) = original_values_terminal_failure(refused).diagnostic()
+  assert_eq(code, Some("ACTQL_E_EXECUTION_LIMIT"))
+  assert_true(
+    message
+    .unwrap()
+    .contains(
+      "dimension=execution_bytes; requested_delta=1372; remaining=1152; policy=50331648; unit=logical_bytes",
+    ),
+  )
 }
 
 ///|
@@ -197,8 +221,8 @@ test "Native Local Values returns the original failed start at the scalar work b
   )
   assert_true(failure.close())
   assert_eq(
-    original_values_failure_message(failure.issue),
-    Some("sequence.input_limit"),
+    original_values_terminal_failure(failure.issue).diagnostic(),
+    (None, Some("sequence.input_limit")),
   )
   assert_false(journal.claim_physical_start(request, true).unwrap())
 }

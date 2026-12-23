@@ -315,7 +315,8 @@ fn grow_row_run_response_capacity_at_phase(
   // original borrow before that callback and retain any successful new debit
   // even when its post-callback Row state is no longer usable.
   value.cleanup_state = GrowingWorkspace
-  let result = @resources.grow_execution_reservation_capacity(
+  let result = grow_row_run_memory(
+    value.run,
     physical.ledger,
     physical.reservation,
     retained,
@@ -323,7 +324,7 @@ fn grow_row_run_response_capacity_at_phase(
   )
   value.cleanup_state = Bound
   match result {
-    Err(issue) => return Err(Physical(issue))
+    Err(issue) => return Err(issue)
     Ok(_) => physical.provider_capacity = Some(capacity)
   }
   match (expected_charge, value.run.page_charge) {
@@ -333,6 +334,33 @@ fn grow_row_run_response_capacity_at_phase(
     _ => return Err(InvalidState)
   }
   check_row_run_response_borrow_current(value)
+}
+
+///|
+fn grow_row_run_memory(
+  run : RowRun,
+  ledger : @resources.Ledger,
+  reservation : @resources.Reservation,
+  retained : Int64,
+  execution : Int64,
+) -> Result[Unit, RowHostIssue] {
+  let refusal = if row_run_projected_document(run) {
+    Some(Ref(None))
+  } else {
+    None
+  }
+  @resources.grow_execution_reservation_capacity(
+    ledger,
+    reservation,
+    retained,
+    execution,
+    refusal?,
+  ).map_err(issue => {
+    match refusal.bind(value => value.val) {
+      Some(value) => PhysicalCapacity(value)
+      None => Physical(issue)
+    }
+  })
 }
 
 ///|
@@ -421,16 +449,26 @@ fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool 
         acquisition.configuration,
       ) &&
       !row_acquisition_is_listing(acquisition)
-    (InputResponse(acquisition), InputConfiguration(original), InputCaptured(_)) =>
+    (
+      InputResponse(acquisition),
+      InputConfiguration(original),
+      InputCaptured(_)
+      | InputAwaitingCleanup(_, _) as state,
+    ) =>
       physical_equal(original, acquisition) &&
       acquisition.preparation.file_listing is None &&
       acquisition.preparation.listing_rows is None &&
       run.page_charge is None &&
       run.physical is Some(physical) &&
-      physical.holding is Some(_) &&
       run.input_progress is Some(progress) &&
       progress.preflight is None &&
-      progress.parser is None
+      progress.parser is None &&
+      (if state is InputCaptured(_) {
+        physical.holding is Some(_)
+      } else {
+        acquisition.preparation.projected_document &&
+        progress.projected_retained is Some(_)
+      })
     _ => false
   }
 }
@@ -472,6 +510,8 @@ fn retire_row_run_response_workspace_selected(
     physical.cleanup_confirmed is Some(confirm) else {
     return Err(InvalidState)
   }
+  let projected_input_return = row_run_projected_document(value.run) &&
+    value.run.attempt.state is InputAwaitingCleanup(_, _)
   let (remaining_retention, remaining) = match value.selection {
     QueryResponse(acquisition) => {
       // Preserve the direct capture's original retained-frame remainder.
@@ -511,29 +551,45 @@ fn retire_row_run_response_workspace_selected(
       // Its immutable transferred values now have their own input holding;
       // no provider document/cursor is stored in the receiver's Value graph.
       // Keep every receiver remainder, rather than settling the whole token.
-      let (retention, execution) = match
-        @resources.reservation_capacity_amounts(
-          physical.ledger,
-          physical.reservation,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Physical(issue))
+      if projected_input_return {
+        // The syntax, transient keys and typed construction have returned.
+        // The receiver's measured row prefix remains on this same token
+        // while the existing key/identity validation prepares its cursor.
+        guard row_input_capture_retained(value.run) is Some(retained) &&
+          @execution.checked_preparation_add_product(
+            retained,
+            physical.execution_scratch,
+            1L,
+          )
+          is Some(execution) else {
+          return Err(Physical(InvalidLimits))
+        }
+        (Some(retained), execution)
+      } else {
+        let (retention, execution) = match
+          @resources.reservation_capacity_amounts(
+            physical.ledger,
+            physical.reservation,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(Physical(issue))
+        }
+        let provider_retained = @execution.execution_capacity_retained_bytes(
+          provider,
+        )
+        let provider_execution = @execution.execution_capacity_execution_bytes(
+          provider,
+        )
+        if retention < provider_retained ||
+          execution < provider_execution ||
+          execution - provider_execution < physical.execution_scratch {
+          return Err(Physical(InvalidLimits))
+        }
+        (
+          Some(retention - provider_retained),
+          execution - provider_execution - physical.execution_scratch,
+        )
       }
-      let provider_retained = @execution.execution_capacity_retained_bytes(
-        provider,
-      )
-      let provider_execution = @execution.execution_capacity_execution_bytes(
-        provider,
-      )
-      if retention < provider_retained ||
-        execution < provider_execution ||
-        execution - provider_execution < physical.execution_scratch {
-        return Err(Physical(InvalidLimits))
-      }
-      (
-        Some(retention - provider_retained),
-        execution - provider_execution - physical.execution_scratch,
-      )
     }
   }
   if value.cleanup_state is WorkspaceReturned {
@@ -588,6 +644,9 @@ fn retire_row_run_response_workspace_selected(
       // Returned retired workspace is monotonic: never restore an old amount
       // or clear the original cleanup observer after that callback.
       value.cleanup_state = WorkspaceReturned
+      if projected_input_return {
+        physical.provider_capacity = None
+      }
       if row_response_workspace_capture_current(value) {
         Ok(())
       } else {

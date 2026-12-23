@@ -211,6 +211,25 @@ test "funded artifact grow retains original module and measurement across both o
     assert_true(
       parent.phase == ProgramPlanReserved && !parent.program_body_attempted,
     )
+    assert_true(
+      (Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          contracts,
+          manifests~,
+          compilation_limits~,
+          retained_output=true,
+          provider_factory=factory,
+          source_free_max_work=client_local_source_free_max_work(None),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
+      is Err(Preparation(ForeignOriginal)),
+    )
+    assert_eq(factory_calls.val, 1)
+    assert_true(parent.phase == ProgramPlanReserved)
     @resources.settle_capacity(parent.ledger, block).unwrap()
     let short = @resources.reserve_capacity(
       parent.ledger,

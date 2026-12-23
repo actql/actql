@@ -567,7 +567,7 @@ pub fn charge_captured_managed_transfer(CapturedDAG, ManagedTransfer, Int64) -> 
 
 pub fn charge_resident_transfer(CapturedDAG, ResidentTransfer, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn charge_task_execution_transfer(CapturedDAG, TaskExecution, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn charge_task_execution_transfer(CapturedDAG, TaskExecution, Int64, grow? : Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn check_captured_effect_apply_preflight(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32, Int32, recovery_guards? : @effect_application.RecoveredEffectTargetGuards) -> Result[Unit, CapturedEffectApplyPreflightIssue]
 

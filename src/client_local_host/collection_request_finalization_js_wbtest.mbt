@@ -2315,6 +2315,10 @@ fn collection_request_publication_case(
     parent.program_source_free_max_work,
     Some(plan.capacity_plan.values.max_work),
   )
+  if source_free_max_work is Some(selected) {
+    assert_eq(plan.capacity_plan.imports.values.max_work, selected)
+    assert_eq(plan.capacity_plan.exports.values.max_work, selected)
+  }
   if !simple {
     let actual_requirements = @execution.generated_sequence_requirements(
       plan.sequences[43],

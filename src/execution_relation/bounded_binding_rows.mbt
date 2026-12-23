@@ -983,6 +983,7 @@ priv struct BoundedBindingRowsState {
   mut unique_pair : Int32
   output_schema : @schema.Schema
   preserve_presence : Bool
+  measure_projected_capture_once : Bool
   admitted_limits : @admitted.Limits
   input_values : ValueBudget
   output_values : ValueBudget
@@ -1014,7 +1015,7 @@ priv struct BoundedBindingRowsState {
   mut values : Array[Value]
   mut slot_roots : Array[ExpressionRootLease]
   mut output_row : Array[Value]
-  // Exact admitted copies still pass stepped output and capture limits.
+  // Exact admitted copies still pass the output's stepped value limits.
   mut checked_row : Array[BoundedOutputCell]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge_open : Bool
@@ -3158,7 +3159,9 @@ fn bounded_binding_rows_step(
           continue
         }
         if state.column == state.output_names.length() {
-          state.phase = if state.output_requires_steps {
+          state.phase = if state.measure_projected_capture_once {
+            ChargeCaptureRow
+          } else if state.output_requires_steps {
             ChargeOutputRow
           } else {
             RetainOutputRow
@@ -4675,6 +4678,15 @@ fn start_bounded_binding_rows_with_input(
     unique_pair: 1,
     output_schema,
     preserve_presence,
+    // A wide, dense projection always takes the stepped path. Its capture
+    // measures the exact checked cells it will publish with the same value
+    // limits, so another scan of the preceding runtime row adds no check.
+    // Other kernels keep their separate accounting for evaluator state.
+    measure_projected_capture_once: projection is Some(_) &&
+    output_width > 8 &&
+    @schema.all_fields_required(output_schema) &&
+    !preserve_presence &&
+    logical is None,
     admitted_limits: {
       max_nodes: values.max_nodes,
       max_depth: values.max_depth,

@@ -49,7 +49,7 @@ priv enum NativeLocalValuesSave {
 ///|
 priv struct NativeStoppedValuesWork {
   start : NativeClientWorkFirstStart
-  message : String?
+  failure : NativeLocalValuesTerminalFailure
   diagnostic : String?
 }
 
@@ -189,7 +189,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         if first is Some(start) && issue.close() {
           stopped.val = Some({
             start,
-            message: original_values_failure_message(issue.issue),
+            failure: original_values_terminal_failure(issue.issue),
             diagnostic: observe_values_failure.bind(_ => {
               original_values_budget_event(issue, publisher, start)
             }),
@@ -244,14 +244,10 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
             .bind(result => result)
           })
         } else if original_values_publication_capacity_failure(issue)
-          is Some(message) &&
+          is Some(failure) &&
           work.start is FirstValuesStart(start) &&
           work.close() {
-          stopped.val = Some({
-            start,
-            message: Some(message),
-            diagnostic: None,
-          })
+          stopped.val = Some({ start, failure, diagnostic: None, })
         }
         Err(refuse(Preparation(issue)))
       }
@@ -281,14 +277,14 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   }
   if returned is Ok(_) &&
     saved is Err(work_issue) &&
-    stopped.val is Some({ start, message, diagnostic, }) &&
+    stopped.val is Some({ start, failure, diagnostic, }) &&
     self.retain_original_work_failure_in_original_read(
       start,
       publisher,
       reference,
       @host.client_compiled_run_result_names(compiled),
       now(),
-      failure_message=message,
+      values_failure=Some(failure),
       returned_source_credentials=[],
     )
     is Ok(confirmed) {
@@ -360,16 +356,34 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
 /// preparation has returned its staged payloads before this failure is saved.
 fn original_values_publication_capacity_failure(
   issue : NativeOriginalValuesPublicationPreparationIssue,
-) -> String? {
+) -> NativeLocalValuesTerminalFailure? {
   match issue {
     Prepare(Work(Export(Export(Output(Admission(CaptureLimit)))))) =>
-      Some("Result publication exceeded the captured output capacity.")
+      Some(
+        ValuesCapacityExceeded(
+          "Result publication exceeded the captured output capacity.",
+        ),
+      )
+    Prepare(
+      Publication(
+        Prepare(Output(_, Preparation(PublicationCapacityExceeded(refusal)))),
+      ),
+    ) =>
+      @local.publication_capacity_failure(refusal).map(problem => {
+        ValuesCapacityExceeded(problem.1)
+      })
     Prepare(Publication(Prepare(Output(_, ResultByteLimit(refusal))))) =>
       Some(
-        "Result publication exceeded its byte limit of \{refusal.limit}; requested \{refusal.requested} with \{refusal.available} available.",
+        ValuesCapacityExceeded(
+          "Result publication exceeded its byte limit of \{refusal.limit}; requested \{refusal.requested} with \{refusal.available} available.",
+        ),
       )
     Prepare(Publication(Prepare(Output(_, Store(Database(CapacityExceeded)))))) =>
-      Some("Result publication exceeded the Store capacity.")
+      Some(
+        UnpublishedValues(
+          Some("Result publication exceeded the Store capacity."),
+        ),
+      )
     _ => None
   }
 }

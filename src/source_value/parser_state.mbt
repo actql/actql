@@ -16,6 +16,7 @@ priv struct Parser {
   path : Array[PathSegment]
   mut offset : Int32
   mut byte_offset : Int32
+  mut projection_window : JsonProjectionWindow?
   mut line : Int32
   mut column : Int32
   mut nodes : Int32
@@ -50,6 +51,7 @@ fn Parser::make(
     } else {
       0
     },
+    projection_window: None,
     line: 1,
     column: 1,
     nodes: 0,
@@ -167,6 +169,7 @@ fn Parser::advance_scalar(
   }
   let first = self.source[self.offset].to_int()
   if first >= 0xd800 && first <= 0xdbff {
+    self.require_projection_bytes(4, path)
     let low = self.source[self.offset + 1].to_int()
     let scalar = 0x10000 + ((first - 0xd800) << 10) + low - 0xdc00
     self.offset += 2
@@ -174,8 +177,10 @@ fn Parser::advance_scalar(
     self.column += 1
     return scalar
   }
+  let width = utf8_width(first)
+  self.require_projection_bytes(width, path)
   self.offset += 1
-  self.byte_offset += utf8_width(first)
+  self.byte_offset += width
   if first == 0x0a {
     if self.offset < 2 || self.source[self.offset - 2].to_int() != 0x0d {
       self.line += 1
@@ -188,6 +193,23 @@ fn Parser::advance_scalar(
     self.column += 1
   }
   first
+}
+
+///|
+fn Parser::require_projection_bytes(
+  self : Parser,
+  count : Int32,
+  path : Array[PathSegment],
+) -> Unit raise ParseAbort {
+  if self.projection_window is Some(window) {
+    let needed = self.byte_offset - window.retired_bytes + count
+    if needed > window.bytes {
+      guard window.fund is Some(fund) && fund(window.nodes, needed) else {
+        self.fail(InputLimit, path)
+      }
+      window.bytes = needed
+    }
+  }
 }
 
 ///|

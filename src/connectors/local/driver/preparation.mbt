@@ -11,6 +11,14 @@ pub(all) enum LocalWorkPolicy {
 }
 
 ///|
+priv enum LocalDispatchPolicy {
+  Prepaid
+  PrepaidSourceFree
+  MeteredTransfers
+  MeteredTransfersSourceFree
+}
+
+///|
 struct LocalDispatchPreparation {
   graph : @strategy.CheckedDAG
   registry : @connector.CapabilityRegistry
@@ -24,7 +32,7 @@ struct LocalDispatchPreparation {
   task_capacity : Array[@strategy.PhysicalEnvelope?]
   retained_bytes : Int64?
   transfer_bytes : Int64?
-  work_policy : LocalWorkPolicy
+  policy : LocalDispatchPolicy
 }
 
 ///|
@@ -60,7 +68,15 @@ pub fn local_dispatch_preparation_work_policy_capacity() -> @execution.Execution
 pub fn local_dispatch_preparation_work_policy(
   original : LocalDispatchPreparation,
 ) -> LocalWorkPolicy {
-  original.work_policy
+  match original.policy {
+    Prepaid | MeteredTransfers => Unspecified
+    PrepaidSourceFree | MeteredTransfersSourceFree => SourceFreeInstallation
+  }
+}
+
+///|
+fn LocalDispatchPreparation::meters_input_transfers(self : Self) -> Bool {
+  self.policy is (MeteredTransfers | MeteredTransfersSourceFree)
 }
 
 ///|
@@ -104,6 +120,7 @@ pub fn prepare_local_dispatch_plan(
   metadata~ : LocalManagedMetadataLimits? = None,
   output~ : (@local.LocalExportLimits, Int64?)? = None,
   work_policy~ : LocalWorkPolicy = Unspecified,
+  meter_input_transfers~ : Bool = false,
 ) -> Result[LocalDispatchPreparation, LocalDispatchIssue] {
   let selected_metadata = match inputs {
     Some((limits, milliseconds)) =>
@@ -210,7 +227,12 @@ pub fn prepare_local_dispatch_plan(
     task_capacity: [],
     retained_bytes: None,
     transfer_bytes: None,
-    work_policy,
+    policy: match (work_policy, meter_input_transfers) {
+      (Unspecified, false) => Prepaid
+      (SourceFreeInstallation, false) => PrepaidSourceFree
+      (Unspecified, true) => MeteredTransfers
+      (SourceFreeInstallation, true) => MeteredTransfersSourceFree
+    },
   }
   Ok(
     local_dispatch_preparation_policies(
@@ -326,7 +348,11 @@ fn local_dispatch_preparation_policies(
         metadata_bytes,
         imported,
         exported,
-        inputs.map(value => value.0.wire.max_bytes.to_int64()).unwrap_or(0L),
+        if original.meters_input_transfers() {
+          0L
+        } else {
+          inputs.map(value => value.0.wire.max_bytes.to_int64()).unwrap_or(0L)
+        },
         ports,
         startup is Some(_) || inputs is Some(_) || output is Some(_),
       )

@@ -384,3 +384,65 @@ test "completed output preserves observed quantities and refunds undispatched qu
   )
   assert_eq(ledger_usage(ledger), before)
 }
+
+///|
+test "observed transfers extend their original allowance without a second attempt" {
+  let ledger = create_ledger({
+    planning_work: 0,
+    attempts: 2,
+    holdings: 0,
+    transfer_bytes: 9L,
+    retained_bytes: 0L,
+    execution_bytes: 0L,
+  }).unwrap()
+  let observed = reserve_attempt(ledger, 0L, 0L, 0L).unwrap()
+  let held = reserve_attempt(ledger, 3L, 0L, 0L).unwrap()
+  assert_true(charge_transfer(ledger, observed, 4L) is Err(TransferLimit))
+  assert_true(charge_transfer(ledger, observed, 4L, grow=true) is Ok(_))
+  assert_true(charge_transfer(ledger, observed, 2L, grow=true) is Ok(_))
+  let full = ledger_usage(ledger)
+  assert_eq(full.attempts, 1)
+  assert_eq(full.transferred_bytes, 6L)
+  assert_eq(full.reserved_transfer_bytes, 3L)
+  assert_true(
+    charge_transfer(ledger, observed, 1L, grow=true) is Err(TransferLimit),
+  )
+  assert_eq(ledger_usage(ledger), full)
+  settle_reservation(ledger, held).unwrap()
+  assert_true(charge_transfer(ledger, observed, 1L, grow=true) is Ok(_))
+  settle_reservation(ledger, observed).unwrap()
+  assert_eq(ledger_usage(ledger).attempts, 1)
+  assert_eq(ledger_usage(ledger).transferred_bytes, 7L)
+  assert_eq(ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
+test "execution growth reports the original byte refusal without spending capacity" {
+  let ledger = create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 4L,
+    execution_bytes: 8L,
+  }).unwrap()
+  let reservation = reserve_attempt(ledger, 0L, 2L, 4L).unwrap()
+  let report : Ref[PublicationByteRefusal?] = Ref(None)
+  let before = ledger_usage(ledger)
+  assert_eq(
+    grow_execution_reservation_capacity(
+      ledger,
+      reservation,
+      5L,
+      4L,
+      refusal=report,
+    ),
+    Err(RetentionLimit),
+  )
+  assert_eq(
+    report.val,
+    Some({ dimension: RetentionLimit, requested: 3L, available: 2L, limit: 4L, }),
+  )
+  assert_eq(ledger_usage(ledger), before)
+  settle_reservation(ledger, reservation).unwrap()
+}

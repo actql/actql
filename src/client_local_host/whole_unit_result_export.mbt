@@ -74,15 +74,14 @@ pub fn prepare_local_whole_unit_result_export(
       plan.capacity_plan,
     )
     is Some(limits) &&
-    @local.local_export_retention_capacity(plan.capacity_plan.exports)
-    is Some(codec) &&
-    @execution.managed_publication_bridge_import_geometry(
+    @execution.managed_publication_bridge_result_geometry(
       completed,
       material,
+      occurrence,
       plan.capacity_plan.exports.wire.max_columns,
       plan.capacity_plan.exports.wire.max_bytes,
     )
-    is Some(geometry) &&
+    is Some((geometry, result_row)) &&
     local_whole_producer_result_limits(
       plan.capacity_plan,
       limits,
@@ -91,6 +90,8 @@ pub fn prepare_local_whole_unit_result_export(
       rows,
     )
     is Some(limits) &&
+    local_whole_producer_export_codec(limits, geometry, result_row)
+    is Some(codec) &&
     completed_unit_result_export_capacity(
       borrow,
       rows,
@@ -126,6 +127,34 @@ pub fn prepare_local_whole_unit_result_export(
     @execution.close_managed_publication_bridge(bridge)
   }
   opened
+}
+
+///|
+// This export drains a single row at a time. Quote the checked port's
+// measured producer bounds, without changing any of its codec limits.
+fn local_whole_producer_export_codec(
+  limits : @publication_host.PublicationOutputExportLimits,
+  geometry : @execution.ManagedPublicationBridgeLimits,
+  result_row : Int32?,
+) -> Int64? {
+  let wire = limits.payload_wire
+  let row = result_row.unwrap_or(wire.max_bytes)
+  // Each projected field may select the same original. Its value nodes
+  // cannot exceed all the original producer nodes, including nested values.
+  let nodes = Int64::min(
+    limits.values.max_nodes.to_int64(),
+    geometry.values.max_nodes.to_int64() * limits.max_result_fields.to_int64(),
+  ).to_int()
+  let bytes = Int64::min(
+    wire.max_bytes.to_int64(),
+    1L + limits.max_rows.to_int64() * row.to_int64(),
+  ).to_int()
+  @local.local_export_retention_capacity({
+    max_rows: limits.max_rows,
+    values: { ..limits.values, max_nodes: nodes, },
+    wire: { ..wire, max_bytes: bytes, },
+    max_batch_bytes: Int32::min(limits.max_batch_bytes, Int32::max(1, row)),
+  })
 }
 
 ///|

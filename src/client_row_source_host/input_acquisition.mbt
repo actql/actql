@@ -25,6 +25,7 @@ priv struct RowInputPreparation {
   members : @environment.ConnectorSourceEvidenceMembers
   file_listing : @environment.FileListProfile?
   listing_rows : RowListingRows?
+  projected_document : Bool
 }
 
 ///|
@@ -92,6 +93,7 @@ pub fn prepare_row_input_acquisition(
   declaration : RowDeclaration,
   limits : RowInputLimits,
   listing_policy~ : @capacity.Policy? = None,
+  projected_document~ : Bool = false,
 ) -> Result[RowInputAcquisition, RowHostIssue] {
   if !row_input_limits_valid(limits) {
     return Err(InvalidSpecification)
@@ -122,6 +124,7 @@ pub fn prepare_row_input_acquisition(
     declaration.connector_registration,
     limits,
     listing_policy~,
+    projected_document~,
   )
 }
 
@@ -172,6 +175,7 @@ fn prepare_row_input_acquisition_original(
   registration_name : String,
   limits : RowInputLimits,
   listing_policy~ : @capacity.Policy? = None,
+  projected_document~ : Bool = false,
 ) -> Result[RowInputAcquisition, RowHostIssue] {
   if !row_input_limits_valid(limits) {
     return Err(InvalidSpecification)
@@ -190,6 +194,9 @@ fn prepare_row_input_acquisition_original(
   let file_listing = @environment.source_request_file_listing(
     @sourcequery.selected_contract(source),
   )
+  if projected_document && (declared_view is None || file_listing is Some(_)) {
+    return Err(InvalidSpecification)
+  }
   let listing_rows = match file_listing {
     None => None
     Some(profile) => {
@@ -263,6 +270,7 @@ fn prepare_row_input_acquisition_original(
     members,
     file_listing,
     listing_rows,
+    projected_document,
   }
   guard @connector.prepare_capability_registry(
       [
@@ -325,6 +333,17 @@ pub fn row_input_acquisition_is_listing(value : RowInputAcquisition) -> Bool {
 ///|
 pub fn row_input_acquisition_max_rows(value : RowInputAcquisition) -> Int32 {
   value.preparation.limits.max_rows
+}
+
+///|
+pub fn row_input_projected_document_limits(
+  value : RowInputAcquisition,
+) -> RowInputLimits? {
+  if value.preparation.projected_document {
+    Some(value.preparation.limits)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -439,6 +458,8 @@ pub fn start_row_input_acquisition(
       rows: 0L,
       tokens: 0L,
       working_frames: 0,
+      projected_retained: None,
+      projected_backing_bytes: 0L,
       preflight: None,
       parser: None,
       listing_report: None,
@@ -471,7 +492,8 @@ fn begin_input_row_run(
     page.max_rows > limits.page.max_rows {
     return Err(Source(InvalidPage))
   }
-  if run.physical is Some(physical) &&
+  if !preparation.projected_document &&
+    run.physical is Some(physical) &&
     page.max_bytes.to_int64() > physical.execution_scratch {
     return Err(Physical(InvalidCharge))
   }
@@ -507,6 +529,13 @@ fn begin_input_row_run(
       return Err(Source(issue))
     }
   }
+  let retention = if preparation.projected_document {
+    // The projected reader funds its actual retained cells before append.
+    // Keep the original selected work ceiling for decode and validation.
+    { ..limits.retention, max_work: 2147483647, }
+  } else {
+    limits.retention
+  }
   match
     new_row_source_read(
       preparation.owner,
@@ -516,7 +545,7 @@ fn begin_input_row_run(
       preparation.view.fields,
       page,
       max_rows,
-      limits.retention,
+      retention,
       reference_issuer,
       listing,
       None,
@@ -827,7 +856,11 @@ pub fn start_accounted_row_input_acquisition(
   listing_report~ : Bool = false,
 ) -> Result[RowRun, RowHostIssue] {
   if transfer_bytes < 0L ||
-    execution_scratch < value.preparation.limits.page.max_bytes.to_int64() {
+    execution_scratch < 0L ||
+    (
+      !value.preparation.projected_document &&
+      execution_scratch < value.preparation.limits.page.max_bytes.to_int64()
+    ) {
     return Err(Physical(InvalidLimits))
   }
   guard row_input_acquisition_capacity(value, provider, listing_report~)

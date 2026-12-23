@@ -47,6 +47,58 @@ pub fn start_json_parse(
 }
 
 ///|
+/// Use the preserving JSON grammar on the complete original document. The
+/// consumer takes one selected array element at a time and validates the
+/// enclosing document on completion. The final tree contains that array's
+/// empty placeholder. The live node bound counts the envelope and one item.
+pub fn start_json_array_projection(
+  bytes : Bytes,
+  limits : ParseLimits,
+  path : Array[String],
+  max_live_nodes : Int32,
+  max_live_bytes : Int32,
+  fund_window~ : ((Int32, Int32) -> Bool)? = None,
+) -> Result[JsonParse, ParseError] {
+  if max_live_nodes < 1 || max_live_bytes < 1 {
+    return Err(input_error(InvalidLimits, "<memory>", Unavailable))
+  }
+  if bytes.length() > limits.max_input_bytes {
+    return Err(input_error(InputLimit, "<memory>", Unavailable))
+  }
+  let source = @utf8.decode(bytes) catch {
+    _ => return Err(input_error(InvalidUtf8, "<memory>", Unavailable))
+  }
+  start_json_parse(source, limits, data_keys=true).map(cursor => {
+    // The exact bytes have already passed the UTF-8 decoder and byte limit.
+    cursor.preflight_done = true
+    cursor.document.parser.projection_window = Some({
+      nodes: max_live_nodes,
+      bytes: max_live_bytes,
+      retired_nodes: 0,
+      retired_bytes: 0,
+      fund: fund_window,
+    })
+    cursor.document.projection = Some({
+      path: path.copy(),
+      depth: 0,
+      index: 0,
+      element_start: 0,
+      consumed_through: 0,
+      item: None,
+    })
+    cursor
+  })
+}
+
+///|
+pub fn take_json_projected_array_item(cursor : JsonParse) -> Node? {
+  guard cursor.document.projection is Some(projection) else { return None }
+  let item = projection.item
+  projection.item = None
+  item
+}
+
+///|
 fn make_json_parse(
   source : String,
   source_path : String,
@@ -147,6 +199,10 @@ pub fn advance_json_parse(
   }
   let mut used = 0
   while used < quantum {
+    if cursor.document.projection is Some(projection) &&
+      projection.item is Some(_) {
+      return Ok(JsonParseContinue(work=used))
+    }
     used += 1
     if !cursor.preflight_done {
       if json_preflight_step(cursor) is Some(error) {
@@ -184,6 +240,7 @@ pub fn cancel_json_parse(cursor : JsonParse) -> Unit {
   cursor.document.parser.path.clear()
   cursor.document.completed = None
   cursor.document.string = None
+  cursor.document.projection = None
   cursor.document.parser.source = ""
   cursor.terminal = true
 }

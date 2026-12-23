@@ -415,56 +415,25 @@ pub fn generated_bounded_sequence_capacity(
     is Some(schema) else {
     return generated_sequence_capacity(generated, limits, measurement)
   }
-  // One schema visit retains both original immediate-cell and borrowed Text
-  // constructor facts. Bounded Values measures/rechecks original frozen cells
-  // with workspace-funded cursors; it builds no input forest or canonical
-  // measurement body. Recursive/reference shapes keep their original quote.
-  let mut primitive_values = operation is @lower.ValuesStep(_)
-  let mut borrowed_values = primitive_values &&
-    @schema.all_fields_required(schema)
+  // Both Values readers borrow the checked cells. The stepped reader pays
+  // for recheck and measurement cursors through RowWorkspace. Neither reader
+  // constructs an input forest or serialization body.
+  let borrowed_values = operation is @lower.ValuesStep(_)
+  let mut primitive_values = borrowed_values
   if primitive_values {
     for index in 0..<@schema.field_count(schema) {
       guard @schema.field_at(schema, index) is Some(field) else { return None }
-      let contract = @schema.field_contract(field)
       primitive_values = primitive_values &&
-        (match contract.shape {
+        (match @schema.field_contract(field).shape {
           @contract.Number | @contract.Boolean => true
           _ => false
         })
-      borrowed_values = borrowed_values &&
-        json_leaf_representation_contract(contract)
     }
   }
-  // Flat literal cells already belong to this exact immutable preparation.
-  // The bounded Values reader measures/rechecks those same cells, so its
-  // possible DATA is bounded by the original rows and cached literal charge,
-  // not every unused node/Text slot in the enclosing runtime policy. Keep
-  // both policies as caps. Explicit NULL is one original scalar node and no
-  // Text backing; nullable contracts do not create a copied value forest.
-  // Parameters and recursive/optional-presence shapes retain
-  // their original general recipe. This changes only physical quotation.
-  let mut literal_nodes = -1L
-  let mut literal_text = -1L
-  if borrowed_values {
-    match
-      (
-        @lower.node_values_row_count(node),
-        @lower.node_values_literal_text_bytes(node),
-      ) {
-      (Some(count), Some(text)) if count >= 0 && text >= 0 => {
-        guard checked_preparation_add_product(
-            0L,
-            count.to_int64(),
-            @schema.field_count(schema).to_int64() + 1L,
-          )
-          is Some(nodes) else {
-          return None
-        }
-        literal_nodes = nodes
-        literal_text = text.to_int64()
-      }
-      _ => ()
-    }
+  let (literal_nodes, literal_text) = if borrowed_values {
+    bounded_values_literal_output_inventory(node, schema).unwrap_or((-1L, -1L))
+  } else {
+    (-1L, -1L)
   }
   let borrowed_group = match operation {
     @lower.RowStep(kernel) => bounded_count_group_borrows_input(kernel)
@@ -1178,6 +1147,34 @@ fn generated_sequence_capacity_with_roots(
   // Preserve the original separate dimensions of this sequence quote. The
   // enclosing domain declares which retained components coexist at execution.
   Some({ retained_bytes: retained, execution_bytes: execution, })
+}
+
+///|
+/// The compact Values constructor can quote immutable flat literals from
+/// their checked row inventory. A general or parameterized Values
+/// constructor funds its actual output on the same Task before row commit.
+pub fn bounded_values_literal_output_inventory(
+  node : @lower.PreparedNode,
+  schema : @schema.Schema,
+) -> (Int64, Int64)? {
+  guard @schema.all_fields_required(schema) &&
+    @lower.node_values_row_count(node) is Some(rows) &&
+    rows >= 0 &&
+    @lower.node_values_literal_text_bytes(node) is Some(text) &&
+    text >= 0 else {
+    return None
+  }
+  let width = @schema.field_count(schema)
+  for field in 0..<width {
+    guard @schema.field_at(schema, field) is Some(original) &&
+      json_leaf_representation_contract(@schema.field_contract(original)) else {
+      return None
+    }
+  }
+  checked_preparation_add_product(0L, rows.to_int64(), width.to_int64() + 1L).map(nodes => {
+      (nodes, text.to_int64())
+    },
+  )
 }
 
 ///|

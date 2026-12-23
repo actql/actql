@@ -35,6 +35,7 @@ fn metadata_capacity_array_prepared(
   max_rows : Int32,
   items~ : Int64? = None,
   outer~ : Bool = false,
+  literal_items~ : Int32 = 2,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&
@@ -52,7 +53,13 @@ fn metadata_capacity_array_prepared(
   let bound = items
     .map(value => ",\"max_items\":" + value.to_string())
     .unwrap_or("")
-  let cells = if items == Some(0L) { "[]" } else { "[1,2]" }
+  let cells = if items == Some(0L) {
+    "[]"
+  } else {
+    "[" +
+    Array::makei(literal_items, index => (index + 1).to_string()).join(",") +
+    "]"
+  }
   let document = "{\"version\":\"actql/0.1\",\"id\":\"unproved-array\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"as\":\"seed\",\"values\":{\"schema\":{\"xs\":{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}" +
     bound +
     "}},\"rows\":[{\"xs\":" +
@@ -495,7 +502,9 @@ test "metadata quote distinguishes required failure absent role and genuine zero
 
 ///|
 test "exhaustion during a compute slice preserves the original capacity diagnosis" {
-  let prepared = metadata_capacity_array_prepared(10000000)
+  // Ensure the last task still needs backing during Compute even when a
+  // tiny array would fit in its prepaid cursor and reach Result metadata.
+  let prepared = metadata_capacity_array_prepared(10000000, literal_items=256)
   let (setup, ledger, limits) = metadata_capacity_host(prepared)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
@@ -503,7 +512,7 @@ test "exhaustion during a compute slice preserves the original capacity diagnosi
   let graph = @strategy.captured_dag_graph(run)
   let last = @strategy.graph_result_task(graph, 0).unwrap()
   let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
-  let result = execute_source_free_local_tasks_guarded(setup, 64, 100000, fn() {
+  let result = execute_source_free_local_tasks_guarded(setup, 1, 100000, fn() {
     let usage = @resources.ledger_usage(ledger)
     if blocker.val is None && usage.attempts == last + 1 {
       // With a cooperative driver this observation can precede the end

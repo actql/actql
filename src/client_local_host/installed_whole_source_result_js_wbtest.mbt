@@ -13,14 +13,22 @@ fn whole_source_result_publication_fixture(
   native_identity~ : Bool = false,
   native_retention~ : Bool = false,
   producer_result~ : Bool = false,
+  projected_file~ : Bool = false,
+  file_query~ : (String, String)? = None,
 ) -> Unit raise {
   let declaration = if numeric_case {
-    installed_usage_table_declaration()
+    installed_usage_table_declaration(
+      connector="warehouse",
+      fixture="fixture",
+      revision="fixture/0.1",
+    )
   } else {
     pure_provider_declaration()
   }
-  let document = if numeric_case {
-    "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM snowflake.usage_30d"
+  let document = if file_query is Some((query, _)) {
+    query
+  } else if numeric_case {
+    "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d"
   } else if producer_result {
     (
       #|{"version":"actql/0.1","id":"whole-source-plan","stages":[{"id":"read","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"derive":{"copy":"id"},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","copy"]}}},{"id":"final","inputs":{"prior":{"result":{"stage":"read","result":"out"}}},"steps":[{"from":"prior","select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"final","result":"out"}}}}
@@ -62,7 +70,7 @@ fn whole_source_result_publication_fixture(
       ),
       "aliases": [
         {
-          "name": "snowflake.usage_30d",
+          "name": "warehouse.usage_30d",
           "sourceRef": Json::string(view.source_ref),
           "sourceViewContractCid": Json::string(view.view_cid),
           "schemaContractCid": Json::string(view.carrier_schema_cid),
@@ -166,12 +174,23 @@ fn whole_source_result_publication_fixture(
     1,
   )
   let transport_bytes = if native_identity { 1048576L } else { 4096L }
+  let projection_window : @row_source_host.RowPageLimits = {
+    max_bytes: 4096,
+    max_nodes: 28,
+    max_depth: 32,
+    max_rows: 24,
+  }
   let source = prepare_installed_whole_source_capacity(
     prepared,
     original,
     declaration,
     contracts,
-    if native_identity {
+    if projected_file {
+      installed_projected_file_input_policy({
+        ..projection_window,
+        max_rows: 4096,
+      })
+    } else if native_identity {
       // The actual Native mock File profile, through its existing policy.
       installed_row_input_policy(100, 1048576, 4096, 32, 100)
     } else {
@@ -203,7 +222,23 @@ fn whole_source_result_publication_fixture(
       }
     },
     Some(provider),
+    projected_document=projected_file,
   ).unwrap()
+  let input_limits = @row_source_host.row_input_acquisition_limits(
+    installed_whole_source_acquisition(source),
+  )
+  if projected_file {
+    assert_eq(
+      input_limits.wire.max_bytes,
+      client_local_retained_byte_ceiling().to_int(),
+    )
+    assert_eq(installed_whole_source_dependency_body_limit(source), 1000000)
+  } else {
+    assert_eq(
+      installed_whole_source_dependency_body_limit(source),
+      input_limits.wire.max_bytes,
+    )
+  }
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
     request,
@@ -216,6 +251,7 @@ fn whole_source_result_publication_fixture(
     ordered_body,
     retained_output~,
     provider_factory=_ => [],
+    runtime_admission=projected_file || producer_result,
   ).unwrap()
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)
@@ -426,7 +462,41 @@ fn whole_source_result_publication_fixture(
     },
   )
   let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
-  if numeric_case {
+  if projected_file {
+    // The ordinary decoder cannot hold all the document's nodes in this
+    // window. The selected rows still enter the exact same typed input.
+    assert_true(
+      @row_source_host.admit_relation_document(
+        body, projection_window, 10000000,
+      )
+      is Err(_),
+    )
+    let prepared_contract = @row_source_host.prepare_relation_document_contract(
+      declaration,
+      "usage_30d",
+      "account_id",
+      { ..projection_window, max_nodes: 4096, },
+    ).unwrap()
+    assert_eq(
+      @row_source_host.accept_charged_projected_relation_input(
+        run,
+        charge,
+        acquisition,
+        prepared_contract,
+        body,
+        ["warehouse", "usage_30d", "rows"],
+        Some(["warehouse", "usage_30d", "key"]),
+        projection_window,
+      ).unwrap(),
+      2,
+    )
+    @row_source_host.finish_row_run(run).unwrap()
+    assert_true(
+      @row_source_host.retire_row_run_response_workspace(responses) is Err(_),
+    )
+    stopped.val = true
+    @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+  } else if numeric_case {
     // Same original complete-file projection/typed int64 conversion as the
     // Native file reader, before the charged whole-input Row acceptance.
     let document = @row_source_host.admit_relation_document(
@@ -438,8 +508,8 @@ fn whole_source_result_publication_fixture(
       document,
       declaration,
       "usage_30d",
-      ["snowflake", "usage_30d", "rows"],
-      Some(["snowflake", "usage_30d", "key"]),
+      ["warehouse", "usage_30d", "rows"],
+      Some(["warehouse", "usage_30d", "key"]),
       "account_id",
       [],
     ).unwrap()
@@ -516,7 +586,11 @@ fn whole_source_result_publication_fixture(
             bounds.wire,
             bounds.wire,
           ).unwrap(),
-          bounds.wire.max_bytes,
+          if projected_file {
+            0
+          } else {
+            installed_whole_source_dependency_body_limit(source)
+          },
         ) {
         Ok(scan) => scan
         Err(@query.Export(@execution.Admission(@execution.CaptureLimit))) =>
@@ -988,12 +1062,15 @@ fn whole_source_result_publication_fixture(
       ),
     )
   }
+  let expected_rows = file_query
+    .map(query => query.1)
+    .unwrap_or("[{\"total\":16,\"average\":8}]")
   if numeric_case {
-    // Match the original ordinary observer's independent JSON value oracle;
-    // object property order is not part of that caller's assertion.
-    assert_eq(execution.rows().unwrap().map(row => @json.parse(row)), [
-      @json.parse("{\"total\":16,\"average\":8}"),
-    ])
+    // Match the original File observer's independent JSON value oracle.
+    assert_eq(
+      Json::array(execution.rows().unwrap().map(row => @json.parse(row))),
+      @json.parse(expected_rows),
+    )
   } else {
     assert_eq(
       execution.rows().unwrap(),
@@ -1100,10 +1177,7 @@ fn whole_source_result_publication_fixture(
   // No authored/inherited order exists: the checked Result uses its
   // canonical field ordering, independently of physical input arrival.
   if numeric_case {
-    assert_eq(
-      @json.parse(wire.to_string()),
-      @json.parse("[{\"total\":16,\"average\":8}]"),
-    )
+    assert_eq(@json.parse(wire.to_string()), @json.parse(expected_rows))
   } else {
     assert_eq(
       wire.to_string(),
@@ -1220,9 +1294,11 @@ fn whole_source_result_publication_fixture(
   assert_true(
     installed_managed_publication_limits(owner, prepared, 100000) is Some(_),
   )
-  assert_true(retire_installed_source_read(read) is Err(_))
-  assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
-  stopped.val = true
+  if !projected_file {
+    assert_true(retire_installed_source_read(read) is Err(_))
+    assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
+    stopped.val = true
+  }
   let mut retired = false
   for _ in 0..<10000 {
     if retire_installed_source_read(read) is Ok(_) {
@@ -1388,6 +1464,49 @@ test "Native original CASE16 AVG8 incremental Source identity reaches publicatio
 }
 
 ///|
+test "declared File projection returns its original response workspace before Whole validation" {
+  whole_source_result_publication_fixture(
+    false,
+    selected_result=true,
+    native_geometry=true,
+    native_execution=true,
+    numeric_case=true,
+    native_identity=true,
+    projected_file=true,
+  )
+}
+
+///|
+test "declared File controls use the source window without prepaying the full output policy" {
+  for
+    query in [
+      (
+        "SELECT trend, 1 AS n FROM warehouse.usage_30d", "[{\"trend\":\"down\",\"n\":1},{\"trend\":\"flat\",\"n\":1}]",
+      ),
+      ("SELECT COUNT(*) AS n FROM warehouse.usage_30d", "[{\"n\":2}]"),
+      (
+        "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total FROM warehouse.usage_30d",
+        "[{\"total\":16}]",
+      ),
+      (
+        "SELECT AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d",
+        "[{\"average\":8}]",
+      ),
+    ] {
+    whole_source_result_publication_fixture(
+      false,
+      selected_result=true,
+      native_geometry=true,
+      native_execution=true,
+      numeric_case=true,
+      native_identity=true,
+      projected_file=true,
+      file_query=Some(query),
+    )
+  }
+}
+
+///|
 test "Native original CASE16 AVG8 retains original finite bounds under resolved Source policy" {
   whole_source_result_publication_fixture(
     false,
@@ -1402,4 +1521,4 @@ test "Native original CASE16 AVG8 retains original finite bounds under resolved 
 
 ///|
 // Exact authored mock/data.json from the tracked churn-risk-mock template.
-let whole_native_numeric_source_document : String = "{\n  \"salesforce\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"snowflake\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"
+let whole_native_numeric_source_document : String = "{\n  \"crm\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"warehouse\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"

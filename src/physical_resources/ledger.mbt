@@ -219,6 +219,33 @@ pub fn reserve_attempt(
 }
 
 ///|
+fn transfer_reservation_growth(
+  ledger : Ledger,
+  bytes : Int64,
+) -> Result[
+  ((Int64, Int64, Int64) -> Result[Unit, LedgerIssue], Int64)?,
+  LedgerIssue,
+] {
+  let u = ledger.usage
+  let used = u.transferred_bytes +
+    u.uncertain_transfer_bytes +
+    u.reserved_transfer_bytes
+  if bytes > ledger.limits.transfer_bytes - used {
+    guard bytes <= 9223372036854775807L - used &&
+      ledger.imported_child is Some(origin) &&
+      origin.ledger is Some(original) &&
+      physical_equal(original, ledger) &&
+      origin.working is Some((working, _, _)) &&
+      working.fund_transfer is Some(fund) else {
+      return Err(TransferLimit)
+    }
+    Ok(Some((fund, used + bytes)))
+  } else {
+    Ok(None)
+  }
+}
+
+///|
 // The existing reservation mutation after a trusted current observation.
 // Delegation uses this same path without another reentrant callback between
 // validating its quota and committing the provisioning reservation.
@@ -239,21 +266,10 @@ fn reserve_attempt_current(
     ledger.limits.attempts - u.attempts - ledger.delegated_attempts {
     return Err(AttemptLimit)
   }
-  let used = u.transferred_bytes +
-    u.uncertain_transfer_bytes +
-    u.reserved_transfer_bytes
-  let transfer_growth = if transfer_bytes > ledger.limits.transfer_bytes - used {
-    guard transfer_bytes <= 9223372036854775807L - used &&
-      ledger.imported_child is Some(origin) &&
-      origin.ledger is Some(original) &&
-      physical_equal(original, ledger) &&
-      origin.working is Some((working, _, _)) &&
-      working.fund_transfer is Some(fund) else {
-      return Err(TransferLimit)
-    }
-    Some((fund, used + transfer_bytes))
-  } else {
-    None
+  let transfer_growth = match
+    transfer_reservation_growth(ledger, transfer_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if retained_bytes >
     ledger.limits.retained_bytes - u.held_bytes - u.reserved_retention_bytes {
@@ -436,12 +452,13 @@ pub fn charge_transfer(
   ledger : Ledger,
   reservation : Reservation,
   bytes : Int64,
+  grow~ : Bool = false,
 ) -> Result[Unit, LedgerIssue] {
   match reservation_check(ledger, reservation) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  charge_transfer_current(ledger, reservation, bytes)
+  charge_transfer_current(ledger, reservation, bytes, grow~)
 }
 
 ///|
@@ -449,6 +466,7 @@ fn charge_transfer_current(
   ledger : Ledger,
   reservation : Reservation,
   bytes : Int64,
+  grow~ : Bool = false,
 ) -> Result[Unit, LedgerIssue] {
   if !physical_equal(ledger, reservation.owner) {
     return Err(ForeignOwner)
@@ -462,8 +480,27 @@ fn charge_transfer_current(
   if bytes < 0L {
     return Err(InvalidCharge)
   }
-  if bytes > reservation.transfer {
-    return Err(TransferLimit)
+  let reserved = Int64::min(bytes, reservation.transfer)
+  if reserved < bytes {
+    if !grow {
+      return Err(TransferLimit)
+    }
+    match transfer_reservation_growth(ledger, bytes - reserved) {
+      Err(issue) => return Err(issue)
+      Ok(None) => ()
+      Ok(Some((fund, required))) => {
+        let u = ledger.usage
+        match
+          fund(
+            required,
+            u.held_bytes + u.reserved_retention_bytes,
+            u.reserved_execution_bytes,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+    }
   }
   if bytes > 0L {
     match consume_reserved_attempt_current(ledger, reservation) {
@@ -471,12 +508,12 @@ fn charge_transfer_current(
       Ok(_) => ()
     }
   }
-  reservation.transfer -= bytes
+  reservation.transfer -= reserved
   let u = ledger.usage
   ledger.usage = {
     ..u,
     transferred_bytes: u.transferred_bytes + bytes,
-    reserved_transfer_bytes: u.reserved_transfer_bytes - bytes,
+    reserved_transfer_bytes: u.reserved_transfer_bytes - reserved,
   }
   Ok(())
 }

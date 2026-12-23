@@ -25,11 +25,15 @@ fn pure_provider_declaration() -> @row_source_host.RowDeclaration {
 }
 
 ///|
-fn installed_usage_table_declaration() -> @row_source_host.RowDeclaration {
+fn installed_usage_table_declaration(
+  connector~ : String = "snowflake",
+  fixture~ : String = "mock_snowflake",
+  revision~ : String = "mock_snowflake/0.1",
+) -> @row_source_host.RowDeclaration {
   @row_source_host.generate_relation_row_declaration(
-    "snowflake",
-    "mock_snowflake",
-    "mock_snowflake/0.1",
+    connector,
+    fixture,
+    revision,
     [
       {
         resource: "usage_30d",

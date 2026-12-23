@@ -204,10 +204,17 @@ pub fn original_recursive_result_snapshot_capacity(
 }
 
 ///|
+fn snapshot_retained_capacity(
+  units : @execution.PreparationRepresentationUnits,
+) -> Int64? {
+  @execution.preparation_representation_cost(units).bind(bytes => {
+    @execution.checked_preparation_add_product(bytes, 1L, 96L)
+  })
+}
+
+///|
 fn snapshot_layout_capacity(layout : ScalarSnapshotLayout) -> (Int64, Int64)? {
-  guard @execution.preparation_representation_cost(layout.retained)
-    is Some(body) &&
-    @execution.checked_preparation_add_product(body, 1L, 96L) is Some(retained) &&
+  guard snapshot_retained_capacity(layout.retained) is Some(retained) &&
     @execution.preparation_representation_cost(layout.temporary)
     is Some(temporary) else {
     return None

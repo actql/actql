@@ -11,6 +11,8 @@ priv struct RowInputProgress {
   mut preflight : @source.JsonSourcePreflight?
   mut parser : @source.JsonParse?
   mut listing_report : RowListingReports?
+  mut projected_retained : (Int64, Int32)?
+  mut projected_backing_bytes : Int64
 }
 
 ///|
@@ -177,31 +179,45 @@ fn fund_row_input_capture(
   let usage = @execution.captured_usage(rows)
   let count = @execution.captured_row_count(rows).to_int64()
   let width = @schema.field_count(acquisition.preparation.schema).to_int64()
+  let key_width = if progress.projected_retained is Some(_) {
+    @execution.captured_input_validation_key_width(rows).to_int64()
+  } else {
+    width
+  }
+  let key_rows = if key_width == 0L { 0L } else { count }
   progress.nodes = Int64::max(progress.nodes, usage.nodes.to_int64())
   progress.text = Int64::max(progress.text, usage.text_bytes.to_int64())
   progress.rows = Int64::max(progress.rows, count)
-  guard row_input_phase_capacity(
-      acquisition.preparation,
-      progress.nodes,
-      progress.text,
-      progress.rows,
-      progress.tokens,
-      0,
-      None,
-    )
-    is Some(base) &&
+  let observed_capacity = match progress.projected_retained {
+    Some((retained, _)) =>
+      row_input_projection_capacity(
+        acquisition.preparation,
+        retained + progress.projected_backing_bytes,
+      )
+    None =>
+      row_input_phase_capacity(
+        acquisition.preparation,
+        progress.nodes,
+        progress.text,
+        progress.rows,
+        progress.tokens,
+        0,
+        None,
+      )
+  }
+  guard observed_capacity is Some(base) &&
     @shape.collection_construction_extent({
       // Same validation control, key cursor, current tuple and Map entries;
       // score iterator, supplied-read and row-identity column permutations.
-      records: 32L + count * (width + 1L),
-      record_references: 64L + count * width,
-      record_words: 64L + count * width,
-      reference_arrays: count + 6L,
-      reference_items: (count + 4L) * width,
+      records: 32L + key_rows * (key_width + 1L),
+      record_references: 64L + key_rows * key_width,
+      record_words: 64L + key_rows * key_width,
+      reference_arrays: key_rows + 6L,
+      reference_items: key_rows * key_width + 4L * width,
       scalar_arrays: 3L,
       scalar_items: width * 3L,
       maps: 1L,
-      map_entries: count,
+      map_entries: key_rows,
     })
     is Some(validation) &&
     @execution.preparation_representation_cost({
@@ -214,7 +230,13 @@ fn fund_row_input_capture(
     is Some(validation_bytes) else {
     return Err(Physical(InvalidLimits))
   }
-  let keys = usage.nodes.to_int64() + width + 16L
+  let keys = match progress.projected_retained {
+    Some((_, largest_row)) =>
+      // The identity writer serializes one row at a time. Tagged values
+      // contribute at most two live key slots per admitted syntax node.
+      largest_row.to_int64() * 2L + width * 4L + 32L
+    None => usage.nodes.to_int64() + width + 16L
+  }
   if keys > 2147483647L {
     return Err(Physical(InvalidLimits))
   }
@@ -257,22 +279,46 @@ fn fund_row_input_capture(
 ///|
 fn row_input_capture_retained(run : RowRun) -> Int64? {
   guard run.configuration is InputConfiguration(acquisition) &&
-    run.input_progress is Some(progress) &&
-    row_input_phase_capacity(
-      acquisition.preparation,
-      progress.nodes,
-      progress.text,
-      progress.rows,
-      progress.tokens,
-      0,
-      None,
-      retain_wire=acquisition.preparation.file_listing is Some(_) ||
-        acquisition.preparation.listing_rows is Some(_),
-    )
-    is Some(capacity) else {
+    run.input_progress is Some(progress) else {
     return None
   }
-  Some(@execution.execution_capacity_retained_bytes(capacity))
+  let capacity = match progress.projected_retained {
+    Some((bytes, _)) =>
+      row_input_projection_capacity(
+        acquisition.preparation,
+        bytes + progress.projected_backing_bytes,
+      )
+    None =>
+      row_input_phase_capacity(
+        acquisition.preparation,
+        progress.nodes,
+        progress.text,
+        progress.rows,
+        progress.tokens,
+        0,
+        None,
+        retain_wire=acquisition.preparation.file_listing is Some(_) ||
+          acquisition.preparation.listing_rows is Some(_),
+      )
+  }
+  capacity.map(@execution.execution_capacity_retained_bytes)
+}
+
+///|
+fn row_input_projection_capacity(
+  preparation : RowInputPreparation,
+  observed_retained : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard row_input_initial_capacity(preparation) is Some(initial) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_retained_bytes(initial),
+      observed_retained,
+      1L,
+    )
+    is Some(retained) else {
+    return None
+  }
+  @execution.execution_capacity(retained, retained)
 }
 
 ///|

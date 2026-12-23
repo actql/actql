@@ -2,6 +2,7 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  FileCapacity(@resources.PublicationByteRefusal)
   DuckDB(@source_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
@@ -22,6 +23,17 @@ pub enum NativeLocalSourceReadFailure {
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    FileCapacity(refusal) => {
+      let dimension = if refusal.dimension is RetentionLimit {
+        "retained_bytes"
+      } else {
+        "execution_bytes"
+      }
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "Declared File capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
+      )
+    }
     DuckDB(TransportFailure(Observed(Some("Rows")))) =>
       (
         "ACTQL_E_SOURCE_ROW_LIMIT", "The DuckDB Source read exceeded its row limit",
@@ -385,6 +397,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   observed_at : String,
   execution_unknown~ : Bool = false,
   failure_message~ : String? = None,
+  values_failure~ : NativeLocalValuesTerminalFailure? = None,
   effect_failure~ : NativeLocalFileEffectTerminalFailure? = None,
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
@@ -551,7 +564,11 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               }
               let (code, message) = match diagnostic {
                 Some((code, message)) => (Some(code), Some(message))
-                None => (None, failure_message)
+                None =>
+                  match values_failure {
+                    Some(failure) if !execution_unknown => failure.diagnostic()
+                    _ => (None, failure_message)
+                  }
               }
               @publication.issue_effect_free_unpublished_run_state_wire(
                 run_id,

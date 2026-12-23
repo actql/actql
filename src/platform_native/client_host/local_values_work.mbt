@@ -688,10 +688,29 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 }
 
 ///|
-fn original_values_failure_message(
+priv enum NativeLocalValuesTerminalFailure {
+  UnpublishedValues(String?)
+  ValuesCapacityExceeded(String)
+}
+
+///|
+fn NativeLocalValuesTerminalFailure::diagnostic(
+  self : Self,
+) -> (String?, String?) {
+  match self {
+    UnpublishedValues(message) => (None, message)
+    ValuesCapacityExceeded(message) =>
+      (Some("ACTQL_E_EXECUTION_LIMIT"), Some(message))
+  }
+}
+
+///|
+fn original_values_terminal_failure(
   failure : NativeClientValuesWorkIssue,
-) -> String? {
-  guard failure is Execution(Driver(issue)) else { return None }
+) -> NativeLocalValuesTerminalFailure {
+  guard failure is Execution(Driver(issue)) else {
+    return UnpublishedValues(None)
+  }
   if issue
     is Configuration(
       GraphPropertyConflict
@@ -701,19 +720,23 @@ fn original_values_failure_message(
       | GraphOutputLimit
       | GraphSubgraphSelectionRejected,
     ) {
-    return @local_driver.local_managed_failure_cause(issue)
+    return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
   }
   match issue {
     Configuration(@connector.Execution(@execution.InputLimit)) =>
-      return @local_driver.local_managed_failure_cause(issue)
+      return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
     Configuration(@connector.Execution(@execution.Rows(_, row)))
     | Execution(
       @strategy.Compute(@connector.Execution(@execution.Rows(_, row))),
     ) =>
       if row is RowLimit {
-        return Some("Run ended before publication: cause=rows.row_limit.")
+        return UnpublishedValues(
+          Some("Run ended before publication: cause=rows.row_limit."),
+        )
       } else if @execution.row_failure_is_data_rejection(row) {
-        return @local_driver.local_managed_failure_cause(issue)
+        return UnpublishedValues(
+          @local_driver.local_managed_failure_cause(issue),
+        )
       }
     _ => ()
   }
@@ -721,17 +744,19 @@ fn original_values_failure_message(
     Some(Memory(dimension, requested~, remaining~, limit~)) => {
       let diagnostic = dimension.diagnostic_name()
       let setting = dimension.installation_setting()
-      Some(
+      ValuesCapacityExceeded(
         "Budget exceeded: phase=local_managed_advance; dimension=\{diagnostic}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=logical_bytes; setting=installation.requestMemory.\{setting}. Logical quota, not process RSS.",
       )
     }
     Some(CaptureWork(SourceFreeInstallation, remaining~, limit~, ..)) => {
       let requested = remaining.to_int64() + 1L
-      Some(
-        "Budget exceeded: phase=local_managed_advance; dimension=value_capture_work; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=work_units; setting=installation.sourceFreeMaxWork. Logical Compute work, not Program parsing/checking.",
+      UnpublishedValues(
+        Some(
+          "Budget exceeded: phase=local_managed_advance; dimension=value_capture_work; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=work_units; setting=installation.sourceFreeMaxWork. Logical Compute work, not Program parsing/checking.",
+        ),
       )
     }
-    _ => None
+    _ => UnpublishedValues(None)
   }
 }
 

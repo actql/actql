@@ -455,12 +455,16 @@ fn source_free_installed_managed_preparation_owned(
   let capacity_plan = client_local_capacity_plan(
     sequences,
     max_rows,
-    // These are facts of the SAME checked Compute graph, not Pure permission.
-    // Effect operation/physical demand remains separately composed below its
-    // original owner; an unproved nested schema still takes the old fallback.
+    // Effect operation, Model, and Content still compose their separate
+    // transfer inventory into the admission quote.
     scalar_values=true,
     graph=Some(graph),
     meter_unbounded_inner_join~,
+    runtime_admission=owner is Pure(_) &&
+      !mock_model &&
+      model is None &&
+      model_graphs is None &&
+      content is None,
     content~,
     source_free_max_work~,
   )

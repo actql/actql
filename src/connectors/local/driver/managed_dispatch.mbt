@@ -1132,6 +1132,42 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     }
     analytic_envelopes.push(envelope)
   }
+  let metered_retention = metered_start is Some(start) &&
+    @local.local_module_capacity_for_sequence(
+      installed.implementation,
+      slot,
+      sequence,
+    )
+    .map(full => start.retained_bytes < full.retained_bytes)
+    .unwrap_or(false)
+  let execution = @local.local_module_execution_limits(installed.implementation)
+  let measurement = @local.local_module_measurement_limits(
+    installed.implementation,
+  )
+  // A prepaid constructor keeps the policy used to quote its complete
+  // representation. Only the constructor with before-commit growth may
+  // consume the streaming policy's wider cumulative extent.
+  let (execution, measurement) = if installed.preparation.meters_input_transfers() &&
+    metered_retention {
+    (
+      {
+        ..execution,
+        rows: {
+          ..execution.rows,
+          max_rows: imports.max_rows,
+          input_values: imports.values,
+          output_values: imports.values,
+        },
+      },
+      {
+        ..measurement,
+        max_bytes: imports.wire.max_bytes,
+        max_nodes: imports.wire.max_nodes,
+      },
+    )
+  } else {
+    (execution, measurement)
+  }
   Ok(
     Some({
       run: installed.run,
@@ -1144,24 +1180,19 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       relation_inputs,
       provider_inputs,
       completion_inputs,
-      execution: @local.local_module_execution_limits(installed.implementation),
-      measurement: @local.local_module_measurement_limits(
-        installed.implementation,
-      ),
+      execution,
+      measurement,
       imports,
       installation: installed,
       metadata,
       output_funding,
-      metered_retention: metered_start is Some(start) &&
-      @local.local_module_capacity_for_sequence(
-        installed.implementation,
-        local_task_slot(installed, task),
-        sequence,
-      )
-      .map(full => start.retained_bytes < full.retained_bytes)
-      .unwrap_or(false),
+      metered_retention,
       capacity: {
-        transfer_bytes: count * imports.wire.max_bytes.to_int64(),
+        transfer_bytes: if installed.preparation.meters_input_transfers() {
+          0L
+        } else {
+          count * imports.wire.max_bytes.to_int64()
+        },
         retained_bytes: retained_with_metadata,
         // The checked output view, independent copy and imported input may
         // overlap until the copy commits and every bridge is closed.
@@ -1613,7 +1644,16 @@ pub fn[T] start_local_managed_dispatch(
     Ok(value) => value
     Err(issue) => return Err(Configuration(issue))
   }
-  let transfer_limit = if canonical_managed_rows {
+  let meter_transfer = setup.installation.preparation.meters_input_transfers()
+  let charge_transfer = fn(execution, bytes) {
+    @strategy.charge_task_execution_transfer(
+      setup.run,
+      execution,
+      bytes,
+      grow=meter_transfer,
+    )
+  }
+  let transfer_limit = if canonical_managed_rows && !meter_transfer {
     local_managed_canonical_transfer_quote(setup)
   } else {
     None
@@ -2035,12 +2075,7 @@ pub fn[T] start_local_managed_dispatch(
               (Some(value), bytes)
             }
           }
-          match
-            @strategy.charge_task_execution_transfer(
-              setup.run,
-              execution,
-              bytes,
-            ) {
+          match charge_transfer(execution, bytes) {
             Err(issue) => return Err(Execution(Physical(issue)))
             Ok(_) => ()
           }
@@ -2216,10 +2251,9 @@ pub fn[T] start_local_managed_dispatch(
         Ok(())
       },
       charge: bytes => {
-        @strategy.charge_task_execution_transfer(setup.run, execution, bytes).map_err(issue => {
-            Execution(Physical(issue))
-          },
-        )
+        charge_transfer(execution, bytes).map_err(issue => {
+          Execution(Physical(issue))
+        })
       },
       append: row => {
         with_local_managed_import_mutation(import_mutating, fn() {
