@@ -69,7 +69,7 @@ const httpsGroups = [
   // Use positive exact names. Node also matches the containing suite against a pattern.
   return {name, file: httpsFile, pattern: `^(?:${names.join('|')})$`, expectedTests: tests.length};
 });
-const groups = [
+const groups: {name: string; file: string; pattern?: string; expectedTests?: number}[] = [
   {name: 'opening-and-receipt-local', file: 'client-read-opening-local.test.mjs'},
   ...httpsGroups,
   {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs'},
