@@ -80,7 +80,6 @@
   "adapters/host-node/mock-project-effect-public.test.mjs": 17,
   "adapters/host-node/model-resume-public.test.mjs": 2,
   "adapters/host-node/model-sdk-image-custody.actual.test.mjs": 1,
-  "adapters/host-node/model-task-candidate-binding.actual.test.mjs": 1,
   "adapters/host-node/ordinary-host-connected.actual.test.mts": 5,
   "adapters/host-node/ordinary-values-journal-adoption.mts": 4,
   "adapters/host-node/original-query-preparation.mts": 10,
