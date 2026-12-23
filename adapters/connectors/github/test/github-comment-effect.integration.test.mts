@@ -765,7 +765,7 @@ test('adopted GitHub CREATE retains its first receipt when the next Issue moves'
   assert.deepEqual(receipts(), prior);
 
   const calls = setup.api.seen().length;
-  const saved = await setup.coldSaved(execution.ref, false);
+  const saved = await readColdSaved({...setup.coldInput(execution.ref, false), expectedState: failed});
   assert.notEqual(saved.pid, process.pid);
   assert.equal(saved.runId, preview.runId);
   assert.equal(saved.status, 'failed');

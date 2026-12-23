@@ -129,13 +129,16 @@ export async function deleteInNewProcess(input: DeleteProcess) {
   });
   const closed = once(child, 'close');
   const completed = once(child, 'close', {signal: AbortSignal.timeout(45_000)});
+  let state: RunState | undefined;
+  child.once('message', message => { state = message as RunState; });
   try {
     const pid = child.pid;
     assert.ok(pid !== undefined);
     assert.notEqual(pid, process.pid);
     child.send(input);
     assert.deepEqual(await completed, [input.step === 'cut' ? committedDeleteResponseExit : 0, null]);
-    return pid;
+    if (input.step !== 'cut') assert.equal(state?.run_id, input.held.run_id);
+    return {pid, state};
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await closed;
@@ -200,6 +203,7 @@ async function runDeleteProcess(input: DeleteProcess) {
       assert.equal(observed.revision, before.revision);
       assert.deepEqual(observed.control, before.control);
     }
+    return observed;
   } finally {
     try { await client?.close(); } finally {
       try { await https?.close(); } finally { restoreSocket(); }
@@ -209,6 +213,9 @@ async function runDeleteProcess(input: DeleteProcess) {
 
 if (process.argv[2] === 'gcs-delete-restart') {
   const [input] = await once(process, 'message') as [DeleteProcess];
-  await runDeleteProcess(input);
+  const state = await runDeleteProcess(input);
+  await new Promise<void>((resolve, reject) => {
+    process.send!(state, error => error ? reject(error) : resolve());
+  });
   process.disconnect?.();
 }

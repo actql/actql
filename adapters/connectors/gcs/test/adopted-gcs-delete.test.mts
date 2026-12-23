@@ -324,7 +324,7 @@ for (const interruptedBy of ['local', 'https'] as const) {
 
     const input = {host: installed.hostInput, provider: physical.socket, ref: execution.ref, held, rows: [{name}]};
     const leaseMark = join(installed.hostInput.operatorHome, 'delete-response.lease-expiry');
-    const interruptedPid = await deleteInNewProcess({...input, transport: interruptedBy, step: 'cut', leaseMark});
+    const {pid: interruptedPid} = await deleteInNewProcess({...input, transport: interruptedBy, step: 'cut', leaseMark});
     assert.equal(physical.applied(), true);
     const traffic = physical.seen().map(({method, path, body, authorized}) => [method, path, body, authorized]);
     assert.deepEqual(traffic, [['GET', path, '', true], ['GET', path, '', true], ['DELETE', conditionalPath, '', true]]);
@@ -332,9 +332,9 @@ for (const interruptedBy of ['local', 'https'] as const) {
     const expiry = Number(await readFile(leaseMark, 'utf8'));
     assert.ok(Number.isSafeInteger(expiry) && expiry > 0);
     const now = expiry + 1;
-    const recoveredPid = await deleteInNewProcess({...input, transport: recoveredBy, step: 'recover', now});
+    const {pid: recoveredPid} = await deleteInNewProcess({...input, transport: recoveredBy, step: 'recover', now});
     assert.equal(physical.seen().length, traffic.length);
-    const coldPid = await deleteInNewProcess({...input, transport: interruptedBy, step: 'cold', now});
+    const {pid: coldPid} = await deleteInNewProcess({...input, transport: interruptedBy, step: 'cold', now});
     assert.equal(physical.seen().length, traffic.length);
     assert.equal(new Set([interruptedPid, recoveredPid, coldPid]).size, 3);
   });
@@ -368,7 +368,8 @@ test('adopted GCS DELETE retains its first receipt when the next object is repla
   assert.deepEqual(receipts(), prior);
   const calls = physical.seen().length;
   const cold = await deleteInNewProcess({...input, transport: 'local', step: 'cold', now, expected: 'failed'});
-  assert.equal(new Set([stopped, recovered, cold]).size, 3);
+  assert.equal(new Set([stopped.pid, recovered.pid, cold.pid]).size, 3);
+  assert.deepEqual(cold.state, recovered.state);
   assert.equal(physical.seen().length, calls);
   assert.deepEqual(receipts(), prior);
 });

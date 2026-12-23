@@ -24,6 +24,7 @@ export type ColdSavedInput = Readonly<{
   observeOwners?: boolean;
   stopAtApproval?: boolean;
   receiptLeaseMark?: string;
+  expectedState?: RunState;
   adopted: Readonly<{principal: string; connection: string; realization: string; accountPath: string;
     transport: 'local' | 'https'}>;
 }>;
@@ -82,6 +83,10 @@ try {
   const original = await client.attach(ref);
   assert.deepEqual(original.ref, ref);
   const state = await original.status();
+  if (input.expectedState !== undefined) {
+    assert.deepEqual(state, input.expectedState);
+    await assert.rejects(original.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  }
   const rows = readResult ? await original.result('answer').all() : undefined;
   let observations: ColdSavedReceipt['observations'];
   if (input.observeOwners) {
