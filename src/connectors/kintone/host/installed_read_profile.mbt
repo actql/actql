@@ -116,9 +116,7 @@ fn kintone_source_read_profile(
     positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
     per_page <= 500 &&
     per_page <= max_rows &&
-    max_pages <= max_requests &&
-    max_requests <= 10000 &&
-    max_bytes.to_int64() * max_requests.to_int64() <= 2147483647L else {
+    max_pages <= max_requests else {
     return Err(Limits)
   }
   Ok({

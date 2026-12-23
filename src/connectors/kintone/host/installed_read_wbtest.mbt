@@ -25,6 +25,7 @@ fn installed_kintone_cursor(wire : String) -> @decode.Cursor {
 fn installed_kintone_adoption(
   app : String,
   fund : (Int64, Int64) -> Bool,
+  profile~ : String = installed_kintone_profile,
 ) -> @local.InstalledHttpSourceAdoption {
   let form =
     #| {"revision":"7","properties":{"Subject":{"code":"Subject","type":"SINGLE_LINE_TEXT"}}}
@@ -32,13 +33,35 @@ fn installed_kintone_adoption(
   let wire =
     $| {"version":"actql-kintone-record-metadata/0.1","connectorId":"kintone","appId":"\{app}","apiOrigin":"https://kintone.invalid","formBody":"\{encoded}"}
   {
-    profile: installed_kintone_cursor(installed_kintone_profile),
+    profile: installed_kintone_cursor(profile),
     site: installed_kintone_cursor(installed_kintone_site),
     files: Map([
       ("/adopted/form.json", { wire, cursor: installed_kintone_cursor(wire), }),
     ]),
     fund,
   }
+}
+
+///|
+test "installed Kintone keeps the declared request count and Int64 transfer bound" {
+  let profile = installed_kintone_profile.replace(
+    old="\"maxRequests\":5",
+    new="\"maxRequests\":300000",
+  )
+  let adoption = installed_kintone_adoption("12", (_, _) => true, profile~)
+  let definition = admit_kintone_source_definition(adoption).unwrap()
+  assert_eq(definition.bounds.max_responses, 300000)
+  assert_eq(definition.bounds.transfer_bytes, 2457600000L)
+
+  let above_page_limit = installed_kintone_profile
+    .replace(old="\"perPage\":2", new="\"perPage\":501")
+    .replace(old="\"maxRows\":3", new="\"maxRows\":501")
+  let adoption = installed_kintone_adoption(
+    "12",
+    (_, _) => true,
+    profile=above_page_limit,
+  )
+  assert_true(admit_kintone_source_definition(adoption) is Err(Limits))
 }
 
 ///|

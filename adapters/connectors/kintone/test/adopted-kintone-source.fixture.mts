@@ -36,14 +36,15 @@ const connection = 'kintone:kintone';
 const token = 'kintone-test-api-token';
 const tokenEnvironment = 'ACTQL_KINTONE_FIXTURE_TOKEN';
 const sql = 'SELECT `$id`, Subject, Tags, RecordNumber FROM kintone.inquiries |> RESULT records';
-const fields = ['$id', 'Subject', 'Tags', 'RecordNumber'];
-const schema = canonicalJson({
+const fields = ['$id', 'Subject', 'Tags', 'RecordNumber'] as const;
+const contracts = {
   $id: {type: 'string', nullable: false},
   Subject: {type: 'string', nullable: false},
   Tags: {type: 'array', nullable: false, items: {type: 'string', nullable: false}},
   RecordNumber: {type: 'string', nullable: false},
-});
-const columns = Object.entries(JSON.parse(schema)).map(([name, contract]) => ({name, contract}));
+};
+const schema = canonicalJson(contracts);
+const columns = fields.map(name => ({name, contract: contracts[name]}));
 const ids = ['9007199254740992', '9007199254740993', '9007199254740994'];
 const expected = ids.map((id, index) => ({
   $id: id, Subject: '東京\r\nnext', Tags: ['red', '東京', 'red'], RecordNumber: 'APP-' + (index + 7),
@@ -167,7 +168,11 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
     },
   });
   assert.deepEqual(provider.seen(), []);
-  return {scratch, directory, configuration, account, observed: () => provider.seen().map(item => item.pathname), form, records};
+  const observed = () => provider.seen().map(request => {
+    assert.deepEqual(request.credentialHeaderNames, ['x-cybozu-api-token']);
+    return request.pathname;
+  });
+  return {scratch, directory, configuration, account, observed, form, records};
 }
 
 async function openSdk(directory: string, changeToken = false) {
