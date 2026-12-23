@@ -5,7 +5,7 @@ import {createHash, generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
@@ -125,6 +125,15 @@ if (process.argv[2] === coldMode) {
 } else {
   test('Calendar Native and SDK each acquire once and the opposite launcher reads the retained Run', async t => {
     const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+    const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(nativeBinary, 'Select the installed Native CLI platform package');
+    const runtime = dirname(dirname(nativeBinary));
+    const [nativeArtifact, sdkArtifact] = await Promise.all([
+      readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
+      readFile(new URL('_build/local-runtime/artifact.json', localPackage), 'utf8').then(JSON.parse),
+    ]);
+    assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
+    assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
     const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-adopted-',
       label: 'Adopted Calendar List'});
     const provider = await openHttpsExchangeFixture(t, {routes: [{method: 'GET', pathname: listPath,
@@ -176,7 +185,7 @@ if (process.argv[2] === coldMode) {
           connection: {any_of: [connection]}, resource: {any_of: [resource]},
           operation: {any_of: ['read']}, exclusions: []}]}), limits,
     };
-    const runtime = fileURLToPath(new URL('_build/local-runtime', localPackage));
+    // The launcher admits the Native package's original library paths.
     await adoptHttpsSiteForTest({directory, profile, site, siteFile,
       environment, artifactDirectory: runtime,
       realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
