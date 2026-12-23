@@ -535,6 +535,7 @@ test "native HTTPS bearer client requires a credential from the current request"
       b"",
       ResolvedBearer(b"native-secret"),
       9223372036854775807L,
+      max_secret_bytes=65536,
     )
     .unwrap()
   assert_eq(received.status, 200)

@@ -1034,7 +1034,7 @@ pub fn Client::request_with_bearer(
     url.length() > 8192 ||
     url.contains("\u{0}") ||
     max_secret_bytes <= 0 ||
-    max_secret_bytes > 8192 ||
+    (credential is BearerFile(_) && max_secret_bytes > 8192) ||
     expires_at_milliseconds < 1L ||
     (verb == Get && body.length() != 0) {
     return Err(InvalidRequest)
