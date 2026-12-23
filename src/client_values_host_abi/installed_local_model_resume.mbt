@@ -320,131 +320,141 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     }
   }
   let owner : Ref[InstalledLocalSubmission?] = Ref(None)
+  guard journal.lend_original_read_metadata() is Some(metadata) else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
   let observed = journal
-    .with_original_read(host => {
-      self
-      .open_original_model_resume_request(
-        journal,
-        selected,
-        submission => owner.val = Some(submission),
-        configured_reviewer,
-      )
-      .bind(original => {
-        let submission = original.submission
-        guard submission.parent is Some(parent) else {
-          return Err(Submission(Configuration))
-        }
-        journal
-        .prepare_original_model_resume_driver(
-          runtime,
+    .with_original_read(
+      host => {
+        self
+        .open_original_model_resume_request(
+          journal,
           selected,
-          {
-            parent,
-            input: original.input,
-            operation: original.operation,
-            store: original.store,
-            subjects: original.policy.subjects(),
-            account_source: match configured_reviewer {
-              Some((principal, account)) =>
-                @installed_host.ResumedHttpsModelAccount(principal, account)
-              None => @installed_host.LocalModelAccount
-            },
-            namespace_id: original.installation.namespace_id,
-            store_record_bytes: original.installation.store_record_bytes,
-            contracts,
-            result_policy: "sha256:" +
-            @sha.hex(@utf8.encode(assets.result_policy)),
-            installations: retained
-            .operator_model_http_installations()
-            .unwrap_or([][:]),
-            claimant,
-            clock,
+          submission => {
+            submission.read_metadata = Some((journal, metadata))
+            owner.val = Some(submission)
           },
-          () => {
-            journal
-            .adopted_sdk_model_recovery_approval_in_original_read()
-            .map_err(issue => ModelApproval(issue))
-          },
-          (plan, index, prefix, suffix) => {
-            submission.original_model_provider(
-              plan.materials.compilation.infers[index],
-              plan.bounds[index],
-              index,
-              prefix,
-              suffix,
-            )
-          },
-          reads => submission.model.reads = Some(reads),
-          (managed, _) => {
-            submission.managed = Some(managed)
-            submission.parent = None
-          },
-          work => submission.model.work.push(work),
-          installed_model_resume_issue,
-          issue => {
-            if submission.model.issue is None {
-              submission.model.issue = Some(issue)
-            }
-            @client.Fenced
-          },
-          _ => @client.Fenced,
-          registered=Some((graph, limits) => {
-            self.original
-            .prepare_registered_model_materials(
-              graph.occurrence,
-              limits,
-              saved=Some(
-                @host.client_infer_plan_graph_execution_contract(graph),
-              ),
-            )
-            .map(selected => selected.map(value => value.1))
-          }),
-          file_admission=Some(submission.whole_model_admission(journal)),
+          configured_reviewer,
         )
-        .map_err(issue => Submission(issue))
-        .bind(resumed => {
-          match resumed {
-            @installed_host.OriginalModelResumeReady(execution) =>
-              original
-              .retain_model_publication(
-                host,
-                journal,
-                selected.reference(),
-                execution,
-                claimant,
-              )
-              .bind(_ => {
-                original.prepare_scheduled_work(
-                  host, journal, execution, assets, claimant,
-                )
-              })
-              .map_err(issue => Submission(issue))
-              .map(_ => {
-                original.submission.model.resume_reference = Some({
-                  namespace_id: original.installation.namespace_id,
-                  scope: @host.client_request_authority_scope_cid(
-                    selected.request(),
-                  ),
-                  definition_cid: selected.run_definition_cid(),
-                })
-                resumed
-              })
-            @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
-            @installed_host.OriginalModelResumeNotClaimed(reason) =>
-              if reason is @host.ModelClaimNeedsObservation {
-                observe_reconciliation(original).map(_ => resumed)
-              } else {
-                Ok(resumed)
-              }
+        .bind(original => {
+          let submission = original.submission
+          guard submission.parent is Some(parent) else {
+            return Err(Submission(Configuration))
           }
+          journal
+          .prepare_original_model_resume_driver(
+            runtime,
+            selected,
+            {
+              parent,
+              input: original.input,
+              operation: original.operation,
+              store: original.store,
+              subjects: original.policy.subjects(),
+              account_source: match configured_reviewer {
+                Some((principal, account)) =>
+                  @installed_host.ResumedHttpsModelAccount(principal, account)
+                None => @installed_host.LocalModelAccount
+              },
+              namespace_id: original.installation.namespace_id,
+              store_record_bytes: original.installation.store_record_bytes,
+              contracts,
+              result_policy: "sha256:" +
+              @sha.hex(@utf8.encode(assets.result_policy)),
+              installations: retained
+              .operator_model_http_installations()
+              .unwrap_or([][:]),
+              claimant,
+              clock,
+            },
+            () => {
+              journal
+              .adopted_sdk_model_recovery_approval_in_original_read()
+              .map_err(issue => ModelApproval(issue))
+            },
+            (plan, index, prefix, suffix) => {
+              submission.original_model_provider(
+                plan.materials.compilation.infers[index],
+                plan.bounds[index],
+                index,
+                prefix,
+                suffix,
+              )
+            },
+            reads => submission.model.reads = Some(reads),
+            (managed, _) => {
+              submission.managed = Some(managed)
+              submission.parent = None
+            },
+            work => submission.model.work.push(work),
+            installed_model_resume_issue,
+            issue => {
+              if submission.model.issue is None {
+                submission.model.issue = Some(issue)
+              }
+              @client.Fenced
+            },
+            _ => @client.Fenced,
+            registered=Some((graph, limits) => {
+              self.original
+              .prepare_registered_model_materials(
+                graph.occurrence,
+                limits,
+                saved=Some(
+                  @host.client_infer_plan_graph_execution_contract(graph),
+                ),
+              )
+              .map(selected => selected.map(value => value.1))
+            }),
+            file_admission=Some(submission.whole_model_admission(journal)),
+          )
+          .map_err(issue => Submission(issue))
+          .bind(resumed => {
+            match resumed {
+              @installed_host.OriginalModelResumeReady(execution) =>
+                original
+                .retain_model_publication(
+                  host,
+                  journal,
+                  selected.reference(),
+                  execution,
+                  claimant,
+                )
+                .bind(_ => {
+                  original.prepare_scheduled_work(
+                    host, journal, execution, assets, claimant,
+                  )
+                })
+                .map_err(issue => Submission(issue))
+                .map(_ => {
+                  original.submission.model.resume_reference = Some({
+                    namespace_id: original.installation.namespace_id,
+                    scope: @host.client_request_authority_scope_cid(
+                      selected.request(),
+                    ),
+                    definition_cid: selected.run_definition_cid(),
+                  })
+                  resumed
+                })
+              @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
+              @installed_host.OriginalModelResumeNotClaimed(reason) =>
+                if reason is @host.ModelClaimNeedsObservation {
+                  observe_reconciliation(original).map(_ => resumed)
+                } else {
+                  Ok(resumed)
+                }
+            }
+          })
         })
-      })
-    })
+      },
+      retained_metadata=metadata,
+    )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
   guard owner.val is Some(submission) &&
     self.original.submission is Some(current) &&
     physical_equal(submission, current) else {
+    ignore(journal.return_original_read_metadata(metadata))
     return observed
   }
   if observed is Ok(@installed_host.OriginalModelResumeReady(_)) &&

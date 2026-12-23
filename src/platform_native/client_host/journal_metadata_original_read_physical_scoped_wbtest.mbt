@@ -264,8 +264,8 @@ test "Journal metadata retains multiple decoded originals on one real Read throu
     .unwrap()
     match journal_metadata_decode_original(fixture, key) {
       Ok(record) => {
-        assert_true(fixture.original.metadata_retained > previous)
-        previous = fixture.original.metadata_retained
+        assert_true(fixture.original.metadata_retained() > previous)
+        previous = fixture.original.metadata_retained()
         assert_eq(@host.client_request_scope_cid(record.request), key)
         assert_true(record.observation_original is Some(_))
         held.val.push(record)
@@ -288,7 +288,7 @@ test "Journal metadata retains multiple decoded originals on one real Read throu
         assert_true(held.val.length() >= 2)
         // Earlier callbacks in this refused decode may already have returned
         // live partials. They are not refunded or exposed as a completed row.
-        assert_true(fixture.original.metadata_retained >= previous)
+        assert_true(fixture.original.metadata_retained() >= previous)
         refused = true
         break
       }
@@ -356,7 +356,7 @@ fn effect_route_original_read_quote_case(
     .map_err(issue => OriginalResources(@arena.Read(issue)))
   })
   .unwrap()
-  fixture.original.metadata_retained = previous
+  fixture.original.host_metadata_retained = previous
   let result = fixture.original.stage(@arena.HostRead, fn() {
     if signing {
       fixture.original.retain_initial_signing_journal_controls()
@@ -366,17 +366,17 @@ fn effect_route_original_read_quote_case(
   })
   if one_short {
     assert_true(result is Err(OriginalResources(_)))
-    assert_eq(fixture.original.metadata_retained, previous)
+    assert_eq(fixture.original.metadata_retained(), previous)
   } else {
     result.unwrap()
-    assert_eq(fixture.original.metadata_retained, limit - initial)
+    assert_eq(fixture.original.metadata_retained(), limit - initial)
     assert_true(physical_equal(fixture.original.read, fixture.read))
     // Outside the actual entered phase, another route cannot allocate.
     assert_true(
       fixture.original.retain_effect_journal_route_controls()
       is Err(OriginalResourceScopePending),
     )
-    assert_eq(fixture.original.metadata_retained, limit - initial)
+    assert_eq(fixture.original.metadata_retained(), limit - initial)
   }
   // Actual original cleanup, after all route aliases are gone. No synthetic
   // physical ACK or allowance refund is made by the metadata admission.
@@ -536,14 +536,14 @@ fn native_model_http_configuration_original_read_refusal(
           // A later parser refusal with the same public issue would already
           // have retained the Provider wire and defaults construction.
           result is Err(Original(CustodyLost)) &&
-          original.metadata_retained == cost
+          original.metadata_retained() == cost
         },
       )
     })
     .unwrap()
   assert_true(refused)
   if one_short {
-    assert_eq(original.metadata_retained, prefix)
+    assert_eq(original.metadata_retained(), prefix)
   }
   assert_true(
     host.database.scan_after("client_local_installation_originals", "")
@@ -611,7 +611,7 @@ test "Native Model credential adoption and lookup use the original scoped SQLite
       100.0,
       8,
       8388608L,
-      metadata_retained=fixture.original.metadata_retained,
+      metadata_retained=fixture.original.metadata_retained(),
     )
     .unwrap()
   let adopted = native_scoped_model_credential(
@@ -749,6 +749,7 @@ fn native_business_journal_loan_case(
   bind : Bool,
   check_scope_reuse~ : Bool = false,
   record_waiting_stop~ : Bool = false,
+  repeat_metadata_reads~ : Bool = false,
 ) -> Unit raise {
   let fixture = journal_metadata_original_read_fixture()
   let arena = fixture.host
@@ -813,7 +814,7 @@ fn native_business_journal_loan_case(
       100.0,
       8,
       8388608L,
-      metadata_retained=fixture.original.metadata_retained,
+      metadata_retained=fixture.original.metadata_retained(),
     )
     .unwrap()
   let runtime = local_runtime_empty(None)
@@ -1063,6 +1064,51 @@ fn native_business_journal_loan_case(
     Err(JournalStepFailed(_, _)) =>
       fail("the second Journal Read failed its current SQLite transaction")
     Err(_) => fail("the second Journal Read did not return")
+  }
+  if repeat_metadata_reads {
+    let original = capture.original_resources.unwrap()
+    let opening = original.metadata_retained()
+    let retained_delivery = capture.lend_original_read_metadata().unwrap()
+    let delivery_payload = capture
+      .with_original_read(
+        _ => {
+          guard capture.fund_saved_result_read_metadata(65536L, 65536L) else {
+            return None
+          }
+          Some(Bytes::make(65536, 17))
+        },
+        retained_metadata=retained_delivery,
+      )
+      .unwrap()
+      .unwrap()
+    let coheld = original.metadata_retained()
+    assert_true(coheld >= opening + 65536L)
+    for _ in 0..<128 {
+      let row = capture
+        .with_original_read(current => {
+          guard physical_equal(current, host) &&
+            capture.fund_saved_result_read_metadata(65536L, 65536L) else {
+            return Err(NativeLocalAdoptionIssue::CustodyLost)
+          }
+          let projection_workspace = Bytes::make(65536, delivery_payload[0])
+          guard projection_workspace.length() == delivery_payload.length() else {
+            return Err(NativeLocalAdoptionIssue::CustodyLost)
+          }
+          capture.with_original_journal_queries((_, queries) => {
+            (queries.access().read)("client_local_adoption", "adoption").map_err(issue => {
+                Physical(issue)
+              },
+            )
+          })
+        })
+        .unwrap()
+        .unwrap()
+      assert_true(row.body.length() > 0)
+      assert_eq(original.metadata_retained(), coheld)
+    }
+    assert_true(capture.return_original_read_metadata(retained_delivery))
+    assert_eq(original.metadata_retained(), opening)
+    assert_false(capture.return_original_read_metadata(retained_delivery))
   }
   if record_waiting_stop {
     arena.enter_domain_retained_execution_cleanup(execution).unwrap()
@@ -1355,7 +1401,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
   }
   let original = capture.original_resources.unwrap()
   for receiver in [mismatch, foreign] {
-    let retained = original.metadata_retained
+    let retained = original.metadata_retained()
     let route = native_timing_counter_value(33)
     let refused = original
       .stage(@arena.HostRead, fn() {
@@ -1367,7 +1413,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
         )
       })
       .unwrap()
-    assert_eq(original.metadata_retained, retained)
+    assert_eq(original.metadata_retained(), retained)
     assert_eq(native_timing_counter_value(33), route)
     assert_eq(current_calls.val, 0)
     assert_true(
@@ -1548,7 +1594,7 @@ test "Native scoped Journal reuses the whole manifest point and retires it after
       100.0,
       8,
       8388608L,
-      metadata_retained=fixture.original.metadata_retained,
+      metadata_retained=fixture.original.metadata_retained(),
     )
     .unwrap()
   assert_true(capture.open().issue() is None)
@@ -1644,7 +1690,7 @@ test "selected Native configuration batches the exact retained manifest and file
       100.0,
       8,
       8388608L,
-      metadata_retained=fixture.original.metadata_retained,
+      metadata_retained=fixture.original.metadata_retained(),
     )
     .unwrap()
   assert_eq(capture.open().issue_family(), 0)
@@ -1778,7 +1824,7 @@ fn saved_result_chunk_fixture(
       100.0,
       8,
       8388608L,
-      metadata_retained=physical.original.metadata_retained,
+      metadata_retained=physical.original.metadata_retained(),
     )
     .unwrap()
   let runtime = local_runtime_empty(None)
@@ -2070,4 +2116,13 @@ async test "Native combined Store refuses independent publication without a Jour
     )
     assert_false(fixture.operation.pending_scope().unwrap())
   })
+}
+
+///|
+test "128 same Host Journal reads release only their own retained metadata" {
+  native_business_journal_loan_case(
+    "journal-repeated-metadata-read",
+    true,
+    repeat_metadata_reads=true,
+  )
 }

@@ -210,7 +210,7 @@ fn NativeLocalJournalCapture::fund_model_captured_input_store(
   self.prepare_private_store_layouts_construction(
     0,
     _ => None,
-    additional_retained=original.metadata_retained,
+    additional_retained=original.metadata_retained(),
     initial_workspace=bytes,
     initial_block=block,
   )

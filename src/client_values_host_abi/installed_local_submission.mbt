@@ -56,6 +56,10 @@ priv struct InstalledLocalSubmission {
   mut parent : @client.ClientRequestPreparation[InstalledLocalSubmissionInput]?
   mut body : @installed_host.NativeClientSubmittedRequestBody?
   mut entered : Bool
+  mut read_metadata : (
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalReadMetadata,
+  )?
   publication_store : InstalledLocalStoreAccess
   mut managed : @client.ClientInstalledManagedRun?
   mut work : @installed_host.NativeClientValuesWork?
@@ -155,7 +159,15 @@ fn InstalledLocalSubmission::close(
     },
     operation=self.publication_store.operation,
     refuse_stop=issue => Journal(issue),
-  )
+  ).bind(_ => {
+    if self.read_metadata is Some((journal, metadata)) {
+      guard journal.return_original_read_metadata(metadata) else {
+        return Err(PublicationUnavailable)
+      }
+      self.read_metadata = None
+    }
+    Ok(())
+  })
 }
 
 ///|
@@ -1812,426 +1824,445 @@ async fn submit_installed_local(
     original.submission is None else {
     return Err(Adoption(Closed))
   }
-  let submitted = journal.with_original_read_async(host => {
-    try {
-      let policy = require_installed_local_submission(
-        installed_local_submit_policy(journal, authority, source_answer~),
-      )
-      let (principal, connection) = policy.subjects()
-      let scope = match policy.configured_https_write() {
-        Some((scope, _)) => {
-          require_installed_local_submission(
-            journal
-            .bind_adopted_sdk_runtime_in_original_read(
-              runtime,
-              policy,
-              capacity_policy=original.capacity_policy,
+  guard journal.lend_original_read_metadata() is Some(metadata) else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  let borrowed = Ref(false)
+  let submitted = journal.with_original_read_async(
+    host => {
+      try {
+        let policy = require_installed_local_submission(
+          installed_local_submit_policy(journal, authority, source_answer~),
+        )
+        let (principal, connection) = policy.subjects()
+        let scope = match policy.configured_https_write() {
+          Some((scope, _)) => {
+            require_installed_local_submission(
+              journal
+              .bind_adopted_sdk_runtime_in_original_read(
+                runtime,
+                policy,
+                capacity_policy=original.capacity_policy,
+              )
+              .map_err(issue => Journal(issue)),
             )
-            .map_err(issue => Journal(issue)),
-          )
-          scope
-        }
-        None =>
-          require_installed_local_submission(
-            journal
-            .authority_scope_cid_in_original_read(principal, connection)
-            .map_err(issue => Journal(issue)),
-          )
-      }
-      guard policy.sdk_publication_store() is Some(installation) else {
-        return Err(Configuration)
-      }
-      let (input, submission) = match request_body {
-        Some(body) => {
-          guard body.take() is Ok(_) else { return Err(Configuration) }
-          (body.input, body.work)
-        }
-        None => {
-          let input : InstalledLocalSubmissionInput = { admitted_intent: None, }
-          guard original.read.prepare_local_request_scope(input)
-            is Some(request_scope) else {
-            return Err(Configuration)
+            scope
           }
-          let submission = new_installed_local_submission(lease, request_scope)
-          original.submission = Some(submission)
-          (input, submission)
+          None =>
+            require_installed_local_submission(
+              journal
+              .authority_scope_cid_in_original_read(principal, connection)
+              .map_err(issue => Journal(issue)),
+            )
         }
-      }
-      let submitted = require_installed_local_submission(
-        submission.admit_submit_intent(
-          journal,
-          input,
-          wire,
-          original.request_limits,
-          grow_window=original.retained_carrier_cleanup is Some(_),
-        ),
-      )
-      let accepted : Ref[@installed_host.NativeClientSubmittedRunAdmission?] = Ref(
-        None,
-      )
-      let existing = if submitted.name is Some((name, _)) {
-        require_installed_local_submission(
-          installed_local_named_existing_reply(
+        guard policy.sdk_publication_store() is Some(installation) else {
+          return Err(Configuration)
+        }
+        let (input, submission) = match request_body {
+          Some(body) => {
+            guard body.take() is Ok(_) else { return Err(Configuration) }
+            (body.input, body.work)
+          }
+          None => {
+            let input : InstalledLocalSubmissionInput = {
+              admitted_intent: None,
+            }
+            guard original.read.prepare_local_request_scope(input)
+              is Some(request_scope) else {
+              return Err(Configuration)
+            }
+            let submission = new_installed_local_submission(
+              lease, request_scope,
+            )
+            original.submission = Some(submission)
+            (input, submission)
+          }
+        }
+        submission.read_metadata = Some((journal, metadata))
+        borrowed.val = true
+        let submitted = require_installed_local_submission(
+          submission.admit_submit_intent(
             journal,
-            policy,
-            submitted,
-            scope,
-            journal
-            .resolve_local_submission_name_in_original_read(
+            input,
+            wire,
+            original.request_limits,
+            grow_window=original.retained_carrier_cleanup is Some(_),
+          ),
+        )
+        let accepted : Ref[@installed_host.NativeClientSubmittedRunAdmission?] = Ref(
+          None,
+        )
+        let existing = if submitted.name is Some((name, _)) {
+          require_installed_local_submission(
+            installed_local_named_existing_reply(
+              journal,
               policy,
-              name,
-              input.intent(),
-              None,
+              submitted,
+              scope,
+              journal
+              .resolve_local_submission_name_in_original_read(
+                policy,
+                name,
+                input.intent(),
+                None,
+                scope,
+                now,
+              )
+              .map_err(issue => {
+                @installed_host.NativeLocalSubmissionRecordIssue::Journal(issue)
+              }),
+              defer_recovery=true,
+            ),
+          )
+        } else {
+          require_installed_local_submission(
+            installed_local_observe_accepted_reply(
+              journal,
+              policy,
+              submitted,
+              input,
+              installation.namespace_id,
               scope,
               now,
-            )
-            .map_err(issue => {
-              @installed_host.NativeLocalSubmissionRecordIssue::Journal(issue)
-            }),
-            defer_recovery=true,
-          ),
-        )
-      } else {
-        require_installed_local_submission(
-          installed_local_observe_accepted_reply(
-            journal,
-            policy,
-            submitted,
-            input,
-            installation.namespace_id,
-            scope,
-            now,
-            defer_recovery=true,
-            retain_admission=admission => accepted.val = Some(admission),
-          ),
-        )
-      }
-      if existing is Some(reply) {
-        if accepted.val is Some(admitted) &&
-          original.retained_carrier_cleanup is None &&
-          require_installed_local_submission(
-            journal
-            .has_settled_model_completion_in_original_read(
+              defer_recovery=true,
+              retain_admission=admission => accepted.val = Some(admission),
+            ),
+          )
+        }
+        if existing is Some(reply) {
+          if accepted.val is Some(admitted) &&
+            original.retained_carrier_cleanup is None &&
+            require_installed_local_submission(
+              journal
+              .has_settled_model_completion_in_original_read(
+                admitted,
+                submitted.reference,
+              )
+              .map_err(issue => Journal(issue)),
+            ) {
+            guard runtime.installed_assets() is Ok(assets) else {
+              return Err(Environment)
+            }
+            let configured = original.retained.bind(retained => {
+              retained.operator_model_http_installations()
+            })
+            let completed = submission.complete_retained_model_submission(
+              host,
+              journal,
+              runtime,
+              original,
+              assets,
+              policy,
+              () => {
+                match authority {
+                  AdoptedLocal => Ok(policy)
+                  ConfiguredHttps(_) =>
+                    installed_local_submit_policy(
+                      journal,
+                      authority,
+                      source_answer~,
+                    )
+                }
+              },
+              installation,
+              input,
+              submitted.attempt,
               admitted,
               submitted.reference,
+              configured.unwrap_or([][:]),
+              yield_turn,
             )
-            .map_err(issue => Journal(issue)),
-          ) {
-          guard runtime.installed_assets() is Ok(assets) else {
-            return Err(Environment)
+            return completed.map(_ => reply)
           }
-          let configured = original.retained.bind(retained => {
-            retained.operator_model_http_installations()
-          })
-          let completed = submission.complete_retained_model_submission(
+          return Ok(reply)
+        }
+        // A retained Graph cleanup still owns this Store loan. An already
+        // accepted intent can be observed through the original Read above.
+        guard original.retained_carrier_cleanup is None else {
+          return Err(PublicationUnavailable)
+        }
+        guard runtime.installed_assets() is Ok((assets, contracts)) else {
+          return Err(Environment)
+        }
+        let configured = original.retained.bind(owner => {
+          owner.operator_model_http_installations()
+        })
+        let context = require_installed_local_submission(
+          journal
+          .adopted_sdk_request_environment_in_original_read(policy)
+          .map_err(issue => Journal(issue)),
+        )
+        let request_context = borrow_effect_check_context(
+          Some(physical.site_request),
+          context,
+          journal,
+          policy,
+          loan => submission.effect_mapping = Some(loan),
+        ).map_err(_ => PublicationUnavailable)
+        let (environment, publication, publication_wire) = require_installed_local_submission(
+          request_context.bind(context => {
+            submission.file
+            .prepare_adopted_source_context(
+              journal,
+              runtime,
+              context,
+              policy,
+              scope,
+              original.project_files,
+            )
+            .map_err(issue => FilePreparation(issue))
+          }),
+        )
+        require_installed_local_submission(
+          journal
+          .suspend_original_read_for_preparation()
+          .map_err(issue => Journal(issue)),
+        )
+        let prepared = submission.prepare(
+          journal,
+          input,
+          environment,
+          publication,
+          contracts,
+          assets,
+          context.source,
+          original,
+          installation,
+          physical.site is Some(_),
+        )
+        let refusal = match prepared {
+          Err(Preparation(Request(CheckOutcome(_)))) if context.source
+            is Some(HttpsSite(_)) &&
+            physical.site is Some(site) &&
+            submission.parent is Some(parent) &&
+            @client.original_source_field_refusal_visible(
+              parent,
+              policy.site_diagnostic_visibility(
+                journal,
+                publication,
+                site.describe,
+              ),
+            ) =>
+            Some((@host.client_authored_query_input_problem, "invalid_input"))
+          Err(Preparation(issue)) => issue.confirmed_problem(context)
+          _ => None
+        }
+        // Authored diagnostics use the same visibility as ordinary Check.
+        let (refusal, refusal_report) = if prepared
+          is Err(Preparation(StructuralRefusal(structure))) &&
+          refusal is Some((code, _)) &&
+          code == @host.client_authored_program_structure_problem {
+          (
+            refusal,
+            original.structural_submit_refusal_report(
+              submission, input, scope, environment, publication_wire, structure,
+            ),
+          )
+        } else if prepared is Err(Preparation(Request(terminal))) &&
+          refusal is Some((code, _)) &&
+          code != @host.client_authored_program_structure_problem &&
+          !(@host.client_submission_problem_evidence(code) is NoneRequired) {
+          match context.source {
+            None =>
+              (
+                refusal,
+                original.authored_submit_refusal_report(
+                  submission, input, scope, environment, publication_wire, terminal,
+                  code,
+                ),
+              )
+            Some(Resident(_)) if code == "ClientProgramInvalidInput" =>
+              (
+                refusal,
+                original.authored_submit_refusal_report(
+                  submission, input, scope, environment, publication_wire, terminal,
+                  code,
+                ),
+              )
+            Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
+              let visible = submission.parent is Some(owner) &&
+                @client.reserve_request_native_static_observation(
+                  owner, input, publication_wire, 0L,
+                )
+                is Ok(_) &&
+                submission.file.file_diagnostic_publication(
+                  journal, policy, environment,
+                )
+                is Some(visible_wire) &&
+                original.authored_submit_refusal_report(
+                  submission, input, scope, environment, visible_wire, terminal,
+                  code,
+                )
+                is Some(_)
+              // The durable reply carries the input category. Do not give its
+              // first delivery a report that lookup cannot read back.
+              (
+                if visible {
+                  Some(
+                    (@host.client_authored_query_input_problem, "invalid_input"),
+                  )
+                } else {
+                  refusal
+                },
+                None,
+              )
+            }
+            _ => (refusal, None)
+          }
+        } else {
+          (refusal, None)
+        }
+        if prepared is Err(_) || prepared is Ok((_, _, _, Some(_))) {
+          require_installed_local_submission(submission.close_request())
+        }
+        let resumed = journal
+          .resume_original_read_after_preparation()
+          .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+        if resumed is Ok(_) && refusal is Some(problem) {
+          let (problem, refusal_report) = if context.source
+            is Some(Resident(source)) &&
+            problem.0 == "ClientProgramInvalidInput" {
+            let visible = policy.source_diagnostic_visibility(journal)
+            let disclosed = refusal_report is Some(_) &&
+              source.settings.query_aliases
+              .iter()
+              .all(entry => visible(connection, entry.source_ref))
+            // Lookup can reproduce the admitted category without reopening the
+            // Catalog. The diagnostic from the complete publication stays private.
+            (
+              if disclosed {
+                (@host.client_authored_query_input_problem, "invalid_input")
+              } else {
+                problem
+              },
+              None,
+            )
+          } else {
+            (problem, refusal_report)
+          }
+          let recorded = journal.record_rejected_local_submission_in_original_read(
+            policy,
+            scope,
+            submitted.reference,
+            input.intent(),
+            submitted.attempt,
+            problem,
+            now,
+            name=submitted.name.map(pair => pair.0),
+            restart=submitted.restart.map(restart => {
+              (restart.previous, restart.acknowledgement)
+            }),
+          )
+          match recorded {
+            Err(Journal(ChangedIntent)) =>
+              return installed_local_submit_conflict(
+                submitted,
+                @host.client_submitted_intent_cid(input.intent()),
+                "intent",
+              )
+            Err(Journal(RequestCancelled)) =>
+              return installed_local_preparation_problem_reply(
+                submitted,
+                input.intent(),
+                @host.client_cancelled_submission_problem,
+                "already_satisfied",
+              )
+            Err(issue) => return Err(Journal(issue))
+            Ok((record, fresh)) => {
+              let original = @installed_host.native_client_submitted_intent_reference(
+                record,
+              )
+              let reference = @json.parse(
+                @installed_host.native_client_submission_reference_wire(
+                  original,
+                ),
+              ) catch {
+                _ => return Err(InvalidInput)
+              }
+              return installed_local_recorded_submission_projection(
+                  reference,
+                  record,
+                  installation.namespace_id,
+                  scope,
+                  () => {
+                    journal
+                    .require_submitted_run_read_in_original_read(policy, scope)
+                    .map_err(installed_local_submission_lookup_issue)
+                  },
+                  refusal_report=if fresh &&
+                    @installed_host.native_client_submitted_preparation_problem(
+                      record,
+                    ) ==
+                    Some(problem) {
+                    refusal_report
+                  } else {
+                    None
+                  },
+                )
+                .map(outcome => {
+                  installed_local_submit_reply(
+                    submitted,
+                    if fresh {
+                      "recorded"
+                    } else {
+                      "already_satisfied"
+                    },
+                    outcome,
+                  )
+                })
+                .map_err(_ => PublicationUnavailable)
+            }
+          }
+        }
+        let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
+          prepared.bind(value => resumed.map(_ => value)),
+        )
+        match
+          submission.run_computation(
             host,
             journal,
             runtime,
             original,
-            assets,
+            original.root_primitives,
+            (assets, contracts),
             policy,
-            () => {
-              match authority {
-                AdoptedLocal => Ok(policy)
-                ConfiguredHttps(_) =>
-                  installed_local_submit_policy(
-                    journal,
-                    authority,
-                    source_answer~,
-                  )
-              }
-            },
             installation,
             input,
-            submitted.attempt,
-            admitted,
-            submitted.reference,
-            configured.unwrap_or([][:]),
+            submitted,
+            preparation,
+            authoring,
+            selected,
+            environment,
+            configured,
+            physical,
             yield_turn,
-          )
-          return completed.map(_ => reply)
-        }
-        return Ok(reply)
-      }
-      // A retained Graph cleanup still owns this Store loan. An already
-      // accepted intent can be observed through the original Read above.
-      guard original.retained_carrier_cleanup is None else {
-        return Err(PublicationUnavailable)
-      }
-      guard runtime.installed_assets() is Ok((assets, contracts)) else {
-        return Err(Environment)
-      }
-      let configured = original.retained.bind(owner => {
-        owner.operator_model_http_installations()
-      })
-      let context = require_installed_local_submission(
-        journal
-        .adopted_sdk_request_environment_in_original_read(policy)
-        .map_err(issue => Journal(issue)),
-      )
-      let request_context = borrow_effect_check_context(
-        Some(physical.site_request),
-        context,
-        journal,
-        policy,
-        loan => submission.effect_mapping = Some(loan),
-      ).map_err(_ => PublicationUnavailable)
-      let (environment, publication, publication_wire) = require_installed_local_submission(
-        request_context.bind(context => {
-          submission.file
-          .prepare_adopted_source_context(
-            journal,
-            runtime,
-            context,
-            policy,
             scope,
-            original.project_files,
-          )
-          .map_err(issue => FilePreparation(issue))
-        }),
-      )
-      require_installed_local_submission(
-        journal
-        .suspend_original_read_for_preparation()
-        .map_err(issue => Journal(issue)),
-      )
-      let prepared = submission.prepare(
-        journal,
-        input,
-        environment,
-        publication,
-        contracts,
-        assets,
-        context.source,
-        original,
-        installation,
-        physical.site is Some(_),
-      )
-      let refusal = match prepared {
-        Err(Preparation(Request(CheckOutcome(_)))) if context.source
-          is Some(HttpsSite(_)) &&
-          physical.site is Some(site) &&
-          submission.parent is Some(parent) &&
-          @client.original_source_field_refusal_visible(
-            parent,
-            policy.site_diagnostic_visibility(
-              journal,
-              publication,
-              site.describe,
-            ),
-          ) =>
-          Some((@host.client_authored_query_input_problem, "invalid_input"))
-        Err(Preparation(issue)) => issue.confirmed_problem(context)
-        _ => None
-      }
-      // Authored diagnostics use the same visibility as ordinary Check.
-      let (refusal, refusal_report) = if prepared
-        is Err(Preparation(StructuralRefusal(structure))) &&
-        refusal is Some((code, _)) &&
-        code == @host.client_authored_program_structure_problem {
-        (
-          refusal,
-          original.structural_submit_refusal_report(
-            submission, input, scope, environment, publication_wire, structure,
-          ),
-        )
-      } else if prepared is Err(Preparation(Request(terminal))) &&
-        refusal is Some((code, _)) &&
-        code != @host.client_authored_program_structure_problem &&
-        !(@host.client_submission_problem_evidence(code) is NoneRequired) {
-        match context.source {
-          None =>
-            (
-              refusal,
-              original.authored_submit_refusal_report(
-                submission, input, scope, environment, publication_wire, terminal,
-                code,
-              ),
-            )
-          Some(Resident(_)) if code == "ClientProgramInvalidInput" =>
-            (
-              refusal,
-              original.authored_submit_refusal_report(
-                submission, input, scope, environment, publication_wire, terminal,
-                code,
-              ),
-            )
-          Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
-            let visible = submission.parent is Some(owner) &&
-              @client.reserve_request_native_static_observation(
-                owner, input, publication_wire, 0L,
-              )
-              is Ok(_) &&
-              submission.file.file_diagnostic_publication(
-                journal, policy, environment,
-              )
-              is Some(visible_wire) &&
-              original.authored_submit_refusal_report(
-                submission, input, scope, environment, visible_wire, terminal, code,
-              )
-              is Some(_)
-            // The durable reply carries the input category. Do not give its
-            // first delivery a report that lookup cannot read back.
-            (
-              if visible {
-                Some(
-                  (@host.client_authored_query_input_problem, "invalid_input"),
-                )
-              } else {
-                refusal
-              },
-              None,
-            )
-          }
-          _ => (refusal, None)
-        }
-      } else {
-        (refusal, None)
-      }
-      if prepared is Err(_) || prepared is Ok((_, _, _, Some(_))) {
-        require_installed_local_submission(submission.close_request())
-      }
-      let resumed = journal
-        .resume_original_read_after_preparation()
-        .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-      if resumed is Ok(_) && refusal is Some(problem) {
-        let (problem, refusal_report) = if context.source
-          is Some(Resident(source)) &&
-          problem.0 == "ClientProgramInvalidInput" {
-          let visible = policy.source_diagnostic_visibility(journal)
-          let disclosed = refusal_report is Some(_) &&
-            source.settings.query_aliases
-            .iter()
-            .all(entry => visible(connection, entry.source_ref))
-          // Lookup can reproduce the admitted category without reopening the
-          // Catalog. The diagnostic from the complete publication stays private.
-          (
-            if disclosed {
-              (@host.client_authored_query_input_problem, "invalid_input")
-            } else {
-              problem
+            now,
+            input_problem~,
+            mixed_resident=match context.source {
+              Some(HttpsSite(_)) =>
+                context.source.bind(original => original.resident_original())
+              _ => None
             },
-            None,
-          )
-        } else {
-          (problem, refusal_report)
-        }
-        let recorded = journal.record_rejected_local_submission_in_original_read(
-          policy,
-          scope,
-          submitted.reference,
-          input.intent(),
-          submitted.attempt,
-          problem,
-          now,
-          name=submitted.name.map(pair => pair.0),
-          restart=submitted.restart.map(restart => {
-            (restart.previous, restart.acknowledgement)
-          }),
-        )
-        match recorded {
-          Err(Journal(ChangedIntent)) =>
-            return installed_local_submit_conflict(
-              submitted,
-              @host.client_submitted_intent_cid(input.intent()),
-              "intent",
-            )
-          Err(Journal(RequestCancelled)) =>
-            return installed_local_preparation_problem_reply(
+          ) {
+          Err(Journal(Journal(RequestCancelled))) =>
+            installed_local_preparation_problem_reply(
               submitted,
               input.intent(),
               @host.client_cancelled_submission_problem,
               "already_satisfied",
             )
-          Err(issue) => return Err(Journal(issue))
-          Ok((record, fresh)) => {
-            let original = @installed_host.native_client_submitted_intent_reference(
-              record,
-            )
-            let reference = @json.parse(
-              @installed_host.native_client_submission_reference_wire(original),
-            ) catch {
-              _ => return Err(InvalidInput)
-            }
-            return installed_local_recorded_submission_projection(
-                reference,
-                record,
-                installation.namespace_id,
-                scope,
-                () => {
-                  journal
-                  .require_submitted_run_read_in_original_read(policy, scope)
-                  .map_err(installed_local_submission_lookup_issue)
-                },
-                refusal_report=if fresh &&
-                  @installed_host.native_client_submitted_preparation_problem(
-                    record,
-                  ) ==
-                  Some(problem) {
-                  refusal_report
-                } else {
-                  None
-                },
-              )
-              .map(outcome => {
-                installed_local_submit_reply(
-                  submitted,
-                  if fresh {
-                    "recorded"
-                  } else {
-                    "already_satisfied"
-                  },
-                  outcome,
-                )
-              })
-              .map_err(_ => PublicationUnavailable)
-          }
+          reply => reply
         }
+      } catch {
+        InstalledLocalSubmissionStop(issue) => Err(issue)
       }
-      let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
-        prepared.bind(value => resumed.map(_ => value)),
-      )
-      match
-        submission.run_computation(
-          host,
-          journal,
-          runtime,
-          original,
-          original.root_primitives,
-          (assets, contracts),
-          policy,
-          installation,
-          input,
-          submitted,
-          preparation,
-          authoring,
-          selected,
-          environment,
-          configured,
-          physical,
-          yield_turn,
-          scope,
-          now,
-          input_problem~,
-          mixed_resident=match context.source {
-            Some(HttpsSite(_)) =>
-              context.source.bind(original => original.resident_original())
-            _ => None
-          },
-        ) {
-        Err(Journal(Journal(RequestCancelled))) =>
-          installed_local_preparation_problem_reply(
-            submitted,
-            input.intent(),
-            @host.client_cancelled_submission_problem,
-            "already_satisfied",
-          )
-        reply => reply
-      }
-    } catch {
-      InstalledLocalSubmissionStop(issue) => Err(issue)
-    }
-  })
+    },
+    retained_metadata=metadata,
+  )
+  if !borrowed.val {
+    ignore(journal.return_original_read_metadata(metadata))
+  }
   let reply = match submitted {
     Err(issue) => Err(Adoption(issue))
     Ok(reply) => reply.map_err(issue => Submission(issue))
@@ -2390,6 +2421,7 @@ fn new_installed_local_submission(
     parent: None,
     body: None,
     entered: false,
+    read_metadata: None,
     publication_store: local_store_access(),
     managed: None,
     model: installed_local_model_ownership(),

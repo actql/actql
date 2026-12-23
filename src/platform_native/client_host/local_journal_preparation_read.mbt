@@ -1,4 +1,20 @@
 ///|
+priv enum NativeOriginalReadMetadataUse {
+  Operation
+  HostInstallation
+  Borrowed(NativeLocalReadMetadata)
+}
+
+///|
+priv struct NativeOriginalReadEntry {
+  original : NativeLocalJournalOriginalResources
+  host : NativeLocalHostConnection
+  opened_here : Bool
+  metadata : NativeLocalReadMetadata
+  ownership : NativeOriginalReadMetadataUse
+}
+
+///|
 // One entered preparation inside the same Journal's original Read. A prepared
 // same-pair capture opens inside this call, so trusted opening and command work
 // share one source observation. An already-open capture observes current state
@@ -9,17 +25,20 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   self : NativeLocalJournalCapture,
   operation : (NativeLocalHostConnection) -> T,
   resume_result~ : NativeLocalReadPolicyBinding? = None,
+  retained_metadata? : NativeLocalReadMetadata,
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  let (original, host, opened_here) = match
-    self.begin_original_read(resume_result) {
+  let ownership = retained_metadata
+    .map(owner => NativeOriginalReadMetadataUse::Borrowed(owner))
+    .unwrap_or(Operation)
+  let entry = match self.begin_original_read(resume_result, ownership) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let result = original.stage(@arena.HostRead, () => {
-    host.epoch.begin_operation(opened_here)
-    self.original_read_reply(operation(host))
+  let result = entry.original.stage(@arena.HostRead, () => {
+    entry.host.epoch.begin_operation(entry.opened_here)
+    self.original_read_reply(operation(entry.host))
   })
-  self.finish_original_read(host, result)
+  self.finish_original_read(entry, result)
 }
 
 ///|
@@ -42,29 +61,52 @@ pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(
 pub async fn[T] NativeLocalJournalCapture::with_original_read_async(
   self : Self,
   operation : async (NativeLocalHostConnection) -> T noraise,
+  retained_metadata? : NativeLocalReadMetadata,
 ) -> Result[T, NativeLocalAdoptionIssue] noraise {
-  let (original, host, opened_here) = match self.begin_original_read(None) {
+  let ownership = retained_metadata
+    .map(owner => NativeOriginalReadMetadataUse::Borrowed(owner))
+    .unwrap_or(Operation)
+  self.with_original_read_async_owned(operation, ownership)
+}
+
+///|
+/// The installed Site and Runtime become part of this Host's retained basis.
+pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(
+  self : Self,
+  operation : async (NativeLocalHostConnection) -> T noraise,
+) -> Result[T, NativeLocalAdoptionIssue] noraise {
+  self.with_original_read_async_owned(operation, HostInstallation)
+}
+
+///|
+async fn[T] NativeLocalJournalCapture::with_original_read_async_owned(
+  self : Self,
+  operation : async (NativeLocalHostConnection) -> T noraise,
+  ownership : NativeOriginalReadMetadataUse,
+) -> Result[T, NativeLocalAdoptionIssue] noraise {
+  let entry = match self.begin_original_read(None, ownership) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let result = match original.enter_stage(@arena.HostRead, false) {
+  let result = match entry.original.enter_stage(@arena.HostRead, false) {
     Err(issue) => Err(issue)
     Ok(_) => {
-      host.epoch.begin_operation(opened_here)
-      original.finish_stage(self.original_read_reply(operation(host)), false)
+      entry.host.epoch.begin_operation(entry.opened_here)
+      entry.original.finish_stage(
+        self.original_read_reply(operation(entry.host)),
+        false,
+      )
     }
   }
-  self.finish_original_read(host, result)
+  self.finish_original_read(entry, result)
 }
 
 ///|
 fn NativeLocalJournalCapture::begin_original_read(
   self : Self,
   resume_result : NativeLocalReadPolicyBinding?,
-) -> Result[
-  (NativeLocalJournalOriginalResources, NativeLocalHostConnection, Bool),
-  NativeLocalAdoptionIssue,
-] {
+  ownership : NativeOriginalReadMetadataUse,
+) -> Result[NativeOriginalReadEntry, NativeLocalAdoptionIssue] {
   if self.closing ||
     self.read_operation.is_entered() ||
     self.read_operation_issue is Some(_) {
@@ -75,7 +117,7 @@ fn NativeLocalJournalCapture::begin_original_read(
   guard self.original_resources is Some(original) else {
     return Err(InvalidInput)
   }
-  if original.store_operation is Some(_) {
+  if original.store_operation is Some(_) || original.metadata_read is Some(_) {
     return Err(OriginalResourceScopePending)
   }
   self.flush_observation_callbacks()
@@ -98,6 +140,21 @@ fn NativeLocalJournalCapture::begin_original_read(
     }
   }
   guard self.opening is JournalAcquired(host) else { return Err(InvalidInput) }
+  let metadata = match ownership {
+    Borrowed(owner) => owner
+    Operation | HostInstallation => original.lend_metadata()
+  }
+  guard original.use_metadata(metadata) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let mut entered_metadata = false
+  defer (if !entered_metadata {
+    original.finish_metadata_read(
+      metadata,
+      ownership,
+      retain_installation=false,
+    )
+  })
   host.journal.admitted_publications.clear()
   host.journal.admitted_record = None
   if !opened_here {
@@ -124,7 +181,8 @@ fn NativeLocalJournalCapture::begin_original_read(
   }
   self.read_operation = entered
   host.journal.operation_active = true
-  Ok((original, host, opened_here))
+  entered_metadata = true
+  Ok({ original, host, opened_here, metadata, ownership, })
 }
 
 ///|
@@ -141,9 +199,10 @@ fn[T] NativeLocalJournalCapture::original_read_reply(
 ///|
 fn[T] NativeLocalJournalCapture::finish_original_read(
   self : Self,
-  host : NativeLocalHostConnection,
+  entry : NativeOriginalReadEntry,
   result : Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
+  let host = entry.host
   if result is Err(issue) && self.read_operation_issue is None {
     self.read_operation_issue = Some(issue)
   }
@@ -153,11 +212,44 @@ fn[T] NativeLocalJournalCapture::finish_original_read(
   self.clear_read_operation_facts()
   host.journal.admitted_record = None
   host.journal.admitted_adoption = None
+  entry.original.finish_metadata_read(
+    entry.metadata,
+    entry.ownership,
+    retain_installation=result is Ok(_),
+  )
   // This is the one closed trusted Native command callback. Its internal
   // reads and phase exchanges do not create another authorization boundary.
   // The actual Read leave/return and any recorded failure remain with stage.
   self.flush_observation_callbacks()
   result
+}
+
+///|
+fn NativeLocalJournalOriginalResources::finish_metadata_read(
+  self : Self,
+  metadata : NativeLocalReadMetadata,
+  ownership : NativeOriginalReadMetadataUse,
+  retain_installation~ : Bool,
+) -> Unit {
+  guard self.metadata_read is Some(active) && physical_equal(active, metadata) else {
+    return
+  }
+  self.metadata_read = None
+  if self.interrupted ||
+    self.active_phase is Some(_) ||
+    self.store_operation is Some(_) {
+    return
+  }
+  match ownership {
+    Operation => ignore(self.return_metadata(metadata))
+    Borrowed(_) => ()
+    HostInstallation => {
+      if retain_installation {
+        self.host_metadata_retained += metadata.retained
+      }
+      ignore(self.return_metadata(metadata))
+    }
+  }
 }
 
 ///|

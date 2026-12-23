@@ -62,8 +62,8 @@ fn NativeLocalJournalCapture::read_effect_review_in_snapshot(
     self.admit_effect_wire_in_original_read(
       wire,
       limits,
-      resources.metadata_retained,
-      retained => resources.metadata_retained = retained,
+      resources.metadata_retained(),
+      retained => resources.retain_metadata_total(retained),
       current,
     ) {
     Ok(value) => value

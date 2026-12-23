@@ -254,7 +254,7 @@ fn NativeLocalRetainedProductOpening::open_initial_product_journal(
       max_records,
       max_snapshot_bytes,
       max_retained_intent_bytes?,
-      metadata_retained=resources.metadata_retained,
+      metadata_retained=resources.metadata_retained(),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

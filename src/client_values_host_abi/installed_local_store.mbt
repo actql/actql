@@ -153,6 +153,7 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
         publication_store: local_store_access(),
         running: true,
         terminal: None,
+        metadata: None,
       }
       self.saved_read = Some(read)
       recovery.val = Some(read)

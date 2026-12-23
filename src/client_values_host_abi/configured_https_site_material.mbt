@@ -380,7 +380,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
     return Ok(false)
   }
   journal
-  .with_original_read_async(async fn(_) noraise {
+  .with_original_installation_read(async fn(_) noraise {
     guard journal.adopted_sdk_source_in_original_read(site_material=true)
       is Ok(context) else {
       return Err("InstalledSourceInitializationUnavailable")

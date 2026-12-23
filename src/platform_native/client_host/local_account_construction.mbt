@@ -138,9 +138,9 @@ fn NativeLocalJournalOriginalResources::prepare_account_construction(
     self.active_phase is Some(@arena.HostRead) &&
     local_account_construction_cost(construction.retained) is Some(r) &&
     local_account_construction_cost(construction.execution) is Some(e) &&
-    @execution.checked_preparation_add_product(self.metadata_retained, r, 1L)
+    @execution.checked_preparation_add_product(self.metadata_retained(), r, 1L)
     is Some(r) &&
-    @execution.checked_preparation_add_product(self.metadata_retained, e, 1L)
+    @execution.checked_preparation_add_product(self.metadata_retained(), e, 1L)
     is Some(e) else {
     return false
   }
@@ -158,7 +158,7 @@ fn NativeLocalJournalOriginalResources::prepare_account_construction(
       false
     }
     Ok(_) => {
-      self.metadata_retained = r
+      self.retain_metadata_total(r)
       true
     }
   }

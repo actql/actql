@@ -63,13 +63,13 @@ fn NativeLocalJournalReadQueries::prepare_row_construction(
     return Err(CapacityExceeded)
   }
   guard @execution.checked_preparation_add_product(
-      self.original.metadata_retained,
+      self.original.metadata_retained(),
       retained,
       1L,
     )
     is Some(retained) &&
     @execution.checked_preparation_add_product(
-      self.original.metadata_retained,
+      self.original.metadata_retained(),
       execution,
       1L,
     )

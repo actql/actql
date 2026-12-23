@@ -160,7 +160,7 @@ test "Account construction uses sufficient same original Read above one MiB and 
     assert_true(physical_equal(fixture.original.read, fixture.read))
     // A later original Journal must keep the actual Account prefix alongside
     // its first row constructor, even though no new Account parse is required.
-    let prefix = fixture.original.metadata_retained
+    let prefix = fixture.original.metadata_retained()
     let prepared_journal = prepare_native_local_journal_capture_with_original_resources(
       session,
       fixture.host,
@@ -173,7 +173,7 @@ test "Account construction uses sufficient same original Read above one MiB and 
       metadata_retained=prefix,
     )
     assert_eq(
-      prepared_journal.original_resources.unwrap().metadata_retained,
+      prepared_journal.original_resources.unwrap().metadata_retained(),
       prefix,
     )
     fixture.original

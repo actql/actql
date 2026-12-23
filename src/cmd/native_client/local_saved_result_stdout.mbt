@@ -89,16 +89,23 @@ async fn[T] LocalCommandPreparationOriginal::with_saved_result_preparation(
     guard self.command_journal() is Some(capture) else {
       stop("LocalReadOriginalCustodyUnavailable")
     }
-    let selected = capture.with_original_read_async(host => {
-      self.journal_read_open = true
-      defer self.finish_command_journal_read_frame()
-      Ok(prepare(host, capture)) catch {
-        ClientStop(message) => {
-          self.reply_outcome = Some(Err(message))
-          Err(message)
+    guard capture.lend_original_read_metadata() is Some(metadata) else {
+      stop("LocalReadOriginalCustodyUnavailable")
+    }
+    defer ignore(capture.return_original_read_metadata(metadata))
+    let selected = capture.with_original_read_async(
+      host => {
+        self.journal_read_open = true
+        defer self.finish_command_journal_read_frame()
+        Ok(prepare(host, capture)) catch {
+          ClientStop(message) => {
+            self.reply_outcome = Some(Err(message))
+            Err(message)
+          }
         }
-      }
-    })
+      },
+      retained_metadata=metadata,
+    )
     let selected = match selected {
       Ok(Ok(selected)) => selected
       Ok(Err(message)) => stop(message)

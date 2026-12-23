@@ -384,7 +384,7 @@ fn NativeLocalJournalCapture::project_saved_effect_review(
   }
   let maximum = @publication.EvidenceLeaf.limit()
   let fund = (retained, scratch, block) => {
-    let offset = original.metadata_retained
+    let offset = original.metadata_retained()
     original.host
     .prepare_domain_original_read_construction(
       original.read,
@@ -392,7 +392,7 @@ fn NativeLocalJournalCapture::project_saved_effect_review(
       offset + scratch,
       block,
     )
-    .map(_ => original.metadata_retained = offset + retained)
+    .map(_ => original.retain_metadata_total(offset + retained))
   }
   let preview_block = @sqlite.publication_construction_block_bound(
     preview_limits.1.min(wire.length()),

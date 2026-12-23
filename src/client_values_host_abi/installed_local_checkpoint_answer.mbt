@@ -4,6 +4,7 @@
 priv struct InstalledLocalCheckpointAnswerWork {
   mut connection : @host.ClientLocalConnectionLease?
   publication_store : InstalledLocalStoreAccess
+  metadata : @installed_host.NativeLocalReadMetadata
   mut effect : @installed_host.NativeLocalSavedEffectAnswer?
   mut registered_effect : InstalledRegisteredEffectWork?
 }
@@ -200,7 +201,14 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
                 .map_err(installed_saved_effect_answer_issue)
               })
           }
-      }).map(_ => self.checkpoint_answer = None)
+      }).bind(_ => {
+        guard self.journal is Some(journal) &&
+          journal.return_original_read_metadata(work.metadata) else {
+          return Err(Adoption(OriginalResourceScopePending))
+        }
+        self.checkpoint_answer = None
+        Ok(())
+      })
     }
   }
 }
@@ -519,7 +527,10 @@ fn[T] with_installed_checkpoint_store(
     Err(issue) => return Err(issue)
   }
   let reply = journal
-    .with_original_read(_ => perform(original, work, journal, runtime))
+    .with_original_read(
+      _ => perform(original, work, journal, runtime),
+      retained_metadata=work.metadata,
+    )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
   let returned = original.close_checkpoint_answer()
@@ -549,9 +560,13 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
     self.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
+  guard journal.lend_original_read_metadata() is Some(metadata) else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
   let work = {
     connection,
     publication_store: local_store_access(),
+    metadata,
     effect: None,
     registered_effect: None,
   }

@@ -6,9 +6,9 @@ priv struct NativeLocalJournalOriginalResources {
   host : @arena.InstalledArenaHost
   pair : @arena.InstalledArenaLocalHostResources
   read : @arena.InstalledArenaOriginalRead
-  // Live metadata belongs to this actual Read, not a short-lived query router.
-  // A returned selection may survive multiple callbacks and SQL phase changes.
-  mut metadata_retained : Int64
+  mut host_metadata_retained : Int64
+  metadata_owners : Array[NativeLocalReadMetadata]
+  mut metadata_read : NativeLocalReadMetadata?
   mut mock_project : NativeLocalSdkMockProject?
   mut account_construction_issue : NativeLocalAdoptionIssue?
   mut active_phase : @arena.InstalledArenaLocalHostPhase?
@@ -33,7 +33,9 @@ fn native_local_journal_original_resources(
     pair,
     read,
     // The existing caller's held Account/settings prefix uses this Read.
-    metadata_retained,
+    host_metadata_retained: metadata_retained,
+    metadata_owners: [],
+    metadata_read: None,
     mock_project: None,
     account_construction_issue: None,
     active_phase: None,
@@ -557,6 +559,18 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
   host : NativeLocalHostConnection,
   retained_runtime~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  // Currentness can be observed independently of any public Read, for
+  // example by a returned Store flight. Give that audit its own extent.
+  let verification = if self.metadata_read is None {
+    let metadata = self.lend_metadata()
+    self.metadata_read = Some(metadata)
+    Some(metadata)
+  } else {
+    None
+  }
+  defer (if verification is Some(metadata) {
+    self.finish_metadata_read(metadata, Operation, retain_installation=false)
+  })
   let mut admitted = false
   defer (if !admitted && host.journal_stamp is Some(owner) {
     owner.generation.invalidate()

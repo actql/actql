@@ -3110,6 +3110,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalF
 pub fn NativeLocalJournalCapture::installed_run_observation(Self) -> NativeInstalledRunObservation?
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::lend_original_read_metadata(Self) -> NativeLocalReadMetadata?
 pub fn NativeLocalJournalCapture::local_resource_principal_in_original_read(Self) -> String?
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool
 pub fn NativeLocalJournalCapture::lookup_configured_https_result_run_in_original_read(Self, NativeLocalPolicyAuthority, String, String, String) -> Result[NativeClientOriginalRunSelection, NativeLocalAdoptionIssue]
@@ -3208,6 +3209,7 @@ pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(Sel
 pub fn NativeLocalJournalCapture::retained_adopted_cancellation_in_original_read(Self, NativeRetainedCancellationRequest, retain_review? : (NativeCancelledEffectReview, @client_local_host.ClientLocalRunInstallationData) -> Unit) -> Result[String, NativeLocalAdoptionIssue]
 pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_read(Self, (String, String), NativeRetainedCancellationRun, NativeRetainedCancellationRequest, () -> Result[(String, Int64), Issue], (@run_publication_host.ClientCancellationIdentity) -> Result[Unit, Issue], (@run_publication_host.ClientCancellationIdentity, Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue]) -> Result[T, Issue], (NativeLocalAdoptionIssue) -> Issue, retirement? : @ref.Ref[NativeCancelledEffectReview?]) -> Result[T, Issue]
 pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_original_read(Self, String, () -> Bytes?, NativeRetainedCancellationRequest, retain_review? : (NativeCancelledEffectReview, @client_local_host.ClientLocalRunInstallationData) -> Unit) -> Result[String, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::return_original_read_metadata(Self, NativeLocalReadMetadata) -> Bool
 pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunSelection, NativeLocalValuesRunPorts[Output, Failure], NativeLocalPureRunInputs[Failure], special? : NativeLocalSpecialRun[Output, Failure]?, resident_model_source? : Bool, values_yield_turn? : (async () -> Bool noraise)?, observe_values_failure? : ((String) -> Unit)?) -> Result[Output, Failure] noraise
 pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[NativeLocalRuntimeSubmission, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(Self, @publication_store.Store, () -> NativeLocalEffectReviewMaterials, Array[NativeClientMockModelWork], () -> NativeLocalDirectEffectReviewOwner?, String, Int32, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[(String, String, @checkpoint_runtime.RunStateView), NativeLocalEffectReviewSaveIssue]
@@ -3227,8 +3229,9 @@ pub fn NativeLocalJournalCapture::submission_originals_in_original_read(Self) ->
 pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(Self, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
 pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, async () -> T) -> T
-pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?) -> Result[T, NativeLocalAdoptionIssue]
-pub async fn[T] NativeLocalJournalCapture::with_original_read_async(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
+pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
+pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue]
+pub async fn[T] NativeLocalJournalCapture::with_original_read_async(Self, async (NativeLocalHostConnection) -> T noraise, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue] noraise
 pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_request_execution(Self, () -> Result[Unit, ScopeIssue], () -> Result[T, BodyIssue], () -> Result[Unit, ScopeIssue]) -> Result[(Result[T, BodyIssue], Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]]), NativeLocalRequestPreparationScopeIssue[ScopeIssue]]
 
 pub(all) enum NativeLocalJournalCaptureIssue {
@@ -3654,6 +3657,10 @@ pub(all) enum NativeLocalReadBindingIssue {
 pub(all) struct NativeLocalReadDisclosureParameters {
   purpose : String
   max_output_bytes : Int64
+}
+
+pub struct NativeLocalReadMetadata {
+  // private fields
 }
 
 type NativeLocalReadPolicyBinding

@@ -655,7 +655,7 @@ pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(
 pub fn NativeLocalRetainedProductOpening::metadata_retained(
   self : NativeLocalRetainedProductOpening,
 ) -> Int64 {
-  self.resources.metadata_retained
+  self.resources.metadata_retained()
 }
 
 ///|
@@ -1289,7 +1289,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         records,
         bytes,
         max_retained_intent_bytes?=intent_bytes,
-        metadata_retained=resources.metadata_retained,
+        metadata_retained=resources.metadata_retained(),
         signing_installations=operator
           .bind(value => value.model_authorization)
           .map(value => value.signing_installations())

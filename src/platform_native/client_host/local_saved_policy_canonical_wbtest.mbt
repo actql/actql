@@ -271,7 +271,7 @@ fn[T] canonical_saved_policy_read(
       roles.journal_ttl_ms,
       roles.journal_record_limit,
       roles.journal_snapshot_bytes,
-      metadata_retained=fixture.original.metadata_retained,
+      metadata_retained=fixture.original.metadata_retained(),
     )
     .unwrap()
   let output : Result[T, Error] = capture

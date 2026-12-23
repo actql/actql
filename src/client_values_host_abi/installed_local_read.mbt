@@ -154,6 +154,7 @@ priv struct InstalledLocalSavedRead {
   publication_store : InstalledLocalStoreAccess
   mut running : Bool
   mut terminal : (async () -> Bool)?
+  mut metadata : @installed_host.NativeLocalReadMetadata?
 }
 
 ///|
@@ -405,12 +406,9 @@ fn[T] InstalledLocalRuntime::return_saved_read(
   if read.terminal is Some(_) {
     return reply
   }
-  match read.publication_store.close() {
-    Ok(_) => {
-      self.saved_read = None
-      reply
-    }
-    Err(issue) => reply.bind(_ => Err(Submission(issue)))
+  match self.return_saved_read_custody(read) {
+    Ok(_) => reply
+    Err(issue) => reply.bind(_ => Err(issue))
   }
 }
 
@@ -432,7 +430,28 @@ async fn InstalledLocalSavedRead::close(
     guard released else { return Err(SavedRead(ReadPending)) }
     self.terminal = None
   }
-  self.publication_store.close().map_err(issue => Submission(issue))
+  Ok(())
+}
+
+///|
+fn InstalledLocalRuntime::return_saved_read_custody(
+  self : Self,
+  read : InstalledLocalSavedRead,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  read.publication_store
+  .close()
+  .map_err(issue => Submission(issue))
+  .bind(_ => {
+    if read.metadata is Some(metadata) {
+      guard self.journal is Some(journal) &&
+        journal.return_original_read_metadata(metadata) else {
+        return Err(SavedRead(ReadPending))
+      }
+      read.metadata = None
+    }
+    self.saved_read = None
+    Ok(())
+  })
 }
 
 ///|
@@ -440,11 +459,7 @@ async fn InstalledLocalRuntime::close_saved_read(
   self : Self,
   read : InstalledLocalSavedRead,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  let closed = read.close()
-  if closed is Ok(_) {
-    self.saved_read = None
-  }
-  closed
+  read.close().bind(_ => self.return_saved_read_custody(read))
 }
 
 ///|
@@ -486,6 +501,7 @@ fn InstalledLocalRuntime::own_saved_read(
     publication_store: local_store_access(),
     running: true,
     terminal: None,
+    metadata: None,
   }
   self.saved_read = Some(read)
   read
@@ -912,34 +928,43 @@ async fn finish_installed_result_read(
     Ok(scope) => scope
     Err(issue) => return Err(installed_result_delivery_issue(issue))
   }
+  guard journal.lend_original_read_metadata() is Some(metadata) else {
+    return original
+      .return_saved_read(read, Err(SavedRead(ReadPending)))
+      .map_err(installed_result_delivery_issue)
+  }
+  read.metadata = Some(metadata)
   let at = now()
   let selected = journal
-    .with_original_read(_ => {
-      let (https_subject, format) = match https {
-        None => (None, "jsonl")
-        Some((principal, current)) => {
-          guard current() is Some(account) else {
-            return Err(Adoption(Journal(AuthorizationDenied)))
+    .with_original_read(
+      _ => {
+        let (https_subject, format) = match https {
+          None => (None, "jsonl")
+          Some((principal, current)) => {
+            guard current() is Some(account) else {
+              return Err(Adoption(Journal(AuthorizationDenied)))
+            }
+            guard parsed is Object(fields) &&
+              fields.get("format")
+              is Some(String("csv" | "json" | "jsonl" as format)) else {
+              return Err(Adoption(InvalidInput))
+            }
+            (Some((principal, account)), format)
           }
-          guard parsed is Object(fields) &&
-            fields.get("format")
-            is Some(String("csv" | "json" | "jsonl" as format)) else {
-            return Err(Adoption(InvalidInput))
-          }
-          (Some((principal, account)), format)
         }
-      }
-      original.prepare_saved_read_in_original(
-        read,
-        journal,
-        runtime,
-        parsed,
-        at,
-        format~,
-        https_subject~,
-        https_download=https_subject is Some(_),
-      )
-    })
+        original.prepare_saved_read_in_original(
+          read,
+          journal,
+          runtime,
+          parsed,
+          at,
+          format~,
+          https_subject~,
+          https_download=https_subject is Some(_),
+        )
+      },
+      retained_metadata=metadata,
+    )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
   let reply = match selected {

@@ -5,6 +5,7 @@ async test "an HTTPS delivery retains one pending terminal write through Host cl
     connection: None,
     publication_store: local_store_access(),
     running: true,
+    metadata: None,
     terminal: Some(() => {
       tries.val += 1
       tries.val == 2

@@ -119,13 +119,13 @@ fn NativeLocalJournalReadQueries::prepare_submitted_working(
   // max-of-peaks backing is not a credit for previous retained allocation.
   guard @execution.checked_preparation_add_product(
       working.0,
-      self.original.metadata_retained,
+      self.original.metadata_retained(),
       1L,
     )
     is Some(retained) &&
     @execution.checked_preparation_add_product(
       working.1,
-      self.original.metadata_retained,
+      self.original.metadata_retained(),
       1L,
     )
     is Some(execution) else {
@@ -166,14 +166,14 @@ fn NativeLocalJournalReadQueries::prepare_run_decode(
       return Err(CustodyLost)
     }
     guard @execution.checked_preparation_add_product(
-        self.original.metadata_retained,
+        self.original.metadata_retained(),
         working.0,
         1L,
       )
       is Some(total) else {
       return Err(CustodyLost)
     }
-    self.original.metadata_retained = total
+    self.original.retain_metadata_total(total)
     return Ok(())
   }
   self.prepare_submitted_working(working)

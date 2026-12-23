@@ -70,7 +70,7 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
     }
   }
   let (total_retained, total_execution) = if retain_output {
-    let overlap = original.metadata_retained
+    let overlap = original.metadata_retained()
     guard @execution.checked_preparation_add_product(overlap, retained, 1L)
       is Some(total_retained) &&
       @execution.checked_preparation_add_product(overlap, execution, 1L)
@@ -89,7 +89,7 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
     raw,
   )
   .map_err(issue => OriginalResources(@arena.Read(issue)))
-  .map(_ => if retain_output { original.metadata_retained = total_retained })
+  .map(_ => if retain_output { original.retain_metadata_total(total_retained) })
 }
 
 ///|

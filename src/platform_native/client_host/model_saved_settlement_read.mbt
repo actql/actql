@@ -275,11 +275,11 @@ fn NativeLocalJournalCapture::fund_saved_model_store_read(
     self.prepare_private_store_layouts_construction(
       1,
       _ => Some(layout),
-      additional_retained=resources.metadata_retained,
+      additional_retained=resources.metadata_retained(),
     ) {
     Ok(quoted) => {
       if retained {
-        resources.metadata_retained = quoted
+        resources.retain_metadata_total(quoted)
       }
       Ok(())
     }

@@ -65,13 +65,13 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
     return Err(CapacityExceeded)
   }
   guard @execution.checked_preparation_add_product(
-      self.original.metadata_retained,
+      self.original.metadata_retained(),
       retained,
       1L,
     )
     is Some(total_retained) &&
     @execution.checked_preparation_add_product(
-      self.original.metadata_retained,
+      self.original.metadata_retained(),
       execution,
       1L,
     )
@@ -101,7 +101,7 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
     }
     Ok(_) => {
       if retain_output {
-        self.original.metadata_retained = total_retained
+        self.original.retain_metadata_total(total_retained)
       }
       Ok(true)
     }

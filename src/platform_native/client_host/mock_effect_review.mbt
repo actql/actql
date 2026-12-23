@@ -95,7 +95,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
     guard self.original_resources is Some(resources) else {
       return Err(Original(OriginalResourceScopePending))
     }
-    let existing_metadata = resources.metadata_retained
+    let existing_metadata = resources.metadata_retained()
     let retained_construction = mock_model_require(
       self.prepare_private_store_layouts_construction(
         4 + results.length(),
@@ -294,7 +294,9 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                   key,
                   bytes => {
                     let retained = retained_construction +
-                      (resources.metadata_retained - existing_metadata).max(0L)
+                      (resources.metadata_retained() - existing_metadata).max(
+                        0L,
+                      )
                     resources.host.prepare_domain_original_read_construction(
                       resources.read,
                       retained,

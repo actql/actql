@@ -228,7 +228,7 @@ fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
     is Some(prior) &&
     @execution.checked_preparation_add_product(
       prior,
-      original.metadata_retained,
+      original.metadata_retained(),
       1L,
     )
     is Some(coheld) &&

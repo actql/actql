@@ -657,98 +657,103 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   }
   let effect_owner = Ref(configured_reviewer)
   let result = journal
-    .with_original_read_async(async fn(_) noraise {
-      let policy = match
-        installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
-        Ok(policy) => policy
-        Err(issue) => return Err(issue)
-      }
-      guard policy.sdk_publication_store() is Some(installation) else {
-        return Err(Adoption(CustodyLost))
-      }
-      if effect_current_account is Some(current_account) {
-        let (principal, _) = policy.subjects()
-        effect_owner.val = Some((principal, () => current_account(principal)))
-      }
-      // Earlier answers in the batch may have occupied the original worker
-      // while this approved Run was cancelled. Settle that exact pending
-      // approval before opening the dispatch continuation.
-      let reference = {
-        namespace_id: installation.namespace_id,
-        scope: @host.client_request_authority_scope_cid(selected.request()),
-        definition_cid: selected.run_definition_cid(),
-      }
-      match
-        recover_cancelled_effect_before_claim(
-          original,
-          work,
-          journal,
-          runtime,
-          policy,
-          installation,
-          reference,
-          now(),
-        ) {
-        Ok(Some(stopped)) => return Ok(stopped)
-        Ok(None) => ()
-        Err(issue) => return Err(issue)
-      }
-      let (saved, operation, store) = match
-        work.open_saved_effect_answer(original, journal, runtime, installation) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let continuation = match
-        saved.restore_application_in_original_read(
-          original.request_limits,
+    .with_original_read_async(
+      async fn(_) noraise {
+        let policy = match
+          installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
+          Ok(policy) => policy
+          Err(issue) => return Err(issue)
+        }
+        guard policy.sdk_publication_store() is Some(installation) else {
+          return Err(Adoption(CustodyLost))
+        }
+        if effect_current_account is Some(current_account) {
+          let (principal, _) = policy.subjects()
+          effect_owner.val = Some((principal, () => current_account(principal)))
+        }
+        // Earlier answers in the batch may have occupied the original worker
+        // while this approved Run was cancelled. Settle that exact pending
+        // approval before opening the dispatch continuation.
+        let reference = {
+          namespace_id: installation.namespace_id,
+          scope: @host.client_request_authority_scope_cid(selected.request()),
+          definition_cid: selected.run_definition_cid(),
+        }
+        match
+          recover_cancelled_effect_before_claim(
+            original,
+            work,
+            journal,
+            runtime,
+            policy,
+            installation,
+            reference,
+            now(),
+          ) {
+          Ok(Some(stopped)) => return Ok(stopped)
+          Ok(None) => ()
+          Err(issue) => return Err(issue)
+        }
+        let (saved, operation, store) = match
+          work.open_saved_effect_answer(
+            original, journal, runtime, installation,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        let continuation = match
+          saved.restore_application_in_original_read(
+            original.request_limits,
+            journal,
+            operation,
+            store,
+            runtime,
+            policy,
+            installation,
+            selected,
+            now(),
+            configured_reviewer~,
+            configured_effect_owner=effect_owner.val,
+            effect_current_account~,
+          ) {
+          Ok(continuation) => continuation
+          Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
+        }
+        defer (if work.registered_effect is Some(registered) {
+          registered.active = false
+        })
+        saved
+        .continue_application_in_original_read(
           journal,
           operation,
           store,
-          runtime,
           policy,
           installation,
-          selected,
-          now(),
-          configured_reviewer~,
-          configured_effect_owner=effect_owner.val,
-          effect_current_account~,
-        ) {
-        Ok(continuation) => continuation
-        Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
-      }
-      defer (if work.registered_effect is Some(registered) {
-        registered.active = false
-      })
-      saved
-      .continue_application_in_original_read(
-        journal,
-        operation,
-        store,
-        policy,
-        installation,
-        continuation,
-        now,
-        input => {
-          let mapping = site.borrow_effect_mapping(
-            policy.source_diagnostic_visibility(journal),
-          )
-          guard mapping.supplied() else {
-            return Err(HostAttestationUnavailable)
-          }
-          let registered = {
-            site,
-            mapping,
-            active: true,
-            transport: None,
-            returning: None,
-          }
-          work.registered_effect = Some(registered)
-          registered.borrow(input)
-        },
-        stop=site.stop_port(),
-      )
-      .map_err(installed_saved_effect_answer_issue)
-    })
+          continuation,
+          now,
+          input => {
+            let mapping = site.borrow_effect_mapping(
+              policy.source_diagnostic_visibility(journal),
+            )
+            guard mapping.supplied() else {
+              return Err(HostAttestationUnavailable)
+            }
+            let registered = {
+              site,
+              mapping,
+              active: true,
+              transport: None,
+              returning: None,
+            }
+            work.registered_effect = Some(registered)
+            registered.borrow(input)
+          },
+          stop=site.stop_port(),
+        )
+        .map_err(installed_saved_effect_answer_issue)
+      },
+      retained_metadata=work.metadata,
+    )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
   let returned = original.close_checkpoint_answer()

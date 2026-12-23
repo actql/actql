@@ -46,7 +46,7 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
     None => return Err(ConfigurationLimit)
   }
   guard @execution.checked_preparation_add_product(
-      self.metadata_retained,
+      self.metadata_retained(),
       controls,
       1L,
     )
@@ -63,7 +63,7 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
       total,
       controls,
     ) {
-    Ok(_) => self.metadata_retained = total
+    Ok(_) => self.retain_metadata_total(total)
     Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
   }
   Ok(())
