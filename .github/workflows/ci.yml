@@ -3082,8 +3082,11 @@ jobs:
             ${{ runner.temp }}/native-cli-linux-local/production/recipe/
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/artifact.json
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/build.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/progress.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build-command.json
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build.stdout
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build.stderr
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/cc-*.json
             ${{ runner.temp }}/native-cli-linux-local/release/release.json
             ${{ runner.temp }}/native-cli-linux-local/release/actql-0.0.2.tgz
             ${{ runner.temp }}/native-cli-linux-local/release/actql-cli-linux-x64-gnu-0.0.2.tgz
