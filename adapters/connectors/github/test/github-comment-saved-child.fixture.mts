@@ -6,7 +6,7 @@ import {connect as connectLocal} from '@actql/node';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
-import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
+import {connect, type ResultDescription, type RunReference} from '../../../../packages/sdk/index.mjs';
 import {stopAfterCommittedEffectApproval, stopAfterCommittedEffectReceipt} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
@@ -21,6 +21,8 @@ type Observations = Awaited<ReturnType<Execution['observeOwners']>>;
 export type ColdSavedInput = Readonly<{
   directory: string;
   key: string; cert: string; ref: RunReference; readResult: boolean;
+  submissionRef?: ReturnType<Client['newSubmission']>;
+  expectedResult?: ResultDescription;
   observeOwners?: boolean;
   stopAtApproval?: boolean;
   receiptLeaseMark?: string;
@@ -80,12 +82,21 @@ try {
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'owner-token', durability: 'durable'});
   }
+  if (input.submissionRef !== undefined) {
+    const retained = await client.lookupSubmission(input.submissionRef);
+    assert.equal(retained.kind, 'ready');
+    assert.deepEqual(retained.submissionRef, input.submissionRef);
+    assert.deepEqual(retained.admission.ref, ref);
+  }
   const original = await client.attach(ref);
   assert.deepEqual(original.ref, ref);
   const state = await original.status();
   if (input.expectedState !== undefined) {
     assert.deepEqual(state, input.expectedState);
     await assert.rejects(original.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  }
+  if (input.expectedResult !== undefined) {
+    assert.deepEqual(await original.result('answer').describe(), input.expectedResult);
   }
   const rows = readResult ? await original.result('answer').all() : undefined;
   let observations: ColdSavedReceipt['observations'];

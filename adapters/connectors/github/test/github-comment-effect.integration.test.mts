@@ -4,7 +4,7 @@
 // is written by hand from the fixture's tables; nothing is derived from
 // product output.
 import assert from 'node:assert/strict';
-import {execFileSync, fork} from 'node:child_process';
+import {execFile, execFileSync, fork} from 'node:child_process';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from
@@ -19,6 +19,7 @@ import {basename, join} from 'node:path';
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import type {AddressInfo} from 'node:net';
 import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.mjs';
 import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
@@ -422,20 +423,22 @@ async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 400} = {}
 }
 
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
+const execFileAsync = promisify(execFile);
 
 // Submit and wait until the Run is held for approval or has ended.
 async function submitted(setup: Pick<Installation, 'program'>, host: Host, requestId: string,
   rows: readonly GithubCommentRow[],
   options?: Parameters<Installation['program']>[1]) {
   const client = await host.as('owner-token');
+  const submissionRef = client.newSubmission({nonce: requestId});
   const execution = await client.startSource(setup.program(rows, options), {format: 'json',
-    submissionRef: client.newSubmission({nonce: requestId})});
+    submissionRef});
   const state = await waitFor(async () => {
     const current = await execution.status();
     return current.status === 'waiting_checkpoint' ||
       terminal.includes(current.status) ? current : undefined;
   });
-  return {execution, state};
+  return {execution, state, submissionRef};
 }
 
 async function approve(setup: Installation, host: Host, execution: Execution, expected?: CommentPreview) {
@@ -539,6 +542,56 @@ async function resolveAdoptedComment(setup: Installation, reopened: Pick<Host, '
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
   return answer;
 }
+
+test('Native CLI approval sends a registered GitHub comment once and a cold SDK reads the same Result', async t => {
+  const setup = await installation(t, {adoptedTransport: 'local'});
+  const rows = [{node_id: 'I_7', comment: 'approved by the Native CLI'}];
+  const submitting = await setup.openLocal();
+  const {execution, state, submissionRef} = await submitted(setup, submitting, 'cli-approval', rows);
+  const preview = requireGithubCommentPreview(state);
+  assert.deepEqual(commentSends(setup.api), []);
+  await submitting.close();
+
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+  // Keep the existing loopback provider available while the Native CLI runs.
+  const approval = execFileAsync(cli, ['--mode', 'local', '--config-root', join(setup.hostRoot, 'source'),
+    '--config-file', 'config.json', 'approve', preview.checkpointId, '--wait', '--json'], {
+    cwd: setup.hostRoot, encoding: 'utf8', timeout: 15_000,
+    env: {...process.env, ACTQL_TEST_GITHUB_TOKEN: await secret(),
+      ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(artifactDirectory)},
+  });
+  await approval;
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
+  assert.equal(setup.state.comments.length, 1);
+
+  const requests = setup.api.seen().length;
+  const reading = await setup.openLocal();
+  const client = await reading.as();
+  const original = await client.attach(execution.ref);
+  const completed = await original.status();
+  assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+  assert.equal(completed.run_id, preview.runId);
+  assert.equal(completed.result_available, true);
+  const result = original.result('answer');
+  const expectedResult = await result.describe();
+  assert.deepEqual(await result.all(), rows);
+  await reading.close();
+
+  const saved = await readColdSaved({...setup.coldInput(execution.ref, true), submissionRef, expectedResult});
+  assert.notEqual(saved.pid, process.pid);
+  assert.notEqual(saved.pid, approval.child.pid);
+  assert.equal(saved.runId, preview.runId);
+  assert.equal(saved.status, 'succeeded');
+  assert.equal(saved.resultAvailable, true);
+  assert.deepEqual(saved.rows, rows);
+  assert.equal(setup.api.seen().length, requests);
+  t.diagnostic(JSON.stringify({sdkPid: process.pid, cliPid: approval.child.pid, coldSdkPid: saved.pid,
+    runId: saved.runId, resultArtifactCid: expectedResult.resultArtifactCid,
+    comments: setup.state.comments.length, additionalProviderRequests: setup.api.seen().length - requests}));
+});
 
 for (const adoptedTransport of ['local', 'https'] as const) {
   test(`each adopted GitHub Mapping prepares and resumes its own Run over ${adoptedTransport}`, async t => {
