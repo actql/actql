@@ -74,6 +74,12 @@ let submitted_request_source_reader : @source.JsonDataReader[@source.Node?] = {
 }
 
 ///|
+priv struct ClientRequestQueryRefusalInputs {
+  declarations : BytesView?
+  parameters : BytesView?
+}
+
+///|
 /// The retained-intent entrance preserves the existing Request's distinctions
 /// between input, custody and typed semantic refusal.
 pub(all) struct ClientRequestStructuralRefusal {
@@ -236,6 +242,21 @@ pub fn[I] check_request_owned_submitted_intent(
           .bind(node => node)
           .map(node => original_wire[node.span.start_byte:node.span.end_byte])
         return Err(StructuralRefusal({ issue, document, parameters, }))
+      }
+      if kind == "aql" && owner.query_syntax is Some(query) {
+        let declarations = (reader.field)(selected, "parameterDeclarations")
+        let parameters = supplied.bind(node => node)
+        if declarations is Some(_) || parameters is Some(_) {
+          // The same funded intent parse provides these original byte ranges.
+          query.refusal_inputs = Some({
+            declarations: declarations.map(node => {
+              original_wire[node.span.start_byte:node.span.end_byte]
+            }),
+            parameters: parameters.map(node => {
+              original_wire[node.span.start_byte:node.span.end_byte]
+            }),
+          })
+        }
       }
       return Err(Request(issue))
     }

@@ -1246,7 +1246,7 @@ pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComput
 
 pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract) -> Result[ClientRequestEffectRunExplanationFacets, ClientRequestStaticContextIssue]
 
-pub fn[I] original_failed_query_text(ClientRequestPreparation[I], I) -> (String, @source_frontend.Format)?
+pub fn[I] original_failed_query_documents(ClientRequestPreparation[I], I, String) -> LocalBoundQueryDocuments?
 
 pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedResultOccurrence, Int32, Int32, Int32) -> (Int64, Int64)?
 
@@ -3611,6 +3611,13 @@ pub(all) struct LocalBoundCheckObservation {
   declarations_revision : String?
   parameters_revision : String?
   correlation : String
+}
+
+pub(all) struct LocalBoundQueryDocuments {
+  document : String
+  format : @source_frontend.Format
+  declarations : String?
+  parameters : String?
 }
 
 type LocalCapturedTaskOutputs

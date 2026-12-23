@@ -16,11 +16,20 @@ pub(all) enum LocalBoundCheckIssue {
 }
 
 ///|
-/// Borrow the source text for a bound report while the failed Request owns it.
-pub fn[I] original_failed_query_text(
+pub(all) struct LocalBoundQueryDocuments {
+  document : String
+  format : @frontend.Format
+  declarations : String?
+  parameters : String?
+}
+
+///|
+/// Borrow the original documents while the failed Request still owns them.
+pub fn[I] original_failed_query_documents(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> (String, @frontend.Format)? {
+  publication : String,
+) -> LocalBoundQueryDocuments? {
   guard owner.input is Some(original) &&
     physical_equal(original, input) &&
     (
@@ -28,12 +37,34 @@ pub fn[I] original_failed_query_text(
       owner.phase == QueryLoweringFailed ||
       owner.phase == ProgramCheck
     ) &&
-    owner.native_query_declarations is None &&
-    owner.native_parameters is None &&
     owner.query_syntax is Some(query) else {
     return None
   }
-  Some((query.document, query.format))
+  let declarations = query.refusal_inputs.bind(inputs => inputs.declarations)
+  let parameters = query.refusal_inputs.bind(inputs => inputs.parameters)
+  guard (owner.native_query_declarations is Some(_)) ==
+    (declarations is Some(_)) &&
+    (owner.native_parameters is Some(_)) == (parameters is Some(_)) else {
+    return None
+  }
+  let units = declarations.map(body => body.length().to_int64()).unwrap_or(0L) +
+    parameters.map(body => body.length().to_int64()).unwrap_or(0L)
+  if units > 0L {
+    guard reserve_request_native_static_observation(
+        owner, input, publication, units,
+      )
+      is Ok(_) else {
+      return None
+    }
+  }
+  Some({
+    document: query.document,
+    format: query.format,
+    declarations: declarations.map(body => @utf8.decode(body)),
+    parameters: parameters.map(body => @utf8.decode(body)),
+  }) catch {
+    _ => None
+  }
 }
 
 ///|

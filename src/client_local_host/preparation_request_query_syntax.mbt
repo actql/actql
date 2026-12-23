@@ -11,6 +11,7 @@ priv struct ClientRequestQuerySyntax {
   mut known_work : Int64
   mut counters_complete : Bool
   mut lowering : ClientRequestQueryLowering?
+  mut refusal_inputs : ClientRequestQueryRefusalInputs?
 }
 
 ///|
@@ -157,6 +158,7 @@ pub fn[I] parse_request_query_syntax(
       known_work: 0L,
       counters_complete: false,
       lowering: None,
+      refusal_inputs: None,
     })
     owner.phase = QuerySyntaxQuoted
   }

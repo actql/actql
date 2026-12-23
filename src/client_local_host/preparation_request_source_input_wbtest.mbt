@@ -462,3 +462,55 @@ test "funded Source terminal preserves flat ARRAY and same cached original after
   @resources.return_preparation_body_borrow(second).unwrap() |> ignore
   close_funded_request_source(access, initial, parent, input)
 }
+
+///|
+test "bound Source refusal projects the original qualifier issue with declared and supplied parameters" {
+  let text = "SELECT element AS value FROM (FROM UNNEST(@items) element) chosen"
+  let (_, access, initial, parent, input) = funded_request_source_parent(
+    (
+      #|{"kind":"aql","input":{"format":"sql","text":"SELECT element AS value FROM (FROM UNNEST(@items) element) chosen","parameterDeclarations":{"items":{"type":"array","nullable":true,"max_items":3,"items":{"type":"number","nullable":true}}}},"parameters":{"items":[2,null,2]}}
+    ),
+  )
+  let (environment, publication, selected) = funded_request_source_environment()
+  let terminal = match
+    check_request_owned_submitted_intent(
+      parent,
+      input,
+      environment,
+      selected,
+      public_primary=true,
+    ) {
+    Err(Request(QueryLowering(_) as issue)) => issue
+    _ => fail("the original lowerer must refuse the old scalar receiver")
+  }
+  assert_true(original_failed_query_documents(parent, [3], publication) is None)
+  let documents = original_failed_query_documents(parent, input, publication).unwrap()
+  assert_eq(documents.document, text)
+  assert_true(documents.format is @frontend.Sql)
+  assert_true(
+    documents.declarations is Some(wire) && wire.contains("\"max_items\":3"),
+  )
+  assert_eq(documents.parameters, Some("{\"items\":[2,null,2]}"))
+  let wire = project_local_bound_check(
+    parent,
+    input,
+    Err(terminal),
+    documents.document,
+    documents.format,
+    documents.parameters,
+    documents.declarations,
+    {
+      publication_wire: publication,
+      reference: "ctx:" + "a".repeat(64),
+      revision: "rev:" + "b".repeat(64),
+      declarations_revision: Some("rev:" + "c".repeat(64)),
+      parameters_revision: Some("rev:" + "d".repeat(64)),
+      correlation: "corr:" + "e".repeat(32),
+    },
+  ).unwrap()
+  assert_true(wire.contains("unknown_reference"))
+  assert_true(
+    authored_query_refusal_report(wire, "ClientProgramInvalidInput") is Some(_),
+  )
+  close_funded_request_source(access, initial, parent, input)
+}

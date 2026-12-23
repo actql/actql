@@ -189,15 +189,10 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
   code : String,
 ) -> Json? {
   guard submission.parent is Some(owner) &&
-    @client.original_failed_query_text(owner, input) is Some((document, format)) &&
+    @client.original_failed_query_documents(owner, input, publication_wire)
+    is Some({ document, format, declarations, parameters, }) &&
     self.check_observation(
-      {
-        document,
-        format,
-        scope: "bound_input",
-        declarations: None,
-        parameters: None,
-      },
+      { document, format, scope: "bound_input", declarations, parameters, },
       scope,
       environment,
       publication_wire,
@@ -209,8 +204,8 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
       Err(issue),
       document,
       format,
-      None,
-      None,
+      parameters,
+      declarations,
       observation,
     )
     is Ok(wire) else {
