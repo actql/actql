@@ -50,12 +50,13 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   while true {
     self.https_body_turn.acquire()
     guard self.journal is Some(journal) else { return }
-    if lane is SourceControl ||
+    if !(lane is Submit) ||
       (!journal.original_read_is_entered() && available()) {
       return
     }
-    // A control request can still borrow its original Store while an
-    // ordinary submission waits for the Read to come back.
+    // An independent operation keeps its existing immediate admission
+    // check. A submission waiting for the Read leaves this turn available
+    // to cancellation and other controls of the active Run.
     self.https_body_turn.release()
     journal.wait_for_original_read_return(available)
   }
