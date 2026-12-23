@@ -15,7 +15,6 @@ pub(all) enum GmailLabelListIssue {
   BudgetExceeded
   InvalidResponse
   InvalidSelection(String)
-  DuplicateLabel
   InvalidCell(String)
 }
 
@@ -102,7 +101,6 @@ pub fn project_gmail_label_list(
     return Err(BudgetExceeded)
   }
   let rows = []
-  let ids : Map[String, Bool] = Map([])
   let contract = @contract.primitive(@contract.StringType, nullable=false)
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
@@ -117,14 +115,8 @@ pub fn project_gmail_label_list(
         @decode.text(value) is Ok(text) else {
         return Err(InvalidCell(name))
       }
-      if name == "id" {
-        if text.is_empty() {
-          return Err(InvalidCell(name))
-        }
-        if ids.contains(text) {
-          return Err(DuplicateLabel)
-        }
-        ids[text] = true
+      if name == "id" && text.is_empty() {
+        return Err(InvalidCell(name))
       }
       if name == "type" && text != "system" && text != "user" {
         return Err(InvalidCell(name))

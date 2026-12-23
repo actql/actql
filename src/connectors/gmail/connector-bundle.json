@@ -2,19 +2,11 @@
   "installation": {
     "registration": "gmail",
     "revision": "gmail/0.1",
-    "providerBundle": "connectors/gmail/host_node",
     "responseHeaders": []
   },
   "acquisition": {
-    "node": {
-      "profileVersion": "actql-installed-gmail-source/0.1",
-      "effectCapture": "row",
-      "module": "adapters/connectors/gmail/host/installed-gmail-source.mjs",
-      "exports": {
-        "check": "checkInstalledGmailSourceProfile",
-        "identityParts": "installedGmailSourceIdentityParts",
-        "load": "loadInstalledGmailSource"
-      }
+    "moonbit": {
+      "profileVersion": "actql-installed-gmail-source/0.1"
     }
   }
 }

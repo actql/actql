@@ -270,44 +270,6 @@ test "Slack original prefix composes retained scalar composite and protocol inve
 }
 
 ///|
-test "Gmail sequence retains the complete original list get prefix alongside JSON workspace" {
-  let limits = [4, 6, 3, 4, 1, 3, 5, 2, 5, 7, 8, 2, 9, 10, 11, 4]
-  let capacity = installed_gmail_thread_reader_capacity(limits, 5, 3, 2, 12).unwrap()
-  // Independently authored tariff totals for this fixed inventory, including
-  // all six retained checked-value nodes and the one original request DTO.
-  let json = installed_json_source_reader_capacity(limits, 5, 3).unwrap()
-  assert_eq(
-    @execution.execution_capacity_retained_bytes(capacity) -
-    @execution.execution_capacity_retained_bytes(json),
-    4468L,
-  )
-  assert_eq(
-    @execution.execution_capacity_execution_bytes(capacity) -
-    @execution.execution_capacity_execution_bytes(json),
-    5556L,
-  )
-  assert_true(
-    installed_gmail_thread_reader_capacity(limits, 4, 3, 2, 12) is None,
-  )
-  assert_true(
-    installed_gmail_thread_reader_capacity(limits, 5, 3, 3, 12) is None,
-  )
-  assert_true(
-    installed_gmail_thread_reader_capacity(limits, 5, 3, 2, 0) is None,
-  )
-  assert_true(
-    installed_gmail_thread_reader_capacity(
-      Array::make(16, 2147483647),
-      5,
-      3,
-      2,
-      12,
-    )
-    is None,
-  )
-}
-
-///|
 test "preserving decoder owner retains the installed original structural inventory" {
   for (bytes, nodes, depth) in [(1, 1, 1), (256, 16, 4), (300000, 100000, 32)] {
     let original = installed_source_response_preserving_workspace(

@@ -174,7 +174,13 @@ async test "multiple pages consume observations before advancing the logical cur
 
 ///|
 async test "a listing consumes its receipt before the original children and next cursor" {
-  for (request_limit, repeated_child) in [(4, false), (5, true), (2, false)] {
+  for
+    (request_limit, repeated_child, repeated_in_batch) in [
+      (4, false, false),
+      (5, true, false),
+      (2, false, false),
+      (4, false, true),
+    ] {
     let base = fixture_request(None)
     let first = { ..base, path: "/items/first", }
     let second = { ..base, path: "/items/second", }
@@ -196,7 +202,14 @@ async test "a listing consumes its receipt before the original children and next
             Followups({
               requests: [
                 { request: first, key: "first", },
-                { request: second, key: "second", },
+                {
+                  request: second,
+                  key: if repeated_in_batch {
+                    "first"
+                  } else {
+                    "second"
+                  },
+                },
               ],
               after: Cursor("next"),
             })
@@ -253,6 +266,10 @@ async test "a listing consumes its receipt before the original children and next
     )
     if request_limit == 2 {
       assert_true(outcome is Err({ issue: Allowance(RequestLimit), .. }))
+      assert_eq(sent, ["/list"])
+      assert_eq(delivered, [])
+    } else if repeated_in_batch {
+      assert_true(outcome is Err({ issue: DuplicateKey, .. }))
       assert_eq(sent, ["/list"])
       assert_eq(delivered, [])
     } else {

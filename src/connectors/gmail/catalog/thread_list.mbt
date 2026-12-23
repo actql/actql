@@ -14,7 +14,6 @@ pub(all) enum GmailThreadListIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
-  DuplicateThread
 }
 
 ///|
@@ -129,7 +128,6 @@ pub fn project_gmail_thread_list(
       if count > 500 {
         return Err(InvalidResponse)
       }
-      let seen : Map[String, Bool] = Map([])
       for index in 0..<count {
         guard @decode.closed_object(@decode.element_at(list, index).unwrap(), [
             "id", "snippet", "historyId",
@@ -145,9 +143,6 @@ pub fn project_gmail_thread_list(
         if id.is_empty() {
           return Err(InvalidResponse)
         }
-        if seen.contains(id) {
-          return Err(DuplicateThread)
-        }
         for name in ["snippet", "historyId"] {
           match @decode.field(row, name) {
             Missing => ()
@@ -159,7 +154,6 @@ pub fn project_gmail_thread_list(
             }
           }
         }
-        seen[id] = true
         ids.push(id)
       }
     }

@@ -78,14 +78,6 @@ test "Gmail thread list validates all known metadata and complete bytes before r
     project_gmail_thread_list(b"\xff", thread_list_limits())
     is Err(InvalidResponse),
   )
-  assert_true(
-    thread_list_page(
-      (
-        #|{"threads":[{"id":"a"},{"id":"\u0061"}]}
-      ),
-    )
-    is Err(DuplicateThread),
-  )
 }
 
 ///|

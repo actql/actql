@@ -1,0 +1,17 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/client_row_source_host" @rows,
+  "actql/actql/connector_io" @http,
+  "actql/actql/connector_read" @reader,
+  "actql/actql/connectors/gmail/catalog",
+  "actql/actql/decode_core" @decode,
+  "actql/actql/remote_credential" @credential,
+  "actql/actql/sha256" @sha,
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "actql/actql/source_value" @source,
+} for "wbtest"

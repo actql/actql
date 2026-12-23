@@ -118,7 +118,7 @@ const packages: Record<string, FixturePackage> = {
       'connectors_builtin_node', 'connectors/duckdb/host_node',
       'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node', 'platform_node/sqlite_scope',
       'connectors/calendar/host_node', 'connectors/gcs/host_node',
-      'connectors/github/host_node', 'connectors/gmail/host_node',
+      'connectors/github/host_node',
       'connectors/hubspot/host_node', 'connectors/notion/host_node',
       'connectors/salesforce/host_node', 'connectors/sheets/host_node',
       'connectors/slack/host_node', 'initial_control_bootstrap'],

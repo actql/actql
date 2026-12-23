@@ -9,6 +9,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceAdmitter] = Map([
   (
     @calendar.calendar_source_profile_version, @calendar.admit_calendar_source_definition,
   ),
+  (@gmail.gmail_source_profile_version, @gmail.admit_gmail_source_definition),
 ])
 
 ///|

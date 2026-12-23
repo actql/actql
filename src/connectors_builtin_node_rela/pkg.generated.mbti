@@ -1471,10 +1471,6 @@ pub fn client_program_installed_effect_recovered_preview_keys__js(@client_local_
 
 pub fn client_program_installed_effect_row_input_policy(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@client_row_source_host.RowInputLimits, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_gmail_thread_reader_capacity(Array[Int32], Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_gmail_thread_reader_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_program_installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_json_cursor_source_reader_capacity__js(FixedArray[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?

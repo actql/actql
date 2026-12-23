@@ -351,9 +351,9 @@ test('the actual pinned compiler graph narrows a real Gmail source change and re
   const path = 'src/connectors/gmail/catalog/message_date.mbt';
   const plan = planMoonTests([path], graph, tree);
   assert(plan.packages.includes('src/connectors/gmail/catalog'));
-  assert(plan.packages.includes('src/connectors/gmail/host_node'));
+  assert(plan.packages.includes('src/connectors/gmail/host'));
   assert(plan.packages.length < graph.packages.length);
-  assert(!plan.files.some(path => path.startsWith('src/platform_native/')));
+  assert(plan.packages.includes('src/platform_native/client_host'));
   const selection = validateSelection(selectTargets([path], {moonTests:plan}));
   assert.equal(selection.moonTests, plan);
   assert.equal(gateJobRequired(selection, 'client-readme-packed'), true,

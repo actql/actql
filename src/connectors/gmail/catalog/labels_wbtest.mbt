@@ -121,9 +121,6 @@ test "Gmail label keys and every declared cell are checked before any selected p
         #|{"labels":[{"id":"","name":"x","type":"user"}]}
       ),
       (
-        #|{"labels":[{"id":"x","name":"x","type":"user"},{"id":"x","name":"y","type":"user"}]}
-      ),
-      (
         #|{"labels":[{"name":"x","type":"user"}]}
       ),
       (

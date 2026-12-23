@@ -3216,10 +3216,6 @@ pub fn client_program_installed_effect_static_dependency_bodies(@client_local_ho
 
 pub fn client_program_installed_effect_static_dependency_bodies__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, Int32, Int32) -> Result[FixedArray[(String, @program_check.CheckedLocalDependencyBody)], @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_gmail_thread_reader_capacity(Array[Int32], Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_gmail_thread_reader_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_program_installed_infer_plan_graph(@run_publication_host.PreparedClientProgram, Int32, @check_environment.ModelExecutionContract) -> Result[@run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferPlanGraphIssue]
 
 pub fn client_program_installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?

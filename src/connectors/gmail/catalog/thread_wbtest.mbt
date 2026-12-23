@@ -42,8 +42,6 @@ test "Gmail full thread projects first subject exact count label union and maxim
     #|{"id":"t/+","messages":[{"id":"m1","threadId":"t/+","internalDate":"0","labelIds":["INBOX","Label_1","INBOX"],"payload":{"headers":[{"name":"sUbJeCt","value":"Original é"},{"name":"Date","value":"1 Jan 2000 00:00 +0000"}]}},{"id":"m2","threadId":"t/+","internalDate":"9999999999999","labelIds":["Label_1","inbox"],"payload":{"headers":[{"name":"Subject","value":"Later subject"},{"name":"Date","value":"31 Dec 1999 23:59 +0000"}]}}]}
   let thread = thread_project(original).unwrap()
   assert_eq(thread.response_sha256, @sha.hex(@utf8.encode(original)))
-  assert_eq(thread.target_index, 0)
-  assert_eq(gmail_thread_list_id_at(thread.targets, 0), Some("t/+"))
   assert_eq(
     thread_values_wire(thread),
     (

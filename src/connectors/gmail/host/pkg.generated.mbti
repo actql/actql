@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/gmail/host"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/decode_core",
+}
+
+// Values
+pub fn admit_gmail_source_definition(@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub let gmail_source_profile_version : String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

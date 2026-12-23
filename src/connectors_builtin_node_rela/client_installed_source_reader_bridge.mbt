@@ -71,19 +71,6 @@ pub fn client_program_installed_json_source_reader_profile(
 }
 
 ///|
-pub fn client_program_installed_gmail_thread_reader_capacity(
-  limits : Array[Int32],
-  columns : Int32,
-  secret_bytes : Int32,
-  list_pages : Int32,
-  mailbox_bytes : Int32,
-) -> @execution.ExecutionCapacity? {
-  @client_local_host.installed_gmail_thread_reader_capacity(
-    limits, columns, secret_bytes, list_pages, mailbox_bytes,
-  )
-}
-
-///|
 pub fn client_program_installed_slack_source_reader_capacity(
   limits : Array[Int32],
   columns : Int32,
@@ -556,25 +543,6 @@ pub fn client_program_installed_json_source_reader_profile__js(
       Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
-}
-
-///|
-#export_name("clientProgramInstalledGmailThreadReaderCapacity")
-pub fn client_program_installed_gmail_thread_reader_capacity__js(
-  js_arg_0 : FixedArray[Int32],
-  js_arg_1 : Int32,
-  js_arg_2 : Int32,
-  js_arg_3 : Int32,
-  js_arg_4 : Int32,
-) -> @execution.ExecutionCapacity? {
-  let js_boundary_export_result = client_program_installed_gmail_thread_reader_capacity(
-    Array::from_fixed_array(js_arg_0),
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    js_arg_4,
-  )
-  js_boundary_export_result
 }
 
 ///|
