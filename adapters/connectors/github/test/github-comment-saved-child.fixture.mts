@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {connect as connectLocal} from '@actql/node';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
-import {connect, type ResultDescription, type RunReference} from '../../../../packages/sdk/index.mjs';
+import type {ResultDescription, RunReference} from '@actql/sdk';
+import {resolveGithubClientPackage} from './github-comment-exchange.fixture.mjs';
 import {stopAfterCommittedEffectApproval, stopAfterCommittedEffectReceipt} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
+
+const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
+const {connect: connectLocal}: typeof import('@actql/node') = await import(resolveGithubClientPackage('@actql/node'));
+const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
+  await import(resolveGithubClientPackage('@actql/local-node/http-host'));
 
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(observer.href);
