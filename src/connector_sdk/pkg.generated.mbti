@@ -9,6 +9,7 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
+  "actql/actql/remote_credential",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -428,32 +429,32 @@ pub struct InstalledCapabilityProfiles[I] {
 }
 pub fn[I] InstalledCapabilityProfiles::select(Self[I], String) -> I?
 
-pub(all) struct InstalledHttpEffectCreateConfirmation {
-  resource : String
-  request : @connector_io.Request
-  project : (@connector_io.Response) -> String?
-}
-
-pub(all) enum InstalledHttpEffectCreateReply {
-  Terminal(String)
-  Confirm(InstalledHttpEffectCreateConfirmation)
-  Unresolved
-}
-
-pub(all) struct InstalledHttpEffectSavedCreate {
+pub(all) struct InstalledHttpEffectCreate {
   revision : String
-  original_runtime_cid : String
+  binding_cid : String
   resource : String
   authority : String
   connection : String
   origin : String
   credential_environment : String
+  credential_site : @remote_credential.InstalledCredentialSite
+  permissions : Array[String]
+  approval : String
+  footprint : @json.Json
   ca_path : String?
   recipe : InstalledHttpEffectSavedCreateRecipe
-  restore_row : (Int32, @canonical_json.CanonicalValue, String) -> InstalledHttpEffectSavedCreateRow?
+  recovery_binding : @json.Json
+  prepare_row : (@canonical_json.CanonicalValue) -> InstalledHttpEffectCreateRow?
+  restore_row : (@decode_core.Cursor, Int32, Int32, @canonical_json.CanonicalValue, String) -> InstalledHttpEffectSavedCreateRow?
 }
 
-pub(all) struct InstalledHttpEffectSavedCreateInput {
+pub(all) struct InstalledHttpEffectCreateConfirmation {
+  resource : String
+  request : @connector_io.Request
+  project : (@connector_io.Response) -> @json.Json?
+}
+
+pub(all) struct InstalledHttpEffectCreateInput {
   profile : @decode_core.Cursor
   site : @decode_core.Cursor
   publication : @decode_core.Cursor
@@ -461,11 +462,33 @@ pub(all) struct InstalledHttpEffectSavedCreateInput {
   installation_root : String
   registration : String
   principal : String
-  binding_cid : String
   selected_target : String
   mapping : @decode_core.Cursor
-  recovery : @decode_core.Cursor
-  row_count : Int32
+}
+
+pub(all) enum InstalledHttpEffectCreateReply {
+  Terminal(@json.Json)
+  Confirm(InstalledHttpEffectCreateConfirmation)
+  Unresolved
+}
+
+pub(all) struct InstalledHttpEffectCreateRow {
+  logical_request_cid : String
+  target_resource : String
+  target_read : @connector_io.Request
+  target_current : (@connector_io.Response) -> Bool?
+  finalize : (String) -> (String, @json.Json)?
+}
+
+pub(all) enum InstalledHttpEffectDeclarationIssue {
+  InvalidConfiguration
+  ConfigurationCapacity
+}
+
+pub(all) struct InstalledHttpEffectOriginals {
+  site_path : String
+  publication_path : String
+  credential_authority : (@decode_core.Cursor, @decode_core.Cursor) -> String?
 }
 
 pub(all) struct InstalledHttpEffectSavedCreateRecipe {
@@ -556,7 +579,9 @@ pub(all) enum SynchronousComputeFailure {
 }
 
 // Type aliases
-pub type InstalledHttpEffectSavedCreateAdmitter = (InstalledHttpEffectSavedCreateInput) -> InstalledHttpEffectSavedCreate?
+pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> InstalledHttpEffectCreate?
+
+pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor, Bytes) -> InstalledHttpEffectOriginals?
 
 pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
 

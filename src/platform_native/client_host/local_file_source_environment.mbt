@@ -81,6 +81,7 @@ pub fn native_local_file_check_environment(
   sources : Array[LocalProjectMockSourceDeclaration],
   lookup_policy : Json?,
   before_admit~ : () -> Unit = () => (),
+  registered~ : Array[(@rows.RowDeclaration, Array[@rows.RowMapping])] = [],
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
   try {
     let writer = @encode.writer(4000000, 400000, 64)
@@ -130,8 +131,10 @@ pub fn native_local_file_check_environment(
       Json::object(manifest),
       "connectors",
     )
-    for source in sources {
-      let declaration = source._retained_declaration
+    let append_declaration = fn(
+      declaration : @rows.RowDeclaration,
+      prepare_capability : (Json) -> Json raise LocalFilePreparationStop,
+    ) raise {
       catalogs.push(native_local_file_environment_json(declaration.catalog))
       for wire in declaration.contracts {
         contracts.push(native_local_file_environment_json(wire))
@@ -146,7 +149,18 @@ pub fn native_local_file_check_environment(
         schemas.push(native_local_file_environment_json(wire))
       }
       for wire in source_capabilities {
-        let capability = native_local_file_environment_json(wire)
+        capabilities.push(
+          prepare_capability(native_local_file_environment_json(wire)),
+        )
+      }
+      entries.push(
+        native_local_file_environment_json(declaration.manifest_entry),
+      )
+    }
+    for source in sources {
+      append_declaration(source._retained_declaration, fn(
+        capability,
+      ) -> Json raise LocalFilePreparationStop {
         guard capability is Object(fields) else {
           raise FilePreparationStop(Environment)
         }
@@ -158,8 +172,6 @@ pub fn native_local_file_check_environment(
               raise FilePreparationStop(Environment)
             }
             let profile = binding._retained_read_profile.contract()
-            // The original bound implementation, not a profile advertised for
-            // unrelated listing/row Sources or inferred from a resource name.
             contracts.push(
               Json::string(@publication.publication_contract_identity(profile)),
             )
@@ -171,13 +183,16 @@ pub fn native_local_file_check_environment(
             })
           }
         }
-        capabilities.push(capability)
-      }
-      entries.push(
-        native_local_file_environment_json(declaration.manifest_entry),
-      )
+        capability
+      })
       for write in source._retained_writes {
         mappings.push(native_local_file_environment_json(write.mapping.body))
+      }
+    }
+    for (declaration, writes) in registered {
+      append_declaration(declaration, value => value)
+      for mapping in writes {
+        mappings.push(native_local_file_environment_json(mapping.body))
       }
     }
     for

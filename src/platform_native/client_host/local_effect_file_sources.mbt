@@ -217,6 +217,30 @@ pub fn prepare_native_local_registered_effect_plan(
 }
 
 ///|
+pub fn NativeRegisteredCreatePlan::managed_plan(
+  self : Self,
+  sources : Array[NativeLocalEffectSiteSource],
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  query_contracts : (String, String)?,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+) -> Result[
+  @local.ClientInstalledEffectManagedPlan,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  prepare_native_local_registered_effect_plan(
+    sources,
+    prepared,
+    request,
+    query_contracts,
+    contracts,
+    assets,
+    [self.demand],
+  )
+}
+
+///|
 pub struct NativeLocalFileEffectSources {
   sources : Array[@row_file.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]

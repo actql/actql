@@ -105,8 +105,10 @@ fn local_check_context(
     configuration_body,
     environment_name,
     environment_body,
-    environment: local_command_project_environment(
-      environment, capture, settings,
+    environment: local_command_registered_effect_environment(
+      capture,
+      settings,
+      local_command_project_environment(environment, capture, settings),
     ),
     audience: settings.principal,
     connection: settings.connection,

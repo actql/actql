@@ -61,6 +61,21 @@ test "saved comment recovery verifies the independently approved text and Dispat
     "issue_comments",
     { "separator": "\n\n", "prefix": "<!-- actql:effect:", "suffix": " -->" },
   ]
+  assert_eq(
+    comment_recovery_binding(
+      "github", origin, "issue_comments", boundary, exchange,
+    ),
+    binding,
+  )
+  let fresh = prepare_installed_comment_row(
+    origin,
+    "issue_comments",
+    boundary,
+    { node_id: "R_original", database_id: 123L, name_with_owner: "owner/repo", },
+    approved,
+  ).unwrap()
+  assert_eq((fresh.finalize)(key), Some((saved.request_cid, decoded)))
+  assert_eq(fresh.target_resource, "issues")
   let recovery = saved_comment_test_cursor([
     binding,
     [[Json(saved.request_cid), approved_wire, decoded]],
@@ -70,6 +85,10 @@ test "saved comment recovery verifies the independently approved text and Dispat
     origin, "issue_comments", boundary, recovery, 0, 1, approved, key,
   ).unwrap()
   assert_eq(original.request.body, restored.request.body)
+  assert_eq(
+    Some(fresh.logical_request_cid),
+    comment_logical_request_cid(original.logical, boundary, "issue_comments"),
+  )
   assert_true(
     admit_installed_saved_comment_row(
       origin, "issue_comments", boundary, recovery, 0, 2, approved, key,

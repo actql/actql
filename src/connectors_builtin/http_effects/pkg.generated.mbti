@@ -2,17 +2,23 @@
 package "actql/actql/connectors_builtin/http_effects"
 
 import {
+  "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk",
+  "actql/actql/decode_core",
 }
 
 // Values
-pub fn installed_create_target(String) -> ((@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?)?
-
-pub fn installed_saved_create(String) -> ((@connector_sdk.InstalledHttpEffectSavedCreateInput) -> @connector_sdk.InstalledHttpEffectSavedCreate?)?
+pub fn installed_create_registration(String) -> InstalledCreateRegistration?
 
 // Errors
 
 // Types and methods
+pub struct InstalledCreateRegistration {
+  originals : (@decode_core.Cursor, Bytes) -> @connector_sdk.InstalledHttpEffectOriginals?
+  target : (@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?
+  admit : (@connector_sdk.InstalledHttpEffectCreateInput) -> @connector_sdk.InstalledHttpEffectCreate?
+  declaration : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @connector_sdk.InstalledHttpEffectDeclarationIssue]
+}
 
 // Type aliases
 

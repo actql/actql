@@ -23,9 +23,25 @@ pub(all) struct InstalledHttpEffectTarget {
 pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
 
 ///|
-/// Nonsecret originals selected by the Host's funded approved Read. The
-/// connector checks and projects them without opening a credential or Store.
-pub(all) struct InstalledHttpEffectSavedCreateInput {
+pub(all) struct InstalledHttpEffectOriginals {
+  site_path : String
+  publication_path : String
+  credential_authority : (@decode.Cursor, @decode.Cursor) -> String?
+}
+
+///|
+pub type InstalledHttpEffectOriginalsAdmitter = (@decode.Cursor, Bytes) -> InstalledHttpEffectOriginals?
+
+///|
+pub(all) enum InstalledHttpEffectDeclarationIssue {
+  InvalidConfiguration
+  ConfigurationCapacity
+}
+
+///|
+/// Nonsecret originals selected by the Host's funded Read. An installed
+/// Create selects the same connector contract for preparation and recovery.
+pub(all) struct InstalledHttpEffectCreateInput {
   profile : @decode.Cursor
   site : @decode.Cursor
   publication : @decode.Cursor
@@ -33,23 +49,20 @@ pub(all) struct InstalledHttpEffectSavedCreateInput {
   installation_root : String
   registration : String
   principal : String
-  binding_cid : String
   selected_target : String
   mapping : @decode.Cursor
-  recovery : @decode.Cursor
-  row_count : Int32
 }
 
 ///|
 pub(all) struct InstalledHttpEffectCreateConfirmation {
   resource : String
   request : @http.Request
-  project : (@http.Response) -> String?
+  project : (@http.Response) -> Json?
 }
 
 ///|
 pub(all) enum InstalledHttpEffectCreateReply {
-  Terminal(String)
+  Terminal(Json)
   Confirm(InstalledHttpEffectCreateConfirmation)
   Unresolved
 }
@@ -78,23 +91,42 @@ pub(all) struct InstalledHttpEffectSavedCreateRecipe {
 }
 
 ///|
-pub(all) struct InstalledHttpEffectSavedCreate {
+pub(all) struct InstalledHttpEffectCreateRow {
+  logical_request_cid : String
+  target_resource : String
+  target_read : @http.Request
+  target_current : (@http.Response) -> Bool?
+  finalize : (String) -> (String, Json)?
+}
+
+///|
+pub(all) struct InstalledHttpEffectCreate {
   revision : String
-  original_runtime_cid : String
+  binding_cid : String
   resource : String
   authority : String
   connection : String
   origin : String
   credential_environment : String
+  credential_site : @credential.InstalledCredentialSite
+  permissions : Array[String]
+  approval : String
+  footprint : Json
   ca_path : String?
   recipe : InstalledHttpEffectSavedCreateRecipe
-  restore_row : (Int32, @canonical.CanonicalValue, String) -> InstalledHttpEffectSavedCreateRow?
+  recovery_binding : Json
+  prepare_row : (@canonical.CanonicalValue) -> InstalledHttpEffectCreateRow?
+  restore_row : (
+    @decode.Cursor,
+    Int32,
+    Int32,
+    @canonical.CanonicalValue,
+    String,
+  ) -> InstalledHttpEffectSavedCreateRow?
 }
 
 ///|
-pub type InstalledHttpEffectSavedCreateAdmitter = (
-  InstalledHttpEffectSavedCreateInput,
-) -> InstalledHttpEffectSavedCreate?
+pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> InstalledHttpEffectCreate?
 
 ///|
 /// The canonical identity of the installed connector's original Account

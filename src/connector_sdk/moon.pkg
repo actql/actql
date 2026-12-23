@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/remote_credential" @credential,
   "actql/actql/canonical_json" @canonical,
   "actql/actql/effect_application" @effect,
   "actql/actql/connector_io" @http,

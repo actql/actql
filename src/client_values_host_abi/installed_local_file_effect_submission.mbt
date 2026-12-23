@@ -4,6 +4,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
   host : @installed_host.NativeLocalHostConnection,
+  owner : InstalledLocalRuntime,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
   root_primitives : @local_filesystem.LocalRootPrimitives,
   contracts : @client.ClientInstalledSequenceContracts,
@@ -124,6 +125,20 @@ async fn InstalledLocalSubmission::run_file_effect(
         ),
       ]
     }
+    let create = if sources is None &&
+      models.is_empty() &&
+      physical.site_request.has_create_transport() {
+      require_installed_local_submission(
+        journal
+        .prepare_registered_create_in_original_read(
+          prepared,
+          physical.site_request.registered_create_sizing(),
+        )
+        .map_err(issue => Journal(issue)),
+      )
+    } else {
+      None
+    }
     let first = require_installed_local_submission(
       @installed_host.compile_native_local_effect(
         preparation,
@@ -137,7 +152,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         models~,
         request=Some(request),
         source_inputs~,
-        registered_mapping=self.effect_mapping is Some(_),
+        registered_mapping=create is Some(_) || self.effect_mapping is Some(_),
       ).map_err(_ => UnsupportedProfile),
     )
     let site_sources = match (sources, physical.site) {
@@ -204,32 +219,45 @@ async fn InstalledLocalSubmission::run_file_effect(
                 model_work=Some(() => self.model.work.get(0)),
               )
             None => {
-              guard self.effect_mapping is Some(mapping) &&
-                source_inputs.is_empty() &&
+              guard source_inputs.is_empty() &&
                 models.is_empty() &&
                 runtime.installed_assets() is Ok((assets, _)) else {
                 return Err(UnsupportedProfile)
               }
-              let plan = match
-                mapping.prepare_registered_plan(
-                  prepared,
-                  request,
-                  first.allowed.compilation,
-                  contracts,
-                  assets.values,
-                  assets.fragment,
-                  assets.ordered,
-                  () => installed_effect_mapping_selection(prepared),
-                  demands => {
-                    @installed_host.prepare_native_local_registered_effect_plan(
-                      site_sources, prepared, request, query_contracts, contracts,
-                      assets, demands,
-                    )
-                  },
-                ) {
-                Some(Ok(value)) => value
-                Some(Err(issue)) => return Err(Managed(issue))
-                None => return Err(UnsupportedProfile)
+              let plan = if create is Some(create) {
+                match
+                  create.managed_plan(
+                    site_sources, prepared, request, query_contracts, contracts,
+                    assets,
+                  ) {
+                  Ok(plan) => plan
+                  Err(issue) => return Err(Managed(issue))
+                }
+              } else {
+                guard self.effect_mapping is Some(mapping) else {
+                  return Err(UnsupportedProfile)
+                }
+                match
+                  mapping.prepare_registered_plan(
+                    prepared,
+                    request,
+                    first.allowed.compilation,
+                    contracts,
+                    assets.values,
+                    assets.fragment,
+                    assets.ordered,
+                    () => installed_effect_mapping_selection(prepared),
+                    demands => {
+                      @installed_host.prepare_native_local_registered_effect_plan(
+                        site_sources, prepared, request, query_contracts, contracts,
+                        assets, demands,
+                      )
+                    },
+                  ) {
+                  Some(Ok(value)) => value
+                  Some(Err(issue)) => return Err(Managed(issue))
+                  None => return Err(UnsupportedProfile)
+                }
               }
               first.adopt_effect_work_in_original_read(
                 parent,
@@ -266,9 +294,67 @@ async fn InstalledLocalSubmission::run_file_effect(
       installed_local_file_effect_issue(issue, proposal, target)
     }
     let current = () => self.connection.is_open()
-    let registered : @installed_host.NativeLocalRegisteredEffectPorts? = match
-      (sources, self.effect_mapping) {
+    let registered_target : @installed_host.NativeLocalRegisteredEffectTarget? = match
+      (create, self.effect_mapping) {
+      (Some(plan), _) => {
+        let transport_owner : InstalledRegisteredEffectWork = {
+          site: physical.site_request,
+          mapping: None,
+          active: false,
+          transport: None,
+          returning: None,
+        }
+        let submission : @installed_host.NativeRegisteredCreateSubmission = {
+          plan,
+          runtime,
+          transport: transport_owner
+          .create_transport(journal, owner)
+          .capture_transport(),
+          close_key: @installed_host.NativeLocalHttpSourceCleanup::new(),
+          diagnostic_ceiling: owner.diagnostic_ceiling,
+        }
+        self.registered_create = Some(submission)
+        Some(InstalledCreate(submission))
+      }
       (None, Some(mapping)) =>
+        Some(
+          TransitionalEffect({
+            observe_target: async fn(input) noraise {
+              mapping
+              .observe_create_target(
+                input,
+                target => Ok(target),
+                () => Err(RejectedTarget),
+                issue => Err(Managed(issue)),
+                (field, kind, expected_type) => {
+                  Err(
+                    @installed_host.native_local_effect_write_value_refusal(
+                      field, kind, expected_type,
+                    ),
+                  )
+                },
+              )
+              .wait() catch {
+                _ => Err(ObservationUnavailable)
+              }
+            },
+            retain_recovery: async fn(keys) noraise {
+              Ok(mapping.retain_recovery(keys).wait()) catch {
+                _ => Err(ObservationUnavailable)
+              }
+            },
+            return_targets: async fn() noraise {
+              mapping.return_targets().wait() catch {
+                _ => false
+              }
+            },
+          }),
+        )
+      (None, None) => None
+    }
+    let registered : @installed_host.NativeLocalRegisteredEffectPorts? = match
+      (sources, registered_target) {
+      (None, Some(target)) =>
         Some({
           sources: site_sources,
           read_source: async fn(
@@ -307,35 +393,7 @@ async fn InstalledLocalSubmission::run_file_effect(
               retain_returned_credential: None,
             })
           },
-          observe_target: async fn(input) noraise {
-            mapping
-            .observe_create_target(
-              input,
-              target => Ok(target),
-              () => Err(RejectedTarget),
-              issue => Err(Managed(issue)),
-              (field, kind, expected_type) => {
-                Err(
-                  @installed_host.native_local_effect_write_value_refusal(
-                    field, kind, expected_type,
-                  ),
-                )
-              },
-            )
-            .wait() catch {
-              _ => Err(ObservationUnavailable)
-            }
-          },
-          retain_recovery: async fn(keys) noraise {
-            Ok(mapping.retain_recovery(keys).wait()) catch {
-              _ => Err(ObservationUnavailable)
-            }
-          },
-          return_targets: async fn() noraise {
-            mapping.return_targets().wait() catch {
-              _ => false
-            }
-          },
+          target,
           stop: physical.site_stop.unwrap_or(() => ()),
         })
       _ => None

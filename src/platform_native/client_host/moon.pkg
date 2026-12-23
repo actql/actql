@@ -71,7 +71,6 @@ import {
   "actql/actql/platform_native/bounded_files",
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/remote_credential" @credential,
-  "actql/actql/connectors/github/catalog" @github,
   "actql/actql/connectors/gcs/catalog" @gcs,
   "actql/actql/connectors/hubspot/catalog" @hubspot,
   "actql/actql/connectors/salesforce/catalog",

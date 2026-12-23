@@ -103,6 +103,7 @@ pub fn install_native_local_credential_exchange_service(
     operations,
     _ => false,
     () => @env.now().reinterpret_as_int64(),
+    host_resolver=true,
     authorize_local=Some(authorize),
   )
 }
@@ -113,6 +114,7 @@ pub fn install_native_local_credential_exchange_service(
 pub(all) struct NativeLocalCredentialExchangeRequest {
   grant_cid : String
   use_cid : String
+  local_scope : @credential.LocalCredentialScope?
   verb : @http.NativeHttpMethod
   operation : String
   max_request_bytes : Int32
@@ -266,6 +268,10 @@ async fn[Cause, Observation] observe_native_owned_credential_exchange(
   let request : NativeLocalCredentialExchangeRequest = {
     grant_cid: prepared.grant_cid,
     use_cid: prepared.use_cid,
+    local_scope: match scope {
+      LocalScope(bound) => Some(bound)
+      RemoteScope(_) | PreparationScope(_) | SigningScope(_) => None
+    },
     verb,
     operation: operation.operation,
     max_request_bytes: operation.max_request_bytes,

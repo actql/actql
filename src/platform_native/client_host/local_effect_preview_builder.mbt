@@ -965,17 +965,13 @@ fn build_native_local_effect_preview(
 }
 
 ///|
-// Common assigns an occurrence to each original proposed value, including
-// repeated values. Only the physical request uses the derived storage key.
-fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
+fn NativeLocalEffectCaptureConstruction::fund_create_row_inventory(
   self : Self,
   rows : Array[(String, String)],
-  originals : (String, String, String, String),
-  pending : String,
   limits : @checkpoint.WireLimits,
   prior : Int64,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> (Array[Json], Array[Json], Int64) raise NativeLocalEffectPreviewIssue {
+) -> (Array[(Int32, String)], Int64) raise NativeLocalEffectPreviewIssue {
   let count = rows.length()
   if count == 0 || count > limits.max_nodes {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
@@ -1028,6 +1024,24 @@ fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
     .require_native_local_preview_proposal(report)
+  (inventory, retained)
+}
+
+///|
+// Common assigns an occurrence to each original proposed value, including
+// repeated values. Only the physical request uses the derived storage key.
+fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
+  self : Self,
+  rows : Array[(String, String)],
+  originals : (String, String, String, String),
+  pending : String,
+  limits : @checkpoint.WireLimits,
+  prior : Int64,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> (Array[Json], Array[Json], Int64) raise NativeLocalEffectPreviewIssue {
+  let (inventory, retained) = self.fund_create_row_inventory(
+    rows, limits, prior, report,
+  )
   let changes : Array[Json] = []
   let requests : Array[Json] = []
   let mut retained = retained

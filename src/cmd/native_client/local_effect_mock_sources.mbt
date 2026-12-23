@@ -28,20 +28,56 @@ fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
 }
 
 ///|
-async fn LocalCommandBusinessPreparation::run_mock_file_effect(
+async fn LocalCommandBusinessPreparation::run_file_effect(
   self : Self,
   installation : LocalRunInstallation,
   policy : @local_host.NativeLocalRunPolicyBinding,
   submission : @local_host.NativeLocalFileEffectSubmission,
+  registered_create~ : @local_host.NativeRegisteredCreatePlan? = None,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
     business.request_run is Some(run) &&
     self.original.host is Some(arena) &&
-    business.execution is Some(execution) &&
-    self.original.project is Some({ mock_declarations: Some(mock), .. }) &&
-    mock.write_installations is Some(installations) else {
+    business.execution is Some(execution) else {
     stop("LocalOriginalEffectContinuationUnavailable")
+  }
+  let mock = self.original.project.bind(project => project.mock_declarations)
+  let registered : @local_host.NativeLocalRegisteredEffectPorts? = match
+    registered_create {
+    None => None
+    Some(plan) => {
+      guard self.original.runtime is Some(runtime) else {
+        stop("LocalOriginalEffectContinuationUnavailable")
+      }
+      let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
+      self.original.http_sources.retain(() => close_key.close())
+      Some({
+        sources: [],
+        read_source: (_, _, _, _, _, _, _, _) => {
+          capture: None,
+          close: () => true,
+          stopped: true,
+          failure: None,
+        },
+        target: InstalledCreate({
+          plan,
+          runtime,
+          transport: self.original
+          .registered_create_transport(self.capture, runtime)
+          .capture_transport(),
+          close_key,
+          diagnostic_ceiling: self.original.profile.diagnostic_ceiling,
+        }),
+        stop: () => (),
+      })
+    }
+  }
+  let installations = match
+    (registered, mock.bind(mock => mock.write_installations)) {
+    (Some(_), _) => []
+    (None, Some(installations)) => installations
+    (None, None) => stop("LocalOriginalEffectContinuationUnavailable")
   }
   let project : (Error) -> Unit raise ClientStop = if state.first._retained_models.is_empty() {
     issue => self.stop_mock_file_effect(issue)
@@ -66,13 +102,14 @@ async fn LocalCommandBusinessPreparation::run_mock_file_effect(
       project_body_error=Some(project),
     ),
     model={
-      files: mock.file_sources,
+      files: mock.bind(mock => mock.file_sources),
       adoption_cid: self.host.adoption_cid(),
       models: business.model_work,
       await_io: fn(work, _, store) raise Error {
         self.drive_original_model_io(work, store)
       },
     },
+    registered~,
   ) catch {
     @local_host.NativeLocalFileEffectUnrecordedFailure(failure, _) => {
       project(failure) catch {

@@ -411,6 +411,8 @@ pub fn relation_target_version(RelationTargetRow) -> String?
 
 pub fn reserve_row_input_companion(RowRun, RowInputAcquisition, @execution_relation.ExecutionCapacity, () -> Bool) -> Result[RowInputCompanion, RowHostIssue]
 
+pub fn[E] restore_funded_relation_row_declaration(String, String, String, String, String?, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (RowHostIssue) -> E) -> Result[RowDeclaration, E]
+
 pub fn restore_project_mock_relation_declaration(String, @json.Json, Int32, Int32, Int32) -> Result[RowDeclaration, RowHostIssue]
 
 pub fn restore_relation_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]

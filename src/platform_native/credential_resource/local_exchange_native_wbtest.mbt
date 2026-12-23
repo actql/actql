@@ -118,17 +118,39 @@ async test "Local credential exchange returns the acknowledged use and never inv
 
 ///|
 async test "an admitted missing target keeps the original credential return checks" {
+  assert_missing_target_return(
+    @http.Get,
+    SecretFile("/private/provider-token"),
+    b"",
+  )
+  assert_missing_target_return(
+    @http.Post,
+    HostResolver,
+    b"{\"target\":\"one\"}",
+  )
+}
+
+///|
+async fn assert_missing_target_return(
+  verb : @http.NativeHttpMethod,
+  credential : NativeCredentialMaterial,
+  body : Bytes,
+) -> Unit raise Error {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let sqlite = @sqlite.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
   ).unwrap()
+  let verb_name = connector_http_method(verb).name()
   let database = sqlite
-    .open_database(root + "/local-credential-missing-target.sqlite", 65536L)
+    .open_database(
+      root + "/local-credential-missing-target-" + verb_name + ".sqlite",
+      65536L,
+    )
     .unwrap()
   let scope : @credential.LocalCredentialScope = {
     ..local_resource_test_scope(),
-    request_method: "GET",
-    request_body_cid: @credential.local_credential_request_body_cid(b"").unwrap(),
+    request_method: verb_name,
+    request_body_cid: @credential.local_credential_request_body_cid(body).unwrap(),
   }
   let grant = @credential.prepare_local_credential_grant(
     "local-authority-a", scope, 2000000000000L, 3,
@@ -140,9 +162,9 @@ async test "an admitted missing target keeps the original credential return chec
         resource_origin: scope.resource_origin,
         operation: scope.operation,
         path: scope.request_path,
-        credential: SecretFile(root + "/credential-file"),
-        verb: @http.Get,
-        max_request_bytes: 0,
+        credential,
+        verb,
+        max_request_bytes: body.length(),
         request_headers: None,
         response_headers: None,
       },
@@ -154,30 +176,43 @@ async test "an admitted missing target keeps the original credential return chec
   ).unwrap()
   let sends = Ref(0)
   let missing : NativeLocalCredentialExchange[String] = (request, current) => {
-    guard current() && request.path == scope.request_path else {
+    guard current() &&
+      request.path == scope.request_path &&
+      request.verb == verb &&
+      request.credential == credential &&
+      request.local_scope == Some(scope) &&
+      request.body == body else {
       return Err(@effect.DefinitelyNotSent("target is no longer current"))
     }
     sends.val += 1
     Ok({ status: 404, body: b"missing", headers: [], })
   }
-  assert_true(
-    observe_native_local_credential_exchange(
-      service,
-      grant,
-      "normal",
-      scope,
-      b"",
-      () => true,
-      missing,
-    )
-    is Err(@effect.PossiblySent(CredentialExchangeOwner(ResourceRejected(404)))),
+  let normal = observe_native_local_credential_exchange(
+    service,
+    grant,
+    "normal",
+    scope,
+    body,
+    () => true,
+    missing,
   )
+  if verb is @http.Get {
+    assert_true(
+      normal
+      is Err(
+        @effect.PossiblySent(CredentialExchangeOwner(ResourceRejected(404))),
+      ),
+    )
+  } else {
+    // A registered POST delivers the provider rejection for classification.
+    assert_eq(normal.unwrap().status, 404)
+  }
   let admitted = observe_native_local_credential_exchange(
     service,
     grant,
     "missing",
     scope,
-    b"",
+    body,
     () => true,
     missing,
     allow_missing_target=true,
@@ -203,7 +238,7 @@ async test "an admitted missing target keeps the original credential return chec
     grant,
     "revoked",
     scope,
-    b"",
+    body,
     () => true,
     revoke_after_send,
     allow_missing_target=true,

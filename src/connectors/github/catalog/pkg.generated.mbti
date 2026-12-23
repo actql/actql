@@ -3,6 +3,7 @@ package "actql/actql/connectors/github/catalog"
 
 import {
   "actql/actql/canonical_json",
+  "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/decode_core",
@@ -20,9 +21,11 @@ pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue
 
 pub fn admit_bound_original_comment(Bytes, PageLimits, OriginalCommentBinding, OriginalCommentBinding, String) -> Result[Unit, GraphqlResponseIssue]
 
-pub fn admit_installed_comment_target(@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?
+pub fn admit_installed_comment_create(@connector_sdk.InstalledHttpEffectCreateInput) -> @connector_sdk.InstalledHttpEffectCreate?
 
-pub fn admit_installed_saved_comment_create(@connector_sdk.InstalledHttpEffectSavedCreateInput) -> @connector_sdk.InstalledHttpEffectSavedCreate?
+pub fn admit_installed_comment_originals(@decode_core.Cursor, Bytes) -> @connector_sdk.InstalledHttpEffectOriginals?
+
+pub fn admit_installed_comment_target(@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?
 
 pub fn admit_installed_saved_comment_request(String, String, @canonical_json.CanonicalValue, String, String, @decode_core.Cursor) -> Result[InstalledSavedCommentRequest, GraphqlResponseIssue]
 
@@ -91,6 +94,8 @@ pub fn github_comment_subject_request_construction_capacity() -> @execution_rela
 pub fn graphql_issue_diagnostic(GraphqlResponseIssue) -> @json.Json
 
 pub fn header_value(HeaderObservation, String) -> String?
+
+pub fn installed_comment_declaration(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @connector_sdk.InstalledHttpEffectDeclarationIssue]
 
 pub let installed_comment_profile_version : String
 
@@ -383,10 +388,10 @@ pub struct InstalledSavedCommentConfirmation {
   request : @connector_io.Request
   // private fields
 }
-pub fn InstalledSavedCommentConfirmation::outcome(Self, @connector_io.Response, GraphqlRepository) -> String?
+pub fn InstalledSavedCommentConfirmation::outcome(Self, @connector_io.Response, GraphqlRepository) -> @json.Json?
 
 pub(all) enum InstalledSavedCommentReply {
-  Terminal(String)
+  Terminal(@json.Json)
   Confirm(InstalledSavedCommentConfirmation)
   Unresolved
 }

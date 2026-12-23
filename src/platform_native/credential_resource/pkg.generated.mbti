@@ -198,6 +198,7 @@ pub(all) enum NativeLocalCredentialExchangeIssue[Cause] {
 pub(all) struct NativeLocalCredentialExchangeRequest {
   grant_cid : String
   use_cid : String
+  local_scope : @remote_credential.LocalCredentialScope?
   verb : @http_client.NativeHttpMethod
   operation : String
   max_request_bytes : Int32

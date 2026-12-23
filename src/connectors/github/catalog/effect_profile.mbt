@@ -227,6 +227,36 @@ fn selected_installed_comment_site(
 }
 
 ///|
+pub fn admit_installed_comment_originals(
+  cursor : @decode.Cursor,
+  account : Bytes,
+) -> @connector.InstalledHttpEffectOriginals? {
+  read_installed_comment_profile(cursor, account).map(profile => {
+    site_path: profile.site_path,
+    publication_path: profile.publication_path,
+    credential_authority: (site, published) => {
+      guard read_installed_site(
+          site,
+          origin => @credential.valid_origin(origin) && !origin.contains("\\"),
+          path => path.has_prefix("/"),
+        )
+        is Ok(identity) &&
+        read_installed_repository_publication(
+          published,
+          identity.origin,
+          identity.owner,
+          identity.repo,
+          profile.connector_id,
+        )
+        is Ok(_) else {
+        return None
+      }
+      Some(identity.authority)
+    },
+  })
+}
+
+///|
 pub fn admit_installed_comment_target(
   input : @connector.InstalledHttpEffectTargetInput,
 ) -> @connector.InstalledHttpEffectTarget? {
@@ -257,4 +287,82 @@ fn installed_repository_field_text(
   @decode.lookup_original_field(cursor, field).bind(value => {
     @decode.text(value).to_option()
   })
+}
+
+///|
+let installed_comment_source_views : String =
+  #|{"views":[{"resource":"issues","resource_kind":"issue","schema_wire":"{\"assignees\":{\"items\":{\"nullable\":false,\"type\":\"string\"},\"nullable\":false,\"type\":\"array\"},\"author\":{\"nullable\":true,\"type\":\"string\"},\"body\":{\"nullable\":true,\"type\":\"string\"},\"closed_at\":{\"nullable\":true,\"type\":\"timestamp\"},\"comments\":{\"nullable\":false,\"type\":\"int64\"},\"created_at\":{\"nullable\":false,\"type\":\"timestamp\"},\"labels\":{\"items\":{\"nullable\":false,\"type\":\"string\"},\"nullable\":false,\"type\":\"array\"},\"milestone\":{\"nullable\":true,\"type\":\"string\"},\"node_id\":{\"nullable\":false,\"type\":\"string\"},\"number\":{\"nullable\":false,\"type\":\"int64\"},\"state\":{\"nullable\":false,\"type\":\"string\"},\"state_reason\":{\"nullable\":true,\"type\":\"string\"},\"title\":{\"nullable\":false,\"type\":\"string\"},\"updated_at\":{\"nullable\":false,\"type\":\"timestamp\"},\"url\":{\"nullable\":false,\"type\":\"string\"}}","schema_cid":"sha256:bbce51eb615b419c132df425237ba0f49098a26d571f076f197ce4a7d1bbc305","facts_wire":"{\"relation_keys\":{\"candidate_keys\":[[\"number\"]]}}"},{"resource":"pull_requests","resource_kind":"pull_request","schema_wire":"{\"assignees\":{\"items\":{\"nullable\":false,\"type\":\"string\"},\"nullable\":false,\"type\":\"array\"},\"author\":{\"nullable\":true,\"type\":\"string\"},\"base\":{\"nullable\":false,\"type\":\"string\"},\"body\":{\"nullable\":true,\"type\":\"string\"},\"closed_at\":{\"nullable\":true,\"type\":\"timestamp\"},\"comments\":{\"nullable\":false,\"type\":\"int64\"},\"created_at\":{\"nullable\":false,\"type\":\"timestamp\"},\"draft\":{\"nullable\":false,\"type\":\"boolean\"},\"head\":{\"nullable\":false,\"type\":\"string\"},\"labels\":{\"items\":{\"nullable\":false,\"type\":\"string\"},\"nullable\":false,\"type\":\"array\"},\"mergeable\":{\"nullable\":true,\"type\":\"boolean\"},\"merged_at\":{\"nullable\":true,\"type\":\"timestamp\"},\"merged_by\":{\"nullable\":true,\"type\":\"string\"},\"milestone\":{\"nullable\":true,\"type\":\"string\"},\"node_id\":{\"nullable\":false,\"type\":\"string\"},\"number\":{\"nullable\":false,\"type\":\"int64\"},\"review_decision\":{\"nullable\":true,\"type\":\"string\"},\"state\":{\"nullable\":false,\"type\":\"string\"},\"state_reason\":{\"nullable\":true,\"type\":\"string\"},\"title\":{\"nullable\":false,\"type\":\"string\"},\"updated_at\":{\"nullable\":false,\"type\":\"timestamp\"},\"url\":{\"nullable\":false,\"type\":\"string\"}}","schema_cid":"sha256:afb9da49bcc595d03f19bffd27337770220bfd52e23f74ab0067afd51fcefb58","facts_wire":"{\"relation_keys\":{\"candidate_keys\":[[\"number\"]]}}"},{"resource":"issue_comments","resource_kind":"issue_comment","schema_wire":"{\"author\":{\"nullable\":true,\"type\":\"string\"},\"body\":{\"nullable\":false,\"type\":\"string\"},\"created_at\":{\"nullable\":false,\"type\":\"timestamp\"},\"id\":{\"nullable\":false,\"type\":\"int64\"},\"subject_number\":{\"nullable\":false,\"type\":\"int64\"},\"updated_at\":{\"nullable\":false,\"type\":\"timestamp\"}}","schema_cid":"sha256:c4f1cc24e379c13a82087f4c637dfd6abd8fe0ba5ac153f0fa626e805f1c38ce","facts_wire":"{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"}]}
+
+///|
+let installed_comment_writes : String =
+  #|{"writes":[{"resource":"issue_comments","resource_kind":"issue_comment","primary_identity":"id","fields":[{"name":"id","type":"string","nullable":false},{"name":"subject_id","type":"string","nullable":false},{"name":"body","type":"string","nullable":false}],"create":{"fields":["subject_id","body"],"required":["subject_id","body"],"permission":"github:issues:comment:create","approval":"required"}}]}
+
+///|
+pub fn installed_comment_declaration(
+  profile : @decode.Cursor,
+  site : @decode.Cursor,
+  publication : @decode.Cursor,
+  account : Bytes,
+  visible : (String, String) -> Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  (@rows.RowDeclaration, Array[@rows.RowMapping])?,
+  @connector.InstalledHttpEffectDeclarationIssue,
+] {
+  guard selected_installed_comment_site(profile, site, account)
+    is Some((site, profile)) &&
+    read_installed_repository_publication(
+      publication,
+      site.origin,
+      site.owner,
+      site.repo,
+      profile.connector_id,
+    )
+    is Ok(publication) else {
+    return Err(InvalidConfiguration)
+  }
+  let writes = profile.writes.filter(write => {
+    visible(site.connection, write.resource)
+  })
+  if writes.is_empty() {
+    return Ok(None)
+  }
+  let declaration = match
+    @rows.restore_funded_relation_row_declaration(
+      profile.connector_id,
+      "github",
+      "github/0.1",
+      installed_comment_source_views,
+      Some(publication.catalog_cid),
+      units => {
+        guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+          fund(bytes, bytes) else {
+          return Err(@connector.ConfigurationCapacity)
+        }
+        Ok(())
+      },
+      _ => @connector.InvalidConfiguration,
+    ) {
+    Ok(declaration) => declaration
+    Err(issue) => return Err(issue)
+  }
+  let mappings = Array(capacity=writes.length())
+  for write in writes {
+    let sources : Array[@rows.RowMappingSource] = write.sources.map(source => {
+      target: source.target,
+      field: source.field,
+      null_behavior: source.null_behavior,
+    })
+    guard @rows.prepare_row_mapping(
+        declaration,
+        installed_comment_writes,
+        write.resource,
+        sources,
+      )
+      is Ok(mapping) else {
+      return Err(InvalidConfiguration)
+    }
+    mappings.push(mapping)
+  }
+  Ok(Some((declaration, mappings)))
 }

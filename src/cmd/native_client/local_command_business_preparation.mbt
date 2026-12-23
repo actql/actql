@@ -159,6 +159,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let environment = http_context
     .map(context => context.environment)
     .unwrap_or(environment)
+  let environment = local_command_registered_effect_environment(
+    Some(capture),
+    settings,
+    environment,
+  )
   let source_publication = match http_context {
     Some({ source: Some(HttpsSite(source)), .. }) if http_ports is Some(_) =>
       Some(

@@ -18,10 +18,12 @@ pub(all) struct NativeRegisteredEffectRecoveryRow {
 }
 
 ///|
-pub struct NativeRegisteredEffectSavedCreateMaterial {
+priv struct NativeRegisteredEffectSavedCreateMaterial {
   registration : String
   profile : NativeRegisteredEffectProfileSelection
-  codec : @connector.InstalledHttpEffectSavedCreate
+  codec : @connector.InstalledHttpEffectCreate
+  recovery : @decode.Cursor
+  runtime_bundle_cid : String
 }
 
 ///|
@@ -38,10 +40,6 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   checked_preview : () -> @publication.EffectPreviewIdentity?
   bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
     NativeRegisteredEffectProfileSelection,
-    NativeLocalAdoptionIssue,
-  ]
-  bind_saved_create : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
-    NativeRegisteredEffectSavedCreateMaterial?,
     NativeLocalAdoptionIssue,
   ]
   current : () -> Bool
@@ -119,10 +117,11 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   journal : NativeLocalJournalCapture,
-  borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
+  transport : NativeRegisteredCreateTransport[Cause],
+  legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
     NativeRegisteredEffectApplication[Cause],
     NativeLocalInitialHostAttestationIssue,
-  ],
+  ])?,
 ) -> Result[
   (NativeRegisteredEffectApplication[Cause], Int32),
   NativeLocalSavedEffectAnswerIssue,
@@ -248,7 +247,7 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     }
     @canonical.object_field(after, "value")
   }
-  borrow({
+  let input : NativeRegisteredEffectRecoveryRead = {
     selected_effect,
     recovery,
     rows,
@@ -282,15 +281,26 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
         profile, selected_effect, original, rows,
       )
     },
-    bind_saved_create: documents => {
-      guard !self.retired else { return Err(CustodyLost) }
-      journal.bind_registered_saved_create_in_original_read(
-        documents, selected_effect, original, rows,
-      )
-    },
     current: () => !self.retired,
     reserve,
-  })
+  }
+  let material = match
+    journal.select_saved_create_in_original_read(
+      selected_effect, original, rows, recovery,
+    ) {
+    Ok(material) => material
+    Err(issue) =>
+      return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
+  }
+  let application = match material {
+    Some(saved) => input.prepare_saved_create(saved, transport)
+    None =>
+      match legacy {
+        Some(borrow) => borrow(input)
+        None => Err(HostAttestationUnavailable)
+      }
+  }
+  application
   .bind(physical => {
     let mut targets = 0
     for check in physical.row_checks {

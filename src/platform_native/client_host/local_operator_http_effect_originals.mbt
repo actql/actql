@@ -10,57 +10,16 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 ///|
 fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
   match local_operator_http_effect_registration(cursor) {
-    Some("github") => Some("github")
+    Some(registration) if @http_effects.installed_create_registration(
+        registration,
+      )
+      is Some(_) => Some(registration)
     Some("gcs") => Some("gcs")
     Some("salesforce") if @salesforce_host.salesforce_catalog_effect_profile(
         cursor,
       ) => Some("salesforce")
     _ => None
   }
-}
-
-///|
-fn check_local_github_effect_originals(
-  connector : String,
-  site : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
-  issuer : NativeLocalSelectedFile?,
-  fund : (Int64, Int64) -> Bool,
-  issuer_subject : (String, String)?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  let site_cursor = match local_operator_http_effect_cursor(site.body, fund) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard @github.read_installed_site(
-      site_cursor,
-      origin => @credential.valid_origin(origin) && !origin.contains("\\"),
-      path => path.has_prefix("/"),
-    )
-    is Ok(identity) else {
-    return Err(CustodyLost)
-  }
-  let published = match
-    local_operator_http_effect_cursor(publication.body, fund, max_nodes=1024) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard @github.read_installed_repository_publication(
-      published,
-      identity.origin,
-      identity.owner,
-      identity.repo,
-      connector,
-    )
-    is Ok(_) else {
-    return Err(CustodyLost)
-  }
-  check_local_http_effect_issuer(
-    issuer,
-    identity.authority,
-    fund,
-    issuer_subject,
-  )
 }
 
 ///|
@@ -417,15 +376,46 @@ fn select_local_operator_http_effect_originals(
     Ok(None) => ()
     Err(issue) => return Err(linked_effect_configuration_issue(issue))
   }
-  let github = match registration {
-    Some("github") => {
-      guard @github.read_installed_comment_profile(cursor, account)
-        is Some(github) else {
+  if registration.bind(@http_effects.installed_create_registration)
+    is Some(create) {
+    guard (create.originals)(cursor, account) is Some(admitted) &&
+      admitted.site_path == source_path + "/" + effect.site &&
+      admitted.publication_path == source_path + "/" + effect.publication else {
+      return Err(CustodyLost)
+    }
+    let issuer = match effect.issuer {
+      None => None
+      Some(name) => {
+        guard settings.http_effect_file(name) is Some(file) else {
+          return Err(CustodyLost)
+        }
+        Some(file)
+      }
+    }
+    return local_operator_http_effect_cursor(site.body, fund).bind(site => {
+      local_operator_http_effect_cursor(publication.body, fund, max_nodes=1024).bind(published => {
+          guard (admitted.credential_authority)(site, published)
+            is Some(authority) else {
+            return Err(CustodyLost)
+          }
+          check_local_http_effect_issuer(
+            issuer, authority, fund, issuer_subject,
+          ).map(_ => original)
+        },
+      )
+    })
+  }
+  match registration {
+    Some("salesforce") => {
+      guard @salesforce_host.salesforce_effect_profile_references(
+          cursor, account,
+        )
+        is Some((site_path, publication_path)) &&
+        site_path == source_path + "/" + effect.site &&
+        publication_path == source_path + "/" + effect.publication else {
         return Err(CustodyLost)
       }
-      Some(github)
     }
-    Some("salesforce") => None
     Some("gcs") => {
       let issuer = match effect.issuer {
         None => None
@@ -441,39 +431,6 @@ fn select_local_operator_http_effect_originals(
       ).map(gcs => { ..original, custody: ObjectStorageEffect(gcs), })
     }
     _ => return Err(CustodyLost)
-  }
-  let paths = match github {
-    Some(github) => Some((github.site_path, github.publication_path))
-    None =>
-      @salesforce_host.salesforce_effect_profile_references(cursor, account)
-  }
-  guard paths is Some((site_path, publication_path)) &&
-    site_path == source_path + "/" + effect.site &&
-    publication_path == source_path + "/" + effect.publication else {
-    return Err(CustodyLost)
-  }
-  if github is Some(github) {
-    let issuer = match effect.issuer {
-      None => None
-      Some(name) => {
-        guard settings.http_effect_file(name) is Some(file) else {
-          return Err(CustodyLost)
-        }
-        Some(file)
-      }
-    }
-    match
-      check_local_github_effect_originals(
-        github.connector_id,
-        site,
-        publication,
-        issuer,
-        fund,
-        issuer_subject,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
   }
   Ok(original)
 }

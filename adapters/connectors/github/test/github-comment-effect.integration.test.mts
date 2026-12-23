@@ -208,7 +208,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   });
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}));
+    type: 'pkcs8', format: 'pem'}), {mode: 0o600});
   const hostRoot = join(root, 'state');
   const adoptedPrincipal = 'operator', adoptedConnection = 'cli';
   const attestationResource = 'key/initial-host-attestation';
@@ -591,6 +591,62 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
   t.diagnostic(JSON.stringify({sdkPid: process.pid, cliPid: approval.child.pid, coldSdkPid: saved.pid,
     runId: saved.runId, resultArtifactCid: expectedResult.resultArtifactCid,
     comments: setup.state.comments.length, additionalProviderRequests: setup.api.seen().length - requests}));
+});
+
+test('Native CLI submits a registered GitHub comment for SDK approval and cold recovery', async t => {
+  const setup = await installation(t, {adoptedTransport: 'local'});
+  const rows = [{node_id: 'I_7', comment: 'submitted by the Native CLI'}];
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+  const source = join(setup.hostRoot, 'source');
+  const options = {cwd: setup.hostRoot, encoding: 'utf8' as const, timeout: 15_000,
+    env: {...process.env, ACTQL_TEST_GITHUB_TOKEN: await secret(),
+      ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(artifactDirectory)}};
+  const native = (...args: string[]) => execFileAsync(cli, [
+    '--mode', 'local', '--config-root', source, '--config-file', 'config.json', ...args,
+  ], options);
+  const requestId = 'native-comment';
+  const issued = await native('new-submission', '--request-id', requestId);
+  const plan = join(setup.hostRoot, 'native-comment.json');
+  const reference = join(setup.hostRoot, 'native-submission.json');
+  await writeFile(plan, setup.program(rows), {flag: 'wx'});
+  await writeFile(reference, issued.stdout, {flag: 'wx'});
+  const checked = JSON.parse((await native('check', plan, '--format', 'aql-json', '--json')).stdout);
+  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  assert.equal(subjectChecks(setup.api).length, 0);
+  const producer = native('run', '--program-file', plan, '--format', 'aql-json', '--json',
+    '--submission-ref-file', reference, '--request-id', requestId, '--operation-attempt-id', requestId);
+  await producer;
+  const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', reference)).stdout);
+  assert(lookup.ref);
+  assert.equal(subjectChecks(setup.api).length, 1);
+  assert.deepEqual(commentSends(setup.api), []);
+
+  const host = await setup.openLocal();
+  const client = await host.as();
+  const original = await client.attach(lookup.ref);
+  const preview = requireGithubCommentPreview(await original.status());
+  await resolveAdoptedComment(setup, host, original, preview, 'local', 'approved');
+  const completed = await original.wait({until: 'terminal', signal: AbortSignal.timeout(10_000)});
+  assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+  assert.equal(completed.run_id, preview.runId);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
+  const result = original.result('answer');
+  const expectedResult = await result.describe();
+  assert.deepEqual(await result.all(), rows);
+  await host.close();
+
+  const sends = setup.api.seen().length;
+  const saved = await readColdSaved({...setup.coldInput(original.ref, true),
+    submissionRef: JSON.parse(issued.stdout), expectedResult});
+  assert.notEqual(saved.pid, producer.child.pid);
+  assert.notEqual(saved.pid, process.pid);
+  assert.equal(saved.runId, preview.runId);
+  assert.equal(saved.status, 'succeeded');
+  assert.deepEqual(saved.rows, rows);
+  assert.equal(setup.api.seen().length, sends);
 });
 
 for (const adoptedTransport of ['local', 'https'] as const) {

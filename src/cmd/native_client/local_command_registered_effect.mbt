@@ -49,18 +49,6 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
       )
       .map_err(local_saved_effect_answer_issue),
     )
-    let returned = Ref(None)
-    let close = () => {
-      match returned.val {
-        None => true
-        Some(action) if action() => {
-          returned.val = None
-          true
-        }
-        Some(_) => false
-      }
-    }
-    self.http_sources.retain(close)
     let state = command_preparation_result(
       saved
       .continue_application_in_original_read(
@@ -71,33 +59,7 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
         run,
         original,
         when,
-        input => {
-          let documents = capture
-            .adopted_sdk_https_effects_in_original_read()
-            .map_err(issue => @local_host.HostAttestationOriginal(issue))
-          let sizing : @local_host.NativeSavedCreateTransportSizing = {
-            secret_bytes: @local_values.installed_source_reader_policy()[0],
-            response_header_bytes: @connector_io.CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES,
-            response_read_quantum: 1,
-          }
-          documents.bind(documents => {
-            input.prepare_saved_create(
-              documents,
-              sizing,
-              material => {
-                self.lend_registered_effect_http(
-                  capture,
-                  runtime,
-                  material,
-                  sizing.secret_bytes,
-                  returned,
-                )
-              },
-              @http.Closed,
-              () => close(),
-            )
-          })
-        },
+        self.registered_create_transport(capture, runtime),
       )
       .map_err(local_saved_effect_answer_issue),
     )
@@ -106,11 +68,55 @@ async fn LocalCommandPreparationOriginal::resume_original_registered_effect(
 }
 
 ///|
+fn native_registered_create_sizing() -> @local_host.NativeSavedCreateTransportSizing {
+  {
+    secret_bytes: @run_host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
+    response_header_bytes: @connector_io.CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES,
+    response_read_quantum: 1,
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::registered_create_transport(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+) -> @local_host.NativeRegisteredCreateTransport[@http.NativeHttpIssue] {
+  let returned = Ref(None)
+  let close = () => {
+    match returned.val {
+      None => true
+      Some(action) if action() => {
+        returned.val = None
+        true
+      }
+      Some(_) => false
+    }
+  }
+  self.http_sources.retain(close)
+  let sizing = native_registered_create_sizing()
+  {
+    sizing,
+    lend: physical => {
+      self.lend_registered_effect_http(
+        capture,
+        runtime,
+        physical,
+        sizing.secret_bytes,
+        returned,
+      )
+    },
+    unsent: @http.Closed,
+    return_transport: () => close(),
+  }
+}
+
+///|
 fn LocalCommandPreparationOriginal::lend_registered_effect_http(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   runtime : @local_host.NativeLocalPackagedRuntime,
-  material : @local_host.NativeRegisteredEffectSavedCreateMaterial,
+  physical : @local_host.NativeRegisteredCreateHttp,
   secret_bytes : Int32,
   returned : Ref[(() -> Bool)?],
 ) -> Result[
@@ -118,8 +124,7 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
   @local_host.NativeLocalInitialHostAttestationIssue,
 ] {
   let ceiling = self.profile.diagnostic_ceiling
-  let origin = material.codec
-  let ca = match origin.ca_path {
+  let ca = match physical.certificate_authority_path {
     None => None
     Some(path) =>
       match
@@ -133,10 +138,6 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
     Ok(library) => library
     Err(_) => return Err(HostAttestationUnavailable)
   }
-  let maximum = Int32::max(
-    origin.recipe.write.max_response_bytes,
-    origin.recipe.target_read.max_response_bytes,
-  )
   Ok(fn(request, current) {
     guard returned.val is None else {
       return Err(@effect.DefinitelyNotSent(@http.Closed))
@@ -145,7 +146,7 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
       library.create_authenticated_client_with_custody(
         "",
         RequestBearer,
-        maximum.to_int64(),
+        physical.max_response_bytes.to_int64(),
         5000,
         30000,
         system_roots=true,
@@ -165,7 +166,7 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
       adopted_ca=ca,
       direct_origin=true,
       resolve_secret=Some(() => {
-        guard @env.get_env_var(origin.credential_environment) is Some(value) &&
+        guard @env.get_env_var(physical.credential_environment) is Some(value) &&
           @scalar.admit_utf8_length(value, secret_bytes) is Ok(_) else {
           return None
         }

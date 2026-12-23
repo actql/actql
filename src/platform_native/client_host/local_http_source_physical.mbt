@@ -108,12 +108,35 @@ fn NativeLocalHttpSourceCleanup::bind_key(
   @credential_resource.NativeSourceReadCredentialIssuer,
   NativeLocalAdoptionIssue,
 ] {
+  let configuration = original.physical_configuration()
+  self.bind_read_key(
+    journal,
+    configuration.site,
+    configuration.public_key_path,
+    crypto,
+    diagnostic_ceiling,
+    primitives?,
+  )
+}
+
+///|
+fn NativeLocalHttpSourceCleanup::bind_read_key(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  site : @credential.InstalledCredentialSite,
+  public_key_path : String?,
+  crypto : @crypto.Library,
+  diagnostic_ceiling : Int32,
+  primitives? : @filesystem.LocalRootPrimitives,
+) -> Result[
+  @credential_resource.NativeSourceReadCredentialIssuer,
+  NativeLocalAdoptionIssue,
+] {
   match journal.check_current_in_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let configuration = original.physical_configuration()
-  let expected = match configuration.public_key_path {
+  let expected = match public_key_path {
     None => None
     Some(path) =>
       match
@@ -132,12 +155,7 @@ fn NativeLocalHttpSourceCleanup::bind_key(
       }
   }
   self
-  .open_named_file(
-    configuration.site.signing_key_path,
-    diagnostic_ceiling,
-    true,
-    primitives,
-  )
+  .open_named_file(site.signing_key_path, diagnostic_ceiling, true, primitives)
   .bind(pair => {
     pair.0
     .adopt_private_file_projection(pair.1)
@@ -150,9 +168,7 @@ fn NativeLocalHttpSourceCleanup::bind_key(
     })
     .map_err(issue => NativeLocalAdoptionIssue::Crypto(issue))
     .bind(pem => {
-      journal.bind_http_source_credential_in_original_read(
-        original, crypto, key, pem,
-      )
+      journal.bind_read_credential_in_original_read(site, crypto, key, pem)
     })
   })
   .map(pair => {
