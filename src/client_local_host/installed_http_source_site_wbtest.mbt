@@ -104,3 +104,28 @@ test "installed HTTP Source Site binds the same serialized HTTPS authority on bo
     assert_false(canonical_installed_http_source_origin(origin), msg=origin)
   }
 }
+
+///|
+test "installed HTTP Source Site selects a single credential original" {
+  let read = fields => {
+    admit_installed_http_source_site(
+      http_source_site_fixture("1", fields),
+      "test-site/0.1",
+    )
+  }
+  assert_true(read("").unwrap().secret is Resolver)
+  assert_true(
+    read(",\"credentialSecretPath\":\"/original/token\"").unwrap().secret
+    is File("/original/token"),
+  )
+  assert_true(
+    read(",\"tokenEnvironment\":\"ADOPTED_SOURCE_TOKEN\"").unwrap().secret
+    is Environment("ADOPTED_SOURCE_TOKEN"),
+  )
+  for
+    fields in [
+      ",\"tokenEnvironment\":null", ",\"tokenEnvironment\":\"source-token\"", ",\"credentialSecretPath\":\"/original/token\",\"tokenEnvironment\":\"ADOPTED_SOURCE_TOKEN\"",
+    ] {
+    assert_true(read(fields) is Err(Site))
+  }
+}
