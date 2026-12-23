@@ -41,6 +41,7 @@ fn capacity_observe(state : BoundedBindingRowsState, event : String) -> Unit {
     // model. Count their presence instead of silently extending its scope.
     state.row_sources.length() +
     (if state.stepped_metadata { 1 } else { 0 }) +
+    (if state.measure_projected_capture_once { 1 } else { 0 }) +
     state.metadata_projection.map(_ => 1).unwrap_or(0) +
     state.metadata_lookup.map(_ => 1).unwrap_or(0) +
     state.metadata_source.map(_ => 1).unwrap_or(0) +

@@ -1776,10 +1776,10 @@ fn native_pure_file_request_payload(
               error => raise error
             }
             match outcome {
-              Ok((capacity, declaration, transport, artifact)) =>
+              Ok((capacity, declaration, page_bytes, artifact)) =>
                 whole = Some(
                   (
-                    prepared, request, capacity, declaration, transport, artifact,
+                    prepared, request, capacity, declaration, page_bytes, artifact,
                   ),
                 )
               Err(message) => plan_issue = Some(message)
@@ -1802,7 +1802,9 @@ fn native_pure_file_request_payload(
       )
       |> ignore
       if whole
-        is Some((prepared, request, capacity, declaration, transport, artifact)) {
+        is Some(
+          (prepared, request, capacity, declaration, page_bytes, artifact),
+        ) {
         let owner = @local_values.begin_request_capture_managed_run(
           facility.parent,
           request,
@@ -2001,10 +2003,20 @@ fn native_pure_file_request_payload(
         assert_true(
           @row_host.row_input_acquisition_matches_source(acquisition, source),
         )
+        let before_lookup = @initial_resources.ledger_usage(physical)
+        assert_true(
+          @local_values.installed_managed_whole_source_ledger(
+            owner, prepared, request, capacity, page_bytes, page_bytes,
+          )
+          is Err(@local_values.ForeignOriginal),
+        )
+        // This local projected File funds actual reads and parsed storage
+        // on the original Ledger. Its page limit is not a prepaid charge.
         let admitted = @local_values.installed_managed_whole_source_ledger(
-          owner, prepared, request, capacity, transport, transport,
+          owner, prepared, request, capacity, 0L, 0L,
         ).native_file_route_value("observe SAME admitted Whole Ledger")
         assert_true(physical_equal(admitted, physical))
+        assert_eq(@initial_resources.ledger_usage(physical), before_lookup)
         @local_values.retire_installed_source_read(read).native_file_route_value(
           "retire unstarted original Whole read",
         )
@@ -2176,7 +2188,8 @@ fn native_pure_file_capture_plan(
   let artifact = compiled.native_file_route_value(
     "compile original Source Program once",
   )
-  let transport = row.limits.page.max_bytes.to_int64()
+  assert_false(row.provider.has_ordered_key())
+  let page_bytes = row.limits.page.max_bytes.to_int64()
   // Exercise the same Whole module constructor as the CLI before any physical
   // Source or Journal work. The caller already reserved the Plan inputs.
   let direct = @run_host.select_client_direct_acquisition_occurrences(
@@ -2196,7 +2209,7 @@ fn native_pure_file_capture_plan(
   guard prepared_module is WholeSet([binding]) else {
     fail("the installed Whole plan must retain the selected File Source")
   }
-  (binding.capacity, selected._retained_declaration, transport, artifact)
+  (binding.capacity, selected._retained_declaration, page_bytes, artifact)
 }
 
 ///|
