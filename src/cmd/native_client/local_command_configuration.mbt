@@ -7,6 +7,7 @@ priv struct LocalCommandConfiguration {
   configuration_body : Bytes
   settings : LocalHostSettings
   environment_name : String
+  environment_evidence : String
   environment_body : Bytes
   environment : @checked.CheckEnvironment?
   run_original : LocalCommandRunInstallationOriginal?

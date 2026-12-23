@@ -50,7 +50,7 @@ test "profiles sharing one GitHub repository only own their authored Mapping" {
       #|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://api.github.com","owner":"example","repo":"project","namespaceId":"workspace","environment":"test","siteKey":"site","siteGeneration":1,"credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/test/key","journalRoot":"/test/journal","tokenEnvironment":"GITHUB_TOKEN"}
     ),
   )
-  let target : @connector.InstalledHttpEffectTargetInput = {
+  let target : @installed_effect.InstalledHttpEffectTargetInput = {
     profile: profile("comment"),
     site,
     account: b"{}",

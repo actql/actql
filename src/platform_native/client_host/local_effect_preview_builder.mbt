@@ -627,7 +627,7 @@ fn build_native_local_effect_preview(
             raise NativeLocalEffectPreviewIssue::InstallationUnavailable
           }
           let capability = digest(
-            @connector.installed_row_effect_capability_value(
+            @installed_effect.installed_row_effect_capability_value(
               registration,
               revision,
               runtime,

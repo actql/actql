@@ -796,10 +796,20 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     ),
     stage=Some("adoption-open"),
   )
-  let expected = [
-    (name, configuration.configuration_body),
-    (environment_name, configuration.environment_body),
-  ]
+  let expected = [(environment_name, configuration.environment_body)]
+  if settings.effect_http_installation is Some(_) {
+    local_host_result(
+      session.retain_operator_configuration(
+        name,
+        configuration.configuration_body,
+        settings,
+        environment_name,
+        configuration.environment_evidence,
+      ),
+    )
+  } else {
+    expected.push((name, configuration.configuration_body))
+  }
   for item in selected_additional {
     expected.push(item)
   }

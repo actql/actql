@@ -12,6 +12,7 @@ import {
   "actql/actql/sha256" @sha,
   "actql/actql/connector_io" @http,
   "actql/actql/connector_sdk" @connector,
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/canonical_json" @canonical,
   "actql/actql/canonical_value" @text,
   "moonbitlang/core/encoding/utf8",

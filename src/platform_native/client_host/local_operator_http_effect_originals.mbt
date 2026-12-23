@@ -60,7 +60,7 @@ fn check_local_http_effect_issuer(
 
 ///|
 fn read_local_saved_effect_originals(
-  admit : @connector.InstalledHttpEffectSavedOriginalAdmitter,
+  admit : @installed_effect.InstalledHttpEffectSavedOriginalAdmitter,
   cursor : @decode.Cursor,
   source_path : String,
   account : Bytes,
@@ -70,7 +70,7 @@ fn read_local_saved_effect_originals(
   fund : (Int64, Int64) -> Bool,
   issuer_subject : (String, String)?,
 ) -> Result[
-  @connector.InstalledHttpEffectSavedOriginal,
+  @installed_effect.InstalledHttpEffectSavedOriginal,
   NativeLocalAdoptionIssue,
 ] {
   // The paths are projected from the same already selected directory and
@@ -167,7 +167,7 @@ pub struct NativeLocalLinkedEffectSource {
   priv read_resources : (String, String)
   priv connector_id : String
   priv site_scope : String
-  priv original_site : @connector.InstalledLinkedEffectSite
+  priv original_site : @installed_effect.InstalledLinkedEffectSite
 }
 
 ///|
@@ -196,7 +196,7 @@ fn NativeLocalLinkedEffectSource::check_issuer_subject(
 
 ///|
 fn linked_effect_configuration_issue(
-  issue : @connector.InstalledLinkedEffectConfigurationIssue,
+  issue : @installed_effect.InstalledLinkedEffectConfigurationIssue,
 ) -> NativeLocalAdoptionIssue {
   match issue {
     ForeignAccount => ForeignAccount
@@ -208,7 +208,7 @@ fn linked_effect_configuration_issue(
 fn read_local_linked_effect_source(
   effect : NativeLocalHttpEffectFiles,
   registration : String,
-  selected : @connector.InstalledLinkedEffectSourceReference,
+  selected : @installed_effect.InstalledLinkedEffectSourceReference,
   mutation : @http_effects.InstalledLinkedMutationRegistration,
   settings : NativeLocalConfigurationSelection,
   source_path : String,
@@ -340,7 +340,7 @@ priv struct NativeLocalOperatorHttpEffectSelection {
 ///|
 priv enum NativeLocalOperatorHttpEffectCustody {
   ProfileDocuments
-  SavedTargetEffect(String, @connector.InstalledHttpEffectSavedOriginal)
+  SavedTargetEffect(String, @installed_effect.InstalledHttpEffectSavedOriginal)
   LinkedSourceEffect(NativeLocalLinkedEffectSource)
 }
 

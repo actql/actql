@@ -211,8 +211,7 @@ fn NativeLocalJournalCapture::retained_operator_settings(
   self : Self,
 ) -> (LocalHostSettings, String, String)? {
   match self.opening {
-    JournalAcquired(host) =>
-      host.session.retained_product.bind(original => original.operator_settings)
+    JournalAcquired(host) => host.session.operator_settings
     _ => None
   }
 }

@@ -162,7 +162,8 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
                   fund,
                 ).map_err(issue => {
                   match issue {
-                    @connector.ConfigurationCapacity => ConfigurationLimit
+                    @installed_effect.ConfigurationCapacity =>
+                      ConfigurationLimit
                     InvalidConfiguration => CustodyLost
                   }
                 })

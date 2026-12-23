@@ -21,7 +21,7 @@ pub(all) struct NativeRegisteredEffectRecoveryRow {
 priv struct NativeRegisteredEffectSavedCreateMaterial {
   registration : String
   profile : NativeRegisteredEffectProfileSelection
-  codec : @connector.InstalledHttpEffectCreate
+  codec : @installed_effect.InstalledHttpEffectCreate
   recovery : @decode.Cursor
   runtime_bundle_cid : String
 }

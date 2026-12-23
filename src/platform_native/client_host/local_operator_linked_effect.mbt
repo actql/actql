@@ -208,7 +208,7 @@ fn registered_linked_mapping(
   profile : @decode.Cursor,
   source : @decode.Cursor,
   resource : String,
-) -> @connector.InstalledLinkedEffectMapping? {
+) -> @installed_effect.InstalledLinkedEffectMapping? {
   let candidate = @host.prepared_client_effect_computation_candidate(
     approval.materials.prepared,
   )

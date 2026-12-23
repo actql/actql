@@ -3,7 +3,7 @@ package "actql/actql/connectors/hubspot/catalog"
 
 import {
   "actql/actql/connector_io",
-  "actql/actql/connector_sdk",
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
@@ -15,7 +15,7 @@ import {
 // Values
 pub fn account_initialization_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn bind_registered_update_request(@connector_sdk.InstalledLinkedEffectMapping, @decode_core.Cursor, @connector_sdk.InstalledLinkedEffectApprovedRow) -> @connector_sdk.InstalledLinkedEffectBoundRow?
+pub fn bind_registered_update_request(@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledLinkedEffectApprovedRow) -> @installed_effect.InstalledLinkedEffectBoundRow?
 
 pub fn consume_property_response_source(Result[PropertyResponseSource, PropertyIssue], String, Bytes) -> Result[PropertyCatalog, PropertyIssue]
 
@@ -47,7 +47,7 @@ pub fn execution_mapping_construction_capacity(Int32, Int32, Int64, MappingLimit
 
 pub fn execution_mapping_fields(ExecutionMapping) -> Array[String]
 
-pub fn installed_update_source_reference(@decode_core.Cursor) -> Result[@connector_sdk.InstalledLinkedEffectSourceReference, @connector_sdk.InstalledLinkedEffectConfigurationIssue]
+pub fn installed_update_source_reference(@decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
 pub fn object_initialization_construction_capacity(Int32, Int32, Int32, PropertyLimits, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -101,9 +101,9 @@ pub fn property_response_source_geometry(Result[PropertyResponseSource, Property
 
 pub fn property_response_source_geometry_data(Result[PropertyResponseSource, PropertyIssue]) -> Array[Int32]
 
-pub fn read_installed_update_site(@connector_sdk.InstalledLinkedEffectSourceReference, @connector_sdk.InstalledLinkedEffectSiteReference, @decode_core.Cursor, @decode_core.Cursor) -> Result[@connector_sdk.InstalledLinkedEffectSite, @connector_sdk.InstalledLinkedEffectConfigurationIssue]
+pub fn read_installed_update_site(@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, @decode_core.Cursor, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSite, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
-pub fn read_installed_update_site_reference(@connector_sdk.InstalledLinkedEffectSourceReference, @decode_core.Cursor, Bytes) -> Result[@connector_sdk.InstalledLinkedEffectSiteReference, @connector_sdk.InstalledLinkedEffectConfigurationIssue]
+pub fn read_installed_update_site_reference(@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor, Bytes) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
 pub fn recheck_account_identity(AccountIdentity, String) -> Result[Unit, AccountIdentityIssue]
 
@@ -141,9 +141,9 @@ pub fn record_write_response_request(RecordWriteResponse) -> RecordBatchRequest
 
 pub fn record_write_response_result(RecordWriteResponse, Int32) -> RecordWriteResult?
 
-pub fn registered_update_mapping_original(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> @connector_sdk.InstalledLinkedEffectMapping?
+pub fn registered_update_mapping_original(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
 
-pub fn registered_update_mapping_path(@connector_sdk.InstalledLinkedEffectMapping) -> String
+pub fn registered_update_mapping_path(@installed_effect.InstalledLinkedEffectMapping) -> String
 
 pub fn registered_update_path(String) -> String
 

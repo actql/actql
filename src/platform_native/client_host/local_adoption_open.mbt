@@ -460,6 +460,7 @@ fn begin_native_local_host_adoption_original(
       LegacyPrivateRoots => None
     },
     retained_product,
+    operator_settings: None,
     initialization,
     closed: false,
     close_pending: false,
@@ -467,4 +468,24 @@ fn begin_native_local_host_adoption_original(
     lock_close_attempted: false,
     journal_open_failure: None,
   })
+}
+
+///|
+/// Retain the checked operator configuration on its adopted Session. The
+/// original Snapshot still supplies runtime, policy and Effect authorization.
+pub fn NativeLocalAdoptionSession::retain_operator_configuration(
+  self : Self,
+  name : String,
+  body : Bytes,
+  settings : LocalHostSettings,
+  environment : String,
+  evidence : String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.operator_settings is None &&
+    self.selected_configuration(name) is Ok(original) &&
+    original == body else {
+    return Err(CustodyLost)
+  }
+  self.operator_settings = Some((settings, environment, evidence))
+  Ok(())
 }

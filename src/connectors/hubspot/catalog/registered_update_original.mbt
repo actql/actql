@@ -48,7 +48,7 @@ pub fn registered_update_mapping_original(
   mapping : @decode.Cursor,
   connector_id : String,
   resource : String,
-) -> @connector.InstalledLinkedEffectMapping? {
+) -> @installed_effect.InstalledLinkedEffectMapping? {
   guard installed_update_resource(profile, "writes", resource) is Some(write) &&
     installed_update_resource(source, "resources", resource) is Some(selected) &&
     installed_update_text(selected, "objectType") is Some(object_type) &&
@@ -121,7 +121,7 @@ pub fn registered_update_path(object_type : String) -> String {
 
 ///|
 pub fn registered_update_mapping_path(
-  mapping : @connector.InstalledLinkedEffectMapping,
+  mapping : @installed_effect.InstalledLinkedEffectMapping,
 ) -> String {
   registered_update_path(mapping.resource_type)
 }
@@ -159,10 +159,10 @@ pub fn registered_update_recovery_rows(
 /// Lend the original request only when it belongs to this approved row.
 /// The caller authenticates the review before passing its retained wire.
 pub fn bind_registered_update_request(
-  mapping : @connector.InstalledLinkedEffectMapping,
+  mapping : @installed_effect.InstalledLinkedEffectMapping,
   request : @decode.Cursor,
-  approved : @connector.InstalledLinkedEffectApprovedRow,
-) -> @connector.InstalledLinkedEffectBoundRow? {
+  approved : @installed_effect.InstalledLinkedEffectApprovedRow,
+) -> @installed_effect.InstalledLinkedEffectBoundRow? {
   guard @decode.closed_object(request, [
       "logical", "logicalCid", "requestTag", "requestCid", "body",
     ])

@@ -1258,9 +1258,13 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           }
         }
         let settings = selection.settings
-        self.operator_settings = Some(
-          (settings, selection.environment, selection.environment_evidence),
+        let original = (
+          settings,
+          selection.environment,
+          selection.environment_evidence,
         )
+        session.operator_settings = Some(original)
+        self.operator_settings = Some(original)
         self.effect_review_readers = selection.effect_review_readers
         self.operator_source = selection.source
         (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes, None)

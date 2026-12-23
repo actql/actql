@@ -350,6 +350,7 @@ async fn execute_native_local_adoption(
       configuration_body: @utf8.encode(configuration),
       settings,
       environment_name: environment_file,
+      environment_evidence: evidence_cid,
       environment_body: @utf8.encode(environment),
       environment: check_environment,
       run_original,

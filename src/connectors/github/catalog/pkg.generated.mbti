@@ -5,7 +5,7 @@ import {
   "actql/actql/canonical_json",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
-  "actql/actql/connector_sdk",
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "actql/actql/remote_credential",
@@ -21,11 +21,11 @@ pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue
 
 pub fn admit_bound_original_comment(Bytes, PageLimits, OriginalCommentBinding, OriginalCommentBinding, String) -> Result[Unit, GraphqlResponseIssue]
 
-pub fn admit_installed_comment_create(@connector_sdk.InstalledHttpEffectCreateInput) -> @connector_sdk.InstalledHttpEffectCreate?
+pub fn admit_installed_comment_create(@installed_effect.InstalledHttpEffectCreateInput) -> @installed_effect.InstalledHttpEffectCreate?
 
-pub fn admit_installed_comment_originals(@decode_core.Cursor, Bytes) -> @connector_sdk.InstalledHttpEffectOriginals?
+pub fn admit_installed_comment_originals(@decode_core.Cursor, Bytes) -> @installed_effect.InstalledHttpEffectOriginals?
 
-pub fn admit_installed_comment_target(@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?
+pub fn admit_installed_comment_target(@installed_effect.InstalledHttpEffectTargetInput) -> @installed_effect.InstalledHttpEffectTarget?
 
 pub fn admit_installed_saved_comment_request(String, String, @canonical_json.CanonicalValue, String, String, @decode_core.Cursor) -> Result[InstalledSavedCommentRequest, GraphqlResponseIssue]
 
@@ -95,7 +95,7 @@ pub fn graphql_issue_diagnostic(GraphqlResponseIssue) -> @json.Json
 
 pub fn header_value(HeaderObservation, String) -> String?
 
-pub fn installed_comment_declaration(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @connector_sdk.InstalledHttpEffectDeclarationIssue]
+pub fn installed_comment_declaration(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub let installed_comment_profile_version : String
 

@@ -529,10 +529,10 @@ pub fn restore_salesforce_effect_publication(
 /// Restore the installed publication before authorizing the provider-specific
 /// check for an absent Upsert target.
 pub fn admit_installed_salesforce_effect_target(
-  input : @connector.InstalledHttpEffectPublishedTargetInput,
+  input : @installed_effect.InstalledHttpEffectPublishedTargetInput,
 ) -> Result[
-  @connector.InstalledHttpEffectMissingTarget?,
-  @connector.InstalledHttpEffectDeclarationIssue,
+  @installed_effect.InstalledHttpEffectMissingTarget?,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   guard decode_salesforce_effect_site(input.site, input.principal)
     is Some((site, authority, _)) &&

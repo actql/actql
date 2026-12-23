@@ -22,6 +22,7 @@ import {
   "actql/actql/connectors_builtin/http_sources",
   "actql/actql/connectors_builtin/http_effects",
   "actql/actql/connector_sdk" @connector,
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connector_io",
   "actql/actql/client_source_publication" @source_publication,
   "actql/actql/client_row_source_host" @rows,

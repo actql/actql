@@ -9,8 +9,8 @@ fn installed_update_text(fields : @decode.ObjectView, name : String) -> String? 
 pub fn installed_update_source_reference(
   profile : @decode.Cursor,
 ) -> Result[
-  @connector.InstalledLinkedEffectSourceReference,
-  @connector.InstalledLinkedEffectConfigurationIssue,
+  @installed_effect.InstalledLinkedEffectSourceReference,
+  @installed_effect.InstalledLinkedEffectConfigurationIssue,
 ] {
   guard @decode.closed_object(profile, [
       "version", "connectorId", "sourceProfilePath", "writes",
@@ -30,12 +30,12 @@ pub fn installed_update_source_reference(
 
 ///|
 pub fn read_installed_update_site_reference(
-  source_ref : @connector.InstalledLinkedEffectSourceReference,
+  source_ref : @installed_effect.InstalledLinkedEffectSourceReference,
   source : @decode.Cursor,
   source_account : Bytes,
 ) -> Result[
-  @connector.InstalledLinkedEffectSiteReference,
-  @connector.InstalledLinkedEffectConfigurationIssue,
+  @installed_effect.InstalledLinkedEffectSiteReference,
+  @installed_effect.InstalledLinkedEffectConfigurationIssue,
 ] {
   guard @decode.closed_object(source, [
       "version", "connectorId", "portalId", "resources", "metadataPath", "siteProfilePath",
@@ -79,13 +79,13 @@ pub fn read_installed_update_site_reference(
 ///|
 /// Bind the retained publication to this exact connector, portal and Site.
 pub fn read_installed_update_site(
-  source_ref : @connector.InstalledLinkedEffectSourceReference,
-  reference : @connector.InstalledLinkedEffectSiteReference,
+  source_ref : @installed_effect.InstalledLinkedEffectSourceReference,
+  reference : @installed_effect.InstalledLinkedEffectSiteReference,
   site : @decode.Cursor,
   publication : @decode.Cursor,
 ) -> Result[
-  @connector.InstalledLinkedEffectSite,
-  @connector.InstalledLinkedEffectConfigurationIssue,
+  @installed_effect.InstalledLinkedEffectSite,
+  @installed_effect.InstalledLinkedEffectConfigurationIssue,
 ] {
   guard @decode.closed_object(site, [
       "version", "apiOrigin", "caPath", "credentialAuthorityId", "credentialKeyId",

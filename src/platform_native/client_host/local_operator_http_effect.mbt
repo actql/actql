@@ -8,7 +8,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
-  missing_target_read : @connector.InstalledHttpEffectMissingTarget?
+  missing_target_read : @installed_effect.InstalledHttpEffectMissingTarget?
   priv read_resources : (String, @connector_io.Request)?
   priv custody : NativeLocalOperatorHttpEffectCustody
 }
@@ -16,7 +16,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
 ///|
 priv struct NativeOperatorEffectReadResources {
   target : (String, @connector_io.Request)?
-  missing_target : @connector.InstalledHttpEffectMissingTarget?
+  missing_target : @installed_effect.InstalledHttpEffectMissingTarget?
 }
 
 ///|
@@ -291,7 +291,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
 fn NativeRegisteredEffectRecoveryMember::saved_target(
   self : Self,
   row : NativeRegisteredEffectHttpRow,
-) -> @connector.InstalledHttpEffectSavedTarget {
+) -> @installed_effect.InstalledHttpEffectSavedTarget {
   {
     kind: self.kind,
     target: self.target,
@@ -482,7 +482,10 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
   prepared : @host.PreparedClientEffectComputation,
   target : String,
   mapping_cid : String,
-) -> Result[@connector.InstalledHttpEffectCreate?, NativeLocalAdoptionIssue] {
+) -> Result[
+  @installed_effect.InstalledHttpEffectCreate?,
+  NativeLocalAdoptionIssue,
+] {
   guard documents.linked_source is None &&
     @http_effects.installed_create_registration(documents.registration)
     is Some(create) else {
@@ -549,7 +552,10 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
   mapping_cid : String,
   origin : NativeRegisteredCreateOrigin,
 ) -> Result[
-  (NativeLocalAdoptedHttpsEffectDocuments, @connector.InstalledHttpEffectCreate)?,
+  (
+    NativeLocalAdoptedHttpsEffectDocuments,
+    @installed_effect.InstalledHttpEffectCreate,
+  )?,
   NativeLocalAdoptionIssue,
 ] {
   let documents = match self.adopted_sdk_https_effects_in_original_read() {
@@ -588,7 +594,7 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
 ///|
 pub struct NativeRegisteredCreatePlan {
   installation : NativeLocalAdoptedHttpsEffectDocuments
-  codec : @connector.InstalledHttpEffectCreate
+  codec : @installed_effect.InstalledHttpEffectCreate
   demand : @local.ClientInstalledEffectOperationDemand
   mapping_cid : String
 }

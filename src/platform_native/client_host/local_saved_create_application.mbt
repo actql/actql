@@ -64,7 +64,7 @@ priv struct NativeRegisteredCreateExtents {
 
 ///|
 fn native_registered_create_extents(
-  recipe : @connector.InstalledHttpEffectSavedCreateRecipe,
+  recipe : @installed_effect.InstalledHttpEffectSavedCreateRecipe,
   limits : @checkpoint.WireLimits,
   transport : NativeSavedCreateTransportSizing,
 ) -> NativeRegisteredCreateExtents? {
@@ -161,7 +161,7 @@ pub fn prepare_registered_create_operation_demand(
   prepared : @host.PreparedClientEffectComputation,
   stage_index : Int32,
   effect_id : String,
-  create : @connector.InstalledHttpEffectCreate,
+  create : @installed_effect.InstalledHttpEffectCreate,
   wire_limits : @checkpoint.WireLimits,
   transport_sizing : NativeSavedCreateTransportSizing,
 ) -> Result[
@@ -327,7 +327,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     logical[original.source_index] = Json(row.logical_request_cid)
     rows.push(row)
   }
-  let capability = @connector.installed_row_effect_capability_value(
+  let capability = @installed_effect.installed_row_effect_capability_value(
     material.registration,
     codec.revision,
     material.runtime_bundle_cid,
@@ -338,7 +338,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     codec.recipe.write.operation,
     logical,
   )
-  guard @connector.installed_http_effect_value_cid(capability) ==
+  guard @installed_effect.installed_http_effect_value_cid(capability) ==
     Some(self.selected_effect.capability_cid) else {
     return Err(HostAttestationOriginal(CustodyLost))
   }
@@ -446,7 +446,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
 priv struct NativeRegisteredCreateCapture {
   plan : NativeRegisteredCreatePlan
   runtime_cid : String
-  rows : Array[(@connector.InstalledHttpEffectCreateRow, Json)]
+  rows : Array[(@installed_effect.InstalledHttpEffectCreateRow, Json)]
   preview : NativeLocalRegisteredEffectPreviewTarget
 }
 
@@ -497,7 +497,7 @@ fn NativeRegisteredCreatePlan::capture_rows(
       version_cid: None,
     })
   }
-  let capability = @connector.installed_row_effect_capability_value(
+  let capability = @installed_effect.installed_row_effect_capability_value(
     self.installation.registration,
     codec.revision,
     runtime_cid,
@@ -508,7 +508,7 @@ fn NativeRegisteredCreatePlan::capture_rows(
     codec.recipe.write.operation,
     logical,
   )
-  guard @connector.installed_http_effect_value_cid(capability)
+  guard @installed_effect.installed_http_effect_value_cid(capability)
     is Some(capability) else {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
   }

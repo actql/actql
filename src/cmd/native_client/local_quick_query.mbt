@@ -181,6 +181,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       configuration_body: original,
       settings,
       environment_name: roles.environment,
+      environment_evidence: run_text(environment, "evidence_bundle_cid"),
       environment_body,
       environment: local_command_check_environment(
         operation,

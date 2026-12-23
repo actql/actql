@@ -12,6 +12,7 @@ import {
   "actql/actql/client_source_publication",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk",
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/duckdb/adapter",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/duckdb/host_native",
@@ -590,7 +591,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(@run_publication_host.C
 
 pub fn[Input] prepare_original_model_read_ownership(@client_local_host.ClientRequestPreparation[Input], Input, @client_local_host.ClientInstalledManagedModelPlan, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Array[@run_publication_host.ClientInferPlanGraph], @physical_resources.QuantityAmounts?) -> Result[NativeLocalModelReadOwnership, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn prepare_registered_create_operation_demand(@run_publication_host.PreparedClientEffectComputation, Int32, String, @connector_sdk.InstalledHttpEffectCreate, @checkpoint_runtime.WireLimits, NativeSavedCreateTransportSizing) -> Result[@client_local_host.ClientInstalledEffectOperationDemand, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn prepare_registered_create_operation_demand(@run_publication_host.PreparedClientEffectComputation, Int32, String, @installed_effect.InstalledHttpEffectCreate, @checkpoint_runtime.WireLimits, NativeSavedCreateTransportSizing) -> Result[@client_local_host.ClientInstalledEffectOperationDemand, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn[E] read_funded_native_model_task_document(String, String, @check_environment.ModelTaskLimits, (Int64, Int64) -> Result[Unit, E], E, E) -> Result[@check_environment.PublicModelTaskDeclaration, E]
 
@@ -1852,6 +1853,7 @@ pub fn NativeLocalAdoptionSession::open_journal(Self, @sqlite.Library, @signatur
 pub fn NativeLocalAdoptionSession::open_journal_with_initial_signing_material(Self, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, @sqlite.Library, @signature.Library, Double, Int32, Int64, max_retained_intent_bytes? : Int64) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::open_journal_with_signing_originals(Self, @sqlite.Library, @signature.Library, Double, Int32, Int64, Array[NativeLocalSigningInstallationSelection], max_retained_intent_bytes? : Int64) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::require_current_original_read_roots(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalAdoptionSession::retain_operator_configuration(Self, String, Bytes, LocalHostSettings, String, String) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::selected_configuration(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::stage_configuration(Self, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[Unit, NativeLocalAdoptionIssue]
 
@@ -3454,7 +3456,7 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
   site : (Bytes, String)
   publication : (Bytes, String)
   issuer : String?
-  missing_target_read : @connector_sdk.InstalledHttpEffectMissingTarget?
+  missing_target_read : @installed_effect.InstalledHttpEffectMissingTarget?
   // private fields
 }
 pub fn NativeLocalOperatorHttpEffectOriginal::run(Self) -> NativeClientOriginalRunSelection
@@ -5014,7 +5016,7 @@ pub struct NativeRegisteredCreateHttp {
 
 pub struct NativeRegisteredCreatePlan {
   installation : NativeLocalAdoptedHttpsEffectDocuments
-  codec : @connector_sdk.InstalledHttpEffectCreate
+  codec : @installed_effect.InstalledHttpEffectCreate
   demand : @client_local_host.ClientInstalledEffectOperationDemand
   mapping_cid : String
 }

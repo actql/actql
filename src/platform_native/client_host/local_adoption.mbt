@@ -43,6 +43,7 @@ struct NativeLocalAdoptionSession {
   journal_open : NativeLocalJournalOpen?
   root_primitives : @filesystem.LocalRootPrimitives?
   retained_product : NativeLocalRetainedProductOpening?
+  mut operator_settings : (LocalHostSettings, String, String)?
   initialization : NativeLocalJournalInitialization
   mut closed : Bool
   mut close_pending : Bool

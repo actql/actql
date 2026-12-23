@@ -349,7 +349,7 @@ fn prepare_installed_comment_row(
   boundary : String,
   repository : GraphqlRepository,
   value : @canonical.CanonicalValue,
-) -> @connector.InstalledHttpEffectCreateRow? {
+) -> @installed_effect.InstalledHttpEffectCreateRow? {
   guard comment_from_original_value(origin, resource, value) is Some(comment) &&
     comment_subject_request(comment.subject_id) is Ok(body) &&
     comment_logical_request_cid(comment, boundary, resource)
@@ -391,8 +391,8 @@ fn prepare_installed_comment_row(
 
 ///|
 pub fn admit_installed_comment_create(
-  input : @connector.InstalledHttpEffectCreateInput,
-) -> @connector.InstalledHttpEffectCreate? {
+  input : @installed_effect.InstalledHttpEffectCreateInput,
+) -> @installed_effect.InstalledHttpEffectCreate? {
   let resource = CreateComment.resource()
   guard selected_installed_comment_site(
       input.profile,
@@ -411,7 +411,7 @@ pub fn admit_installed_comment_create(
       profile.connector_id,
     )
     is Ok(publication) &&
-    @connector.installed_http_effect_site_context_cid(
+    @installed_effect.installed_http_effect_site_context_cid(
       input.installation_root,
       input.principal,
       input.registration,
@@ -463,7 +463,7 @@ pub fn admit_installed_comment_create(
       @decode.elements(value).to_option()
     })
     is Some(required) &&
-    @connector.installed_http_effect_value_cid({
+    @installed_effect.installed_http_effect_value_cid({
       "version": "actql-installed-row-effect-identity-scheme/0.1",
       "connector_registration": Json(input.registration),
       "resource": Json(resource),
@@ -556,10 +556,10 @@ pub fn admit_installed_comment_create(
         },
         project: (status, headers, body) => {
           match original.observe(status, headers, body) {
-            Terminal(wire) => @connector.Terminal(wire)
-            Unresolved => @connector.Unresolved
+            Terminal(wire) => @installed_effect.Terminal(wire)
+            Unresolved => @installed_effect.Unresolved
             Confirm(confirmation) =>
-              @connector.Confirm({
+              @installed_effect.Confirm({
                 resource,
                 request: confirmation.request,
                 project: response => confirmation.outcome(response, repository),
@@ -620,7 +620,7 @@ fn comment_logical_request_cid(
   let origin = Json(comment.origin)
   let verb = Json(exchange.verb.name())
   let path = Json(exchange.path)
-  @connector.installed_http_effect_value_cid([
+  @installed_effect.installed_http_effect_value_cid([
     "actql-installed-row-write-request/0.1",
     {
       "connectorRegistration": "github",

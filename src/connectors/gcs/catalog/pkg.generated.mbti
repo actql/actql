@@ -3,14 +3,14 @@ package "actql/actql/connectors/gcs/catalog"
 
 import {
   "actql/actql/check_environment",
-  "actql/actql/connector_sdk",
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn admit_installed_gcs_saved_effect(@decode_core.Cursor, Bytes, @connector_sdk.InstalledHttpEffectOriginalDocument, @connector_sdk.InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[@connector_sdk.InstalledHttpEffectSavedOriginal, @connector_sdk.InstalledHttpEffectDeclarationIssue]
+pub fn admit_installed_gcs_saved_effect(@decode_core.Cursor, Bytes, @installed_effect.InstalledHttpEffectOriginalDocument, @installed_effect.InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledHttpEffectSavedOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn admit_object_metadata(Bytes, String, String, String?, ObjectMetadataLimits) -> Result[ObjectMetadata, ObjectMetadataIssue]
 

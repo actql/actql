@@ -1,8 +1,8 @@
 ///|
 pub struct InstalledCreateRegistration {
-  originals : @connector.InstalledHttpEffectOriginalsAdmitter
-  target : @connector.InstalledHttpEffectTargetAdmitter
-  admit : @connector.InstalledHttpEffectCreateAdmitter
+  originals : @installed_effect.InstalledHttpEffectOriginalsAdmitter
+  target : @installed_effect.InstalledHttpEffectTargetAdmitter
+  admit : @installed_effect.InstalledHttpEffectCreateAdmitter
   declaration : (
     @decode.Cursor,
     @decode.Cursor,
@@ -12,7 +12,7 @@ pub struct InstalledCreateRegistration {
     (Int64, Int64) -> Bool,
   ) -> Result[
     (@rows.RowDeclaration, Array[@rows.RowMapping])?,
-    @connector.InstalledHttpEffectDeclarationIssue,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
 }
 
@@ -20,9 +20,9 @@ pub struct InstalledCreateRegistration {
 pub struct InstalledPublishedMutationRegistration {
   has_profile : (@decode.Cursor) -> Bool
   references : (@decode.Cursor, Bytes) -> (String, String)?
-  admit_target : (@connector.InstalledHttpEffectPublishedTargetInput) -> Result[
-    @connector.InstalledHttpEffectMissingTarget?,
-    @connector.InstalledHttpEffectDeclarationIssue,
+  admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
+    @installed_effect.InstalledHttpEffectMissingTarget?,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
   catalog_connection : (@catalog.CatalogObservationBinding) -> String?
   project_catalog : (
@@ -39,35 +39,35 @@ pub struct InstalledPublishedMutationRegistration {
 ///|
 pub struct InstalledLinkedMutationRegistration {
   select_source : (@decode.Cursor) -> Result[
-    @connector.InstalledLinkedEffectSourceReference,
-    @connector.InstalledLinkedEffectConfigurationIssue,
+    @installed_effect.InstalledLinkedEffectSourceReference,
+    @installed_effect.InstalledLinkedEffectConfigurationIssue,
   ]
   site_reference : (
-    @connector.InstalledLinkedEffectSourceReference,
+    @installed_effect.InstalledLinkedEffectSourceReference,
     @decode.Cursor,
     Bytes,
   ) -> Result[
-    @connector.InstalledLinkedEffectSiteReference,
-    @connector.InstalledLinkedEffectConfigurationIssue,
+    @installed_effect.InstalledLinkedEffectSiteReference,
+    @installed_effect.InstalledLinkedEffectConfigurationIssue,
   ]
   original_site : (
-    @connector.InstalledLinkedEffectSourceReference,
-    @connector.InstalledLinkedEffectSiteReference,
+    @installed_effect.InstalledLinkedEffectSourceReference,
+    @installed_effect.InstalledLinkedEffectSiteReference,
     @decode.Cursor,
     @decode.Cursor,
   ) -> Result[
-    @connector.InstalledLinkedEffectSite,
-    @connector.InstalledLinkedEffectConfigurationIssue,
+    @installed_effect.InstalledLinkedEffectSite,
+    @installed_effect.InstalledLinkedEffectConfigurationIssue,
   ]
-  mapping : (@decode.Cursor, @decode.Cursor, @decode.Cursor, String, String) -> @connector.InstalledLinkedEffectMapping?
-  mapping_path : (@connector.InstalledLinkedEffectMapping) -> String
+  mapping : (@decode.Cursor, @decode.Cursor, @decode.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
+  mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
   recovery_kind : String
   recovery_rows : (@decode.Cursor, String, String, Int32) -> @decode.Cursor?
   bind_row : (
-    @connector.InstalledLinkedEffectMapping,
+    @installed_effect.InstalledLinkedEffectMapping,
     @decode.Cursor,
-    @connector.InstalledLinkedEffectApprovedRow,
-  ) -> @connector.InstalledLinkedEffectBoundRow?
+    @installed_effect.InstalledLinkedEffectApprovedRow,
+  ) -> @installed_effect.InstalledLinkedEffectBoundRow?
   transports : (
     String,
     String,
@@ -80,7 +80,7 @@ pub struct InstalledLinkedMutationRegistration {
 ///|
 priv enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
-  SavedMutation(@connector.InstalledHttpEffectSavedOriginalAdmitter)
+  SavedMutation(@installed_effect.InstalledHttpEffectSavedOriginalAdmitter)
   PublishedMutation(InstalledPublishedMutationRegistration)
   LinkedMutation(InstalledLinkedMutationRegistration)
 }
@@ -139,7 +139,7 @@ pub fn installed_create_registration(
 ///|
 pub fn installed_saved_effect_original(
   registration : String,
-) -> @connector.InstalledHttpEffectSavedOriginalAdmitter? {
+) -> @installed_effect.InstalledHttpEffectSavedOriginalAdmitter? {
   match installed_http_effect_registrations.get(registration) {
     Some(SavedMutation(admit)) => Some(admit)
     _ => None

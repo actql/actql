@@ -285,12 +285,12 @@ pub fn read_funded_installed_gcs_effect_original(
 pub fn admit_installed_gcs_saved_effect(
   profile : @decode.Cursor,
   account : Bytes,
-  site : @connector.InstalledHttpEffectOriginalDocument,
-  publication : @connector.InstalledHttpEffectOriginalDocument,
+  site : @installed_effect.InstalledHttpEffectOriginalDocument,
+  publication : @installed_effect.InstalledHttpEffectOriginalDocument,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  @connector.InstalledHttpEffectSavedOriginal,
-  @connector.InstalledHttpEffectDeclarationIssue,
+  @installed_effect.InstalledHttpEffectSavedOriginal,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   read_funded_installed_gcs_effect_original(
     profile,
@@ -303,8 +303,8 @@ pub fn admit_installed_gcs_saved_effect(
   )
   .map_err(issue => {
     match issue {
-      ConstructionLimit => @connector.ConfigurationCapacity
-      _ => @connector.InvalidConfiguration
+      ConstructionLimit => @installed_effect.ConfigurationCapacity
+      _ => @installed_effect.InvalidConfiguration
     }
   })
   .map(original => {

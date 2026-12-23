@@ -230,7 +230,7 @@ fn selected_installed_comment_site(
 pub fn admit_installed_comment_originals(
   cursor : @decode.Cursor,
   account : Bytes,
-) -> @connector.InstalledHttpEffectOriginals? {
+) -> @installed_effect.InstalledHttpEffectOriginals? {
   read_installed_comment_profile(cursor, account).map(profile => {
     site_path: profile.site_path,
     publication_path: profile.publication_path,
@@ -258,8 +258,8 @@ pub fn admit_installed_comment_originals(
 
 ///|
 pub fn admit_installed_comment_target(
-  input : @connector.InstalledHttpEffectTargetInput,
-) -> @connector.InstalledHttpEffectTarget? {
+  input : @installed_effect.InstalledHttpEffectTargetInput,
+) -> @installed_effect.InstalledHttpEffectTarget? {
   guard selected_installed_comment_site(
       input.profile,
       input.site,
@@ -299,7 +299,7 @@ pub fn installed_comment_declaration(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   (@rows.RowDeclaration, Array[@rows.RowMapping])?,
-  @connector.InstalledHttpEffectDeclarationIssue,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   guard selected_installed_comment_site(profile, site, account)
     is Some((site, profile)) &&
@@ -329,11 +329,11 @@ pub fn installed_comment_declaration(
       units => {
         guard @execution.preparation_representation_cost(units) is Some(bytes) &&
           fund(bytes, bytes) else {
-          return Err(@connector.ConfigurationCapacity)
+          return Err(@installed_effect.ConfigurationCapacity)
         }
         Ok(())
       },
-      _ => @connector.InvalidConfiguration,
+      _ => @installed_effect.InvalidConfiguration,
     ) {
     Ok(declaration) => declaration
     Err(issue) => return Err(issue)
