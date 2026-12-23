@@ -133,14 +133,24 @@ async function runCase(variant: Variant, mode: 'local' | 'remote', directory: st
     return;
   }
   if (variant === 'denied') {
-    await withClient(client => assert.rejects(
-      client.startSource(serialization(fixture), {format: fixture.format}),
-      (error: unknown) => error instanceof Error && Reflect.get(error, 'code') === 'SubmissionUnknown' &&
-        error.cause instanceof Error && Reflect.get(error.cause, 'code') === 'ACTQL_E_ACCOUNT_DENIED',
-    ));
+    await withClient(async client => {
+      const submissionRef = client.newSubmission();
+      let refusal: unknown;
+      await assert.rejects(client.startSource(serialization(fixture), {format: fixture.format, submissionRef}),
+        (error: unknown) => {
+          assert(error instanceof Error);
+          assert.equal(Reflect.get(error, 'code'), 'SubmissionPreparationFailed');
+          const outcome = Reflect.get(error, 'outcome');
+          assert.equal(outcome?.kind, 'preparation_failed');
+          assert.deepEqual(outcome.submissionRef, submissionRef);
+          assert.equal(outcome.problem.code, 'ACTQL_E_ACCOUNT_DENIED');
+          refusal = outcome;
+          return true;
+        });
+      assert.deepEqual(await client.lookupSubmission(submissionRef), refusal);
+    });
     const refused = readEvidence(directory);
-    assert.equal(refused.runs.length, 1);
-    assert.equal(refused.runs[0].value.physical_start_claimed, false);
+    assert.deepEqual(refused.runs, []);
     assert.deepEqual(refused.content, []);
     assert.deepEqual(refused.receipts, []);
     return;
