@@ -35,5 +35,12 @@
       "profileVersion": "actql-installed-github-effect/0.1",
       "ports": "adapters/connectors/github/host/github-effect-ports.mjs"
     }
+  },
+  "moonbitData": {
+    "package": "catalog",
+    "declarations": {
+      "installed_comment_source_views": "source-views.json",
+      "installed_comment_writes": "writes.json"
+    }
   }
 }
