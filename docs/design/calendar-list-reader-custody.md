@@ -1,117 +1,37 @@
 # Calendar list reader custody
 
-## Responsibility
+The Calendar Catalog declares the fixed `calendars` schema and candidate key.
+The request codec supplies the HTTPS request target. The response codec checks
+every declared cell and supplies the row wire, row keys and next cursor. An
+omitted `items` field is an empty page. Missing cells, explicit nulls, wrong
+response kinds and deleted entries fail before any Result is published.
 
-The Calendar catalog owns the declared columns, response interpretation and
-checked values. The Calendar page callbacks own the fixed request description,
-opaque pagination and whole-acquisition ID/cursor checks. Existing Account,
-Credential, RowAcquisition, RowRun and Ledger owners retain authorization,
-current installation checks, reservations, capture and cleanup. A projected
-`access_role` is data and cannot issue a permission.
+The CLI and Node Host use the same MoonBit reader. That reader tracks the page
+position, remaining requests and rows, seen keys and seen cursors. It charges
+the provider body to the original RowRun and lends the corresponding charge to
+either the page receiver or the retry observation. The provider cursor remains
+opaque and is encoded in the exact next request target. A throttled reply can
+be retried within the original request, transfer and expiry bounds. Repeating
+a cursor, exceeding a bound or duplicating a key prevents capture.
 
-The physical request excludes deleted entries and requests all declared cells.
-The catalog checks every cell before ordinary Relation projection. Omitted
-`items` denotes an empty Calendar list; missing required cells, explicit null,
-foreign response kinds and tombstones are refusals. The column names and wire
-schema come from the same compiled catalog. The JavaScript sequencer must not
-maintain another schema/type mapping.
+The installed `actql-installed-calendar-source/0.1` profile selects the
+Calendar Catalog and its Site settings. The adopted Site references the
+credential signing key, public key, bearer file and optional TLS CA. The
+bearer file is read only by the physical request port. Native lends libcurl
+and Node lends its Undici transport. Both receive the exact target, admitted
+CA bytes and a current-authority guard immediately before physical entry.
 
-## Originals and overlap
+The original Run Journal retains one signed credential grant for the Source's
+selected dispatch and a separate use for each request. The use record holds its
+exact encoded target. The Account is checked at claim, at physical entry and
+before the response is disclosed. Read, request, page and transfer ceilings
+come from the admitted profile and Run budget. A closed or lost response
+does not create a fresh right to send the same use.
 
-A received response remains the original credential-resource observation:
-`{useCid, accepted, statusCode, headers, body}`. The reader charges its complete
-body before status, current, parse or typed-value refusal. Its retained raw
-history, ID set and cursor set are independent of selected query columns.
-A page may overlap with the following representations:
-
-- transport chunks and the concatenated response body;
-- parsed/admitted JSON and the provider's checked page;
-- metadata wire plus parsed IDs/cursor;
-- row wire plus parsed complete declared rows;
-- the caller's RowRun admission and captured canonical rows.
-
-The response byte limit bounds the original bytes, not these representations'
-combined storage. Node counts, UTF-16 units, checked-value text bytes, row-wire
-bytes and distinct set entries remain separate dimensions. Neither consumed
-transfer nor the ordinary canonical-row allowance proves that this whole reader
-inventory is reserved. Callback and opaque-provider closures also retain their
-original graphs; freezing their envelopes does not measure or retire those
-graphs.
-
-## Lifetime and cleanup
-
-Nested compiled projections use the same private Host synchronous invoker.
-It captures the original method and receiver and retains any unexpected
-returned computation until settlement before reader retirement. This invoker
-is internal glue; no author callback receives credential or cleanup authority.
-
-`prepareCalendarListPages` snapshots the original compiled projections, names
-and limits before I/O. Its synchronous `fetchPage` and `decodePage` describe
-Calendar requests and interpret the same charged response. The callbacks retain
-only Calendar cursor/identity state and checked page DATA. They receive no
-credential, grant, current callback, stop handle or physical cleanup method.
-A query projection never changes the complete declared cells captured by RowRun.
-
-The existing Host `createInstalledCredentialSourceReader` owns the one read
-lifetime, current checks, indexed original authorization, Credential binding,
-response retention, charge-before-decode and same-ticket page delivery. Neither
-success nor `CalendarListReadFailure` exports its raw observation graph. The
-provider error preserves the same cause. Stop and cleanup retry stay with that
-Host reader and the original RowRun, rather than a Calendar state machine.
-
-Only the original binding's actual close and the joined read/callback graph may
-confirm cleanup. An unexpected asynchronous page callback is refused but must
-remain retained until that same Promise settles. Pending or failed close stays
-unconfirmed; a later cleanup retries the same duty without another send. The
-original read error remains primary if physical close also fails. Retirement of
-managed aliases is not a GC/RSS proof, row completeness, permission, successful
-Run or resolution of an uncertain Credential use.
-
-If Source construction fails after the reader factory was created, the installed
-loader retains that same factory with its Site in the existing Host initialization
-cleanup. Its original retirement must complete before the Site can close.
-
-## Ordinary installed calendars Source
-
-The Calendar-owned Host manifest registers the private
-`actql-installed-calendar-source/0.1` entry. The ordinary installation table
-selects it without provider branches in the Host. It exposes only `calendars`;
-free/busy and event writes do not inherit this registration. The schema, four
-column names and ID candidate-key facts come from the compiled Catalog.
-The same checked SQL/Pipe Program selects its original declaration, acquisition,
-Account read decision and RowRun; no synthetic filter or replacement Program is
-introduced. A projected field selection cannot conceal an invalid known cell.
-
-The profile supplies bounded parser, page, row, credential and declaration
-limits, not capacity or authority. The actual installer supplies its original
-Source initialization context and the existing service quartet; the service
-selects the same-runtime typed implementation/capacity and original Site under
-the initial parent. Account configuration, scoped Credential material and
-current checks remain separate. The loader captures the original construction and
-service methods before configuration awaits and requires the returned reader to
-retain the same implementation capacity. A public `readerCapacity` object cannot replace
-that original context. Missing context or material remains unavailable. The
-transfer envelope is `maxPages ×
-maxResponseBytes`, a page holds at most `min(perPage, maxRows)` rows, and total
-capture remains bounded by `maxRows`. These dimensions do not measure arbitrary
-Node allocation or establish normal numerical funding.
-
-One same-attempt list grant has at most `maxPages` uses. Each actual page obtains
-its own original use ID and repeats the existing current checks; API `me` is a
-fixed vendor path, not permission inferred from a token. The target retains the
-selected HTTPS origin, resource and exact field set. The installation binding
-also retains the actual Account context, runtime, Site generation/configuration
-and selected TLS authority bytes. The factory captures provider callbacks and
-receivers before awaiting Site/profile work. Equal target or schema DATA cannot
-replace these operational originals.
-
-All complete response bodies are charged before status/current/type refusal,
-and every page enters the original accounted RowRun. Cross-page IDs/cursors,
-partial-page failures and a lost response retain their existing refusal/custody
-semantics. There is no retry or replacement-use loop. Confirmed physical close
-does not rewrite a Credential journal `Unknown` or resend that use. The normal
-Host's actual supplier, installed/live Google acceptance, token minting and
-other Calendar operations remain separate consuming boundaries.
+The Host returns the original transport and RowRun before finalizing a failed
+capture. Physical return does not turn a lost response into an observed
+outcome. A successful Run publishes the existing named Result and a cold
+reader observes that retained Result through the normal Run Journal.
 
 ## Free/busy request and complete response
 

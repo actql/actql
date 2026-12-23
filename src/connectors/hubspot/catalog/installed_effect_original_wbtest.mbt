@@ -20,7 +20,7 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
   let source =
     #|{"version":"actql-installed-hubspot-source/0.1","connectorId":"crm","portalId":"7","siteProfilePath":"/install/site.json","metadataPath":"/install/metadata.json","metadataResources":{"account":"identity","properties":"schema"},"accountConfigurationWire":"{}","resources":[{"resource":"companies","objectType":"companies"}],"limits":{}}
   let site =
-    #|{"version":"actql-installed-hubspot-site/0.1","apiOrigin":"https://hubspot.example","credentialAuthorityId":"issuer","tokenEnvironment":"HUBSPOT_FIXTURE"}
+    #|{"version":"actql-installed-hubspot-site/0.1","apiOrigin":"https://hubspot.example","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/fixture/key","namespaceId":"test","environment":"test","siteKey":"site","siteGeneration":1,"journalRoot":"/fixture/journal","tokenEnvironment":"HUBSPOT_FIXTURE"}
   let publication =
     #|{"version":"actql-hubspot-read-metadata/0.1","connectorId":"crm","portalId":"7","apiOrigin":"https://hubspot.example","accountBody":"eyJwb3J0YWxJZCI6N30=","objects":[]}
   let selected = installed_update_source_reference(

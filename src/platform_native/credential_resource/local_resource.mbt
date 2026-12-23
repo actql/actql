@@ -177,20 +177,84 @@ pub async fn[Cause] observe_native_local_credential_exchange(
   NativeCredentialResponse,
   @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
 ] noraise {
-  guard owned_operation_for(service, LocalScope(scope)) is Some(configured) else {
+  observe_native_owned_credential_exchange(
+    service,
+    LocalGrant(grant),
+    use_id,
+    LocalScope(scope),
+    Some(scope.request_path),
+    body,
+    current,
+    exchange,
+    allow_missing_target~,
+    observe_body=_ => (),
+  ).map(value => value.0)
+}
+
+///|
+/// A connector's adopted Source uses the existing signed grant and original-use
+/// journal. Only the guarded physical request is supplied by the runtime.
+pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
+  service : NativeCredentialResourceService,
+  grant : @credential.RemoteCredentialGrant,
+  use_id : String,
+  scope : NativeCredentialScope,
+  target : @io.CredentialRequestTarget,
+  body : Bytes,
+  current : () -> Bool,
+  exchange : NativeLocalCredentialExchange[Cause],
+  observe_body : (Bytes) -> Observation,
+) -> Result[
+  (NativeCredentialResponse, Observation),
+  @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
+] noraise {
+  observe_native_owned_credential_exchange(
+    service,
+    RemoteGrant(grant),
+    use_id,
+    RemoteScope(scope),
+    None,
+    body,
+    current,
+    exchange,
+    allow_missing_target=false,
+    read_target=Some(target),
+    observe_body~,
+  )
+}
+
+///|
+async fn[Cause, Observation] observe_native_owned_credential_exchange(
+  service : NativeCredentialResourceService,
+  grant : NativeOwnedCredentialGrant,
+  use_id : String,
+  scope : NativeOwnedCredentialScope,
+  expected_path : String?,
+  body : Bytes,
+  current : () -> Bool,
+  exchange : NativeLocalCredentialExchange[Cause],
+  allow_missing_target~ : Bool,
+  read_target~ : @io.CredentialRequestTarget? = None,
+  observe_body~ : (Bytes) -> Observation,
+) -> Result[
+  (NativeCredentialResponse, Observation),
+  @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
+] noraise {
+  guard owned_operation_for(service, scope) is Some(configured) else {
     return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied)))
   }
   let verb = configured.verb
   let prepared = match
     prepare_native_credential_resource_owned_scope(
       service,
-      LocalGrant(grant),
+      grant,
       use_id,
-      LocalScope(scope),
-      Some(scope.request_path),
+      scope,
+      expected_path,
       verb,
       body,
       Some(current),
+      read_target~,
     ) {
     Ok(value) => value
     Err(UseAlreadyClaimed) =>
@@ -230,7 +294,12 @@ pub async fn[Cause] observe_native_local_credential_exchange(
     permitted &&
     observe_trusted_clock(service) is Ok(at) &&
     native_credential_grant_revoked(service, prepared.grant_cid) is Ok(false) &&
-    read_owned_credential_use(service, prepared.grant, prepared.use_id)
+    read_owned_credential_use(
+      service,
+      prepared.grant,
+      prepared.use_id,
+      read_target~,
+    )
     is Ok(original) &&
     owned_credential_use_cid(original) == prepared.use_cid &&
     authorize_owned_credential_use(
@@ -242,13 +311,18 @@ pub async fn[Cause] observe_native_local_credential_exchange(
     is Ok(_)
   }
   match exchange(request, still_current) {
-    Ok(response) =>
+    Ok(response) => {
+      let observed = observe_body(response.body)
       finish_native_credential_resource_response(
         service,
         prepared,
         response,
         allow_missing_target~,
-      ).map_err(issue => @effect.PossiblySent(CredentialExchangeOwner(issue)))
+        allow_read_retry=read_target is Some(_),
+      )
+      .map(receipt => (receipt, observed))
+      .map_err(issue => @effect.PossiblySent(CredentialExchangeOwner(issue)))
+    }
     Err(@effect.DefinitelyNotSent(cause)) =>
       match
         finish_native_credential_resource_failure(
@@ -266,5 +340,47 @@ pub async fn[Cause] observe_native_local_credential_exchange(
         Ok(_) => Err(@effect.PossiblySent(CredentialExchangePhysical(cause)))
         Err(issue) => Err(@effect.PossiblySent(CredentialExchangeOwner(issue)))
       }
+  }
+}
+
+///|
+/// Adapt the existing Native HTTPS client to the same guarded physical port.
+/// Credential resolution and the entry check happen inside the original client.
+pub fn native_credential_http_exchange(
+  client : @http.Client,
+  max_secret_bytes : Int32,
+  adopted_ca~ : Bytes? = None,
+  direct_origin~ : Bool = false,
+) -> NativeLocalCredentialExchange[@http.NativeHttpIssue] {
+  (request, current) => {
+    let entered = Ref(false)
+    let observed = client.request_bearer_file(
+      request.verb,
+      request.url,
+      @http.native_credential_request_headers(
+        request.request_headers,
+        request.verb,
+      ),
+      request.body,
+      request.secret_path,
+      request.expires_at_milliseconds,
+      request_target=@io.credential_request_target(request.path),
+      response_headers=request.response_headers,
+      max_secret_bytes~,
+      adopted_ca~,
+      direct_origin~,
+      before_send=() => {
+        let permitted = current()
+        entered.val = permitted
+        permitted
+      },
+    )
+    observed.map_err(issue => {
+      if entered.val {
+        @effect.PossiblySent(issue)
+      } else {
+        @effect.DefinitelyNotSent(issue)
+      }
+    })
   }
 }

@@ -32,7 +32,7 @@ pub struct GitHubRead {
 }
 pub fn GitHubRead::new(@catalog.GraphqlRepository, Resource, Limits) -> Self
 pub fn GitHubRead::retire(Self) -> Bool
-pub async fn[Cause] GitHubRead::run(Self, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, @connector_read.Custody[@json.Json, Cause]) -> Result[Array[@connector_read.AcceptedPage], @connector_read.Stopped[Issue, @catalog.RateLimitBasis, Cause]] noraise
+pub async fn[Cause] GitHubRead::run(Self, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, @connector_read.Custody[Array[@json.Json], Cause]) -> Result[Array[@connector_read.AcceptedPage], @connector_read.Stopped[Issue, @catalog.RateLimitBasis, Cause]] noraise
 
 pub(all) enum Issue {
   Request(@catalog.GraphqlRequestIssue)

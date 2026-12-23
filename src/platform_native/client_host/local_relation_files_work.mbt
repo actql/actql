@@ -517,27 +517,30 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       )
       is Ok(_)
     }
+    let requested = (source, current) => NativeLocalSiteReadRequest::{
+      source,
+      occurrence: QuerySourceRead(prepared, slot),
+      identity: request,
+      definition,
+      owner: original,
+      ledger,
+      live: () => access.base.require_execution_scope() is Ok(_),
+      current,
+      in_original_read: Some(in_original_read),
+    }
     let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
       access.source {
       ManagedRelationFiles(_, inputs) =>
         match inputs[slot.occurrence].physical {
           SiteRow(source, _, site, _) =>
-            Some(current => {
-              (site.read)(
-                source, prepared, request, slot, original, ledger, current, in_original_read,
-              )
-            })
+            Some(current => (site.read)(requested(source, current)))
           FileRow(_, _, _) | CatalogQuery(_) => None
         }
       ManagedWholeRelationFiles(_, inputs) => {
         let input = inputs[slot.occurrence]
         match input.physical {
           SiteInput(source, _, read, _) =>
-            Some(current => {
-              read(
-                source, prepared, request, slot, original, ledger, current, in_original_read,
-              )
-            })
+            Some(current => read(requested(source, current)))
           CatalogInput(binding) =>
             Some(current => {
               read_catalog(

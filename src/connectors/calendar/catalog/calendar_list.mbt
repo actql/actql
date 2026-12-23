@@ -57,6 +57,24 @@ pub fn project_calendar_list(
   bytes : Bytes,
   limits : CalendarListLimits,
 ) -> Result[CalendarListPage, CalendarListIssue] {
+  decode_calendar_list_page(bytes, limits).bind(page => {
+    let seen = Set([])
+    for key in page.keys {
+      if seen.contains(key) {
+        return Err(DuplicateCalendar(key))
+      }
+      seen.insert(key)
+    }
+    Ok(page)
+  })
+}
+
+///|
+/// Decode one provider response. The caller owns key uniqueness across pages.
+pub fn decode_calendar_list_page(
+  bytes : Bytes,
+  limits : CalendarListLimits,
+) -> Result[CalendarListPage, CalendarListIssue] {
   if !calendar_list_limits_valid(limits) {
     return Err(InvalidLimits)
   }
@@ -127,7 +145,6 @@ pub fn project_calendar_list(
     return Err(BudgetExceeded)
   }
   let rows = []
-  let ids : Map[String, Bool] = Map([])
   let keys = []
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
@@ -155,10 +172,6 @@ pub fn project_calendar_list(
         if text.is_empty() {
           return Err(InvalidCell(name))
         }
-        if ids.contains(text) {
-          return Err(DuplicateCalendar(text))
-        }
-        ids[text] = true
         keys.push(text)
       }
       // All declared fields are checked before any selected projection. No

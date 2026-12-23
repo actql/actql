@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {prepareCalendarFreeBusyRequestPages,CalendarFreeBusyPagesFailure} from '../site/calendar-free-busy-pages.mjs';
 import type {FreeBusyLimits} from '../site/calendar-free-busy-pages.mjs';
-import type {CalendarListProjection} from '../site/calendar-list-read.mjs';
+import type {CalendarPageProjection} from '../site/calendar-page-projection.mjs';
 
 const limits: FreeBusyLimits=Object.freeze({maxResponseBytes:4096,maxNodes:512,maxDepth:16,maxCalendars:4,maxRows:3,
   maxRequestBytes:4096,maxBodyBytes:2048,maxValueNodes:100,maxValueTextBytes:4096,
@@ -66,7 +66,7 @@ test('Calendar free busy pure pages refuse foreign incomplete status and exhaust
 });
 
 test('Calendar free busy pure request entrance rejects missing ports invalid wire limits and duplicate selections',()=>{
-  const project: CalendarListProjection=(method,receiver,args)=>Reflect.apply(method,receiver,args);
+  const project: CalendarPageProjection=(method,receiver,args)=>Reflect.apply(method,receiver,args);
   for(const patch of [{requestWire:undefined},{requestWire:'\ud800'},{limits:{...limits,maxCalendars:51}},
     {limits:{...limits,maxBodyBytes:1}},{names:['start','start']},{moon:{}}]){
     assert.throws(()=>prepareCalendarFreeBusyRequestPages({moon:{},requestWire:originalRequest,names:['start'],limits,...patch},project));

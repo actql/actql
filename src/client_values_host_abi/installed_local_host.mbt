@@ -293,6 +293,8 @@ struct InstalledLocalRuntime {
   mut https_body : ConfiguredHttpsRequestBody?
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   site_limits : @resources.LedgerLimits?
+  http_sources : Array[@installed_host.NativeLocalSiteSources]
+  http_source_cleanup : @installed_host.NativeLocalHttpSourceCleanup
   mut site_close : (() -> @js_async.Promise[Bool])?
   mut host_component_cid : String?
   mut placed_file_site_close : (() -> @js_async.Promise[Bool])?
@@ -425,6 +427,8 @@ fn open_installed_local_runtime(
       https_body: None,
       https_runtime_material: None,
       site_limits,
+      http_sources: [],
+      http_source_cleanup: @installed_host.NativeLocalHttpSourceCleanup::new(),
       site_close: None,
       host_component_cid: None,
       placed_file_site_close: None,
@@ -619,6 +623,10 @@ async fn InstalledLocalRuntime::close_runtime(
     }
     self.https_runtime_material = None
   }
+  if !self.http_source_cleanup.close() {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  self.http_sources.clear()
   if self.site_close is Some(close) {
     let stopped = close().wait() catch { _ => false }
     guard stopped else { return Err(Adoption(OriginalResourceScopePending)) }

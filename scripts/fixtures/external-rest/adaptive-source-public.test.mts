@@ -72,23 +72,6 @@ const accountConfigurationWire = canonicalJson({...accountBase, entries: [
   account('customers', `acme:${connectorId}`, 'read', 'customers'), ...accountBase.entries,
 ]});
 
-test('the public Calendar Source reads its declared fields over two pages', async t => {
-  const {installedCalendarFixture} = await import('../../../adapters/connectors/calendar/test/installed-calendar.fixture.mjs');
-  const fixture = await installedCalendarFixture(t);
-  assert.deepEqual(await readInstalledList(t, fixture, 'calendar', 'calendars', ['id', 'summary']),
-    [{id: 'one', summary: 'one'}, {id: 'two', summary: 'two'}]);
-  assert.deepEqual(fixture.state.requests.map(request => {
-    const url = new URL(request.path!, fixture.scope.resourceOrigin);
-    return [request.method, url.pathname, [...url.searchParams]];
-  }), [null, 'opaque /+é'].map(token => [
-    'GET', '/calendar/v3/users/me/calendarList', [
-      ['maxResults', '2'], ['showHidden', 'true'], ['showDeleted', 'false'],
-      ['fields', 'kind,items(id,summary,timeZone,accessRole,deleted),nextPageToken'],
-      ...(token === null ? [] : [['pageToken', token]]),
-    ],
-  ]));
-});
-
 async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView, localSteps = []}: FixtureOptions) {
   const scratchParent = fileURLToPath(new URL('../../../_build/rest-public/', import.meta.url));
   await mkdir(scratchParent, {recursive: true});

@@ -242,7 +242,7 @@ extern "C" fn client_request_adopted_mtls_ffi(
 ) -> Int32 = "actql_native_http_client_request_adopted_mtls"
 
 ///|
-#borrow(client, verb, url, target, headers, body, secret_path, capture, credential_line)
+#borrow(client, verb, url, target, headers, body, secret_path, capture, credential_line, before_send, ca)
 extern "C" fn client_request_bearer_file_ffi(
   client : Client,
   verb : Bytes,
@@ -257,6 +257,10 @@ extern "C" fn client_request_bearer_file_ffi(
   body_length : Int32,
   secret_path : Bytes,
   secret_path_length : Int32,
+  max_secret_bytes : Int32,
+  ca : Bytes,
+  ca_length : Int32,
+  direct_origin : Bool,
   expires_at_milliseconds : Int64,
   capture_headers : Bool,
   capture : @io.CredentialResponseHeaderCapture,
@@ -264,6 +268,8 @@ extern "C" fn client_request_bearer_file_ffi(
   credential_line : Bytes,
   credential_name_length : Int32,
   credential_line_length : Int32,
+  before_send : () -> Bool,
+  authorize : FuncRef[(() -> Bool) -> Bool],
 ) -> Int32 = "actql_native_http_client_request_bearer_file"
 
 ///|
@@ -626,6 +632,7 @@ pub fn Library::create_authenticated_client_with_custody(
   max_response_bytes : Int64,
   connect_timeout_ms : Int32,
   operation_timeout_ms : Int32,
+  system_roots~ : Bool = false,
 ) -> Result[Client, NativeHttpClientCreateError] {
   let (certificate_path, key_path, bearer_path, configured) = match
     authentication {
@@ -640,7 +647,7 @@ pub fn Library::create_authenticated_client_with_custody(
         valid_path(certificate) && valid_path(key) && valid_path(bearer),
       )
   }
-  if !valid_path(ca_path) ||
+  if !(if system_roots { ca_path.is_empty() } else { valid_path(ca_path) }) ||
     !configured ||
     max_response_bytes < 0L ||
     max_response_bytes > 2147483647L ||
@@ -982,11 +989,17 @@ pub fn Client::request_bearer_file(
   expires_at_milliseconds : Int64,
   request_target~ : @io.CredentialRequestTarget? = None,
   response_headers~ : @io.CredentialResponseHeaderNames? = None,
+  max_secret_bytes~ : Int32 = 8192,
+  before_send~ : () -> Bool = () => true,
+  adopted_ca~ : Bytes? = None,
+  direct_origin~ : Bool = false,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
     url.contains("\u{0}") ||
     !valid_path(secret_path) ||
+    max_secret_bytes <= 0 ||
+    max_secret_bytes > 8192 ||
     expires_at_milliseconds < 1L ||
     (verb == Get && body.length() != 0) {
     return Err(InvalidRequest)
@@ -1004,6 +1017,7 @@ pub fn Client::request_bearer_file(
   let declaration = response_headers.unwrap_or(
     @io.credential_response_header_names([]).unwrap(),
   )
+  let ca = adopted_ca.unwrap_or(b"")
   let capture = declaration.capture()
   match
     client_request_bearer_file_ffi(
@@ -1020,6 +1034,10 @@ pub fn Client::request_bearer_file(
       body.length(),
       encoded_secret_path,
       encoded_secret_path.length(),
+      max_secret_bytes,
+      ca,
+      ca.length(),
+      direct_origin,
       expires_at_milliseconds,
       !declaration.names().is_empty(),
       capture,
@@ -1027,6 +1045,8 @@ pub fn Client::request_bearer_file(
       native_bearer_header_line,
       native_bearer_header_name_length,
       native_bearer_header_line.length(),
+      before_send,
+      fn(check) { check() },
     ) {
     0 => receive_native_response(self, capture)
     status => Err(bearer_request_issue(self, status))

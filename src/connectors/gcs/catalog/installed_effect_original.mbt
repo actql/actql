@@ -108,16 +108,7 @@ pub fn installed_gcs_site_text_field_valid(
     "credentialPrivateKeyPath" | "journalRoot" =>
       value.has_prefix("/") && gcs_effect_token(value, max_path_bytes)
     "tokenEnvironment" =>
-      value.length() > 0 &&
-      value.length() <= 64 &&
-      (value[0] == '_' || (value[0] >= 'A' && value[0] <= 'Z')) &&
-      value
-      .iter()
-      .all(character => {
-        character == '_' ||
-        (character >= 'A' && character <= 'Z') ||
-        (character >= '0' && character <= '9')
-      })
+      @credential.installed_credential_environment_name(value)
     _ => false
   }
 }
@@ -148,9 +139,10 @@ fn gcs_effect_site_issuer(
     ])
     is Ok(fields) &&
     gcs_effect_text(cursor, "version") == Some("actql-installed-gcs-site/0.1") &&
-    @decode.required(fields, "siteGeneration").bind(@decode.safe_integer)
-    is Ok(generation) &&
-    generation >= 0L else {
+    @credential.InstalledCredentialSite::admit(fields, path => {
+      path.has_prefix("/")
+    })
+    is Some(site) else {
     return None
   }
   for
@@ -163,11 +155,10 @@ fn gcs_effect_site_issuer(
       return None
     }
   }
-  guard gcs_effect_text(cursor, "credentialAuthorityId") is Some(authority) &&
-    gcs_effect_text(cursor, "tokenEnvironment") is Some(token) else {
+  guard gcs_effect_text(cursor, "tokenEnvironment") is Some(token) else {
     return None
   }
-  Some((authority, token))
+  Some((site.issuer, token))
 }
 
 ///|

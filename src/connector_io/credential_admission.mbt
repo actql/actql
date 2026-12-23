@@ -73,10 +73,49 @@ pub fn credential_request_target(target : String) -> CredentialRequestTarget? {
 }
 
 ///|
+/// Encode the declared query in order, admitting its exact origin-form bytes.
+pub fn credential_query_target(
+  path : String,
+  query : ArrayView[(String, String)],
+  max_bytes : Int32,
+) -> CredentialRequestTarget? {
+  guard credential_request_target(path) is Some(target) &&
+    path.length() <= max_bytes else {
+    return None
+  }
+  if query.is_empty() {
+    return Some(target)
+  }
+  guard !path.contains("?") else { return None }
+  let out = StringBuilder()
+  out.write_string(path)
+  let mut remaining = Int32::min(max_bytes, credential_request_target_max_bytes) -
+    path.length()
+  for index, (key, value) in query {
+    guard !key.is_empty() &&
+      remaining > 2 &&
+      encode_async_query_component(key, remaining - 2) is Some(name) &&
+      encode_async_query_component(value, remaining - 2 - name.length())
+      is Some(value) else {
+      return None
+    }
+    out.write_char(if index == 0 { '?' } else { '&' })
+    out.write_string(name)
+    out.write_char('=')
+    out.write_string(value)
+    remaining -= 2 + name.length() + value.length()
+  }
+  credential_request_target(out.to_string())
+}
+
+///|
+let credential_request_target_max_bytes : Int32 = 2048
+
+///|
 /// Check the exact origin-form target, including an optional encoded query.
 /// The accepted alphabet is ASCII, so the string length is its wire length.
 fn valid_credential_request_target(target : String) -> Bool {
-  if target.length() > 2048 ||
+  if target.length() > credential_request_target_max_bytes ||
     !target.has_prefix("/") ||
     target.has_prefix("//") {
     return false

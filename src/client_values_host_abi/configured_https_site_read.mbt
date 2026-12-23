@@ -443,39 +443,54 @@ fn NodeConfiguredHttpsSite::physical_ports(
         ),
       )
     },
-    read: async fn(
-      source,
-      prepared,
-      request,
-      slot,
-      managed,
-      ledger,
-      current,
-      _,
-    ) noraise {
-      let original = self
-        .read_original(
-          source,
-          prepared,
-          request,
-          slot.occurrence,
-          slot.subject.stage,
-          slot.subject.input,
-          slot.task,
-          managed,
-          ledger,
-          current,
-          configured_https_source_facts,
-        )
-        .wait() catch {
-          _ =>
-            return {
-              capture: None,
-              close: () => false,
-              stopped: false,
-              failure: None,
-            }
-        }
+    read: async fn(input) noraise {
+      let { source, occurrence, identity, owner, ledger, current, .. } = input
+      let observed = match occurrence {
+        QuerySourceRead(prepared, slot) =>
+          self.read_original(
+            source,
+            prepared,
+            identity,
+            slot.occurrence,
+            slot.subject.stage,
+            slot.subject.input,
+            slot.task,
+            owner,
+            ledger,
+            current,
+            configured_https_source_facts,
+          )
+        EffectSourceRead(prepared, index, (stage, input, task), requirement) =>
+          self.read_effect_original(
+            source,
+            prepared,
+            identity,
+            index,
+            stage,
+            input,
+            task,
+            owner,
+            ledger,
+            current,
+            () => {
+              match
+                @planning.query_requirement_source_evidence_facts(requirement) {
+                Some(value) =>
+                  Ok(@planning.query_source_evidence_fact_values_fixed(value))
+                None => Err("CheckedSourceEvidenceFactsUnavailable")
+              }
+            },
+          )
+      }
+      let original = observed.wait() catch {
+        _ =>
+          return {
+            capture: None,
+            close: () => false,
+            stopped: false,
+            failure: None,
+          }
+      }
       original.observe()
     },
     read_keyed: async fn(input) noraise {

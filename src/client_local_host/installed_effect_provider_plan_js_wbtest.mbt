@@ -213,20 +213,46 @@ test "provider Source handoff attaches the same original planned read once befor
     plan,
   ).unwrap()
   let foreign = effect_operation_source_plan_fixture(provider=Some(provider))
+  let (stage, input, task) = installed_effect_managed_source_occurrence(
+    owner,
+    plan.prepared,
+    plan.request,
+    0,
+  ).unwrap()
   assert_true(
-    begin_installed_effect_managed_source_read(
+    begin_installed_effect_original_source_read(
       owner,
+      plan.prepared,
+      plan.request,
       foreign.declarations[0],
       0,
+      (stage, input, task),
     )
     is Err(ForeignOriginal),
   )
+  assert_true(
+    begin_installed_effect_original_source_read(
+      owner,
+      plan.prepared,
+      plan.request,
+      plan.declarations[0],
+      0,
+      (stage, input, task + 1),
+    )
+    is Ok(SourceOccurrenceMismatch),
+  )
   assert_true(owner.reads[0] is None)
-  let (read, requirement, acquisition, capacity) = begin_installed_effect_managed_source_read(
-    owner,
-    plan.declarations[0],
-    0,
-  ).unwrap()
+  guard begin_installed_effect_original_source_read(
+      owner,
+      plan.prepared,
+      plan.request,
+      plan.declarations[0],
+      0,
+      (stage, input, task),
+    )
+    is Ok(OriginalQueryRead(read, requirement, acquisition, capacity)) else {
+    fail("expected the original Effect Source Query read")
+  }
   assert_true(physical_equal(read, owner.reads[0].unwrap()))
   assert_true(
     read.requirement is Some(original) && physical_equal(original, requirement),

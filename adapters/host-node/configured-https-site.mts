@@ -13,7 +13,6 @@ import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedRows
 import {loadAdoptedInstalledSources} from './installed-source.mjs';
 import {findInstalledSource} from './installed-source-inventory.mjs';
 import type {InventoryMember} from './installed-source-inventory.mjs';
-import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
 import type {InstalledKeyedRowOperations} from './installed-row-run.mjs';
 import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest, ResourceDiscoveryVisibility} from './in-process-client.mjs';
@@ -37,6 +36,7 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
   root: string;
   base_environment_wire: string;
   effect_base_environment_wire: string | undefined;
+  shared_publication_environment?: unknown;
   accept_cleanup(): void;
   prepare_publication(environment: unknown, wire: string, effect: unknown):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: string}>;
@@ -99,15 +99,6 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     return undefined;
   };
   return {
-    async readRuntimeIdentity(io: ConfiguredHttpsRuntimeIo) {
-      if (ports?.runtimeUrl === undefined) throw new Error('InstalledRuntimeIdentityUnavailable');
-      return installedRuntimeBundleCid(ports.runtimeUrl, {io: Object.freeze({
-        begin: (bytes: bigint) => checked(io.begin(bytes)),
-        charge: (operation: unknown, bytes: bigint) => {checked(io.charge(operation, bytes));},
-        uncertain: (operation: unknown) => {checked(io.uncertain(operation));},
-        finish: (operation: unknown) => {checked(io.finish(operation));},
-      })});
-    },
     async load(original: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) {
       const {input, capacity, root, base_environment_wire: baseEnvironmentWire} = original;
       services = createInstalledHostServices({
@@ -164,9 +155,11 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         original.prepare_publication(environment.admitted, environment.wire,
           sourceEnvironment === undefined ? undefined : effectEnvironment?.admitted),
         code => Object.assign(new Error(code), {code}));
-      completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
+      const sharedEnvironment = original.shared_publication_environment;
+      completeInstalledSourceInitialization(services, input, publication, environment.wire,
+        sharedEnvironment === undefined ? environment : undefined);
       if (members !== undefined) {
-        effectMaterial = {input, publication, publicationEnvironment: environment.admitted, members};
+        effectMaterial = {input, publication, publicationEnvironment: sharedEnvironment ?? environment.admitted, members};
       }
       return true;
     },

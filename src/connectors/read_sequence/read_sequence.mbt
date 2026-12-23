@@ -59,6 +59,11 @@ pub fn ReadSequence::spend_requests(
 }
 
 ///|
+pub fn ReadSequence::remaining_rows(self : Self) -> Int64 {
+  self.remaining_rows
+}
+
+///|
 /// Update the remaining rows and cursor history only after admitting the page.
 pub fn ReadSequence::accept_page(
   self : Self,
@@ -66,7 +71,7 @@ pub fn ReadSequence::accept_page(
   next_cursor~ : String?,
 ) -> Step {
   let rows = rows.to_int64()
-  if rows > self.remaining_rows {
+  if rows < 0L || rows > self.remaining_rows {
     return Refused(RowLimit)
   }
   match next_cursor {

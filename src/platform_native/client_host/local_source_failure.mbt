@@ -2,6 +2,16 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  HttpStatus(Int32)
+  HttpRequestLimit
+  HttpPageLimit
+  HttpResponseLimit
+  HttpCursorRepeated
+  HttpDuplicateKey
+  HttpInvalidResponse
+  HttpCredentialDenied
+  HttpUnavailable
+  HttpRetryWaitFailed
   ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied
@@ -11,6 +21,39 @@ pub enum NativeLocalSourceReadFailure {
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    HttpStatus(status) =>
+      (
+        "ACTQL_E_SOURCE_HTTP_REJECTED",
+        "The Source provider rejected the request with HTTP \{status}",
+      )
+    HttpRequestLimit =>
+      ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its request limit")
+    HttpPageLimit =>
+      ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its page limit")
+    HttpResponseLimit =>
+      ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its response capacity")
+    HttpCursorRepeated =>
+      (
+        "ACTQL_E_SOURCE_INVALID_RESPONSE", "The Source provider repeated a cursor",
+      )
+    HttpDuplicateKey =>
+      (
+        "ACTQL_E_SOURCE_INVALID_RESPONSE", "The Source provider returned a duplicate key",
+      )
+    HttpInvalidResponse =>
+      (
+        "ACTQL_E_SOURCE_INVALID_RESPONSE", "The Source response did not match its declaration",
+      )
+    HttpCredentialDenied =>
+      (
+        "ACTQL_E_SOURCE_CREDENTIAL_DENIED", "The Source read credential was refused",
+      )
+    HttpUnavailable =>
+      ("ACTQL_E_SOURCE_READ_UNAVAILABLE", "The Source read could not complete")
+    HttpRetryWaitFailed =>
+      (
+        "ACTQL_E_SOURCE_RETRY_UNAVAILABLE", "The Source read could not wait for its next request",
+      )
     ComputeSearchLimit(dimension) =>
       (
         "ACTQL_E_EXECUTION_LIMIT",

@@ -36,22 +36,6 @@ pub fn calendar_free_busy_rows_wire__js(@catalog.CalendarFreeBusyPage, FixedArra
 
 pub fn calendar_free_busy_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarFreeBusyIssue]
 
-pub fn calendar_list_column_names() -> Array[String]
-
-pub fn calendar_list_column_names__js() -> FixedArray[String]
-
-pub fn calendar_list_http_request(CalendarListRead, Int32, Int32) -> Result[CalendarListReadWire, String]
-
-pub fn calendar_list_operation() -> String
-
-pub fn calendar_list_relation_facts_wire() -> String
-
-pub fn calendar_list_response_wire(CalendarListRead, Int32, Int32, Bool, () -> Double, Bytes) -> Result[(String, Int32, Bool), (String, @catalog.CalendarListIssue?)]
-
-pub fn calendar_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarListIssue]
-
-pub fn calendar_open_list_read(FixedArray[String], FixedArray[Double]) -> Result[CalendarListRead, String]
-
 pub fn calendar_prepare_free_busy_query(Array[String], String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue]
 
 pub fn calendar_prepare_free_busy_query__js(FixedArray[String], String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue]
@@ -63,10 +47,6 @@ pub fn calendar_project_free_busy(Bytes, @catalog.CalendarFreeBusyQuery, Int32, 
 // Errors
 
 // Types and methods
-type CalendarListRead
-
-#external
-pub type CalendarListReadWire
 
 // Type aliases
 

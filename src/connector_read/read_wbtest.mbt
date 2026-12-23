@@ -16,11 +16,11 @@ fn fixture_request(after : String?) -> @http.Request {
 async test "a quota stop keeps an accepted page and its unfetched position" {
   let calls = []
   let consumed = []
-  let declared : Declaration[Int32, String, Int32] = {
+  let declared : Declaration[Array[Int32], String, Int32] = {
     next: after => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(0),
     exhausted: quota => quota == 0,
-    accept: (receipt, _) => Ok(Rows([1], Cursor("next"), receipt.use_cid)),
+    accept: (receipt, _) => Ok(Rows([1], 1, Cursor("next"), receipt.use_cid)),
   }
   let stopped = read(
     declared,
@@ -66,11 +66,11 @@ async test "a quota stop keeps an accepted page and its unfetched position" {
 async test "a repeated cursor stops before disclosing the rejected page" {
   let calls = Ref(0)
   let consumed = []
-  let declared : Declaration[Int32, String, Unit] = {
+  let declared : Declaration[Array[Int32], String, Unit] = {
     next: after => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(()),
     exhausted: _ => false,
-    accept: (receipt, _) => Ok(Rows([1], Cursor("repeat"), receipt.use_cid)),
+    accept: (receipt, _) => Ok(Rows([1], 1, Cursor("repeat"), receipt.use_cid)),
   }
   let stopped = read(
     declared,
@@ -107,16 +107,16 @@ async test "a repeated cursor stops before disclosing the rejected page" {
 }
 
 ///|
-fn progressing_fixture() -> Declaration[Int32, String, Unit] {
+fn progressing_fixture() -> Declaration[Array[Int32], String, Unit] {
   {
     next: after => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(()),
     exhausted: _ => false,
     accept: (receipt, _) => {
       match receipt.response.body {
-        b"a" => Ok(Rows([1], Cursor("next"), receipt.use_cid))
+        b"a" => Ok(Rows([1], 1, Cursor("next"), receipt.use_cid))
         b"observation" => Ok(Observation)
-        b"b" => Ok(Rows([2], Done, receipt.use_cid))
+        b"b" => Ok(Rows([2], 1, Done, receipt.use_cid))
         _ => Err("unexpected receipt")
       }
     },
@@ -263,4 +263,63 @@ async test "cancellation at the exchange keeps the accepted prefix and sends no 
   assert_eq(accepted.map(page => page.use_cid), ["first"])
   assert_eq(calls, [b"", b"next"])
   assert_eq(delivered, [1])
+}
+
+///|
+async test "the common reader rejects duplicate keys before delivering the next page" {
+  for
+    pages in [
+      [(["one", "one"], Done)],
+      [(["one"], Cursor("next")), (["one"], Done)],
+    ] {
+    let sent = Ref(0)
+    let delivered : Array[(Array[String], String, Int32)] = []
+    let declaration : ReadDeclaration[Array[String], String, Unit, Unit] = {
+      next: position => Ok(Some(fixture_request(position.cursor))),
+      accept: (receipt, _, position, _) => {
+        let (keys, next) = pages[position.page - 1]
+        Ok(Rows(keys, keys.length(), next, receipt.use_cid))
+      },
+      inspect: _ => Ok(()),
+      exhausted: _ => false,
+      keys: keys => Some(keys),
+    }
+    let result = read_with_evidence(
+      declaration,
+      { max_requests: 3, max_rows: 3L, },
+      (request, ordinal) => {
+        sent.val += 1
+        Ok(
+          (
+            {
+              use_cid: ordinal.to_string(),
+              response: {
+                accepted: true,
+                status: 200,
+                headers: [],
+                body: request.body,
+              },
+            },
+            ordinal.to_string(),
+          ),
+        )
+      },
+      {
+        current: () => Ok(()),
+        observe: (_, _) => Err(()),
+        consume: (keys, original, page) => {
+          delivered.push((keys, original, page))
+          Ok(())
+        },
+      },
+      max_pages=Some(2),
+    )
+    assert_true(result is Err({ issue: DuplicateKey, .. }))
+    assert_eq(sent.val, pages.length())
+    if pages.length() == 1 {
+      assert_eq(delivered, [])
+    } else {
+      assert_eq(delivered, [(["one"], "0", 1)])
+    }
+  }
 }

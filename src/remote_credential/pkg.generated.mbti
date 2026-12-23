@@ -3,6 +3,7 @@ package "actql/actql/remote_credential"
 
 import {
   "actql/actql/checkpoint_runtime",
+  "actql/actql/decode_core",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
 }
@@ -73,6 +74,10 @@ pub fn credential_use_json(RemoteCredentialUse) -> Result[String, RemoteCredenti
 pub fn credential_use_projection(RemoteCredentialUse) -> Array[String]
 
 pub fn installation_preparation_credential_signature_preimage(InstallationPreparationCredentialGrant) -> Result[Bytes, RemoteCredentialIssue]
+
+pub fn installed_credential_environment_name(String) -> Bool
+
+pub fn installed_credential_site_text(@decode_core.ObjectView, String) -> String?
 
 pub fn local_credential_grant_cid(LocalCredentialGrant) -> String
 
@@ -223,6 +228,18 @@ pub(all) struct InstallationPreparationSubjectFields {
   site_generation : Int32
   site_key : String
 }
+
+pub struct InstalledCredentialSite {
+  issuer : String
+  signing_key : String
+  signing_key_path : String
+  environment : String
+  journal_root : String
+  namespace_id : String
+  site_generation : Int64
+  site_key : String
+}
+pub fn InstalledCredentialSite::admit(@decode_core.ObjectView, (String) -> Bool) -> Self?
 
 type LocalCredentialGrant
 

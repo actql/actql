@@ -1,6 +1,7 @@
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {prepareInstalledHostObserver} from './installed-host-observation.mjs';
 import {ClientError} from '@actql/sdk';
+import {checked} from '../host-common/runtime-result.mjs';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
 import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure,
@@ -9,6 +10,8 @@ import type {ResourceDiscoveryRequest} from './in-process-client.mjs';
 import type {initializeAdoptedPlacedFileSite, OpenBundleJournal} from './outbound-site-gateway.mjs';
 import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 
+type SourceTransport = typeof import('./installed-source-http-transport.mjs');
+type SourceHttp = ReturnType<SourceTransport['bindInstalledSourceHttp']>;
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 
 const sourceProfiles = installedConnectors.flatMap(({source, registration}) =>
@@ -49,7 +52,8 @@ export type InstalledSiteAbi = Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
     close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
-    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>):
+    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp,
+    sourcePublicKey: (path: string) => Promise<string>):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }> & InstalledFileSiteAbi;
 
@@ -82,17 +86,27 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
   let observer: ReturnType<typeof prepareInstalledHostObserver>;
   let failure: {cause: unknown} | undefined;
-  const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
+  let sourceFiles: ReturnType<SourceTransport['createInstalledSourcePhysicalFiles']> | undefined;
+  let sourceHttp: SourceHttp | undefined;
+  const loadSourcePhysical = async () => {
+    const transport = await import('./installed-source-http-transport.mjs');
+    const files = sourceFiles ??= transport.createInstalledSourcePhysicalFiles();
+    return {files, prepare: sourceHttp ??= transport.bindInstalledSourceHttp(files, ports?.resolveSecret)};
+  };
+  const {installedConfigurationChunkBytes, installedRuntimeBundleCid} = await import('./source-profile-json.mjs');
   const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
     BigInt(installedConfigurationChunkBytes),
     () => sourceProfiles,
     async io => {
       try {
-        const [physical, loaded] = await Promise.all([
-          import('./configured-https-site.mjs'), runtime(),
-        ]);
-        site = physical.configuredHttpsSite(loaded, ports);
-        return {cid: await site.readRuntimeIdentity(io), returned: true, recover: async () => true};
+        if (ports?.runtimeUrl === undefined) throw new Error('InstalledRuntimeIdentityUnavailable');
+        const cid = await installedRuntimeBundleCid(ports.runtimeUrl, {io: Object.freeze({
+          begin: (bytes: bigint) => checked(io.begin(bytes)),
+          charge: (operation: unknown, bytes: bigint) => {checked(io.charge(operation, bytes));},
+          uncertain: (operation: unknown) => {checked(io.uncertain(operation));},
+          finish: (operation: unknown) => {checked(io.finish(operation));},
+        })});
+        return {cid, returned: true, recover: async () => true};
       } catch (cause) {
         failure = {cause};
         const pending = cause as ConfiguredHttpsRuntimeReadFailure | null | undefined;
@@ -101,9 +115,14 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
           recover: async () => cleanup !== undefined && !(await cleanup.retry()).pending};
       }
     }, async (input, runtimeIdentity) => {
-      try {return await site!.load(input, runtimeIdentity);}
+      try {
+        const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);
+        site = physical.configuredHttpsSite(loaded, ports);
+        return await site.load(input, runtimeIdentity);
+      }
       catch (cause) {failure = {cause}; return false;}
     }, async () => {
+      await sourceFiles?.close();
       await site?.close();
       return true;
     }, async () => observer = prepareInstalledHostObserver(observe, observation), prepareModelHttp,
@@ -116,7 +135,8 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
         failure = {cause};
         return false;
       }
-    });
+    }, async (...args) => (await loadSourcePhysical()).prepare(...args),
+    async path => (await loadSourcePhysical()).files.publicKey(path));
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

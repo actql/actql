@@ -110,6 +110,7 @@ priv struct LocalCommandPreparationOriginal {
   mut run_observation : LocalCommandRunObservationOriginal?
   mut project : LocalProjectConfiguration?
   file : @local_host.NativeLocalFileRun
+  http_sources : @local_host.NativeLocalHttpSourceCleanup
   cancellation_recovery : Ref[String?]
   mut host : @initial_arena.InstalledArenaHost?
   mut original_read_owner : @initial_arena.InstalledArenaPinnedLocalRead?
@@ -241,6 +242,7 @@ fn prepare_local_command_preparation_original(
     run_observation: None,
     project: None,
     file,
+    http_sources: @local_host.NativeLocalHttpSourceCleanup::new(),
     cancellation_recovery: Ref(None),
     business: business.map(candidate => {
       profile: candidate,
@@ -846,6 +848,18 @@ fn LocalCommandPreparationOriginal::close_checked(
     }
     self.cleanup_stage = "business-execution"
     command_preparation_value(self.close_business_execution())
+    if !self.http_sources.returned() {
+      self.cleanup_stage = "source-http-originals"
+      command_preparation_value(
+        self.with_host_read_cleanup(() => {
+          if self.http_sources.close() {
+            Ok(())
+          } else {
+            Err(CommandRemoteHttpCleanup)
+          }
+        }),
+      )
+    }
     command_preparation_value(
       @local_host.close_original_local_host(
         () => (self.retained_product, self.adoption),

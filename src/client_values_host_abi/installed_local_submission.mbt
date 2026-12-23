@@ -1099,7 +1099,7 @@ async fn InstalledLocalSubmission::run_computation(
         installation,
         input,
         submitted,
-        physical.site_request,
+        physical,
         preparation,
         effect,
         scope,
@@ -1695,7 +1695,7 @@ pub fn client_installed_local_submit(
       {
         read,
         compute,
-        site: site.physical_ports(),
+        site: lease.original.site_source_ports(site),
         site_stop: site.stop_port(),
         site_request: site,
       },
@@ -1743,7 +1743,7 @@ pub fn client_installed_configured_https_submit(
       {
         read,
         compute,
-        site: site.physical_ports(),
+        site: original.site_source_ports(site),
         site_stop: site.stop_port(),
         site_request: site,
       },

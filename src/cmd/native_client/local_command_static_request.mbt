@@ -191,10 +191,42 @@ fn LocalCheckContext::project_request(
     scope,
     eligible=project_directory && resident is None,
   )
-  let (publication, publication_wire) = match project {
-    Some(project) => project
-    None =>
-      local_command_project_publication(
+  let http = local_host_result(
+    capture.adopted_sdk_source_in_original_read(site_material=true),
+  )
+  let (environment, publication, publication_wire) = match
+    (project, http, original.runtime) {
+    (Some((publication, wire)), _, _) => (environment, publication, wire)
+    (None, Some(context), Some(runtime)) if context.source
+      is Some(@local_host.HttpsSite(_)) => {
+      let originals = local_host_result(
+        capture.prepare_shared_http_sources_in_original_read(context),
+      )
+      let describe = reference => {
+        for source in originals {
+          if source.describe_source(reference) is Some(profile) {
+            return Some(profile)
+          }
+        }
+        None
+      }
+      match
+        original.file.prepare_request_source_context(
+          capture,
+          runtime,
+          context.source,
+          self.audience,
+          self.connection,
+          context.environment,
+          checking=!explain,
+          describe_site=Some(describe),
+        ) {
+        Ok(value) => value
+        Err(_) => stop("LocalCheckContextUnavailable")
+      }
+    }
+    _ => {
+      let (publication, wire) = local_command_project_publication(
         environment,
         checking=if explain {
           None
@@ -203,6 +235,8 @@ fn LocalCheckContext::project_request(
         },
         resident~,
       )
+      (environment, publication, wire)
+    }
   }
   let self = { ..self, environment, }
   let observation = if explain {

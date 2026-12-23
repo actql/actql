@@ -12,6 +12,7 @@ fn claim_original_owned_credential_use(
   scope : NativeOwnedCredentialScope,
   max_uses : Int32,
   caller_transaction~ : Bool = false,
+  read_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let grant_cid = owned_credential_grant_cid(grant)
   let claimed = if caller_transaction {
@@ -59,7 +60,13 @@ fn claim_original_owned_credential_use(
   }
   let use_cid = owned_credential_use_cid(credential_use)
   let use_body = match owned_credential_use_json(credential_use) {
-    Ok(value) => @utf8.encode(use_cid + "\n" + value)
+    Ok(value) =>
+      @utf8.encode(
+        use_cid +
+        "\n" +
+        value +
+        read_target.map(target => "\n" + target.text()).unwrap_or(""),
+      )
     Err(issue) => return Err(Credential(issue))
   }
   match database.insert(use_scope(grant_cid), use_id, use_body) {

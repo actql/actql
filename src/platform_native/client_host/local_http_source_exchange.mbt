@@ -1,0 +1,179 @@
+///|
+pub(all) enum NativeLocalHttpSourceExchangeIssue[PhysicalIssue] {
+  InvalidSourceRequest
+  Wait(PhysicalIssue)
+  Charge(@rows.RowHostIssue)
+  Grant(@credential_resource.NativeCredentialResourceIssue)
+  Credential(
+    @effect.EffectSendFailure[
+      @credential_resource.NativeLocalCredentialExchangeIssue[PhysicalIssue],
+    ],
+  )
+}
+
+///|
+pub(all) enum NativeLocalHttpPhysicalFailure {
+  ResponseLimit
+  InvalidResponse
+  CredentialDenied
+  Unavailable
+}
+
+///|
+pub(all) struct NativeLocalHttpSourceTransport[Issue] {
+  exchange : @credential_resource.NativeLocalCredentialExchange[Issue]
+  close : () -> Bool
+  wait : async (Int64) -> Result[Unit, Issue] noraise
+  failure : (Issue) -> NativeLocalHttpPhysicalFailure
+}
+
+///|
+/// Allocate one signed grant lazily, after the RowRun has admitted capacity
+/// for its first response. The same grant owns all pages and retry ordinals.
+pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
+  issuer : @credential_resource.NativeSourceReadCredentialIssuer,
+  operation : @credential_resource.NativeCredentialOperation,
+  scope : @credential_resource.NativeCredentialScope,
+  max_requests : Int32,
+  request : NativeLocalSiteReadRequest,
+  physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
+) -> @local.InstalledHttpSourceExchange[
+  NativeLocalHttpSourceExchangeIssue[PhysicalIssue],
+] {
+  let original = Ref(None)
+  async fn(http, ordinal, enter, meter) noraise {
+    if original.val is None {
+      guard ordinal == 0 && (request.live)() else {
+        return Err(InvalidSourceRequest)
+      }
+      let (grant, retain) = match issuer.prepare(scope, max_requests) {
+        Ok(value) => value
+        Err(issue) => return Err(Grant(issue))
+      }
+      let service = @credential_resource.install_native_remote_credential_exchange_service(
+        issuer.database,
+        [operation],
+        _ => (request.current)(),
+        (claimed, _, _) => {
+          if !physical_equal(claimed, grant) {
+            return Err(AccessDenied)
+          }
+          retain()
+        },
+        _ => Ok(()),
+      )
+      match service {
+        Ok(service) =>
+          original.val = Some(
+            native_local_http_source_exchange(
+              service,
+              grant,
+              scope,
+              request.live,
+              physical,
+            ),
+          )
+        Err(issue) => return Err(Grant(issue))
+      }
+    }
+    guard original.val is Some(exchange) else {
+      return Err(InvalidSourceRequest)
+    }
+    exchange(http, ordinal, enter, meter)
+  }
+}
+
+///|
+/// Bind the original authorised Source grant to the existing credential
+/// takeover and HTTP accounting. The selected physical port owns the send
+/// and keeps any unreturned resources on that same attempt.
+pub fn[PhysicalIssue] native_local_http_source_exchange(
+  service : @credential_resource.NativeCredentialResourceService,
+  grant : @credential.RemoteCredentialGrant,
+  scope : @credential_resource.NativeCredentialScope,
+  current : () -> Bool,
+  physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
+) -> @local.InstalledHttpSourceExchange[
+  NativeLocalHttpSourceExchangeIssue[PhysicalIssue],
+] {
+  async fn(request, attempt, enter, meter) noraise {
+    guard request.verb is @connector_io.Get &&
+      request.operation == scope.operation &&
+      request.body.is_empty() &&
+      @connector_io.credential_request_target(request.path) is Some(target) &&
+      @credential_resource.native_credential_scope_expiry(grant, scope)
+      is Some(expiry) else {
+      return Err(InvalidSourceRequest)
+    }
+    let response = @credential_resource.observe_native_remote_credential_exchange(
+      service,
+      grant,
+      "source-read-" + attempt.to_string(),
+      scope,
+      target,
+      request.body,
+      current,
+      (request, guarded) => physical(request, () => guarded() && enter()),
+      meter,
+    )
+    response
+    .map_err(issue => NativeLocalHttpSourceExchangeIssue::Credential(issue))
+    .bind(pair => {
+      pair.1
+      .map_err(issue => Charge(issue))
+      .map(charge => {
+        (
+          @local.InstalledHttpSourceObservation::{
+            response: pair.0.http_receipt(),
+            retry_after: pair.0.headers
+            .iter()
+            .find_first(header => header.name == "retry-after"),
+            observed_at_ms: @env.now().reinterpret_as_int64(),
+            authorised_until_ms: expiry,
+          },
+          charge,
+        )
+      })
+    })
+  }
+}
+
+///|
+fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
+  self : Self[PhysicalIssue],
+  classify : (PhysicalIssue) -> NativeLocalHttpPhysicalFailure,
+) -> NativeLocalSourceReadFailure {
+  match self {
+    InvalidSourceRequest => HttpInvalidResponse
+    Wait(_) => HttpRetryWaitFailed
+    Charge(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
+      HttpResponseLimit
+    Charge(_) => HttpUnavailable
+    Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))
+    | Credential(
+      DefinitelyNotSent(
+        CredentialExchangeOwner(
+          AccessDenied
+          | Credential(@credential.CredentialGrantInactive),
+        ),
+      )
+      | PossiblySent(
+        CredentialExchangeOwner(
+          AccessDenied
+          | Credential(@credential.CredentialGrantInactive),
+        ),
+      ),
+    ) => HttpCredentialDenied
+    Credential(PossiblySent(CredentialExchangeOwner(ResourceRejected(status)))) =>
+      HttpStatus(status)
+    Credential(DefinitelyNotSent(CredentialExchangePhysical(issue)))
+    | Credential(PossiblySent(CredentialExchangePhysical(issue))) =>
+      match classify(issue) {
+        ResponseLimit => HttpResponseLimit
+        InvalidResponse => HttpInvalidResponse
+        CredentialDenied => HttpCredentialDenied
+        Unavailable => HttpUnavailable
+      }
+    Grant(_) | Credential(_) => HttpUnavailable
+  }
+}

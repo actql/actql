@@ -124,9 +124,17 @@ pub fn Client::request_bearer_file(
   _expires_at_milliseconds : Int64,
   request_target~ : @io.CredentialRequestTarget? = None,
   response_headers~ : @io.CredentialResponseHeaderNames? = None,
+  max_secret_bytes~ : Int32 = 8192,
+  before_send~ : () -> Bool = () => true,
+  adopted_ca~ : Bytes? = None,
+  direct_origin~ : Bool = false,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   ignore(request_target)
   ignore(response_headers)
+  ignore(max_secret_bytes)
+  ignore(before_send)
+  ignore(adopted_ca)
+  ignore(direct_origin)
   Err(UnsupportedTarget)
 }
 
@@ -265,7 +273,9 @@ pub fn Library::create_authenticated_client_with_custody(
   _max_response_bytes : Int64,
   _connect_timeout_ms : Int32,
   _operation_timeout_ms : Int32,
+  system_roots~ : Bool = false,
 ) -> Result[Client, NativeHttpClientCreateError] {
+  ignore(system_roots)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 

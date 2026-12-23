@@ -23,17 +23,43 @@ pub(all) enum NativeRelationQueryPhysical {
 }
 
 ///|
+pub(all) enum NativeLocalSiteReadOccurrence {
+  QuerySourceRead(
+    @host.PreparedClientProgram,
+    @local.ClientInstalledPendingSourceSlot,
+  )
+  EffectSourceRead(
+    @host.PreparedClientEffectComputation,
+    Int32,
+    (Int32, Int32, Int32),
+    @planning.QueryRequirement,
+  )
+}
+
+///|
+pub fn NativeLocalSiteReadOccurrence::index(self : Self) -> Int32 {
+  match self {
+    QuerySourceRead(_, slot) => slot.occurrence
+    EffectSourceRead(_, index, _, _) => index
+  }
+}
+
+///|
+pub(all) struct NativeLocalSiteReadRequest {
+  source : String
+  occurrence : NativeLocalSiteReadOccurrence
+  identity : @host.ClientRequestIdentity
+  definition : @publication.PublicationContract
+  owner : @local.ClientInstalledManagedRun
+  ledger : @resources.Ledger
+  live : () -> Bool
+  current : () -> Bool
+  in_original_read : ((NativeLocalJournalCapture, () -> Bool) -> Bool)?
+}
+
+///|
 /// Physical operation for the selected slot on the original Read and Ledger.
-pub type NativeLocalSiteRead = async (
-  String,
-  @host.PreparedClientProgram,
-  @host.ClientRequestIdentity,
-  @local.ClientInstalledPendingSourceSlot,
-  @local.ClientInstalledManagedRun,
-  @resources.Ledger,
-  () -> Bool,
-  (NativeLocalJournalCapture, () -> Bool) -> Bool,
-) -> NativeLocalSiteReadOutcome noraise
+pub type NativeLocalSiteRead = async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
 
 ///|
 pub(all) struct NativeLocalSiteReadOutcome {

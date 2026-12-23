@@ -11,7 +11,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
   submitted : InstalledLocalSubmissionReference,
-  site : NodeConfiguredHttpsSite,
+  physical : InstalledLocalSourcePorts,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   prepared : @host.PreparedClientEffectComputation,
   scope : String,
@@ -140,7 +140,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         registered_mapping=self.effect_mapping is Some(_),
       ).map_err(_ => UnsupportedProfile),
     )
-    let site_sources = match (sources, site.physical_ports()) {
+    let site_sources = match (sources, physical.site) {
       (None, Some(ports)) =>
         require_installed_local_submission(
           @installed_host.select_native_local_effect_site_sources(
@@ -281,39 +281,30 @@ async fn InstalledLocalSubmission::run_file_effect(
             requirement,
             current,
           ) noraise {
-            let (stage, input, task) = source.coordinates
-            let facts = () => {
-              match
-                @planning.query_requirement_source_evidence_facts(requirement) {
-                Some(value) =>
-                  Ok(@planning.query_source_evidence_fact_values_fixed(value))
-                None => Err("CheckedSourceEvidenceFactsUnavailable")
+            guard physical.site is Some(site) else {
+              return {
+                capture: None,
+                close: () => true,
+                stopped: true,
+                failure: None,
               }
             }
-            let observed = site
-              .read_effect_original(
-                source.source_ref,
+            (site.read)({
+              source: source.source_ref,
+              occurrence: EffectSourceRead(
                 prepared,
-                request,
                 index,
-                stage,
-                input,
-                task,
-                managed,
-                ledger,
-                current,
-                facts,
-              )
-              .wait() catch {
-                _ =>
-                  return {
-                    capture: None,
-                    close: () => false,
-                    stopped: false,
-                    failure: None,
-                  }
-              }
-            observed.observe()
+                source.coordinates,
+                requirement,
+              ),
+              identity: request,
+              definition: first.definition,
+              owner: managed,
+              ledger,
+              live: () => self.connection.is_open(),
+              current,
+              in_original_read: None,
+            })
           },
           observe_target: async fn(input) noraise {
             mapping
@@ -344,7 +335,7 @@ async fn InstalledLocalSubmission::run_file_effect(
               _ => false
             }
           },
-          stop: () => site.abort(),
+          stop: physical.site_stop.unwrap_or(() => ()),
         })
       _ => None
     }

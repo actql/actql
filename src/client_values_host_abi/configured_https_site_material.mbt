@@ -269,6 +269,7 @@ pub struct ConfiguredHttpsSiteMaterial {
   root : String
   base_environment_wire : String
   effect_base_environment_wire : String?
+  shared_publication_environment : @checked.CheckEnvironment?
   accept_cleanup : () -> Unit
   prepare_publication : (
     @checked.CheckEnvironment,
@@ -324,11 +325,14 @@ pub fn client_initialize_installed_local_ports(
   observe : () -> @js_async.Promise[InstalledLocalRunObserver],
   prepare_model : InstalledLocalModelHttpPrepare,
   initialize_file_site : () -> @js_async.Promise[Bool],
+  prepare_http_source : JsPrepareInstalledHttpSource,
+  prepare_source_public_key : JsPrepareSourcePublicKey,
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(() => {
     let site = match
       original.initialize_site_material(
         runtime_window, borrow_source_catalog, observe_runtime, construct, close,
+        prepare_http_source, prepare_source_public_key,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -362,6 +366,8 @@ async fn InstalledLocalRuntime::initialize_site_material(
   ],
   construct : (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool],
   close : () -> @js_async.Promise[Bool],
+  prepare_http_source : JsPrepareInstalledHttpSource,
+  prepare_source_public_key : JsPrepareSourcePublicKey,
 ) -> Result[Bool, String] noraise {
   guard original.runtime is Some(runtime) &&
     original.journal is Some(journal) &&
@@ -388,6 +394,32 @@ async fn InstalledLocalRuntime::initialize_site_material(
     let effect = effects.get(0)
     if sources.is_empty() && effect is None {
       return Ok(false)
+    }
+    let shared = match context {
+      Some(context) =>
+        match journal.prepare_shared_http_sources_in_original_read(context) {
+          Ok(originals) => originals
+          Err(_) => return Err("InstalledSourceInitializationUnavailable")
+        }
+      None => []
+    }
+    if !shared.is_empty() {
+      original.site_close = Some(close)
+    }
+    if original.bind_configured_http_sources(
+        journal, shared, runtime, prepare_http_source, prepare_source_public_key,
+      )
+      is Err(_) {
+      return Err("InstalledSourceInitializationUnavailable")
+    }
+    let sources = sources.filter(source => !source.uses_shared_http_source())
+    if sources.is_empty() && effect is None {
+      return Ok(false)
+    }
+    let runtime_cid = match
+      original.observe_configured_https_runtime(runtime_window, observe_runtime) {
+      Ok(cid) => cid
+      Err(issue) => return Err(issue)
     }
     let (physical_input, base_environment, prepare_publication) = match
       (context, sources, effect) {
@@ -422,12 +454,22 @@ async fn InstalledLocalRuntime::initialize_site_material(
             return Err("InstalledCheckEnvironmentConflict")
           }
           guard journal.configured_https_source_environment_current(
-            adopted, loaded, wire,
+            adopted,
+            loaded,
+            wire,
+            shared_sources=shared,
           ) else {
             return Err("ForeignInstalledEnvironmentOriginal")
           }
           selection
-          .prepare_publication(journal, loaded)
+          .prepare_publication(
+            journal,
+            if shared.is_empty() {
+              loaded
+            } else {
+              adopted.environment
+            },
+          )
           .map_err(_ => "InvalidPublicSourcePublication")
         }
         (
@@ -445,9 +487,24 @@ async fn InstalledLocalRuntime::initialize_site_material(
           return Err("InstalledEffectInitializationUnavailable")
         }
         let prepare = (loaded, _, _) => {
-          @installed_host.native_local_file_source_publication(loaded, [], [])
-          .map(pair => pair.0)
-          .map_err(_ => "InvalidPublicSourcePublication")
+          match context {
+            Some(adopted) if !shared.is_empty() &&
+              adopted.source is Some(@installed_host.HttpsSite(selection)) => {
+              guard @environment.shared_connector_catalogs_match(
+                @checked.checking_environment_wire(adopted.environment),
+                @checked.checking_environment_wire(loaded),
+              ) else {
+                return Err("InstalledCheckEnvironmentConflict")
+              }
+              selection
+              .prepare_publication(journal, adopted.environment)
+              .map_err(_ => "InvalidPublicSourcePublication")
+            }
+            _ =>
+              @installed_host.native_local_file_source_publication(loaded, [], [])
+              .map(pair => pair.0)
+              .map_err(_ => "InvalidPublicSourcePublication")
+          }
         }
         (
           NodeConfiguredHttpsSiteMaterialInput::from_principal(input.principal),
@@ -467,11 +524,6 @@ async fn InstalledLocalRuntime::initialize_site_material(
     } else {
       None
     }
-    let runtime_cid = match
-      original.observe_configured_https_runtime(runtime_window, observe_runtime) {
-      Ok(cid) => cid
-      Err(issue) => return Err(issue)
-    }
     guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
       original.prepare_configured_https_site(physical_input)
       is Ok((owner, capacity)) else {
@@ -486,6 +538,11 @@ async fn InstalledLocalRuntime::initialize_site_material(
         root,
         base_environment_wire: base_environment,
         effect_base_environment_wire,
+        shared_publication_environment: if shared.is_empty() {
+          None
+        } else {
+          context.map(value => value.environment)
+        },
         accept_cleanup: () => owner.accept_cleanup(),
         prepare_publication,
       },

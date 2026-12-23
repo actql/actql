@@ -165,8 +165,11 @@ const profiles = profilesOutput === undefined ? undefined : [
     '///|',
     `pub fn installed_${role}_registration(version : String) -> String? {`,
     '  match version {',
-    ...installations.flatMap(entry => entry[role] === undefined ? [] :
-      [`    ${JSON.stringify(entry[role].profileVersion)} => Some(${JSON.stringify(entry.registration)})`]),
+    ...installations.flatMap(entry => {
+      const profile = entry[role]?.profileVersion ?? (role === 'source' ? entry.commonSourceProfile : undefined);
+      return profile === undefined ? [] :
+        [`    ${JSON.stringify(profile)} => Some(${JSON.stringify(entry.registration)})`];
+    }),
     '    _ => None',
     '  }',
     '}',

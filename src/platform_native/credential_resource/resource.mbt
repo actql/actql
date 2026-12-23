@@ -193,6 +193,15 @@ fn operation_for(
 }
 
 ///|
+/// Read the lifetime of this exact credential and request scope.
+pub fn native_credential_scope_expiry(
+  grant : @credential.RemoteCredentialGrant,
+  scope : NativeCredentialScope,
+) -> Int64? {
+  grant_matches_scope(grant, scope).map(limits => limits.1)
+}
+
+///|
 fn parse_positive_int(value : String) -> Int32? {
   if value.is_empty() {
     return None
@@ -702,10 +711,26 @@ fn prepare_native_credential_resource_owned_scope(
   verb : @http.NativeHttpMethod,
   body : Bytes,
   current : (() -> Bool)?,
+  read_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativePreparedCredentialHttp, NativeCredentialResourceIssue] {
-  guard owned_operation_for(service, scope) is Some(operation) &&
-    operation.verb == verb else {
+  guard owned_operation_for(service, scope) is Some(configured) &&
+    configured.verb == verb else {
     return Err(AccessDenied)
+  }
+  let operation = match read_target {
+    None => configured
+    Some(target) => {
+      guard scope is RemoteScope(_) &&
+        verb is @http.Get &&
+        !configured.path.contains("?") &&
+        (
+          target.text() == configured.path ||
+          target.text().has_prefix(configured.path + "?")
+        ) else {
+        return Err(AccessDenied)
+      }
+      { ..configured, path: target.text(), }
+    }
   }
   guard @io.client_credential_http_admission(
       connector_http_method(verb).name(),
@@ -745,10 +770,7 @@ fn prepare_native_credential_resource_owned_scope(
     body: saved_body,
   }
   if expected_path is Some(path) {
-    guard owned_operation_for(service, scope) is Some(operation) &&
-      path == operation.path else {
-      return Err(AccessDenied)
-    }
+    guard path == operation.path else { return Err(AccessDenied) }
   }
   let trusted_now_ms = match observe_trusted_clock(service) {
     Ok(value) => value
@@ -760,7 +782,6 @@ fn prepare_native_credential_resource_owned_scope(
     Err(issue) => return Err(issue)
   }
   guard !revoked &&
-    owned_operation_for(service, scope) is Some(operation) &&
     owned_grant_matches_scope(grant, scope) is Some((max_uses, expires_at)) &&
     !use_id.is_empty() &&
     use_id.length() <= 256 &&
@@ -805,7 +826,8 @@ fn prepare_native_credential_resource_owned_scope(
         // The callback can persist a claim, lose current permission or outlive
         // the grant. Keep its original responsibility but consume no Resource
         // ordinal after a refused current authorization/lifetime/revocation.
-        if !authorize_owned_credential(service, scope, {
+        if read_target is None &&
+          !authorize_owned_credential(service, scope, {
             stage: "claim",
             grant_cid,
             use_cid: None,
@@ -844,6 +866,7 @@ fn prepare_native_credential_resource_owned_scope(
       revoked,
       scope,
       max_uses,
+      read_target~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -867,6 +890,26 @@ fn prepare_native_credential_resource_owned_scope(
     retain_remote_use_before_send(credential_use, service.retain_remote_use) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  let prepared = {
+    grant,
+    grant_cid,
+    credential_use,
+    use_id,
+    use_cid,
+    scope,
+    current,
+    raw_custody,
+    request,
+    request_target,
+    operation,
+    expires_at,
+    preparation_file,
+  }
+  // A declared read target always enters through guarded exchange, which
+  // authorizes after physical preparation and immediately before its send.
+  if read_target is Some(_) {
+    return Ok(prepared)
   }
   let send_time = match observe_trusted_clock(service) {
     Ok(value) => value
@@ -942,21 +985,7 @@ fn prepare_native_credential_resource_owned_scope(
     }
     return Err(AccessDenied)
   }
-  Ok({
-    grant,
-    grant_cid,
-    credential_use,
-    use_id,
-    use_cid,
-    scope,
-    current,
-    raw_custody,
-    request,
-    request_target,
-    operation,
-    expires_at,
-    preparation_file,
-  })
+  Ok(prepared)
 }
 
 ///|
@@ -980,6 +1009,7 @@ fn finish_native_credential_resource_response(
   prepared : NativePreparedCredentialHttp,
   response : @http.NativeHttpResponse,
   allow_missing_target~ : Bool = false,
+  allow_read_retry~ : Bool = false,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   let {
     grant,
@@ -1042,8 +1072,16 @@ fn finish_native_credential_resource_response(
   let missing_target = allow_missing_target &&
     verb == @http.Get &&
     response.status == 404
+  let throttled_read = allow_read_retry &&
+    verb == @http.Get &&
+    response.status == 429
   if @io.credential_http_is_redirect(response.status) ||
-    (verb == @http.Get && !(outcome is Succeeded(_)) && !missing_target) {
+    (
+      verb == @http.Get &&
+      !(outcome is Succeeded(_)) &&
+      !missing_target &&
+      !throttled_read
+    ) {
     return Err(ResourceRejected(response.status))
   }
   // Authorized Effect callers still receive provider rejections for their own
@@ -1196,8 +1234,14 @@ fn read_owned_credential_use(
   service : NativeCredentialResourceService,
   grant : NativeOwnedCredentialGrant,
   use_id : String,
+  read_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
-  read_owned_credential_use_record(service.database, grant, use_id)
+  read_owned_credential_use_record(
+    service.database,
+    grant,
+    use_id,
+    read_target~,
+  )
 }
 
 ///|
@@ -1206,6 +1250,7 @@ fn read_owned_credential_use_record(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  read_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let grant_cid = owned_credential_grant_cid(grant)
   let use_record = match
@@ -1218,7 +1263,7 @@ fn read_owned_credential_use_record(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  admit_owned_credential_use_record(grant, use_id, use_record)
+  admit_owned_credential_use_record(grant, use_id, use_record, read_target~)
 }
 
 ///|
@@ -1228,18 +1273,23 @@ fn admit_owned_credential_use_record(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   use_record : @sqlite.NativeJournalValue,
+  read_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let use_record_text = @utf8.decode(use_record.body) catch {
     _ => return Err(Journal(@sqlite.Collision))
   }
-  guard first_newline(use_record_text) is Some(use_separator) else {
-    return Err(Journal(@sqlite.Collision))
+  let fields = use_record_text
+    .split("\n")
+    .map(value => value.to_owned())
+    .collect()
+  let (use_cid, use_json) = match fields {
+    [cid, json] if read_target is None => (cid, json)
+    [cid, json, target] if grant is RemoteGrant(_) &&
+      @io.credential_request_target(target) is Some(_) &&
+      read_target.map(expected => expected.text() == target).unwrap_or(true) =>
+      (cid, json)
+    _ => return Err(Journal(@sqlite.Collision))
   }
-  let use_cid = use_record_text.unsafe_substring(start=0, end=use_separator)
-  let use_json = use_record_text.unsafe_substring(
-    start=use_separator + 1,
-    end=use_record_text.length(),
-  )
   let admitted_use = match
     admit_owned_credential_use(grant, use_json, use_cid) {
     Ok(value) => value

@@ -38,25 +38,10 @@ pub fn read_installed_site(
     text("apiOrigin") is Some(origin) &&
     origin.has_prefix("https://") &&
     valid_origin(origin) &&
-    [
-      "owner", "repo", "namespaceId", "environment", "siteKey", "credentialAuthorityId",
-      "credentialKeyId",
-    ].all(name => @decode.lookup(site, name) is Some(_)) &&
-    @decode.required(site, "siteGeneration").bind(@decode.safe_integer) is Ok(_) &&
-    ["credentialPrivateKeyPath", "journalRoot"].all(name => {
-      text(name) is Some(value) && absolute(value)
-    }) &&
+    @credential.InstalledCredentialSite::admit(site, absolute)
+    is Some(credential) &&
     text("tokenEnvironment") is Some(token_environment) &&
-    !token_environment.is_empty() &&
-    token_environment.length() <= 64 &&
-    token_environment
-    .iter()
-    .all(character => {
-      character == '_' ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9')
-    }) &&
-    !(token_environment[0] >= '0' && token_environment[0] <= '9') else {
+    @credential.installed_credential_environment_name(token_environment) else {
     return Err(InvalidSite)
   }
   if @decode.lookup(site, "caPath") is Some(ca_path) &&
@@ -68,19 +53,12 @@ pub fn read_installed_site(
     repository_access_valid(owner, repo) else {
     return Err(InvalidRepository)
   }
-  guard text("credentialAuthorityId") is Some(authority) &&
-    !authority.is_empty() &&
-    ["namespaceId", "environment", "siteKey", "credentialKeyId"].all(name => {
-      text(name) is Some(value) && !value.is_empty()
-    }) else {
-    return Err(InvalidCredentialSite)
-  }
   let host = origin.clamped_view(start=8).to_owned()
   Ok({
     origin,
     owner,
     repo,
-    authority,
+    authority: credential.issuer,
     connection: "github:" + host + "/" + owner + "/" + repo,
   })
 }

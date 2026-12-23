@@ -34,7 +34,7 @@ pub type NodeReadOutput
 
 #external
 pub type Ports
-pub fn Ports::custody(Self) -> @connector_read.Custody[@json.Json, NodeReadFailure]
+pub fn Ports::custody(Self) -> @connector_read.Custody[Array[@json.Json], NodeReadFailure]
 pub fn Ports::http(Self) -> async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, NodeReadFailure] noraise
 
 #external

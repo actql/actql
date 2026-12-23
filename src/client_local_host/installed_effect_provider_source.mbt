@@ -154,6 +154,47 @@ pub fn begin_installed_effect_managed_source_read(
 }
 
 ///|
+/// Lend the exact Effect Plan occurrence through the shared row reader.
+pub fn begin_installed_effect_original_source_read(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+  declaration : @row_source_host.RowDeclaration,
+  occurrence : Int32,
+  coordinates : (Int32, Int32, Int32),
+) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue] {
+  let expected = match
+    installed_effect_managed_source_occurrence(
+      owner, prepared, request, occurrence,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if expected != coordinates {
+    return Ok(SourceOccurrenceMismatch)
+  }
+  guard owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
+    plan.whole_sources.get(occurrence) is Some(selected) else {
+    return Err(ForeignOriginal)
+  }
+  match selected {
+    Some(_) =>
+      begin_installed_effect_managed_whole_source_read(
+        owner, prepared, request, declaration, occurrence,
+      ).map(data => {
+        let (read, original, acquisition, capacity) = data
+        OriginalWholeRead(read, original, acquisition, capacity)
+      })
+    None =>
+      begin_installed_effect_managed_source_read(owner, declaration, occurrence).map(data => {
+          let (read, requirement, acquisition, capacity) = data
+          OriginalQueryRead(read, requirement, acquisition, capacity)
+        },
+      )
+  }
+}
+
+///|
 /// Immutable variant and owner correspondence only; opening a physical read
 /// remains the separate current-fenced managed read entrance.
 pub fn installed_effect_managed_source_input_kind(

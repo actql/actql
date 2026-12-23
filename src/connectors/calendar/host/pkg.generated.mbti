@@ -1,0 +1,82 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/calendar/host"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
+  "actql/actql/connectors/calendar/catalog",
+  "actql/actql/connectors/read_sequence/declared_list",
+  "actql/actql/decode_core",
+  "actql/actql/execution_relation",
+  "actql/actql/remote_credential",
+}
+
+// Values
+pub fn admit_calendar_source_definition(@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, CalendarSourceInstallationIssue]
+
+pub fn admit_calendar_source_profile(@decode_core.Cursor) -> Result[CalendarSourceProfile, CalendarSourceInstallationIssue]
+
+pub fn admit_calendar_source_site(@decode_core.Cursor) -> Result[CalendarSourceSite, CalendarSourceInstallationIssue]
+
+pub fn calendar_list_operation_route() -> @declared_list.RequestSpec
+
+pub let calendar_source_profile_version : String
+
+// Errors
+
+// Types and methods
+pub struct CalendarInstalledList {
+  declaration : @client_row_source_host.RowDeclaration
+  capacity : @execution_relation.ExecutionCapacity
+  bounds : @client_local_host.InstalledHttpSourceReadBounds
+  input_limits : @client_row_source_host.RowInputLimits
+  config : CalendarListReadLimits
+  target_bytes : Int32
+}
+pub fn CalendarInstalledList::codec(Self, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
+pub fn CalendarInstalledList::prepare(CalendarSourceProfile, CalendarSourceSite) -> Result[Self, CalendarSourceInstallationIssue]
+
+pub(all) struct CalendarListPageRequest {
+  operation : String
+  path : String
+  query : Array[(String, String)]
+}
+pub fn CalendarListPageRequest::http_request(Self, Int32, Int32) -> @connector_io.Request?
+
+pub(all) struct CalendarListReadLimits {
+  response : @catalog.CalendarListLimits
+  progress : @declared_list.PageReadLimits
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
+}
+
+pub(all) enum CalendarSourceInstallationIssue {
+  Profile
+  Limits
+  Site
+}
+
+pub struct CalendarSourceProfile {
+  connector_id : String
+  site_path : String
+  account : String
+  read : CalendarListReadLimits
+  max_declaration_bytes : Int32
+  max_declaration_nodes : Int32
+  max_secret_bytes : Int32
+  max_ca_bytes : Int32
+}
+
+pub struct CalendarSourceSite {
+  origin : String
+  credential : @remote_credential.InstalledCredentialSite
+  ca_path : String?
+  public_key_path : String?
+  secret_path : String?
+}
+
+// Type aliases
+
+// Traits

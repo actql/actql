@@ -38,6 +38,8 @@ pub fn credential_http_text_original_matches(FixedArray[String], String, String,
 
 pub fn credential_method(String) -> Method?
 
+pub fn credential_query_target(String, ArrayView[(String, String)], Int32) -> CredentialRequestTarget?
+
 pub fn credential_request_body_shape(Method, Bool, require_body? : Bool) -> Bool
 
 pub fn credential_request_headers(Array[(String, String)]) -> Result[CredentialRequestHeaders, RequestHeaderIssue]

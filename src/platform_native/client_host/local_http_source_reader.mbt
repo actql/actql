@@ -1,0 +1,148 @@
+///|
+pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
+  codec : @local.InstalledHttpSourceCodec[CodecIssue]
+  exchange : @local.InstalledHttpSourceExchange[ExchangeIssue]
+  close : () -> Bool
+  wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise
+  codec_failure : (CodecIssue) -> NativeLocalSourceReadFailure
+  exchange_failure : (ExchangeIssue) -> NativeLocalSourceReadFailure
+}
+
+///|
+/// Site construction only describes the adopted source. Reader preparation
+/// receives the already selected occurrence, its original Read and current
+/// guard. It must return custody for every physical object before sending.
+pub type NativeLocalHttpSourceReaderPrepare[CodecIssue, ExchangeIssue] = (
+  NativeLocalSiteReadRequest,
+  @local.ClientInstalledOriginalSourceRead,
+) -> Result[
+  NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue],
+  NativeLocalSourceReadFailure?,
+]
+
+///|
+/// The standard unkeyed HTTP Source installs as the existing Site reader.
+/// Its unkeyed occurrence is always resolved against the same declaration.
+pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
+  profile : NativeLocalSiteProfile,
+  bounds : @local.InstalledHttpSourceReadBounds,
+  prepare : NativeLocalHttpSourceReaderPrepare[CodecIssue, ExchangeIssue],
+  yield_turn : async () -> Bool noraise,
+) -> NativeLocalSiteSources {
+  let describe = source => {
+    @rows.row_declaration_view(profile.declaration, source).map(_ => profile)
+  }
+  {
+    describe,
+    read: async fn(input) noraise {
+      let { source, occurrence, identity, owner, ledger, live, current, .. } = input
+      let refused : NativeLocalSiteReadOutcome = {
+        capture: None,
+        close: () => true,
+        stopped: true,
+        failure: None,
+      }
+      guard describe(source) is Some(_) && live() else { return refused }
+      let selection = match occurrence {
+        QuerySourceRead(program, slot) =>
+          @local.begin_installed_original_source_read(
+            owner,
+            program,
+            identity,
+            profile.declaration,
+            slot.occurrence,
+            coordinates=Some(
+              (slot.subject.stage, slot.subject.input, slot.task),
+            ),
+          )
+        EffectSourceRead(prepared, index, coordinates, _) =>
+          @local.begin_installed_effect_original_source_read(
+            owner,
+            prepared,
+            identity,
+            profile.declaration,
+            index,
+            coordinates,
+          )
+      }
+      guard selection is Ok(selected) else { return refused }
+      let read = match selected {
+        @local.OriginalQueryRead(read, _, _, _)
+        | @local.OriginalWholeRead(read, _, _, _) => read
+        @local.SourceOccurrenceMismatch => return refused
+      }
+      let reader = match prepare(input, selected) {
+        Ok(value) => value
+        Err(failure) =>
+          return {
+            ..refused,
+            close: () => @local.retire_installed_source_read(read) is Ok(_),
+            failure,
+          }
+      }
+      let transport_closed = Ref(false)
+      let close_transport = () => {
+        if !transport_closed.val {
+          transport_closed.val = (reader.close)()
+        }
+        transport_closed.val
+      }
+      let capture = @local.capture_installed_http_source(
+        selected,
+        ledger,
+        "http-source-" + occurrence.index().to_string(),
+        bounds,
+        reader.codec,
+        reader.exchange,
+        close_transport,
+        live,
+        reader.wait,
+        yield_turn,
+      )
+      {
+        failure: match capture {
+          Ok(_) => None
+          Err(issue) =>
+            installed_http_source_failure(
+              issue,
+              reader.codec_failure,
+              reader.exchange_failure,
+            )
+        },
+        capture: if capture is Ok(value) && current() {
+          Some(value)
+        } else {
+          None
+        },
+        close: () => {
+          close_transport() &&
+          @local.retire_installed_source_read(read) is Ok(_)
+        },
+        stopped: close_transport(),
+      }
+    },
+    read_keyed: _ => { capture: None, close: () => true, stopped: true, },
+  }
+}
+
+///|
+fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
+  issue : @local.InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
+  codec : (CodecIssue) -> NativeLocalSourceReadFailure,
+  exchange : (ExchangeIssue) -> NativeLocalSourceReadFailure,
+) -> NativeLocalSourceReadFailure? {
+  match issue {
+    SourceNotCurrent => None
+    RowLimit => Some(RowLimit("Source read exceeded its row limit"))
+    RequestLimit => Some(HttpRequestLimit)
+    PageLimit => Some(HttpPageLimit)
+    RepeatedCursor => Some(HttpCursorRepeated)
+    DuplicateKey => Some(HttpDuplicateKey)
+    Codec(issue) => Some(codec(issue))
+    Exchange(issue) => Some(exchange(issue))
+    Row(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
+      Some(HttpResponseLimit)
+    ForeignResponse => Some(HttpInvalidResponse)
+    Read(_) | Row(_) => Some(HttpUnavailable)
+  }
+}

@@ -82,16 +82,31 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
     result.portableAcquisitionPackage = moonbitPackage;
     acquisition = node;
   }
-  const source = nodeRole(acquisition, 'source', path);
+  let commonSourceProfile: string | undefined;
+  let source: JsonObject | undefined;
+  if (record(acquisition) && Object.hasOwn(acquisition, 'moonbit')) {
+    const compiled = acquisition.moonbit;
+    if (!hasOnly(acquisition, ['moonbit']) || !record(compiled) ||
+        !hasOnly(compiled, ['profileVersion']) ||
+        typeof compiled.profileVersion !== 'string' ||
+        !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(compiled.profileVersion)) {
+      throw new Error(`Invalid shared Source profile: ${path}`);
+    }
+    commonSourceProfile = compiled.profileVersion;
+  } else {
+    source = nodeRole(acquisition, 'source', path);
+  }
   const effect = effectRole(value.effect, path);
   const installation = value.installation;
-  if (installation !== undefined || source !== undefined || effect !== undefined) {
-    if (!record(installation) || Object.hasOwn(installation, 'source') || Object.hasOwn(installation, 'effect')) {
+  if (installation !== undefined || source !== undefined || effect !== undefined || commonSourceProfile !== undefined) {
+    if (!record(installation) || Object.hasOwn(installation, 'source') || Object.hasOwn(installation, 'effect') ||
+        Object.hasOwn(installation, 'commonSourceProfile')) {
       throw new Error(`Invalid Host bundle manifest (keys): ${path}`);
     }
     result.host = {installation: {
       ...installation,
       ...(source === undefined ? {} : {source}),
+      ...(commonSourceProfile === undefined ? {} : {commonSourceProfile}),
       ...(effect === undefined ? {} : {effect}),
     }};
   }

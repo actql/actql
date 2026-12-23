@@ -230,7 +230,7 @@ fn GitHubRead::accept(
   self : Self,
   receipt : @http.Receipt,
   remaining : Int32,
-) -> Result[@progress.Page[Json], Issue] {
+) -> Result[@progress.Page[Array[Json]], Issue] {
   if self.comments is Some(original) {
     if @catalog.issue_comments_read_accept(original, receipt.response.body)
       is Err(issue) {
@@ -240,7 +240,13 @@ fn GitHubRead::accept(
       .map_err(issue => Decode(issue))
       .map(page => {
         match page {
-          Some(page) => Rows(page.rows.map(comment_row), More, receipt.use_cid)
+          Some(page) =>
+            Rows(
+              page.rows.map(comment_row),
+              page.rows.length(),
+              More,
+              receipt.use_cid,
+            )
           None => Observation
         }
       })
@@ -275,6 +281,7 @@ fn GitHubRead::accept(
       .map(page => {
         Rows(
           page.0,
+          page.0.length(),
           page.1.map(cursor => @progress.Cursor(cursor)).unwrap_or(Done),
           decoder.use_cid,
         )
@@ -286,7 +293,7 @@ fn GitHubRead::accept(
 ///|
 fn GitHubRead::declaration(
   self : Self,
-) -> @progress.Declaration[Json, Issue, @catalog.RateLimitBasis] {
+) -> @progress.Declaration[Array[Json], Issue, @catalog.RateLimitBasis] {
   {
     next: after => self.request(after),
     accept: (reply, remaining) => self.accept(reply, remaining),
@@ -323,7 +330,7 @@ pub fn GitHubRead::retire(self : Self) -> Bool {
 pub async fn[Cause] GitHubRead::run(
   self : Self,
   http : @http.Http[Cause],
-  custody : @progress.Custody[Json, Cause],
+  custody : @progress.Custody[Array[Json], Cause],
 ) -> Result[
   Array[@progress.AcceptedPage],
   @progress.Stopped[Issue, @catalog.RateLimitBasis, Cause],

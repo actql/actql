@@ -542,13 +542,14 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
   adopted : NativeLocalAdoptedRequestEnvironment,
   loaded : @checked.CheckEnvironment,
   loaded_wire : String,
+  shared_sources~ : Array[NativeLocalHttpSourceOriginal] = [],
 ) -> Bool {
   let actual = @checked.checking_environment_cid(loaded)
   if actual == @checked.checking_environment_cid(adopted.environment) {
     return true
   }
   guard adopted.source is Some(HttpsSite(site)) &&
-    site.resident is Some(resident) &&
+    (site.resident is Some(_) || !shared_sources.is_empty()) &&
     self.retained_operator_settings() is Some((_, name, _)) &&
     self.selected_configuration_in_original_read(name) is Ok(bytes) else {
     return false
@@ -581,11 +582,23 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
       is Some(site_environment) else {
       return Err(Journal(RuntimeBinding(EnvironmentMismatch)))
     }
-    let binding = resident.binding
+    let selected = site.resident
+      .map(resident => {
+        let binding = resident.binding
+        [
+          (binding.source_ref, binding.source_contract_cid),
+          ..resident.additional,
+        ]
+      })
+      .unwrap_or([])
+    let common_connectors = shared_sources.map(source => {
+      source.definition.declaration.connector_id
+    })
     let compatible = local_runtime_source_installations_environment_compatible(
       authored,
       site_environment,
-      [(binding.source_ref, binding.source_contract_cid), ..resident.additional],
+      selected,
+      site_connectors=common_connectors,
     ) catch {
       _ => false
     }

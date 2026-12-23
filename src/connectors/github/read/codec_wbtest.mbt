@@ -55,7 +55,7 @@ test "PullRequest read emits all declared fields without coercing native identit
   let read = pr_read("R_A")
   let plan = read.declaration()
   let page = (plan.accept)(test_receipt(native_pull_request_bridge_body()), 2).unwrap()
-  guard page is Rows(rows, Done, "original-use") else {
+  guard page is Rows(rows, 1, Done, "original-use") else {
     abort("expected a completed page")
   }
   let expected : Json = [
@@ -141,7 +141,7 @@ test "comment read projects exactly six Source columns and preserves Int64 ident
   )
   (plan.next)(None).unwrap().unwrap() |> ignore
   let page = (plan.accept)(test_receipt(comment_bridge_page_body()), 18).unwrap()
-  guard page is Rows(rows, More, "original-use") else {
+  guard page is Rows(rows, 1, More, "original-use") else {
     abort("expected one comment page")
   }
   let expected : Json = [

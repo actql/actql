@@ -1093,9 +1093,7 @@ static bool actql_read_credential_header(actql_native_http_client *client,
 ) {
   *authorization_out = NULL;
   *authorization_length_out = 0;
-  enum { ACTQL_BEARER_BUFFER_BYTES = 8192 };
-  if ((path == NULL && projection == NULL) || max_bytes == 0 ||
-      max_bytes > ACTQL_BEARER_BUFFER_BYTES) {
+  if ((path == NULL && projection == NULL) || max_bytes == 0) {
     return false;
   }
   struct stat expected_secret;
@@ -1113,7 +1111,6 @@ static bool actql_read_credential_header(actql_native_http_client *client,
     descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   }
   if (descriptor < 0) return false;
-  unsigned char secret[ACTQL_BEARER_BUFFER_BYTES + 1];
   size_t secret_length = 0;
   struct stat opened_secret;
   bool secret_valid = secret_generation_valid && fstat(descriptor, &opened_secret) == 0 &&
@@ -1122,12 +1119,19 @@ static bool actql_read_credential_header(actql_native_http_client *client,
       ? actql_native_private_file_projection_matches(projection, descriptor)
       : actql_same_file_generation(&expected_secret, &opened_secret)) &&
     (opened_secret.st_mode & 077) == 0 &&
-    (!strict || opened_secret.st_uid == geteuid());
-  while (secret_valid && secret_length <= max_bytes) {
+    (!strict || opened_secret.st_uid == geteuid()) && opened_secret.st_size > 0 &&
+    (uintmax_t)opened_secret.st_size <= max_bytes &&
+    (uintmax_t)opened_secret.st_size < SIZE_MAX;
+  size_t physical_bytes = secret_valid ? (size_t)opened_secret.st_size : 0;
+  size_t buffer_bytes = physical_bytes + 1;
+  unsigned char *secret = secret_valid ? malloc(buffer_bytes) : NULL;
+  unsigned char *verified_secret = secret_valid ? malloc(buffer_bytes) : NULL;
+  secret_valid = secret != NULL && verified_secret != NULL;
+  while (secret_valid && secret_length < buffer_bytes) {
     ssize_t count = read(
       descriptor,
       secret + secret_length,
-      max_bytes + 1 - secret_length
+      buffer_bytes - secret_length
     );
     if (count < 0) {
       secret_valid = false;
@@ -1135,21 +1139,17 @@ static bool actql_read_credential_header(actql_native_http_client *client,
     }
     if (count == 0) break;
     secret_length += (size_t)count;
-    if (secret_length > max_bytes) {
-      secret_valid = false;
-      break;
-    }
   }
-  unsigned char verified_secret[ACTQL_BEARER_BUFFER_BYTES + 1];
+  secret_valid = secret_valid && secret_length == physical_bytes;
   size_t verified_length = 0;
   if (secret_valid && lseek(descriptor, 0, SEEK_SET) < 0) {
     secret_valid = false;
   }
-  while (secret_valid && verified_length <= max_bytes) {
+  while (secret_valid && verified_length < buffer_bytes) {
     ssize_t count = read(
       descriptor,
       verified_secret + verified_length,
-      max_bytes + 1 - verified_length
+      buffer_bytes - verified_length
     );
     if (count < 0) {
       secret_valid = false;
@@ -1157,17 +1157,16 @@ static bool actql_read_credential_header(actql_native_http_client *client,
     }
     if (count == 0) break;
     verified_length += (size_t)count;
-    if (verified_length > max_bytes) {
-      secret_valid = false;
-      break;
-    }
   }
   if (secret_valid &&
       (verified_length != secret_length ||
        memcmp(secret, verified_secret, secret_length) != 0)) {
     secret_valid = false;
   }
-  actql_clear_secret(verified_secret, sizeof(verified_secret));
+  if (verified_secret != NULL) {
+    actql_clear_secret(verified_secret, buffer_bytes);
+    free(verified_secret);
+  }
   struct stat completed_secret;
   if (!secret_valid || fstat(descriptor, &completed_secret) != 0 ||
       !actql_same_file_generation(&opened_secret, &completed_secret) ||
@@ -1181,12 +1180,12 @@ static bool actql_read_credential_header(actql_native_http_client *client,
     atomic_store_explicit(&client->credential_close_unknown, true, memory_order_relaxed);
     secret_valid = false;
   }
-  if (strict) {
+  if (secret_valid && strict) {
     if (secret_length > 0 && secret[secret_length - 1] == '\n') {
       secret_length -= 1;
     }
     if (!actql_bearer_b64token(secret, secret_length)) secret_valid = false;
-  } else {
+  } else if (secret_valid) {
     while (secret_length > 0 &&
            (secret[secret_length - 1] == '\n' ||
             secret[secret_length - 1] == '\r')) {
@@ -1208,7 +1207,10 @@ static bool actql_read_credential_header(actql_native_http_client *client,
     memcpy(authorization + header->prefix_length, secret, secret_length);
     authorization[authorization_length] = '\0';
   }
-  actql_clear_secret(secret, sizeof(secret));
+  if (secret != NULL) {
+    actql_clear_secret(secret, buffer_bytes);
+    free(secret);
+  }
   if (authorization == NULL) return false;
   *authorization_out = authorization;
   *authorization_length_out = authorization_length;
@@ -1326,7 +1328,9 @@ static void *actql_http_create_authenticated_client(
     actql_set_client_constructor_error(client, "invalid HTTP client configuration");
     return client;
   }
-  client->ca_path = actql_copy_constructor_path(library, ca_path, ca_path_length);
+  if (ca_path_length > 0) {
+    client->ca_path = actql_copy_constructor_path(library, ca_path, ca_path_length);
+  }
   if (mutual) {
     client->certificate_path = actql_copy_constructor_path(
       library, certificate_path,
@@ -1337,7 +1341,7 @@ static void *actql_http_create_authenticated_client(
   if (bearer) {
     client->bearer_path = actql_copy_constructor_path(library, bearer_path, bearer_path_length);
   }
-  if (client->ca_path == NULL ||
+  if ((ca_path_length > 0 && client->ca_path == NULL) ||
       (mutual && (client->certificate_path == NULL ||
         client->key_path == NULL)) ||
       (bearer && client->bearer_path == NULL)) {
@@ -1498,7 +1502,9 @@ static int32_t actql_native_http_client_post_json_owned(
   ACTQL_SET(ACTQL_CURLOPT_POSTFIELDS, body);
   ACTQL_SET(ACTQL_CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body_length);
   ACTQL_SET(ACTQL_CURLOPT_HTTPHEADER, headers);
-  ACTQL_SET(ACTQL_CURLOPT_CAINFO, client->ca_path);
+  if (client->ca_path != NULL) {
+    ACTQL_SET(ACTQL_CURLOPT_CAINFO, client->ca_path);
+  }
   if (client->certificate_path != NULL) {
     ACTQL_SET(ACTQL_CURLOPT_SSLCERT, client->certificate_path);
     ACTQL_SET(ACTQL_CURLOPT_SSLKEY, client->key_path);
@@ -1727,6 +1733,16 @@ typedef struct {
   unsigned char fingerprint[32];
 } actql_http_adopted_mtls;
 
+typedef bool (*actql_http_authorize_send)(void *);
+
+typedef struct {
+  void *state;
+  actql_http_authorize_send authorize;
+  int32_t max_secret_bytes;
+  actql_http_pem_blob ca;
+  bool direct_origin;
+} actql_http_send_guard;
+
 static int32_t actql_native_http_client_request_owned(
   actql_native_http_client *client,
   moonbit_bytes_t method,
@@ -1745,7 +1761,8 @@ static int32_t actql_native_http_client_request_owned(
   int64_t expires_at_milliseconds,
   actql_http_header_capture *capture,
   bool incremental,
-  actql_http_adopted_mtls *adopted_mtls
+  actql_http_adopted_mtls *adopted_mtls,
+  const actql_http_send_guard *before_send
 ) {
   actql_native_http_library *library = client ? client->library : NULL;
   if (client == NULL || client->closed) return 3;
@@ -1789,7 +1806,8 @@ static int32_t actql_native_http_client_request_owned(
           bearer_path,
           credential_projection,
           credential_header,
-          require_deadline ? 8192 : ACTQL_BEARER_FILE_MAX_BYTES,
+          before_send ? before_send->max_secret_bytes :
+            (require_deadline ? 8192 : ACTQL_BEARER_FILE_MAX_BYTES),
           credential_projection != NULL || !require_deadline,
           &authorization,
           &authorization_length
@@ -1892,7 +1910,14 @@ static int32_t actql_native_http_client_request_owned(
     ACTQL_SET(ACTQL_CURLOPT_SSL_CTX_FUNCTION, library->configure_peer_pin);
     ACTQL_SET(ACTQL_CURLOPT_SSL_CTX_DATA, adopted_mtls->fingerprint);
   } else {
-    ACTQL_SET(ACTQL_CURLOPT_CAINFO, client->ca_path);
+    if (before_send && before_send->direct_origin) {
+      ACTQL_SET(ACTQL_CURLOPT_PROXY, "");
+    }
+    if (before_send && before_send->ca.len != 0) {
+      ACTQL_SET(ACTQL_CURLOPT_CAINFO_BLOB, &before_send->ca);
+    } else if (client->ca_path != NULL) {
+      ACTQL_SET(ACTQL_CURLOPT_CAINFO, client->ca_path);
+    }
     if (client->certificate_path != NULL) {
       ACTQL_SET(ACTQL_CURLOPT_SSLCERT, client->certificate_path);
       ACTQL_SET(ACTQL_CURLOPT_SSLKEY, client->key_path);
@@ -1944,6 +1969,19 @@ static int32_t actql_native_http_client_request_owned(
         ? "bearer credential unavailable" : !current_deadline
         ? "credential deadline expired" : "HTTP request cancelled");
       return !current_installation ? 5 : !current_deadline ? 4 : 2;
+    }
+  }
+  if (configured && before_send != NULL) {
+    // The file and handle are ready. Lend current authority only for this
+    // send, before libcurl can enter physical transport.
+    moonbit_incref(before_send->state);
+    if (!before_send->authorize(before_send->state)) {
+      client->library->slist_free_all(headers);
+      actql_http_cleanup_easy(client, curl);
+      free(method_text);
+      free(url_text);
+      free(transfer);
+      return 2;
     }
   }
   if (configured && !actql_http_transport_entry(client)) configured = false;
@@ -2031,7 +2069,7 @@ int32_t actql_native_http_client_request(
     credential_line, credential_name_length, credential_line_length);
   int32_t result = actql_native_http_client_request_owned(client, method, method_length,
     url, url_length, NULL, headers, headers_length, body, body_length, client->bearer_path, NULL,
-    client->bearer_path ? &selected : NULL, false, 0, NULL, false, NULL);
+    client->bearer_path ? &selected : NULL, false, 0, NULL, false, NULL, NULL);
   actql_http_end_request(client);
   return result;
 }
@@ -2071,7 +2109,7 @@ int32_t actql_native_http_client_request_adopted_mtls(
   int32_t result = client->adopted_mtls_only && client->library->configure_peer_pin ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, NULL, headers, headers_length, body, body_length,
-      NULL, NULL, NULL, false, 0, NULL, false, &original) : 6;
+      NULL, NULL, NULL, false, 0, NULL, false, &original, NULL) : 6;
   actql_http_end_request(client);
   return result;
 }
@@ -2084,16 +2122,24 @@ int32_t actql_native_http_client_request_bearer_file(
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
   moonbit_bytes_t secret_path, int32_t secret_path_length,
+  int32_t max_secret_bytes,
+  moonbit_bytes_t ca, int32_t ca_length, bool direct_origin,
   int64_t expires_at_milliseconds,
   bool capture_headers, void *header_state, actql_http_header_feed feed_header,
   moonbit_bytes_t credential_line, int32_t credential_name_length,
-  int32_t credential_line_length
+  int32_t credential_line_length,
+  void *before_send, actql_http_authorize_send authorize_send
 ) {
   if (!actql_http_begin_request(client)) return 3;
   actql_http_credential_header selected = actql_http_borrow_credential_header(
     credential_line, credential_name_length, credential_line_length);
   actql_http_header_capture capture = {header_state, feed_header};
-  if (client->projected_bearer_only || (capture_headers && (!header_state || !feed_header))) {
+  actql_http_send_guard guard = {
+    before_send, authorize_send, max_secret_bytes,
+    {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, direct_origin
+  };
+  if (!before_send || !authorize_send || max_secret_bytes <= 0 ||
+      client->projected_bearer_only || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
     return 6;
   }
@@ -2102,7 +2148,7 @@ int32_t actql_native_http_client_request_bearer_file(
   int32_t result = path && (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, path, NULL, &selected,
-      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL) : 6;
+      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL, &guard) : 6;
   free(request_target);
   free(path);
   actql_http_end_request(client);
@@ -2133,7 +2179,7 @@ int32_t actql_native_http_client_start_bearer_post(
     char *path = actql_copy_text(secret_path, secret_path_length);
     result = path ? actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, NULL, headers, headers_length, body, body_length, path, NULL, &selected,
-      true, expires_at_milliseconds, NULL, true, NULL) : 6;
+      true, expires_at_milliseconds, NULL, true, NULL, NULL) : 6;
     free(path);
   }
   actql_http_end_request(client);
@@ -2160,7 +2206,7 @@ int32_t actql_native_http_client_start_projected_json_post(
     result = projection ? actql_native_http_client_request_owned(client,
       (moonbit_bytes_t)method, sizeof(method) - 1, url, url_length, NULL,
       headers, headers_length, body, body_length, NULL, projection, &selected,
-      true, expires_at_milliseconds, NULL, true, NULL) : 5;
+      true, expires_at_milliseconds, NULL, true, NULL, NULL) : 5;
   }
   actql_http_end_request(client);
   return result;
@@ -2240,7 +2286,7 @@ int32_t actql_native_http_client_get_local_preparation(
   int32_t result = !projection ? 5 : (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, NULL, projection, &selected,
-      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL) : 6;
+      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL, NULL) : 6;
   free(request_target);
   actql_http_end_request(client);
   return result;

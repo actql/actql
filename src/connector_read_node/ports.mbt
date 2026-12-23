@@ -84,7 +84,9 @@ pub fn Ports::http(ports : Self) -> @http.Http[NodeReadFailure] {
 }
 
 ///|
-pub fn Ports::custody(ports : Self) -> @progress.Custody[Json, NodeReadFailure] {
+pub fn Ports::custody(
+  ports : Self,
+) -> @progress.Custody[Array[Json], NodeReadFailure] {
   {
     current: () => {
       @journal.attempt(() => ports.current()).map_err(cause => Original(cause))

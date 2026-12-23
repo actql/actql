@@ -21,7 +21,7 @@ import {readCalendarFreeBusy, CALENDAR_FREE_BUSY_OPERATION} from '../site/calend
 
 import type {FreeBusyBindings, FreeBusyLimits} from '../site/calendar-free-busy-pages.mjs';
 import type {remoteCredentialControl} from '../../../host-common/remote-credential-control.mjs';
-import type {CalendarRowRuntime, CalendarTestContext, CalendarTestRequest, CalendarTestState} from './calendar-list.fixture.mjs';
+import type {CalendarRowRuntime, CalendarTestContext, CalendarTestRequest, CalendarTestState} from './calendar-component-fixture-types.mjs';
 
 type CalendarCredentialControl = ReturnType<typeof remoteCredentialControl>;
 type FreeBusyProvider = FreeBusyBindings & Readonly<{

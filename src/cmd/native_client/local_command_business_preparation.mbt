@@ -134,6 +134,42 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     eligible=configuration.resident_source is None &&
       configuration.https_source is None,
   )
+  let (http_context, http_ports) = if configuration.https_source is Some(_) {
+    let context = local_host_result(
+      capture.adopted_sdk_source_in_original_read(site_material=true),
+    )
+    match context {
+      Some(context) => {
+        let originals = local_host_result(
+          capture.prepare_shared_http_sources_in_original_read(context),
+        )
+        let ports = local_host_result(
+          self.prepare_http_source_ports(capture, runtime, originals),
+        )
+        (Some(context), ports)
+      }
+      None => (None, None)
+    }
+  } else {
+    (None, None)
+  }
+  let environment = http_context
+    .map(context => context.environment)
+    .unwrap_or(environment)
+  let source_publication = match http_context {
+    Some({ source: Some(HttpsSite(source)), .. }) if http_ports is Some(_) =>
+      Some(
+        source
+        .prepare_publication(capture, environment)
+        .unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")),
+      )
+    _ => project.map(value => value.0)
+  }
+  let source_selection = if http_ports is Some(_) {
+    configuration.https_source.map(original => @local_host.HttpsSite(original))
+  } else {
+    configuration.resident_source.map(original => @local_host.Resident(original))
+  }
   let producer : LocalCommandBusinessInput = {
     root: input_root,
     operation,
@@ -157,7 +193,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     intent,
     environment,
     configuration.resident_source,
-    project.map(value => value.0),
+    source_publication,
     run_installation.source_free.bind(values => values.values_max_rows),
   )
   if settings.model_http_installations is Some(_) &&
@@ -199,7 +235,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         match
           capture.select_original_submission_inputs(
             prepared,
-            configuration.resident_source.map(original => Resident(original)),
+            source_selection,
             declarations,
             normalization,
             runtime.installed_contracts,
@@ -268,7 +304,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     normalization,
     authoring,
     file_source,
-    site: self.file.source_site_ports(inputs, None, None).0,
+    site: self.file.source_site_ports(inputs, http_ports, None).0,
     resident_source,
     installed_contracts: match resident_source {
       Some(source) => source.settings.installed_contracts

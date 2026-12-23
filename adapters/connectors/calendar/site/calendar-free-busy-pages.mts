@@ -2,7 +2,7 @@
 // Source/Account/credentials, actual attempts/bytes, cancellation, raw response
 // custody and physical retirement remain with that original reader and caller.
 import {checked} from '../../../host-common/runtime-result.mjs';
-import type {CalendarListProjection as SynchronousProjection} from './calendar-list-read.mjs';
+import type {CalendarPageProjection as SynchronousProjection} from './calendar-page-projection.mjs';
 
 export const CALENDAR_FREE_BUSY_PAGES_OPERATION='calendar:free_busy:query';
 const fail: (code: string) => never = code=>{throw Object.assign(new Error(code),{code});};

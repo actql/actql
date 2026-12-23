@@ -141,7 +141,10 @@ pub fn InstalledUpdateSourceReference::read_site_original(
     installed_update_text(fields, "version") ==
     Some("actql-installed-hubspot-site/0.1") &&
     installed_update_text(fields, "apiOrigin") is Some(origin) &&
-    installed_update_text(fields, "credentialAuthorityId") is Some(authority) &&
+    @credential.InstalledCredentialSite::admit(fields, path => {
+      path.has_prefix("/")
+    })
+    is Some(credential) &&
     installed_update_text(fields, "tokenEnvironment") is Some(secret_path) else {
     return Err(InvalidSite)
   }
@@ -156,5 +159,5 @@ pub fn InstalledUpdateSourceReference::read_site_original(
     installed_update_text(metadata, "apiOrigin") == Some(origin) else {
     return Err(InvalidPublication)
   }
-  Ok({ origin, authority, secret_path, })
+  Ok({ origin, authority: credential.issuer, secret_path, })
 }

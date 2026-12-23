@@ -7,7 +7,9 @@ import {
 }
 
 // Values
-pub async fn[Row, Issue, Quota, Cause] read(Declaration[Row, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, Custody[Row, Cause]) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
+pub async fn[Payload, Issue, Quota, Cause] read(Declaration[Payload, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, Custody[Payload, Cause]) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
+
+pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(ReadDeclaration[Payload, Evidence, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, Int32) -> Result[(@connector_io.Receipt, Evidence), Cause] noraise, ReadCustody[Payload, Evidence, Cause], max_pages? : Int32?, retain_accepted? : Bool) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
 
 // Errors
 
@@ -18,28 +20,43 @@ pub(all) struct AcceptedPage {
   rows : Int32
 }
 
-pub(all) struct Custody[Row, Cause] {
+pub(all) struct Custody[Payload, Cause] {
   current : () -> Result[Unit, Cause]
   observe : async () -> Result[Unit, Cause] noraise
-  consume : async (Array[Row], Int32) -> Result[Unit, Cause] noraise
+  consume : async (Payload, Int32) -> Result[Unit, Cause] noraise
 }
 
-pub(all) struct Declaration[Row, Issue, Quota] {
+pub(all) struct Declaration[Payload, Issue, Quota] {
   next : (String?) -> Result[@connector_io.Request?, Issue]
-  accept : (@connector_io.Receipt, Int32) -> Result[Page[Row], Issue]
+  accept : (@connector_io.Receipt, Int32) -> Result[Page[Payload], Issue]
   inspect : (@connector_io.Response) -> Result[Quota, Issue]
   exhausted : (Quota) -> Bool
 }
 
-pub(all) enum Page[Row] {
+pub(all) enum Page[Payload] {
   Observation
-  Rows(Array[Row], Position, String)
+  RetryAfter(Int64)
+  Rows(Payload, Int32, Position, String)
 }
 
 pub(all) enum Position {
   Cursor(String)
   More
   Done
+}
+
+pub(all) struct ReadCustody[Payload, Evidence, Cause] {
+  current : () -> Result[Unit, Cause]
+  observe : async (Evidence, Int64?) -> Result[Unit, Cause] noraise
+  consume : async (Payload, Evidence, Int32) -> Result[Unit, Cause] noraise
+}
+
+pub(all) struct ReadDeclaration[Payload, Evidence, Issue, Quota] {
+  next : (ReadPosition) -> Result[@connector_io.Request?, Issue]
+  accept : (@connector_io.Receipt, Evidence, ReadPosition, Int32) -> Result[Page[Payload], Issue]
+  inspect : (@connector_io.Response) -> Result[Quota, Issue]
+  exhausted : (Quota) -> Bool
+  keys : (Payload) -> Array[String]?
 }
 
 pub(all) struct ReadFailure[Diagnostic, Cause] {
@@ -53,9 +70,17 @@ pub(all) enum ReadIssue[Issue, Quota, Cause] {
   Provider(Issue, Quota?)
   RateLimited(Quota)
   Allowance(@read_sequence.Refusal)
+  PageLimit
+  DuplicateKey
   Exchange(Cause)
   Observation(Cause)
   Page(Cause)
+}
+
+pub(all) struct ReadPosition {
+  cursor : String?
+  remaining_rows : Int64
+  page : Int32
 }
 
 pub(all) struct Stopped[Issue, Quota, Cause] {

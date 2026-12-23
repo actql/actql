@@ -67,12 +67,12 @@ fn classify_read_stop(
       extra["failure"] = exchange_failure_json(issue)
       "GitHubReadRejected"
     }
-    Allowance(RequestLimit) => "GitHubReadPageLimit"
+    Allowance(RequestLimit) | PageLimit => "GitHubReadPageLimit"
     Allowance(RowLimit) => "GitHubReadRowLimit"
     Allowance(RepeatedCursor) => "GitHubCursorCycle"
     Exchange(_) => "GitHubReadInterrupted"
     Observation(_) => "GitHubObservationNotAdmitted"
-    Page(_) => "GitHubPageNotAdmitted"
+    Page(_) | DuplicateKey => "GitHubPageNotAdmitted"
   }
 }
 

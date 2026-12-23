@@ -1,0 +1,341 @@
+///|
+pub struct NativeLocalHttpSourceOriginal {
+  principal : String
+  definition : @local.InstalledHttpSourceDefinition
+  describe : NativeLocalSiteProfile
+}
+
+///|
+/// The connector supplies its checked request and page projection. A trusted
+/// physical installer supplies only the adopted key, Journal and transport.
+pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  issuer : @credential_resource.NativeSourceReadCredentialIssuer,
+  credential_material : String,
+  transport : (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[
+    PhysicalIssue,
+  ],
+  yield_turn : async () -> Bool noraise,
+) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
+  guard runtime.manifest() is Ok(manifest) &&
+    issuer.authority.issuer_authority == self.definition.site.issuer &&
+    issuer.authority.key_id == self.definition.site.signing_key &&
+    @connector_io.credential_request_headers([("accept", "application/json")])
+    is Ok(headers) else {
+    return Err(CustodyLost)
+  }
+  let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
+  let operation : @credential_resource.NativeCredentialOperation = {
+    resource_origin: self.definition.origin,
+    operation: self.definition.operation,
+    path: self.definition.path,
+    verb: @http.Get,
+    max_request_bytes: 0,
+    request_headers: Some(headers),
+    response_headers: @connector_io.credential_response_header_names([
+      "retry-after",
+    ]),
+    secret_path: credential_material,
+  }
+  Ok(
+    prepare_native_local_http_site_source(
+      self.describe,
+      self.definition.bounds,
+      (input, selected) => {
+        let codec = match (self.definition.codec)(selected) {
+          Ok(value) => value
+          Err(issue) =>
+            return Err(Some(installed_http_source_codec_failure(issue)))
+        }
+        let scope = self.read_scope(
+          input,
+          runtime_bundle_cid,
+          operation.operation,
+        )
+        let physical = transport(scope)
+        Ok({
+          codec,
+          exchange: prepare_native_local_http_source_exchange(
+            issuer,
+            operation,
+            scope,
+            self.definition.bounds.max_responses,
+            input,
+            physical.exchange,
+          ),
+          close: physical.close,
+          wait: delay => (physical.wait)(delay).map_err(issue => Wait(issue)),
+          codec_failure: installed_http_source_codec_failure,
+          exchange_failure: issue => issue.source_failure(physical.failure),
+        })
+      },
+      yield_turn,
+    ),
+  )
+}
+
+///|
+fn NativeLocalHttpSourceOriginal::read_scope(
+  self : Self,
+  input : NativeLocalSiteReadRequest,
+  runtime_bundle_cid : String,
+  operation : String,
+) -> @credential_resource.NativeCredentialScope {
+  let digest = (parts : Array[String]) => {
+    "sha256:" +
+    @sha.hex(
+      @utf8.encode(
+        Json::array(parts.map(value => Json::string(value))).stringify(),
+      ),
+    )
+  }
+  let invocation = digest([
+    "actql-row-source-acquisition/0.1",
+    @publication.publication_contract_identity(input.definition),
+    @host.client_request_scope_cid(input.identity),
+    input.source,
+    input.occurrence.index().to_string(),
+  ])
+  {
+    principal: self.principal,
+    namespace_id: self.definition.site.namespace_id,
+    environment: self.definition.site.environment,
+    site_key: self.definition.site.site_key,
+    site_generation: self.definition.site.site_generation.to_int(),
+    runtime_bundle_cid,
+    connector_registration: self.definition.registration,
+    connector_revision: self.definition.revision,
+    resource_origin: self.definition.origin,
+    operation,
+    run_invocation_cid: invocation,
+    task_attempt: 1,
+    dispatch_request_cid: digest([
+      "actql-row-source-acquisition-dispatch/0.1", invocation,
+    ]),
+  }
+}
+
+///|
+/// The same adopted document Read lends the catalog, configuration and
+/// provider limits. The opener may bind trusted physical ports afterwards.
+pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
+  self : Self,
+  document : NativeLocalAdoptedHttpsSiteDocuments,
+) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
+  guard physical_equal(self, document.capture) &&
+    self.opening is JournalAcquired(host) &&
+    self.check_current_in_original_read() is Ok(_) else {
+    return Err(CustodyLost)
+  }
+  let fund = Some((retained, execution) => {
+    self.fund_saved_result_read_metadata(retained, execution)
+  })
+  let site = @utf8.decode(document.site) catch { _ => return Err(CustodyLost) }
+  let profile_cursor = native_local_operator_settings_cursor(
+    fund,
+    document.profile,
+    max_input_bytes=65536,
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  let site_cursor = native_local_operator_settings_cursor(
+    fund,
+    site,
+    max_input_bytes=65536,
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  let definition = match document.profile_version {
+    Some(version) if version == @calendar_host.calendar_source_profile_version =>
+      @calendar_host.admit_calendar_source_definition(
+        profile_cursor, site_cursor,
+      ).to_option()
+    _ => None
+  }
+  guard definition is Some(definition) &&
+    definition.profile_site_path ==
+    host.session.source_path + "/" + document.site_file &&
+    @authorization.admit_account_configuration_json_prepared(
+      definition.account_wire,
+      construction => {
+        local_account_construction_cost(construction.retained) is Some(retained) &&
+        local_account_construction_cost(construction.execution)
+        is Some(execution) &&
+        self.fund_saved_result_read_metadata(retained, execution)
+      },
+    )
+    is Some(Ok(account)) else {
+    return Err(CustodyLost)
+  }
+  Ok({
+    principal: document.principal,
+    definition,
+    describe: {
+      connection: definition.connection,
+      account: Some(account),
+      declaration: definition.declaration,
+      provider: Some(definition.capacity),
+      listing_report: None,
+      input_limits: definition.input_limits,
+      transfer_bytes: definition.bounds.transfer_bytes,
+      execution_bytes: definition.bounds.execution_bytes,
+    },
+  })
+}
+
+///|
+fn installed_http_source_codec_failure(
+  issue : @local.InstalledHttpSourceCodecIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    HttpStatus(status) => HttpStatus(status)
+    ResponseCapacity => HttpResponseLimit
+    InvalidResponse => HttpInvalidResponse
+  }
+}
+
+///|
+pub fn NativeLocalHttpSourceOriginal::physical_configuration(
+  self : Self,
+) -> @local.InstalledHttpSourceDefinition {
+  self.definition
+}
+
+///|
+/// Match the exact admitted Catalog and Source views before lending the Site.
+/// The signed adoption remains the authority for the surrounding Environment.
+pub fn NativeLocalHttpSourceOriginal::matches_catalog(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+) -> Bool {
+  let wire = @checked.checking_environment_wire(environment)
+  let declaration = self.definition.declaration
+  let has_entry = (section, canonical_body) => {
+    // Environment members hash the complete canonical object, including its
+    // declared identity. Catalog and SourceView identities omit that field.
+    let cid = "sha256:" + @sha.hex(@utf8.encode(canonical_body))
+    for position in 0..<@environment.member_count(wire, section) {
+      if @environment.member_at(wire, section, position) is Some(entry) &&
+        @environment.member_cid(entry) == cid {
+        return true
+      }
+    }
+    false
+  }
+  has_entry(ConnectorCatalogs, declaration.catalog) &&
+  declaration.view_bodies.all(body => has_entry(SourceViews, body))
+}
+
+///|
+pub fn NativeLocalJournalCapture::bind_http_source_credential_in_original_read(
+  self : Self,
+  source : NativeLocalHttpSourceOriginal,
+  crypto : @crypto.Library,
+  key : @filesystem.PrivateFileProjection,
+  public_key_pem : String,
+) -> Result[
+  (@credential_resource.NativeSourceReadCredentialIssuer, () -> Bool),
+  NativeLocalAdoptionIssue,
+] {
+  guard self.opening is JournalAcquired(host) &&
+    self.check_current_in_original_read() is Ok(_) else {
+    return Err(CustodyLost)
+  }
+  let site = source.definition.site
+  @credential_resource.bind_native_source_read_original_key(
+    host.database,
+    crypto,
+    {
+      issuer_authority: site.issuer,
+      key_id: site.signing_key,
+      public_key_pem,
+      admit_new_grants: true,
+    },
+    key,
+  ).map_err(issue => {
+    match issue {
+      @credential_resource.Signature(issue) => Crypto(issue)
+      _ => CustodyLost
+    }
+  })
+}
+
+///|
+pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
+  self : Self,
+) -> Bool {
+  self.profile_version == Some(@calendar_host.calendar_source_profile_version)
+}
+
+///|
+/// Split only the common acquisition ports. Keyed or legacy providers
+/// continue to resolve against their own registered Source declarations.
+pub fn combine_native_local_site_sources(
+  sources : Array[NativeLocalSiteSources],
+  fallback : NativeLocalSiteSources?,
+) -> NativeLocalSiteSources? {
+  if sources.is_empty() {
+    return fallback
+  }
+  let select = source => {
+    let mut found : NativeLocalSiteSources? = None
+    for candidate in sources {
+      if (candidate.describe)(source) is Some(_) {
+        guard found is None else { return None }
+        found = Some(candidate)
+      }
+    }
+    match found {
+      Some(_) => found
+      None => fallback
+    }
+  }
+  Some({
+    describe: source => select(source).bind(site => (site.describe)(source)),
+    read: async fn(request) noraise {
+      match select(request.source) {
+        Some(site) => (site.read)(request)
+        None =>
+          { capture: None, close: () => true, stopped: true, failure: None, }
+      }
+    },
+    read_keyed: async fn(request) noraise {
+      match select(request.source) {
+        Some(site) => (site.read_keyed)(request)
+        None => { capture: None, close: () => true, stopped: true, }
+      }
+    },
+  })
+}
+
+///|
+pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
+  self : Self,
+  context : NativeLocalAdoptedRequestEnvironment,
+) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
+  let sources = []
+  for document in context.https_sites.unwrap_or([]) {
+    if document.uses_shared_http_source() {
+      let original = match self.prepare_http_source_in_original_read(document) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard original.matches_catalog(context.environment) else {
+        return Err(CustodyLost)
+      }
+      sources.push(original)
+    }
+  }
+  Ok(sources)
+}
+
+///|
+pub fn NativeLocalHttpSourceOriginal::describe_source(
+  self : Self,
+  reference : String,
+) -> NativeLocalSiteProfile? {
+  @rows.row_declaration_view(self.describe.declaration, reference).map(_ => {
+    self.describe
+  })
+}

@@ -1017,7 +1017,6 @@ jobs:
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: >-
           node --test --test-concurrency=1
-          adapters/connectors/calendar/test/installed-calendar-capture.test.mjs
           adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs
           adapters/connectors/bigquery/test/bigquery-sql-read.test.mjs
       - name: Test packed Remote coordinator
@@ -1370,6 +1369,12 @@ jobs:
           export ACTQL_TEST_NATIVE_CLIENT_LAUNCHER="$consumer/node_modules/actql/bin/actql.mjs"
           export ACTQL_TEST_NATIVE_CLIENT_BINARY="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test scripts/test-native-file-source-queries.test.mjs
+      - name: Exercise installed Calendar Source Runs through the CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_CALENDAR_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_CALENDAR_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test adapters/connectors/calendar/test/calendar-adopted-list.fixture.mjs
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
@@ -1884,7 +1889,6 @@ jobs:
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
           adapters/connectors/notion/test/source-configuration-reader.test.mjs
           adapters/connectors/notion/test/installed-notion-standard-reader.test.mjs
-          adapters/connectors/calendar/test/installed-calendar-standard-reader.test.mjs
           adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs
           adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mjs
           adapters/connectors/gmail/test/gmail-thread-sequence.test.mjs
@@ -2292,7 +2296,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/finalization-scratch-cut-public.test.mjs adapters/connectors/calendar/test/installed-calendar-source.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/finalization-scratch-cut-public.test.mjs
       - name: Test distribution caller managed-output-mode.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

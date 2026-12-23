@@ -1,0 +1,256 @@
+// One adopted Calendar Site for both public launchers and their cold readers.
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import test from 'node:test';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {promisify} from 'node:util';
+import type {Execution, RunReference, RunState} from '@actql/sdk';
+import {checked} from '../../../host-common/runtime-result.mjs';
+import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+
+type Common = typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+type RowDeclaration = Pick<Common,
+  'clientProgramRowSourceRestoreRelationDeclaration' | 'clientProgramRowSourceDeclarationJson'>;
+type Publication = typeof import('../../../host-node/installed-row-source-environment.mjs');
+
+const execute = promisify(execFile);
+const consumer = process.env.ACTQL_TEST_CALENDAR_CONSUMER;
+assert(consumer, 'Select the installed CLI and SDK consumer');
+const resolveInstalled = createRequire(join(consumer, 'package.json')).resolve;
+const localPackage = new URL('.', pathToFileURL(resolveInstalled('@actql/local-node')));
+async function connectInstalled(): Promise<typeof import('@actql/node')> {
+  return import(pathToFileURL(resolveInstalled('@actql/node')).href);
+}
+const coldMode = 'calendar-cold-read';
+const connectorId = 'fixture';
+const resource = 'calendars';
+const resultName = 'calendars';
+const fields = ['id', 'summary', 'time_zone', 'access_role'];
+const columns = fields.map(name => ({name, contract: {nullable: false, type: 'string'}}));
+// Exact Catalog projection of src/connectors/calendar/calendars-list.json.
+const schemaWire = '{"access_role":{"nullable":false,"type":"string"},"id":{"nullable":false,"type":"string"},"summary":{"nullable":false,"type":"string"},"time_zone":{"nullable":false,"type":"string"}}';
+const factsWire = '{"relation_keys":{"candidate_keys":[["id"]]}}';
+const cursor = 'opaque/+ =';
+const rows = [{id: 'one', summary: 'First calendar', time_zone: 'UTC', access_role: 'reader'},
+  {id: 'two', summary: 'Second calendar', time_zone: 'UTC', access_role: 'reader'}];
+const pages = rows.map(({id, summary, time_zone, access_role}, index) => ({
+  kind: 'calendar#calendarList',
+  items: [{id, summary, timeZone: time_zone, accessRole: access_role}],
+  ...(index === 0 ? {nextPageToken: cursor} : {}),
+}));
+const listPath = '/calendar/v3/users/me/calendarList';
+const fixedQuery = 'showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken';
+const targets = [`${listPath}?maxResults=2&${fixedQuery}`,
+  `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`];
+const limits = {maxResponseBytes: 4096, maxNodes: 512, maxDepth: 16,
+  maxPages: 2, maxRows: 2, maxRequests: 2, perPage: 2, maxCursorUnits: 128,
+  maxValueNodes: 100, maxValueTextBytes: 4096, maxRowsWireBytes: 4096,
+  maxRowsWireNodes: 100, maxRowsWireDepth: 8,
+  maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};
+
+async function calendarEnvironment() {
+  const [common, base, publication]: [RowDeclaration, string, Publication] = await Promise.all([
+    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage).href),
+    readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
+    import(new URL('adapters/host-node/installed-row-source-environment.mjs', localPackage).href),
+  ]);
+  const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
+    connectorId, 'calendar', 'calendar/0.1', JSON.stringify({views: [{
+      resource, resource_kind: 'calendar_list', schema_wire: schemaWire,
+      schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex'),
+      facts_wire: factsWire,
+    }]}), undefined));
+  return publication.rowSourceCheckEnvironment(base.trimEnd(),
+    JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration))).wire;
+}
+
+function listProgram(id: string) {
+  return JSON.stringify({
+    version: 'actql/0.1', id, stages: [{id: 'scan',
+      inputs: {calendar: {connector: connectorId, resource}},
+      steps: [{filter: 'true', as: 'all'}, {select: fields, as: 'selected'}],
+      results: {calendars: {from: 'selected', fields}}}],
+    results: {calendars: {from: {stage: 'scan', result: 'calendars'}}},
+  });
+}
+
+function assertClean(state: RunState) {
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.terminal_error, undefined);
+  assert.equal(state.checkpoint, undefined);
+}
+
+async function assertSdkResult(execution: Execution) {
+  const result = execution.result(resultName);
+  assert.deepEqual((await result.describe()).columns, columns);
+  assert.deepEqual(await result.all(), rows);
+}
+
+async function readCold(inputPath: string) {
+  const {directory, ref, runId}: {directory: string; ref: RunReference; runId: string} =
+    JSON.parse(await readFile(inputPath, 'utf8'));
+  const {connect} = await connectInstalled();
+  let credentialReads = 0;
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, resolveSourceSecret() {
+      credentialReads++;
+      throw new Error('UnexpectedCalendarSourceReplay');
+    }}});
+  try {
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    const state = await execution.status();
+    assertClean(state);
+    assert.equal(state.run_id, runId);
+    await assertSdkResult(execution);
+  } finally {
+    await client.close();
+  }
+  assert.equal(credentialReads, 0);
+  process.stdout.write(JSON.stringify({pid: process.pid, runId, credentialReads}));
+}
+
+if (process.argv[2] === coldMode) {
+  assert(process.argv[3]);
+  await readCold(process.argv[3]);
+} else {
+  test('Calendar Native and SDK each acquire once and the opposite launcher reads the retained Run', async t => {
+    const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+    const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-adopted-',
+      label: 'Adopted Calendar List'});
+    const provider = await openHttpsExchangeFixture(t, {routes: [{method: 'GET', pathname: listPath,
+      handle(request) {
+        assert(request.authorized, 'Calendar must use the adopted credential');
+        const page = pages[targets.indexOf(request.path ?? '')];
+        assert(page, `Unexpected Calendar target ${request.path}`);
+        return {body: page};
+      }}]});
+    t.after(() => t.diagnostic(JSON.stringify({requests: provider.seen().map(({method, path}) => ({method, path}))})));
+
+    const directory = join(scratch.path, 'public-host');
+    const configuration = join(directory, 'source');
+    const siteFile = 'calendar-site.json';
+    const credentialPrivateKeyPath = join(scratch.path, 'credential-authority.key');
+    const credentialPublicKeyPath = join(scratch.path, 'credential-authority.pub');
+    const credentialSecretPath = join(scratch.path, 'provider-secret');
+    const keys = generateKeyPairSync('ed25519');
+    await Promise.all([
+      writeFile(credentialPrivateKeyPath, keys.privateKey.export({format: 'pem', type: 'pkcs8'}),
+        {mode: 0o600, flag: 'wx'}),
+      writeFile(credentialPublicKeyPath, keys.publicKey.export({format: 'pem', type: 'spki'}),
+        {mode: 0o600, flag: 'wx'}),
+      writeFile(credentialSecretPath, 'calendar-fixture-secret', {mode: 0o600, flag: 'wx'}),
+    ]);
+    const site = {
+      version: 'actql-installed-calendar-site/0.1', apiOrigin: provider.origin,
+      credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
+      credentialPrivateKeyPath, credentialPublicKeyPath, credentialSecretPath,
+      environment: 'test', namespaceId: 'fixture', siteKey: 'calendar-fixture', siteGeneration: 1,
+      caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
+    };
+    const connection = `calendar:${connectorId}`;
+    const profile = {
+      version: 'actql-installed-calendar-source/0.1', connectorId,
+      siteProfilePath: join(configuration, siteFile),
+      accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
+        entries: [{entry_id: 'calendar-read', outcome: 'allow', principal: {any_of: ['operator']},
+          connection: {any_of: [connection]}, resource: {any_of: [resource]},
+          operation: {any_of: ['read']}, exclusions: []}]}), limits,
+    };
+    const runtime = fileURLToPath(new URL('_build/local-runtime', localPackage));
+    await adoptHttpsSiteForTest({directory, profile, site, siteFile,
+      environment: await calendarEnvironment(), artifactDirectory: runtime,
+      realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
+    assert.deepEqual(provider.seen(), []);
+
+    const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
+    const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path, authorized}));
+    const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
+      '--config-root', configuration, '--config-file', 'config.json', ...args],
+    {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+
+    const nativeId = 'calendar-list-native';
+    const submission = await native('new-submission', '--request-id', nativeId);
+    assert.deepEqual(requests(), []);
+    await writeFile(join(configuration, 'submission.json'), submission.stdout, {flag: 'wx'});
+    await writeFile(join(configuration, 'list.json'), listProgram(nativeId), {flag: 'wx'});
+    const validation = await native('check', 'list.json', '--format', 'aql-json', '--json');
+    assert.equal(JSON.parse(validation.stdout).report.verdict, 'verified');
+    assert.deepEqual(requests(), []);
+    const started = native('run', '--program-file', 'list.json', '--format', 'aql-json', '--json',
+      '--submission-ref-file', 'submission.json', '--request-id', nativeId,
+      '--operation-attempt-id', 'calendar-list-once');
+    const producerPid = started.child.pid;
+    assert(producerPid !== undefined);
+    await started;
+    const original = await native('lookup-submission', '--submission-ref-file', 'submission.json');
+    const {ref}: {ref: RunReference} = JSON.parse(original.stdout);
+    assert(ref);
+    const nativeState = await readNative(ref, 'native');
+    assert.deepEqual(requests(), expectedRequests);
+
+    const childInput = join(configuration, 'cold.json');
+    await writeFile(childInput, JSON.stringify({directory, ref, runId: nativeState.run_id}), {flag: 'wx'});
+    const cold = execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, childInput],
+      {timeout: 30_000, maxBuffer: 64 * 1024});
+    const child: {pid: number; runId: string; credentialReads: number} = JSON.parse((await cold).stdout);
+    assert.deepEqual(child, {pid: cold.child.pid, runId: nativeState.run_id, credentialReads: 0});
+    assert.notEqual(child.pid, process.pid);
+    assert.notEqual(child.pid, producerPid);
+    assert.deepEqual(requests(), expectedRequests, 'Cold SDK adds zero HTTP requests');
+
+    const {connect} = await connectInstalled();
+    const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    const sdkId = 'calendar-list-sdk';
+    let sdkRef: RunReference;
+    let sdkState: RunState;
+    try {
+      const validation = await client.check(listProgram(sdkId), {format: 'json'});
+      assert.equal(validation.outcome, 'completed');
+      assert.equal(validation.report.verdict, 'verified');
+      assert.deepEqual(requests(), expectedRequests);
+      const execution = await client.startSource(listProgram(sdkId), {
+        format: 'json', submissionRef: client.newSubmission({nonce: sdkId}),
+      });
+      sdkRef = execution.ref;
+      assert.notDeepEqual(sdkRef, ref);
+      sdkState = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+      assertClean(sdkState);
+      assert.notEqual(sdkState.run_id, nativeState.run_id);
+      await assertSdkResult(execution);
+    } finally {
+      await client.close();
+    }
+    const allRequests = [...expectedRequests, ...expectedRequests];
+    assert.deepEqual(requests(), allRequests);
+
+    const observed = await readNative(sdkRef, 'sdk');
+    assert.equal(observed.run_id, sdkState.run_id);
+    assert.deepEqual(requests(), allRequests, 'Cold Native adds zero HTTP requests');
+    scratch.passed();
+    scratch.close();
+
+    async function readNative(originalRef: RunReference, label: string) {
+      const refFile = `${label}-run.json`;
+      await writeFile(join(configuration, refFile), JSON.stringify(originalRef), {flag: 'wx'});
+      const status = await native('status', '--ref-file', refFile);
+      const state: RunState = JSON.parse(status.stdout);
+      assertClean(state);
+      const delivery = native('read', '--ref-file', refFile, '--result-name', resultName,
+        '--attempt-id', `calendar-${label}-read`, '--format', 'jsonl');
+      assert(delivery.child.pid !== undefined);
+      assert.notEqual(delivery.child.pid, process.pid);
+      assert.deepEqual((await delivery).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
+      return state;
+    }
+  });
+}

@@ -56,32 +56,28 @@ pub fn decode_salesforce_effect_site(
     @decode.lookup(fields, name).bind(value => @decode.text(value).to_option())
   }
   guard text("version") == Some("actql-installed-salesforce-site/0.1") &&
-    text("credentialAuthorityId") is Some(authority) &&
+    @credential.InstalledCredentialSite::admit(fields, path => {
+      path.has_prefix("/")
+    })
+    is Some(credential) &&
     text("apiVersion") is Some(api_version) &&
-    !authority.is_empty() &&
-    text("namespaceId") is Some(namespace_id) &&
-    text("environment") is Some(environment) &&
     text("connectionRevision") is Some(revision) &&
     text("orgId") is Some(org) &&
-    text("siteKey") is Some(site) &&
     text("instanceOrigin") is Some(origin) &&
     @credential.valid_origin(origin) &&
-    @decode.required(fields, "siteGeneration").bind(@decode.safe_integer)
-    is Ok(generation) &&
-    generation >= 0L &&
-    generation <= 2147483647L else {
+    credential.site_generation <= 2147483647L else {
     return None
   }
   installed_salesforce_site(
-    namespace_id,
+    credential.namespace_id,
     principal,
-    environment,
+    credential.environment,
     revision,
     org,
-    site,
-    generation.to_int(),
+    credential.site_key,
+    credential.site_generation.to_int(),
     origin,
   )
   .to_option()
-  .map(site => (site, authority, api_version))
+  .map(site => (site, credential.issuer, api_version))
 }

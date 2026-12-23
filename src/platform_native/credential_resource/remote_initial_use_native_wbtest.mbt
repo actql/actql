@@ -215,3 +215,86 @@ test "Remote initial claim cannot bypass current permission before use selection
   assert_true(client.close())
   database.close()
 }
+
+///|
+async test "declared HTTP read spends one ordinal on each exact authorised page" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
+    is Some(sqlite_path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_JOURNAL") is Some(journal) else {
+    fail("actual credential Journal required")
+  }
+  let database = @sqlite.load_library(sqlite_path)
+    .unwrap()
+    .open_database(journal + ".read-pages", 65536L)
+    .unwrap()
+  defer database.close()
+  let scope = credential_test_scope("https://resource.example")
+  let grant = local_resource_test_remote_grant(scope)
+  let grant_cid = @credential.credential_grant_cid(grant)
+  let stages = []
+  let sent = []
+  let allowed = Ref(true)
+  let service = install_native_credential_resource_service_with_clock(
+    database,
+    None,
+    [
+      {
+        resource_origin: scope.resource_origin,
+        operation: scope.operation,
+        path: "/records",
+        secret_path: "/unused",
+        verb: @http.Get,
+        max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
+      },
+    ],
+    authorization => {
+      stages.push(authorization.stage)
+      allowed.val
+    },
+    () => 1L,
+    claim_initial_remote_use=Some((_, _, _) => Ok(())),
+    retain_remote_use=Some(_ => Ok(())),
+  ).unwrap()
+  let send = async fn(id, path, status) noraise {
+    observe_native_remote_credential_exchange(
+      service,
+      grant,
+      id,
+      scope,
+      @io.credential_request_target(path).unwrap(),
+      b"",
+      () => true,
+      (request, current) => {
+        if !current() {
+          return Err(@effect.DefinitelyNotSent(()))
+        }
+        match database.read(use_scope(grant_cid), id) {
+          Ok(saved) if (@utf8.decode(saved.body) catch { _ => "" }).has_suffix(
+              "\n" + path,
+            ) => ()
+          _ => return Err(@effect.DefinitelyNotSent(()))
+        }
+        sent.push(request.path)
+        Ok({ status, body: b"page", headers: [], })
+      },
+      _ => true,
+    )
+  }
+  assert_true(send("foreign", "/records-other?cursor=1", 200) is Err(_))
+  assert_eq(stages, [])
+  allowed.val = false
+  assert_true(send("denied", "/records?cursor=1", 200) is Err(_))
+  assert_true(
+    database.read(use_scope(grant_cid), "denied") is Err(@sqlite.NotFound),
+  )
+  allowed.val = true
+  assert_eq(send("first", "/records?cursor=a", 429).unwrap().0.status, 429)
+  assert_eq(send("second", "/records?cursor=b", 200).unwrap().0.status, 200)
+  assert_true(send("second", "/records?cursor=c", 200) is Err(_))
+  assert_eq(sent, ["/records?cursor=a", "/records?cursor=b"])
+  assert_eq(stages, [
+    "claim", "claim", "send", "http-return", "claim", "send", "http-return", "claim",
+  ])
+}

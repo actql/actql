@@ -74,6 +74,8 @@ pub fn calendar_respond_info(CalendarRespondRequest) -> CalendarRespondInfo
 
 pub fn calendar_respond_matches_target(CalendarRespondRequest, Bytes) -> Bool
 
+pub fn decode_calendar_list_page(Bytes, CalendarListLimits) -> Result[CalendarListPage, CalendarListIssue]
+
 pub fn prepare_calendar_events_query(String, String, String, String, @calendar_profile.Profile, CalendarEventsLimits) -> Result[CalendarEventsQuery, CalendarEventsIssue]
 
 pub fn prepare_calendar_events_request(String, @calendar_profile.Profile, CalendarEventsLimits) -> Result[CalendarEventsQuery, CalendarEventsIssue]

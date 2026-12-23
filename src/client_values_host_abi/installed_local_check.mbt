@@ -772,9 +772,9 @@ fn InstalledLocalRuntime::check_installed_request(
         original.project_files,
         checking=true,
         https_visibility~,
-        describe_site=site.bind(value => {
-          value.physical_ports().map(ports => ports.describe)
-        }),
+        describe_site=original
+          .combine_site_source_ports(site.bind(value => value.physical_ports()))
+          .map(ports => ports.describe),
       )
       .map_err(_ => "ClientHostFailure")
     })

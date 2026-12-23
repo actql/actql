@@ -6,6 +6,7 @@ import {
   "actql/actql/client_local_preparation",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/host",
@@ -34,6 +35,7 @@ import {
   "actql/actql/query_planning",
   "actql/actql/query_program",
   "actql/actql/query_syntax",
+  "actql/actql/remote_credential",
   "actql/actql/remote_site_completion",
   "actql/actql/remote_site_protocol",
   "actql/actql/remote_transfer",
@@ -187,6 +189,8 @@ pub fn begin_installed_effect_operation_receipt_codec(ClientInstalledManagedRun,
 
 pub fn begin_installed_effect_operation_request_projection(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Int32, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn begin_installed_effect_original_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32, (Int32, Int32, Int32)) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue]
+
 pub fn begin_installed_effect_result_capture(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, LocalValuesExecution, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32) -> Result[InstalledEffectResultCapture, InstalledEffectResultCaptureIssue]
 
 pub fn begin_installed_logical_observation(ClientLogicalObservation, @physical_strategy_host.CapturedTaskBoundaryPhase) -> Result[ClientLogicalObservationRecord, ClientLogicalObservationIssue]
@@ -314,6 +318,8 @@ pub fn cancel_program_snapshot(ClientProgramSnapshot) -> Unit
 pub fn cancel_program_validation(ClientProgramValidation) -> Unit
 
 pub fn capture_client_whole_source_snapshot(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, (Int64) -> Bool) -> Result[Bytes, ClientSourceCaptureIssue]
+
+pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
 
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
@@ -3231,6 +3237,76 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub(all) struct InstalledHttpSourceCodec[Issue] {
+  request : (String?, Int64) -> Result[@connector_io.Request, Issue]
+  consume : (@connector_io.Response, Int64) -> Result[InstalledHttpSourcePage, Issue]
+}
+
+pub(all) enum InstalledHttpSourceCodecIssue {
+  HttpStatus(Int32)
+  ResponseCapacity
+  InvalidResponse
+}
+
+pub(all) struct InstalledHttpSourceDefinition {
+  site : @remote_credential.InstalledCredentialSite
+  origin : String
+  ca_path : String?
+  public_key_path : String?
+  secret_path : String?
+  connection : String
+  registration : String
+  revision : String
+  profile_site_path : String
+  account_wire : String
+  declaration : @client_row_source_host.RowDeclaration
+  capacity : @execution_relation.ExecutionCapacity
+  input_limits : @client_row_source_host.RowInputLimits
+  bounds : InstalledHttpSourceReadBounds
+  max_secret_bytes : Int32
+  max_ca_bytes : Int32
+  operation : String
+  path : String
+  codec : (ClientInstalledOriginalSourceRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
+}
+
+pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
+  SourceNotCurrent
+  ForeignResponse
+  RequestLimit
+  RowLimit
+  PageLimit
+  DuplicateKey
+  RepeatedCursor
+  Read(ClientInstalledSourceReadIssue)
+  Row(@client_row_source_host.RowHostIssue)
+  Codec(CodecIssue)
+  Exchange(ExchangeIssue)
+}
+
+pub(all) struct InstalledHttpSourceObservation {
+  response : @connector_io.Receipt
+  retry_after : @connector_io.CredentialObservedHeader?
+  observed_at_ms : Int64
+  authorised_until_ms : Int64
+}
+
+pub(all) struct InstalledHttpSourcePage {
+  rows_wire : String
+  row_count : Int32
+  row_keys : Array[String]
+  next_cursor : String?
+}
+
+pub(all) struct InstalledHttpSourceReadBounds {
+  page : @client_row_source_host.RowPageLimits
+  max_rows : Int32
+  max_pages : Int32
+  max_responses : Int32
+  transfer_bytes : Int64
+  execution_bytes : Int64
+}
+
 pub struct InstalledPlacedCompletion {
   preparation : @execution_relation.CompletionPreparation
   target : @pipeline_typing.Target
@@ -3575,6 +3651,8 @@ pub type ClientInstalledCaptureInventory = (ClientInstalledCapturePlanSources, A
 pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
 
 pub type ClientInstalledCatalogQueryRead = async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise
+
+pub type InstalledHttpSourceExchange[Issue] = async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), Issue] noraise
 
 pub type InstalledPlacedValuesObservation = async (Int32) -> Unit noraise
 

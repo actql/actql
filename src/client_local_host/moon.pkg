@@ -34,6 +34,8 @@ import {
   "actql/actql/effect_program_binding" @effect_binding,
   "actql/actql/physical_resources" @resources,
   "actql/actql/remote_credential" @credential,
+  "actql/actql/connector_io" @http,
+  "actql/actql/connector_read" @reader,
   "actql/actql/remote_site_protocol" @remote_site,
   "actql/actql/remote_transfer" @transfer,
   "actql/actql/remote_site_completion" @remote_completion,

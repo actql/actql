@@ -44,6 +44,11 @@ extern "js" fn JsOriginalHttpTransport::invoke(
 ) -> @js_async.Promise[JsOriginalHttpResponse] = "async port => port.invoke()"
 
 ///|
+extern "js" fn JsOriginalHttpTransport::preparation_failure(
+  self : Self,
+) -> Error? = "port => port.preparationFailure"
+
+///|
 extern "js" fn JsOriginalHttpTransport::cleanup(
   self : Self,
 ) -> @js_async.Promise[Bool] = "async port => port.cleanup()"
@@ -170,6 +175,22 @@ pub async fn observe_guarded_js_original_http(
         ..before_entry,
         observation: { ..invalid, result: Err(OriginalHttpTransport(cause)), },
       }
+  }
+  if transport.preparation_failure() is Some(cause) {
+    let stopped = transport.stop()
+    return {
+      ..before_entry,
+      observation: {
+        ..invalid,
+        stopped,
+        result: Err(OriginalHttpTransport(cause)),
+        cleanup_pending: if stopped {
+          None
+        } else {
+          Some(transport)
+        },
+      },
+    }
   }
   if !current() {
     let stopped = transport.stop()

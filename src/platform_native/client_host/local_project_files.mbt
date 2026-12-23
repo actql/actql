@@ -335,17 +335,21 @@ fn native_project_listing_sources(
         execution_bytes: working,
       })
     },
-    read: async fn(
-      source,
-      prepared,
-      request,
-      slot,
-      managed,
-      ledger,
-      current,
-      in_original_read,
-    ) noraise {
-      guard select(source) is Some(binding) && current() else {
+    read: async fn(input) noraise {
+      let {
+        source,
+        occurrence,
+        identity: request,
+        owner: managed,
+        ledger,
+        current,
+        in_original_read,
+        ..
+      } = input
+      guard occurrence is QuerySourceRead(prepared, slot) &&
+        in_original_read is Some(in_original_read) &&
+        select(source) is Some(binding) &&
+        current() else {
         return project_listing_refused()
       }
       let catalog = binding.catalog

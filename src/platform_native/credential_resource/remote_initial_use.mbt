@@ -24,9 +24,38 @@ pub fn install_native_credential_resource_service_with_initial_use_claim(
     NativeCredentialResourceIssue,
   ],
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
+  install_native_remote_credential_exchange_service(
+    database,
+    operations,
+    authorize,
+    claim_initial_use,
+    retain_use,
+    client=Some(client),
+  )
+}
+
+///|
+/// Use the original remote grant/use custody with an explicitly borrowed
+/// physical exchange. The sender is responsible for passing this service's
+/// current guard to its transport after opening the credential.
+pub fn install_native_remote_credential_exchange_service(
+  database : @sqlite.Database,
+  operations : Array[NativeCredentialOperation],
+  authorize : (NativeCredentialAuthorization) -> Bool,
+  claim_initial_use : (
+    @credential.RemoteCredentialGrant,
+    String,
+    NativeCredentialScope,
+  ) -> Result[Unit, NativeCredentialResourceIssue],
+  retain_use : (@credential.RemoteCredentialUse) -> Result[
+    Unit,
+    NativeCredentialResourceIssue,
+  ],
+  client~ : @http.Client? = None,
+) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   install_native_credential_resource_service_with_clock(
     database,
-    Some(client),
+    client,
     operations,
     authorize,
     fn() { @env.now().reinterpret_as_int64() },

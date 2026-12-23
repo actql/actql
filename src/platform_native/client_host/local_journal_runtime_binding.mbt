@@ -342,6 +342,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   site_file : String
   site : Bytes
   principal : String
+  priv capture : NativeLocalJournalCapture
 }
 
 ///|
@@ -403,6 +404,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
               site_file: selected.site_file,
               site,
               principal: settings.principal,
+              capture: self,
             })
         }
       }
