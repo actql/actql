@@ -2864,10 +2864,9 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
 pub struct NativeLocalHttpSourceCleanup {
   // private fields
 }
-pub fn NativeLocalHttpSourceCleanup::bind_key(Self, NativeLocalJournalCapture, NativeLocalHttpSourceOriginal, @signature.Library, String, Int32, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@credential_resource.NativeSourceReadCredentialIssuer, NativeLocalAdoptionIssue]
+pub fn[Issue, Reply] NativeLocalHttpSourceCleanup::assemble_sources(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, Array[NativeLocalHttpSourceOriginal], @signature.Library, Int32, (NativeLocalHttpSourcePhysical) -> Result[(@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[Issue], NativeLocalAdoptionIssue], (Result[Unit, NativeLocalAdoptionIssue]) -> Reply, sources~ : Array[NativeLocalSiteSources], resolver_material? : String, project_public_key? : (String, (Result[String, NativeLocalAdoptionIssue]) -> Reply) -> Reply, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Reply
 pub fn NativeLocalHttpSourceCleanup::close(Self) -> Bool
 pub fn NativeLocalHttpSourceCleanup::new() -> Self
-pub fn NativeLocalHttpSourceCleanup::read_configured_file(Self, NativeLocalJournalCapture, String, Int32, Int32, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalHttpSourceCleanup::retain(Self, () -> Bool) -> Unit
 pub fn NativeLocalHttpSourceCleanup::returned(Self) -> Bool
 
@@ -2888,6 +2887,14 @@ pub fn NativeLocalHttpSourceOriginal::describe_source(Self, String) -> NativeLoc
 pub fn NativeLocalHttpSourceOriginal::matches_catalog(Self, @program_check.CheckEnvironment) -> Bool
 pub fn NativeLocalHttpSourceOriginal::physical_configuration(Self) -> @client_local_host.InstalledHttpSourceDefinition
 pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLocalPackagedRuntime, @credential_resource.NativeSourceReadCredentialIssuer, String, (@credential_resource.NativeCredentialScope) -> NativeLocalHttpSourceTransport[PhysicalIssue], async () -> Bool noraise) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue]
+
+pub(all) struct NativeLocalHttpSourcePhysical {
+  origin : String
+  credential_material : String
+  ca : Bytes?
+  max_response_bytes : Int32
+  max_secret_bytes : Int32
+}
 
 pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   codec : @client_local_host.InstalledHttpSourceCodec[CodecIssue]

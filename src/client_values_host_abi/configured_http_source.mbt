@@ -27,121 +27,97 @@ async fn InstalledLocalRuntime::bind_configured_http_sources(
   prepare : JsPrepareInstalledHttpSource,
   public_key_from_original : JsPrepareSourcePublicKey,
 ) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] noraise {
-  let cleanup = self.http_source_cleanup
-  let bound = self.diagnostic_ceiling
-  let primitives = self.root_primitives
-  for original in originals {
-    let definition = original.physical_configuration()
-    let secret_path = definition.secret_path.unwrap_or("resolve-source-secret")
-    let pem = match definition.public_key_path {
-      None =>
-        public_key_from_original(definition.site.signing_key_path).wait() catch {
-          _ => return Err(InvalidInput)
+  self.http_source_cleanup
+  .assemble_sources(
+    journal,
+    runtime,
+    originals,
+    self.crypto,
+    self.diagnostic_ceiling,
+    physical => Ok(configured_http_source_transport(physical, prepare)),
+    result => @js_async.Promise::from_async(() => result),
+    sources=self.http_sources,
+    resolver_material="resolve-source-secret",
+    project_public_key=(path, continue_) => {
+      @js_async.Promise::from_async(() => {
+        let pem = public_key_from_original(path).wait() catch {
+          _ => return continue_(Err(InvalidInput)).wait()
         }
-      Some(public_key) =>
-        match
-          cleanup.read_configured_file(
-            journal,
-            public_key,
-            8192,
-            bound,
-            primitives~,
-          ) {
-          Ok(value) =>
-            @utf8.decode(value) catch {
-              _ => return Err(InvalidInput)
-            }
-          Err(issue) => return Err(issue)
-        }
-    }
-    let ca = match definition.ca_path {
-      None => None
-      Some(path) =>
-        match
-          cleanup.read_configured_file(
-            journal,
-            path,
-            definition.max_ca_bytes,
-            bound,
-            primitives~,
-          ) {
-          Ok(value) => Some(value)
-          Err(issue) => return Err(issue)
-        }
-    }
-    let issuer = match
-      cleanup.bind_key(journal, original, self.crypto, pem, bound, primitives~) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let max_response = definition.bounds.page.max_bytes
-    let quantum = Int32::min(4096, max_response)
-    let reads = (max_response - 1) / quantum + 2
-    let transport = scope => {
-      let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
-      let close = retry_site_physical_close(() => {
-        @js_async.Promise::from_async(() => {
-          match pending.val {
-            None => true
-            Some(transport) => transport.stop()
-          }
-        })
+        continue_(Ok(pem)).wait()
       })
-      let exchange = original_credential_http_exchange(
-        (request, verb, names, values, body) => {
-          prepare(
-            ca,
-            max_response,
-            definition.max_secret_bytes,
-            definition.origin,
-            request.url,
-            request.secret_path,
-            request.expires_at_milliseconds.to_double(),
-            verb,
-            names,
-            values,
-            body,
-            scope,
-            request.grant_cid,
-          )
-        },
-        transport => pending.val = Some(transport),
-        max_response,
-        quantum,
-        reads,
-      )
-      @installed_host.NativeLocalHttpSourceTransport::{
-        exchange,
-        close: () => pending.val is None || close(),
-        failure: issue => {
-          match issue {
-            OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
-            OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
-              InvalidResponse
-            _ => Unavailable
-          }
-        },
-        wait: async fn(
-          delay,
-        ) -> Result[Unit, @js_http.JsOriginalHttpIssue] noraise {
-          if delay < 0L || delay > 2147483647L {
-            return Err(InvalidOriginalHttpRequest)
-          }
-          @async.sleep(delay.to_int())
-          Ok(())
-        },
-      }
-    }
-    match
-      original.site_source(runtime, issuer, secret_path, transport, async fn() -> Bool noraise {
-        @async.sleep(0)
-        true
-      }) {
-      Ok(ports) => self.http_sources.push(ports)
-      Err(issue) => return Err(issue)
+    },
+    primitives=self.root_primitives,
+  )
+  .wait() catch {
+    _ => Err(InvalidInput)
+  }
+}
+
+///|
+fn configured_http_source_transport(
+  physical : @installed_host.NativeLocalHttpSourcePhysical,
+  prepare : JsPrepareInstalledHttpSource,
+) -> (@credential_resource.NativeCredentialScope) -> @installed_host.NativeLocalHttpSourceTransport[
+  @js_http.JsOriginalHttpIssue,
+] {
+  let max_response = physical.max_response_bytes
+  let quantum = Int32::min(4096, max_response)
+  let reads = (max_response - 1) / quantum + 2
+  scope => {
+    let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
+    let close = retry_site_physical_close(() => {
+      @js_async.Promise::from_async(() => {
+        match pending.val {
+          None => true
+          Some(transport) => transport.stop()
+        }
+      })
+    })
+    let exchange = original_credential_http_exchange(
+      (request, verb, names, values, body) => {
+        prepare(
+          physical.ca,
+          max_response,
+          physical.max_secret_bytes,
+          physical.origin,
+          request.url,
+          request.secret_path,
+          request.expires_at_milliseconds.to_double(),
+          verb,
+          names,
+          values,
+          body,
+          scope,
+          request.grant_cid,
+        )
+      },
+      transport => pending.val = Some(transport),
+      max_response,
+      quantum,
+      reads,
+    )
+    @installed_host.NativeLocalHttpSourceTransport::{
+      exchange,
+      close: () => pending.val is None || close(),
+      failure: issue => {
+        match issue {
+          OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
+          OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
+            InvalidResponse
+          _ => Unavailable
+        }
+      },
+      wait: async fn(
+        delay,
+      ) -> Result[Unit, @js_http.JsOriginalHttpIssue] noraise {
+        if delay < 0L || delay > 2147483647L {
+          return Err(InvalidOriginalHttpRequest)
+        }
+        @async.sleep(delay.to_int())
+        Ok(())
+      },
     }
   }
-  Ok(())
 }
 
 ///|
