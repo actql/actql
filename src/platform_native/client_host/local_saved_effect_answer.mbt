@@ -553,7 +553,7 @@ pub(all) enum NativeLocalConfiguredEffectAction {
 
 ///|
 priv enum NativeLocalSavedEffectAction[Reply] {
-  ConfiguredAnswer(Bool, (String) -> Reply)
+  ConfiguredAnswer(Bool, (NativeLocalSavedEffectAnswerResult) -> Reply)
   SignedAnswer(
     String,
     String?,
@@ -690,12 +690,19 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard reply is Some(state) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
-        let state = if self.continuation is Some(_) {
-          self.finish(journal, operation, store, original, now).wire()
-        } else {
-          state
+        if self.continuation is Some(_) {
+          if registered {
+            return Ok(emit(SavedEffectApprovedForDispatch(state, selected)))
+          }
+          return Ok(
+            emit(
+              SavedEffectAnswered(
+                self.finish(journal, operation, store, original, now).wire(),
+              ),
+            ),
+          )
         }
-        Ok(emit(state))
+        Ok(emit(SavedEffectAnswered(state)))
       }
     }
   } catch {
@@ -751,11 +758,14 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   selected : NativeLocalCheckpointSelection,
   action : NativeLocalConfiguredEffectAction,
   now : Double,
-) -> Result[String, NativeLocalSavedEffectAnswerIssue] {
+) -> Result[
+  NativeLocalSavedEffectAnswerResult,
+  NativeLocalSavedEffectAnswerIssue,
+] {
   let answer = match action {
-    Approve => ConfiguredAnswer(true, wire => wire)
-    Reject => ConfiguredAnswer(false, wire => wire)
-    Reconcile => Settlement(state => state.wire())
+    Approve => ConfiguredAnswer(true, reply => reply)
+    Reject => ConfiguredAnswer(false, reply => reply)
+    Reconcile => Settlement(state => SavedEffectAnswered(state.wire()))
   }
   self.perform_action(
     limits, journal, operation, store, runtime, original, selected, answer, now,

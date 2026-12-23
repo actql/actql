@@ -18,6 +18,13 @@ pub(all) struct NativeRegisteredEffectRecoveryRow {
 }
 
 ///|
+pub struct NativeRegisteredEffectSavedCreateMaterial {
+  registration : String
+  profile : NativeRegisteredEffectProfileSelection
+  codec : @connector.InstalledHttpEffectSavedCreate
+}
+
+///|
 /// Lend the admitted member and its rows in original dispatch order.
 /// The caller reserves the recovery extent before projecting row values.
 pub(all) struct NativeRegisteredEffectRecoveryRead {
@@ -25,10 +32,16 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   recovery : @mock_review.EffectConnectorRecovery
   rows : FixedArray[NativeRegisteredEffectRecoveryRow]
   after_value_wire : (Int32) -> String?
+  after_value : (Int32) -> @canonical.CanonicalValue?
   preview_wire : String
+  wire_limits : @checkpoint.WireLimits
   checked_preview : () -> @publication.EffectPreviewIdentity?
   bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
     NativeRegisteredEffectProfileSelection,
+    NativeLocalAdoptionIssue,
+  ]
+  bind_saved_create : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
+    NativeRegisteredEffectSavedCreateMaterial?,
     NativeLocalAdoptionIssue,
   ]
   current : () -> Bool
@@ -226,19 +239,24 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     mapping_cid,
   }
   let rows = FixedArray::from_array(rows)
+  let after_value = ordinal => {
+    guard reserved &&
+      !self.retired &&
+      original.ordered_row_original(0, ordinal) is Some(change) &&
+      @canonical.object_field(change, "after") is Some(after) else {
+      return None
+    }
+    @canonical.object_field(after, "value")
+  }
   borrow({
     selected_effect,
     recovery,
     rows,
     preview_wire: original.preview_wire,
+    wire_limits: original.wire_limits,
+    after_value,
     after_value_wire: ordinal => {
-      guard reserved &&
-        !self.retired &&
-        original.ordered_row_original(0, ordinal) is Some(change) &&
-        @canonical.object_field(change, "after") is Some(after) &&
-        @canonical.object_field(after, "value") is Some(value) else {
-        return None
-      }
+      guard after_value(ordinal) is Some(value) else { return None }
       let limits = original.wire_limits
       Some(
         @canonical.stringify_value(
@@ -262,6 +280,12 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       guard reserved && !self.retired else { return Err(CustodyLost) }
       journal.bind_registered_effect_profile(
         profile, selected_effect, original, rows,
+      )
+    },
+    bind_saved_create: documents => {
+      guard !self.retired else { return Err(CustodyLost) }
+      journal.bind_registered_saved_create_in_original_read(
+        documents, selected_effect, original, rows,
       )
     },
     current: () => !self.retired,

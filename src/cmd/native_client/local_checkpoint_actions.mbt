@@ -17,6 +17,12 @@ fn local_checkpoint_action_selected(
 }
 
 ///|
+priv enum LocalCommandCheckpointContinuation {
+  ResumeModel(@local_host.NativeLocalCheckpointSelection)
+  RunRegisteredEffect(@local_host.NativeLocalCheckpointSelection)
+}
+
+///|
 // The exact public selector reaches only the original Host-owned Checkpoint.
 // No caller-supplied body, resolution ID, key, Boolean or signature is accepted.
 fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
@@ -25,7 +31,7 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
   configuration : LocalCommandConfiguration,
   operation : String,
   child : @argparse.Matches,
-  model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
+  pending_resume : Ref[LocalCommandCheckpointContinuation?],
 ) -> String raise ClientStop {
   if operation != "approve" && child.flags.get("wait").unwrap_or(false) {
     stop("LocalCheckpointContinuationUnavailable")
@@ -53,7 +59,7 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
       selected,
       signer,
       operation == "approve",
-      model_resume,
+      pending_resume,
     )
   }
   if signer is Some(_) {
@@ -68,6 +74,7 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
     } else {
       Reject
     },
+    pending_resume,
   )
 }
 
@@ -79,7 +86,7 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
   selected : @local_host.NativeLocalCheckpointSelection,
   signer : String?,
   approve : Bool,
-  model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
+  pending_resume : Ref[LocalCommandCheckpointContinuation?],
 ) -> String raise ClientStop {
   guard configuration.model_authorization is Some(authorization) &&
     self.host is Some(host) &&
@@ -121,7 +128,7 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
   let (_, continuation) = local_host_result(
     selected.project_configured_answer(answer),
   )
-  model_resume.val = continuation
+  pending_resume.val = continuation.map(value => ResumeModel(value))
   if continuation is Some(_) {
     return ""
   }
@@ -144,7 +151,7 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
   configuration : LocalCommandConfiguration,
   input_root : String,
   child : @argparse.Matches,
-  model_resume : Ref[@local_host.NativeLocalCheckpointSelection?],
+  pending_resume : Ref[LocalCommandCheckpointContinuation?],
 ) -> String raise ClientStop {
   let reference = json_file(input_root, required(child, "ref-file"), 4096L)
   guard wire_run_ref_shape(reference) &&
@@ -179,13 +186,19 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
     ),
   )
   if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
-    model_resume.val = Some(selected)
+    pending_resume.val = Some(ResumeModel(selected))
     return ""
   }
   guard selected.checkpoint_kind() == @checkpoint.EffectSet else {
     stop(local_host_issue(Journal(ForeignRun)))
   }
-  self.run_saved_checkpoint_effect(capture, configuration, selected, Reconcile)
+  self.run_saved_checkpoint_effect(
+    capture,
+    configuration,
+    selected,
+    Reconcile,
+    pending_resume,
+  )
 }
 
 ///|
@@ -225,6 +238,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   configuration : LocalCommandConfiguration,
   selected : @local_host.NativeLocalCheckpointSelection,
   action : @local_host.NativeLocalConfiguredEffectAction,
+  pending_resume : Ref[LocalCommandCheckpointContinuation?],
 ) -> String raise ClientStop {
   guard self.host is Some(host) &&
     self.runtime is Some(runtime) &&
@@ -309,7 +323,13 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     @env.now().to_double(),
   )
   match answer {
-    Ok(wire) => wire
+    Ok(SavedEffectAnswered(wire)) => wire
+    Ok(SavedEffectApprovedForDispatch(wire, selected)) => {
+      pending_resume.val = Some(RunRegisteredEffect(selected))
+      wire
+    }
+    Ok(SavedEffectReviewerRejected) =>
+      stop("LocalCheckpointResolutionUnavailable")
     Err(SavedEffectAnswerSigning(cause)) => {
       self.retain_primary(CommandSavedResolution(cause))
       stop(

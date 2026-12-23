@@ -2,6 +2,7 @@
 package "actql/actql/connectors/github/catalog"
 
 import {
+  "actql/actql/canonical_json",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/decode_core",
@@ -19,6 +20,12 @@ pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue
 pub fn admit_bound_original_comment(Bytes, PageLimits, OriginalCommentBinding, OriginalCommentBinding, String) -> Result[Unit, GraphqlResponseIssue]
 
 pub fn admit_installed_comment_target(@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?
+
+pub fn admit_installed_saved_comment_create(@connector_sdk.InstalledHttpEffectSavedCreateInput) -> @connector_sdk.InstalledHttpEffectSavedCreate?
+
+pub fn admit_installed_saved_comment_request(String, String, @canonical_json.CanonicalValue, String, String, @decode_core.Cursor) -> Result[InstalledSavedCommentRequest, GraphqlResponseIssue]
+
+pub fn admit_installed_saved_comment_row(String, String, String, @decode_core.Cursor, Int32, Int32, @canonical_json.CanonicalValue, String) -> Result[InstalledSavedCommentRequest, GraphqlResponseIssue]
 
 pub fn admit_logical_comment(String, String, String, String) -> Result[LogicalComment, LogicalCommentIssue]
 
@@ -254,6 +261,7 @@ pub(all) enum CommentSubjectFailure {
   Exchange(ExchangeFailure)
   Graphql(GraphqlResponseIssue)
 }
+pub fn CommentSubjectFailure::definitive(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub struct ConfirmedComment {
@@ -370,12 +378,36 @@ pub(all) enum InstalledRepositoryPublicationIssue {
   BindingChanged
 }
 
+pub struct InstalledSavedCommentConfirmation {
+  request : @connector_io.Request
+  // private fields
+}
+pub fn InstalledSavedCommentConfirmation::outcome(Self, @connector_io.Response, GraphqlRepository) -> String?
+
+pub(all) enum InstalledSavedCommentReply {
+  Terminal(String)
+  Confirm(InstalledSavedCommentConfirmation)
+  Unresolved
+}
+
+pub struct InstalledSavedCommentRequest {
+  logical : LogicalComment
+  dispatch_key_cid : String
+  request_cid : String
+  request : @connector_io.Request
+}
+pub fn InstalledSavedCommentRequest::observe(Self, Int32, Array[(String, String)]?, Bytes) -> InstalledSavedCommentReply
+pub fn InstalledSavedCommentRequest::target_current(Self, @connector_io.Response, GraphqlRepository) -> Bool?
+pub fn InstalledSavedCommentRequest::target_read(Self) -> Result[@connector_io.Request, CommentRequestIssue]
+
 pub struct InstalledSiteIdentity {
   origin : String
   owner : String
   repo : String
   authority : String
   connection : String
+  token_environment : String
+  ca_path : String?
 }
 
 pub(all) enum InstalledSiteIssue {

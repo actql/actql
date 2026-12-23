@@ -209,20 +209,36 @@ pub fn InstalledCommentProfile::owns_create_mapping(
 }
 
 ///|
-pub fn admit_installed_comment_target(
-  input : @connector.InstalledHttpEffectTargetInput,
-) -> @connector.InstalledHttpEffectTarget? {
+fn selected_installed_comment_site(
+  profile : @decode.Cursor,
+  site : @decode.Cursor,
+  account : Bytes,
+) -> (InstalledSiteIdentity, InstalledCommentProfile)? {
   guard read_installed_site(
-      input.site,
+      site,
       origin => @credential.valid_origin(origin) && !origin.contains("\\"),
       path => path.has_prefix("/"),
     )
     is Ok(site) &&
+    read_installed_comment_profile(profile, account) is Some(profile) else {
+    return None
+  }
+  Some((site, profile))
+}
+
+///|
+pub fn admit_installed_comment_target(
+  input : @connector.InstalledHttpEffectTargetInput,
+) -> @connector.InstalledHttpEffectTarget? {
+  guard selected_installed_comment_site(
+      input.profile,
+      input.site,
+      input.account,
+    )
+    is Some((site, profile)) &&
     site.authority == input.authority &&
     site.connection == input.connection &&
-    site.origin == input.origin &&
-    read_installed_comment_profile(input.profile, input.account)
-    is Some(profile) else {
+    site.origin == input.origin else {
     return None
   }
   Some({

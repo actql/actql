@@ -1,31 +1,30 @@
 ///|
 fn subject_exchange_refusal(issue : @catalog.CommentSubjectFailure) -> Json {
-  let (code, definitive, field, description) = match issue {
+  let (code, field, description) = match issue {
     Exchange(failure) => {
-      let (code, definitive) = match failure {
-        RateLimited(_) => ("GitHubRateLimited", false)
-        PermissionDenied | NotFound | Gone =>
-          ("GitHubCommentSubjectRejected", true)
-        _ => ("GitHubCommentSubjectUnverified", false)
+      let code = match failure {
+        RateLimited(_) => "GitHubRateLimited"
+        PermissionDenied | NotFound | Gone => "GitHubCommentSubjectRejected"
+        _ => "GitHubCommentSubjectUnverified"
       }
-      (code, definitive, "failure", exchange_failure_json(failure))
+      (code, "failure", exchange_failure_json(failure))
     }
     Graphql(issue) => {
-      let (code, definitive) = match issue {
-        WrongType(_) => ("GitHubCommentSubjectNotIssue", true)
+      let code = match issue {
+        WrongType(_) => "GitHubCommentSubjectNotIssue"
         SubjectUnavailable | Errors("NOT_FOUND") | Errors("FORBIDDEN") =>
-          ("GitHubCommentSubjectUnavailable", true)
-        ForeignSubject => ("GitHubCommentSubjectChanged", true)
-        ForeignRepository => ("GitHubCommentForeignRepository", true)
-        IdRepresentationChanged => ("GitHubRepositoryRepublishRequired", true)
-        BindingChanged => ("GitHubRepositoryBindingChanged", true)
-        RateLimited => ("GitHubRateLimited", false)
-        _ => ("GitHubCommentSubjectRefused", false)
+          "GitHubCommentSubjectUnavailable"
+        ForeignSubject => "GitHubCommentSubjectChanged"
+        ForeignRepository => "GitHubCommentForeignRepository"
+        IdRepresentationChanged => "GitHubRepositoryRepublishRequired"
+        BindingChanged => "GitHubRepositoryBindingChanged"
+        RateLimited => "GitHubRateLimited"
+        _ => "GitHubCommentSubjectRefused"
       }
-      (code, definitive, "refusal", @catalog.graphql_issue_diagnostic(issue))
+      (code, "refusal", @catalog.graphql_issue_diagnostic(issue))
     }
   }
-  let fields = { "code": Json(code), "definitive": Json(definitive) }
+  let fields = { "code": Json(code), "definitive": Json(issue.definitive()) }
   fields[field] = description
   Json::object(fields)
 }

@@ -317,6 +317,48 @@ fn validate_registered_object_storage_profile(
 }
 
 ///|
+fn registered_effect_original_mapping(
+  environment : @environment.WireEnvironment,
+  mapping_cid : String,
+  profile_units : Int32,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  let count = @environment.member_count(environment, MappingContracts)
+  let working = operator_metadata_price(
+    operator_metadata_units(
+      8L * count.to_int64(),
+      24L * count.to_int64(),
+      0L,
+      0L,
+    ),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  let text = local_account_file_read_construction(
+      profile_units.to_int64(),
+      false,
+    ).execution
+  guard local_account_construction_cost(text) is Some(bytes) &&
+    fund(0L, working + bytes) else {
+    return Err(ConfigurationLimit)
+  }
+  for index in 0..<count {
+    guard @environment.member_at(environment, MappingContracts, index)
+      is Some(mapping) else {
+      continue
+    }
+    let body = @environment.member_body(mapping)
+    if @decode.lookup_original_field(body, "mapping_contract_cid").bind(value => {
+        @decode.text(value).to_option()
+      }) ==
+      Some(mapping_cid) {
+      return Ok(body)
+    }
+  }
+  Err(CustodyLost)
+}
+
+///|
 fn validate_registered_effect_profile(
   saved_member : NativeRegisteredEffectRecoveryMember,
   prepared : @host.PreparedClientEffectComputation,
@@ -351,47 +393,18 @@ fn validate_registered_effect_profile(
             is Some(original) else {
             return Err(CustodyLost)
           }
-          let count = @environment.member_count(environment, MappingContracts)
-          let working = operator_metadata_price(
-            operator_metadata_units(
-              8L * count.to_int64(),
-              24L * count.to_int64(),
-              0L,
-              0L,
-            ),
-          ) catch {
-            _ => return Err(ConfigurationLimit)
-          }
-          let text = local_account_file_read_construction(
-              profile.body.length().to_int64(),
-              false,
-            ).execution
-          guard local_account_construction_cost(text) is Some(bytes) &&
-            fund(0L, working + bytes) else {
-            return Err(ConfigurationLimit)
-          }
-          for index in 0..<count {
-            guard @environment.member_at(environment, MappingContracts, index)
-              is Some(mapping) else {
-              continue
+          registered_effect_original_mapping(
+            environment,
+            saved_member.mapping_cid,
+            profile.body.length(),
+            fund,
+          ).bind(mapping => {
+            if (original.owns_mapping)(mapping) {
+              Ok({ target: original.read_resource, missing_target: None, })
+            } else {
+              Err(CustodyLost)
             }
-            let body = @environment.member_body(mapping)
-            guard @decode.lookup_original_field(body, "mapping_contract_cid").bind(value => {
-                  @decode.text(value).to_option()
-                },
-              ) ==
-              Some(saved_member.mapping_cid) else {
-              continue
-            }
-            if (original.owns_mapping)(body) {
-              return Ok({
-                target: original.read_resource,
-                missing_target: None,
-              })
-            }
-            return Err(CustodyLost)
-          }
-          Err(CustodyLost)
+          })
         }
         Some("salesforce") => {
           guard row.registration == "salesforce" &&
@@ -495,5 +508,92 @@ fn restore_operator_salesforce_effect_publication(
     Ok(restored)
   } else {
     Err(CustodyLost)
+  }
+}
+
+///|
+/// Supply matching retained configuration and recovery DATA for the portable
+/// Create codec. Claiming the row still requires the original approved Write.
+fn NativeLocalJournalCapture::bind_registered_saved_create_in_original_read(
+  self : Self,
+  documents : NativeLocalAdoptedHttpsEffectDocuments,
+  saved_member : NativeRegisteredEffectRecoveryMember,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+  rows : FixedArray[NativeRegisteredEffectRecoveryRow],
+) -> Result[
+  NativeRegisteredEffectSavedCreateMaterial?,
+  NativeLocalAdoptionIssue,
+] {
+  guard saved_member.kind == "create" &&
+    documents.linked_source is None &&
+    @http_effects.installed_saved_create(documents.registration) is Some(admit) else {
+    return Ok(None)
+  }
+  guard approval.connector_recovery is [recovery] &&
+    recovery.kind == "standard_row_write" &&
+    @sha.text_hex(recovery.wire).map(digest => "sha256:" + digest) ==
+    Ok(recovery.observation_cid) else {
+    return Err(CustodyLost)
+  }
+  let codec = self.with_current_adoption_material_in_original_read((
+    host,
+    _,
+    operations,
+  ) => {
+    guard physical_equal(
+        documents.settings_original,
+        host.session.settings.original,
+      ) &&
+      documents.selected.select_originals(host.session.settings)
+      is Some((profile, site, publication)) else {
+      return Err(CustodyLost)
+    }
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
+      return Err(ConfigurationLimit)
+    }
+    let candidate = @host.prepared_client_effect_computation_candidate(
+      approval.materials.prepared,
+    )
+    let environment = @checked.effect_program_static_environment(candidate)
+    let mapping = registered_effect_original_mapping(
+      environment,
+      saved_member.mapping_cid,
+      profile.body.length(),
+      fund,
+    )
+    mapping.bind(mapping => {
+      local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
+        local_operator_http_effect_cursor(site.body, fund).bind(site => {
+          local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
+            registered_linked_effect_wire_cursor(
+              recovery.wire,
+              approval.wire_limits,
+              fund,
+            ).map(recovery => {
+              admit({
+                profile,
+                site,
+                publication,
+                account: host.session.source_body,
+                selected_target: saved_member.target,
+                mapping,
+                recovery,
+                row_count: rows.length(),
+              })
+            })
+          })
+        })
+      })
+    })
+  })
+  match codec {
+    Ok(Some(codec)) =>
+      self
+      .bind_registered_effect_profile(documents, saved_member, approval, rows)
+      .map(profile => {
+        Some({ registration: documents.registration, profile, codec, })
+      })
+    Ok(None) => Ok(None)
+    Err(issue) => Err(issue)
   }
 }

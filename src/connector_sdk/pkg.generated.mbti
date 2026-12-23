@@ -2,12 +2,14 @@
 package "actql/actql/connector_sdk"
 
 import {
+  "actql/actql/canonical_json",
   "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
+  "actql/actql/source_value",
   "moonbitlang/core/debug",
 }
 
@@ -417,6 +419,57 @@ pub struct InstalledCapabilityProfiles[I] {
 }
 pub fn[I] InstalledCapabilityProfiles::select(Self[I], String) -> I?
 
+pub(all) struct InstalledHttpEffectCreateConfirmation {
+  resource : String
+  request : @connector_io.Request
+  project : (@connector_io.Response) -> String?
+}
+
+pub(all) enum InstalledHttpEffectCreateReply {
+  Terminal(String)
+  Confirm(InstalledHttpEffectCreateConfirmation)
+  Unresolved
+}
+
+pub(all) struct InstalledHttpEffectSavedCreate {
+  revision : String
+  resource : String
+  authority : String
+  connection : String
+  origin : String
+  credential_environment : String
+  ca_path : String?
+  recipe : InstalledHttpEffectSavedCreateRecipe
+  restore_row : (Int32, @canonical_json.CanonicalValue, String) -> InstalledHttpEffectSavedCreateRow?
+}
+
+pub(all) struct InstalledHttpEffectSavedCreateInput {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  publication : @decode_core.Cursor
+  account : Bytes
+  selected_target : String
+  mapping : @decode_core.Cursor
+  recovery : @decode_core.Cursor
+  row_count : Int32
+}
+
+pub(all) struct InstalledHttpEffectSavedCreateRecipe {
+  constructors : Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]
+  write : @connector_io.Request
+  target_read : @connector_io.Request
+  metadata_units : Int64
+}
+
+pub(all) struct InstalledHttpEffectSavedCreateRow {
+  request_cid : String
+  request : @connector_io.Request
+  target_resource : String
+  target_read : @connector_io.Request
+  target_current : (@connector_io.Response) -> Bool?
+  project : (Int32, Array[(String, String)]?, Bytes) -> InstalledHttpEffectCreateReply
+}
+
 pub(all) struct InstalledHttpEffectTarget {
   owns_mapping : (@decode_core.Cursor) -> Bool
   read_resource : (String, @connector_io.Request)?
@@ -488,6 +541,8 @@ pub(all) enum SynchronousComputeFailure {
 }
 
 // Type aliases
+pub type InstalledHttpEffectSavedCreateAdmitter = (InstalledHttpEffectSavedCreateInput) -> InstalledHttpEffectSavedCreate?
+
 pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
 
 // Traits

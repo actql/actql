@@ -982,9 +982,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       }
     })
   }
-  let model_resume : Ref[@local_host.NativeLocalCheckpointSelection?] = Ref(
-    None,
-  )
+  let pending_resume : Ref[LocalCommandCheckpointContinuation?] = Ref(None)
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
     Some(Ref(None))
@@ -1149,11 +1147,11 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
           }
         } else if operation == "approve" || operation == "reject" {
           self.answer_checkpoint_by_id_in_original_read(
-            capture, configuration, operation, child, model_resume,
+            capture, configuration, operation, child, pending_resume,
           )
         } else if operation == "reconcile" {
           self.reconcile_saved_file_by_ref(
-            capture, configuration, input_root, child, model_resume,
+            capture, configuration, input_root, child, pending_resume,
           )
         } else {
           let runtime = self.runtime.unwrap()
@@ -1221,11 +1219,16 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     pending.val = None
     self.finish_preparation_raw_return(original)
   }
-  if model_resume.val is Some(selected) {
+  if pending_resume.val is Some(continuation) {
     command_preparation_result(self.close_run_observation())
-    return self.resume_original_model(
-      configuration, selected, input_root, operation, child,
-    )
+    return match continuation {
+      ResumeModel(selected) =>
+        self.resume_original_model(
+          configuration, selected, input_root, operation, child,
+        )
+      RunRegisteredEffect(selected) =>
+        self.resume_original_registered_effect(configuration, selected)
+    }
   }
   reply
 }

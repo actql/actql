@@ -37,6 +37,15 @@ fn comment_confirmation_tag_valid(tag : String) -> Bool {
 }
 
 ///|
+const COMMENT_STAMP_SEPARATOR = "\n\n"
+
+///|
+const COMMENT_STAMP_PREFIX = "<!-- actql:effect:"
+
+///|
+const COMMENT_STAMP_SUFFIX = " -->"
+
+///|
 // Exact original DATA only; the caller independently binds this tag to the
 // admitted Preview/DispatchKey. No CID, request or signing authority is issued.
 fn original_comment_marked_body(
@@ -50,9 +59,10 @@ fn original_comment_marked_body(
     return Err(BudgetExceeded)
   }
   let expected_body = logical_body +
-    "\n\n<!-- actql:effect:" +
+    COMMENT_STAMP_SEPARATOR +
+    COMMENT_STAMP_PREFIX +
     request_tag +
-    " -->"
+    COMMENT_STAMP_SUFFIX
   let mut characters = 0
   for _ in expected_body {
     characters += 1

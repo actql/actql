@@ -8,6 +8,8 @@ import {
 // Values
 pub fn installed_create_target(String) -> ((@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?)?
 
+pub fn installed_saved_create(String) -> ((@connector_sdk.InstalledHttpEffectSavedCreateInput) -> @connector_sdk.InstalledHttpEffectSavedCreate?)?
+
 // Errors
 
 // Types and methods

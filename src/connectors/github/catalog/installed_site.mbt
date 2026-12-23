@@ -15,6 +15,8 @@ pub struct InstalledSiteIdentity {
   repo : String
   authority : String
   connection : String
+  token_environment : String
+  ca_path : String?
 }
 
 ///|
@@ -44,9 +46,14 @@ pub fn read_installed_site(
     @credential.installed_credential_environment_name(token_environment) else {
     return Err(InvalidSite)
   }
-  if @decode.lookup(site, "caPath") is Some(ca_path) &&
-    !(@decode.text(ca_path) is Ok(path) && absolute(path)) {
-    return Err(InvalidSite)
+  let ca_path = match @decode.lookup(site, "caPath") {
+    None => None
+    Some(ca_path) => {
+      guard @decode.text(ca_path) is Ok(path) && absolute(path) else {
+        return Err(InvalidSite)
+      }
+      Some(path)
+    }
   }
   guard text("owner") is Some(owner) &&
     text("repo") is Some(repo) &&
@@ -60,5 +67,7 @@ pub fn read_installed_site(
     repo,
     authority: credential.issuer,
     connection: "github:" + host + "/" + owner + "/" + repo,
+    token_environment,
+    ca_path,
   })
 }

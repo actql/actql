@@ -60,11 +60,11 @@ fn NativeLocalHttpSourceCleanup::open_named_file(
 }
 
 ///|
-fn NativeLocalHttpSourceCleanup::read_configured_file(
+pub fn NativeLocalHttpSourceCleanup::read_configured_file(
   self : Self,
   journal : NativeLocalJournalCapture,
   path : String,
-  max_bytes : Int32,
+  max_bytes : Int64?,
   diagnostic_ceiling : Int32,
   primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
@@ -74,10 +74,10 @@ fn NativeLocalHttpSourceCleanup::read_configured_file(
   .bind(pair => {
     let (root, name) = pair
     match
-      local_adoption_read(
+      local_adoption_read_observed(
         root,
         name,
-        max_bytes.to_int64(),
+        max_bytes,
         prepare=Some(bytes => {
           journal.fund_saved_result_read_metadata(2L * bytes, 3L * bytes)
         }),
@@ -120,7 +120,7 @@ fn NativeLocalHttpSourceCleanup::bind_key(
         self.read_configured_file(
           journal,
           path,
-          8192,
+          Some(8192L),
           diagnostic_ceiling,
           primitives?,
         ) {
@@ -199,7 +199,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
         self.read_configured_file(
           journal,
           path,
-          definition.max_ca_bytes,
+          Some(definition.max_ca_bytes.to_int64()),
           diagnostic_ceiling,
           primitives?,
         ) {
