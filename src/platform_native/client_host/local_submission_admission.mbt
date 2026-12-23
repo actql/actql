@@ -446,8 +446,9 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       ),
     ) if environment.source is None =>
       Some((@host.client_authored_query_input_problem, "invalid_input"))
-    Request(CheckOutcome(Rejected(diagnostic))) if environment.source is None &&
-      @local_input.client_is_authored_timestamp_pattern_failure(diagnostic) =>
+    Request(CheckOutcome(Rejected(diagnostic))) if @local_input.client_is_authored_timestamp_pattern_failure(
+        diagnostic,
+      ) =>
       Some(
         (
           @host.client_authored_query_refusal_code(
