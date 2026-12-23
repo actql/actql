@@ -3013,7 +3013,7 @@ jobs:
             --sqlite-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/sqlite.zip" \
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl-dev.deb" \
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl3t64.deb" \
-            --component-seconds 300 --compile-seconds 1800 "${http_member[@]}"
+            --component-seconds 300 --compile-seconds 2400 "${http_member[@]}"
       - name: Show selected Linux C cache statistics
         if: ${{ !cancelled() && steps.native-cli-ccache.outcome == 'success' }}
         run: ccache --show-stats
