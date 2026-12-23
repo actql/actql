@@ -262,13 +262,28 @@ pub(all) enum NativeLocalSigningKeySelectionIssue {
   SigningKeySelectionLimitExceeded
 }
 
+type NativeReturnedSourceReadGrant
+pub fn NativeReturnedSourceReadGrant::retire_in_terminal_write(Self, NativeSourceReadRetirementAccess) -> Result[Unit, @sqlite.NativeSqliteIssue]
+
 pub(all) struct NativeSourceReadCredentialIssuer {
   database : @sqlite.Database
   library : @signature.Library
   authority : NativeCredentialAuthority
   sign : (Bytes) -> Result[String, @signature.NativeSignatureIssue]
 }
-pub fn NativeSourceReadCredentialIssuer::prepare(Self, NativeCredentialScope, Int32) -> Result[(@remote_credential.RemoteCredentialGrant, () -> Result[Unit, NativeCredentialResourceIssue]), NativeCredentialResourceIssue]
+pub fn NativeSourceReadCredentialIssuer::prepare(Self, NativeCredentialScope, Int32) -> Result[NativeSourceReadGrant, NativeCredentialResourceIssue]
+
+type NativeSourceReadGrant
+pub fn NativeSourceReadGrant::grant(Self) -> @remote_credential.RemoteCredentialGrant
+pub fn NativeSourceReadGrant::retain_for_use(Self, String) -> Result[Unit, NativeCredentialResourceIssue]
+pub fn NativeSourceReadGrant::returned(Self, @http_client.NativeHttpMethod) -> NativeReturnedSourceReadGrant?
+
+pub(all) struct NativeSourceReadRetirementAccess {
+  database : @sqlite.Database
+  read : (String, String) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue]
+  lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
+  remove_exact : (String, String, Int64, Bytes) -> Result[Unit, @sqlite.NativeSqliteIssue]
+}
 
 // Type aliases
 pub type NativeLocalCredentialExchange[Cause] = async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise

@@ -59,6 +59,9 @@ struct NativeClientRelationFileWork {
   mut placed_execution : Bool
   mut placed_producer_closers : Array[() -> Bool]?
   mut physical_children_closed : Bool
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ]
 }
 
 ///|
@@ -439,6 +442,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     execution: Some(computed),
     placed_producer_closers: None,
     physical_children_closed: false,
+    returned_source_credentials: [],
     plan: QueryFileExecution(requirements),
     entry,
     output_bridges: None,

@@ -6,6 +6,9 @@ struct NativeAtomicValuesTerminal {
   reference : NativeClientSubmissionReference
   mut saved : (NativeClientSavedRunState, String)?
   mut physical_stop_confirmed : Bool
+  mut returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ]
 }
 
 ///|
@@ -13,7 +16,25 @@ pub fn NativeLocalPublisherBinding::atomic_values_terminal(
   self : Self,
   reference : NativeClientSubmissionReference,
 ) -> NativeAtomicValuesTerminal {
-  { publisher: self, reference, saved: None, physical_stop_confirmed: false, }
+  {
+    publisher: self,
+    reference,
+    saved: None,
+    physical_stop_confirmed: false,
+    returned_source_credentials: [],
+  }
+}
+
+///|
+fn NativeAtomicValuesTerminal::observe_source_return(
+  self : Self,
+  work : NativeClientRelationFileWork,
+  returned : Bool,
+) -> Unit {
+  self.physical_stop_confirmed = returned
+  if returned {
+    self.returned_source_credentials = work.returned_source_credentials
+  }
 }
 
 ///|
@@ -139,5 +160,18 @@ fn NativeAtomicValuesTerminal::save_locked(
     retain_row=Some(retain_row),
     control~,
   )
-  .map(saved => (saved, at))
+  .bind(saved => {
+    let access : @credential_resource.NativeSourceReadRetirementAccess = {
+      database: journal.database,
+      read: operations.reads.read,
+      lookup_claim: operations.lookup_claim,
+      remove_exact: operations.remove_exact,
+    }
+    for grant in self.returned_source_credentials {
+      if grant.retire_in_terminal_write(access) is Err(issue) {
+        return Err(Physical(issue))
+      }
+    }
+    Ok((saved, at))
+  })
 }

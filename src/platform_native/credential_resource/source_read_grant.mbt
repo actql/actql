@@ -60,19 +60,30 @@ pub fn bind_native_source_read_original_key(
 }
 
 ///|
+struct NativeSourceReadGrant {
+  database : @sqlite.Database
+  grant : @credential.RemoteCredentialGrant
+  key : String
+  body : Bytes
+  attempts : Array[String]
+  mut revision : Int64?
+}
+
+///|
+pub fn NativeSourceReadGrant::grant(
+  self : Self,
+) -> @credential.RemoteCredentialGrant {
+  self.grant
+}
+
+///|
 /// Keep the existing signed operation grant and use format. Exactly one grant
 /// can be issued for an admitted Source dispatch, regardless of its pages.
 pub fn NativeSourceReadCredentialIssuer::prepare(
   self : Self,
   scope : NativeCredentialScope,
   max_uses : Int32,
-) -> Result[
-  (
-    @credential.RemoteCredentialGrant,
-    () -> Result[Unit, NativeCredentialResourceIssue],
-  ),
-  NativeCredentialResourceIssue,
-] {
+) -> Result[NativeSourceReadGrant, NativeCredentialResourceIssue] {
   guard max_uses > 0 && self.authority.admit_new_grants else {
     return Err(AccessDenied)
   }
@@ -127,8 +138,6 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let journal_scope = "credential-source-read-grants-v1"
-  let key = scope.dispatch_request_cid
   let body = @utf8.encode(
     Json::array(
       Array::from_fixed_array(
@@ -136,24 +145,178 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
       ).map(value => Json::string(value)),
     ).stringify(),
   )
-  let original = Ref(None)
-  let retain = () => {
-    if original.val is Some(revision) {
-      return match self.database.read(journal_scope, key) {
-        Ok(record) if record.revision == revision && record.body == body =>
-          Ok(())
-        Ok(_) => Err(Journal(@sqlite.Collision))
-        Err(issue) => Err(Journal(issue))
-      }
+  Ok({
+    database: self.database,
+    grant,
+    key: scope.dispatch_request_cid,
+    body,
+    attempts: [],
+    revision: None,
+  })
+}
+
+///|
+const SOURCE_READ_GRANTS = "credential-source-read-grants-v1"
+
+///|
+/// Lend the grant to a credential use before its ordinal is claimed. Keep
+/// the actual use key since interleaved operations share the reader's ordinal.
+pub fn NativeSourceReadGrant::retain_for_use(
+  self : Self,
+  use_id : String,
+) -> Result[Unit, NativeCredentialResourceIssue] {
+  guard !self.attempts.contains(use_id) else { return Err(UseAlreadyClaimed) }
+  if self.revision is Some(revision) {
+    match self.database.read(SOURCE_READ_GRANTS, self.key) {
+      Ok(record) if record.revision == revision && record.body == self.body =>
+        ()
+      Ok(_) => return Err(Journal(@sqlite.Collision))
+      Err(issue) => return Err(Journal(issue))
     }
-    match self.database.insert(journal_scope, key, body) {
-      Ok(revision) => {
-        original.val = Some(revision)
-        Ok(())
-      }
-      Err(@sqlite.Collision) => Err(UseAlreadyClaimed)
-      Err(issue) => Err(Journal(issue))
+  } else {
+    match self.database.insert(SOURCE_READ_GRANTS, self.key, self.body) {
+      Ok(revision) => self.revision = Some(revision)
+      Err(@sqlite.Collision) => return Err(UseAlreadyClaimed)
+      Err(issue) => return Err(Journal(issue))
     }
   }
-  Ok((grant, retain))
+  self.attempts.push(use_id)
+  Ok(())
+}
+
+///|
+/// Select the returned physical reader's own grant. The Host lends this token
+/// only to the terminal Write of the same Run, after the reader has returned.
+struct NativeReturnedSourceReadGrant {
+  original : NativeSourceReadGrant
+  verb : @io.Method
+}
+
+///|
+pub fn NativeSourceReadGrant::returned(
+  self : Self,
+  request_verb : @http.NativeHttpMethod,
+) -> NativeReturnedSourceReadGrant? {
+  guard self.revision is Some(_) else { return None }
+  match request_verb {
+    @http.Get => Some({ original: self, verb: @io.Get, })
+    @http.Post => Some({ original: self, verb: @io.Post, })
+    _ => None
+  }
+}
+
+///|
+/// A loan of the Run's original active terminal Write. A refused removal
+/// propagates so the same transaction rolls back any earlier removals.
+pub(all) struct NativeSourceReadRetirementAccess {
+  database : @sqlite.Database
+  read : (String, String) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ]
+  lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
+  remove_exact : (String, String, Int64, Bytes) -> Result[
+    Unit,
+    @sqlite.NativeSqliteIssue,
+  ]
+}
+
+///|
+pub fn NativeReturnedSourceReadGrant::retire_in_terminal_write(
+  self : Self,
+  access : NativeSourceReadRetirementAccess,
+) -> Result[Unit, @sqlite.NativeSqliteIssue] {
+  let original = self.original
+  guard physical_equal(original.database, access.database) else {
+    return Err(@sqlite.Collision)
+  }
+  guard original.revision is Some(revision) else { return Ok(()) }
+  match (access.read)(SOURCE_READ_GRANTS, original.key) {
+    Ok(row) if row.revision == revision && row.body == original.body => ()
+    Ok(_) | Err(@sqlite.NotFound) => return Ok(())
+    Err(issue) => return Err(issue)
+  }
+  let grant_cid = @credential.credential_grant_cid(original.grant)
+  let uses = use_scope(grant_cid)
+  let outcomes = outcome_scope(grant_cid)
+  let mut all_confirmed = true
+  for key in original.attempts {
+    match self.retire_use(access, uses, outcomes, key) {
+      Ok(confirmed) => all_confirmed = all_confirmed && confirmed
+      Err(issue) => return Err(issue)
+    }
+  }
+  if all_confirmed {
+    (access.remove_exact)(
+      SOURCE_READ_GRANTS,
+      original.key,
+      revision,
+      original.body,
+    )
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn NativeReturnedSourceReadGrant::retire_use(
+  self : Self,
+  access : NativeSourceReadRetirementAccess,
+  uses : String,
+  outcomes : String,
+  key : String,
+) -> Result[Bool, @sqlite.NativeSqliteIssue] {
+  let claim = match (access.lookup_claim)(uses, key) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let used = match (access.read)(uses, key) {
+    Ok(value) => Some(value)
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(issue)
+  }
+  let outcome = match (access.read)(outcomes, key) {
+    Ok(value) => Some(value)
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(issue)
+  }
+  match (claim, used, outcome) {
+    (None, None, None) => Ok(true)
+    (Some(ordinal), Some(used), Some(outcome)) if used.revision == 0L &&
+      outcome.revision == 0L &&
+      admit_owned_credential_use_record(
+        RemoteGrant(self.original.grant),
+        key,
+        used,
+      )
+      is Ok(value) &&
+      owned_credential_use_matches_ordinal(value, ordinal) &&
+      is_terminal_source_read_outcome(self.verb, outcome.body) =>
+      (access.remove_exact)(outcomes, key, outcome.revision, outcome.body)
+      .bind(_ => (access.remove_exact)(uses, key, used.revision, used.body))
+      .map(_ => true)
+    _ => Ok(false)
+  }
+}
+
+///|
+fn is_terminal_source_read_outcome(verb : @io.Method, body : Bytes) -> Bool {
+  if body == b"failed\n" {
+    return true
+  }
+  let text = @utf8.decode(body) catch { _ => return false }
+  guard first_newline(text) is Some(index) else { return false }
+  let name = text.unsafe_substring(start=0, end=index)
+  let status_text = text.unsafe_substring(start=index + 1, end=text.length())
+  guard parse_positive_int(status_text) is Some(status) &&
+    status_text == status.to_string() &&
+    status >= 100 &&
+    status <= 599 else {
+    return false
+  }
+  match @io.classify_credential_http_outcome(verb, Received(status)) {
+    Succeeded(_) => name == "succeeded"
+    Failed(_) => name == "failed"
+    _ => false
+  }
 }

@@ -1122,7 +1122,10 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             terminal=Some(terminal),
           )
           .map(value => {
-            terminal.physical_stop_confirmed = work.retire_sealed_file_execution()
+            terminal.observe_source_return(
+              work,
+              work.retire_sealed_file_execution(),
+            )
             (value, evidence_entries)
           })
         })

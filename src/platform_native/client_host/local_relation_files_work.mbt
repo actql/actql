@@ -496,6 +496,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     NativeClientSourceWorkIssue,
     NativeLocalSourceReadFailure?,
   )? = None
+  let returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = []
   let acquire_task = async fn(
     slot : @local.ClientInstalledPendingSourceSlot,
     original : @local.ClientInstalledManagedRun,
@@ -527,6 +530,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       live: () => access.base.require_execution_scope() is Ok(_),
       current,
       in_original_read: Some(in_original_read),
+      retain_returned_credential: Some(grant => {
+        returned_source_credentials.push(grant)
+      }),
     }
     let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
       access.source {
@@ -773,6 +779,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     execution: None,
     placed_producer_closers: None,
     physical_children_closed: false,
+    returned_source_credentials,
     plan,
     entry,
     output_bridges: None,

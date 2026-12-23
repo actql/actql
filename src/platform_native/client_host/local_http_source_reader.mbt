@@ -3,6 +3,7 @@ pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   codec : @local.InstalledHttpSourceCodec[CodecIssue]
   exchange : @local.InstalledHttpSourceExchange[ExchangeIssue]
   close : () -> Bool
+  returned_credentials : () -> Unit
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise
   codec_failure : (CodecIssue) -> NativeLocalSourceReadFailure
   exchange_failure : (ExchangeIssue) -> NativeLocalSourceReadFailure
@@ -115,8 +116,12 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
           None
         },
         close: () => {
-          close_transport() &&
-          @local.retire_installed_source_read(read) is Ok(_)
+          guard close_transport() &&
+            @local.retire_installed_source_read(read) is Ok(_) else {
+            return false
+          }
+          (reader.returned_credentials)()
+          true
         },
         stopped: close_transport(),
       }

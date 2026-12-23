@@ -55,6 +55,9 @@ pub(all) struct NativeLocalSiteReadRequest {
   live : () -> Bool
   current : () -> Bool
   in_original_read : ((NativeLocalJournalCapture, () -> Bool) -> Bool)?
+  retain_returned_credential : ((
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ) -> Unit)?
 }
 
 ///|

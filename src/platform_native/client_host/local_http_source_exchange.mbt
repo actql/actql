@@ -30,9 +30,17 @@ pub(all) struct NativeLocalHttpSourceTransport[Issue] {
 }
 
 ///|
+priv struct NativeLocalHttpSourceOperationExchange[Issue] {
+  exchange : @local.InstalledHttpSourceExchange[
+    NativeLocalHttpSourceExchangeIssue[Issue],
+  ]
+  returned_grant : () -> @credential_resource.NativeReturnedSourceReadGrant?
+}
+
+///|
 /// Allocate one signed grant lazily, after the RowRun has admitted capacity
 /// for its first response. The same grant owns all pages and retry ordinals.
-pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
+fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   operation : @credential_resource.NativeCredentialOperation,
   scope : @credential_resource.NativeCredentialScope,
@@ -40,31 +48,32 @@ pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   max_requests : Int32,
   request : NativeLocalSiteReadRequest,
   physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
-) -> @local.InstalledHttpSourceExchange[
-  NativeLocalHttpSourceExchangeIssue[PhysicalIssue],
-] {
+) -> NativeLocalHttpSourceOperationExchange[PhysicalIssue] {
   let original = Ref(None)
-  async fn(http, ordinal, enter, meter) noraise {
+  let issuer_grant = Ref(None)
+  let exchange = async fn(http, ordinal, enter, meter) noraise {
     if original.val is None {
       guard (request.live)() else { return Err(InvalidSourceRequest) }
-      let (grant, retain) = match issuer.prepare(scope, max_requests) {
+      let held = match issuer.prepare(scope, max_requests) {
         Ok(value) => value
         Err(issue) => return Err(Grant(issue))
       }
+      let grant = held.grant()
       let service = @credential_resource.install_native_remote_credential_exchange_service(
         issuer.database,
         [operation],
         _ => (request.current)(),
-        (claimed, _, _) => {
+        (claimed, use_id, _) => {
           if !physical_equal(claimed, grant) {
             return Err(AccessDenied)
           }
-          retain()
+          held.retain_for_use(use_id)
         },
         _ => Ok(()),
       )
       match service {
-        Ok(service) =>
+        Ok(service) => {
+          issuer_grant.val = Some(held)
           original.val = Some(
             native_local_http_source_exchange(
               service,
@@ -76,6 +85,7 @@ pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
               physical,
             ),
           )
+        }
         Err(issue) => return Err(Grant(issue))
       }
     }
@@ -83,6 +93,12 @@ pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(
       return Err(InvalidSourceRequest)
     }
     exchange(http, ordinal, enter, meter)
+  }
+  {
+    exchange,
+    returned_grant: () => {
+      issuer_grant.val.bind(grant => grant.returned(operation.verb))
+    },
   }
 }
 

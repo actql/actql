@@ -957,7 +957,7 @@ fn NativeClientRelationFileWork::prepare_terminal_source_publication(
   })
   .map(pending => {
     retain(PreparedSave(pending))
-    terminal.physical_stop_confirmed = self.close_physical_children()
+    terminal.observe_source_return(self, self.close_physical_children())
     (pending, entries)
   })
 }

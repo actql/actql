@@ -510,3 +510,152 @@ async fn test_declared_http_read(verb : @http.NativeHttpMethod) -> Unit {
   assert_eq(entered.length(), entered_before_replay + 1)
   assert_eq(stages.length(), stages_before_expiry)
 }
+
+///|
+test "the terminal Write removes returned read grants and preserves unknown uses" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
+    is Some(sqlite_path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_JOURNAL") is Some(journal) else {
+    fail("actual credential Journal required")
+  }
+  let library = @sqlite.load_library(sqlite_path).unwrap()
+  let path = journal + ".terminal-source"
+  let database = library.open_database(path, 65536L).unwrap()
+  let scope = credential_test_scope("https://resource.example")
+  let lost_scope = {
+    ..scope,
+    dispatch_request_cid: "sha256:" + "4".repeat(64),
+  }
+  let resolved : NativeSourceReadGrant = {
+    database,
+    grant: local_resource_test_remote_grant(scope, max_uses=6),
+    key: scope.dispatch_request_cid,
+    body: b"original returned grant",
+    attempts: [],
+    revision: None,
+  }
+  let uncertain : NativeSourceReadGrant = {
+    database,
+    grant: local_resource_test_remote_grant(lost_scope, max_uses=6),
+    key: lost_scope.dispatch_request_cid,
+    body: b"original uncertain grant",
+    attempts: [],
+    revision: None,
+  }
+  let service = install_native_credential_resource_service_with_clock(
+    database,
+    None,
+    [
+      {
+        resource_origin: scope.resource_origin,
+        operation: scope.operation,
+        path: "/records",
+        credential: HostResolver,
+        verb: @http.Post,
+        max_request_bytes: 16,
+        request_headers: None,
+        response_headers: None,
+      },
+    ],
+    _ => true,
+    () => 1L,
+    host_resolver=true,
+  ).unwrap()
+  let claim = (held : NativeSourceReadGrant, key, scope) => {
+    held.retain_for_use(key).unwrap()
+    claim_original_owned_credential_use(
+      database,
+      RemoteGrant(held.grant()),
+      key,
+      1L,
+      false,
+      RemoteScope(scope),
+      6,
+    ).unwrap()
+    |> ignore
+  }
+  let first = "source-read-0"
+  let lost = "source-read-1"
+  let second = "source-read-2"
+  let cid = @credential.credential_grant_cid(resolved.grant())
+  let lost_cid = @credential.credential_grant_cid(uncertain.grant())
+  claim(resolved, first, scope)
+  claim(uncertain, lost, lost_scope)
+  claim(resolved, second, scope)
+  assert_true(
+    record_credential_http_outcome(service, cid, first, @io.Post, Received(200))
+    is Ok(Succeeded(200)),
+  )
+  assert_true(
+    record_credential_http_outcome(
+      service,
+      cid,
+      second,
+      @io.Post,
+      Received(429),
+    )
+    is Ok(Failed(429)),
+  )
+  assert_true(
+    record_credential_http_outcome(
+      service,
+      lost_cid,
+      lost,
+      @io.Post,
+      PossiblySent,
+    )
+    is Ok(Unknown(_)),
+  )
+  let access : NativeSourceReadRetirementAccess = {
+    database,
+    read: (table, key) => database.read(table, key),
+    lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
+    remove_exact: (table, key, revision, body) => {
+      database.remove_exact(table, key, revision, body)
+    },
+  }
+  let settled = resolved.returned(@http.Post).unwrap()
+  let unresolved = uncertain.returned(@http.Post).unwrap()
+  let original_lost_use = database.read(use_scope(lost_cid), lost).unwrap()
+  let original_lost_outcome = database
+    .read(outcome_scope(lost_cid), lost)
+    .unwrap()
+  database.begin_journal_write().unwrap()
+  settled.retire_in_terminal_write(access).unwrap()
+  database.rollback_journal_write().unwrap()
+  assert_true(
+    database.read(SOURCE_READ_GRANTS, scope.dispatch_request_cid) is Ok(_),
+  )
+  assert_true(database.read(use_scope(cid), second) is Ok(_))
+  database.begin_journal_write().unwrap()
+  settled.retire_in_terminal_write(access).unwrap()
+  unresolved.retire_in_terminal_write(access).unwrap()
+  database.commit_journal_write().unwrap()
+  database.close()
+  let reopened = library.open_database(path, 65536L).unwrap()
+  defer reopened.close()
+  assert_true(
+    reopened.read(SOURCE_READ_GRANTS, scope.dispatch_request_cid)
+    is Err(@sqlite.NotFound),
+  )
+  for key in [first, second] {
+    assert_true(reopened.read(use_scope(cid), key) is Err(@sqlite.NotFound))
+    assert_true(reopened.read(outcome_scope(cid), key) is Err(@sqlite.NotFound))
+  }
+  assert_eq(
+    reopened.lookup_claim_ordinal(use_scope(cid), second).unwrap(),
+    Some(2L),
+  )
+  assert_eq(
+    reopened.read(use_scope(lost_cid), lost).unwrap().body,
+    original_lost_use.body,
+  )
+  assert_eq(
+    reopened.read(outcome_scope(lost_cid), lost).unwrap().body,
+    original_lost_outcome.body,
+  )
+  assert_eq(
+    reopened.read(SOURCE_READ_GRANTS, lost_scope.dispatch_request_cid).unwrap().body,
+    uncertain.body,
+  )
+}

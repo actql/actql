@@ -304,6 +304,7 @@ async fn InstalledLocalSubmission::run_file_effect(
               live: () => self.connection.is_open(),
               current,
               in_original_read: None,
+              retain_returned_credential: None,
             })
           },
           observe_target: async fn(input) noraise {

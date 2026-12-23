@@ -107,9 +107,17 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             guard exchanges.get(request.operation) is Some(exchange) else {
               return Err(InvalidSourceRequest)
             }
-            exchange(request, ordinal, enter, charge)
+            (exchange.exchange)(request, ordinal, enter, charge)
           },
           close: physical.close,
+          returned_credentials: () => {
+            for _, operation in exchanges {
+              if (operation.returned_grant)() is Some(grant) &&
+                input.retain_returned_credential is Some(retain) {
+                retain(grant)
+              }
+            }
+          },
           wait: delay => (physical.wait)(delay).map_err(issue => Wait(issue)),
           codec_failure: installed_http_source_codec_failure,
           exchange_failure: issue => issue.source_failure(physical.failure),

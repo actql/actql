@@ -552,8 +552,6 @@ pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequ
 
 pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(NativeLocalSiteProfile, @client_local_host.InstalledHttpSourceReadBounds, (NativeLocalSiteReadRequest, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue], NativeLocalSourceReadFailure?], async () -> Bool noraise) -> NativeLocalSiteSources
 
-pub fn[PhysicalIssue] prepare_native_local_http_source_exchange(@credential_resource.NativeSourceReadCredentialIssuer, @credential_resource.NativeCredentialOperation, @credential_resource.NativeCredentialScope, @connector_io.CredentialReadRoute, Int32, NativeLocalSiteReadRequest, async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[PhysicalIssue]] noraise) -> async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(@client_local_host.InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), NativeLocalHttpSourceExchangeIssue[PhysicalIssue]] noraise
-
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_initial_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
@@ -2898,6 +2896,7 @@ pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   codec : @client_local_host.InstalledHttpSourceCodec[CodecIssue]
   exchange : async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(@client_local_host.InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise
   close : () -> Bool
+  returned_credentials : () -> Unit
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise
   codec_failure : (CodecIssue) -> NativeLocalSourceReadFailure
   exchange_failure : (ExchangeIssue) -> NativeLocalSourceReadFailure
@@ -4279,6 +4278,7 @@ pub(all) struct NativeLocalSiteReadRequest {
   live : () -> Bool
   current : () -> Bool
   in_original_read : ((NativeLocalJournalCapture, () -> Bool) -> Bool)?
+  retain_returned_credential : ((@credential_resource.NativeReturnedSourceReadGrant) -> Unit)?
 }
 
 pub(all) struct NativeLocalSiteSourceAuthority {
