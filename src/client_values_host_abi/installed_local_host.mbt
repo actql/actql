@@ -80,35 +80,58 @@ extern "js" fn InstalledLocalRunObserver::observe_check(
 
 ///|
 #external
-priv type InstalledObservedRunFact
+priv type InstalledRunFields
 
 ///|
-extern "js" fn installed_task_start_fact(
-  task : Int32,
-) -> InstalledObservedRunFact = "(task) => ({event: 'task_started', task})"
+#external
+priv type InstalledOptionalNumber
 
 ///|
-extern "js" fn installed_task_completion_fact(
-  task : Int32,
-  duration_ms : Double,
-) -> InstalledObservedRunFact = "(task, durationMs) => ({event: 'task_completed', task, durationMs})"
+extern "js" fn installed_observation_number(
+  present : Bool,
+  value : Double,
+) -> InstalledOptionalNumber = "(present, value) => present ? value : undefined"
 
 ///|
-extern "js" fn installed_result_commit_fact() -> InstalledObservedRunFact = "() => ({event: 'result_committed'})"
+fn installed_optional_observation_number(
+  value : Double?,
+) -> InstalledOptionalNumber {
+  match value {
+    None => installed_observation_number(false, 0.0)
+    Some(value) => installed_observation_number(true, value)
+  }
+}
 
 ///|
-extern "js" fn installed_owner_fact(
-  outcome : String,
-  revision : Int64,
-  physical_stop_confirmed : Bool,
-  key : String,
-  selected_rows : Int32?,
-) -> InstalledObservedRunFact = "(outcome, revision, physicalStop, ownerFactKey, returnedRows) => ({event: 'owner_observed', outcome, revision, physicalStop, ownerFactKey, returnedRows})"
+extern "js" fn installed_run_fields(
+  task : Int32?,
+  outcome : String?,
+  revision : InstalledOptionalNumber,
+  physical_stop : String?,
+) -> InstalledRunFields = "(task, outcome, revision, physicalStop) => ({task, outcome, revision, physicalStop})"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::observe_run_fact(
   self : Self,
-) -> ((String, String, String, InstalledObservedRunFact) -> Unit)? = "(ports) => ports.emitRunFact"
+) -> ((
+  String,
+  String,
+  String,
+  String,
+  String,
+  InstalledRunFields,
+  InstalledOptionalNumber,
+  String?,
+) -> Bool)? = "(ports) => ports.emitRunFact"
+
+///|
+extern "js" fn InstalledLocalRunObserver::emit_run_selected_rows(
+  self : Self,
+  namespace_id : String,
+  scope : String,
+  definition : String,
+  rows : Int32,
+) -> Unit = "(ports, ns, scope, definition, rows) => ports.emitRunSelectedRows(ns, scope, definition, rows)"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::bind_observation(
@@ -137,23 +160,32 @@ fn InstalledLocalRunObserver::installed_run_observation(
     emit: (key, fact) => {
       let { namespace_id, authority_scope_cid, definition_cid, } = key
       project(() => {
-        let payload = match fact {
-          ObservedTaskStart(task) => installed_task_start_fact(task)
-          ObservedTaskCompletion(task, duration) =>
-            installed_task_completion_fact(task, duration)
-          ObservedResultCommit => installed_result_commit_fact()
-          ObservedOwner(fact, selected_rows) => {
-            guard fact.key() is Some(fact_key) else { return }
-            installed_owner_fact(
-              fact.outcome(),
-              fact.revision,
-              fact.physical_stop_confirmed,
-              fact_key,
-              selected_rows,
+        fact.emit_projection(
+          record => {
+            emit(
+              namespace_id,
+              authority_scope_cid,
+              definition_cid,
+              record.operation,
+              record.event,
+              installed_run_fields(
+                record.task,
+                record.outcome,
+                installed_optional_observation_number(
+                  record.revision.map(revision => revision.to_double()),
+                ),
+                record.physical_stop,
+              ),
+              installed_optional_observation_number(record.duration_ms),
+              record.owner_fact_key,
             )
-          }
-        }
-        emit(namespace_id, authority_scope_cid, definition_cid, payload)
+          },
+          rows => {
+            self.emit_run_selected_rows(
+              namespace_id, authority_scope_cid, definition_cid, rows,
+            )
+          },
+        )
       })
     },
   })

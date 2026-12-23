@@ -7,6 +7,72 @@ pub(all) enum NativeInstalledRunFact {
 }
 
 ///|
+/// The fields of a diagnostic record from the original Run's typed facts.
+pub(all) struct NativeInstalledRunFactProjection {
+  operation : String
+  event : String
+  task : Int32?
+  outcome : String?
+  revision : Int64?
+  physical_stop : String?
+  duration_ms : Double?
+  owner_fact_key : String?
+}
+
+///|
+pub fn NativeInstalledRunFact::emit_projection(
+  self : Self,
+  emit : (NativeInstalledRunFactProjection) -> Bool,
+  emit_selected_rows : (Int32) -> Unit,
+) -> Unit {
+  let record = (operation, event) => NativeInstalledRunFactProjection::{
+    operation,
+    event,
+    task: None,
+    outcome: None,
+    revision: None,
+    physical_stop: None,
+    duration_ms: None,
+    owner_fact_key: None,
+  }
+  match self {
+    ObservedTaskStart(task) =>
+      emit({ ..record("compute", "task_started"), task: Some(task), }) |> ignore
+    ObservedTaskCompletion(task, duration) =>
+      emit({
+        ..record("compute", "task_completed"),
+        task: Some(task),
+        duration_ms: Some(duration),
+        outcome: Some("succeeded"),
+      })
+      |> ignore
+    ObservedResultCommit =>
+      emit({
+        ..record("publication", "result_committed"),
+        outcome: Some("succeeded"),
+      })
+      |> ignore
+    ObservedOwner(fact, selected_rows) => {
+      guard fact.key() is Some(fact_key) else { return }
+      let emitted = emit({
+        ..record("run", "owner_observed"),
+        outcome: Some(fact.outcome()),
+        revision: Some(fact.revision),
+        physical_stop: if fact.physical_stop_confirmed {
+          Some("confirmed")
+        } else {
+          None
+        },
+        owner_fact_key: Some(fact_key),
+      })
+      if emitted && selected_rows is Some(rows) {
+        emit_selected_rows(rows)
+      }
+    }
+  }
+}
+
+///|
 pub(all) struct NativeInstalledRunObservation {
   now : () -> Double
   emit : (@sqlite.NativeJournalObservationKey, NativeInstalledRunFact) -> Unit

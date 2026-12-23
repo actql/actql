@@ -1684,6 +1684,18 @@ pub(all) enum NativeInstalledRunFact {
   ObservedResultCommit
   ObservedOwner(@actql/actql/run_publication.RunOwnerObservation, Int32?)
 }
+pub fn NativeInstalledRunFact::emit_projection(Self, (NativeInstalledRunFactProjection) -> Bool, (Int32) -> Unit) -> Unit
+
+pub(all) struct NativeInstalledRunFactProjection {
+  operation : String
+  event : String
+  task : Int32?
+  outcome : String?
+  revision : Int64?
+  physical_stop : String?
+  duration_ms : Double?
+  owner_fact_key : String?
+}
 
 pub(all) struct NativeInstalledRunObservation {
   now : () -> Double
