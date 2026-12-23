@@ -790,8 +790,6 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
             installed.run,
             task,
             output,
-            @local.local_module_execution_limits(installed.implementation).rows.metadata_entries,
-            metadata.name_bytes,
             input_index=index,
           ) {
           Ok(value) => {

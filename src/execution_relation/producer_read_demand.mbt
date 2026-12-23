@@ -74,6 +74,43 @@ pub fn producer_read_demand_columns(value : ProducerReadDemand) -> Int32 {
 }
 
 ///|
+/// Quote the same metadata traversal used by the managed Relation reader.
+/// An internal operation edge uses the already admitted Step column order.
+pub fn[T] managed_producer_read_demand(
+  receiver : @lower.BoundPrepared,
+  input_index : Int32,
+  output : ManagedCompletedOutput[T],
+  step_target~ : @pipeline.Target? = None,
+) -> ProducerReadDemand? {
+  let prepared = @lower.bound_preparation(receiver)
+  if step_target is Some(target) {
+    guard target is @pipeline.Step(_) &&
+      target == output.target &&
+      @lower.preparation_schema_at(prepared, target) is Some(receiving) else {
+      return None
+    }
+    let columns = @schema.field_count(receiving)
+    return Some({
+      entry_visits: columns,
+      name_visit_bytes: 0,
+      retained_columns: columns,
+    })
+  }
+  guard @lower.preparation_schema_at(prepared, Input(input_index))
+    is Some(receiving) else {
+    return None
+  }
+  let projections = @lower.preparation_input_projection(prepared, input_index)
+    .map(@lower.projection_field_count)
+    .unwrap_or(0)
+  producer_read_schema_demand(
+    receiving,
+    output.material.receipt.schema,
+    projections,
+  )
+}
+
+///|
 /// Metadata demand for the exact receiving/producer owner correspondence.
 /// The successful output's schema and column inventory must agree; a foreign
 /// receiver or missing original schema cannot obtain a fabricated demand.

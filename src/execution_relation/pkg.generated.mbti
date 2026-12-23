@@ -1125,6 +1125,8 @@ pub fn[T] managed_producer_read_column(ManagedProducerRead[T], Int32) -> Int32?
 
 pub fn[T] managed_producer_read_column_measurement(ManagedProducerRead[T], Int32) -> ManagedColumnMeasurement?
 
+pub fn[T] managed_producer_read_demand(@lowering_relation.BoundPrepared, Int32, ManagedCompletedOutput[T], step_target? : @pipeline_typing.Target?) -> ProducerReadDemand?
+
 pub fn[T] managed_producer_read_input_index(ManagedProducerRead[T]) -> Int32
 
 pub fn[T] managed_producer_read_matches_material(ManagedProducerRead[T], ManagedRetainedOutput[T]) -> Bool

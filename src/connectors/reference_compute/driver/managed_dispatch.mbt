@@ -172,8 +172,9 @@ fn[T] prepare_numeric_managed_dispatch_installed(
         run,
         task,
         output,
-        installed.limits.max_work,
-        installed.limits.max_name_bytes,
+        limits=Some(
+          (installed.limits.max_work, installed.limits.max_name_bytes),
+        ),
         input_index=index,
       ) {
       Ok(value) => inputs.push(value)

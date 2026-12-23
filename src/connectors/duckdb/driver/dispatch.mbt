@@ -370,8 +370,12 @@ pub fn prepare_duckdb_managed_dispatch(
         output,
         // Binding a checked schema is connector metadata work. Native-query
         // entries and SQL bytes bound compilation, not producer-name matching.
-        installed.limits.execution.metadata_work,
-        installed.limits.execution.completion_name_bytes,
+        limits=Some(
+          (
+            installed.limits.execution.metadata_work,
+            installed.limits.execution.completion_name_bytes,
+          ),
+        ),
         input_index=index,
       ) {
       Ok(value) => inputs.push(value)
