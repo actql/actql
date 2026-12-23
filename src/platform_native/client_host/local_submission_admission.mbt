@@ -477,6 +477,18 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       Some((@host.client_authored_query_parameter_problem, "invalid_input"))
     Request(CheckOutcome(Rejected(diagnostic))) =>
       match @checked.diagnostic_cause(diagnostic) {
+        // These SQL regex checks use only literals or bound parameters.
+        Source(
+          Checks(
+            Patterns(
+              Regex(
+                SqlReplacement(_, InvalidReplacement(_) | InvalidUnicode(_))
+                | SqlReplacementCapture(_)
+                | MultipleCaptures(_),
+              ),
+            ),
+          ),
+        ) => Some((@host.client_authored_query_input_problem, "invalid_input"))
         Closure(Operations(Scalars(InvalidValue(_, _)))) =>
           Some((@host.client_authored_query_input_problem, "invalid_input"))
         Source(
