@@ -333,21 +333,21 @@ fn validate_registered_effect_profile(
   local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {
     local_operator_http_effect_cursor(site.body, fund).bind(site_cursor => {
       match local_operator_http_effect_registration(profile_cursor) {
-        Some("github") => {
+        Some(registration) if @http_effects.installed_create_target(
+            registration,
+          )
+          is Some(admit) => {
           guard saved_member.kind == "create" &&
-            row.registration == "github" &&
-            @github.read_installed_site(
-              site_cursor,
-              origin => {
-                @credential.valid_origin(origin) && !origin.contains("\\")
-              },
-              path => path.has_prefix("/"),
-            )
-            is Ok(identity) &&
-            identity.authority == row.authority &&
-            identity.connection == row.connection &&
-            identity.origin == row.operation.resource_origin &&
-            @github.read_installed_comment_profile(profile_cursor, account)
+            row.registration == registration &&
+            admit({
+              profile: profile_cursor,
+              site: site_cursor,
+              account,
+              authority: row.authority,
+              connection: row.connection,
+              origin: row.operation.resource_origin,
+              resource: row.resource,
+            })
             is Some(original) else {
             return Err(CustodyLost)
           }
@@ -383,9 +383,9 @@ fn validate_registered_effect_profile(
               Some(saved_member.mapping_cid) else {
               continue
             }
-            if original.owns_create_mapping(row.resource, body) {
+            if (original.owns_mapping)(body) {
               return Ok({
-                target: @github.comment_effect_read_resources(row.resource),
+                target: original.read_resource,
                 missing_target: None,
               })
             }

@@ -20,6 +20,7 @@ import {
   "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/connectors/mock/review" @mock_review,
   "actql/actql/connectors_builtin/http_sources",
+  "actql/actql/connectors_builtin/http_effects",
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connector_io",
   "actql/actql/client_source_publication" @source_publication,

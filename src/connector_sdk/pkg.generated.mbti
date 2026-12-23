@@ -2,6 +2,8 @@
 package "actql/actql/connector_sdk"
 
 import {
+  "actql/actql/connector_io",
+  "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
@@ -415,6 +417,21 @@ pub struct InstalledCapabilityProfiles[I] {
 }
 pub fn[I] InstalledCapabilityProfiles::select(Self[I], String) -> I?
 
+pub(all) struct InstalledHttpEffectTarget {
+  owns_mapping : (@decode_core.Cursor) -> Bool
+  read_resource : (String, @connector_io.Request)?
+}
+
+pub(all) struct InstalledHttpEffectTargetInput {
+  profile : @decode_core.Cursor
+  site : @decode_core.Cursor
+  account : Bytes
+  authority : String
+  connection : String
+  origin : String
+  resource : String
+}
+
 type ManagedFixedComputeCandidate[T]
 
 type ManagedFixedComputeChoice[T]
@@ -471,5 +488,6 @@ pub(all) enum SynchronousComputeFailure {
 }
 
 // Type aliases
+pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
 
 // Traits

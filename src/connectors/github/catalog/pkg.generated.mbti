@@ -3,6 +3,7 @@ package "actql/actql/connectors/github/catalog"
 
 import {
   "actql/actql/connector_io",
+  "actql/actql/connector_sdk",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
@@ -16,6 +17,8 @@ pub let add_comment_mutation : String
 pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue]
 
 pub fn admit_bound_original_comment(Bytes, PageLimits, OriginalCommentBinding, OriginalCommentBinding, String) -> Result[Unit, GraphqlResponseIssue]
+
+pub fn admit_installed_comment_target(@connector_sdk.InstalledHttpEffectTargetInput) -> @connector_sdk.InstalledHttpEffectTarget?
 
 pub fn admit_logical_comment(String, String, String, String) -> Result[LogicalComment, LogicalCommentIssue]
 

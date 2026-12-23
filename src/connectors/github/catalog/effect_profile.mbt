@@ -209,6 +209,31 @@ pub fn InstalledCommentProfile::owns_create_mapping(
 }
 
 ///|
+pub fn admit_installed_comment_target(
+  input : @connector.InstalledHttpEffectTargetInput,
+) -> @connector.InstalledHttpEffectTarget? {
+  guard read_installed_site(
+      input.site,
+      origin => @credential.valid_origin(origin) && !origin.contains("\\"),
+      path => path.has_prefix("/"),
+    )
+    is Ok(site) &&
+    site.authority == input.authority &&
+    site.connection == input.connection &&
+    site.origin == input.origin &&
+    read_installed_comment_profile(input.profile, input.account)
+    is Some(profile) else {
+    return None
+  }
+  Some({
+    owns_mapping: mapping => {
+      profile.owns_create_mapping(input.resource, mapping)
+    },
+    read_resource: comment_effect_read_resources(input.resource),
+  })
+}
+
+///|
 fn installed_repository_field_text(
   cursor : @decode.Cursor,
   field : String,

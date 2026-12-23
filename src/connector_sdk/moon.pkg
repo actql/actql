@@ -2,6 +2,8 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/effect_application" @effect,
+  "actql/actql/connector_io" @http,
+  "actql/actql/decode_core" @decode,
   "actql/actql/execution_relation" @execution,
   "actql/actql/lowering_relation" @lower,
   "actql/actql/pipeline_typing" @pipeline,
