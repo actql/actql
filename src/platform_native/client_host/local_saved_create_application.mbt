@@ -190,6 +190,7 @@ pub fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     return Err(HostAttestationJournal(CapacityExceeded))
   }
   let rows = Array(capacity=self.rows.length())
+  let logical = Array::make(self.rows.length(), Json::null())
   for index, original in self.rows {
     guard (self.after_value)(index) is Some(value) &&
       (codec.restore_row)(
@@ -197,10 +198,27 @@ pub fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
         value,
         original.dispatch_key_cid,
       )
-      is Some(row) else {
+      is Some(row) &&
+      logical.get(original.source_index) is Some(Null) else {
       return Err(HostAttestationOriginal(CustodyLost))
     }
+    logical[original.source_index] = Json(row.logical_request_cid)
     rows.push(row)
+  }
+  let capability = @connector.installed_row_effect_capability_value(
+    material.registration,
+    codec.revision,
+    codec.original_runtime_cid,
+    self.selected_effect.binding_cid,
+    codec.connection,
+    codec.resource,
+    self.selected_effect.mapping_cid,
+    codec.recipe.write.operation,
+    logical,
+  )
+  guard @connector.installed_http_effect_value_cid(capability) ==
+    Some(self.selected_effect.capability_cid) else {
+    return Err(HostAttestationOriginal(CustodyLost))
   }
   let exchange = match lend(material) {
     Ok(exchange) => exchange

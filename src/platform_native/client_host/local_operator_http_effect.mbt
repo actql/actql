@@ -535,6 +535,9 @@ fn NativeLocalJournalCapture::bind_registered_saved_create_in_original_read(
     Ok(recovery.observation_cid) else {
     return Err(CustodyLost)
   }
+  guard self.managed_root_path_in_original_read() is Ok(Some(installation_root)) else {
+    return Err(CustodyLost)
+  }
   let codec = self.with_current_adoption_material_in_original_read((
     host,
     _,
@@ -575,6 +578,10 @@ fn NativeLocalJournalCapture::bind_registered_saved_create_in_original_read(
                 site,
                 publication,
                 account: host.session.source_body,
+                installation_root,
+                registration: documents.registration,
+                principal: documents.principal,
+                binding_cid: saved_member.binding_cid,
                 selected_target: saved_member.target,
                 mapping,
                 recovery,

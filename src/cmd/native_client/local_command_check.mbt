@@ -1221,6 +1221,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   }
   if pending_resume.val is Some(continuation) {
     command_preparation_result(self.close_run_observation())
+    // The first Read and Store have acknowledged return. The saved decision
+    // now belongs to the Journal, and the continuation owns the command reply.
+    self.reply_outcome = None
     return match continuation {
       ResumeModel(selected) =>
         self.resume_original_model(

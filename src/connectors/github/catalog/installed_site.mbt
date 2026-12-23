@@ -14,6 +14,7 @@ pub struct InstalledSiteIdentity {
   owner : String
   repo : String
   authority : String
+  credential : @credential.InstalledCredentialSite
   connection : String
   token_environment : String
   ca_path : String?
@@ -66,6 +67,7 @@ pub fn read_installed_site(
     owner,
     repo,
     authority: credential.issuer,
+    credential,
     connection: "github:" + host + "/" + owner + "/" + repo,
     token_environment,
     ca_path,

@@ -7,6 +7,7 @@ import {
   "actql/actql/connector_sdk",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
+  "actql/actql/remote_credential",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -405,6 +406,7 @@ pub struct InstalledSiteIdentity {
   owner : String
   repo : String
   authority : String
+  credential : @remote_credential.InstalledCredentialSite
   connection : String
   token_environment : String
   ca_path : String?

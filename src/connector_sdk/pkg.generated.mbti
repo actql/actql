@@ -11,6 +11,7 @@ import {
   "actql/actql/physical_cost",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -121,6 +122,12 @@ pub fn[A, C, E] installed_bundle_registry(InstalledBundles[A, C, E]) -> Capabili
 pub fn[A, C, E] installed_compute_implementations(InstalledBundles[A, C, E]) -> CapabilityImplementations[C]
 
 pub fn[A, C, E] installed_effect_implementations(InstalledBundles[A, C, E]) -> CapabilityImplementations[E]
+
+pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
+
+pub fn installed_http_effect_value_cid(@json.Json) -> String?
+
+pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
 
 pub fn[T] managed_fixed_compute_candidate_duration(ManagedFixedComputeCandidate[T]) -> @physical_cost.DurationEstimate
 
@@ -433,6 +440,7 @@ pub(all) enum InstalledHttpEffectCreateReply {
 
 pub(all) struct InstalledHttpEffectSavedCreate {
   revision : String
+  original_runtime_cid : String
   resource : String
   authority : String
   connection : String
@@ -448,6 +456,10 @@ pub(all) struct InstalledHttpEffectSavedCreateInput {
   site : @decode_core.Cursor
   publication : @decode_core.Cursor
   account : Bytes
+  installation_root : String
+  registration : String
+  principal : String
+  binding_cid : String
   selected_target : String
   mapping : @decode_core.Cursor
   recovery : @decode_core.Cursor
@@ -463,6 +475,7 @@ pub(all) struct InstalledHttpEffectSavedCreateRecipe {
 
 pub(all) struct InstalledHttpEffectSavedCreateRow {
   request_cid : String
+  logical_request_cid : String
   request : @connector_io.Request
   target_resource : String
   target_read : @connector_io.Request

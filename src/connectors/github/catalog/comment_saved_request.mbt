@@ -157,8 +157,14 @@ pub fn admit_installed_saved_comment_row(
   approved_value : @canonical.CanonicalValue,
   dispatch_key_cid : String,
 ) -> Result[InstalledSavedCommentRequest, GraphqlResponseIssue] {
-  guard @decode.elements(recovery) is Ok([binding, original_rows]) &&
-    matches_saved_comment_declaration(binding, origin, resource, boundary_cid) &&
+  let (binding, original_rows) = match @decode.elements(recovery) {
+    Ok([binding, original_rows]) | Ok([binding, original_rows, _]) =>
+      (binding, original_rows)
+    _ => return Err(BindingChanged)
+  }
+  guard matches_saved_comment_declaration(
+      binding, origin, resource, boundary_cid,
+    ) &&
     @decode.array_length(original_rows) == Some(row_count) &&
     @decode.element_at(original_rows, source_index) is Some(row) &&
     @decode.elements(row) is Ok([request_cid, saved_value, saved_request]) &&
@@ -292,11 +298,14 @@ pub fn admit_installed_saved_comment_create(
   input : @connector.InstalledHttpEffectSavedCreateInput,
 ) -> @connector.InstalledHttpEffectSavedCreate? {
   let resource = CreateComment.resource()
-  guard selected_installed_comment_site(
-      input.profile,
-      input.site,
-      input.account,
-    )
+  guard @decode.elements(input.recovery) is Ok([_, _, runtime]) &&
+    @decode.text(runtime) is Ok(original_runtime_cid) &&
+    original_runtime_cid.length() == 71 &&
+    original_runtime_cid.has_prefix("sha256:") &&
+    original_runtime_cid[7:]
+    .iter()
+    .all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) &&
+    selected_installed_comment_site(input.profile, input.site, input.account)
     is Some((site, profile)) &&
     input.selected_target ==
     "connector://" + profile.connector_id + "/" + resource &&
@@ -309,10 +318,28 @@ pub fn admit_installed_saved_comment_create(
       profile.connector_id,
     )
     is Ok(publication) &&
-    @text.normalize_nfc(site.origin) is Ok(origin) &&
-    @text.normalize_nfc(publication.node_id) is Ok(repository_node) &&
-    comment_boundary_cid(origin, repository_node, publication.database_id)
-    is Some(boundary) else {
+    @connector.installed_http_effect_site_context_cid(
+      input.installation_root,
+      input.principal,
+      input.registration,
+    )
+    is Some(context_cid) &&
+    comment_binding_cids({
+      context_cid,
+      origin: site.origin,
+      repository_node_id: publication.node_id,
+      repository_id: publication.database_id,
+      owner: site.owner,
+      repo: site.repo,
+      site_key: site.credential.site_key,
+      site_generation: site.credential.site_generation.to_int64(),
+      namespace_id: site.credential.namespace_id,
+      environment: site.credential.environment,
+      credential_authority_id: site.authority,
+      credential_key_id: site.credential.signing_key,
+    })
+    is Some((binding_cid, boundary)) &&
+    binding_cid == input.binding_cid else {
     return None
   }
   guard installed_standard_create_confirmed_construction_profile()
@@ -328,6 +355,7 @@ pub fn admit_installed_saved_comment_create(
   }
   Some({
     revision: "github/0.1",
+    original_runtime_cid,
     resource,
     authority: site.authority,
     connection: site.connection,
@@ -354,11 +382,14 @@ pub fn admit_installed_saved_comment_create(
           dispatch_key_cid,
         )
         is Ok(original) &&
-        original.target_read() is Ok(target_read) else {
+        original.target_read() is Ok(target_read) &&
+        original.logical_request_cid(boundary, resource)
+        is Some(logical_request_cid) else {
         return None
       }
       Some({
         request_cid: original.request_cid,
+        logical_request_cid,
         request: original.request,
         target_resource: CheckSubject.resource(),
         target_read,
@@ -417,4 +448,49 @@ fn comment_saved_metadata_units(
   COMMENT_STAMP_SUFFIX.length()).to_int64() +
   use_units(write) +
   2L * use_units(read)
+}
+
+///|
+fn InstalledSavedCommentRequest::logical_request_cid(
+  self : Self,
+  boundary_cid : String,
+  resource : String,
+) -> String? {
+  let exchange = self.request
+  let subject = Json(self.logical.subject_id)
+  let body = Json(self.logical.body)
+  let origin = Json(self.logical.origin)
+  let verb = Json(exchange.verb.name())
+  let path = Json(exchange.path)
+  @connector.installed_http_effect_value_cid([
+    "actql-installed-row-write-request/0.1",
+    {
+      "connectorRegistration": "github",
+      "resourceKind": "issue_comment",
+      "boundaryCid": Json(boundary_cid),
+      "operation": Json(exchange.operation),
+      "origin": origin,
+      "method": verb,
+      "path": path,
+      "headers": Json::array(
+        exchange.headers.map(pair => [Json(pair.0), Json(pair.1)]),
+      ),
+      "responseHeaders": Json(exchange.response_headers),
+      "resource": Json(resource),
+      "value": { "subject_id": subject, "body": body },
+      "request": {
+        "version": Json(comment_request_version),
+        "origin": origin,
+        "method": verb,
+        "path": path,
+        "subjectId": subject,
+        "logicalBody": body,
+      },
+      "stampRecipe": {
+        "separator": Json(COMMENT_STAMP_SEPARATOR),
+        "prefix": Json(COMMENT_STAMP_PREFIX),
+        "suffix": Json(COMMENT_STAMP_SUFFIX),
+      },
+    },
+  ])
 }

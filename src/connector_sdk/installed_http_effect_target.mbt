@@ -30,6 +30,10 @@ pub(all) struct InstalledHttpEffectSavedCreateInput {
   site : @decode.Cursor
   publication : @decode.Cursor
   account : Bytes
+  installation_root : String
+  registration : String
+  principal : String
+  binding_cid : String
   selected_target : String
   mapping : @decode.Cursor
   recovery : @decode.Cursor
@@ -53,6 +57,7 @@ pub(all) enum InstalledHttpEffectCreateReply {
 ///|
 pub(all) struct InstalledHttpEffectSavedCreateRow {
   request_cid : String
+  logical_request_cid : String
   request : @http.Request
   target_resource : String
   target_read : @http.Request
@@ -75,6 +80,7 @@ pub(all) struct InstalledHttpEffectSavedCreateRecipe {
 ///|
 pub(all) struct InstalledHttpEffectSavedCreate {
   revision : String
+  original_runtime_cid : String
   resource : String
   authority : String
   connection : String
@@ -89,3 +95,63 @@ pub(all) struct InstalledHttpEffectSavedCreate {
 pub type InstalledHttpEffectSavedCreateAdmitter = (
   InstalledHttpEffectSavedCreateInput,
 ) -> InstalledHttpEffectSavedCreate?
+
+///|
+/// The canonical identity of the installed connector's original Account
+/// context. It is reproduced from the admitted managed root and principal.
+pub fn installed_http_effect_site_context_cid(
+  root : String,
+  principal : String,
+  registration : String,
+) -> String? {
+  installed_http_effect_value_cid({
+    "version": "actql-installed-row-source-context/0.1",
+    "root": Json(root),
+    "principalId": Json(principal),
+    "connectorRegistration": Json(registration),
+  })
+}
+
+///|
+/// These records have a closed shape but variable text. Hash the canonical
+/// value under the actual representation extent of the already funded inputs.
+pub fn installed_http_effect_value_cid(value : Json) -> String? {
+  let units = value.stringify().length()
+  guard units <= 715827882 else { return None }
+  try {
+    let canonical = @canonical.from_json(value, units, units, units)
+    Some(@canonical.cid_value(canonical, 3 * units, units, units))
+  } catch {
+    _ => None
+  }
+}
+
+///|
+/// The same standard installed row-driver capability used in Preview:
+/// portable re-admission supplies the original runtime and logical requests.
+pub fn installed_row_effect_capability_value(
+  registration : String,
+  revision : String,
+  runtime_cid : String,
+  binding_cid : String,
+  connection : String,
+  resource : String,
+  mapping_cid : String,
+  operation : String,
+  requests : Array[Json],
+) -> Json {
+  {
+    "version": "actql-installed-row-effect-capability/0.1",
+    "connector_registration": Json(registration),
+    "connector_revision": Json(revision),
+    "runtime_bundle_cid": Json(runtime_cid),
+    "binding_cid": Json(binding_cid),
+    "connection": Json(connection),
+    "resource": Json(resource),
+    "mapping_cid": Json(mapping_cid),
+    "operation": Json(operation),
+    "route": "single_serial",
+    "idempotency": "unavailable",
+    "request_cids": Json::array(requests),
+  }
+}

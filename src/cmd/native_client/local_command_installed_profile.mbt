@@ -251,7 +251,7 @@ fn prepare_native_command_invocation(
         local_quick_query_requested(operation, child)
       ) ||
       matches.subcommand is Some(("status", _)) ||
-      matches.subcommand is Some(("reconcile", _)) ||
+      matches.subcommand is Some(("approve" | "reject" | "reconcile", _)) ||
       matches.subcommand is Some(("new-submission", _)) ||
       matches.subcommand is Some(("lookup-submission", _)) ||
       matches.subcommand is Some(("lookup-request", _)) ||

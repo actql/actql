@@ -620,20 +620,25 @@ fn build_native_local_effect_preview(
           ).unwrap_or_else(() => {
             raise NativeLocalEffectPreviewIssue::InstallationUnavailable
           })
-          let capability = digest({
-            "version": "actql-installed-row-effect-capability/0.1",
-            "connector_registration": Json::string(registration),
-            "connector_revision": owner["connector_revision"],
-            "runtime_bundle_cid": owner["runtime_bundle_cid"],
-            "binding_cid": Json::string(selected.binding),
-            "connection": owner["connection"],
-            "resource": Json::string(selected.write.mapping.resource),
-            "mapping_cid": Json::string(descriptor.5),
-            "operation": Json::string(descriptor.2),
-            "route": "single_serial",
-            "idempotency": "unavailable",
-            "request_cids": Json::array(requests),
-          })
+          guard effect_preview_text(owner, "connector_revision")
+            is Some(revision) &&
+            effect_preview_text(owner, "runtime_bundle_cid") is Some(runtime) &&
+            effect_preview_text(owner, "connection") is Some(connection) else {
+            raise NativeLocalEffectPreviewIssue::InstallationUnavailable
+          }
+          let capability = digest(
+            @connector.installed_row_effect_capability_value(
+              registration,
+              revision,
+              runtime,
+              selected.binding,
+              connection,
+              selected.write.mapping.resource,
+              descriptor.5,
+              descriptor.2,
+              requests,
+            ),
+          )
           let scheme = digest({
             "version": "actql-installed-row-effect-identity-scheme/0.1",
             "connector_registration": Json::string(registration),

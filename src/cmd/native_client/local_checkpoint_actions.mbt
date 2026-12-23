@@ -52,6 +52,15 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
     Err(_) => stop("LocalCheckpointReadUnavailable")
   }
   let signer = optional(child, "signer")
+  if self.project is None {
+    // Without a Project, the independently adopted Host must supply the
+    // selected registered Effect and its original Account and signer.
+    guard configuration.adopted_sdk() is Some(_) &&
+      settings.effect_http_installation is Some(_) &&
+      selected.checkpoint_kind() == @checkpoint.EffectSet else {
+      stop("LocalCheckpointContinuationUnavailable")
+    }
+  }
   if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
     return self.answer_model_checkpoint_in_original_read(
       capture,
