@@ -787,13 +787,13 @@ pub fn installed_effect_keyed_lookup_original(ClientInstalledManagedRun, @run_pu
 
 pub fn installed_effect_keyed_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientEffectKeyedOriginal, ClientInstalledManagedRunIssue]
 
-pub fn installed_effect_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
-
 pub fn installed_effect_managed_operation_plan(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_managed_plan_has_host_input(ClientInstalledEffectManagedPlan) -> Bool
 
 pub fn installed_effect_managed_publication_limits(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32) -> @run_publication_host.PublicationOutputExportLimits?
+
+pub fn installed_effect_managed_registered_query_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_managed_run_requirements(@run_publication_host.PreparedClientEffectComputation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
@@ -981,7 +981,7 @@ pub fn installed_node_model_sdk_v4_request_capacity(Int32, Int32, Int32, Int32) 
 
 pub fn installed_original_explanation_capture_wires(ClientOriginalExplanationCapture) -> Result[(String, String), ClientOriginalExplanationCaptureIssue]
 
-pub fn installed_pending_duckdb_capture_capacity(@host.ClientDuckDBCaptureCapacity) -> ClientInstalledCaptureCapacity
+pub fn installed_pending_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64) -> ClientInstalledCaptureCapacity?
 
 pub fn installed_pending_source_capture_original(ClientInstalledManagedRun, Int32) -> @client_row_source_host.RowSourceCapture?
 
@@ -1247,7 +1247,7 @@ pub fn preflight_installed_effect_compute_steps(ClientInstalledManagedRun, @run_
 
 pub fn prepare_bounded_source_free_runtime_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, use_supplied_runtime_budget? : Bool, source_free_max_work? : Int32?, graph_storage? : Bool) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue]
 
-pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, ClientQueryRowBound?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
 pub fn prepare_captured_local_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
 
@@ -1285,9 +1285,9 @@ pub fn[R : ClientInferRetainedRows] prepare_client_retained_content_output_rows(
 
 pub fn prepare_client_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> @execution_relation.GeneratedSequence?
 
-pub fn prepare_effect_local_query_requirement(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_effect_local_query_requirement(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
-pub fn prepare_effect_local_query_requirement_at_query_time(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_effect_local_query_requirement_at_query_time(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
 pub fn[I] prepare_host_initialization_account_read(ClientHostInitializationPreparation[I]) -> Result[@physical_resources.PreparationAccountRead, ClientHostInitializationIssue]
 
@@ -1320,8 +1320,6 @@ pub fn prepare_installed_effect_dependency_inventory(ClientInstalledManagedRun, 
 pub fn prepare_installed_effect_dependency_inventory_retained(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Array[String], Array[String?], Array[String], Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]], Int32, Int32, Int32, original_artifacts? : Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]]) -> Result[@run_publication.CapturedEffectDependencyInventory, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_discarded_projection_extent(ClientInstalledEffectOperationExtent, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
-
-pub fn prepare_installed_effect_duckdb_source_input(String, String, String, String, String) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_empty_response_headers_extent(ClientInstalledEffectOperationExtent, Int32) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
@@ -1360,6 +1358,8 @@ pub fn prepare_installed_effect_operation_extent(String, @execution_relation.Exe
 pub fn prepare_installed_effect_preview_dispatch_completion(@run_publication.AuthoredEffectPreview, InstalledEffectPreviewDispatchKeys) -> Result[@run_publication.PreparedEffectPreviewDispatch, @run_publication.EffectPreviewIdentityIssue]
 
 pub fn prepare_installed_effect_preview_dispatch_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, bounds? : (Int32, Int32), key_limits? : (Int32, Int32, Int32)) -> Result[InstalledEffectPreviewDispatchKeys, InstalledEffectPreviewDispatchIssue]
+
+pub fn prepare_installed_effect_registered_query_source_input(ClientRegisteredQuerySource) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_result_publication_work(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -1419,11 +1419,11 @@ pub fn prepare_keyed_captured_local_installed_ledger(@run_publication_host.Prepa
 
 pub fn prepare_local_compute_dispatch(@physical_strategy.CheckedDAG, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, Int32, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : @driver.LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : @driver.LocalWorkPolicy, compute_capabilities? : Array[@connector_sdk.CapabilityDescription], meter_input_transfers? : Bool) -> Result[(@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation), LocalComputePreparationIssue]
 
-pub fn prepare_local_query_occurrence_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_local_query_occurrence_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
-pub fn prepare_local_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_local_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
-pub fn prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
 pub fn prepare_local_whole_unit_result_export(LocalWholeTaskPreparation, ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, @physical_strategy_host.CapturedCompletedUnitResults, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue]
 
@@ -1519,7 +1519,7 @@ pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @ru
 
 pub fn[I] prepare_request_keyed_serialization_compilation(ClientRequestPreparation[I], I, ClientInstalledManagedKeyedPreparation, @run_publication_host.ClientSerializationPlanGraph, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 
-pub fn[I] prepare_request_model_capture_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, Bool, Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, providers? : Array[@execution_relation.ExecutionCapacity?]?, whole_sources? : Array[ClientInstalledWholeSourceCapacity], native_source_ref? : String?, native_database_schema? : String?, native_table? : String?, require_keyed_row? : Bool, component_factory? : ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, components_factory? : ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue
+pub fn[I] prepare_request_model_capture_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, Bool, Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, providers? : Array[@execution_relation.ExecutionCapacity?]?, whole_sources? : Array[ClientInstalledWholeSourceCapacity], registered_source? : ClientRegisteredQuerySource?, require_keyed_row? : Bool, component_factory? : ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, components_factory? : ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_model_capture_plan(ClientRequestPreparation[I], I, ClientInstalledManagedCapturePlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @physical_resources.LedgerLimits, Int64, Int64, Int32, Int32, Int32, bootstrap? : (Int64, Int64)?) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue]
 
@@ -2067,7 +2067,7 @@ pub fn sealed_capture_row_bound(@run_publication_host.PublicationOutputExport, A
 
 pub fn select_checked_installed_source_input(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
-pub fn[Adapter, Capacity] select_client_capture_inputs(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, ClientInstalledSequenceContracts, (String) -> Adapter, (Adapter) -> Bool, (Adapter, @query_planning.QueryRequirement) -> Capacity?, (Adapter, @sourceview_resolution.SourceAcquisitionRoute) -> Capacity?) -> Result[Array[Capacity], ClientCaptureSelectionIssue]
+pub fn[Adapter, Capacity] select_client_capture_inputs(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, ClientInstalledSequenceContracts, (String) -> Adapter, (Adapter) -> Int32?, (Adapter, @query_planning.QueryRequirement) -> Capacity?, (Adapter, @sourceview_resolution.SourceAcquisitionRoute) -> Capacity?) -> Result[Array[Capacity], ClientCaptureSelectionIssue]
 
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
@@ -2076,8 +2076,6 @@ pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram
 pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, String) -> Result[(@run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I]), ClientRequestRetainedWholeFileIssue]
 
 pub fn selected_installed_source_input_ref(@sourceview_resolution.SourceAcquisitionRoute) -> String?
-
-pub fn single_captured_local_ledger_limits(@run_publication_host.PreparedClientProgram, @host.NativeHostConfiguration, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.LedgerLimits?
 
 pub fn source_input_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
@@ -2832,10 +2830,20 @@ pub(all) enum ClientProgramValidationReadPhase {
   Fence
 }
 
+pub(all) struct ClientQueryRowBound {
+  source_ref : String
+  max_rows : Int32
+}
+
 pub(all) struct ClientRecoveredWholeModelInputs {
   occurrences : @run_publication_host.ClientDirectAcquisitionOccurrences
   sources : Array[ClientInstalledWholeSourceCapacity]
   snapshots : Array[ClientWholeSourceSnapshot]
+}
+
+pub(all) struct ClientRegisteredQuerySource {
+  rows : ClientQueryRowBound
+  quote : (@query_planning.QueryRequirement) -> (Int64, Int64)?
 }
 
 type ClientRequestCaptureTransfer[I]

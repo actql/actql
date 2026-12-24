@@ -115,7 +115,7 @@ test "Source Query requirements follow the admitted capture occurrences" {
     None,
     contracts,
     source_ref => source_ref,
-    _ => false,
+    _ => None,
     (source_ref, requirement) => {
       let (expected, _) = @planning.query_requirement_source(requirement)
       if source_ref == expected {

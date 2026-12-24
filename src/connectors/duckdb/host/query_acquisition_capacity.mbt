@@ -323,7 +323,7 @@ fn checked_query_transport_width(
 }
 
 ///|
-pub fn client_duckdb_receipt_nodes() -> Int32 {
+pub fn capture_receipt_row_bound() -> Int32 {
   // Both physical receivers cumulatively charge nodes for every typed cell.
   // Queries admit a nonempty result schema, so this also bounds row indexes.
   1000
@@ -336,7 +336,7 @@ fn client_duckdb_received_wire_bytes() -> Int32 {
 
 ///|
 fn client_duckdb_native_limits(width : Int32) -> NativeHostLimits {
-  let receipt_nodes = client_duckdb_receipt_nodes()
+  let receipt_nodes = capture_receipt_row_bound()
   let received_wire_bytes = client_duckdb_received_wire_bytes()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
@@ -468,7 +468,7 @@ fn client_duckdb_broad_limits(width : Int32) -> BroadHostLimits {
     max_depth: 100,
     max_work: 1000000,
   }
-  let receipt_nodes = client_duckdb_receipt_nodes()
+  let receipt_nodes = capture_receipt_row_bound()
   let received_wire_bytes = client_duckdb_received_wire_bytes()
   {
     physical: {

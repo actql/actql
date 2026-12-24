@@ -48,7 +48,12 @@ pub fn client_program_installed_row_capture_capacity(
 pub fn client_program_installed_pending_duckdb_capture_capacity(
   pending : @duckdb_host.ClientDuckDBCaptureCapacity,
 ) -> @client_local_host.ClientInstalledCaptureCapacity {
-  @client_local_host.installed_pending_duckdb_capture_capacity(pending)
+  let (requirement, retained, execution) = @duckdb_host.client_duckdb_capture_capacity_parts(
+    pending,
+  )
+  @client_local_host.installed_pending_query_capture_capacity(
+    requirement, retained, execution,
+  ).unwrap()
 }
 
 ///|

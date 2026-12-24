@@ -435,7 +435,7 @@ pub(all) struct NativeLocalSourceQueryAlias {
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
-  engine_registration : String
+  source_engine : @native_engine.RegisteredNativeSourceEngine
   engine_library : String
   query_contract_body : String
   evidence_contract_body : String
@@ -1041,7 +1041,7 @@ fn local_resident_source_installation(
   })
   let (engine_registration, engine_library) = source_registered_engine(source)
   guard @native_engine.installed_native_source_engine(engine_registration)
-    is Some(_) else {
+    is Some(source_engine) else {
     operator_settings_stop("InvalidLocalSourceInstallation")
   }
   let sources = [local_resident_source_binding(source, body, funding)]
@@ -1093,7 +1093,7 @@ fn local_resident_source_installation(
   {
     sources,
     query_aliases: local_resident_source_query_aliases(source, sources, funding),
-    engine_registration,
+    source_engine,
     engine_library,
     query_contract_body,
     evidence_contract_body,
@@ -1306,9 +1306,7 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
   let settings = self.settings
   let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
   guard fragment is Some(fragment) &&
-    @native_engine.installed_native_source_engine(settings.engine_registration)
-    is Some(load) &&
-    load(settings.engine_library) is Some(physical) else {
+    (settings.source_engine.load)(settings.engine_library) is Some(physical) else {
     return Err(())
   }
   let sources = settings.sources.map(source => {
@@ -1321,7 +1319,7 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
 pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(
   self : Self,
 ) -> String {
-  self.settings.engine_registration
+  self.settings.source_engine.registration
 }
 
 ///|

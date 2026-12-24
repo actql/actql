@@ -7,7 +7,7 @@ enum ClientInstalledEffectSourceInput {
     @execution.ExecutionCapacity?,
     @row_source_host.RowInputLimits?,
   )
-  InstalledEffectDuckDBSource(String, String, String, String, String)
+  InstalledEffectRegisteredQuerySource(ClientRegisteredQuerySource)
 }
 
 ///|
@@ -20,21 +20,13 @@ pub fn prepare_installed_effect_row_source_input(
 }
 
 ///|
-pub fn prepare_installed_effect_duckdb_source_input(
-  source_ref : String,
-  database_schema : String,
-  table : String,
-  query_contract : String,
-  evidence_contract : String,
+pub fn prepare_installed_effect_registered_query_source_input(
+  source : ClientRegisteredQuerySource,
 ) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue] {
-  if source_ref.is_empty() || database_schema.is_empty() || table.is_empty() {
+  if source.rows.source_ref.is_empty() {
     return Err(Unsupported)
   }
-  Ok(
-    InstalledEffectDuckDBSource(
-      source_ref, database_schema, table, query_contract, evidence_contract,
-    ),
-  )
+  Ok(InstalledEffectRegisteredQuerySource(source))
 }
 
 ///|
@@ -173,15 +165,15 @@ fn prepare_installed_effect_source_inputs(
       continue
     }
     whole_sources.push(None)
-    let duckdb_source_ref = match input {
-      InstalledEffectDuckDBSource(source_ref, _, _, _, _) => {
+    let registered_rows = match input {
+      InstalledEffectRegisteredQuerySource(source) => {
         guard route is @sourceviews.QueryRoute(query) &&
           @planning.query_acquisition_source_evidence_facts(query)
           is Some(facts) &&
-          facts.source_ref == source_ref else {
+          facts.source_ref == source.rows.source_ref else {
           return Err(ForeignOriginal)
         }
-        Some(source_ref)
+        Some(source.rows)
       }
       InstalledEffectRowSource(_, _, _) => None
     }
@@ -194,7 +186,7 @@ fn prepare_installed_effect_source_inputs(
         values,
         fragment,
         ordered,
-        duckdb_source_ref~,
+        registered_rows~,
         query_time=invocation,
       ) {
       Ok(value) => value
@@ -223,18 +215,16 @@ fn prepare_installed_effect_source_inputs(
         acquisitions.push(acquisition)
         captures.push(capacity)
       }
-      InstalledEffectDuckDBSource(source_ref, schema, table, query, evidence) => {
-        if @planning.query_requirement_source(requirement).0 != source_ref {
+      InstalledEffectRegisteredQuerySource(source) => {
+        guard @planning.query_requirement_source(requirement).0 ==
+          source.rows.source_ref else {
           return Err(ForeignOriginal)
         }
-        let pending = match
-          @duckdb_host.prepare_client_duckdb_capture_capacity(
-            requirement, schema, table, query, evidence,
-          ) {
-          Ok(value) => value
-          Err(_) => return Err(Unsupported)
+        guard installed_registered_query_capture_capacity(requirement, source)
+          is Some(capacity) else {
+          return Err(Unsupported)
         }
-        captures.push(installed_pending_duckdb_capture_capacity(pending))
+        captures.push(capacity)
       }
     }
   }
@@ -264,7 +254,7 @@ fn installed_effect_source_row_index(
 ///|
 /// Borrow the same opaque native capture. Cross current once, then fence the
 /// retained originals without calling a callback or manufacturing a Row read.
-pub fn installed_effect_managed_duckdb_capture(
+pub fn installed_effect_managed_registered_query_capture(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,

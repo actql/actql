@@ -76,7 +76,7 @@ pub fn prepare_capture_input_query_requirement(
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
   slot : Int32,
   contracts : ClientInstalledSequenceContracts,
-  source_ref : String?,
+  registered_rows : ClientQueryRowBound?,
   invocation : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -91,7 +91,7 @@ pub fn prepare_capture_input_query_requirement(
     original.values_body,
     original.fragment_body,
     original.ordered_body,
-    duckdb_source_ref=source_ref,
+    registered_rows~,
     invocation~,
   )
 }
@@ -127,7 +127,7 @@ pub fn[Adapter, Capacity] select_client_capture_inputs(
   query_time : @publication_host.ClientQueryTimePreparation?,
   contracts : ClientInstalledSequenceContracts,
   adapter_for : (String) -> Adapter,
-  uses_native_query : (Adapter) -> Bool,
+  query_max_rows : (Adapter) -> Int32?,
   read_query : (Adapter, @planning.QueryRequirement) -> Capacity?,
   read_whole : (Adapter, @sourceviews.SourceAcquisitionRoute) -> Capacity?,
 ) -> Result[Array[Capacity], ClientCaptureSelectionIssue] {
@@ -169,11 +169,7 @@ pub fn[Adapter, Capacity] select_client_capture_inputs(
             direct,
             slot,
             contracts,
-            if uses_native_query(adapter) {
-              Some(source_ref)
-            } else {
-              None
-            },
+            query_max_rows(adapter).map(max_rows => { source_ref, max_rows, }),
             invocation,
           ) {
           Ok(value) => value

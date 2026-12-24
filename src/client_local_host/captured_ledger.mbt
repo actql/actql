@@ -821,7 +821,7 @@ pub fn prepare_client_effect_family_capture_ledger(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      registered_rows=installed_capture_query_row_bound(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1045,32 +1045,57 @@ struct ClientInstalledCaptureCapacity {
 }
 
 ///|
-// Only the DuckDB capacity constructors produce a non-row-input capacity.
-// Requirement preparation independently checks the ref against the selected
-// Program occurrence. The caller still compares the complete requirement CID.
-fn installed_capture_duckdb_source_ref(
+// Rechecking the complete requirement keeps the selected reader's original
+// row bound and verifies the Source again against the checked occurrence.
+fn installed_capture_query_row_bound(
   capacity : ClientInstalledCaptureCapacity,
-) -> String? {
+) -> ClientQueryRowBound? {
   if capacity.original_input {
     None
   } else {
     let (source_ref, _) = @planning.query_requirement_source(
       capacity.requirement,
     )
-    Some(source_ref)
+    Some({
+      source_ref,
+      max_rows: @planning.query_requirement_guards(capacity.requirement).max_rows,
+    })
   }
+}
+
+///|
+/// A registered Query reader lends its selected row bound and the capacity of
+/// the original requirement. It cannot replace the requirement or grant a read.
+pub(all) struct ClientRegisteredQuerySource {
+  rows : ClientQueryRowBound
+  quote : (@planning.QueryRequirement) -> (Int64, Int64)?
+}
+
+///|
+fn installed_registered_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  source : ClientRegisteredQuerySource,
+) -> ClientInstalledCaptureCapacity? {
+  guard @planning.query_requirement_source(requirement).0 ==
+    source.rows.source_ref &&
+    (source.quote)(requirement) is Some((retained, execution)) else {
+    return None
+  }
+  installed_pending_query_capture_capacity(requirement, retained, execution)
 }
 
 ///|
 /// Retain the checked pending envelope without selecting a realization or
 /// granting a read. Restored Source custody uses this same installed budget.
-pub fn installed_pending_duckdb_capture_capacity(
-  pending : @duckdb_host.ClientDuckDBCaptureCapacity,
-) -> ClientInstalledCaptureCapacity {
-  let (requirement, retained_bytes, execution_bytes) = @duckdb_host.client_duckdb_capture_capacity_parts(
-    pending,
-  )
-  {
+pub fn installed_pending_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> ClientInstalledCaptureCapacity? {
+  if retained_bytes < 0L || execution_bytes < 0L {
+    return None
+  }
+  Some({
     requirement,
     retained_bytes,
     execution_bytes,
@@ -1078,7 +1103,7 @@ pub fn installed_pending_duckdb_capture_capacity(
     acquisition: None,
     provider: None,
     duckdb: None,
-  }
+  })
 }
 
 ///|
@@ -1104,49 +1129,6 @@ pub fn installed_capture_capacity_values(
   capacity : ClientInstalledCaptureCapacity,
 ) -> Array[Int64] {
   [capacity.retained_bytes, capacity.execution_bytes]
-}
-
-///|
-/// Plan the single installed buffered Source and its retained Compute suffix
-/// before acquisition. The same checked graph, generated sequences and store
-/// inventory used by the Compute Host determine this allowance. It confers
-/// neither Source permission nor a reservation on an existing ledger.
-pub fn single_captured_local_ledger_limits(
-  prepared : @publication_host.PreparedClientProgram,
-  selected : @duckdb_host.NativeHostConfiguration,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.LedgerLimits? {
-  let graph = @publication_host.prepared_client_graph(prepared)
-  let count = @strategy.graph_task_count(graph)
-  if @strategy.graph_captured_prefix(graph) != 1 || count < 2 {
-    return None
-  }
-  guard prepare_local_query_requirement(
-      prepared, 0, 0, installed_contracts, values_body, fragment_body, ordered_body,
-    )
-    is Ok(requirement) &&
-    @planning.query_requirement_cid(requirement) ==
-    @planning.query_requirement_cid(
-      @duckdb_host.configured_capture_requirement(
-        @duckdb_host.native_capture_configuration(selected),
-      ),
-    ) &&
-    @duckdb_host.configured_native_capacity(selected) is Some(native) else {
-    return None
-  }
-  guard single_captured_compute_limits(
-      prepared, installed_contracts, values_body, fragment_body, ordered_body,
-    )
-    is Some(limits) else {
-    return None
-  }
-  single_captured_capacity_limits(
-    limits,
-    (native.retained_bytes, native.execution_bytes),
-  )
 }
 
 ///|
@@ -1299,7 +1281,7 @@ pub fn prepare_serialization_captured_ledger(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      registered_rows=installed_capture_query_row_bound(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1353,7 +1335,7 @@ pub fn prepare_single_captured_local_installed_ledger(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      registered_rows=installed_capture_query_row_bound(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1477,7 +1459,7 @@ fn multi_captured_installed_limits_owned(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacities[index]),
+      registered_rows=installed_capture_query_row_bound(capacities[index]),
     )
     guard requirement is Ok(requirement) &&
       @planning.query_requirement_cid(requirement) ==

@@ -37,7 +37,10 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
-    duckdb_source_ref=Some(source_ref),
+    registered_rows=Some({
+      source_ref,
+      max_rows: @duckdb_host.capture_receipt_row_bound(),
+    }),
   ).unwrap()
   let loader = publication_test_loader(publication_test_url())
   let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
@@ -47,7 +50,7 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
   ).unwrap()
-  let capacity = installed_pending_duckdb_capture_capacity(pending)
+  let capacity = installed_pending_query_fixture(pending)
   let quote = installed_managed_capture_run_requirements(
     prepared,
     [capacity],
@@ -229,7 +232,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
   ).unwrap()
-  let capacity = installed_pending_duckdb_capture_capacity(pending)
+  let capacity = installed_pending_query_fixture(pending)
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -600,7 +603,7 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
       requirement, "main", "records", query, evidence,
     ).unwrap(),
   )
-  let original = installed_pending_duckdb_capture_capacity(pending)
+  let original = installed_pending_query_fixture(pending)
   assert_true(
     @duckdb_host.client_duckdb_capture_capacity_accepts(pending, selected),
   )

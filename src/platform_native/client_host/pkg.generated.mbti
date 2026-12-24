@@ -3894,7 +3894,7 @@ pub fn NativeLocalResidentSourceRun::new() -> Self
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
-  engine_registration : String
+  source_engine : @native_engine.RegisteredNativeSourceEngine
   engine_library : String
   query_contract_body : String
   evidence_contract_body : String

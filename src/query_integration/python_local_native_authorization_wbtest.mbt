@@ -75,6 +75,10 @@ fn installed_native_source_requirement(
     @identity.stringify_value(registered_values(), 100000, 10000, 100),
     Some(@identity.stringify_value(registered_fragment(), 100000, 10000, 100)),
     None,
+    registered_rows=Some({
+      source_ref: "connector://crm/main/r#v",
+      max_rows: @acquisition_host.capture_receipt_row_bound(),
+    }),
   ).unwrap()
 }
 
@@ -120,14 +124,24 @@ test "Local single Source plans its retained suffix before physical acquisition"
     fragment,
     None,
   ).unwrap()
-  let planned = @client_local_host.single_captured_local_ledger_limits(
+  let capture = @acquisition_host.native_capture_configuration(selected)
+  let quote = @acquisition_host.configured_capture_capacity(capture).unwrap()
+  let capacity = @client_local_host.installed_pending_query_capture_capacity(
+    @acquisition_host.configured_capture_requirement(capture),
+    quote.retained_bytes,
+    quote.execution_bytes,
+  ).unwrap()
+  let ledger = @client_local_host.prepare_single_captured_local_installed_ledger(
     prepared,
-    selected,
+    capacity,
+    0L,
+    0L,
     installed,
     values,
     fragment,
     None,
   ).unwrap()
+  let planned = @resources.ledger_limits(ledger)
   assert_true(planned.retained_bytes > 200000000L)
   assert_true(planned.retained_bytes <= 536870912L)
   assert_eq(planned.execution_bytes, 536870912L)
@@ -142,9 +156,11 @@ test "Local single Source plans its retained suffix before physical acquisition"
     is Err(_),
   )
   assert_true(
-    @client_local_host.single_captured_local_ledger_limits(
+    @client_local_host.prepare_single_captured_local_installed_ledger(
       prepared,
-      selected,
+      capacity,
+      0L,
+      0L,
       installed,
       "{}",
       fragment,

@@ -405,10 +405,13 @@ fn collect_native_query_capture_inputs(
         values,
         fragment,
         ordered,
-        duckdb_source_ref=if selected is SelectedCatalog(_, _) {
-          Some(facts.source_ref)
-        } else {
-          None
+        registered_rows=match selected {
+          SelectedCatalog(port, _) =>
+            Some({
+              source_ref: facts.source_ref,
+              max_rows: port.original.settings.source_engine.query_max_rows,
+            })
+          _ => None
         },
       ).map_err(issue => Requirement(issue)),
     )

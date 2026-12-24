@@ -36,7 +36,7 @@ pub fn installed_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
 
 pub fn installed_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
 
-pub fn installed_native_source_engine(String) -> ((String) -> @remote_resident_host.ResidentSourcePhysical?)?
+pub fn installed_native_source_engine(String) -> RegisteredNativeSourceEngine?
 
 pub fn installed_native_whole_page_limits(@standard_host.TaskDispatchLimits) -> @client_row_source_host.RowPageLimits
 
@@ -69,6 +69,12 @@ pub struct InstalledNativeWholeTransport {
 pub fn InstalledNativeWholeTransport::acquisition_label(Self, Int32) -> String
 pub fn InstalledNativeWholeTransport::limits(Self) -> (Int32, Int32, Int64)
 pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool]) -> (Bool, @host_native.CooperativeSourceFailure?) noraise
+
+pub struct RegisteredNativeSourceEngine {
+  registration : String
+  query_max_rows : Int32
+  load : (String) -> @remote_resident_host.ResidentSourcePhysical?
+}
 
 // Type aliases
 

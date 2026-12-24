@@ -321,12 +321,12 @@ fn effect_native_source_plan_fixture(
   inputs~ : Array[ClientInstalledEffectSourceInput]? = None,
 ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
   let loader = publication_test_loader(publication_test_url())
-  let native = prepare_installed_effect_duckdb_source_input(
-    @planning.query_requirement_source(base.captures[0].requirement).0,
-    "main",
-    "records",
-    capture_parent_contract(loader, "actql-query-acquisition.json"),
-    capture_parent_contract(loader, "actql-query-process-evidence.json"),
+  let native = prepare_installed_effect_registered_query_source_input(
+    registered_query_source_fixture(
+      @planning.query_requirement_source(base.captures[0].requirement).0,
+      capture_parent_contract(loader, "actql-query-acquisition.json"),
+      capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    ),
   ).unwrap()
   prepare_installed_effect_managed_source_plan(
     base.prepared,
@@ -409,7 +409,7 @@ test "Effect native capture retains same Plan requirement capacity and Ledger wi
     plan,
   ).unwrap()
   let before = currents
-  let (requirement, capacity) = installed_effect_managed_duckdb_capture(
+  let (requirement, capacity) = installed_effect_managed_registered_query_capture(
     owner,
     plan.prepared,
     plan.request,
@@ -461,7 +461,7 @@ test "Effect native capture retains same Plan requirement capacity and Ledger wi
   )
   let foreign = effect_operation_source_plan_fixture()
   assert_true(
-    installed_effect_managed_duckdb_capture(
+    installed_effect_managed_registered_query_capture(
       owner,
       foreign.prepared,
       plan.request,
@@ -470,7 +470,7 @@ test "Effect native capture retains same Plan requirement capacity and Ledger wi
     is Err(ForeignOriginal),
   )
   assert_true(
-    installed_effect_managed_duckdb_capture(
+    installed_effect_managed_registered_query_capture(
       owner,
       plan.prepared,
       plan.request,
@@ -481,7 +481,7 @@ test "Effect native capture retains same Plan requirement capacity and Ledger wi
   assert_eq(@resources.ledger_usage(ledger).attempts, 0)
   retire_installed_managed_run(owner).unwrap()
   assert_true(
-    installed_effect_managed_duckdb_capture(
+    installed_effect_managed_registered_query_capture(
       owner,
       plan.prepared,
       plan.request,
@@ -510,8 +510,8 @@ test "Effect Source alternatives preserve original Row slot and reject absent or
     effect_native_source_plan_fixture(base, inputs=Some([]))
     is Err(ForeignOriginal),
   )
-  let foreign = prepare_installed_effect_duckdb_source_input(
-    "connector://foreign/records", "main", "records", "{}", "{}",
+  let foreign = prepare_installed_effect_registered_query_source_input(
+    registered_query_source_fixture("connector://foreign/records", "{}", "{}"),
   ).unwrap()
   assert_true(
     effect_native_source_plan_fixture(base, inputs=Some([foreign]))
@@ -530,7 +530,7 @@ test "Effect Source alternatives preserve original Row slot and reject absent or
     plan,
   ).unwrap()
   assert_true(
-    installed_effect_managed_duckdb_capture(
+    installed_effect_managed_registered_query_capture(
       owner,
       plan.prepared,
       plan.request,
@@ -551,12 +551,12 @@ test "Effect Source alternatives preserve original Row slot and reject absent or
 test "Effect mixed native and Row captures preserve checked occurrence order and original read slots" {
   let base = effect_operation_source_plan_fixture(additional_source=true)
   let loader = publication_test_loader(publication_test_url())
-  let native = prepare_installed_effect_duckdb_source_input(
-    @planning.query_requirement_source(base.captures[0].requirement).0,
-    "main",
-    "records",
-    capture_parent_contract(loader, "actql-query-acquisition.json"),
-    capture_parent_contract(loader, "actql-query-process-evidence.json"),
+  let native = prepare_installed_effect_registered_query_source_input(
+    registered_query_source_fixture(
+      @planning.query_requirement_source(base.captures[0].requirement).0,
+      capture_parent_contract(loader, "actql-query-acquisition.json"),
+      capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    ),
   ).unwrap()
   let row = prepare_installed_effect_row_source_input(
     base.declarations[0],
@@ -596,7 +596,7 @@ test "Effect mixed native and Row captures preserve checked occurrence order and
     ).unwrap()
     assert_true(physical_equal(original, acquisition))
     assert_true(physical_equal(selected, capacity))
-    let (_, native_capacity) = installed_effect_managed_duckdb_capture(
+    let (_, native_capacity) = installed_effect_managed_registered_query_capture(
       owner,
       plan.prepared,
       plan.request,
@@ -640,7 +640,7 @@ test "Effect native original capture reservation refuses exhaustion and current 
     plan.request,
     plan,
   ).unwrap()
-  let (_, capacity) = installed_effect_managed_duckdb_capture(
+  let (_, capacity) = installed_effect_managed_registered_query_capture(
     owner,
     plan.prepared,
     plan.request,
@@ -690,7 +690,7 @@ test "Effect native original capture reservation refuses exhaustion and current 
   let original_preparation = owner.preparation
   selected.val = Some(owner)
   assert_true(
-    installed_effect_managed_duckdb_capture(
+    installed_effect_managed_registered_query_capture(
       owner,
       plan.prepared,
       plan.request,
@@ -834,4 +834,32 @@ test "installed Query shape geometry refuses negative and overflowing totals wit
     Some(2147483647),
   )
   assert_eq(request_local_query_construction_bytes(max_fields=-1), None)
+}
+
+///|
+fn registered_query_source_fixture(
+  source_ref : String,
+  query : String,
+  evidence : String,
+) -> ClientRegisteredQuerySource {
+  {
+    rows: { source_ref, max_rows: @duckdb_host.capture_receipt_row_bound(), },
+    quote: requirement => {
+      @duckdb_host.prepare_client_duckdb_capture_capacity(
+        requirement, "main", "records", query, evidence,
+      )
+      .to_option()
+      .map(@duckdb_host.client_duckdb_capture_capacity_size)
+    },
+  }
+}
+
+///|
+fn installed_pending_query_fixture(
+  pending : @duckdb_host.ClientDuckDBCaptureCapacity,
+) -> ClientInstalledCaptureCapacity {
+  let (requirement, retained, execution) = @duckdb_host.client_duckdb_capture_capacity_parts(
+    pending,
+  )
+  installed_pending_query_capture_capacity(requirement, retained, execution).unwrap()
 }

@@ -759,9 +759,11 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
     installed_client_family_provider_count() + 1,
     installed_client_family_providers,
     query_time~,
-    native_source_ref=Some(source_ref),
-    native_database_schema=Some(database_schema),
-    native_table=Some(table),
+    registered_source=Some(
+      installed_duckdb_query_source(
+        source_ref, database_schema, table, query_contract_body, evidence_contract_body,
+      ),
+    ),
     // Keep the optional sequence in this typed closure. JS forwards the
     // binder unchanged; it never unwraps/reboxes this original Option.
     component_factory=Some((capacity, prefix, suffix) => {
@@ -831,9 +833,11 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
     installed_client_family_provider_count(),
     installed_client_family_providers,
     query_time~,
-    native_source_ref=Some(source_ref),
-    native_database_schema=Some(database_schema),
-    native_table=Some(table),
+    registered_source=Some(
+      installed_duckdb_query_source(
+        source_ref, database_schema, table, query_contract_body, evidence_contract_body,
+      ),
+    ),
     // Keep the optional sequence in this typed closure. JS forwards the
     // binder unchanged; it never unwraps/reboxes this original Option.
     components_factory=Some((index, capacity, prefix, suffix) => {

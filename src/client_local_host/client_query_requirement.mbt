@@ -6,6 +6,13 @@ pub(all) enum ClientLocalQueryIssue {
 }
 
 ///|
+/// The selected reader lends its bound for one checked Source occurrence.
+pub(all) struct ClientQueryRowBound {
+  source_ref : String
+  max_rows : Int32
+}
+
+///|
 // The same installed single-Query controls used by the real material/requirement
 // issuers. Request construction uses their existing writer/collection inventory
 // before entry; this is not another query policy or a Provider read allowance.
@@ -31,7 +38,7 @@ pub fn prepare_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Pure(prepared),
@@ -41,7 +48,7 @@ pub fn prepare_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows~,
   )
 }
 
@@ -56,7 +63,7 @@ pub fn prepare_local_query_occurrence_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
   invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -81,7 +88,7 @@ pub fn prepare_local_query_occurrence_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows~,
     query_time=invocation,
   )
 }
@@ -95,7 +102,7 @@ pub fn prepare_effect_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Effect(prepared),
@@ -105,7 +112,7 @@ pub fn prepare_effect_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows~,
   )
 }
 
@@ -122,7 +129,7 @@ pub fn prepare_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Pure(prepared),
@@ -132,7 +139,7 @@ pub fn prepare_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows~,
     query_time=Some((original, request)),
   )
 }
@@ -148,7 +155,7 @@ pub fn prepare_effect_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Effect(prepared),
@@ -158,7 +165,7 @@ pub fn prepare_effect_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows~,
     query_time=Some((original, request)),
   )
 }
@@ -172,7 +179,7 @@ fn prepare_local_query_requirement_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -189,7 +196,7 @@ fn prepare_local_query_requirement_owned(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref~,
+      registered_rows~,
       query_time~,
     )
     is Some((sequence, query)) else {
@@ -199,7 +206,7 @@ fn prepare_local_query_requirement_owned(
     Ok(value) => value
     Err(issue) => return Err(Requirement(@publication_host.Requirement(issue)))
   }
-  let rows = match installed_local_query_guard_rows(query, duckdb_source_ref) {
+  let rows = match installed_local_query_guard_rows(query, registered_rows) {
     Some(value) => value
     None =>
       return Err(
@@ -236,7 +243,7 @@ fn prepare_local_query_requirement_owned(
 // not observed DATA, capacity or permission. Other Sources keep their selection.
 fn installed_local_query_guard_rows(
   query : @sourceviews.QueryAcquisition,
-  duckdb_source_ref : String?,
+  registered_rows : ClientQueryRowBound?,
 ) -> Int32? {
   guard @sourceviews.pipeline_request_at(
       @sourceviews.query_acquisition_owner(query),
@@ -251,14 +258,12 @@ fn installed_local_query_guard_rows(
     is Some(profile) &&
     @environment.file_listing_declared_limit(profile, "max_listing_items")
     is Some(rows) else {
-    // Each row of the checked DuckDB snapshot consumes a node in the same
-    // physical receiving envelope.
-    return match duckdb_source_ref {
+    return match registered_rows {
       None => Some(100)
-      Some(source_ref) =>
+      Some(bound) =>
         match @planning.query_acquisition_source_evidence_facts(query) {
-          Some(facts) if facts.source_ref == source_ref =>
-            Some(@duckdb_host.client_duckdb_receipt_nodes())
+          Some(facts) if facts.source_ref == bound.source_ref &&
+            bound.max_rows >= 0 => Some(bound.max_rows)
           _ => None
         }
     }

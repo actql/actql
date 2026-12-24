@@ -113,11 +113,8 @@ fn resident_whole_source_physical(
   match cooperative {
     Some(read) => Ok(@resident.Cooperative(read))
     None => {
-      guard @native_engine.installed_native_source_engine(
-          settings.engine_registration,
-        )
-        is Some(load) &&
-        load(settings.engine_library) is Some(physical) else {
+      guard (settings.source_engine.load)(settings.engine_library)
+        is Some(physical) else {
         return Err(Installation)
       }
       Ok(physical)
@@ -155,7 +152,7 @@ fn prepare_resident_whole_input(
       prepared,
       original,
       contracts,
-      settings.engine_registration,
+      settings.source_engine.registration,
       physical_limits.max_rows,
       @native_engine.installed_native_whole_page_limits(settings.dispatch),
       input_only~,

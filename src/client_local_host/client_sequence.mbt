@@ -532,7 +532,7 @@ fn prepare_client_query_acquisition_prefix(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -570,7 +570,7 @@ fn prepare_client_query_acquisition_prefix(
     selected_task=Some(task),
     infer_prefix=Some((task, capture)),
     acquisition_source=Some((task, source_index)),
-    duckdb_source_ref~,
+    registered_rows~,
     query_time~,
   )
   .to_option()
@@ -637,7 +637,7 @@ fn prepare_client_local_sequences_owned(
   infer_suffix~ : (Int32, Int32)? = None,
   selected_task~ : Int32? = None,
   acquisition_source~ : (Int32, Int32)? = None,
-  duckdb_source_ref~ : String? = None,
+  registered_rows~ : ClientQueryRowBound? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
   query_time~ : (
@@ -798,7 +798,7 @@ fn prepare_client_local_sequences_owned(
     // replacement of an issued QueryRequirement occurs here.
     let fragment_rows = match acquisition {
       Some(query) =>
-        match installed_local_query_guard_rows(query, duckdb_source_ref) {
+        match installed_local_query_guard_rows(query, registered_rows) {
           Some(rows) => rows.to_int64()
           None => return Err(Unsupported)
         }

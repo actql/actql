@@ -64,6 +64,8 @@ pub fn capture_broad_host_source(BroadHostRun, @acquisition.DuckDBBroadObservati
 
 pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Bool, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[NativeHostSourceCapture, @execution_query.CapturedSourceIssue]
 
+pub fn capture_receipt_row_bound() -> Int32
+
 pub fn check_installed_duckdb_planning(@json.Json) -> InstalledDuckDBPlanning?
 
 pub fn cleanup_broad_host_residual(BroadHostRun) -> Result[Bool, @connector_sdk.FixedComputeIssue]
@@ -83,8 +85,6 @@ pub fn client_duckdb_capture_capacity_parts(ClientDuckDBCaptureCapacity) -> (@qu
 pub fn client_duckdb_capture_capacity_size(ClientDuckDBCaptureCapacity) -> (Int64, Int64)
 
 pub fn client_duckdb_capture_capacity_values(ClientDuckDBCaptureCapacity) -> Array[Int64]
-
-pub fn client_duckdb_receipt_nodes() -> Int32
 
 pub fn close_broad_host(BroadHostRun) -> Unit
 

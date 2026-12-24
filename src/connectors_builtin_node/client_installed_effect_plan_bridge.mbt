@@ -943,8 +943,13 @@ pub fn client_program_installed_effect_duckdb_source_input_prepare(
   @client_local_host.ClientInstalledEffectSourceInput,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.prepare_installed_effect_duckdb_source_input(
-    source_ref, database_schema, table, query_contract, evidence_contract,
+  if database_schema.is_empty() || table.is_empty() {
+    return Err(@client_local_host.Unsupported)
+  }
+  @client_local_host.prepare_installed_effect_registered_query_source_input(
+    installed_duckdb_query_source(
+      source_ref, database_schema, table, query_contract, evidence_contract,
+    ),
   )
 }
 
@@ -1017,7 +1022,7 @@ pub fn client_program_installed_effect_managed_duckdb_capture(
   ),
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.installed_effect_managed_duckdb_capture(
+  @client_local_host.installed_effect_managed_registered_query_capture(
     run, prepared, request, occurrence,
   )
 }
