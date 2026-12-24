@@ -934,13 +934,22 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
           @authorization.Allow(_) =>
             // The selected Site's funded Account can refuse this Source before
             // admission. Its acquisition still owns any later delegated answer.
-            !native_local_site_source_read_denied(site_account, tuple)
+            match native_local_site_source_read_denial(site_account, tuple) {
+              Some(reason) => {
+                problem = @authorization.deny_reason_error_code(reason)
+                false
+              }
+              None => true
+            }
           @authorization.Delegate(_) => {
             // This admission path has no answering authority for File or Site reads.
             problem = @authorization.DELEGATION_UNAVAILABLE_CODE
             false
           }
-          @authorization.Deny(_) => false
+          @authorization.Deny(reason) => {
+            problem = @authorization.deny_reason_error_code(reason)
+            false
+          }
         }
       },
     )
@@ -964,12 +973,15 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
 }
 
 ///|
-fn native_local_site_source_read_denied(
+fn native_local_site_source_read_denial(
   account : @authorization.AdmittedAccountConfiguration?,
   tuple : @authorization.AccessTuple,
-) -> Bool {
-  account is Some(original) &&
-  @authorization.evaluate_account(original, tuple) is @authorization.Deny(_)
+) -> @authorization.DenyReason? {
+  match
+    account.map(original => @authorization.evaluate_account(original, tuple)) {
+    Some(@authorization.Deny(reason)) => Some(reason)
+    _ => None
+  }
 }
 
 ///|
@@ -1003,7 +1015,8 @@ fn native_local_work_source_allowed(
           resource: source.resource,
           operation: "read",
         }
-        !native_local_site_source_read_denied(source.profile.account, tuple) &&
+        native_local_site_source_read_denial(source.profile.account, tuple)
+        is None &&
         allows(tuple, None)
       })
     ManagedRelationFiles(_, sources) => {
