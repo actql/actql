@@ -37,6 +37,7 @@ export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverse
   sources: readonly [DuckDbSource, ...DuckDbSource[]];
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
+  selectDuckDbCompute?: boolean;
   delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string; outcome?: 'delegate' | 'deny'}>;
   searchLimits?: Partial<{
     max_offers: number | null; max_strategies: number | null; max_work: number | null; max_revisions: number | null;
@@ -78,7 +79,7 @@ packageDirectory: string, duckdbPackage?: string) {
 
 export async function writeNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
-  configuredHttps, searchLimits, delegatedSource}: AdoptedDuckDbSources,
+  configuredHttps, searchLimits, delegatedSource, selectDuckDbCompute = true}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json'),
 artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
   const runtime = await realpath(artifactDirectory);
@@ -124,7 +125,7 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
       schema_contract_cid: (view.output as {schema: {cid: string}}).schema.cid}];
   });
   if (queryAliases.length) Object.assign(resident, {query_aliases: queryAliases});
-  run.native.run.compute_engine = selectFixtureCompute(resident, library);
+  if (selectDuckDbCompute) run.native.run.compute_engine = selectFixtureCompute(resident, library);
   const written = await writeFiniteSourcePolicyFixture({artifactDirectory: runtime, artifact, root: directory,
     sourceDirectory: configurationDirectory, run, read, source, configured: environment,
     environmentName: 'environment.json', capacity, configuredHttps});

@@ -258,6 +258,7 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
   const {configurationDirectory} = await writeNativeDuckDbSources({directory,
     sources: [{database, schema: 'main', table: 'records', alias: 'crm.records'}],
     checkedEnvironment: fixture.environment, configuredHttps: true, resultNames: ['main'],
+    selectDuckDbCompute: false,
   }, packageDirectory, join(consumer!, 'package.json'), runtime);
   const read = async (name: string) => JSON.parse(await readFile(join(configurationDirectory, name), 'utf8'));
   const write = (name: string, value: object) => writeFile(join(configurationDirectory, name), canonicalJson(value));
@@ -471,9 +472,8 @@ if (process.argv[2] === coldMode) {
 } else if (process.argv[2] === fileComputeColdMode) {
   assert(process.argv[3]);
   await readFileComputeCold(process.argv[3]);
-} else if (process.env.ACTQL_TEST_CALENDAR_FILE_COMPUTE === '1') {
-  test('Calendar and declared File rows reach a physical DuckDB JOIN and the same cold Result', testFileCompute);
 } else {
+  test('Calendar and declared File rows reach a physical DuckDB JOIN and the same cold Result', testFileCompute);
   testAdoptedHttpSourceContract({
     connector: 'Calendar', connect: (await connectInstalled()).connect,
     program: listProgram('calendar-contract'), format: 'json', result: resultName,
