@@ -104,14 +104,11 @@ pub fn duckdb_fixed_compute_candidate(
     is Some(_) {
     return Err(Request(CommonFragmentUnsupported))
   }
-  // The native compiler is currently unary. Multi-input requests must never
-  // enter comparison as apparently executable native candidates.
-  guard duckdb_completed_fixed_inputs(request) is Some(inputs) &&
-    inputs.length() == 1 else {
+  guard @connector.fixed_compute_request_inputs(request) is [input] else {
     return Err(Request(UnsupportedInputShape))
   }
   let compiled = match
-    @duckdb.prepare_fixed_compute(inputs[0], table, compilation) {
+    @duckdb.prepare_fixed_relation_compute(input, table, compilation) {
     Err(issue) => return Err(Compilation(issue))
     Ok(value) => value
   }
@@ -139,9 +136,7 @@ pub fn duckdb_bound_compute_candidate(
     is Some(_) {
     return Err(Request(CommonFragmentUnsupported))
   }
-  guard duckdb_completed_fixed_inputs(request) is Some(inputs) else {
-    return Err(Request(UnsupportedInputShape))
-  }
+  let inputs = @connector.fixed_compute_request_inputs(request)
   if !physical_equal(
       @duckdb.fixed_query_owner(@duckdb.fixed_compute_query(compiled)),
       @connector.fixed_compute_request_owner(request),

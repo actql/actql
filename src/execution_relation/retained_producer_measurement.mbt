@@ -6,14 +6,14 @@ fn advance_fixed_producer_input_measurement(
 ) -> Result[Unit, FixedInputGuardIssue] {
   while measurement.next_input < measurement.inputs.length() {
     let input = measurement.inputs[measurement.next_input]
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       measurement.open = false
       return Err(ForeignInput)
     }
-    guard input.bound.output.table is Some(table) else { return Ok(()) }
+    guard fixed_relation_read_has_cell_access(input) else { return Ok(()) }
     match
       measure_input_values(
-        ProducerGuardRows::{ input, table, },
+        input,
         measurement.max_value_bytes,
         InputValues,
         measurement.budget,
@@ -36,7 +36,7 @@ pub fn fixed_producer_inputs_measured(
   measurement.open &&
   !measurement.scanning_input &&
   measurement.next_input == measurement.inputs.length() &&
-  measurement.inputs.all(input => producer_read_available(input))
+  measurement.inputs.all(fixed_relation_read_available)
 }
 
 ///|
@@ -49,7 +49,8 @@ pub fn attach_retained_producer_measurement(
     !scan.open ||
     scan.stream.rows != 0 ||
     scan.measurement is Some(_) ||
-    !(measurement.inputs.get(measurement.next_input) is Some(input) &&
+    !(measurement.inputs.get(measurement.next_input)
+    is Some(CompletedRelation(input)) &&
     physical_equal(input, scan.input)) ||
     !producer_read_available(scan.input) {
     return Err(ForeignInput)

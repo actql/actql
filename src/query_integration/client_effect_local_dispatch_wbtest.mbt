@@ -130,7 +130,7 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
       assert_true(
         @strategy.captured_any_result_borrow_matches_managed(
           @strategy.captured_effect_input_borrow(input),
-          execution.completed_output(),
+          execution.completed_output().unwrap(),
         ),
       )
     }

@@ -270,6 +270,7 @@ fn native_publication_workspace_component(
         Fenced => "Fenced"
         ModelApprovalPending(_) => "Model approval pending"
         ModelActivationRefused => "Model activation refused"
+        Compute(_) => "Compute"
         UnsupportedGraph => "UnsupportedGraph"
         MissingLocalModule => "MissingLocalModule"
         FinalizationLimit => "FinalizationLimit"

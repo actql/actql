@@ -316,7 +316,12 @@ fn verify_native_resident_input(
   guard @duckdb.fixed_compute_import(plan, port) is Some(imported) else {
     return Err(ImportCount)
   }
-  let input = @duckdb.fixed_import_input(imported)
+  guard @execution.fixed_relation_read_completed(
+      @duckdb.fixed_import_input(imported),
+    )
+    is Some(input) else {
+    return Err(RuntimeState)
+  }
   if @execution.producer_read_retained_material(input) is None {
     return Ok(())
   }

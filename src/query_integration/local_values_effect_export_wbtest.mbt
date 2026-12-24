@@ -316,6 +316,7 @@ test "Local Values ordinary Named Result export preserves its canonical payload 
     Ok(value) => value
     Err(issue) => {
       let cause = match issue {
+        Compute(_) => "Compute"
         MissingOutput => "MissingOutput"
         UnknownResult => "UnknownResult"
         Bridge(_) => "Bridge"

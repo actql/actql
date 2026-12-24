@@ -206,16 +206,14 @@ fn verified_compute_material(
     return None
   }
   let capacity = @connector.fixed_compute_request_capacity(value.request)
-  guard duckdb_completed_fixed_inputs(value.request) is Some(inputs) else {
-    return None
-  }
+  let inputs = @connector.fixed_compute_request_inputs(value.request)
   if !@duckdb.fixed_compute_stream_demand_matches(
       demand,
       value.compute,
       receipt,
       capacity.max_value_bytes,
     ) ||
-    !@execution.fixed_producer_stream_measurement_matches(
+    !@execution.fixed_relation_stream_measurement_matches(
       measured,
       inputs,
       content,

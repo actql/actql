@@ -91,9 +91,7 @@ pub fn start_duckdb_compute_attempt(
   let request = @connector.fixed_compute_candidate_request(
     @connector.prepared_compute_candidate(prepared),
   )
-  guard duckdb_completed_fixed_inputs(request) is Some(inputs) else {
-    return Err(UnsupportedInputShape)
-  }
+  let inputs = @connector.fixed_compute_request_inputs(request)
   if !@duckdb.fixed_compute_inputs_match(compute, inputs) {
     return Err(ForeignPreparation)
   }
@@ -106,7 +104,7 @@ pub fn start_duckdb_compute_attempt(
     return Err(ForeignPreparation)
   }
   let measurement = match
-    @execution.prepare_streamed_fixed_producer_measurement(
+    @execution.prepare_streamed_fixed_relation_measurement(
       inputs,
       @duckdb.fixed_query_target(@duckdb.fixed_compute_query(compute)),
       max_rows=@connector.fixed_compute_request_capacity(request).max_rows,
@@ -129,19 +127,19 @@ pub fn start_duckdb_compute_attempt(
     }
   }
   let port = match
-    @execution.prepare_trusted_output_port(
+    @execution.prepare_trusted_output_port_with_inputs(
       generated,
       @duckdb.fixed_query_target(@duckdb.fixed_compute_query(compute)),
       limits.completion_entries,
       limits.completion_name_bytes,
       verified_compute_rows,
-      inputs~,
+      inputs=inputs.map(@execution.trusted_output_fixed_relation_input),
     ) {
     Ok(port) => port
     Err(issue) => return Err(Completion(issue))
   }
   let retained_port = match
-    @execution.prepare_trusted_retained_output_port(
+    @execution.prepare_trusted_retained_output_port_for_fixed_inputs(
       generated,
       @duckdb.fixed_query_target(@duckdb.fixed_compute_query(compute)),
       limits.completion_entries,
@@ -342,10 +340,9 @@ fn verified_compute_rows(
       @connector.fixed_compute_request_capacity(value.request).max_value_bytes,
     ) &&
     @duckdb.fixed_compute_receipt_rows(receipt) is Some(rows) &&
-    duckdb_completed_fixed_inputs(value.request) is Some(inputs) &&
-    @execution.fixed_producer_measurement_matches(
+    @execution.fixed_relation_measurement_matches(
       measured,
-      inputs,
+      @connector.fixed_compute_request_inputs(value.request),
       rows,
       @connector.fixed_compute_request_capacity(value.request).max_rows,
       @connector.fixed_compute_request_capacity(value.request).max_value_bytes,

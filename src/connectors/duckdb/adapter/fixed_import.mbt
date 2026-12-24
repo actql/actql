@@ -3,7 +3,7 @@
 /// source address is part of this handle. Execution still requires an isolated
 /// Host-owned Compute database and its receiving admission/resource checks.
 struct FixedImport {
-  input : @execution.ProducerRead
+  input : @execution.FixedRelationRead
   table : String
   create_sql : String
   insert_sql : String
@@ -25,13 +25,30 @@ pub fn prepare_fixed_import(
   max_sql_bytes : Int32,
   ordinal~ : Bool = false,
 ) -> Result[FixedImport, NativeQueryIssue] {
-  if !@execution.producer_read_available(input) {
+  prepare_fixed_relation_import(
+    @execution.fixed_completed_relation_read(input),
+    table,
+    max_columns,
+    max_sql_bytes,
+    ordinal~,
+  )
+}
+
+///|
+fn prepare_fixed_relation_import(
+  input : @execution.FixedRelationRead,
+  table : String,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
+  ordinal~ : Bool = false,
+) -> Result[FixedImport, NativeQueryIssue] {
+  if !@execution.fixed_relation_read_available(input) {
     return Err(InputUnavailable)
   }
   if max_columns < 0 || max_sql_bytes < 0 {
     return Err(InvalidLimits)
   }
-  let schema = @execution.producer_read_schema(input)
+  let schema = @execution.fixed_relation_read_schema(input)
   match
     compile_fixed_import_schema(
       schema,
@@ -208,7 +225,7 @@ pub fn fixed_import_batch_insert_sql(
   if requested_rows < 1 || max_parameters < 0 || max_sql_bytes < 0 {
     return Err(InvalidLimits)
   }
-  if !@execution.producer_read_available(value.input) {
+  if !@execution.fixed_relation_read_available(value.input) {
     return Err(InputUnavailable)
   }
   compile_import_batch_sql(
@@ -275,7 +292,7 @@ fn compile_import_batch_sql(
 }
 
 ///|
-pub fn fixed_import_input(value : FixedImport) -> @execution.ProducerRead {
+pub fn fixed_import_input(value : FixedImport) -> @execution.FixedRelationRead {
   value.input
 }
 
@@ -297,9 +314,21 @@ pub fn fixed_import_parameter(
   row : Int32,
   column : Int32,
 ) -> Result[PhysicalParameter, ValueIssue] {
+  if !@execution.fixed_relation_read_available(value.input) {
+    return Err(InputUnavailable)
+  }
   if value.ordinal && column == value.logical_columns {
     prepare_physical_ordinal(row)
   } else {
-    prepare_producer_parameter(value.input, row, column)
+    guard @schema.field_at(
+        @execution.fixed_relation_read_schema(value.input),
+        column,
+      )
+      is Some(field) &&
+      @execution.fixed_relation_read_cell(value.input, row, column)
+      is Some(cell) else {
+      return Err(OutOfRange)
+    }
+    parameter_from_cell(field.contract, cell)
   }
 }

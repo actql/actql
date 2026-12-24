@@ -123,7 +123,7 @@ fn advance_managed_output_finish_active(
               producer.identity.val = true
               cursor.input = 0
             } else if cursor.input < producer.inputs.length() {
-              if !producer_read_available(producer.inputs[cursor.input]) {
+              if !fixed_relation_read_available(producer.inputs[cursor.input]) {
                 return Err(Guard(ForeignInput))
               }
               cursor.input += 1

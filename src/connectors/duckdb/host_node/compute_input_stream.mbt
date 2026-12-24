@@ -133,7 +133,13 @@ pub fn compute_host_input_read(
     is Some(imported) else {
     raise InvalidCommand
   }
-  @duckdb.fixed_import_input(imported)
+  guard @execution.fixed_relation_read_completed(
+      @duckdb.fixed_import_input(imported),
+    )
+    is Some(input) else {
+    raise InvalidCommand
+  }
+  input
 }
 
 ///|

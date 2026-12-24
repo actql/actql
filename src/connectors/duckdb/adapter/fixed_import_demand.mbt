@@ -36,7 +36,7 @@ pub fn prepare_fixed_import_reused_demand_physical(
     demand.state.rows == 0 else {
     return Err(Demand(InvalidState))
   }
-  let source = @execution.producer_read_schema(stream.owner.input)
+  let source = @execution.fixed_relation_read_schema(stream.owner.input)
   let field = @schema.field_at(source, demand.column).unwrap()
   let schema = match
     @schema.from_fields(
@@ -169,7 +169,7 @@ pub fn attach_fixed_import_demand(
     stream.demand is Some(_) ||
     compute.imports.length() != 1 ||
     !physical_equal(stream.owner, compute.imports[0]) ||
-    !@execution.producer_read_available(stream.owner.input) {
+    !@execution.fixed_relation_read_available(stream.owner.input) {
     return Err(Demand(InvalidState))
   }
   if max_value_bytes < 0 ||
@@ -185,7 +185,9 @@ pub fn attach_fixed_import_demand(
   let budget : NativeValueBudget = {
     guards: {
       max_value_bytes,
-      max_output_rows: @execution.producer_read_row_count(stream.owner.input),
+      max_output_rows: @execution.fixed_relation_read_row_count(
+        stream.owner.input,
+      ),
     },
     work: physical.max_work,
     bytes: physical.max_bytes,
@@ -194,7 +196,7 @@ pub fn attach_fixed_import_demand(
   }
   let column = match
     fixed_comparison_column(
-      @execution.producer_read_schema(stream.owner.input),
+      @execution.fixed_relation_read_schema(stream.owner.input),
       query,
       budget,
     ) {
@@ -244,7 +246,7 @@ pub fn fixed_import_verified_demand(
 ) -> FixedImportDemand? {
   guard stream.demand is Some(demand) &&
     demand.verified is Some(verified) &&
-    @execution.verified_producer_scan_matches(verified, stream.owner.input) else {
+    fixed_import_scan_matches(stream.owner, verified) else {
     return None
   }
   Some(demand)
@@ -266,10 +268,7 @@ fn consume_fixed_import_demand(
     demand.physical.max_nodes != physical.max_nodes ||
     demand.physical.max_depth != physical.max_depth ||
     !(demand.verified is Some(verified) &&
-    @execution.verified_producer_scan_matches(
-      verified,
-      compute.imports[0].input,
-    )) {
+    fixed_import_scan_matches(compute.imports[0], verified)) {
     return Err(InvalidState)
   }
   demand.consumed = true

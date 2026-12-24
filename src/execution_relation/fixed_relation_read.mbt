@@ -108,3 +108,97 @@ pub fn fixed_relation_read_same(
     _ => false
   }
 }
+
+///|
+pub fn fixed_relation_read_schema(read : FixedRelationRead) -> @schema.Schema {
+  match read {
+    CompletedRelation(value) => producer_read_schema(value)
+    SuppliedRelation(value) => supplied_relation_read_schema(value)
+  }
+}
+
+///|
+pub fn fixed_relation_read_has_cell_access(read : FixedRelationRead) -> Bool {
+  match read {
+    CompletedRelation(value) => producer_read_has_cell_access(value)
+    SuppliedRelation(_) => true
+  }
+}
+
+///|
+pub fn fixed_relation_read_cell(
+  read : FixedRelationRead,
+  row : Int32,
+  column : Int32,
+) -> Value? {
+  match read {
+    CompletedRelation(value) => producer_read_cell(value, row, column)
+    SuppliedRelation(value) =>
+      supplied_relation_read_cell(value, row, column).map(capture)
+  }
+}
+
+///|
+pub fn fixed_relation_read_exact(
+  left : FixedRelationRead,
+  right : FixedRelationRead,
+) -> Bool {
+  match (left, right) {
+    (CompletedRelation(a), CompletedRelation(b)) => physical_equal(a, b)
+    (SuppliedRelation(a), SuppliedRelation(b)) => physical_equal(a, b)
+    _ => false
+  }
+}
+
+///|
+pub fn trusted_output_fixed_relation_input(
+  read : FixedRelationRead,
+) -> TrustedOutputInput {
+  match read {
+    CompletedRelation(value) => trusted_output_relation_input(value)
+    SuppliedRelation(value) => trusted_output_supplied_relation_input(value)
+  }
+}
+
+///|
+impl IndexedRows for FixedRelationRead with fn row_count(self) {
+  fixed_relation_read_row_count(self)
+}
+
+///|
+impl IndexedRows for FixedRelationRead with fn column_count(self) {
+  @schema.field_count(fixed_relation_read_schema(self))
+}
+
+///|
+impl IndexedRows for FixedRelationRead with fn row_width(self, _row) {
+  IndexedRows::column_count(self)
+}
+
+///|
+impl IndexedRows for FixedRelationRead with fn read_cell(self, row, column) {
+  match self {
+    CompletedRelation(input) =>
+      IndexedRows::read_cell(
+        ProducerGuardRows::{ input, table: input.bound.output.table.unwrap(), },
+        row,
+        column,
+      )
+    SuppliedRelation(input) =>
+      capture(captured_cell(input.rows, row, column).unwrap())
+  }
+}
+
+///|
+impl IndexedRows for FixedRelationRead with fn cell_present(self, row, column) {
+  match self {
+    CompletedRelation(input) =>
+      IndexedRows::cell_present(
+        ProducerGuardRows::{ input, table: input.bound.output.table.unwrap(), },
+        row,
+        column,
+      )
+    SuppliedRelation(input) =>
+      captured_presence_cell(input.rows, row, column) is Ok(Present(_))
+  }
+}

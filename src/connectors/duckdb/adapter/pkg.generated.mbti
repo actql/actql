@@ -135,7 +135,7 @@ pub fn fixed_compute_import_count(FixedCompute) -> Int32
 
 pub fn fixed_compute_inputs_available(FixedCompute) -> Bool
 
-pub fn fixed_compute_inputs_match(FixedCompute, Array[@execution_relation.ProducerRead]) -> Bool
+pub fn fixed_compute_inputs_match(FixedCompute, Array[@execution_relation.FixedRelationRead]) -> Bool
 
 pub fn fixed_compute_join_output_ceiling(FixedCompute) -> Int32?
 
@@ -177,7 +177,7 @@ pub fn fixed_import_demand_column(FixedImportStream) -> Int32?
 
 pub fn fixed_import_file_sql(FixedImportStream, Int32, Int32) -> (String, String)?
 
-pub fn fixed_import_input(FixedImport) -> @execution_relation.ProducerRead
+pub fn fixed_import_input(FixedImport) -> @execution_relation.FixedRelationRead
 
 pub fn fixed_import_insert_sql(FixedImport) -> String
 
@@ -382,6 +382,10 @@ pub fn prepare_fixed_import_stream(FixedImport, Int32, @execution_relation.Value
 pub fn prepare_fixed_join_compute(FixedJoinInputs, Int32) -> Result[FixedCompute, NativeQueryIssue]
 
 pub fn prepare_fixed_join_inputs(NativeInnerJoin, Array[@execution_relation.ProducerRead], @execution_relation.FixedJoinValidationLimits, Int32, Int32) -> Result[FixedJoinInputs, FixedJoinInputIssue]
+
+pub fn prepare_fixed_relation_compute(@execution_relation.FixedRelationRead, String, NativeQueryLimits) -> Result[FixedCompute, NativeQueryIssue]
+
+pub fn prepare_fixed_relation_join_inputs(NativeInnerJoin, Array[@execution_relation.FixedRelationRead], @execution_relation.FixedJoinValidationLimits, Int32, Int32) -> Result[FixedJoinInputs, FixedJoinInputIssue]
 
 pub fn[T] prepare_managed_computed_physical_output(@execution_relation.ManagedComputedView[T], Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[ManagedComputedPhysicalOutput[T], ManagedComputedPhysicalIssue]
 

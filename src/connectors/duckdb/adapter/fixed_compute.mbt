@@ -71,14 +71,32 @@ pub fn prepare_fixed_compute(
   table : String,
   limits : NativeQueryLimits,
 ) -> Result[FixedCompute, NativeQueryIssue] {
+  prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
+    table,
+    limits,
+  )
+}
+
+///|
+pub fn prepare_fixed_relation_compute(
+  input : @execution.FixedRelationRead,
+  table : String,
+  limits : NativeQueryLimits,
+) -> Result[FixedCompute, NativeQueryIssue] {
   let imported = match
-    prepare_fixed_import(input, table, limits.max_entries, limits.max_sql_bytes) {
+    prepare_fixed_relation_import(
+      input,
+      table,
+      limits.max_entries,
+      limits.max_sql_bytes,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let query = match
     compile_fixed_query(
-      @execution.producer_read_receiver(input),
+      @execution.fixed_relation_read_receiver(input),
       "main",
       table,
       limits,
@@ -131,7 +149,7 @@ pub fn fixed_compute_inputs_available(value : FixedCompute) -> Bool {
     return false
   }
   for imported in value.imports {
-    if !@execution.producer_read_available(imported.input) {
+    if !@execution.fixed_relation_read_available(imported.input) {
       return false
     }
   }
@@ -142,14 +160,17 @@ pub fn fixed_compute_inputs_available(value : FixedCompute) -> Bool {
 /// Runtime binding is exact per input port, not schema/content equivalence.
 pub fn fixed_compute_inputs_match(
   value : FixedCompute,
-  inputs : Array[@execution.ProducerRead],
+  inputs : Array[@execution.FixedRelationRead],
 ) -> Bool {
   if inputs.length() != value.imports.length() ||
     !fixed_compute_inputs_available(value) {
     return false
   }
   for port in 0..<inputs.length() {
-    if !physical_equal(inputs[port], value.imports[port].input) {
+    if !@execution.fixed_relation_read_exact(
+        inputs[port],
+        value.imports[port].input,
+      ) {
       return false
     }
   }
@@ -208,11 +229,13 @@ pub fn prepare_fixed_compute_join_stream(
   value : FixedCompute,
 ) -> Result[@execution.FixedJoinStream?, @execution.RowIssue] {
   guard value.join_inputs is Some(inputs) else { return Ok(None) }
-  if inputs.inputs.all(input => @execution.producer_read_has_cell_access(input)) ||
+  if inputs.inputs.all(input => {
+      @execution.fixed_relation_read_has_cell_access(input)
+    }) ||
     !fixed_compute_retains_join_keys(value) {
     return Ok(None)
   }
-  @execution.prepare_fixed_join_stream(
+  @execution.prepare_fixed_relation_join_stream(
     inputs.query.owner,
     inputs.query.profile,
     inputs.inputs,
@@ -228,7 +251,7 @@ pub fn fixed_compute_join_validation_matches(
   match (value.join_inputs, validation) {
     (None, None) => true
     (Some(inputs), Some(validation)) =>
-      @execution.fixed_join_validation_matches(
+      @execution.fixed_relation_join_validation_matches(
         validation,
         inputs.query.owner,
         inputs.query.profile,

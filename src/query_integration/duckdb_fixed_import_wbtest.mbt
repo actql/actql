@@ -52,7 +52,12 @@ test "batched import SQL stays bound to the live captured producer" {
 test "completed capture prepares exact isolated Compute import without source access" {
   let input = duckdb_captured_input()
   let plan = @duckdb.prepare_fixed_import(input, "owned\"input", 1, 1000).unwrap()
-  assert_true(physical_equal(@duckdb.fixed_import_input(plan), input))
+  assert_true(
+    @execution.fixed_relation_read_exact(
+      @duckdb.fixed_import_input(plan),
+      @execution.fixed_completed_relation_read(input),
+    ),
+  )
   assert_eq(@duckdb.fixed_import_column_count(plan), 1)
   assert_eq(@execution.producer_read_row_count(input), 2)
   let create = "CREATE TEMP TABLE \"owned\"\"input\" (\"id\" DOUBLE NOT NULL)"

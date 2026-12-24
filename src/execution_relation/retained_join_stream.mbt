@@ -5,7 +5,7 @@
 struct FixedJoinStream {
   owner : @lower.BoundPrepared
   profile : @lower.PreparedInnerJoin
-  inputs : Array[ProducerRead]
+  inputs : Array[FixedRelationRead]
   layout : FixedJoinValidationLayout
   limits : FixedJoinValidationLimits
   rows : Array[Array[Array[Value]]]
@@ -85,6 +85,21 @@ pub fn prepare_fixed_join_stream(
   inputs : Array[ProducerRead],
   limits : FixedJoinValidationLimits,
 ) -> Result[FixedJoinStream, RowIssue] {
+  prepare_fixed_relation_join_stream(
+    owner,
+    profile,
+    inputs.map(fixed_completed_relation_read),
+    limits,
+  )
+}
+
+///|
+pub fn prepare_fixed_relation_join_stream(
+  owner : @lower.BoundPrepared,
+  profile : @lower.PreparedInnerJoin,
+  inputs : Array[FixedRelationRead],
+  limits : FixedJoinValidationLimits,
+) -> Result[FixedJoinStream, RowIssue] {
   let layout = match
     prepare_fixed_join_validation_layout(owner, profile, inputs, limits) {
     Ok(layout) => layout
@@ -102,12 +117,11 @@ pub fn prepare_fixed_join_stream(
     open: true,
   }
   for port, input in inputs {
-    if input.bound.output.table is Some(table) {
-      let reader = ProducerGuardRows::{ input, table, }
-      for row in 0..<producer_read_row_count(input) {
+    if fixed_relation_read_has_cell_access(input) {
+      for row in 0..<fixed_relation_read_row_count(input) {
         match
           collect_fixed_join_keys(value, port, column => {
-            IndexedRows::read_cell(reader, row, column)
+            IndexedRows::read_cell(input, row, column)
           }) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
@@ -133,7 +147,8 @@ pub fn attach_retained_join_scan(
     port < 0 ||
     port >= value.inputs.length() ||
     value.attached[port] ||
-    !physical_equal(value.inputs[port], scan.input) {
+    !(value.inputs[port] is CompletedRelation(input) &&
+    physical_equal(input, scan.input)) {
     return Err(InputMismatch)
   }
   value.attached[port] = true
@@ -147,7 +162,7 @@ pub fn finish_fixed_join_stream(
 ) -> Result[FixedJoinValidation, RowIssue] {
   if !value.open ||
     !value.verified.all(verified => verified) ||
-    !value.inputs.all(input => producer_read_available(input)) {
+    !value.inputs.all(fixed_relation_read_available) {
     cancel_fixed_join_stream(value)
     return Err(InputMismatch)
   }

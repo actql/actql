@@ -14,7 +14,7 @@ fn managed_fixed_receipt_matches(
   receipt : @execution.ManagedOutputValueReceipt,
 ) -> Bool {
   guard compute.imports.get(0) is Some(first) else { return false }
-  let owner = @execution.producer_read_receiver(first.input)
+  let owner = @execution.fixed_relation_read_receiver(first.input)
   if !@execution.managed_output_value_receipt_matches(
       receipt,
       owner,
@@ -23,8 +23,11 @@ fn managed_fixed_receipt_matches(
     return false
   }
   for imported in compute.imports {
-    if !physical_equal(@execution.producer_read_receiver(imported.input), owner) ||
-      !@execution.producer_read_available(imported.input) {
+    if !physical_equal(
+        @execution.fixed_relation_read_receiver(imported.input),
+        owner,
+      ) ||
+      !@execution.fixed_relation_read_available(imported.input) {
       return false
     }
   }

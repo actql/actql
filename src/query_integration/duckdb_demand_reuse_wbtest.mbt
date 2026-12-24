@@ -138,7 +138,7 @@ fn demand_reuse_outcome(
   ).unwrap()
   @duckdb.attach_fixed_import_demand(stream, compute, ceiling, physical).unwrap()
   let proof = @execution.prepare_trusted_retained_scan_reuse(
-    @duckdb.fixed_import_input(fixed),
+    @execution.fixed_relation_read_completed(@duckdb.fixed_import_input(fixed)).unwrap(),
     live,
     (live, _) => live.val,
   ).unwrap()
@@ -250,7 +250,7 @@ test "reused comparison demand facts equal the ordered demand scan" {
   ).unwrap()
   @duckdb.attach_fixed_import_demand(stream, compute, 5, exact).unwrap()
   let proof = @execution.prepare_trusted_retained_scan_reuse(
-    @duckdb.fixed_import_input(fixed),
+    @execution.fixed_relation_read_completed(@duckdb.fixed_import_input(fixed)).unwrap(),
     live,
     (live, _) => live.val,
   ).unwrap()
@@ -288,7 +288,7 @@ test "an empty reused read discharges its demand once and never mixes a scan" {
   ).unwrap()
   @duckdb.attach_fixed_import_demand(stream, compute, 5, exact).unwrap()
   let proof = @execution.prepare_trusted_retained_scan_reuse(
-    @duckdb.fixed_import_input(fixed),
+    @execution.fixed_relation_read_completed(@duckdb.fixed_import_input(fixed)).unwrap(),
     (),
     (_, _) => true,
   ).unwrap()
@@ -336,7 +336,7 @@ fn demand_reuse_outcome_empty(
   ).unwrap()
   @duckdb.attach_fixed_import_demand(stream, compute, 5, physical).unwrap()
   let proof = @execution.prepare_trusted_retained_scan_reuse(
-    @duckdb.fixed_import_input(fixed),
+    @execution.fixed_relation_read_completed(@duckdb.fixed_import_input(fixed)).unwrap(),
     (),
     (_, _) => true,
   ).unwrap()

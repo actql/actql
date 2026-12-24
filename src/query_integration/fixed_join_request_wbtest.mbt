@@ -8,7 +8,7 @@ test "fixed join request binds both captured ports through registered Local sele
   ).unwrap()
   let checked = @pipeline.check_with_evidence(
     input_cursor(
-      "[{\"join\":{\"with\":\"r\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"left\":\"left.id\",\"right\":\"right.id\"}},\"from\":\"l\"}]",
+      "[{\"join\":{\"with\":\"r\",\"kind\":\"inner\",\"max_output_rows\":2,\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"left\":\"left.id\",\"right\":\"right.id\"}},\"from\":\"l\"}]",
     ),
     [
       ("l", @pipeline.ProducedInput(producer)),
@@ -357,6 +357,94 @@ test "fixed join request binds both captured ports through registered Local sele
       )
     }
   }
+  let supplied_live = Ref(true)
+  let captured = @execution.capture_input(
+    receiver,
+    1,
+    [input_cursor("{\"id\":3}"), input_cursor("{\"id\":2}")],
+    max_rows=2,
+    fixed_compute_attempt_limits().retention,
+  ).unwrap()
+  let supplied = @execution.prepare_supplied_relation_read(
+    receiver,
+    1,
+    captured,
+    () => supplied_live.val,
+  ).unwrap()
+  let mixed_inputs = [
+    request_inputs[0],
+    @execution.fixed_supplied_relation_read(supplied),
+  ]
+  let mixed_request = @connector.prepare_fixed_compute_request_with_inputs(
+    receiver, mixed_inputs, capacity,
+  ).unwrap()
+  let mixed_preparation = @duckdb_compute.prepare_duckdb_dispatch_candidate(
+    registry,
+    @connector.capability_registration_at(registry, 1).unwrap(),
+    mixed_request,
+    native_compile_limits(),
+    validation_limits,
+    None,
+    100,
+  ).unwrap()
+  let selected = @duckdb_compute.bind_duckdb_dispatch_candidate(
+    mixed_preparation,
+  ).unwrap()
+  let mixed_candidate = @duckdb_compute.duckdb_selected_compute_candidate(
+    selected,
+  )
+  let mixed_choice = @duckdb_compute.duckdb_selected_compute_choice(selected)
+  let mixed = @connector.fixed_compute_choice_payload(
+    mixed_choice, mixed_candidate,
+  ).unwrap()
+  let imported_supplied = @duckdb.fixed_compute_import(mixed, 1).unwrap()
+  assert_true(
+    @duckdb.fixed_import_parameter(imported_supplied, 0, 0).bind(
+      @duckdb.physical_parameter_binding,
+    )
+    is Ok(@duckdb.BindDouble(3.0)),
+  )
+  let mixed_attempt = @duckdb_compute.start_duckdb_compute_attempt(
+    mixed_choice,
+    mixed_candidate,
+    @execution.generated_completion_preparation(generated),
+    fixed_compute_attempt_limits(),
+    _ => true,
+  ).unwrap()
+  @duckdb_compute.begin_duckdb_compute_result(mixed_attempt, [
+    ("left", @duckdb.Float64),
+    ("right", @duckdb.Float64),
+  ]).unwrap()
+  @duckdb_compute.receive_duckdb_compute_chunk(mixed_attempt, 1, [
+    input_cursor("[\"4008000000000000\"]"),
+    input_cursor("[\"4008000000000000\"]"),
+  ]).unwrap()
+  @duckdb_compute.finish_duckdb_compute_result(mixed_attempt).unwrap()
+  let mixed_output = @duckdb_compute.complete_duckdb_compute_attempt(
+    mixed_attempt,
+  ).unwrap()
+  assert_true(
+    @execution.completed_output_matches_fixed_inputs(
+      mixed_output,
+      None,
+      mixed_inputs,
+    ),
+  )
+  supplied_live.val = false
+  assert_true(
+    @duckdb.fixed_import_parameter(imported_supplied, 0, 0)
+    is Err(InputUnavailable),
+  )
+  assert_true(
+    @duckdb_compute.start_duckdb_compute_attempt(
+      mixed_choice,
+      mixed_candidate,
+      @execution.generated_completion_preparation(generated),
+      fixed_compute_attempt_limits(),
+      _ => true,
+    )
+    is Err(ForeignPreparation),
+  )
   let unfinished = @duckdb_compute.start_duckdb_compute_attempt(
     native_choice,
     native_candidate,

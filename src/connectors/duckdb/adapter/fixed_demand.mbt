@@ -92,28 +92,28 @@ fn measure_fixed_compute_demand_usage(
     CountGroup(_) =>
       return Ok(
         DirectCount(
-          input_rows=@execution.producer_read_row_count(input),
+          input_rows=@execution.fixed_relation_read_row_count(input),
           output_rows~,
         ),
       )
     InnerJoin(query) =>
       return Ok(
         DirectJoin(
-          left_rows=@execution.producer_read_row_count(
+          left_rows=@execution.fixed_relation_read_row_count(
             compute.imports[query.left_input].input,
           ),
-          right_rows=@execution.producer_read_row_count(
+          right_rows=@execution.fixed_relation_read_row_count(
             compute.imports[query.right_input].input,
           ),
           output_rows~,
         ),
       )
   }
-  let schema = @execution.producer_read_schema(input)
+  let schema = @execution.fixed_relation_read_schema(input)
   let budget : NativeValueBudget = {
     guards: {
       max_value_bytes,
-      max_output_rows: @execution.producer_read_row_count(input),
+      max_output_rows: @execution.fixed_relation_read_row_count(input),
     },
     work: physical.max_work,
     bytes: physical.max_bytes,
@@ -135,8 +135,8 @@ fn measure_fixed_compute_demand_usage(
     rhs_bytes: None,
     null_rows: 0,
   }
-  for row in 0..<@execution.producer_read_row_count(input) {
-    let value = match @execution.producer_read_cell(input, row, column) {
+  for row in 0..<@execution.fixed_relation_read_row_count(input) {
+    let value = match @execution.fixed_relation_read_cell(input, row, column) {
       Some(@execution.Null) => Null
       Some(@execution.Number(value)) => ScalarNumber(value)
       Some(@execution.Boolean(value)) => ScalarBoolean(value)

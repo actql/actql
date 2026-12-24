@@ -370,7 +370,12 @@ test "shared dispatch binds both completed join inputs and enforces native reser
       let read = @duckdb.fixed_import_input(
         @duckdb.fixed_compute_import(compute, port).unwrap(),
       )
-      assert_eq(@execution.producer_read_input_index(read), port)
+      assert_eq(
+        @execution.producer_read_input_index(
+          @execution.fixed_relation_read_completed(read).unwrap(),
+        ),
+        port,
+      )
     }
     assert_eq(@duckdb.fixed_compute_join_output_ceiling(compute), Some(100))
     @duckdb_compute.begin_duckdb_compute_result(

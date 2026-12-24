@@ -909,13 +909,13 @@ pub fn prepare_fixed_managed_output_values(
     return Err(Guard(ForeignInput))
   }
   for input in producer.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return Err(Guard(ForeignInput))
     }
   }
   let stream = match
     prepare_managed_output_values(
-      producer_read_receiver(producer.inputs[0]),
+      fixed_relation_read_receiver(producer.inputs[0]),
       producer.target,
       producer.max_rows,
       values,
@@ -946,7 +946,7 @@ pub fn managed_output_value_fixed_measurement_matches(
     return false
   }
   for input in producer.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return false
     }
   }
