@@ -276,6 +276,7 @@ fn installed_source_reader_retained_inventory(
   columns : Int32,
   secret_bytes : Int32,
   track_row_identity~ : Bool = true,
+  fund_row_keys~ : Bool = false,
   received~ : (Int64, Int32)? = None,
   streamed~ : Bool = false,
   cursor_progress~ : Bool = false,
@@ -289,7 +290,11 @@ fn installed_source_reader_retained_inventory(
   // JSON page decoding owns its id/cursor duplicate-tracking state. A native
   // managed sequence never constructs it; its selected codec owns and quotes
   // the original protocol's actual identity/locator material instead.
-  let ids = if track_row_identity { limits.max_rows.to_int64() } else { 0L }
+  let ids = if track_row_identity && !fund_row_keys {
+    limits.max_rows.to_int64()
+  } else {
+    0L
+  }
   let pages = limits.quoted_responses.to_int64()
   let cursors = if track_row_identity {
     if cursor_progress {
@@ -526,6 +531,7 @@ fn installed_json_source_reader_capacity_for_limits(
   cursor_progress~ : Bool = false,
   codec_identities~ : Bool = false,
   streamed~ : (Int64, Int32, Int32)? = None,
+  fund_row_keys~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   let received = streamed.map(sample => (sample.0, sample.1))
   let response_bytes = match streamed {
@@ -543,6 +549,7 @@ fn installed_json_source_reader_capacity_for_limits(
       secret_bytes,
       cursor_progress~,
       codec_identities~,
+      fund_row_keys~,
       received~,
       streamed=streamed is Some(_),
     )
@@ -550,6 +557,11 @@ fn installed_json_source_reader_capacity_for_limits(
     return None
   }
   let response = response_bytes.to_int64()
+  let response_nodes = if fund_row_keys {
+    Int32::min(limits.response_nodes, response_bytes)
+  } else {
+    limits.response_nodes
+  }
   let rows = limits.page_rows.to_int64()
   let fields = columns.to_int64()
   // Provider projection, admitted values and the parsed output row page
@@ -564,7 +576,7 @@ fn installed_json_source_reader_capacity_for_limits(
   let response_value_nodes = if sequential_preserving {
     0L
   } else {
-    limits.response_nodes.to_int64()
+    response_nodes.to_int64()
   }
   guard @execution.checked_preparation_add_product(
       response_value_nodes,
@@ -643,7 +655,7 @@ fn installed_json_source_reader_capacity_for_limits(
   }
   guard response_workspace(
       response_bytes,
-      limits.response_nodes,
+      response_nodes,
       limits.response_depth,
     )
     is Some(response_parse) else {
@@ -989,6 +1001,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
   received : Int64,
   responses : Int32,
   body : Int32,
+  fund_row_keys~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard installed_json_source_reader_capacity_for_limits(
       limits,
@@ -996,6 +1009,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
       secret_bytes,
       installed_source_response_workspace,
       streamed=Some((received, responses, body)),
+      fund_row_keys~,
     )
     is Some(reader) &&
     @execution.execution_capacity(0L, request_bytes.to_int64()) is Some(request) else {

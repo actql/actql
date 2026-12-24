@@ -53,11 +53,7 @@ pub fn admit_installed_projected_http_source(
     InstalledHttpSourceCodecIssue,
   ],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  guard adoption.profile.dimensions is Some(size) &&
-    installed_json_source_reader_policy(0, adoption.origin.length())
-    is Some(policy) else {
-    return Err(Limits)
-  }
+  guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
   let limits = match
     installed_declared_http_list_limits(
       adoption.profile,
@@ -102,16 +98,16 @@ pub fn admit_installed_projected_http_source(
   let columns = declaration.views
     .iter()
     .fold(init=0, (count, view) => Int32::max(count, view.fields.length()))
-  let capacity = match
-    policy.capacity({
+  guard installed_projected_http_capacity(
       limits,
       columns,
-      declaration_bytes: size.declaration_bytes,
-      declaration_nodes: size.declaration_nodes,
-      followups: None,
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+      size.request_bytes,
+      0L,
+      0,
+      0,
+    )
+    is Some(capacity) else {
+    return Err(Limits)
   }
   Ok({
     connector_id: declaration.connector_id,
@@ -158,30 +154,72 @@ fn installed_projected_http_response_capacity(
   request_bytes : Int32,
   reply : InstalledHttpSourceAcceptedReply,
 ) -> Result[@execution.ExecutionCapacity, InstalledHttpSourceCodecIssue] {
-  guard reply.received_bytes <= limits.total_response_bytes &&
-    reply.received_responses <= limits.quoted_responses &&
-    reply.largest_received_body <= limits.response_bytes else {
-    return Err(ResponseCapacity)
-  }
-  guard installed_streamed_source_sequence_capacity_for_limits(
+  match
+    installed_projected_http_capacity(
       limits,
       columns,
-      0,
       request_bytes,
       reply.received_bytes,
       reply.received_responses,
       reply.largest_received_body,
+    ) {
+    Some(value) => Ok(value)
+    None => Err(ResponseCapacity)
+  }
+}
+
+///|
+fn installed_projected_http_capacity(
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  request_bytes : Int32,
+  received_bytes : Int64,
+  received_responses : Int32,
+  largest_body : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard received_bytes <= limits.total_response_bytes &&
+    received_responses <= limits.quoted_responses &&
+    largest_body <= limits.response_bytes else {
+    return None
+  }
+  // Opening a reader owns no response or output page. Charge the decoder and
+  // projected writer before consume, once a body has actually been received.
+  let working_limits = if received_responses == 0 {
+    {
+      ..limits,
+      page_rows: 1,
+      value_nodes: 1,
+      value_text_bytes: 1,
+      wire_bytes: 1,
+      wire_nodes: 1,
+    }
+  } else {
+    limits
+  }
+  guard installed_streamed_source_sequence_capacity_for_limits(
+      working_limits,
+      columns,
+      0,
+      request_bytes,
+      received_bytes,
+      received_responses,
+      largest_body,
+      fund_row_keys=true,
     )
     is Some(reader) else {
-    return Err(ResponseCapacity)
+    return None
+  }
+  if received_bytes == 0L {
+    return Some(reader)
   }
   // A continued page may still borrow text and collections from earlier
   // received bodies. Keep a bounded decoded envelope in addition to the
   // Reader's current parser, projected row wire and original byte buffers.
-  let bytes = reply.received_bytes.to_int()
+  guard received_bytes <= 2147483647L else { return None }
+  let bytes = received_bytes.to_int()
   let nodes = Int64::min(
-    reply.received_bytes,
-    reply.received_responses.to_int64() * limits.response_nodes.to_int64(),
+    received_bytes,
+    received_responses.to_int64() * limits.response_nodes.to_int64(),
   ).to_int()
   guard installed_source_response_workspace(
       bytes.max(1),
@@ -205,9 +243,9 @@ fn installed_projected_http_response_capacity(
     })
     is Some(retained) &&
     @execution.add_execution_capacity(reader, retained) is Some(required) else {
-    return Err(ResponseCapacity)
+    return None
   }
-  Ok(required)
+  Some(required)
 }
 
 ///|

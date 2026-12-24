@@ -617,7 +617,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     let required = if count == 0L {
       provider
     } else {
-      guard retained_http_typed_row_keys(count, units) is Some(keys) &&
+      guard retained_http_row_keys(count, units) is Some(keys) &&
         @execution.add_execution_capacity(provider, keys) is Some(required) else {
         return Err(Row(Physical(InvalidLimits)))
       }
@@ -752,6 +752,29 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       (codec.consume)(evidence.request, reply, position.remaining_rows)
       .map_err(issue => Codec(issue))
       .bind(projected => {
+        let keys = match projected {
+          TypedRows(page) => Some(page.row_keys)
+          Rows(page) if codec.response_capacity is Some(_) =>
+            Some(page.row_keys)
+          _ => None
+        }
+        if keys is Some(keys) && !keys.is_empty() {
+          let count = retained_keys + keys.length().to_int64()
+          let units = keys
+            .iter()
+            .fold(init=retained_key_units, (total, key) => {
+              total + key.length().to_int64()
+            })
+          guard provider_capacity is Some(provider) else {
+            return Err(Row(InvalidState))
+          }
+          match fund(provider, count, units) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+          retained_keys = count
+          retained_key_units = units
+        }
         match projected {
           Observation => Ok(@reader.Observation)
           ContinuePage => Ok(@reader.ContinuePage)
@@ -775,24 +798,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
               })
             })
           }
-          TypedRows(page) => {
-            if !page.row_keys.is_empty() {
-              let count = retained_keys + page.row_keys.length().to_int64()
-              let units = page.row_keys
-                .iter()
-                .fold(init=retained_key_units, (total, key) => {
-                  total + key.length().to_int64()
-                })
-              guard provider_capacity is Some(provider) else {
-                return Err(Row(InvalidState))
-              }
-              match fund(provider, count, units) {
-                Ok(_) => ()
-                Err(issue) => return Err(issue)
-              }
-              retained_keys = count
-              retained_key_units = units
-            }
+          TypedRows(page) =>
             bind_position(page.position).map(position => {
               @reader.Rows(
                 ValueRows(page),
@@ -801,7 +807,6 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
                 receipt.use_cid,
               )
             })
-          }
           Rows(page) =>
             bind_position(page.position).map(position => {
               @reader.Rows(
@@ -930,7 +935,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
 /// Typed page strings may be released while their identities remain in the
 /// shared reader's duplicate set. Grow the same response reservation before
 /// that set acquires the keys. The JSON workspace already funds its key set.
-fn retained_http_typed_row_keys(
+fn retained_http_row_keys(
   count : Int64,
   units : Int64,
 ) -> @execution.ExecutionCapacity? {
