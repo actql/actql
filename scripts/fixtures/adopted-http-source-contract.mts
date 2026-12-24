@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
+import type {Client, Execution, SubmissionReference} from '@actql/sdk';
 import type {Exchange} from '../../adapters/site-node/https-exchange-fixture.mjs';
 
 const scenarios = ['credential', 'http-status', 'duplicate', 'retry', 'retry-at-limit'] as const;
@@ -69,6 +70,28 @@ type Contract = {
   }>;
 };
 
+async function observeInterruptedCase(t: TestContext, client: Client,
+  submissionRef: SubmissionReference, execution?: Execution) {
+  const signal = AbortSignal.timeout(5_000);
+  try {
+    let run = execution;
+    if (run === undefined) {
+      const submission = await client.lookupSubmission(submissionRef, {signal});
+      if (submission.kind !== 'ready') {
+        t.diagnostic(JSON.stringify({afterFailure: 'submission', phase: submission.kind}));
+        return;
+      }
+      run = await client.attach(submission.admission.ref, {signal});
+    }
+    const state = await run.status({signal});
+    t.diagnostic(JSON.stringify({afterFailure: 'status', ref: run.ref, state}));
+    const terminal = await run.wait({until: 'terminal', signal});
+    t.diagnostic(JSON.stringify({afterFailure: 'terminal', ref: run.ref, state: terminal}));
+  } catch (failure) {
+    t.diagnostic(JSON.stringify({afterFailure: 'observation-unavailable', failure: String(failure)}));
+  }
+}
+
 export function testAdoptedHttpSourceContract({
   connector, connect, program, format, result, secret, paths, firstPage, secondPage, assertRows, adopt,
 }: Contract) {
@@ -78,49 +101,73 @@ export function testAdoptedHttpSourceContract({
       const {directory, provider, scratch} = await adopt(t, probe);
       assert.deepEqual(provider.seen(), []);
       {
-        await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
           installation: {directory, ...(scenario === 'credential'
             ? {resolveSourceSecret: probe.resolveSourceSecret} : {})}});
-        const submissionRef = client.newSubmission({nonce: `shared-http-source-${scenario}`});
-        const run = await client.startSource(program, {format, submissionRef});
-        const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
-        const observed = provider.seen();
-        const retried = [...paths.slice(0, firstPage), paths[firstPage], ...paths.slice(firstPage)];
-        const expected = scenario === 'http-status' ? paths.slice(0, firstPage + 1)
-          : scenario === 'duplicate' ? paths.slice(0, secondPage + 1)
-          : scenario === 'retry' ? retried
-          : scenario === 'retry-at-limit' ? retried.slice(0, paths.length) : paths;
-        assert.deepEqual(observed.map(request => request.path), expected);
-        assert(observed.every(request => request.authorized));
-        assert.equal(state.control?.physical_stop, 'confirmed');
-        if (scenario === 'credential' || scenario === 'retry') {
-          assert.equal(state.status, 'succeeded', JSON.stringify(state));
-          assertRows(await run.result(result).all());
-        } else {
-          assert.equal(state.status, 'failed', JSON.stringify(state));
-          assert.equal(state.result_available, false);
-          const code = scenario === 'http-status' ? 'ACTQL_E_SOURCE_HTTP_REJECTED'
-            : scenario === 'duplicate' ? 'ACTQL_E_SOURCE_INVALID_RESPONSE' : 'ACTQL_E_EXECUTION_LIMIT';
-          assert.equal(state.terminal_error?.code, code);
-          if (scenario === 'http-status') {
-            assert.equal(state.terminal_error?.message, 'The Source provider rejected the request with HTTP 403');
+        let submissionRef: SubmissionReference | undefined;
+        let run: Execution | undefined;
+        let failed = false;
+        try {
+          submissionRef = client.newSubmission({nonce: `shared-http-source-${scenario}`});
+          run = await client.startSource(program, {format, submissionRef});
+          const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+          const observed = provider.seen();
+          const retried = [...paths.slice(0, firstPage), paths[firstPage], ...paths.slice(firstPage)];
+          const expected = scenario === 'http-status' ? paths.slice(0, firstPage + 1)
+            : scenario === 'duplicate' ? paths.slice(0, secondPage + 1)
+            : scenario === 'retry' ? retried
+            : scenario === 'retry-at-limit' ? retried.slice(0, paths.length) : paths;
+          assert.deepEqual(observed.map(request => request.path), expected);
+          assert(observed.every(request => request.authorized));
+          assert.equal(state.control?.physical_stop, 'confirmed');
+          if (scenario === 'credential' || scenario === 'retry') {
+            assert.equal(state.status, 'succeeded', JSON.stringify(state));
+            assertRows(await run.result(result).all());
+          } else {
+            assert.equal(state.status, 'failed', JSON.stringify(state));
+            assert.equal(state.result_available, false);
+            const code = scenario === 'http-status' ? 'ACTQL_E_SOURCE_HTTP_REJECTED'
+              : scenario === 'duplicate' ? 'ACTQL_E_SOURCE_INVALID_RESPONSE' : 'ACTQL_E_EXECUTION_LIMIT';
+            assert.equal(state.terminal_error?.code, code);
+            if (scenario === 'http-status') {
+              assert.equal(state.terminal_error?.message, 'The Source provider rejected the request with HTTP 403');
+            }
+            if (scenario === 'retry-at-limit') {
+              assert.equal(state.terminal_error?.message, 'Source read exceeded its request limit');
+            }
+            await assert.rejects(run.result(result).all(), {code: 'ResultUnavailable', rowsYielded: 0});
           }
-          if (scenario === 'retry-at-limit') {
-            assert.equal(state.terminal_error?.message, 'Source read exceeded its request limit');
+          if (scenario === 'retry' || scenario === 'retry-at-limit') {
+            const original = requestIdentity(observed[firstPage]);
+            const retry = requestIdentity(observed[firstPage + 1]);
+            assert.deepEqual(original, retry);
           }
-          await assert.rejects(run.result(result).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+          const replay = await client.startSource(program, {format, submissionRef});
+          assert.deepEqual(replay.ref, run.ref);
+          assert.deepEqual(await replay.status(), state);
+          assert.deepEqual(provider.seen(), observed);
+          assert.equal(probe.credentialResolutions(), scenario === 'credential' ? 1 : 0);
+          t.diagnostic(JSON.stringify({run: state.run_id, status: state.status,
+            requests: observed.length, maxRequests: probe.maxRequests, addedOnReplay: 0,
+            credentialResolutions: probe.credentialResolutions()}));
+        } catch (failure) {
+          failed = true;
+          if (submissionRef !== undefined) await observeInterruptedCase(t, client, submissionRef, run);
+          else t.diagnostic(JSON.stringify({afterFailure: 'submission-reference-unavailable'}));
+          throw failure;
+        } finally {
+          if (scenario === 'retry' || scenario === 'retry-at-limit') {
+            const pair = provider.seen().slice(firstPage, firstPage + 2).map(requestIdentity);
+            t.diagnostic(JSON.stringify({retryRequests: pair}));
+          }
+          try {
+            await client.close();
+            t.diagnostic(JSON.stringify({close: 'confirmed'}));
+          } catch (failure) {
+            t.diagnostic(JSON.stringify({close: 'failed', failure: String(failure)}));
+            if (!failed) throw failure;
+          }
         }
-        if (scenario === 'retry' || scenario === 'retry-at-limit') {
-          assert.deepEqual(requestIdentity(observed[firstPage]), requestIdentity(observed[firstPage + 1]));
-        }
-        const replay = await client.startSource(program, {format, submissionRef});
-        assert.deepEqual(replay.ref, run.ref);
-        assert.deepEqual(await replay.status(), state);
-        assert.deepEqual(provider.seen(), observed);
-        assert.equal(probe.credentialResolutions(), scenario === 'credential' ? 1 : 0);
-        t.diagnostic(JSON.stringify({run: state.run_id, status: state.status,
-          requests: observed.length, maxRequests: probe.maxRequests, addedOnReplay: 0,
-          credentialResolutions: probe.credentialResolutions()}));
       }
       scratch.passed();
     });
