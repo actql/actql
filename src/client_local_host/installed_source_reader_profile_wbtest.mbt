@@ -30,18 +30,41 @@ test "streamed REST Source reserves actual response bytes rather than its declar
 }
 
 ///|
-test "standard Source profile uses original codec policies and distinct metadata response count" {
-  assert_eq(installed_json_source_reader_profile(3, 20).unwrap(), [
-    1000000, 103000000, 100000, 64, 100, 100, 103, 100, 4000000, 1000000, 9180448,
-    10000, 1000000, 10000000, 100000, 100, 100, 10000, 10000, 1024, 10000000, 100000,
-    65536,
-  ])
+test "standard Source profile separates page width from whole-read budgets" {
+  let rows = client_local_materialized_row_ceiling(
+    client_local_resource_policy(),
+  ).unwrap()
   let without = installed_json_source_reader_profile(0, 20).unwrap()
   let selected = installed_json_source_reader_profile(3, 20).unwrap()
-  assert_eq(selected[6] - without[6], 3)
-  assert_eq(selected[1] - without[1], 3000000)
+  assert_eq(selected, [
+    1000000,
+    client_local_joint_byte_ceiling().to_int(),
+    100000,
+    64,
+    100,
+    rows,
+    10000,
+    100,
+    4000000,
+    1000000,
+    9180448,
+    10000,
+    1000000,
+    10000000,
+    100000,
+    100,
+    100,
+    10000,
+    10000,
+    1024,
+    10000000,
+    100000,
+    65536,
+  ])
+  assert_eq(selected[1], without[1])
   assert_eq(selected[4], without[4])
   assert_eq(selected[5], without[5])
+  assert_eq(selected[6], without[6])
   assert_eq(
     installed_json_source_reader_profile(3, 21).unwrap()[10] - selected[10],
     1,
@@ -65,45 +88,16 @@ test "standard Source profile refuses invalid counts and overflow without clippi
   assert_true(installed_json_source_reader_profile(10000, 20) is None)
   assert_true(installed_json_source_reader_profile(2147483647, 20) is None)
   assert_true(installed_json_source_reader_profile(3, 2147483647) is None)
-  assert_true(installed_json_source_reader_profile(3000, 20) is None)
 }
 
 ///|
-test "installed HTTP Source plans preserve legacy sizing and reject wide limits before conversion" {
+test "installed HTTP Source plans reject wide limits before conversion" {
   let policy = installed_json_source_reader_policy(3, 20).unwrap()
-  let sizing : InstalledHttpSourceReaderSizing = {
-    limits: { ..policy.limits, page_rows: 1, },
-    columns: 3,
-    declaration_bytes: 4096,
-    declaration_nodes: 1000,
-    followups: Some({ max_children_per_page: 2, max_body_bytes: 0, }),
-  }
-  let result = policy.capacity(sizing).unwrap()
-  let legacy = installed_json_source_reader_profile(3, 20).unwrap()[:16].to_owned()
-  legacy[4] = 1
-  let expected = installed_json_followup_source_reader_capacity(
-    legacy, 3, 128, 2, 0,
-  ).unwrap()
-  assert_eq(
-    @execution.execution_capacity_retained_bytes(result) + 128L * 2L,
-    @execution.execution_capacity_retained_bytes(expected),
+  assert_true(policy.limits.within(policy.limits))
+  assert_false(
+    { ..policy.limits, total_response_bytes: 4294967297L, }.within(policy.limits),
   )
-  assert_eq(
-    @execution.execution_capacity_execution_bytes(result) + 128L * 2L,
-    @execution.execution_capacity_execution_bytes(expected),
-  )
-  assert_true(
-    policy.capacity({
-      ..sizing,
-      limits: { ..sizing.limits, total_response_bytes: 4294967297L, },
-    })
-    is Err(Limits),
-  )
-  assert_true(
-    policy.capacity({
-      ..sizing,
-      limits: { ..sizing.limits, cursor_bytes: 4294967297L, },
-    })
-    is Err(Limits),
+  assert_false(
+    { ..policy.limits, cursor_bytes: 4294967297L, }.within(policy.limits),
   )
 }

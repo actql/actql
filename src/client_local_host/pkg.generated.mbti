@@ -3308,11 +3308,6 @@ pub(all) struct InstalledHttpSourceFollowup {
   key : String
 }
 
-pub(all) struct InstalledHttpSourceFollowupSizing {
-  max_children_per_page : Int32
-  max_body_bytes : Int32
-}
-
 pub(all) enum InstalledHttpSourceInstallationIssue {
   Profile
   Limits
@@ -3425,14 +3420,6 @@ pub fn InstalledHttpSourceReadSelection::leading_row_filter(Self) -> InstalledHt
 pub fn InstalledHttpSourceReadSelection::source_identity(Self) -> (String, String)?
 pub fn InstalledHttpSourceReadSelection::target_resource(Self) -> String?
 
-pub(all) struct InstalledHttpSourceReaderSizing {
-  limits : InstalledJsonSourceReaderLimits
-  columns : Int32
-  declaration_bytes : Int32
-  declaration_nodes : Int32
-  followups : InstalledHttpSourceFollowupSizing?
-}
-
 pub(all) struct InstalledHttpSourceReference {
   resource : String
   column : String
@@ -3522,7 +3509,6 @@ pub struct InstalledJsonSourceReaderPolicy {
   declaration_nodes : Int32
   secret_bytes : Int32
 }
-pub fn InstalledJsonSourceReaderPolicy::capacity(Self, InstalledHttpSourceReaderSizing) -> Result[@execution_relation.ExecutionCapacity, InstalledHttpSourceInstallationIssue]
 
 pub struct InstalledPlacedCompletion {
   preparation : @execution_relation.CompletionPreparation

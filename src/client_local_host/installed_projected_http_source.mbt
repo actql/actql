@@ -248,29 +248,50 @@ fn admit_installed_projected_http_source_with_layout(
       }
       codec(selection, projection).map(prepared => {
         let (codec, layout) = prepared
-        let mut structure = empty_projected_response_structure
-        {
-          ..codec,
-          quota_refusal: definition.quota_refusal,
-          response_capacity: Some((_, reply) => {
-            structure = structure.observe(
-              reply.body(),
-              limits.response_nodes,
-              limits.response_depth,
-            )
-            installed_projected_http_response_capacity(
-              limits,
-              physical_columns,
-              size.request_bytes,
-              reply,
-              structure,
-              layout~,
-            )
-          }),
-        }
+        installed_with_projected_response_accounting(
+          { ..codec, quota_refusal: definition.quota_refusal, },
+          limits,
+          physical_columns,
+          size.request_bytes,
+          (_, _) => Ok(layout),
+        )
       })
     },
   })
+}
+
+///|
+fn installed_with_projected_response_accounting(
+  codec : InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  request_bytes : Int32,
+  layout : (
+    InstalledHttpSourceAcceptedReply,
+    InstalledProjectedResponseStructure,
+  ) -> Result[@execution.ExecutionCapacity?, InstalledHttpSourceCodecIssue],
+) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
+  let mut structure = empty_projected_response_structure
+  {
+    ..codec,
+    response_capacity: Some((_, reply) => {
+      structure = structure.observe(
+        reply.body(),
+        limits.response_nodes,
+        limits.response_depth,
+      )
+      layout(reply, structure).bind(layout => {
+        installed_projected_http_response_capacity(
+          limits,
+          columns,
+          request_bytes,
+          reply,
+          structure,
+          layout~,
+        )
+      })
+    }),
+  }
 }
 
 ///|

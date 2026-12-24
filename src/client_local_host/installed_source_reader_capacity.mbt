@@ -885,8 +885,7 @@ fn installed_followup_source_reader_capacity(
   }
   let children = limits.max_rows.to_int64()
   let batch = max_children_per_page.to_int64()
-  guard @shape.map_construction_extent(1L, children) is Some(keys) &&
-    @execution.checked_preparation_add_product(
+  guard @execution.checked_preparation_add_product(
       0L,
       children,
       limits.identity_bytes.to_int64(),
@@ -897,7 +896,29 @@ fn installed_followup_source_reader_capacity(
       batch,
       limits.target_bytes.to_int64(),
     )
-    is Some(target_text) else {
+    is Some(target_text) &&
+    installed_followup_inventory_capacity(
+      children,
+      key_text,
+      batch,
+      target_text,
+      batch * max_child_body_bytes.to_int64(),
+    )
+    is Some(followups) else {
+    return None
+  }
+  @execution.add_execution_capacity(reader, followups)
+}
+
+///|
+fn installed_followup_inventory_capacity(
+  children : Int64,
+  key_text : Int64,
+  batch : Int64,
+  target_text : Int64,
+  body_bytes : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard @shape.map_construction_extent(1L, children) is Some(keys) else {
     return None
   }
   // The child-key Set persists after each batch. Parsed key strings may
@@ -915,20 +936,16 @@ fn installed_followup_source_reader_capacity(
     reference_slots: 12L + 24L * batch,
     scalar_words: 6L + 9L * batch,
     owned_utf16_units: target_text,
-    owned_wire_bytes: batch * max_child_body_bytes.to_int64(),
+    owned_wire_bytes: body_bytes,
   }
-  guard @execution.preparation_execution_capacity({
-      retained,
-      workspace,
-      retained_nodes: 0L,
-      workspace_nodes: 0L,
-      retained_bytes: 0L,
-      workspace_bytes: 0L,
-    })
-    is Some(followups) else {
-    return None
-  }
-  @execution.add_execution_capacity(reader, followups)
+  @execution.preparation_execution_capacity({
+    retained,
+    workspace,
+    retained_nodes: 0L,
+    workspace_nodes: 0L,
+    retained_bytes: 0L,
+    workspace_bytes: 0L,
+  })
 }
 
 ///|

@@ -119,18 +119,23 @@ test "a declared HTTP list names exact child requests and binds each body to its
   }
   let policy = installed_json_source_reader_policy(2, 0).unwrap()
   let limits = { ..policy.limits, page_rows: 1, page_size: 2, }
-  let codec = installed_declared_http_list_codec(
+  let unaccounted = installed_declared_http_list_codec(
     definition,
     (),
     limits,
     ["id", "subject"],
     followup=Some(followup),
   )
+  let codec = account_installed_declared_http_list(
+    unaccounted, definition, limits, 2, 0, Some(followup),
+  ).unwrap()
   let request = (codec.request)(None, 2L).unwrap().unwrap()
   assert_eq(request.operation, "directory:entries:list")
   let body =
     #|{"entries":[{"id":"a/+"},{"id":"b"}],"more":true,"cursor":"next/+ ="}
   let reply = accepted_list_fixture(@utf8.encode(body))
+  let quoted = (codec.response_capacity.unwrap())(request, reply).unwrap()
+  assert_true(quoted.retained_bytes > 0L)
   guard (codec.consume)(request, reply, 2L).map(result => result.projection)
     is Ok(Followups(children, Cursor(cursor))) else {
     fail("Expected the dependent requests and exact cursor")
@@ -235,4 +240,67 @@ test "declared provider page sizes and duplicate identities apply to both cursor
       is Err(DuplicateIdentity),
     )
   }
+}
+
+///|
+test "omitted HTTP Source limits accept more than one page of materialized rows" {
+  let profile = installed_http_source_profile(http_source_site_fixture("1", ""))
+  let size = profile.dimensions.unwrap()
+  let definition = fixture_declared_http_list()
+  let limits = installed_declared_http_list_limits(
+    profile,
+    size,
+    definition.max_page_size,
+    false,
+    false,
+  ).unwrap()
+  assert_eq(limits.page_size, 100)
+  assert_true(limits.max_rows > 101)
+  let codec = account_installed_declared_http_list(
+    installed_declared_http_list_codec(definition, (), limits, ["id"]),
+    definition,
+    limits,
+    1,
+    size.request_bytes,
+    None,
+  ).unwrap()
+  let initial = (codec.request)(None, limits.max_rows.to_int64())
+    .unwrap()
+    .unwrap()
+  assert_eq(initial.path, "/v1/entries?page_size=100")
+  let rows = Array::makei(100, index => "{\"id\":\"\{index}\"}").join(",")
+  let first = accepted_list_fixture(
+    @utf8.encode(
+      "{\"entries\":[" + rows + "],\"more\":true,\"cursor\":\"next\"}",
+    ),
+  )
+  let quote = codec.response_capacity.unwrap()
+  let first_capacity = quote(initial, first).unwrap()
+  guard (codec.consume)(initial, first, limits.max_rows.to_int64()).unwrap().projection
+    is TypedRows(first_page) &&
+    first_page.position is Cursor(cursor) else {
+    fail("Expected a full first page and its original cursor")
+  }
+  assert_eq(first_page.rows.length(), 100)
+  let remaining = limits.max_rows.to_int64() -
+    first_page.rows.length().to_int64()
+  let next = (codec.request)(Some(cursor), remaining).unwrap().unwrap()
+  assert_eq(next.path, "/v1/entries?page_size=100&start_cursor=next")
+  let last = accepted_list_fixture(
+    b"{\"entries\":[{\"id\":\"100\"}],\"more\":false,\"cursor\":null}",
+  )
+  let second_capacity = quote(next, {
+    ..last,
+    received_bytes: first.received_bytes + last.received_bytes,
+    received_responses: 2,
+    largest_received_body: first.largest_received_body,
+  }).unwrap()
+  guard (codec.consume)(next, last, remaining).unwrap().projection
+    is TypedRows(second_page) &&
+    second_page.position is Done else {
+    fail("Expected the terminal page")
+  }
+  assert_eq(first_page.rows.length() + second_page.rows.length(), 101)
+  assert_eq(second_page.row_keys, Some(["100"]))
+  assert_true(second_capacity.retained_bytes > first_capacity.retained_bytes)
 }

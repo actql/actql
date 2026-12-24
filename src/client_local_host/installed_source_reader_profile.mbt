@@ -153,15 +153,26 @@ pub fn installed_json_source_reader_policy(
   let effect = @publication_host.client_standard_effect_computation_limits()
   let program = effect.program
   let values = @publication_host.client_standard_values_sequence_limits()
-  let columns = values.max_cells / values.max_rows
+  let page_rows = values.max_rows
+  let columns = values.max_cells / page_rows
   let max_response_bytes = program.checking.compilation.policy.bytes
   let pointer_units = program.checking.compilation.traversal.pointer_units
-  let requests = values.max_rows.to_int64() + metadata_responses.to_int64()
-  // The existing Site issuer's finite use law, not a whole-Run budget.
-  if requests > 10000L {
+  guard client_local_materialized_row_ceiling(client_local_resource_policy())
+    is Some(rows) else {
     return None
   }
-  let total = requests * max_response_bytes.to_int64()
+  // The Site issuer bounds uses independently of materialized rows.
+  let site_uses = 10000L
+  let pages = (rows.to_int64() + page_rows.to_int64() - 1L) /
+    page_rows.to_int64()
+  if metadata_responses.to_int64() >= site_uses {
+    return None
+  }
+  let requests = Int64::min(site_uses, pages + metadata_responses.to_int64())
+  let total = Int64::min(
+    client_local_joint_byte_ceiling(),
+    requests * max_response_bytes.to_int64(),
+  )
   let cursor_bytes = 4L * pointer_units.to_int64()
   let target = origin_units.to_int64() +
     9L * (2L * values.max_name_bytes.to_int64() + pointer_units.to_int64()) +
@@ -176,10 +187,10 @@ pub fn installed_json_source_reader_policy(
       total_response_bytes: total,
       response_nodes: effect.effects.max_admission_nodes,
       response_depth: effect.effects.max_admission_depth,
-      page_rows: values.max_rows,
-      max_rows: values.max_rows,
+      page_rows,
+      max_rows: rows,
       quoted_responses: requests.to_int(),
-      page_size: values.max_rows,
+      page_size: page_rows,
       cursor_bytes,
       identity_bytes: program.checking.compilation.values.text_bytes,
       target_bytes: target.to_int(),
@@ -228,51 +239,4 @@ pub fn installed_http_source_positive_int(
     return None
   }
   Some(value)
-}
-
-///|
-pub(all) struct InstalledHttpSourceFollowupSizing {
-  max_children_per_page : Int32
-  max_body_bytes : Int32
-}
-
-///|
-pub(all) struct InstalledHttpSourceReaderSizing {
-  limits : InstalledJsonSourceReaderLimits
-  columns : Int32
-  declaration_bytes : Int32
-  declaration_nodes : Int32
-  followups : InstalledHttpSourceFollowupSizing?
-}
-
-///|
-pub fn InstalledJsonSourceReaderPolicy::capacity(
-  self : Self,
-  sizing : InstalledHttpSourceReaderSizing,
-) -> Result[@execution.ExecutionCapacity, InstalledHttpSourceInstallationIssue] {
-  let { limits, columns, .. } = sizing
-  guard limits.within(self.limits) &&
-    sizing.columns <= self.columns &&
-    sizing.declaration_bytes <= self.declaration_bytes &&
-    sizing.declaration_nodes <= self.declaration_nodes else {
-    return Err(Limits)
-  }
-  let capacity = match sizing.followups {
-    None =>
-      installed_json_source_reader_capacity_for_limits(
-        limits, columns, 0, installed_source_response_workspace,
-      )
-    Some(followups) =>
-      installed_followup_source_reader_capacity(
-        limits,
-        columns,
-        0,
-        followups.max_children_per_page,
-        followups.max_body_bytes,
-      )
-  }
-  match capacity {
-    Some(capacity) => Ok(capacity)
-    None => Err(Limits)
-  }
 }

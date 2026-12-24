@@ -10,10 +10,16 @@ fn installed_declared_http_list_limits(
   InstalledJsonSourceReaderLimits,
   InstalledHttpSourceInstallationIssue,
 ] {
-  if max_page_size is Some(maximum) && size.page_size > maximum {
+  if profile.default_policy is None &&
+    max_page_size is Some(maximum) &&
+    size.page_size > maximum {
     return Err(Limits)
   }
   if profile.default_policy is Some(policy) {
+    let page_size = max_page_size.map_or(size.page_size, maximum => {
+      Int32::min(size.page_size, maximum)
+    })
+    let size = { ..size, page_size, }
     let limits = policy.limits
     return Ok(
       installed_declared_http_list_dimensions(
@@ -24,7 +30,7 @@ fn installed_declared_http_list_limits(
         limits.wire_bytes,
         limits.wire_nodes,
         limits.wire_depth,
-        limits.page_rows,
+        Int32::min(size.rows, size.page_size),
         single,
         followups,
       ),
@@ -114,7 +120,7 @@ pub fn[B] admit_installed_declared_http_list(
   }
   guard profile.dimensions is Some(size) &&
     installed_json_source_reader_policy(
-      if followup is Some(_) {
+      if profile.default_policy is None && followup is Some(_) {
         size.rows
       } else {
         0
@@ -141,21 +147,19 @@ pub fn[B] admit_installed_declared_http_list(
     None => list.columns.map(column => (column.name, column.contract))
   }
   let columns = fields.map(column => column.0)
-  guard policy.capacity({
-      limits: if followup is Some(_) {
-        { ..limits, value_text_bytes: Int32::max(1, limits.value_text_bytes), }
-      } else {
-        limits
-      },
-      columns: columns.length(),
-      declaration_bytes: size.declaration_bytes,
-      declaration_nodes: size.declaration_nodes,
-      followups: followup.map(_ => {
-        max_children_per_page: Int32::min(limits.page_size, limits.max_rows),
-        max_body_bytes: 0,
-      }),
-    })
-    is Ok(capacity) else {
+  let sized_limits = if followup is Some(_) {
+    { ..limits, value_text_bytes: Int32::max(1, limits.value_text_bytes), }
+  } else {
+    limits
+  }
+  guard sized_limits.within(policy.limits) &&
+    columns.length() <= policy.columns &&
+    size.declaration_bytes <= policy.declaration_bytes &&
+    size.declaration_nodes <= policy.declaration_nodes &&
+    installed_projected_http_capacity(
+      sized_limits, columns.length(), size.request_bytes, 0L, 0, 0,
+      empty_projected_response_structure,
+    ) is Some(capacity) else {
     return Err(Limits)
   }
   guard installed_declared_http_list_view(
@@ -215,17 +219,70 @@ pub fn[B] admit_installed_declared_http_list(
       } else {
         Ok(list)
       }
-      selected.map(list => {
-        installed_declared_http_list_codec(
+      selected.bind(list => {
+        let codec = installed_declared_http_list_codec(
           { ..definition, list, },
           binding,
           limits,
           names,
           followup~,
         )
+        account_installed_declared_http_list(
+          codec, definition, sized_limits, columns.length(),
+          size.request_bytes, followup,
+        )
       })
     },
   })
+}
+
+///|
+fn[B] account_installed_declared_http_list(
+  codec : InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+  definition : @list.HttpListDefinition[B],
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  request_bytes : Int32,
+  followup : @list.HttpDetailRead?,
+) -> Result[
+  InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+  InstalledHttpSourceCodecIssue,
+] {
+  let fixed_target = match followup {
+    None => None
+    Some(detail) => {
+      guard @http.credential_query_target(
+          definition.list.request.path + "/",
+          detail.request_query[:],
+          limits.target_bytes,
+        ) is Some(target) else {
+        return Err(InvalidResponse)
+      }
+      Some(target.text().length().to_int64())
+    }
+  }
+  Ok(installed_with_projected_response_accounting(
+    codec,
+    limits,
+    columns,
+    request_bytes,
+    (reply, structure) => {
+      guard fixed_target is Some(fixed_target) else { return Ok(None) }
+      let children = Int64::min(limits.max_rows.to_int64(), structure.prefix_nodes)
+      let batch = Int64::min(limits.page_size.to_int64(), children)
+      // A child key is decoded from an original parent body. One batch's
+      // escaped path segments use at most three bytes per original byte.
+      let child_text = reply.received_bytes
+      let target_text = batch * fixed_target +
+        3L * reply.largest_received_body.to_int64()
+      match installed_followup_inventory_capacity(
+        children, child_text, batch, target_text, 0L,
+      ) {
+        Some(extra) => Ok(Some(extra))
+        None => Err(ResponseCapacity)
+      }
+    },
+  ))
 }
 
 ///|
