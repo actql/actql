@@ -59,7 +59,7 @@ type AdoptedMode = typeof adoptedModes[number];
 type ParametersAtInstall = {
   secondSource?: boolean; mixedSource?: boolean;
   issueComments?: boolean;
-  adoptedCommentRead?: boolean;
+  adoptedReadResource?: 'issues' | 'issue_comments';
   beforeIssueReply?: () => Promise<void>;
   requestMemory?: InstalledRemoteHostOptions['requestMemory'];
 };
@@ -143,7 +143,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {secondSource = false, mixedSource = false, issueComments = false,
-  beforeIssueReply, requestMemory, adoptedCommentRead = false}: ParametersAtInstall = {}) {
+  beforeIssueReply, requestMemory, adoptedReadResource}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
   const state: FixtureWorld = {
@@ -169,7 +169,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   t.after(() => cleanUpGitHubSourceFixture(closers, root));
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}), {mode: adoptedCommentRead ? 0o600 : undefined});
+    type: 'pkcs8', format: 'pem'}), {mode: adoptedReadResource === undefined ? undefined : 0o600});
   const site = {version: INSTALLED_GITHUB_SITE_VERSION, apiOrigin: api.origin,
     owner: 'octocat', repo: 'hello', namespaceId: 'namespace-a',
     environment: 'test', siteKey: 'github-site', siteGeneration: 1,
@@ -246,12 +246,12 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   const hostRoot = join(root, 'state');
   const sourceRoot = join(hostRoot, 'source');
   const adoptedProfile = (input: typeof profile, directory: string) => ({...input,
-    ...(adoptedCommentRead && {
+    ...(adoptedReadResource !== undefined && {
       accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
         account_id: 'github-source-account', entries: [{
           entry_id: 'read-original', outcome: 'allow', exclusions: [],
           principal: {any_of: [owner]}, connection: {any_of: [connection]},
-          resource: {any_of: ['issue_comments']}, operation: {any_of: ['read']},
+          resource: {any_of: [adoptedReadResource]}, operation: {any_of: ['read']},
         }]}),
     }),
     siteProfilePath: join(directory, basename(input.siteProfilePath)),
@@ -405,7 +405,7 @@ function testAdopted(name: string, run: (t: TestContext, mode: AdoptedMode) => P
 
 for (const withComment of [false, true]) {
   test(`GitHub comment Source reads nine issues with ${withComment ? 'one comment in three requests' : 'no comments in two requests'}`, async t => {
-    const setup = await installation(t, {issueComments: true, adoptedCommentRead: true});
+    const setup = await installation(t, {issueComments: true, adoptedReadResource: 'issue_comments'});
     const repository = setup.state.repositories.get('R_hello');
     assert.ok(repository);
     repository.issues = Array.from({length: 9}, (_, index) => ({number: index + 1,
@@ -592,7 +592,7 @@ testAdopted('GitHub Issues refuses an unpublished repository binding before prov
   });
 
 testAdopted('public Client reads published GitHub Issues to a Named Result', async (t, mode) => {
-  const setup = await installation(t);
+  const setup = await installation(t, {adoptedReadResource: 'issues'});
   const published = await setup.publish();
   // The publication stores the node ID in the form the reads compare.
   assert.deepEqual(published.repository, {id: repositoryId,
