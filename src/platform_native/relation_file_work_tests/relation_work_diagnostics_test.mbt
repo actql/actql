@@ -220,6 +220,7 @@ fn relation_work_issue(issue : @client.NativeClientSourceWorkIssue) -> String {
         MissingLocalModule => "MissingLocalModule"
         Driver(_) => "Driver (original retained)"
         Estimate(_) => "Estimate (original retained)"
+        Compute(_) => "Compute (original retained)"
         FinalizationLimit => "FinalizationLimit"
         MissingOutput => "MissingOutput"
         ModelActivationRefused => "ModelActivationRefused"
