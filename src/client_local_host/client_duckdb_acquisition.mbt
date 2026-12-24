@@ -39,13 +39,16 @@ pub fn prepare_client_duckdb_capture_capacity(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard @duckdb_host.prepared_native_capacity(client_duckdb_native_limits())
+  let width = client_duckdb_query_width(requirement)
+  guard @duckdb_host.prepared_native_capacity(
+      client_duckdb_native_limits(width),
+    )
     is Some(native) else {
     return Err(Preparation)
   }
   guard @duckdb_host.prepared_broad_capacity(
       requirement,
-      client_duckdb_broad_limits(),
+      client_duckdb_broad_limits(width),
     )
     is Some(broad) else {
     return Err(Preparation)
@@ -195,7 +198,7 @@ fn prepare_client_duckdb_acquisition_parts(
       requirement,
       database_schema,
       table,
-      10,
+      client_duckdb_query_width(requirement),
       {
         max_entries: 100,
         max_sql_bytes: 10000,
@@ -230,7 +233,7 @@ pub fn prepare_client_duckdb_acquisition(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
+  limits? : @duckdb_host.NativeHostLimits,
 ) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
@@ -274,7 +277,7 @@ pub fn prepare_client_duckdb_acquisition(
       contracts,
       choice,
       candidate,
-      limits~,
+      limits?,
     ),
   )
 }
@@ -288,10 +291,30 @@ fn configure_client_duckdb_native(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBNativePreparation,
   ],
-  limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
+  limits? : @duckdb_host.NativeHostLimits,
 ) -> @duckdb_host.NativeHostConfiguration {
+  let limits = limits.unwrap_or_else(() => {
+    client_duckdb_native_limits(client_duckdb_query_width(requirement))
+  })
   @duckdb_host.configure_native_host(
     contracts, requirement, choice, candidate, limits,
+  )
+}
+
+///|
+fn client_duckdb_query_width(requirement : @planning.QueryRequirement) -> Int32 {
+  let sequence = @planning.query_material_owner(
+    @planning.query_requirement_material(requirement),
+  )
+  let input = @lower.preparation_input_schema(
+      @lower.bound_preparation(@query.query_sequence_owner(sequence)),
+      0,
+    )
+    .map(@schema.field_count)
+    .unwrap_or(0)
+  Int32::max(
+    input,
+    query_source_capture_schema_columns(requirement).unwrap_or(0),
   )
 }
 
@@ -308,7 +331,7 @@ fn client_duckdb_received_wire_bytes() -> Int32 {
 }
 
 ///|
-fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
+fn client_duckdb_native_limits(width : Int32) -> @duckdb_host.NativeHostLimits {
   let receipt_nodes = client_duckdb_receipt_nodes()
   let received_wire_bytes = client_duckdb_received_wire_bytes()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
@@ -328,7 +351,7 @@ fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
     measurement,
     completion: {
       receipts: {
-        max_columns: 10,
+        max_columns: width,
         max_order_work: 10000,
         max_bytes: 100000,
         max_nodes: 10000,
@@ -359,7 +382,7 @@ fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
     transport: {
       max_bytes: received_wire_bytes,
       max_nodes: 10000,
-      max_columns: 10,
+      max_columns: width,
       max_rows: receipt_nodes,
       max_text_bytes: 100000,
     },
@@ -430,12 +453,12 @@ fn configure_client_duckdb_broad(
     requirement,
     choice,
     candidate,
-    client_duckdb_broad_limits(),
+    client_duckdb_broad_limits(client_duckdb_query_width(requirement)),
   )
 }
 
 ///|
-fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
+fn client_duckdb_broad_limits(width : Int32) -> @duckdb_host.BroadHostLimits {
   let values : @execution.ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 100000,
@@ -476,7 +499,7 @@ fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
         received_wire_bytes,
         retained_wire_bytes: 100000,
         measurement: {
-          max_columns: 10,
+          max_columns: width,
           max_order_work: 10000,
           max_bytes: 100000,
           max_nodes: 10000,
@@ -496,7 +519,7 @@ fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
     transport: {
       max_bytes: received_wire_bytes,
       max_nodes: 10000,
-      max_columns: 10,
+      max_columns: width,
       max_rows: receipt_nodes,
       max_text_bytes: 100000,
     },

@@ -48,7 +48,7 @@ fn prepare_resident_compute_dispatch(
   }
   let local_original = match installed {
     Some(plan) =>
-      match @local.prepared_installed_duckdb_local_dispatch(plan) {
+      match @local.prepared_installed_local_dispatch(plan) {
         Some(original) => Some(original)
         None => return Err(UnsupportedGraph)
       }

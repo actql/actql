@@ -1697,8 +1697,6 @@ pub fn prepared_installed_catalog_query_capacity(ClientInstalledManagedCapturePl
 
 pub fn prepared_installed_duckdb_capture_inputs(ClientInstalledManagedCapturePlan, @run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String) -> (Array[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)], Array[@execution_relation.GeneratedSequence])?
 
-pub fn prepared_installed_duckdb_local_dispatch(ClientInstalledManagedCapturePlan) -> (@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation)?
-
 pub fn prepared_installed_effect_managed_capture_children(ClientInstalledEffectManagedPlan) -> Int32?
 
 pub fn prepared_installed_effect_managed_operation(ClientInstalledEffectManagedPlan, Int32, Bool, Int32, String) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
@@ -1720,6 +1718,8 @@ pub fn prepared_installed_effect_model_sequence(ClientInstalledEffectManagedPlan
 pub fn prepared_installed_effect_source_occurrences(ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientDirectAcquisitionOccurrences?, ClientInstalledManagedRunIssue]
 
 pub fn prepared_installed_effect_source_sequence(ClientInstalledEffectManagedPlan, Int32) -> Result[(Int32, @execution_relation.GeneratedSequence), ClientInstalledManagedRunIssue]
+
+pub fn prepared_installed_local_dispatch(ClientInstalledManagedCapturePlan) -> (@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation)?
 
 pub fn prepared_installed_managed_capture_acquisition(ClientInstalledManagedCapturePlan, Int32) -> @client_row_source_host.RowAcquisition?
 
