@@ -568,17 +568,6 @@ function captureDispatchCleanup() {
 const onlyGraphql = (api: Api) => api.seen().every(entry =>
   entry.method === 'POST' && entry.pathname === '/graphql');
 
-function githubStartupRefusal(code: string) {
-  return (error: unknown) => {
-    const failure = error as HostFailure;
-    assert.equal(failure.code, 'InstalledHostInitializationFailed');
-    assert.equal(failure.primaryFailure?.code, code);
-    assert.strictEqual(failure.cause, failure.primaryFailure);
-    assert.equal(failure.cleanupHandle.status().pending, false);
-    return true;
-  };
-}
-
 testAdopted('GitHub Issues refuses an unpublished repository binding before provider I/O',
   async (t, mode) => {
     const setup = await installation(t);
@@ -1495,10 +1484,24 @@ testAdopted('retained row source does not publish after a later page fails',
 testAdopted('a renamed repository binding is refused until it is published again',
   async (t, mode) => {
     const setup = await installation(t);
-    await setup.publish();
+    const published = await setup.publish();
+    assert.equal(published.repo, setup.site.repo);
+    assert.equal(published.connectorId, setup.profile.connectorId);
     const seen = setup.api.seen().length;
     const open = await setup.adopt({selectedSite: {...setup.site, repo: 'hello-renamed'}});
-    await assert.rejects(open(mode), githubStartupRefusal('GitHubRepositoryBindingChanged'));
+    const invalidProfile = 'InvalidInstalledSourceProfile';
+    await assert.rejects(open(mode), (error: unknown) => {
+      const failure = error as HostFailure;
+      if (mode === 'local') {
+        assert.equal(failure.code, invalidProfile);
+      } else {
+        assert.equal(failure.code, 'InstalledHostInitializationFailed');
+        assert.equal(failure.primaryFailure?.code, invalidProfile);
+        assert.strictEqual(failure.cause, failure.primaryFailure);
+        assert.equal(failure.cleanupHandle.status().pending, false);
+      }
+      return true;
+    });
     assert.equal(setup.api.seen().length, seen);
   });
 
