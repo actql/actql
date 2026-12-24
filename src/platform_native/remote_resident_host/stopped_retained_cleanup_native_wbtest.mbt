@@ -1110,6 +1110,12 @@ test "completed successor projection keeps exact checked producer after journal 
     @remote.dispatch_record_revision(reopened.require(f.consumer).unwrap()),
     before,
   )
+  let saved_admission = resident_saved_source_admission(
+    reopened,
+    { ..f.admission, source: None, },
+    @remote.dispatch_request_attempt_identity(f.producer).unwrap(),
+  ).unwrap()
+  assert_eq(saved_admission.source, f.admission.source)
   assert_true(reopened.close())
   assert_true(f.receiver.close())
 }

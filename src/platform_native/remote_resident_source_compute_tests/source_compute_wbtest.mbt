@@ -211,17 +211,12 @@ fn resident_query_source(
   let dispatch = configuration.dispatch
   {
     configuration: configuration.source,
-    receive: () => {
-      Ok({
-        max_rows: Int32::min(
-          dispatch.capacity.max_rows,
-          dispatch.native.physical.max_rows,
-        ),
-        physical: dispatch.native.physical,
-        transport: dispatch.transport,
-        retention: dispatch.native.retention,
-      })
-    },
+    receive: @resident.ResidentQueryReceiveLimits::from_source(
+      dispatch.capacity.max_rows,
+      dispatch.native.physical,
+      dispatch.transport,
+      dispatch.native.retention,
+    ),
   }
 }
 

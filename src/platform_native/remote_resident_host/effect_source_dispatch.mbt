@@ -44,6 +44,7 @@ fn admit_resident_effect_source_dispatch_owned(
   values_body : String,
   fragment_contract_body : String,
   require_current~ : Bool = true,
+  max_rows? : Int32,
 ) -> Result[
   (@host.ClientEffectRunMaterials, @host.PreparedClientEffectRun),
   ResidentEffectSourceDispatchIssue,
@@ -100,6 +101,7 @@ fn admit_resident_effect_source_dispatch_owned(
       Some(fragment_contract_body),
       source_ref,
       source_contract_cid,
+      max_rows?,
     ) {
     Ok(_) => Ok((materials, bound))
     Err(issue) => Err(Source(issue))

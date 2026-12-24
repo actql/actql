@@ -129,7 +129,7 @@ pub fn accept_resident_dispatch(
   dispatch : @remote.RemotePollDispatch,
   now : String,
   placed_input_installed~ : Bool = false,
-  query_source_ready? : () -> Result[Unit, ResidentSourceIssue],
+  source_installation_issue? : ResidentSourceIssue,
 ) -> Result[ResidentAcceptance, ResidentHostIssue] {
   let request = @remote.remote_poll_dispatch_request(dispatch)
   let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
@@ -143,19 +143,57 @@ pub fn accept_resident_dispatch(
     Ok(_) => ()
     Err(refusal) => return Ok(Refused(refusal))
   }
-  match admit_materials(admission, request, materials, binding, now) {
-    Ok(rebuilt) =>
-      if rebuilt.compilation is @host.Tasks(_) &&
-        query_source_ready is Some(ready) &&
-        ready() is Err(issue) {
-        // An exact redelivery can still report a saved attempt that cannot
-        // start. Missing acquisition material must prevent a new start.
-        match journal.require(request) {
-          Ok(record) if !@remote.remote_runtime_record_startable(record) => ()
-          Ok(_) | Err(MissingDispatch) => return Err(Source(issue))
-          Err(saved) => return Err(Journal(saved))
-        }
+  let admitted = match source_installation_issue {
+    None => admit_materials(admission, request, materials, binding, now)
+    Some(issue) => {
+      let rebuilt = match rebuild_materials(admission, request, materials) {
+        Ok(value) => value
+        Err(refusal) => return Ok(Refused(refusal))
       }
+      let configured = if rebuilt.compilation is @host.Tasks(_) {
+        // Current configuration is needed to grant any new acquisition.
+        // Only an exact journaled envelope of a nonstartable attempt can report.
+        let saved = match journal.require(request) {
+          Ok(value) => value
+          Err(MissingDispatch) => return Err(Source(issue))
+          Err(other) => return Err(Journal(other))
+        }
+        if @remote.remote_runtime_record_startable(saved) {
+          return Err(Source(issue))
+        }
+        let attempt = match @remote.dispatch_request_attempt_identity(request) {
+          Ok(value) => value
+          Err(other) => return Err(Protocol(other))
+        }
+        let wire = match
+          @remote.remote_poll_dispatch_materials_json(
+            request, binding, materials,
+          ) {
+          Ok(value) => value
+          Err(other) => return Err(Protocol(other))
+        }
+        match journal.dispatch_envelope(attempt) {
+          Ok(Some(original)) if original == wire => ()
+          Ok(_) => return Err(EnvelopeMissing)
+          Err(other) => return Err(Journal(other))
+        }
+        match
+          resident_original_source_admission(
+            admission, request, binding, rebuilt,
+          ) {
+          Ok(value) => value
+          Err(refusal) => return Ok(Refused(refusal))
+        }
+      } else {
+        admission
+      }
+      admit_rebuilt_resident_materials(
+        configured, request, rebuilt, binding, now,
+      )
+    }
+  }
+  match admitted {
+    Ok(_) => ()
     Err(refusal) =>
       if !placed_input_installed ||
         !(resident_placed_retained_route(
@@ -206,6 +244,7 @@ pub fn accept_resident_effect_source_dispatch(
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String,
+  max_rows? : Int32,
 ) -> Result[ResidentAcceptance, ResidentEffectProducerExecutionIssue] {
   let request = @remote.remote_poll_dispatch_request(dispatch)
   let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
@@ -214,8 +253,18 @@ pub fn accept_resident_effect_source_dispatch(
   }
   match
     admit_resident_effect_source_dispatch_owned(
-      admission, effect_limits, delegation, site_generation, request, materials,
-      binding, now, installed_contracts, values_body, fragment_body,
+      admission,
+      effect_limits,
+      delegation,
+      site_generation,
+      request,
+      materials,
+      binding,
+      now,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      max_rows?,
     ) {
     Ok(_) => ()
     Err(Refused(issue)) => return Ok(Refused(issue))

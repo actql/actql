@@ -62,6 +62,11 @@ pub fn prepare_resident_retained_producer_context(
   guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
     return Err(EnvelopeMissing)
   }
+  let admission = match
+    resident_saved_source_admission(journal, admission, attempt) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let materials = match
     admit_resident_chain_materials(
       admission,

@@ -109,6 +109,11 @@ pub fn resident_completed_holder_claimant(
   if @remote.dispatch_record_state_codes(record)[0] != 3 {
     return Ok(None)
   }
+  let admission = match
+    resident_saved_source_admission(journal, admission, attempt_identity) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   match
     admit_resident_completed_envelope(
       admission, delegation, site_generation, attempt_identity, envelope, at,
@@ -155,6 +160,7 @@ pub fn prepare_resident_completed_attempt(
   attempt_identity : String,
   current_time : () -> String,
   exclusive_current : () -> Bool,
+  retained_output_root~ : String? = None,
   retained_cleanup~ : (@transfer_journal.Journal, @filesystem.Root?, Int64)? = None,
 ) -> Result[ResidentCompletedAttempt, ResidentExecutionFailure] {
   if !exclusive_current() {
@@ -164,6 +170,11 @@ pub fn prepare_resident_completed_attempt(
     Ok(Some(value)) => value
     Ok(None) => return Err(failed(EnvelopeMissing))
     Err(issue) => return Err(failed(Journal(issue)))
+  }
+  let admission = match
+    resident_saved_source_admission(journal, admission, attempt_identity) {
+    Ok(value) => value
+    Err(issue) => return Err(failed(issue))
   }
   let completed = match
     admit_resident_completed_envelope(
@@ -178,8 +189,11 @@ pub fn prepare_resident_completed_attempt(
     Err(issue) => return Err(failed(issue))
   }
   let { request, binding, materials, .. } = completed
-  guard execution.source is Some(source) &&
-    source.configuration.retained_output_root is Some(root) else {
+  let root = match execution.source {
+    Some(source) => source.configuration.retained_output_root
+    None => retained_output_root
+  }
+  guard root is Some(root) else {
     return Err(failed(Source(UnsupportedSource)))
   }
   // Cleanup custody survives Run expiry/cancellation and use-authority loss.

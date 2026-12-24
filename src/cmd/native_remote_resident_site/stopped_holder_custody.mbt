@@ -251,7 +251,7 @@ fn settle_stopped_holder_custody(
       let confirmed = match
         @resident_host.reclaim_stopped_resident_source_output(
           owner.journal,
-          run_admission(matches),
+          run_admission(owner.environment.source_installation),
           site,
           delegated,
           producer_attempt,
@@ -352,7 +352,7 @@ fn settle_stopped_holder_custody(
           owner.journal,
           transfers,
           root,
-          run_admission(matches),
+          run_admission(owner.environment.source_installation),
           request,
           environment.max_bytes,
           cleanup_current,

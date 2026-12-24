@@ -17,13 +17,13 @@ pub(all) struct ResidentSourceConfiguration {
 }
 
 ///|
+pub type ResidentQueryReceiveLimits = @duckdb_host.ClientQueryReceiveLimits
+
+///|
 /// The holder's selected Source and the Query bounds from that installation.
 pub(all) struct ResidentQuerySource {
   configuration : ResidentSourceConfiguration
-  receive : () -> Result[
-    @duckdb_host.ClientQueryReceiveLimits,
-    ResidentSourceIssue,
-  ]
+  receive : ResidentQueryReceiveLimits
 }
 
 ///|
@@ -42,6 +42,8 @@ pub fn native_resident_source_physical(
 ///|
 pub(all) enum ResidentSourceIssue {
   UnsupportedSource
+  SourceInstallationMissing
+  SourceInstallationInvalid
   ForeignInput
   Query(@local.ClientLocalQueryIssue)
   Acquisition(@duckdb_host.ClientDuckDBAcquisitionIssue)
@@ -66,6 +68,7 @@ pub fn prepare_resident_effect_source_requirement(
   fragment_body : String?,
   source_ref : String,
   source_contract_cid : String,
+  max_rows? : Int32,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   let requirement = match
     @local.prepare_effect_local_query_requirement(
@@ -76,6 +79,7 @@ pub fn prepare_resident_effect_source_requirement(
       values_body,
       fragment_body,
       None,
+      registered_rows=max_rows.map(max_rows => { source_ref, max_rows, }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Query(issue))
@@ -275,8 +279,7 @@ fn install_bound_resident_acquisition_task_executor(
   current_time : () -> String,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
 ) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
-  guard execution.source
-    is Some({ configuration: source, receive: borrow_limits, }) else {
+  guard execution.source is Some({ configuration: source, receive, }) else {
     return Err(UnsupportedSource)
   }
   let graph = @host.prepared_client_graph(prepared)
@@ -302,10 +305,6 @@ fn install_bound_resident_acquisition_task_executor(
   guard input.source_ref == source.source_ref &&
     input.source_contract_cid == source.source_contract_cid else {
     return Err(ForeignInput)
-  }
-  let receive = match borrow_limits() {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   let requirement = match
     @local.prepare_local_query_requirement(

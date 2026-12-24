@@ -77,80 +77,6 @@ fn load_text(
 }
 
 ///|
-fn resident_source_library(
-  matches : @argparse.Matches,
-) -> String raise CommandStop {
-  required(matches, "duckdb-library")
-}
-
-///|
-/// A local operator configures the physical Source. No Program, Run
-/// materials or Cloud dispatch can supply a path, table or library here.
-fn source_configuration(
-  matches : @argparse.Matches,
-  engine_root : String,
-  max_file_bytes : Int64,
-) -> @resident_host.ResidentQuerySource? raise CommandStop {
-  let names = [
-    "source-ref", "source-contract-cid", "source-database", "source-schema", "source-table",
-    "duckdb-library",
-  ]
-  if names.all(name => optional(matches, name) is None) {
-    return None
-  }
-  // A partial physical mapping must fail closed before any database open.
-  for name in names {
-    required(matches, name) |> ignore
-  }
-  let library_path = resident_source_library(matches)
-  let library = match @duckdb.load_library(library_path) {
-    Ok(value) => value
-    Err(_) => stop("failed to load configured DuckDB library")
-  }
-  let configuration : @resident_host.ResidentSourceConfiguration = {
-    retained_output_root: optional(matches, "retained-input-root"),
-    source_ref: required(matches, "source-ref"),
-    source_contract_cid: required(matches, "source-contract-cid"),
-    physical: @resident_host.native_resident_source_physical(library),
-    database_path: required(matches, "source-database"),
-    memory_bytes: required_int64(matches, "budget-execution-bytes"),
-    database_schema: required(matches, "source-schema"),
-    table: required(matches, "source-table"),
-    query_contract_body: load_text(
-      engine_root, "query-contract.json", max_file_bytes,
-    ),
-    evidence_contract_body: load_text(
-      engine_root, "query-evidence-contract.json", max_file_bytes,
-    ),
-    fragment_contract_body: load_text(
-      engine_root, "fragment.json", max_file_bytes,
-    ),
-    ledger: {
-      planning_work: 100000,
-      attempts: 1,
-      holdings: 1,
-      transfer_bytes: required_int64(matches, "max-output-bytes"),
-      retained_bytes: required_int64(matches, "budget-retained-bytes"),
-      execution_bytes: required_int64(matches, "budget-execution-bytes"),
-    },
-  }
-  Some({
-    configuration,
-    receive: () => {
-      resident_query_source_receive(
-        matches,
-        engine_root,
-        max_file_bytes,
-        contracts=(
-          configuration.query_contract_body,
-          configuration.evidence_contract_body,
-        ),
-      )
-    },
-  })
-}
-
-///|
 /// The normal path always reads the current system clock. The optional root
 /// is an acceptance-test clock, owned by the local test (never dispatch data).
 /// Missing/invalid clock bytes fail the existing lifetime check closed.
@@ -271,6 +197,8 @@ fn host_code(issue : @resident_host.ResidentHostIssue) -> String {
 fn source_code(issue : @resident_host.ResidentSourceIssue) -> String {
   match issue {
     UnsupportedSource => "source-unsupported"
+    SourceInstallationMissing => "source-installation-missing"
+    SourceInstallationInvalid => "source-installation-invalid"
     ForeignInput => "source-foreign-input"
     Query(Sequences) => "source-query-sequences"
     Query(MissingStage) => "source-query-stage"
@@ -348,6 +276,10 @@ priv struct SiteEnvironment {
 /// stopped-holder recovery opens it only while holding the exclusive slot.
 /// The installed runtime and delegated Connector are Site configuration.
 priv struct ControlEnvironment {
+  source_installation : Result[
+    ResidentInstalledQuerySource,
+    @resident_host.ResidentSourceIssue,
+  ]
   sqlite_library : @sqlite.Library
   // This loader captures the SAME command carrier. It supplies a nominal
   // Library only; current Site/Run permission and cleanup remain independent.
@@ -381,6 +313,7 @@ fn open_control_environment(
     Err(_) => stop("SQLite library load failed")
   }
   {
+    source_installation: read_resident_source_installation(matches),
     sqlite_library,
     crypto_library: path => entry.load_crypto(path),
     journal_path,
@@ -684,7 +617,10 @@ fn bundle_issue_code(issue : @bundle.NativeRuntimeBundleStoreIssue) -> String {
 
 ///|
 fn run_admission(
-  matches : @argparse.Matches,
+  source : Result[
+    ResidentInstalledQuerySource,
+    @resident_host.ResidentSourceIssue,
+  ],
 ) -> @resident_host.ResidentRunAdmission raise CommandStop {
   let manifests = match
     @host.admit_client_compilation_manifests(
@@ -698,16 +634,9 @@ fn run_admission(
     Err(_) => stop("compiler manifests admission failed")
   }
   {
-    source: match
-      (
-        optional(matches, "source-ref"),
-        optional(matches, "source-contract-cid"),
-      ) {
-      (Some(source_ref), Some(source_contract_cid)) =>
-        Some((source_ref, source_contract_cid))
-      (None, None) => None
-      _ => stop("incomplete Source admission configuration")
-    },
+    source: source
+    .to_option()
+    .map(value => (value.binding.source_ref, value.binding.source_contract_cid)),
     // Both Values and read-only Source tasks use the checked relation profile.
     expressions: { text_time: false, veca: false, },
     operations: {
@@ -1306,7 +1235,7 @@ fn recover_stopped_release(
       } else {
         @resident_host.resident_holder_process_hold_identity(
           owner.journal,
-          run_admission(matches),
+          run_admission(owner.environment.source_installation),
           attempt,
           value,
           recorded_source=owner.recorded_source,
@@ -1326,7 +1255,7 @@ fn recover_stopped_release(
       match
         @resident_host.resident_holder_process_hold_identity(
           owner.journal,
-          run_admission(matches),
+          run_admission(owner.environment.source_installation),
           attempt,
           "",
         ) {
@@ -1734,16 +1663,16 @@ fn run_control(
   let dispatch_budget = budget(matches)
   let site_delegation = delegation(matches, dispatch_budget)
   let placed_input_installed = holder_placed_input_installed(matches)
-  let admission = run_admission(matches)
-  let query_source_ready = () => resident_query_source_ready(matches)
+  let admission = run_admission(environment.source_installation)
   // Only operator configuration is read here; physical acquisition belongs
   // to the exclusive holder after durable acceptance and a protected claim.
   let effect_configuration = if admission.source is Some(_) &&
     retained_input_delegation(matches) is Some(_) {
     let root = required(matches, "engine-root")
     let maximum = required_int64(matches, "max-file-bytes")
-    match source_configuration(matches, root, maximum) {
-      Some({ configuration: source, .. }) => {
+    match environment.source_installation {
+      Ok(original) if source_configuration(matches, original)
+        is Ok({ configuration: source, .. }) => {
         let registry_body = load_text(root, "registry.json", maximum)
         let values_body = load_text(root, "values.json", maximum)
         match
@@ -1763,7 +1692,7 @@ fn run_control(
           Err(_) => None
         }
       }
-      None => None
+      _ => None
     }
   } else {
     None
@@ -2383,7 +2312,7 @@ fn run_control(
             dispatch,
             start_timestamp(matches),
             placed_input_ready,
-            query_source_ready,
+            environment.source_installation.map(value => value.receive),
           ) {
           Ok(Accepted(attempt, request)) =>
             report("accepted", [
@@ -4458,14 +4387,18 @@ fn run_holder(
   if slot.verify_current_hold() != Ok(()) {
     stop("completed holder current slot unavailable")
   }
-  let inspection = match
-    fresh_journal(open_control_environment(matches, entry)) {
+  let control = open_control_environment(matches, entry)
+  let installed_admission = run_admission(control.source_installation)
+  let inspection = match fresh_journal(control) {
     Some(value) => value
     None => stop("holder saved journal unavailable")
   }
+  let admission = @resident_host.resident_saved_source_admission(
+    inspection, installed_admission, attempt,
+  ).unwrap_or(installed_admission)
   let saved_claimant = @resident_host.resident_completed_holder_claimant(
     inspection,
-    run_admission(matches),
+    admission,
     delegation(matches, budget(matches)),
     required_int(matches, "site-generation"),
     attempt,
@@ -4474,10 +4407,7 @@ fn run_holder(
   let selected_process_hold = match saved_claimant {
     Ok(Some(value)) =>
       @resident_host.resident_holder_process_hold_identity(
-        inspection,
-        run_admission(matches),
-        attempt,
-        value,
+        inspection, admission, attempt, value,
       )
     Ok(None) => Ok("runtime-process:resident-holder:" + claimant)
     Err(issue) => Err(issue)
@@ -4520,7 +4450,11 @@ fn run_holder(
   let registry_body = load_text(values_root, "registry.json", max_file_bytes)
   let values_body = load_text(values_root, "values.json", max_file_bytes)
   let output_bytes = required_int64(matches, "max-output-bytes")
-  let source = source_configuration(matches, values_root, max_file_bytes)
+  let configured_source = match control.source_installation {
+    Ok(original) => source_configuration(matches, original)
+    Err(issue) => Err(issue)
+  }
+  let source = configured_source.to_option()
   let fragment_body = source.map(source => {
     source.configuration.fragment_contract_body
   })
@@ -4613,12 +4547,7 @@ fn run_holder(
           )
         None => None
       }
-      guard configured is Some(profile) else {
-        return finish_unopened_holder_cleanup(
-          environment, slot, "retained consumer bounded profile unavailable",
-        )
-      }
-      Some(profile)
+      configured
     }
   }
   // Acceptance evidence only: record each executor entry, and optionally
@@ -4741,11 +4670,13 @@ fn run_holder(
   }
   let result = if saved_completion {
     restore_holder_attempt(
-      matches, environment, execution, resources, slot, attempt,
+      matches, environment, execution, admission, resources, slot, attempt,
     ).map_err(issue => HolderExecutionFailure::Ordinary(issue))
+  } else if configured_source is Err(issue) && admission.source is Some(_) {
+    Err(Ordinary({ issue: Source(issue), pending_runtime: None, }))
   } else if execute_holder_placed(
-      matches, environment, execution, consumer_configuration, resources, attempt,
-      claimant, current_start_time, observer, placed_consumer,
+      matches, environment, execution, admission, consumer_configuration, resources,
+      attempt, claimant, current_start_time, observer, placed_consumer,
     )
     is Some(placed) {
     placed
@@ -4753,7 +4684,7 @@ fn run_holder(
     execute_holder_source(
       environment.journal,
       execution,
-      run_admission(matches),
+      admission,
       consumer_configuration,
       () => holder_delegation,
       attempt,
@@ -4800,7 +4731,7 @@ fn run_holder(
         },
         environment,
         executed,
-        run_admission(matches),
+        admission,
         () => start_timestamp(matches),
         execution,
         consumer_configuration,
@@ -4924,6 +4855,7 @@ fn restore_holder_attempt(
   matches : @argparse.Matches,
   environment : SiteEnvironment,
   execution : @resident_host.ResidentExecution,
+  admission : @resident_host.ResidentRunAdmission,
   resources : HolderOutputResources,
   slot : @slot.NativeExecutorSlot,
   attempt : String,
@@ -4935,11 +4867,12 @@ fn restore_holder_attempt(
     @resident_host.prepare_resident_completed_attempt(
       environment.journal,
       execution,
-      run_admission(matches),
+      admission,
       delegation(matches, budget(matches)),
       attempt,
       () => start_timestamp(matches),
       () => slot.verify_current_hold() == Ok(()),
+      retained_output_root=optional(matches, "retained-input-root"),
       retained_cleanup=Some(
         (
           resources.transfer_journal,
@@ -5423,12 +5356,6 @@ fn command() -> @argparse.Command {
       global("effect-review-root"),
       global("effect-host-account-root"),
       global("effect-catalog-root"),
-      global("duckdb-library"),
-      global("source-ref"),
-      global("source-contract-cid"),
-      global("source-database"),
-      global("source-schema"),
-      global("source-table"),
       global("executor-entry-log"),
       global("test-clock-root"),
       defaulted("queue-capacity", "4"),

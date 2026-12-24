@@ -159,7 +159,7 @@ fn recover_retained_input_command(
     if cancelled_materials is Some((consumer, transfer, recorded)) {
       let cleanup = @resident_host.prepare_resident_saved_cancelled_receiver_cleanup(
         owner.journal,
-        run_admission(matches),
+        run_admission(environment.source_installation),
         recorded,
         site,
         delegated,
@@ -193,7 +193,7 @@ fn recover_retained_input_command(
       match
         @resident_host.reclaim_stopped_resident_source_output(
           owner.journal,
-          run_admission(matches),
+          run_admission(environment.source_installation),
           site,
           delegated,
           producer_attempt,

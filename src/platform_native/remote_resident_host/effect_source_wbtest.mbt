@@ -40,6 +40,7 @@ fn resident_effect_source_requirement(
   contract~ : String = "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
   task~ : Int32 = 0,
   source_index~ : Int32 = 0,
+  max_rows? : Int32,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   prepare_resident_effect_source_requirement(
     resident_effect_source_prepared(),
@@ -50,6 +51,7 @@ fn resident_effect_source_requirement(
     Some(resident_effect_source_fragment),
     source_ref,
     contract,
+    max_rows?,
   )
 }
 
@@ -123,4 +125,38 @@ fn resident_effect_installed_contracts() -> @local.ClientInstalledSequenceContra
     Some(resident_effect_source_fragment),
     None,
   ).unwrap()
+}
+
+///|
+test "Effect acquisition uses the installed Query receiver with the existing capture allowance" {
+  let receive = ResidentQueryReceiveLimits::from_source(
+    100,
+    { max_rows: 100, max_cells: 1000, max_nodes: 1000, max_text_bytes: 10000, },
+    {
+      max_rows: 100,
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+    },
+    {
+      max_nodes: 10000,
+      max_text_bytes: 10000,
+      max_depth: 100,
+      max_work: 100000,
+    },
+  )
+  let requirement = resident_effect_source_requirement(
+    max_rows=receive.max_rows,
+  ).unwrap()
+  let limits = resident_effect_query_acquisition_limits(receive, requirement)
+  let capacity = @duckdb_host.prepared_native_capacity(limits).unwrap()
+  // Charge the complete receiver, leaving the current Site engine allowance.
+  assert_true(capacity.retained_bytes < 16777216L)
+  assert_true(capacity.execution_bytes + 67108864L < 134217728L)
+  assert_eq(limits.completion.records.max_bytes, 65536)
+  assert_eq(limits.completion.capture.max_bytes, 65536)
+  assert_eq(limits.physical.max_cells, receive.physical.max_cells)
+  assert_eq(limits.transport.max_rows, receive.transport.max_rows)
+  assert_eq(limits.output_rows, receive.max_rows)
+  assert_eq(limits.retention.max_text_bytes, receive.retention.max_text_bytes)
 }

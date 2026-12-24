@@ -369,16 +369,53 @@ pub fn ResidentPreparedSourceInputs::bind_original_run(
 }
 
 ///|
+type ResidentNativeAcquisitionLimits = @duckdb_host.NativeHostLimits
+
+///|
+/// Effect capture keeps its independent Record and proposal-body limits.
+/// The physical receiver and its quote come from the installed Query.
+fn resident_effect_query_acquisition_limits(
+  receive : ResidentQueryReceiveLimits,
+  requirement : @planning.QueryRequirement,
+) -> ResidentNativeAcquisitionLimits {
+  let limits = receive.native_acquisition_limits(requirement)
+  {
+    ..limits,
+    completion: {
+      ..limits.completion,
+      records: {
+        ..limits.completion.records,
+        max_bytes: 65536,
+        max_nodes: 4096,
+      },
+      capture: {
+        ..limits.completion.capture,
+        max_bytes: 65536,
+        max_nodes: 4096,
+      },
+    },
+  }
+}
+
+///|
 fn prepare_resident_physical_source_input(
   input : ResidentBoundSourceInput,
-  limits : @duckdb_host.NativeHostLimits?,
+  limits : ResidentNativeAcquisitionLimits?,
+  receive? : ResidentQueryReceiveLimits,
   selected? : @duckdb_host.CaptureConfiguration,
   selected_capacity? : @duckdb_host.NativeCapacity,
 ) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
   let source = input.source
   let setup = match selected {
     Some(configuration) => configuration
-    None =>
+    None => {
+      let limits = match receive {
+        Some(receive) =>
+          Some(
+            resident_effect_query_acquisition_limits(receive, input.requirement),
+          )
+        None => limits
+      }
       match
         @duckdb_host.prepare_client_duckdb_acquisition(
           input.requirement,
@@ -387,10 +424,12 @@ fn prepare_resident_physical_source_input(
           source.query_contract_body,
           source.evidence_contract_body,
           limits?,
+          receive?,
         ) {
         Ok(value) => @duckdb_host.native_capture_configuration(value)
         Err(issue) => return Err(Source(Acquisition(issue)))
       }
+    }
   }
   let binding = match
     @duckdb_native.prepare_configured_read_only_source_binding(

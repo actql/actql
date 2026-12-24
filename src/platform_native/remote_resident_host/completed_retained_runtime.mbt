@@ -26,9 +26,11 @@ fn open_resident_completed_runtime(
       Ok(value) => value
       Err(issue) => return Err(failed(Source(issue)))
     }
-    guard execution.source is Some({ configuration: source, .. }) &&
-      input.source_ref == source.source_ref &&
-      input.source_contract_cid == source.source_contract_cid else {
+    if execution.source is Some({ configuration: source, .. }) &&
+      (
+        input.source_ref != source.source_ref ||
+        input.source_contract_cid != source.source_contract_cid
+      ) {
       return Err(failed(Source(ForeignInput)))
     }
   }

@@ -26,28 +26,26 @@ Other checked shapes require their dispatch and retained-input edges to be
 installed; sharing a Site does not combine those tasks.
 
 The Program and Run materials contain logical Source references. The Site
-operator supplies `--source-ref`, `--source-contract-cid`, `--source-database`,
-`--source-schema`, `--source-table` and `--duckdb-library`. All six settings are
-required together. The Site checks the original Program's admitted Source and
-the exact logical input binding before accepting dispatch. Physical database
-opening happens only after the existing exclusive start claim, current lifetime
-check and executor-entry observation. DuckDB opens the configured database
-read-only with external access disabled.
+operator supplies the Source reference and contract, database filename, schema,
+table, library and Query contracts in the engine root's
+`source-installation.json`, using the existing Native Source installation
+format. The database is an operator file under the engine root. The control
+process and each holder admit this file once on startup. The control process
+uses the admitted identity to check the original Program and exact input
+binding. Missing and invalid settings refuse new Source dispatches. A completed
+dispatch can still report the exact saved envelope and restore its held output.
 
-The engine root contains the pinned `registry.json`, `values.json` and
-`fragment.json`, plus the installed acquisition contracts `query-contract.json`
-and `query-evidence-contract.json`. The
-expression-fragment contract admits the same filter/select sequence used by the
-existing Local query-requirement owner. These files and the physical mapping
-are operator configuration, never dispatch authority.
+Physical database opening happens only after the existing exclusive start
+claim, current lifetime check and executor-entry observation. DuckDB opens the
+configured database read-only with external access disabled. The same
+`native.source.dispatch` bounds the checked Query output and the physical row,
+cell, transport and retention admission, including the Source acquisition of an
+Effect. The Site's dispatch and output budgets remain independent limits.
 
-For a DuckDB Query the engine root also holds the operator's
-`source-installation.json` in the existing Native Source installation format.
-Its single Source must match the configured Source reference, contract, database
-filename, schema, table, library and installed acquisition contracts. The same
-`native.source.dispatch` bounds the checked Query output and its physical row,
-cell, transport and retention admission. The Site's dispatch and output
-budgets remain independent limits.
+The engine root also contains the pinned `registry.json`, `values.json` and
+`fragment.json`. The expression-fragment contract admits the same filter/select
+sequence used by the existing Local query-requirement owner. These files are
+operator configuration and cannot grant dispatch authority.
 
 Run materials reuse the bounded materials codec and reconstruct the original
 checked compilation, authorization, Run identity and lifetime. Source-free

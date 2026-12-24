@@ -34,7 +34,11 @@ fn retained_consumer_configuration(
       memory_bytes: engine_bytes,
       // One reservation/holding for the bounded decoder and one for the
       // checked consumer. The operator's byte ceilings remain unchanged.
-      ledger: { ..source.ledger, attempts: 2, holdings: 2, },
+      ledger: {
+        ..source.ledger,
+        attempts: Int32::min(2, source.ledger.attempts),
+        holdings: Int32::min(2, source.ledger.holdings),
+      },
     },
     installed_contracts,
     values_body,

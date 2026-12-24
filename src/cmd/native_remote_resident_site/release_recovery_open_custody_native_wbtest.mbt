@@ -7,6 +7,7 @@ fn recovery_open_test_environment(
 ) -> ControlEnvironment raise CommandStop {
   let library = @sqlite.load_library(required(matches, "sqlite-library")).unwrap()
   {
+    source_installation: Err(SourceInstallationMissing),
     sqlite_library: library,
     crypto_library: path => {
       @signature.load_library(path).map_err(_ => "fixture Crypto load failed")

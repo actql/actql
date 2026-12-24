@@ -1212,7 +1212,7 @@ try {
     assert.ok(existsSync(duckdbLibrary), 'Source acceptance requires the actual DuckDB library');
     const require = createRequire(join(repository, 'adapters/connectors/duckdb/node/package.json'));
     const {DuckDBInstance} = require('@duckdb/node-api');
-    const databasePath = join(root, 'source.duckdb');
+    const databasePath = join(engineRoot, 'source.duckdb');
     const instance = await DuckDBInstance.create(databasePath);
     const connection = await instance.connect();
     try {
@@ -1223,40 +1223,28 @@ try {
         : 'INSERT INTO records VALUES ' + (retainedChainMode ? retainedChainInput : [3, 1, 2])
           .map(value => `(${value})`).join(', '));
     } finally { connection.closeSync(); instance.closeSync(); }
-    for (const [name, contract] of [
-      ['query-contract.json', 'actql-query-acquisition.json'],
-      ['query-evidence-contract.json', 'actql-query-process-evidence.json'],
-    ]) {
-      await writeFile(join(engineRoot, name), await readFile(join(repository, 'spec/contracts', contract)));
-    }
     const selectedSourceContractCid = effectComputationMode ? residentEffectSourceContractCid : sourceContractCid;
-    const extra = ['--duckdb-library', duckdbLibrary, '--source-ref', sourceRef,
-      '--source-contract-cid', selectedSourceContractCid, '--source-database', databasePath,
-      '--source-schema', 'main', '--source-table', 'records'];
-    const installQuerySource = async (directory: string, table: string, maxCells?: number) => {
+    const contracts = {
+      query: await readFile(join(repository, 'spec/contracts/actql-query-acquisition.json'), 'utf8'),
+      evidence: await readFile(join(repository, 'spec/contracts/actql-query-process-evidence.json'), 'utf8'),
+    };
+    const installQuerySource = async (directory: string, {
+      table = 'records', database = basename(databasePath), reference = sourceRef, maxCells,
+    }: {table?: string; database?: string; reference?: string; maxCells?: number} = {}) => {
       const original = JSON.parse(await readFile(join(repository,
         'scripts/fixtures/native-local-cli/source-installation.json'), 'utf8'));
       Object.assign(original.native.source, {
-        source_ref: sourceRef, source_contract_cid: selectedSourceContractCid,
+        source_ref: reference, source_contract_cid: selectedSourceContractCid,
         engine: {registration: original.native.source.engine.registration, library: duckdbLibrary},
-        database_file: basename(databasePath), schema: 'main', table,
-        contracts: {
-          query: await readFile(join(directory, 'query-contract.json'), 'utf8'),
-          evidence: await readFile(join(directory, 'query-evidence-contract.json'), 'utf8'),
-        },
+        database_file: database, schema: 'main', table, contracts,
       });
       if (maxCells !== undefined) original.native.source.dispatch.native.physical.max_cells = maxCells;
       await writeFile(join(directory, 'source-installation.json'), JSON.stringify(original));
     };
-    if (!effectComputationMode) await installQuerySource(engineRoot, 'records');
-    const configured = (changes: Record<string, string> = {}) => {
-      const args = [...extra];
-      for (const [flag, value] of Object.entries(changes)) args[args.indexOf(flag) + 1] = value;
-      return args;
-    };
+    await installQuerySource(engineRoot);
     if (effectComputationMode) {
       await runResidentEffectComputation({runHost, siteControl, coordinator,
-        root, runtimeRoot, extra, startSite, setCurrentSite: value => { currentSite = value; },
+        root, runtimeRoot, extra: [], startSite, setCurrentSite: value => { currentSite = value; },
         within, waitFor, entries, settledQuery, gateway, ensureOutputReceiver,
         dispatchFor, materialsEnvelope, bindingBody, materials, preparedEffect: preparedEffect!,
         definition, validUntil, coordinatorAuthority, siteKey, runtimeBundleCid: envelope.runtimeBundleCid,
@@ -1331,7 +1319,7 @@ try {
           });
         }, 'placed Native Direct receiver');
       }
-      const site = startSite([...extra, '--retained-input-root', retainedRoot,
+      const site = startSite(['--retained-input-root', retainedRoot,
         '--retained-source-grant-cid', sourceGrantCid,
         '--retained-destination-grant-cid', destinationGrantCid,
         '--retained-route-capability-cid', routeCapabilityCid,
@@ -1396,7 +1384,7 @@ try {
         return {allocations, readers, transfers, receipts};
       };
       let interruptedReceiver;
-      const placed = retainedPlacedMode ? startSite([...extra, '--retained-input-root', placedRoot,
+      const placed = retainedPlacedMode ? startSite(['--retained-input-root', placedRoot,
           '--retained-source-grant-cid', sourceGrantCid, '--retained-destination-grant-cid', destinationGrantCid,
           '--retained-route-capability-cid', routeCapabilityCid, '--retained-consumer-engine-bytes', '67108864'],
         {site: placedSite, usePlacedCertificate: true, transferJournal: placedJournal,
@@ -2045,9 +2033,13 @@ try {
     // database makes an accidental acquisition observable as a different
     // failure, rather than silently reading the permitted test database.
     for (const [index, mode] of ['foreign-source', 'foreign-binding'].entries()) {
-      const args = configured({'--source-database': join(root, 'not-created.duckdb'),
-        ...(mode === 'foreign-source' ? {'--source-ref': 'connector://crm/main/other#v'} : {})});
-      const rejecting = startSite(args);
+      const rejectedRoot = join(root, mode + '-engine');
+      await cp(engineRoot, rejectedRoot, {recursive: true});
+      await installQuerySource(rejectedRoot, {
+        database: 'not-created.duckdb',
+        ...(mode === 'foreign-source' ? {reference: 'connector://crm/main/other#v'} : {}),
+      });
+      const rejecting = startSite([], {installedEngineRoot: rejectedRoot});
       currentSite = rejecting;
       const foreignBody = mode === 'foreign-binding'
         ? JSON.stringify({source_contract_cid: sourceContractCid, source_ref: 'connector://crm/main/other#v'})
@@ -2072,25 +2064,29 @@ try {
     assert.deepEqual(runHost.taskExecutionShape(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation),
       {taskCount: 1, acquisitionCount: 1});
     assert.deepEqual(runHost.taskResultSchema(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, 'answer').fields, ['id']);
-    const missingInstallationRoot = join(root, 'missing-source-installation-engine');
-    await cp(engineRoot, missingInstallationRoot, {recursive: true});
-    await rm(join(missingInstallationRoot, 'source-installation.json'));
-    const unconfigured = startSite(extra, {installedEngineRoot: missingInstallationRoot});
-    currentSite = unconfigured;
-    const unconfiguredDispatch = dispatchFor('source-installation-missing', 92);
-    const unconfiguredOutcome = gateway.dispatch({dispatch: unconfiguredDispatch,
-      inputBindingBody: bindingBody,
-      dispatchEnvelope: materialsEnvelope(unconfiguredDispatch)}).catch(error => error);
-    await waitFor(() => unconfigured.lines.some(line => line.kind === 'accept-failed' &&
-      line.reason === 'source-acquisition-source'), 'missing adopted Source settings');
-    assert.equal(gateway.withdraw({dispatch: unconfiguredDispatch}), true);
-    assert.equal((await within(unconfiguredOutcome, 'missing Source installation')).code,
-      'RemoteDispatchWithdrawn');
-    assert.equal((await entries()).length, 0);
-    assert.equal(unconfigured.lines.some(line => line.kind === 'holder-started'), false);
-    unconfigured.child.kill('SIGTERM');
-    await unconfigured.exited;
-    const site = startSite(extra);
+    for (const [index, defect] of ['missing', 'invalid'].entries()) {
+      const unconfiguredRoot = join(root, defect + '-source-installation-engine');
+      await cp(engineRoot, unconfiguredRoot, {recursive: true});
+      const installation = join(unconfiguredRoot, 'source-installation.json');
+      if (defect === 'missing') await rm(installation);
+      else await writeFile(installation, '{}');
+      const unconfigured = startSite([], {installedEngineRoot: unconfiguredRoot});
+      currentSite = unconfigured;
+      const unconfiguredDispatch = dispatchFor(`source-installation-${defect}`, 92 + index);
+      const unconfiguredOutcome = gateway.dispatch({dispatch: unconfiguredDispatch,
+        inputBindingBody: bindingBody,
+        dispatchEnvelope: materialsEnvelope(unconfiguredDispatch)}).catch(error => error);
+      await waitFor(() => unconfigured.lines.some(line => line.kind === 'accept-failed' &&
+        line.reason === `source-installation-${defect}`), `${defect} adopted Source settings`);
+      assert.equal(gateway.withdraw({dispatch: unconfiguredDispatch}), true);
+      assert.equal((await within(unconfiguredOutcome, `${defect} Source installation`)).code,
+        'RemoteDispatchWithdrawn');
+      assert.equal((await entries()).length, 0);
+      assert.equal(unconfigured.lines.some(line => line.kind === 'holder-started'), false);
+      unconfigured.child.kill('SIGTERM');
+      await unconfigured.exited;
+    }
+    const site = startSite();
     currentSite = site;
     const request = runHost.prepareTaskRequest(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
       coordinatorAuthority, 'resident-source-request');
@@ -2167,9 +2163,8 @@ try {
     // exclusive start claim. Query/release never retry the provider.
     const failingEngineRoot = join(root, 'missing-table-engine');
     await cp(engineRoot, failingEngineRoot, {recursive: true});
-    await installQuerySource(failingEngineRoot, 'not_created');
-    const failing = startSite(configured({'--source-table': 'not_created'}),
-      {installedEngineRoot: failingEngineRoot});
+    await installQuerySource(failingEngineRoot, {table: 'not_created'});
+    const failing = startSite([], {installedEngineRoot: failingEngineRoot});
     currentSite = failing;
     const failed = dispatchFor('source-acquisition-failed', 3);
     await within(gateway.dispatch({dispatch: failed, inputBindingBody: bindingBody,
@@ -2194,8 +2189,8 @@ try {
     // settings. A Site admitting only one physical cell must fail that receipt.
     const boundedEngineRoot = join(root, 'bounded-source-engine');
     await cp(engineRoot, boundedEngineRoot, {recursive: true});
-    await installQuerySource(boundedEngineRoot, 'records', 1);
-    const bounded = startSite(extra, {installedEngineRoot: boundedEngineRoot});
+    await installQuerySource(boundedEngineRoot, {maxCells: 1});
+    const bounded = startSite([], {installedEngineRoot: boundedEngineRoot});
     currentSite = bounded;
     const overCapacity = dispatchFor('source-adopted-cell-bound', 4);
     await within(gateway.dispatch({dispatch: overCapacity, inputBindingBody: bindingBody,

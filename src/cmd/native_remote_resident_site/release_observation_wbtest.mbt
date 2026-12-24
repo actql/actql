@@ -28,6 +28,7 @@ test "release observation rereads a separately committed cleanup without relaxin
   .commit_transition(@remote.prepare_confirm_native_settled(record).unwrap())
   .unwrap()
   let environment : ControlEnvironment = {
+    source_installation: Err(SourceInstallationMissing),
     sqlite_library: library,
     crypto_library: path => {
       @signature.load_library(path).map_err(_ => "fixture Crypto load failed")

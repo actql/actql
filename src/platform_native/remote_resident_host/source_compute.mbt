@@ -166,6 +166,7 @@ fn resident_source_owner_requirement(
   owner : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
   coordinate : (Int32, Int32),
+  max_rows? : Int32,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   let source = configuration.source
   match owner {
@@ -189,6 +190,7 @@ fn resident_source_owner_requirement(
         Some(source.fragment_contract_body),
         source.source_ref,
         source.source_contract_cid,
+        max_rows?,
       )
   }
 }
@@ -271,6 +273,7 @@ pub fn open_resident_effect_source_compute(
   occurrence : String,
   observe? : (ResidentSourceComputeEvent) -> Bool,
   acquisition_limits? : @duckdb_host.NativeHostLimits,
+  receive? : ResidentQueryReceiveLimits,
   materials? : @host.ClientEffectRunMaterials,
   selected_registration? : String,
 ) -> Result[
@@ -285,6 +288,7 @@ pub fn open_resident_effect_source_compute(
     acquisition_limits,
     materials.map(value => (value, run)),
     selected_registration~,
+    receive?,
   )
 }
 
@@ -326,6 +330,7 @@ fn prepare_resident_source_acquisition(
   inputs : ResidentPreparedSourceInputs?,
   authorize_multiple : Bool,
   local_compute : ResidentLocalComputeMode,
+  receive? : ResidentQueryReceiveLimits,
 ) -> Result[ResidentSourceAcquisition, ResidentSourceComputeIssue] {
   let graph = resident_source_owner_graph(prepared)
   if effect_materials is Some((materials, bound)) {
@@ -360,7 +365,12 @@ fn prepare_resident_source_acquisition(
       }
     (Effect(_), None) => {
       let requirement = match
-        resident_source_owner_requirement(prepared, configuration, (0, 0)) {
+        resident_source_owner_requirement(
+          prepared,
+          configuration,
+          (0, 0),
+          max_rows?=receive.map(value => value.max_rows),
+        ) {
         Ok(value) => value
         Err(issue) => return Err(Source(issue))
       }
@@ -368,6 +378,7 @@ fn prepare_resident_source_acquisition(
         prepare_resident_physical_source_input(
           { task: 0, requirement, source: configuration.source, },
           acquisition_limits,
+          receive?,
         ) {
         Ok(value) => [value]
         Err(issue) => return Err(issue)
@@ -434,6 +445,7 @@ fn open_resident_source_compute_owned(
   authorize_source~ : ((String) -> Bool)? = None,
   pending_acquisitions~ : Bool = false,
   local_compute~ : ResidentLocalComputeMode = Fixed,
+  receive? : ResidentQueryReceiveLimits,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -447,6 +459,7 @@ fn open_resident_source_compute_owned(
       inputs,
       authorize_source is Some(_),
       local_compute,
+      receive?,
     ) {
     Ok(value) => value
     Err(issue) => return reject_resident_source_compute(issue, () => true)

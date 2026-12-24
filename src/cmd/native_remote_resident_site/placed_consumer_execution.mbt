@@ -16,6 +16,7 @@ fn execute_holder_placed(
   matches : @argparse.Matches,
   environment : SiteEnvironment,
   execution : @resident_host.ResidentExecution,
+  admission : @resident_host.ResidentRunAdmission,
   configuration : @resident_host.ResidentSourceComputeConfiguration?,
   resources : HolderOutputResources,
   attempt : String,
@@ -35,7 +36,6 @@ fn execute_holder_placed(
     sequence += 1L
     holder_effect_resume_query_id(attempt + ":" + claimant, now_ms(), sequence)
   }
-  let admission = run_admission(matches)
   let limits : @output.NativeRemoteStandardTransferBindingLimits = {
     max_binding_bytes: 1048576,
     max_chunks: 65536,

@@ -256,6 +256,7 @@ pub(all) struct ClientQueryReceiveLimits {
   retention : @execution_relation.ValueLimits
 }
 pub fn ClientQueryReceiveLimits::from_source(Int32, @adapter.PhysicalResultLimits, @adapter.TransportFrameBudget, @execution_relation.ValueLimits) -> Self
+pub fn ClientQueryReceiveLimits::native_acquisition_limits(Self, @query_planning.QueryRequirement) -> NativeHostLimits
 
 pub(all) struct CooperativeComputeObservation {
   completed : Bool

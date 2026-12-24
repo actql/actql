@@ -310,6 +310,19 @@ fn configure_client_duckdb_native(
 }
 
 ///|
+/// Quote the same native receiver against the checked acquisition width.
+/// Compound work can preserve its own capture limits around this receiver.
+pub fn ClientQueryReceiveLimits::native_acquisition_limits(
+  self : Self,
+  requirement : @planning.QueryRequirement,
+) -> NativeHostLimits {
+  client_duckdb_native_limits(
+    checked_query_transport_width(requirement),
+    receive=self,
+  )
+}
+
+///|
 fn checked_query_transport_width(
   requirement : @planning.QueryRequirement,
 ) -> Int32 {
