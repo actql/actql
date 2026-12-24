@@ -14,8 +14,12 @@ pub fn admit_hubspot_source_definition(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let routes = match
-    prepare_hubspot_read_routes(profile, adoption.origin, originals) {
+  let route = match
+    installed_hubspot_original_route(adoption, profile, originals) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let routes = match prepare_hubspot_read_routes(route, originals) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -38,30 +42,51 @@ pub fn admit_hubspot_source_definition(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let sizing = hubspot_reader_sizing(profile, routes)
-  guard sizing.initial_capacity() is Some(capacity) else { return Err(Limits) }
   let catalogs : Map[String, @catalog.PropertyCatalog] = Map([])
   for original in originals {
     catalogs[original.resource] = original.catalog
   }
-  Ok({
-    connector_id: profile.connector_id,
-    authentication: @http.rest_bearer_auth(),
-    declaration,
-    capacity,
-    operations: routes.operations,
-    codec: selection => {
-      guard selection.target_resource().bind(resource => catalogs.get(resource))
-        is Some(catalog) &&
+  @local.admit_installed_prepared_http_list(
+    adoption,
+    {
+      catalog: AdoptedDeclaration(declaration),
+      authentication: @http.rest_bearer_auth(),
+      operations: routes.operations,
+      quota_refusal: None,
+      max_page_size: profile.page_size,
+    },
+    selection => {
+      guard selection.target_resource() is Some(resource) &&
+        catalogs.get(resource) is Some(catalog) &&
+        routes.segments.get(resource) is Some(segment) &&
         selection.columns() is Some(columns) else {
         return Err(InvalidResponse)
       }
-      prepare_hubspot_source_read(
-        profile,
-        catalog,
-        columns,
-        routes.target_bytes,
-      ).bind(read => read.codec(sizing))
+      installed_hubspot_read_preparation(profile, catalog, columns, segment)
     },
-  })
+    original_route=Some(route),
+  )
+}
+
+///|
+fn installed_hubspot_original_route(
+  adoption : @local.InstalledHttpSourceAdoption,
+  profile : HubSpotInstalledProfile,
+  originals : Array[HubSpotInstalledObject],
+) -> Result[
+  @local.InstalledHttpListOriginalRoute,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  @local.installed_http_list_original_route(
+    adoption.origin,
+    profile.portal_id,
+    originals.map(original => {
+      (
+        original.catalog.object_type,
+        ["id"] + @catalog.property_names(original.catalog),
+      )
+    }),
+    hubspot_metadata_limit_fields,
+    row_key="id",
+  )
 }

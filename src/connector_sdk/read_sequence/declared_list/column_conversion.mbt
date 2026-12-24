@@ -6,6 +6,7 @@ fn split_text_cell(
   separator : String,
   original_body_bytes : Int32,
   limits : @admitted.Limits,
+  allow_empty~ : Bool,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
   guard !separator.is_empty() &&
     @scalar.admit_utf8_length(separator, 2147483647) is Ok(separator_bytes) &&
@@ -17,7 +18,10 @@ fn split_text_cell(
   }
   let mut count = 0
   if !text.is_empty() {
-    for _ in text.split(separator) {
+    for part in text.split(separator) {
+      if !allow_empty && part.is_empty() {
+        return Err(InvalidCell(column.name))
+      }
       if count >= limits.max_nodes - 1 {
         return Err(BudgetExceeded)
       }
@@ -74,13 +78,13 @@ fn read_converted_cell(
     Err(InvalidParent(name)) => Err(InvalidCell(name))
     Ok(None) | Err(NullParent) => missing_column_cell(column, limits)
     Ok(Some(cursor)) if @decode.is_null(cursor) =>
-      read_explicit_null(column, cursor, limits)
+      read_admitted_cell(column, cursor, limits)
     Ok(Some(cursor)) => convert(cursor)
   }
 }
 
 ///|
-fn read_explicit_null(
+fn read_admitted_cell(
   column : Column,
   cursor : @decode.Cursor,
   limits : @admitted.Limits,
@@ -143,8 +147,69 @@ fn read_decimal_lexeme(
 }
 
 ///|
-/// The provider chooses which original spelling to convert. The checked
-/// UTC Timestamp has one node and exactly 24 ASCII bytes, reserved first.
+fn read_scalar_text(
+  column : Column,
+  cursor : @decode.Cursor,
+  projection : ScalarTextProjection,
+  limits : @admitted.Limits,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  guard @decode.text(cursor) is Ok(original) else {
+    return Err(InvalidCell(column.name))
+  }
+  if original.is_empty() {
+    return missing_column_cell(column, limits)
+  }
+  guard limits.max_nodes >= 1 else { return Err(BudgetExceeded) }
+  match projection {
+    Text => read_admitted_cell(column, cursor, limits)
+    BooleanToken =>
+      match original {
+        "true" | "false" =>
+          match
+            @admitted.recheck_runtime_value_usage(
+              @admitted.boolean_value(original == "true"),
+              column.contract,
+              limits,
+            ) {
+            Some(checked) => Ok(checked)
+            None => Err(InvalidCell(column.name))
+          }
+        _ => Err(InvalidCell(column.name))
+      }
+    Temporal(project) => read_temporal_text(column, original, project, limits)
+  }
+}
+
+///|
+/// Admit canonical date and timestamp representations on the same row budget.
+fn read_temporal_text(
+  column : Column,
+  original : String,
+  project : (String) -> String?,
+  limits : @admitted.Limits,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  let width = match column.contract.shape {
+    @contract.Date => 10
+    @contract.Timestamp => 24
+    _ => return Err(InvalidCell(column.name))
+  }
+  guard limits.max_nodes >= 1 && limits.max_text_bytes >= width else {
+    return Err(BudgetExceeded)
+  }
+  guard project(original) is Some(text) else {
+    return Err(InvalidCell(column.name))
+  }
+  let checked = match column.contract.shape {
+    @contract.Date => @admitted.checked_date_conversion(text, column.contract)
+    _ => @admitted.checked_timestamp_conversion(text, column.contract)
+  }
+  match checked {
+    Some(value) => Ok((value, 1, width))
+    None => Err(InvalidCell(column.name))
+  }
+}
+
+///|
 fn read_timestamp_text(
   column : Column,
   cursor : @decode.Cursor,
@@ -155,14 +220,7 @@ fn read_timestamp_text(
     @decode.text(cursor) is Ok(original) else {
     return Err(InvalidCell(column.name))
   }
-  guard limits.max_nodes >= 1 && limits.max_text_bytes >= 24 else {
-    return Err(BudgetExceeded)
-  }
-  guard project(original) is Some(text) &&
-    @admitted.checked_timestamp_conversion(text, column.contract) is Some(value) else {
-    return Err(InvalidCell(column.name))
-  }
-  Ok((value, 1, 24))
+  read_temporal_text(column, original, project, limits)
 }
 
 ///|
@@ -170,6 +228,8 @@ fn original_object_member(source : ColumnSource) -> String? {
   match source {
     At([name])
     | SplitText([name], ..)
+    | SplitNonemptyText([name], ..)
+    | ScalarText([name], _)
     | NumberTokenDecimal([name])
     | DecimalText([name])
     | TimestampText([name], ..)

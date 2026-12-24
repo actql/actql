@@ -42,9 +42,9 @@ pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
 pub fn read_followup_response(Bytes, DecodeLimits, String, String) -> Result[@decode_core.ObjectView, ListIssue]
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, max_cursor_utf16_units? : Int32?) -> Result[Page, ListIssue]
 
-pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, max_cursor_utf16_units? : Int32?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -70,6 +70,8 @@ pub(all) struct Column {
 pub(all) enum ColumnSource {
   At(Array[String])
   SplitText(Array[String], separator~ : String)
+  SplitNonemptyText(Array[String], separator~ : String)
+  ScalarText(Array[String], ScalarTextProjection)
   NumberTokenDecimal(Array[String])
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
@@ -79,6 +81,7 @@ pub(all) enum ColumnSource {
 
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
+  RequiredNestedToken(parent_at~ : Array[String], field_name~ : String)
   PresentTokenAt(Array[String], empty_ends~ : Bool)
   FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
   Single
@@ -151,6 +154,7 @@ pub struct PageInput {
   root : @decode_core.ObjectView
   // private fields
 }
+pub fn PageInput::number_field_token(Self, String) -> BytesView?
 
 pub struct PageRead {
   // private fields
@@ -206,6 +210,12 @@ pub struct RowInput {
 pub(all) enum RowsSpec {
   Required(Array[String])
   MissingIsEmpty(Array[String])
+}
+
+pub(all) enum ScalarTextProjection {
+  Text
+  BooleanToken
+  Temporal((String) -> String?)
 }
 
 // Type aliases

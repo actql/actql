@@ -35,7 +35,28 @@ fn installed_declared_http_list_limits(
     return Err(Limits)
   }
   let page_rows = Int32::min(size.rows, size.page_size)
-  let reader : InstalledJsonSourceReaderLimits = {
+  Ok(
+    installed_declared_http_list_dimensions(
+      size, cursor_bytes, identity_bytes, target_bytes, wire_bytes, wire_nodes, wire_depth,
+      page_rows, single, followups,
+    ),
+  )
+}
+
+///|
+fn installed_declared_http_list_dimensions(
+  size : InstalledHttpSourceDimensions,
+  cursor_bytes : Int32,
+  identity_bytes : Int32,
+  target_bytes : Int32,
+  wire_bytes : Int32,
+  wire_nodes : Int32,
+  wire_depth : Int32,
+  page_rows : Int32,
+  single : Bool,
+  followups : Bool,
+) -> InstalledJsonSourceReaderLimits {
+  {
     response_bytes: size.response_bytes,
     total_response_bytes: size.total_response_bytes,
     response_nodes: size.response_nodes,
@@ -61,7 +82,6 @@ fn installed_declared_http_list_limits(
     wire_nodes,
     wire_depth,
   }
-  Ok(reader)
 }
 
 ///|
@@ -281,6 +301,7 @@ fn[B] installed_declared_http_list_page(
   columns : Array[String],
   body : Bytes,
   provider_page_limit~ : Int32? = None,
+  max_cursor_utf16_units~ : Int32? = None,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
@@ -289,6 +310,7 @@ fn[B] installed_declared_http_list_page(
     installed_declared_http_decode_limits(limits),
     max_key_text_bytes=Some(limits.identity_bytes),
     provider_page_limit~,
+    max_cursor_utf16_units~,
   )
   .bind(page => {
     @list.rows_wire(

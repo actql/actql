@@ -13,43 +13,20 @@ fn hubspot_read_headers() -> Array[(String, String)] {
 }
 
 ///|
-pub struct HubSpotInstalledReadRoutes {
+priv struct HubSpotInstalledReadRoutes {
   views : Array[@rows.RowRelationViewSpec]
   operations : FixedArray[@local.InstalledHttpSourceOperation]
-  transfer_bytes : Int64
-  target_bytes : Int32
-  columns : Int32
+  segments : Map[String, String]
 }
 
 ///|
-pub fn prepare_hubspot_read_routes(
-  profile : HubSpotInstalledProfile,
-  origin : String,
+fn prepare_hubspot_read_routes(
+  route : @local.InstalledHttpListOriginalRoute,
   originals : Array[HubSpotInstalledObject],
 ) -> Result[
   HubSpotInstalledReadRoutes,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let mut object_units = 0
-  let mut field_units = 0L
-  let mut columns = 0
-  for original in originals {
-    object_units = Int32::max(
-      object_units,
-      original.catalog.object_type.length(),
-    )
-    field_units = Int64::max(field_units, original.field_units)
-    columns = Int32::max(columns, original.columns)
-  }
-  guard @catalog.source_read_target_bytes(
-      origin.length(),
-      profile.portal_id.length(),
-      object_units,
-      field_units,
-    )
-    is Some(target_bytes) else {
-    return Err(Limits)
-  }
   let specs : Array[@rows.RowRelationViewSpec] = originals.map(original => {
     resource: original.resource,
     resource_kind: "object",
@@ -62,14 +39,12 @@ pub fn prepare_hubspot_read_routes(
   let account_path = @catalog.account_details_http_read_path()
   let properties_paths = Map([])
   let objects_paths = Map([])
+  let segments = Map([])
   for original in originals {
-    guard @http.encode_async_query_component(
-        original.catalog.object_type,
-        target_bytes,
-      )
-      is Some(segment) else {
+    guard route.encode_segment(original.catalog.object_type) is Some(segment) else {
       return Err(Profile)
     }
+    segments[original.resource] = segment
     properties_paths[original.resource] = @catalog.object_properties_http_read_path(
       segment,
     )
@@ -104,8 +79,6 @@ pub fn prepare_hubspot_read_routes(
         NoMetadataAuthorization,
       ),
     ],
-    transfer_bytes: profile.total_response_bytes,
-    target_bytes,
-    columns,
+    segments,
   })
 }

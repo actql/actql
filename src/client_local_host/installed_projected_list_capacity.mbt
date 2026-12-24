@@ -44,8 +44,11 @@ fn installed_projected_column_source_extent(
 ) -> @shape.CollectionConstructionExtent? {
   let (path, extra_references) = match source {
     At(path) | DecimalText(path) | NumberTokenDecimal(path) => (path, 0L)
-    SplitText(path, ..) | TimestampText(path, ..) | ObjectFields(path, _) =>
-      (path, 1L)
+    SplitText(path, ..)
+    | SplitNonemptyText(path, ..)
+    | ScalarText(path, _)
+    | TimestampText(path, ..)
+    | ObjectFields(path, _) => (path, 1L)
     Derived(_) => return None
   }
   guard @shape.reference_array_retained_extent(1L, path.capacity().to_int64())

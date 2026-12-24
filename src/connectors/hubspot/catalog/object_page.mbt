@@ -66,7 +66,7 @@ fn object_page_limits_valid(limits : ObjectPageLimits) -> Bool {
 ///|
 // Normalize the provider's documented UTC/millisecond spellings through the
 // existing Common epoch conversion. No local timezone or binary64 conversion.
-fn hubspot_temporal(text : String, date : Bool) -> String? {
+pub fn hubspot_temporal(text : String, date : Bool) -> String? {
   if date && text.length() == 10 && text[4] == '-' && text[7] == '-' {
     return Some(text)
   }

@@ -182,3 +182,17 @@ test "an adopted projected reader funds received data without prepaying its key 
     is Err(ResponseCapacity),
   )
 }
+
+///|
+test "original list selection charges UTF-16 field names independently of its assigned row key" {
+  let original : InstalledHttpListOriginalBounds = {
+    cursor_units: 64,
+    row_key: "record",
+    columns: 2,
+    name_units: 3,
+  }
+  assert_true(original.accept_columns(["record", "😀", "x"]))
+  assert_false(original.accept_columns(["record", "😀", "ａｂ"]))
+  assert_false(original.accept_columns(["record", "a", "b", "c"]))
+  assert_true(original.accept_columns(["record"]))
+}

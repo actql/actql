@@ -8,9 +8,18 @@ pub(all) struct RequestSpec {
 }
 
 ///|
+pub(all) enum ScalarTextProjection {
+  Text
+  BooleanToken
+  Temporal((String) -> String?)
+}
+
+///|
 pub(all) enum ColumnSource {
   At(Array[String])
   SplitText(Array[String], separator~ : String)
+  SplitNonemptyText(Array[String], separator~ : String)
+  ScalarText(Array[String], ScalarTextProjection)
   NumberTokenDecimal(Array[String])
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
@@ -62,6 +71,7 @@ pub fn derived_column(
 ///|
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
+  RequiredNestedToken(parent_at~ : Array[String], field_name~ : String)
   PresentTokenAt(Array[String], empty_ends~ : Bool)
   FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
   Single
@@ -166,6 +176,17 @@ pub(all) enum ListIssue {
 pub struct PageInput {
   root : @decode.ObjectView
   priv bytes : Bytes
+}
+
+///|
+/// The selected original top-level JSON number token.
+pub fn PageInput::number_field_token(self : Self, name : String) -> BytesView? {
+  guard @decode.lookup(self.root, name) is Some(cursor) &&
+    @decode.finite_number(cursor) is Ok(_) else {
+    return None
+  }
+  let span = @decode.cursor_span(cursor)
+  Some(self.bytes[span.start_byte:span.end_byte])
 }
 
 ///|
@@ -283,9 +304,14 @@ fn read_cursor(
   root : @decode.ObjectView,
   spec : CursorSpec,
   max_bytes : Int32,
+  max_utf16_units : Int32?,
 ) -> Result[String?, ListIssue] {
   let (token, flag, form) = match spec {
     Single => return Ok(None)
+    RequiredNestedToken(parent_at~, field_name~) =>
+      return read_required_nested_cursor(
+        root, parent_at, field_name, max_bytes, max_utf16_units,
+      )
     TokenAt(path) => (path, None, @http.Nullable)
     PresentTokenAt(path, empty_ends~) =>
       (path, None, @http.PresentText(empty_ends~))
@@ -305,6 +331,37 @@ fn read_cursor(
       _ => InvalidCursor
     }
   })
+}
+
+///|
+fn read_required_nested_cursor(
+  root : @decode.ObjectView,
+  parents : Array[String],
+  field_name : String,
+  max_bytes : Int32,
+  max_utf16_units : Int32?,
+) -> Result[String?, ListIssue] {
+  let mut parent = root
+  for name in parents {
+    match @decode.lookup(parent, name) {
+      None => return Ok(None)
+      Some(child) =>
+        match @decode.open_object(child) {
+          Ok(object) => parent = object
+          Err(_) => return Err(InvalidCursor)
+        }
+    }
+  }
+  guard @decode.nonempty_text_field(parent, field_name) is Some(value) else {
+    return Err(InvalidCursor)
+  }
+  if max_utf16_units is Some(units) && value.length() > units {
+    return Err(InvalidCursor)
+  }
+  guard @scalar.admit_utf8_length(value, max_bytes) is Ok(_) else {
+    return Err(BudgetExceeded)
+  }
+  Ok(Some(value))
 }
 
 ///|
@@ -329,9 +386,20 @@ fn read_cell(
         Ok(None) | Err(NullParent) => missing_column_cell(column, limits)
       }
     }
-    SplitText(path, separator~) =>
+    SplitText(path, separator~) | SplitNonemptyText(path, separator~) =>
       read_converted_cell(column, row, path, limits, cursor => {
-        split_text_cell(column, cursor, separator, row.bytes.length(), limits)
+        split_text_cell(
+          column,
+          cursor,
+          separator,
+          row.bytes.length(),
+          limits,
+          allow_empty=column.source is SplitText(_, ..),
+        )
+      })
+    ScalarText(path, projection) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        read_scalar_text(column, cursor, projection, limits)
       })
     NumberTokenDecimal(path) =>
       read_converted_cell(column, row, path, limits, cursor => {
@@ -392,6 +460,7 @@ pub fn[B] read_page(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
+  max_cursor_utf16_units~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -424,7 +493,12 @@ pub fn[B] read_page(
     return Err(BudgetExceeded)
   }
   let next_cursor = match
-    read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
+    read_cursor(
+      input.root,
+      spec.cursor,
+      limits.max_cursor_bytes,
+      max_cursor_utf16_units,
+    ) {
     Ok(cursor) => cursor
     Err(issue) => return Err(issue)
   }
@@ -491,6 +565,7 @@ pub fn[B] read_response(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
+  max_cursor_utf16_units~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
   admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth).bind(page => {
       read_page(
@@ -500,6 +575,7 @@ pub fn[B] read_response(
         limits,
         max_key_text_bytes~,
         provider_page_limit~,
+        max_cursor_utf16_units~,
       )
     },
   )

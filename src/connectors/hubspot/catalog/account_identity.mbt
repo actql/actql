@@ -56,28 +56,38 @@ pub fn project_account_identity(
       )
   }
   guard @decode.open_object(root) is Ok(object) &&
-    @decode.lookup(object, "portalId") is Some(cursor) &&
-    @decode.int32(cursor) is Ok(portal_id) else {
+    @decode.lookup(object, "portalId") is Some(cursor) else {
     return Err(InvalidResponse)
   }
-  // int32 admission alone sees binary64. Check its original numeric token
-  // through Common's exact source-text conversion so a tiny nonzero fraction
-  // cannot round into another account's integer identifier.
   let span = @decode.cursor_span(cursor)
   guard span.start_byte >= 0 &&
     span.end_byte > span.start_byte &&
     span.end_byte <= bytes.length() else {
     return Err(InvalidResponse)
   }
-  let lexeme = @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
-    _ => return Err(InvalidResponse)
+  exact_account_portal_id(object, bytes[span.start_byte:span.end_byte]).map(portal_id => {
+    portal_id,
+    response_sha256: @sha.hex(bytes),
+  })
+}
+
+///|
+/// Do not accept a binary64-rounded fraction as an exact account integer.
+pub fn exact_account_portal_id(
+  object : @decode.ObjectView,
+  token : BytesView,
+) -> Result[Int32, AccountIdentityIssue] {
+  guard @decode.lookup(object, "portalId") is Some(cursor) &&
+    @decode.int32(cursor) is Ok(portal_id) else {
+    return Err(InvalidResponse)
   }
-  guard @admitted.normalize_decimal_text(lexeme, 10, 0, limits.max_input_bytes)
+  let lexeme = @utf8.decode(token) catch { _ => return Err(InvalidResponse) }
+  guard @admitted.normalize_decimal_text(lexeme, 10, 0, token.length())
     is Ok(exact) &&
     exact == portal_id.to_string() else {
     return Err(InvalidResponse)
   }
-  Ok({ portal_id, response_sha256: @sha.hex(bytes), })
+  Ok(portal_id)
 }
 
 ///|

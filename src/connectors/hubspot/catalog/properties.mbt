@@ -211,12 +211,28 @@ fn project_property_node(
     Ok(value) => value
     Err(_) => return Err(BudgetExceeded)
   }
-  guard @decode.open_object(root) is Ok(object) &&
-    @decode.lookup(object, "results") is Some(list) &&
+  guard @decode.open_object(root) is Ok(object) else {
+    return Err(InvalidResponse)
+  }
+  project_property_fields(object, limits.max_properties, limits.max_name_units).map(properties => {
+      object_type,
+      response_sha256: @sha.hex(bytes),
+      properties,
+    },
+  )
+}
+
+///|
+fn project_property_fields(
+  object : @decode.ObjectView,
+  max_properties : Int32,
+  max_name_units : Int32,
+) -> Result[Array[PropertyMetadata], PropertyIssue] {
+  guard @decode.lookup(object, "results") is Some(list) &&
     @decode.array_length(list) is Some(count) else {
     return Err(InvalidResponse)
   }
-  if count > limits.max_properties {
+  if count > max_properties {
     return Err(BudgetExceeded)
   }
   let properties = []
@@ -230,14 +246,14 @@ fn project_property_node(
     if seen.contains(value.name) {
       return Err(DuplicateProperty(value.name))
     }
-    if value.name.length() > limits.max_name_units - names {
+    if value.name.length() > max_name_units - names {
       return Err(BudgetExceeded)
     }
     names += value.name.length()
     seen[value.name] = true
     properties.push(value)
   }
-  Ok({ object_type, response_sha256: @sha.hex(bytes), properties, })
+  Ok(properties)
 }
 
 ///|

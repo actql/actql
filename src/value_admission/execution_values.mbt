@@ -238,8 +238,17 @@ pub fn checked_date_value(
   text : String,
   contract : @contract.Contract,
 ) -> CheckedValue? {
-  guard !contract.nullable &&
-    contract.shape is @contract.Date &&
+  guard !contract.nullable else { return None }
+  checked_date_conversion(text, contract)
+}
+
+///|
+/// Convert canonical date text under the original nullable or non-null Date contract.
+pub fn checked_date_conversion(
+  text : String,
+  contract : @contract.Contract,
+) -> CheckedValue? {
+  guard contract.shape is @contract.Date &&
     text.length() == 10 &&
     valid_date(text) else {
     return None

@@ -6,8 +6,6 @@ pub struct HubSpotInstalledObject {
   resource : String
   schema_wire : String
   catalog : @catalog.PropertyCatalog
-  columns : Int32
-  field_units : Int64
 }
 
 ///|
@@ -140,7 +138,7 @@ pub fn load_hubspot_source_original(
         encoded.length(),
         object_type.length(),
         limits,
-        profile.page_limits.max_columns,
+        profile.max_columns,
         limits.max_name_units,
         profile.declaration_bytes,
         profile.declaration_nodes,
@@ -157,7 +155,7 @@ pub fn load_hubspot_source_original(
     guard @catalog.object_schema_wire(
         catalog,
         names,
-        profile.page_limits.max_columns,
+        profile.max_columns,
         limits.max_name_units,
         profile.declaration_bytes,
         profile.declaration_nodes,
@@ -166,15 +164,7 @@ pub fn load_hubspot_source_original(
       is Ok(schema_wire) else {
       return Err(Profile)
     }
-    originals[resource] = {
-      resource,
-      schema_wire,
-      catalog,
-      columns: names.length() + 1,
-      field_units: names
-      .iter()
-      .fold(init=2L, (total, name) => total + name.length().to_int64()),
-    }
+    originals[resource] = { resource, schema_wire, catalog, }
   }
   Ok(profile.resources.keys().map(resource => originals[resource]).collect())
 }

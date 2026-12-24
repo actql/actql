@@ -380,19 +380,46 @@ for (const {outcome, title, code, requests} of rejectedReads) {
 
 test('Adopted HubSpot keeps a 102-column declared Source and its complete result', async t => {
   const fixture = await adopt(t, 'wide');
+  const {configuration, observed} = fixture;
   const client = await openSdk(t, fixture, 'Local');
+  const expected = rows.map(row => ({...row, ...fixture.extras}));
+  let ref: RunReference;
+  let state: RunState;
   try {
     const fields = ['id', 'amount', 'tags', ...fixture.extraNames];
     assert.equal(fields.length, 102);
     const query = `SELECT ${fields.join(', ')} FROM hubspot.companies |> RESULT records`;
-    const run = await client.startSource(query, {format: 'sql'});
-    assertSucceeded(await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)}));
+    const submission = client.newSubmission({nonce: 'hubspot-wide'});
+    const run = await client.startSource(query, {format: 'sql', submissionRef: submission});
+    state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    ref = run.ref;
+    assertSucceeded(state);
     const result = run.result('records');
     assert.equal((await result.describe()).columns?.length, 102);
-    assert.deepEqual(await result.all(), rows.map(row => ({...row, ...fixture.extras})));
-    assert.equal(fixture.observed().length, 5);
+    assert.deepEqual(await result.all(), expected);
+    assert.equal(observed().length, 5);
+    await Promise.all([
+      writeFile(join(configuration, 'wide-run.json'), JSON.stringify(ref), {flag: 'wx'}),
+      writeFile(join(configuration, 'wide-submission.json'), JSON.stringify(submission), {flag: 'wx'}),
+    ]);
   } finally {
     await client.close();
   }
+
+  const native = (...args: string[]) => invoke(process.execPath, [cli, '--mode', 'local',
+    '--config-root', configuration, '--config-file', 'config.json', ...args],
+  {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+  const input = ['--ref-file', 'wide-run.json', '--submission-ref-file', 'wide-submission.json'];
+  const cold = native('status', ...input, '--json');
+  assert.notEqual(cold.child.pid, process.pid);
+  const snapshot = JSON.parse((await cold).stdout);
+  assert.deepEqual(snapshot.ref, ref);
+  assert.equal(snapshot.state.run_id, state.run_id);
+  assertSucceeded(snapshot.state);
+  const read = native('read', ...input, '--result-name', 'records', '--attempt-id', 'hubspot-wide-cold-read',
+    '--purpose', 'inspection', '--format', 'jsonl', '--max-output-bytes', '65536');
+  assert.notEqual(read.child.pid, process.pid);
+  assert.deepEqual((await read).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expected);
+  assert.equal(observed().length, 5);
   fixture.scratch.passed();
 });

@@ -305,3 +305,67 @@ test "declared Object conversion checks the complete original member set before 
     Ok("[{\"location\":null}]"),
   )
 }
+
+///|
+test "a nested opaque token preserves UTF-16 and UTF-8 bounds independently" {
+  let position = RequiredNestedToken(
+    parent_at=["paging", "next"],
+    field_name="after",
+  )
+  let root = fn(token : String) {
+    admit_response(
+      @utf8.encode("{\"paging\":{\"next\":{\"after\":\"" + token + "\"}}}"),
+      1024,
+      30,
+      8,
+    ).unwrap().root
+  }
+  let supplementary = "😀".repeat(32)
+  assert_eq(
+    read_cursor(root(supplementary), position, 192, Some(64)),
+    Ok(Some(supplementary)),
+  )
+  assert_eq(
+    read_cursor(root(supplementary + "a"), position, 192, Some(64)),
+    Err(InvalidCursor),
+  )
+  assert_eq(
+    read_cursor(root("界".repeat(64)), position, 191, Some(64)),
+    Err(BudgetExceeded),
+  )
+  for
+    (body, expected) in [
+      (b"{}", Ok(None)),
+      (b"{\"paging\":{\"next\":{}}}", Err(InvalidCursor)),
+      (b"{\"paging\":{\"next\":null}}", Err(InvalidCursor)),
+      (b"{\"paging\":{\"next\":{\"after\":\"\"}}}", Err(InvalidCursor)),
+    ] {
+    let input = admit_response(body, 1024, 30, 8).unwrap()
+    assert_eq(read_cursor(input.root, position, 192, Some(64)), expected)
+  }
+}
+
+///|
+test "nullable calendar text uses the original Date contract and the fixed-width reservation" {
+  let column : Column = {
+    name: "day",
+    contract: @contract.primitive(DateType, nullable=true),
+    source: ScalarText(["day"], Temporal(text => Some(text))),
+  }
+  let body = b"{\"items\":[{\"day\":\"2026-12-24\"}]}"
+  assert_eq(
+    column_conversion_fixture(body, column, 1, 10),
+    Ok("[{\"day\":\"2026-12-24\"}]"),
+  )
+  assert_eq(column_conversion_fixture(body, column, 1, 9), Err(BudgetExceeded))
+  assert_eq(
+    column_conversion_fixture(b"{\"items\":[{\"day\":\"\"}]}", column, 1, 1),
+    Ok("[{\"day\":null}]"),
+  )
+  assert_eq(
+    column_conversion_fixture(
+      b"{\"items\":[{\"day\":\"2026-02-30\"}]}", column, 1, 10,
+    ),
+    Err(InvalidCell("day")),
+  )
+}

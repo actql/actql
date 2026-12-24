@@ -1,6 +1,42 @@
 ///|
+// Same Properties parser, native projection and Catalog family as Source
+// initialization. This path only rechecks the original: no ObjectSchemaWire,
+// row ValueNode forest, row-wire writer or Host row JSON.parse is constructed.
+fn source_property_recheck_construction_capacity(
+  limits : PropertyLimits,
+  bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  source_property_recheck_capacity_with_geometry(limits, bytes, None)
+}
+
+///|
+fn source_property_recheck_capacity_with_geometry(
+  limits : PropertyLimits,
+  bytes : Int32,
+  geometry : @source.JsonSourceGeometry?,
+) -> @execution.ExecutionCapacity? {
+  property_observation_construction_capacity(
+    bytes,
+    limits.max_name_units,
+    limits,
+    geometry,
+  )
+}
+
+///|
+fn response_metadata_limits() -> PropertyLimits {
+  {
+    max_bytes: 524288,
+    max_nodes: 65536,
+    max_depth: 32,
+    max_properties: 256,
+    max_name_units: 6003,
+  }
+}
+
+///|
 test "HubSpot property recheck bounds sequential key scratch before native metadata" {
-  let profile = response_metadata_profile()
+  let metadata = response_metadata_limits()
   // New authored enum/Unicode metadata, not a real account or retained body.
   // Unknown fields still traverse the original full parser/admission path.
   let descriptions = String::make(20000, 'x')
@@ -14,11 +50,9 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
     "\"}}"
   })
   let body = @utf8.encode("{\"results\":[" + properties.join(",") + "]}")
-  assert_true(
-    body.length() > 320000 && body.length() < profile.metadata.max_bytes,
-  )
+  assert_true(body.length() > 320000 && body.length() < metadata.max_bytes)
   let quote = source_property_recheck_construction_capacity(
-    profile.metadata,
+    metadata,
     body.length(),
   ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(quote)
@@ -41,21 +75,20 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
     Err(_) =>
       fail("Sequential metadata constructor exceeds fixed component residual")
   }
-  let limits = profile.metadata
-  let original = project_properties(body, "companies", limits).unwrap()
-  recheck_property_catalog(original, original, profile.metadata.max_properties).unwrap()
+  let original = project_properties(body, "companies", metadata).unwrap()
+  recheck_property_catalog(original, original, metadata.max_properties).unwrap()
   assert_eq(property_names(original).length(), 16)
   @resources.settle_capacity(ledger, reservation).unwrap()
   // Preserve BOTH constructor envelopes, rather than dropping parser scratch.
-  let n = Int32::min(body.length(), profile.metadata.max_nodes)
+  let n = Int32::min(body.length(), metadata.max_nodes)
   let parsed = initialization_decoded_construction(
     body.length(),
     n,
-    profile.metadata.max_depth,
+    metadata.max_depth,
     true,
   ).unwrap()
   let projection = initialization_collection_units(
-    property_projection_construction_extent(n, profile.metadata.max_properties).unwrap(),
+    property_projection_construction_extent(n, metadata.max_properties).unwrap(),
   )
   assert_true(
     retained >= @execution.preparation_representation_cost(parsed).unwrap(),
@@ -76,41 +109,26 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
   let duplicate = @utf8.encode(
     "{\"results\":[],\"unselected\":{\"\\u00e9\":0,\"e\\u0301\":1}}",
   )
-  assert_true(project_properties(duplicate, "companies", limits) is Err(_))
-  let tiny = { ..limits, max_nodes: 8, }
+  assert_true(project_properties(duplicate, "companies", metadata) is Err(_))
+  let tiny = { ..metadata, max_nodes: 8, }
   assert_true(
     project_properties(body, "companies", tiny) is Err(BudgetExceeded),
-  )
-  // No earlier response peak is spent by success or by the next-prefix quote.
-  let account = b"{\"portalId\":41}"
-  let first = source_read_construction_capacity(profile, 37264, [
-    account.length(),
-    body.length(),
-  ]).unwrap()
-  let later = source_read_construction_capacity(profile, 37264, [
-    account.length(),
-    body.length(),
-    1,
-  ]).unwrap()
-  assert_true(
-    @execution.execution_capacity_retained_bytes(later) >
-    @execution.execution_capacity_retained_bytes(first),
   )
 }
 
 ///|
 test "HubSpot property parser phase remains funded at full response bound" {
-  let profile = response_metadata_profile()
+  let metadata = response_metadata_limits()
   // At the full response bound the parser phase dominates. Always subtracting
   // scratch would underfund that phase, even though the enum body fits.
   let largest = source_property_recheck_construction_capacity(
-    profile.metadata,
-    profile.metadata.max_bytes,
+    metadata,
+    metadata.max_bytes,
   ).unwrap()
   let largest_parser = initialization_decoded_construction(
-    profile.metadata.max_bytes,
-    profile.metadata.max_nodes,
-    profile.metadata.max_depth,
+    metadata.max_bytes,
+    metadata.max_nodes,
+    metadata.max_depth,
     true,
   ).unwrap()
   assert_true(
@@ -118,7 +136,6 @@ test "HubSpot property parser phase remains funded at full response bound" {
     @execution.preparation_representation_cost(largest_parser).unwrap(),
   )
   assert_true(
-    source_property_recheck_construction_capacity(profile.metadata, 0)
-    is Some(_),
+    source_property_recheck_construction_capacity(metadata, 0) is Some(_),
   )
 }

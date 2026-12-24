@@ -45,23 +45,31 @@ pub fn admit_installed_prepared_http_list(
     InstalledHttpListPreparation,
     InstalledHttpSourceCodecIssue,
   ],
+  original_route~ : InstalledHttpListOriginalRoute? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  admit_installed_projected_http_source_with_layout(adoption, definition, (
-    selection,
-    read,
-  ) => {
-    setup(selection).bind(preparation => {
-      let layout = match preparation.binding {
-        ProjectResponse(_) => None
-        AdoptedColumns(list, _) =>
-          match installed_projected_list_column_capacity(list.columns) {
-            Some(capacity) => Some(capacity)
-            None => return Err(ResponseCapacity)
-          }
-      }
-      Ok((prepared_http_list_codec(read, preparation), layout))
-    })
-  })
+  admit_installed_projected_http_source_with_layout(
+    adoption,
+    definition,
+    (selection, read, max_cursor_utf16_units) => {
+      setup(selection).bind(preparation => {
+        let layout = match preparation.binding {
+          ProjectResponse(_) => None
+          AdoptedColumns(list, _) =>
+            match installed_projected_list_column_capacity(list.columns) {
+              Some(capacity) => Some(capacity)
+              None => return Err(ResponseCapacity)
+            }
+        }
+        Ok(
+          (
+            prepared_http_list_codec(read, preparation, max_cursor_utf16_units~),
+            layout,
+          ),
+        )
+      })
+    },
+    original_route~,
+  )
 }
 
 ///|
@@ -77,6 +85,7 @@ priv enum PreparedHttpListState {
 fn prepared_http_list_codec(
   read : InstalledProjectedHttpRead,
   preparation : InstalledHttpListPreparation,
+  max_cursor_utf16_units~ : Int32? = None,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
   let state : Ref[PreparedHttpListState] = Ref(
     if preparation.observations.is_empty() {
@@ -113,7 +122,7 @@ fn prepared_http_list_codec(
     }),
     quota_refusal: None,
     response_capacity: None,
-    consume: (_, reply, _) => {
+    consume: (_, reply, remaining) => {
       match state.val {
         Observing(index) =>
           preparation.observations[index]
@@ -136,7 +145,16 @@ fn prepared_http_list_codec(
           })
         Reading(original) =>
           read
-          .declared_query_page(original, reply)
+          .declared_query_page(
+            original,
+            reply,
+            max_cursor_utf16_units~,
+            remaining=if preparation.page_query is Some(_) {
+              Some(remaining)
+            } else {
+              None
+            },
+          )
           .map(projection => {
             match (projection, preparation.verification) {
               (
@@ -258,12 +276,26 @@ fn InstalledProjectedHttpRead::declared_query_page(
   self : Self,
   list : @list.ListSpec[Unit],
   reply : InstalledHttpSourceAcceptedReply,
+  max_cursor_utf16_units~ : Int32?,
+  remaining~ : Int64?,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  let limits = if remaining is Some(rows) {
+    // The previous page accepted the row count; cap the remaining page before decoding.
+    {
+      ..self.limits,
+      page_rows: Int64::min(self.limits.page_rows.to_int64(), rows)
+      .max(1L)
+      .to_int(),
+    }
+  } else {
+    self.limits
+  }
   installed_declared_http_list_page(
     list,
     (),
-    self.limits,
+    limits,
     self.columns,
     reply.body(),
+    max_cursor_utf16_units~,
   )
 }
