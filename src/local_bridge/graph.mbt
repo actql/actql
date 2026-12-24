@@ -30,6 +30,7 @@ pub(all) enum GraphBridgeIssue {
   GraphExecution(@bounded.Issue)
   GraphSnapshot(@snapshot.Issue)
   GraphSnapshotOutput(@graph.Issue)
+  DuplicateGraphEdgeKey(Int32)
 }
 
 ///|

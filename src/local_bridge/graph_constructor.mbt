@@ -173,20 +173,16 @@ fn graph_step(
             state.properties,
           )
         }
-        match appended {
+        let issue : GraphBridgeIssue? = match appended {
           Err(Storage(DuplicateNodeKey)) =>
-            return @bounded.Failed(
-              DuplicateGraphNodeKey(state.row),
-              progress,
-              used,
-            )
-          Err(_) =>
-            return @bounded.Failed(
-              InvalidGraphRecord(state.row),
-              progress,
-              used,
-            )
-          Ok(_) => ()
+            Some(DuplicateGraphNodeKey(state.row))
+          Err(Storage(DuplicateEdgeKey)) =>
+            Some(DuplicateGraphEdgeKey(state.row))
+          Err(_) => Some(InvalidGraphRecord(state.row))
+          Ok(_) => None
+        }
+        if issue is Some(issue) {
+          return @bounded.Failed(issue, progress, used)
         }
         state.keys = []
         state.source = []

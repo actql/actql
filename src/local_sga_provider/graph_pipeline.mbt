@@ -1028,6 +1028,8 @@ fn advance_execution(
             let failure = match cause {
               @bridge.DuplicateGraphNodeKey(_) =>
                 @connector.GraphDuplicateNodeKey
+              @bridge.DuplicateGraphEdgeKey(_) =>
+                @connector.GraphDuplicateEdgeKey
               _ => issue()
             }
             guard terminal_poll(value, progress, work, false, failure~)

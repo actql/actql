@@ -131,6 +131,7 @@ pub(all) enum GraphBridgeIssue {
   GraphExecution(@bounded_execution.Issue)
   GraphSnapshot(@bounded_graph_snapshot.Issue)
   GraphSnapshotOutput(@managed_graph_runtime.Issue)
+  DuplicateGraphEdgeKey(Int32)
 }
 
 type GraphSnapshotHandoff

@@ -124,15 +124,22 @@ test "Native Local Values preserves the original demanded arithmetic failure" {
 
 ///|
 test "Values terminal retains the common Graph rejection and leaves InputSet unclassified" {
-  let duplicate : NativeClientValuesWorkIssue = Execution(
+  let duplicate_node : NativeClientValuesWorkIssue = Execution(
     Driver(Configuration(@connector.GraphDuplicateNodeKey)),
+  )
+  let duplicate_edge : NativeClientValuesWorkIssue = Execution(
+    Driver(Configuration(@connector.GraphDuplicateEdgeKey)),
   )
   let unclassified : NativeClientValuesWorkIssue = Execution(
     Driver(Configuration(@connector.Execution(@execution.InputSet))),
   )
   assert_eq(
-    original_values_terminal_failure(duplicate).diagnostic(),
+    original_values_terminal_failure(duplicate_node).diagnostic(),
     (None, Some("compute.graph_duplicate_node_key")),
+  )
+  assert_eq(
+    original_values_terminal_failure(duplicate_edge).diagnostic(),
+    (None, Some("compute.graph_duplicate_edge_key")),
   )
   assert_eq(
     original_values_terminal_failure(unclassified).diagnostic(),
