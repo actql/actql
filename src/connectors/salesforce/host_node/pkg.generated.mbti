@@ -3,7 +3,6 @@ package "actql/actql/connectors/salesforce/host_node"
 
 import {
   "actql/actql/connectors/salesforce/catalog",
-  "actql/actql/connectors/salesforce/host",
   "actql/actql/execution_relation",
   "actql/actql/run_publication",
   "actql/actql/source_value",
@@ -165,18 +164,6 @@ pub fn salesforce_http_write_request_bytes_valid(Int32) -> Bool
 
 pub fn salesforce_implementation(String) -> @catalog.SalesforceImplementation raise SalesforceDeclarationBridgeIssue
 
-pub fn salesforce_managed_query_accept_page(@host.ManagedQuery, String, Bytes) -> @catalog.QueryPage raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_managed_query_cancel(@host.ManagedQuery) -> Bool
-
-pub fn salesforce_managed_query_complete(@host.ManagedQuery) -> Bool
-
-pub fn salesforce_managed_query_finish(@host.ManagedQuery) -> @execution_relation.ManagedOutputValueReceipt raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_managed_query_next_path(@host.ManagedQuery) -> String? raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_managed_query_row_count(@host.ManagedQuery) -> Int64
-
 pub fn salesforce_observation_construction_dimensions(@catalog.CatalogObservation) -> Array[Int32]
 
 pub fn salesforce_observation_construction_dimensions__js(@catalog.CatalogObservation) -> FixedArray[Int32]
@@ -200,8 +187,6 @@ pub fn salesforce_prepare_execution_mapping(@catalog.StaticDeclaration, String, 
 pub fn salesforce_prepare_execution_mapping__js(@catalog.StaticDeclaration, String, Int32, FixedArray[String], String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32, Int32) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_prepare_execution_write_body(@catalog.ExecutionMapping, @catalog.WriteProjection, Bytes, Int32, Int32, Int32) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_prepare_managed_query(@catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64, @execution_relation.ManagedOutputValues) -> @host.ManagedQuery raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_prepare_observed_preview_row(@catalog.SingleWriteRequest, @catalog.TargetObservation, Int32) -> @catalog.TargetPreviewRow raise SalesforceCatalogBridgeIssue
 
@@ -384,7 +369,6 @@ pub(all) suberror SalesforceCatalogBridgeIssue {
   WriteCollectionRequest(@catalog.WriteCollectionRequestIssue)
   WriteCollectionResponse(@catalog.WriteCollectionResponseIssue)
   QueryRead(@catalog.QueryReadIssue)
-  ManagedQuery(@host.ManagedQueryIssue)
   InvalidResource
   PreviewRows
 }
