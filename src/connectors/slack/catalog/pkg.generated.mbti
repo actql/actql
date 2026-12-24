@@ -28,7 +28,7 @@ pub fn next_slack_message_replies_request(SlackMessageReplies, SlackMessageRepli
 
 pub fn prepare_slack_command_request(SlackCommandKind, @value_admission.CheckedValue, String, String?, SlackCommandRequestLimits) -> Result[SlackCommandRequest, SlackCommandRequestIssue]
 
-pub fn prepare_slack_message_history(String, @declared_list.DecodeLimits) -> Result[SlackMessageHistory, SlackMessagePageIssue]
+pub fn prepare_slack_message_history(String, @declared_list.DecodeLimits, field_contract? : (String) -> @value_contract.Contract?) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
 pub fn prepare_slack_message_replies(SlackMessagePage, Int32, SlackMessageRepliesLimits) -> Result[SlackMessageReplies, SlackMessagePageIssue]
 

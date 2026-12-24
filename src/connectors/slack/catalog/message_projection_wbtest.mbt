@@ -8,8 +8,15 @@ fn projection_limits() -> SlackMessageProjectionLimits {
 }
 
 ///|
-fn projection_history(rows : String) -> (SlackMessageHistory, SlackMessagePage) {
-  let history = message_history()
+fn projection_history(
+  rows : String,
+  field_contract~ : (String) -> @contract.Contract? = _ => None,
+) -> (SlackMessageHistory, SlackMessagePage) {
+  let history = prepare_slack_message_history(
+    "C1",
+    message_limits(),
+    field_contract~,
+  ).unwrap()
   let request = begin_slack_message_history(history)
   let page = history_admit(history, request, rows, ",\"has_more\":false").unwrap()
   guard next_slack_message_history_request(history, page).unwrap() is None else {
@@ -41,7 +48,15 @@ fn projection_parent(extra : String) -> String {
 
 ///|
 test "Slack coalescence retains first original checked row and appends new original reply keys" {
-  let (history, page) = projection_history("[" + projection_parent("") + "]")
+  let original_id = message_field_contract("id")
+  let original_reactions = message_field_contract("reactions")
+  let (history, page) = projection_history("[" + projection_parent("") + "]", field_contract=name => {
+    match name {
+      "id" => Some(original_id)
+      "reactions" => Some(original_reactions)
+      _ => None
+    }
+  })
   let replies = projection_replies(
     page,
     "[" +
@@ -55,6 +70,10 @@ test "Slack coalescence retains first original checked row and appends new origi
   ).unwrap()
   assert_eq(slack_message_projection_row_count(result), 2)
   assert_true(physical_equal(result.rows[0], page.rows[0]))
+  for row in result.rows {
+    assert_true(physical_equal(row[0].contract, original_id))
+    assert_true(physical_equal(row[7].contract, original_reactions))
+  }
   assert_true(result.rows[0][3].value is @admitted.Null)
   assert_true(physical_equal(result.rows[1], replies.pages[0].original.rows[1]))
   assert_eq(

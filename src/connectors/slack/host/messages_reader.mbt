@@ -191,15 +191,18 @@ fn SlackMessagesCodec::begin_conversation(
   guard self.channels.get(self.next_channel) is Some(selection) else {
     return Err(InvalidResponse)
   }
-  let plan = @catalog.prepare_slack_message_history(selection, self.limits.page).bind(history => {
-      let original = @catalog.begin_slack_message_history(history)
-      slack_history_followup_request(
-        original,
-        self.read.bounds.page_size,
-        self.read.target_bytes(),
-      ).map(request => (history, original, request))
-    },
-  )
+  let plan = @catalog.prepare_slack_message_history(
+    selection,
+    self.limits.page,
+    field_contract=name => self.read.selected_column_contract(name),
+  ).bind(history => {
+    let original = @catalog.begin_slack_message_history(history)
+    slack_history_followup_request(
+      original,
+      self.read.bounds.page_size,
+      self.read.target_bytes(),
+    ).map(request => (history, original, request))
+  })
   plan
   .map_err(slack_message_page_issue)
   .map(start => {

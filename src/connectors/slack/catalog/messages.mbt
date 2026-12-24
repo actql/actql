@@ -22,6 +22,7 @@ pub struct SlackMessagePage {
   history_limited : Bool
   priv rows : Array[Array[@admitted.CheckedValue]]
   priv history_request : SlackMessageHistoryRequest?
+  priv fields : Array[(String, @contract.Contract)]
   priv facts : Array[SlackMessageFacts]
 }
 
@@ -345,7 +346,7 @@ pub fn project_slack_message_page(
   limits : @list.DecodeLimits,
 ) -> Result[SlackMessagePage, SlackMessagePageIssue] {
   // Generic/partial/thread DATA cannot declare the original history context.
-  project_message_page(bytes, channel, limits, None)
+  project_message_page(bytes, channel, limits, None, slack_message_fields())
 }
 
 ///|
@@ -354,6 +355,7 @@ fn project_message_page(
   channel : String,
   limits : @list.DecodeLimits,
   original_history : SlackMessageHistoryRequest?,
+  fields : Array[(String, @contract.Contract)],
 ) -> Result[SlackMessagePage, SlackMessagePageIssue] {
   if limits.max_bytes <= 0 ||
     limits.max_nodes <= 0 ||
@@ -452,9 +454,6 @@ fn project_message_page(
   if has_more && next is None && count == 0 {
     return Err(InvalidPagination)
   }
-  let columns = slack_message_column_names().map(name => {
-    (name, message_field_contract(name))
-  })
   let rows = []
   let facts = []
   let ids : Map[String, Bool] = Map([])
@@ -499,7 +498,7 @@ fn project_message_page(
       FetchReplies
     }
     let values = []
-    for (name, contract) in columns {
+    for (name, contract) in fields {
       let runtime = match
         message_runtime_cell(
           bytes,
@@ -543,6 +542,7 @@ fn project_message_page(
     history_limited,
     rows,
     history_request: original_history,
+    fields,
     facts,
   })
 }

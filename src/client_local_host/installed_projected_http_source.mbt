@@ -458,6 +458,15 @@ pub fn InstalledProjectedHttpRead::decode_limits(
 }
 
 ///|
+/// Lend the contract of a selected field before a custom codec admits it.
+pub fn InstalledProjectedHttpRead::selected_column_contract(
+  self : Self,
+  name : String,
+) -> @contract.Contract? {
+  self.columns.search(name).bind(index => (self.column_contract)(index))
+}
+
+///|
 pub fn InstalledProjectedHttpRead::target_bytes(self : Self) -> Int32 {
   self.limits.target_bytes
 }

@@ -3553,6 +3553,7 @@ pub fn InstalledProjectedHttpRead::checked_rows(Self, Array[String], Array[Array
 pub fn InstalledProjectedHttpRead::decode_limits(Self) -> @declared_list.DecodeLimits
 pub fn InstalledProjectedHttpRead::list_request(Self, @declared_list.RequestSpec, String?, Int64) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue]
 pub fn InstalledProjectedHttpRead::project_page(Self, @connector_read.Page[Array[@json.Json]], String, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
+pub fn InstalledProjectedHttpRead::selected_column_contract(Self, String) -> @value_contract.Contract?
 pub fn InstalledProjectedHttpRead::target_bytes(Self) -> Int32
 pub fn InstalledProjectedHttpRead::total_response_bytes(Self) -> Int64
 

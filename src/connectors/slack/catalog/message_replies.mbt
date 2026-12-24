@@ -11,6 +11,7 @@ pub struct SlackMessageReplies {
   priv channel : String
   priv target_ts : String
   priv limits : SlackMessageRepliesLimits
+  priv fields : Array[(String, @contract.Contract)]
   priv mut completed : Bool
   priv pages : Array[SlackMessageRepliesPage]
   priv seen_cursors : Map[String, Bool]
@@ -63,6 +64,7 @@ pub fn prepare_slack_message_replies(
     channel: source.channel,
     target_ts,
     limits,
+    fields: source_page.fields,
     completed: false,
     pages: [],
     seen_cursors: Map([]),
@@ -143,7 +145,13 @@ pub fn admit_slack_message_replies_page(
   bytes : Bytes,
 ) -> Result[SlackMessageRepliesPage, SlackMessagePageIssue] {
   let original = match
-    project_slack_message_page(bytes, replies.channel, replies.limits.page) {
+    project_message_page(
+      bytes,
+      replies.channel,
+      replies.limits.page,
+      None,
+      replies.fields,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

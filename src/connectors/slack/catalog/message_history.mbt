@@ -5,6 +5,7 @@
 pub struct SlackMessageHistory {
   priv channel : String
   priv limits : @list.DecodeLimits
+  priv fields : Array[(String, @contract.Contract)]
   priv pages : Array[SlackMessagePage]
   priv mut completed : Bool
   priv seen_cursors : Map[String, Bool]
@@ -23,6 +24,7 @@ pub struct SlackMessageHistoryRequest {
 pub fn prepare_slack_message_history(
   channel : String,
   limits : @list.DecodeLimits,
+  field_contract~ : (String) -> @contract.Contract? = _ => None,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
   if channel.is_empty() ||
     @scalar.admit_utf8_length(channel, limits.max_value_text_bytes) is Err(_) {
@@ -31,6 +33,13 @@ pub fn prepare_slack_message_history(
   Ok({
     channel,
     limits,
+    fields: slack_message_column_names().map(name => {
+      let contract = match field_contract(name) {
+        Some(original) => original
+        None => message_field_contract(name)
+      }
+      (name, contract)
+    }),
     pages: [],
     completed: false,
     seen_cursors: Map([]),
@@ -73,7 +82,13 @@ pub fn admit_slack_message_history_page(
   bytes : Bytes,
 ) -> Result[SlackMessagePage, SlackMessagePageIssue] {
   let page = match
-    project_message_page(bytes, history.channel, history.limits, Some(request)) {
+    project_message_page(
+      bytes,
+      history.channel,
+      history.limits,
+      Some(request),
+      history.fields,
+    ) {
     Ok(page) => page
     Err(issue) => return Err(issue)
   }
