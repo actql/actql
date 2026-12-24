@@ -188,3 +188,37 @@ test "supplied key cursor rejects a narrowed unavailable input before continuing
     is Err(WrongOrigin),
   )
 }
+
+///|
+test "supplied key cursor checks the provider at slice entry and completion" {
+  for revoke_on_complete in [false, true] {
+    let calls = Ref(0)
+    let permitted = Ref(true)
+    let input = restrict_supplied_relation_read(supplied_key_test_input(), () => {
+      calls.val += 1
+      if revoke_on_complete && calls.val == 2 {
+        permitted.val = false
+      }
+      permitted.val
+    })
+    let validation = start_supplied_key_validation(
+        @bounded.control(),
+        input,
+        19,
+        100,
+        5,
+      )
+      .unwrap()
+      .unwrap()
+    calls.val = 0
+    let poll = advance_supplied_key_validation(validation, 500).unwrap()
+    assert_eq(calls.val, 2)
+    if revoke_on_complete {
+      assert_true(poll is @bounded.FailedWith(WrongOrigin, ..))
+    } else {
+      assert_true(poll is @bounded.Completed(0, ..))
+    }
+    assert_true(cleanup_supplied_key_validation(validation) is Ok(true))
+    assert_eq(validation.state.workspace.live, 0)
+  }
+}

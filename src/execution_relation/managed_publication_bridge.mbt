@@ -197,8 +197,23 @@ pub fn[T] managed_publication_original_fits_row_limits(
   let fields = @schema.field_count(receipt.schema)
   let flat = for index in 0..<fields {
     let field = @schema.field_at(receipt.schema, index).unwrap()
-    if !json_leaf_representation_contract(@schema.field_contract(field)) {
-      break false
+    // The canonical wire emits these admitted scalar shapes as one
+    // JSON token, even when their typed representation carries extra data.
+    match @schema.field_contract(field).shape {
+      @contract.Text(_)
+      | @contract.Number
+      | @contract.Boolean
+      | @contract.Timestamp
+      | @contract.Date
+      | @contract.Decimal(..)
+      | @contract.Signed64
+      | @contract.Bytes => ()
+      @contract.Json
+      | @contract.Array(_, ..)
+      | @contract.Object(_)
+      | @contract.Vector(..)
+      | @contract.ResourceRef(..)
+      | @contract.ContentRef(..) => break false
     }
   } nobreak {
     true

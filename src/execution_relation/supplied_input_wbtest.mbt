@@ -381,6 +381,8 @@ fn long_supplied_projection_fixture(
   output_text_bytes : Int32,
   output_work~ : Int32 = 6000,
   max_entries~ : Int32 = 100,
+  current~ : () -> Bool = () => true,
+  constrain~ : (GeneratedSequence) -> GeneratedSequence = generated => generated,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, SuppliedRelationRead) raise {
   let owner = input_owner()
   let text = Array::make(256, "aaaaaaaaaaaaaaaa").join("")
@@ -391,7 +393,7 @@ fn long_supplied_projection_fixture(
     max_rows=1,
     { max_nodes: 10, max_text_bytes: 5000, max_depth: 10, max_work: 6000, },
   ).unwrap()
-  let read = prepare_supplied_relation_read(owner, 0, captured, fn() { true }).unwrap()
+  let read = prepare_supplied_relation_read(owner, 0, captured, current).unwrap()
   let sequence = prepared_sequence(owner)
   let node = @lower.node_at(@lower.bound_preparation(owner), 0).unwrap()
   let generated = prepare_generated_sequence(
@@ -405,7 +407,7 @@ fn long_supplied_projection_fixture(
   let control = @bounded.control()
   let active = start_bounded_binding_rows_supplied(
     control,
-    generated,
+    constrain(generated),
     read,
     1,
     { max_nodes: 10, max_text_bytes: 5000, max_depth: 10, max_work: 6000, },
@@ -421,6 +423,61 @@ fn long_supplied_projection_fixture(
     10000,
   ).unwrap()
   (control, active, read)
+}
+
+///|
+test "supplied projection rechecks the original after workspace and retained reservations" {
+  for retained in [false, true] {
+    let current = Ref(true)
+    let revoked = Ref(false)
+    let active : Ref[BoundedBindingRowsExecution?] = Ref(None)
+    let revoke = () => {
+      if active.val is Some(owner) &&
+        (!retained || owner.state.phase is CommitOutputRow) {
+        revoked.val = true
+        current.val = false
+      }
+    }
+    let (_, execution, _) = long_supplied_projection_fixture(
+      4098,
+      current=() => current.val,
+      constrain=generated => {
+        bind_generated_workspace_growth(
+          generated,
+          compute_test_limits(),
+          536870912L,
+          _ => {
+            revoke()
+            Ok(())
+          },
+          prepaid_operation_slots=Some(0),
+          meter_retained_outputs=retained,
+          reserve_retained=if retained {
+            Some((_, _) => {
+              revoke()
+              Ok(())
+            })
+          } else {
+            None
+          },
+        ).unwrap()
+      },
+    )
+    active.val = Some(execution)
+    let outcome = for _ in 0..<32 {
+      match advance_bounded_binding_rows(execution, 1024).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        terminal => break Some(terminal)
+      }
+    } nobreak {
+      None
+    }
+    assert_true(outcome is Some(BoundedBindingRowsFailed(InvalidExecution, ..)))
+    assert_true(revoked.val && execution.state.retired_after_reservation.val)
+    assert_true(execution.state.rows.val is None)
+    assert_eq(execution.state.output.unwrap().buffer.rows.length(), 0)
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+  }
 }
 
 ///|

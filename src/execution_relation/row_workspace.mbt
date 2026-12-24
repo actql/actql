@@ -6,13 +6,24 @@
 priv struct RowWorkspace {
   limit : Int32
   growth : WorkspaceGrowth?
+  after_reservation : (() -> Bool)?
   mut live : Int32
   mut peak : Int32
 }
 
 ///|
 fn row_workspace(limit : Int32) -> RowWorkspace {
-  { limit, growth: None, live: if limit < 0 { -1 } else { 0 }, peak: 0, }
+  {
+    limit,
+    growth: None,
+    after_reservation: None,
+    live: if limit < 0 {
+      -1
+    } else {
+      0
+    },
+    peak: 0,
+  }
 }
 
 ///|
@@ -31,7 +42,12 @@ fn reserve_slots(w : RowWorkspace, count : Int32) -> Bool {
   }
   if w.growth is Some(growth) {
     if count > 2147483647 - growth.slots ||
-      !grow_workspace(growth, growth.slots + count, growth.logical) {
+      !grow_workspace(
+        growth,
+        growth.slots + count,
+        growth.logical,
+        after_reservation=w.after_reservation,
+      ) {
       return false
     }
   }

@@ -141,6 +141,7 @@ fn grow_workspace(
   text~ : Int64? = None,
   measured~ : Int64? = None,
   retained~ : Int64? = None,
+  after_reservation~ : (() -> Bool)? = None,
   quote~ : (WorkspaceGrowth, Int32, Int64, Int64, Int64, Int64, Int64) -> Int64? = workspace_required_bytes,
 ) -> Bool {
   let value_nodes = value_nodes.unwrap_or(growth.value_nodes)
@@ -198,9 +199,20 @@ fn grow_workspace(
       minimum_retained
     }
     let reserve = fn(bytes, retained_bytes) {
-      match growth.reserve_retained {
+      let result = match growth.reserve_retained {
         Some(reserve) => reserve(bytes, retained_bytes)
         None => (growth.reserve)(bytes)
+      }
+      if after_reservation is Some(check) && !check() {
+        // A paid reservation stays with its original Task when its input
+        // ceases to be current during the callback.
+        if result is Ok(_) {
+          growth.funded = bytes
+          growth.retained_funded = retained_bytes
+        }
+        Err(WorkspaceUnavailable)
+      } else {
+        result
       }
     }
     growth.busy = true
@@ -498,7 +510,13 @@ fn fund_output_retention(
     return false
   }
   let next = total + (required - budget.retention_funded)
-  if !grow_workspace(growth, growth.slots, growth.logical, retained=Some(next)) {
+  if !grow_workspace(
+      growth,
+      growth.slots,
+      growth.logical,
+      retained=Some(next),
+      after_reservation=budget.after_reservation,
+    ) {
     return false
   }
   budget.retention_funded = required

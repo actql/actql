@@ -58,11 +58,12 @@ fn prepare_admitted_output_with_schema(
   schema : @schema.Schema,
   max_rows : Int32,
   limits : ValueLimits,
+  after_reservation~ : (() -> Bool)? = None,
 ) -> Result[AdmittedOutput, CaptureIssue] {
   if max_rows < 0 {
     return Err(InvalidCaptureLimits)
   }
-  let budget = match value_budget(limits) {
+  let budget = match value_budget(limits, after_reservation~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -111,6 +112,7 @@ fn prepare_bounded_sequence_admitted_output(
   target : @pipeline.Target,
   max_rows : Int32,
   limits : ValueLimits,
+  after_reservation~ : (() -> Bool)? = None,
 ) -> Result[AdmittedOutput, CaptureIssue] {
   let preparation = generated_completion_preparation(generated)
   guard completion_preparation_schema(preparation, target) is Some(schema) else {
@@ -122,6 +124,7 @@ fn prepare_bounded_sequence_admitted_output(
     schema,
     max_rows,
     limits,
+    after_reservation~,
   ).map(output => {
     output.buffer.deferred_reclamation = true
     output.buffer.budget.retention = generated.working

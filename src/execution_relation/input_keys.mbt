@@ -616,15 +616,24 @@ pub fn start_supplied_key_validation(
         if @bounded.stop_requested(reader) is Some(reason) {
           return @bounded.Stopped(reason, used, used)
         }
-        guard state.supplied is Some(read) &&
-          supplied_relation_read_available(read) else {
-          return @bounded.Failed(InputKeyIssue::WrongOrigin, used, used)
+        // This cursor reads captured rows and uses a fixed local workspace.
+        // Neither path calls the provider between this check and completion.
+        if used == 0 {
+          guard state.supplied is Some(read) &&
+            supplied_relation_read_available(read) else {
+            return @bounded.Failed(InputKeyIssue::WrongOrigin, used, used)
+          }
         }
         used += 1
         match step_input_key_cursor(state) {
           Err(issue) => return @bounded.Failed(issue, used, used)
-          Ok(true) =>
+          Ok(true) => {
+            guard state.supplied is Some(read) &&
+              supplied_relation_read_available(read) else {
+              return @bounded.Failed(InputKeyIssue::WrongOrigin, used, used)
+            }
             return @bounded.Complete(state.control.remaining, used, used)
+          }
           Ok(false) => ()
         }
       }

@@ -554,3 +554,96 @@ test "managed publication import quotes actual long text separately from syntax 
   assert_true(geometry.row.max_nodes < 100)
   assert_true(geometry.row.max_nodes < geometry.row.max_bytes)
 }
+
+///|
+test "original publication proves decimal and timestamp scalar wire bounds" {
+  let owner = bound_pipeline(
+    "[{\"values\":{\"schema\":{\"d\":{\"type\":\"decimal\",\"precision\":4,\"scale\":2,\"nullable\":true},\"t\":{\"type\":\"timestamp\",\"nullable\":true}},\"rows\":[{\"d\":\"1.20\",\"t\":\"2000-02-29T12:30:00.000Z\"}]},\"as\":\"values_0\"}]",
+  )
+  let preparation = prepare_completion(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    ["values_0"],
+    10000,
+    1000,
+  ).unwrap()
+  let admitted = prepare_admitted_output(
+    owner,
+    Step(0),
+    1,
+    stream_value_limits(),
+  ).unwrap()
+  append_admitted_output_wire(
+    admitted,
+    "{\"d\":\"1.20\",\"t\":\"2000-02-29T12:30:00.000Z\"}",
+    retained_row_test_limits(),
+  ).unwrap()
+  let rows = finish_admitted_output(admitted).unwrap()
+  let port = prepare_trusted_output_port(preparation, Step(0), 1000, 10000, (
+    _ : Unit,
+  ) => Some(rows)).unwrap()
+  let original = complete_trusted_output(port, ()).unwrap()
+  let values = prepare_managed_output_values(
+    owner,
+    Step(0),
+    1,
+    stream_value_limits(),
+    4096,
+    { ..managed_test_measure_limits(), max_depth: 100, },
+  ).unwrap()
+  let live = Ref(true)
+  let retention = prepare_managed_output_retention_port(values, (
+    receipt : ManagedOutputValueReceipt,
+  ) => Some((receipt, 7, 128L, () => live.val))).unwrap()
+  append_completed_projection_managed_values(values, original, 0).unwrap()
+  let material = retain_managed_output(
+    retention,
+    finish_managed_output_values(values).unwrap(),
+  ).unwrap()
+  let port = prepare_managed_completion_port(
+    selected_managed_execution_profile(),
+    preparation,
+    Step(0),
+    1000,
+    10000,
+    (_ : Unit) => Some(material),
+  ).unwrap()
+  let completed = complete_managed_output(port, ()).unwrap()
+  assert_eq(material.receipt.measured_depth, 100)
+  let bytes = managed_output_value_row_wire_bound(
+    material.receipt,
+    None,
+    10,
+    1000,
+  ).unwrap()
+  let limits : RetainedRowDecodeLimits = {
+    max_bytes: bytes,
+    max_nodes: 5,
+    max_depth: 1,
+    max_text_bytes: bytes,
+  }
+  assert_true(
+    managed_publication_original_fits_row_limits(
+      completed, material, limits, 10, bytes,
+    ),
+  )
+  for
+    narrow in [
+      { ..limits, max_bytes: bytes - 1, },
+      { ..limits, max_text_bytes: bytes - 1, },
+      { ..limits, max_nodes: 4, },
+      { ..limits, max_depth: 0, },
+    ] {
+    assert_false(
+      managed_publication_original_fits_row_limits(
+        completed, material, narrow, 10, bytes,
+      ),
+    )
+  }
+  live.val = false
+  assert_false(
+    managed_publication_original_fits_row_limits(
+      completed, material, limits, 10, bytes,
+    ),
+  )
+}

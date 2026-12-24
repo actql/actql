@@ -40,6 +40,7 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
   let read_physical_result = self.compute.map(compute => {
     (task, limits) => compute.read_result(task, limits)
   })
+  let borrow_original = !@host.client_compiled_run_has_infers(self.compiled)
   self.output_bridges = Some(bridges)
   for index in 0..<count {
     let bridge = match
@@ -51,6 +52,7 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
         limits,
         publication=self.publication,
         fund_additional_bridge=index > 0,
+        borrow_original~,
         read_physical_result~,
       ) {
       Err(issue) => return Err(LocalExport(issue))

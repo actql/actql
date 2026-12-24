@@ -52,6 +52,7 @@ priv struct ValueBudget {
   mut work : Int32
   mut external_work : Int32
   mut retention : WorkspaceGrowth?
+  after_reservation : (() -> Bool)?
   mut retention_funded : Int64
   mut storage_nodes : Int32
   mut storage_text : Int32
@@ -64,7 +65,10 @@ priv struct ValueBudget {
 }
 
 ///|
-fn value_budget(limits : ValueLimits) -> Result[ValueBudget, CaptureIssue] {
+fn value_budget(
+  limits : ValueLimits,
+  after_reservation~ : (() -> Bool)? = None,
+) -> Result[ValueBudget, CaptureIssue] {
   if limits.max_nodes < 0 ||
     limits.max_text_bytes < 0 ||
     limits.max_depth < 0 ||
@@ -78,6 +82,7 @@ fn value_budget(limits : ValueLimits) -> Result[ValueBudget, CaptureIssue] {
       work: 0,
       external_work: 0,
       retention: None,
+      after_reservation,
       retention_funded: 0L,
       storage_nodes: 0,
       storage_text: 0,

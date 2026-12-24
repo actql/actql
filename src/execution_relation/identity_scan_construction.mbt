@@ -362,7 +362,13 @@ pub fn completed_relation_identity_scan_slice_capacity(
   if value.preparation is Some(_) {
     identity_scan_next_capacity(value).map(capacity => (capacity, 1))
   } else {
-    let quantum = Int32::max(1, Int32::min(256, value.max_work - value.work))
+    guard value.stream is Some(stream) else { return None }
+    // Bound this turn by the remaining row/column positions. A position can
+    // still take multiple transitions, all individually charged by the scan.
+    let remaining_rows = (IndexedRows::row_count(stream.rows) - stream.row).to_int64()
+    let columns = Int64::max(1L, stream.order.columns.length().to_int64())
+    let quantum = Int64::min(8192L, remaining_rows * columns).to_int()
+    let quantum = Int32::max(1, Int32::min(quantum, value.max_work - value.work))
     identity_scan_next_capacity(value, slice=quantum).map(capacity => {
       (capacity, quantum)
     })

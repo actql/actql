@@ -423,6 +423,7 @@ fn[T : RelationRows] prepare_sequence_with_importers(
             validate_captured_keys(captured, control, {
               limit: limits.operation_entries,
               growth: None,
+              after_reservation: None,
               live: 0,
               peak: 0,
             }) {
@@ -433,6 +434,7 @@ fn[T : RelationRows] prepare_sequence_with_importers(
             validate_captured_scores(captured, control, {
               limit: limits.operation_entries,
               growth: None,
+              after_reservation: None,
               live: 0,
               peak: 0,
             }) {

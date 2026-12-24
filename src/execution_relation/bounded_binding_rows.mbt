@@ -846,6 +846,8 @@ fn bounded_row_comparison_step(
 priv struct BoundedBindingRowsState {
   input : FixedRelationRead
   available : () -> Bool
+  scoped_projection : Bool
+  retired_after_reservation : Ref[Bool]
   bindings : @lower.PreparedBindings?
   predicate : @lower.Expression?
   assertion : Bool
@@ -3655,6 +3657,9 @@ fn bounded_binding_rows_step(
         guard state.output is Some(output) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
+        if state.scoped_projection && !(state.available)() {
+          return fail_bounded_binding_rows(InvalidExecution, progress, used)
+        }
         // These direct paths already charged their complete original output
         // usage. Fund that same cumulative DATA before persistent row transfer;
         // the small checked-cell append below funds at its existing commit.
@@ -4458,9 +4463,33 @@ fn start_bounded_binding_rows_with_input(
       return Err(InvalidExecution)
     }
   }
+  // The direct path cannot call an evaluator between these reads. Both
+  // budgets use the same check only after an actual reservation callback.
+  let scoped_projection = input is SuppliedRelation(_) &&
+    projection is Some(_) &&
+    logical is None &&
+    !preserve_presence &&
+    @schema.all_fields_required(input_schema)
+  let available = fn() { bounded_binding_input_available(input) }
+  let retired_after_reservation = Ref(false)
+  let after_reservation = if scoped_projection {
+    Some(fn() {
+      let current = available()
+      if !current {
+        retired_after_reservation.val = true
+      }
+      current
+    })
+  } else {
+    None
+  }
   let output = match
     prepare_bounded_sequence_admitted_output(
-      generated, target, max_rows, values,
+      generated,
+      target,
+      max_rows,
+      values,
+      after_reservation~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Capture(issue))
@@ -4497,7 +4526,7 @@ fn start_bounded_binding_rows_with_input(
     }
   }
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  let workspace = working_row_workspace(generated, max_entries)
+  let workspace = { ..working_row_workspace(generated, max_entries), after_reservation, }
   // The scope retains every admitted input root alongside the unchanged
   // transient expression allowance. max_entries alone is not a row ceiling.
   let scope_limit = if logical is Some(_) {
@@ -4518,11 +4547,16 @@ fn start_bounded_binding_rows_with_input(
       !reserve_slots(workspace, fixed_relation_read_row_count(input))
     ) {
     cancel_admitted_output(output) |> ignore
+    if retired_after_reservation.val {
+      return Err(InvalidExecution)
+    }
     return Err(Rows(RowLimit))
   }
   let state : BoundedBindingRowsState = {
     input,
-    available: fn() { bounded_binding_input_available(input) },
+    available,
+    scoped_projection,
+    retired_after_reservation,
     bindings,
     predicate,
     assertion,
@@ -4729,6 +4763,11 @@ pub fn advance_bounded_binding_rows(
     }
     Ok(@bounded.FailedWith(issue, progress~, work~)) => {
       value.token = None
+      let issue = if value.state.retired_after_reservation.val {
+        BoundedBindingRowsIssue::InvalidExecution
+      } else {
+        issue
+      }
       Ok(BoundedBindingRowsFailed(issue, progress~, work~))
     }
     Ok(@bounded.StoppedWith(reason, progress~, work~)) => {

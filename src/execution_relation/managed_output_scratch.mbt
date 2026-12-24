@@ -11,7 +11,13 @@ fn fund_managed_output_metadata(budget : ValueBudget, bytes : Int64) -> Bool {
     growth.failed = true
     return false
   }
-  grow_workspace(growth, growth.slots, growth.logical, retained=Some(next))
+  grow_workspace(
+    growth,
+    growth.slots,
+    growth.logical,
+    retained=Some(next),
+    after_reservation=budget.after_reservation,
+  )
 }
 
 ///|
@@ -46,6 +52,7 @@ fn prepare_managed_output_scratch(
       growth.slots,
       growth.logical,
       retained=Some(retained),
+      after_reservation=budget.after_reservation,
     ) else {
     return false
   }
@@ -66,7 +73,13 @@ fn prepare_managed_output_scratch(
       }
       guard checked_preparation_add_product(growth.text, delta, 1L)
         is Some(text) &&
-        grow_workspace(growth, growth.slots, growth.logical, text=Some(text)) else {
+        grow_workspace(
+          growth,
+          growth.slots,
+          growth.logical,
+          text=Some(text),
+          after_reservation=budget.after_reservation,
+        ) else {
         return false
       }
       // Conservatively keep this bounded traversal/backing peak with the
