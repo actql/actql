@@ -100,7 +100,7 @@ async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuati
     assert.equal(terminal.result_available, !exhaustReplyContinuation);
     if (exhaustReplyContinuation) {
       assert.deepEqual(terminal.terminal_error,
-        {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication'});
+        {code: 'ACTQL_E_EXECUTION_LIMIT', message: 'Source read exceeded its request limit'});
     }
     const rows = [
       {id: 'C1:1.000001', channel: 'C1', text: 'parent'},
