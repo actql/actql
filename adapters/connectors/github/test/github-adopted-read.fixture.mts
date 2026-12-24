@@ -201,9 +201,11 @@ async function adopt(t: TestContext, scenario: Scenario, resource: string) {
 
 const modes = ['local', 'https'] as const;
 
-async function openClient(mode: typeof modes[number], directory: string, account: Uint8Array, root: string) {
+async function openClient(mode: typeof modes[number], directory: string, account: Uint8Array, root: string,
+  resolveSourceSecret?: () => Promise<string>) {
   if (mode === 'local') {
-    const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, resolveSourceSecret}});
     return {client, close: () => client.close()};
   }
   const tlsRoot = join(root, 'https-host');
@@ -213,7 +215,7 @@ async function openClient(mode: typeof modes[number], directory: string, account
   const before = getCACertificates('default');
   const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
     await import(pathToFileURL(installed('@actql/local-node/http-host')).href);
-  const host = await openInstalledRemoteHttpHost({directory, authenticate: header => header === `Bearer ${token}`
+  const host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret, authenticate: header => header === `Bearer ${token}`
     ? 'operator' : undefined, authorization: {
     principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
     currentAccount: principal => principal === 'operator' ? account : undefined,
@@ -258,12 +260,18 @@ for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => (
       : scenario === 'success' ? rows : undefined;
     const program = githubProgram(resource, scenario === 'comments' ? commentFields : fields);
     const {directory, configuration, provider, scratch, account} = await adopt(t, scenario, resource);
-    const {client, close} = await openClient(mode, directory, account, scratch.path);
+    let secretReads = 0;
+    const resolveSourceSecret = scenario === 'success' ? async () => {
+      secretReads++;
+      return fixtureSecret;
+    } : undefined;
+    const {client, close} = await openClient(mode, directory, account, scratch.path, resolveSourceSecret);
     const submissionRef = client.newSubmission({nonce: `github-${scenario}-${mode}`});
     let ref: RunReference;
     let state: RunState;
     try {
       assert.equal(provider.seen().length, 1);
+      assert.equal(secretReads, 0, 'restoring the published Source does not resolve credentials');
       const run = await client.startSource(program, {format: 'json', submissionRef});
       ref = run.ref;
       state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
@@ -303,6 +311,8 @@ for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => (
       return [/^query (\w+)\(/u.exec(query)?.[1], variables.id];
     });
     assert.deepEqual(readRequests(), expected);
+    const acquiredSecrets = secretReads;
+    if (resolveSourceSecret !== undefined) assert(acquiredSecrets > 0);
     const submission = 'sdk-submission.json';
     const reference = 'sdk-run.json';
     await Promise.all([
@@ -345,6 +355,7 @@ for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => (
       await assert.rejects(delivery, {code: 1, stdout: ''});
     }
     assert.deepEqual(readRequests(), expected);
+    assert.equal(secretReads, acquiredSecrets);
     t.diagnostic(JSON.stringify({mode, scenario, runId: state.run_id, terminalCode: state.terminal_error?.code,
       physicalStop: state.control?.physical_stop, sends: expected.length, coldSends: 0}));
     scratch.passed();

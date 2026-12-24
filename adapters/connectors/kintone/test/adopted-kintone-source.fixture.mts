@@ -263,6 +263,7 @@ for (const {scenario, transport} of [
       assert(before.outcome === 'completed', JSON.stringify(before));
       assert.equal(before.report.verdict, 'verified');
       assert.deepEqual(observed(), []);
+      assert.equal(resolutions, 0, 'opening and checking the adopted Source do not resolve credentials');
       const submission = client.newSubmission({nonce: 'kintone-adopted-sdk'});
       const execution = await client.startSource(sql, {format: 'sql', submissionRef: submission});
       const status = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
