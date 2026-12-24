@@ -30,7 +30,6 @@ priv struct Decoder {
   accept : (Bytes) -> Result[Unit, @catalog.GraphqlResponseIssue]
   finish : () -> Result[(Array[Json], String?), @catalog.GraphqlResponseIssue]
   retire : () -> Unit
-  use_cid : String
 }
 
 ///|
@@ -160,14 +159,12 @@ fn GitHubRead::request(
 ///|
 fn GitHubRead::start_decoder(
   self : Self,
-  reply : @http.Receipt,
+  body : Bytes,
   remaining : Int32,
 ) -> Result[Decoder, @catalog.GraphqlResponseIssue] {
   let repository = self.repository
   let size = self.limits.page_size
   let limits = self.page_limits(size)
-  let body = reply.response.body
-  let use_cid = reply.use_cid
   match self.resource {
     Issues(_) =>
       @catalog.begin_issue_page_read(
@@ -193,7 +190,6 @@ fn GitHubRead::start_decoder(
           })
         },
         retire: () => @catalog.issue_page_read_close(original),
-        use_cid,
       })
     PullRequests(_) =>
       @catalog.begin_pull_request_page_read(
@@ -219,7 +215,6 @@ fn GitHubRead::start_decoder(
           })
         },
         retire: () => @catalog.pull_request_page_read_close(original),
-        use_cid,
       })
     Comments => Err(InvalidResponse)
   }
@@ -259,7 +254,7 @@ fn GitHubRead::accept(
       decoder
     }
     None =>
-      match self.start_decoder(receipt, remaining) {
+      match self.start_decoder(receipt.response.body, remaining) {
         Err(issue) => return Err(Decode(issue))
         Ok(decoder) => {
           self.retirements.push(decoder.retire)
@@ -272,7 +267,7 @@ fn GitHubRead::accept(
     Ok(Some(body)) => {
       self.child = Some(decoder)
       self.pending = Some(body)
-      Ok(Observation)
+      Ok(ContinuePage)
     }
     Ok(None) => {
       self.child = None
@@ -283,7 +278,7 @@ fn GitHubRead::accept(
           page.0,
           page.0.length(),
           page.1.map(cursor => @progress.Cursor(cursor)).unwrap_or(Done),
-          decoder.use_cid,
+          receipt.use_cid,
         )
       })
     }

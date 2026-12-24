@@ -245,6 +245,71 @@ async test "GitHub errors in HTTP 200 refuse the actual reader before custody" {
 }
 
 ///|
+async test "GitHub retains the listing receipt when a child exhausts quota" {
+  let original = try! @utf8.decode(native_pull_request_bridge_body())
+  let listing = original
+    .replace(
+      old="\"pullRequests\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}",
+      new="\"pullRequests\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next-page\"}",
+    )
+    .replace(
+      old="\"labels\":{\"totalCount\":0,\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[]}",
+      new="\"labels\":{\"totalCount\":2,\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"more-labels\"},\"nodes\":[{\"name\":\"first\"}]}",
+    )
+  let child =
+    #|{"data":{"node":{"__typename":"Repository","id":"R_A","databaseId":1296269,"nameWithOwner":"octo/hello","pullRequest":{"__typename":"PullRequest","number":2147483647,"id":"PR_A","updatedAt":"2026-10-02T00:00:00Z","labels":{"totalCount":2,"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"name":"second"}]}}}}}
+  let requests : Array[String] = []
+  let returned : Array[Array[Json]] = []
+  let reader = pr_read("R_A")
+  let result : Result[
+    Array[@progress.AcceptedPage],
+    @progress.Stopped[Issue, @catalog.RateLimitBasis, Unit],
+  ] = reader.run(
+    (request, ordinal) => {
+      requests.push(try! @utf8.decode(request.body))
+      if ordinal == 0 {
+        Ok({ ..test_receipt(@utf8.encode(listing)), use_cid: "listing", })
+      } else {
+        Ok({
+          response: {
+            accepted: true,
+            status: 200,
+            headers: [("x-ratelimit-remaining", "0")],
+            body: @utf8.encode(child),
+          },
+          use_cid: "child",
+        })
+      }
+    },
+    {
+      current: () => Ok(()),
+      observe: () => Ok(()),
+      consume: (rows, _) => {
+        returned.push(rows)
+        Ok(())
+      },
+    },
+  )
+  guard result is Err({ issue: RateLimited(basis), accepted, unfetched, }) else {
+    abort("expected quota exhaustion after the retained page")
+  }
+  assert_eq(basis.remaining, Some(0L))
+  assert_eq(requests.length(), 2)
+  assert_true(requests[0].contains("query ActqlPullRequests("))
+  assert_true(requests[1].contains("query ActqlPullRequestLabels("))
+  assert_eq(accepted.length(), 1)
+  assert_eq(accepted[0].use_cid, "listing")
+  assert_eq(accepted[0].rows, 1)
+  assert_eq(unfetched.after, Some("next-page"))
+  assert_eq(unfetched.page, 2)
+  assert_eq(returned.length(), 1)
+  assert_true(
+    Json(returned[0]).stringify().contains("\"labels\":[\"first\",\"second\"]"),
+  )
+  assert_true(reader.retire())
+}
+
+///|
 test "the generated GitHub Acquisition registers its original factory and response headers" {
   let bundle = acquisition_bundle((_, registration) => {
     (

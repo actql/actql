@@ -35,6 +35,7 @@ pub(all) struct Declaration[Payload, Issue, Quota] {
 
 pub(all) enum Page[Payload] {
   Observation
+  ContinuePage
   Verified
   RetryAfter(Int64)
   Followups(ReadFollowups)

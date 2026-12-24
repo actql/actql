@@ -78,6 +78,10 @@ pub fn http_transfer_sizes_are_complete(Int32, Int64, Int64, Int64) -> Bool
 
 pub async fn[Cause] observe_http_body(async (Int32) -> Result[Bytes?, Cause] noraise, Int32, Int32, Int32, fixed_chunks? : Bool, capture_interrupted? : Bool) -> HttpBodyObservation[Cause] noraise
 
+pub fn observed_http_rate_limit_remaining(Array[(String, String)]) -> Int64?
+
+pub fn observed_http_unsigned_decimal(String) -> Int64?
+
 pub fn reserved_credential_header(String) -> Bool
 
 pub fn rest_auth(String, String) -> RestAuth?

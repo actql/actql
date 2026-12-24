@@ -17,6 +17,7 @@ pub(all) enum VerificationContinuation {
 ///|
 pub(all) enum Page[Payload] {
   Observation
+  ContinuePage
   Verified
   RetryAfter(Int64)
   Followups(ReadFollowups)
@@ -202,6 +203,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let mut after = None
   let mut page = 1
   let mut last_quota = None
+  let mut leading_use = None
   let mut done = false
   let stop = issue => { issue, accepted, unfetched: { after, page, }, }
   let position = () => ReadPosition::{
@@ -301,9 +303,13 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
       Err(issue) => return Err(stop(Provider(issue, last_quota)))
       Ok(Verified) if verification is None =>
         return Err(stop(VerificationMismatch))
-      Ok(Observation | RetryAfter(_) | Verified) as observed => {
-        if verification is Some(_) && observed is Ok(Observation) {
+      Ok(Observation | ContinuePage | RetryAfter(_) | Verified) as observed => {
+        if verification is Some(_) &&
+          (observed is Ok(Observation) || observed is Ok(ContinuePage)) {
           return Err(stop(VerificationMismatch))
+        }
+        if observed is Ok(ContinuePage) && leading_use is None {
+          leading_use = Some(receipt.use_cid)
         }
         let delay = match observed {
           Ok(RetryAfter(delay)) => Some(delay)
@@ -397,8 +403,9 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           Ok(_) => ()
         }
         if retain_accepted {
-          accepted.push({ page, use_cid, rows, })
+          accepted.push({ page, use_cid: leading_use.unwrap_or(use_cid), rows, })
         }
+        leading_use = None
         match followups {
           Some(batch) => {
             batch.index += 1

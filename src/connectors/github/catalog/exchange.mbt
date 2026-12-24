@@ -44,22 +44,6 @@ pub fn header_value(headers : HeaderObservation, name : String) -> String? {
 }
 
 ///|
-fn decimal(text : String) -> Int64? {
-  if text.length() == 0 || text.length() > 18 {
-    return None
-  }
-  let mut value = 0L
-  for index = 0; index < text.length(); index = index + 1 {
-    let unit = text[index].to_int()
-    if unit < 48 || unit > 57 {
-      return None
-    }
-    value = value * 10L + (unit - 48).to_int64()
-  }
-  Some(value)
-}
-
-///|
 /// What a rate-limit observation lets the next step do. `retry_after_seconds`
 /// and `reset_epoch_seconds` are the provider's own basis; the connector never
 /// waits on them itself.
@@ -74,11 +58,13 @@ pub(all) struct RateLimitBasis {
 ///|
 pub fn rate_limit_basis(headers : HeaderObservation) -> RateLimitBasis {
   {
-    retry_after_seconds: header_value(headers, "retry-after").bind(decimal),
-    reset_epoch_seconds: header_value(headers, "x-ratelimit-reset").bind(
-      decimal,
+    retry_after_seconds: header_value(headers, "retry-after").bind(
+      @http.observed_http_unsigned_decimal,
     ),
-    remaining: header_value(headers, "x-ratelimit-remaining").bind(decimal),
+    reset_epoch_seconds: header_value(headers, "x-ratelimit-reset").bind(
+      @http.observed_http_unsigned_decimal,
+    ),
+    remaining: @http.observed_http_rate_limit_remaining(headers.entries),
     resource: header_value(headers, "x-ratelimit-resource"),
   }
 }
