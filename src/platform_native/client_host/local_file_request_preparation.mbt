@@ -122,27 +122,6 @@ pub fn NativeLocalFileRun::request_source_readers(
 }
 
 ///|
-fn NativeLocalRequestSourceReaders::installed_capture_inputs(
-  self : Self,
-  contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  bodies : (String, String)?,
-) -> (@host.ClientLocalProductAssets, (String, String)?) {
-  guard self.ports[:] is [CatalogRows(port)] else { return (assets, bodies) }
-  let settings = port.original.settings
-  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
-  (
-    {
-      ..assets,
-      values,
-      fragment: fragment.unwrap_or(settings.fragment_contract_body),
-      ordered,
-    },
-    Some((settings.query_contract_body, settings.evidence_contract_body)),
-  )
-}
-
-///|
 priv enum NativeLocalSelectedReader {
   SelectedDeclared(NativeLocalDeclaredFileSources)
   SelectedSite(NativeLocalSiteSources, NativeLocalSiteProfile)
@@ -245,13 +224,9 @@ pub fn[I] prepare_native_local_file_request_module(
   request : @host.ClientRequestIdentity,
   readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   bodies : (String, String)?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
-  let (assets, bodies) = readers.installed_capture_inputs(
-    contracts, assets, bodies,
-  )
   try {
     let selected = match
       @local.prepare_request_native_file_source_inputs(
@@ -272,7 +247,6 @@ pub fn[I] prepare_native_local_file_request_module(
           request,
           readers,
           contracts,
-          assets,
           direct,
           originals,
           dispatch_materials~,
@@ -280,7 +254,18 @@ pub fn[I] prepare_native_local_file_request_module(
       @local.MissingQueryContracts(direct) => direct
       @local.QuerySourceInputs(_, _) => raise FilePreparationStop(Selection)
     }
-    guard bodies is Some((query, evidence)) else {
+    let first = readers.select_query_occurrence(direct, 0)
+    let original_contracts = match first.1 {
+      SelectedCatalog(port, _) =>
+        Some(
+          (
+            port.original.settings.query_contract_body,
+            port.original.settings.evidence_contract_body,
+          ),
+        )
+      _ => bodies
+    }
+    guard original_contracts is Some((query, evidence)) else {
       raise FilePreparationStop(MissingQueryContracts)
     }
     let (sources, capacities, transport, executing) = native_local_file_preparation_result(
@@ -296,10 +281,10 @@ pub fn[I] prepare_native_local_file_request_module(
             prepared,
             readers,
             direct,
+            first,
             protocols,
             (query, evidence),
             contracts,
-            assets,
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
@@ -317,7 +302,6 @@ pub fn[I] prepare_native_local_file_request_module(
       transport,
       executing,
       contracts,
-      assets,
       false,
       dispatch_materials~,
     )
@@ -342,14 +326,28 @@ fn[T] native_capture_inputs_result(
 }
 
 ///|
+fn NativeLocalRequestSourceReaders::select_query_occurrence(
+  self : Self,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  occurrence : Int32,
+) -> (@planning.QuerySourceEvidenceFacts, NativeLocalSelectedReader) raise LocalFilePreparationStop {
+  guard @host.client_direct_acquisition_occurrence_subject(direct, occurrence)
+    is Some(subject) &&
+    @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+    raise FilePreparationStop(Selection)
+  }
+  (facts, self.select(facts.source_ref, facts.source_contract_cid))
+}
+
+///|
 fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,
   direct : @host.ClientDirectAcquisitionOccurrences,
+  first : (@planning.QuerySourceEvidenceFacts, NativeLocalSelectedReader),
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
 ) -> (
   Array[NativeRelationFileQuerySource],
   Array[@local.ClientInstalledCaptureCapacity],
@@ -362,22 +360,22 @@ fn collect_native_query_capture_inputs(
   let transport : Array[Int64] = []
   let executing : Array[Int64] = []
   let resident_demands : Array[@resident.ResidentSourceInstallationDemand] = []
+  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
-    guard @host.client_direct_acquisition_occurrence_subject(direct, index)
-      is Some(subject) &&
-      @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
-      raise FilePreparationStop(Selection)
+    let (facts, selected) = if index == 0 {
+      first
+    } else {
+      readers.select_query_occurrence(direct, index)
     }
-    let selected = readers.select(facts.source_ref, facts.source_contract_cid)
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
         prepared,
         direct,
         index,
         contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
+        values,
+        fragment,
+        ordered,
         duckdb_source_ref=if selected is SelectedCatalog(_, _) {
           Some(facts.source_ref)
         } else {
@@ -535,19 +533,19 @@ fn[I] prepare_native_installed_capture_module(
   transport : Array[Int64],
   scratch : Array[Int64],
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   whole : Bool,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise LocalFilePreparationStop {
+  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   @local.prepare_request_installed_capture_inventory(
     parent,
     input,
     prepared,
     request,
     contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
+    values,
+    fragment,
+    ordered,
     () => Ok((sources, transport, scratch)),
     manifests=native_local_request_compilation_manifests(),
     retained_output=false,
@@ -596,7 +594,6 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   request : @host.ClientRequestIdentity,
   readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
@@ -622,7 +619,6 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       transport,
       executing,
       contracts,
-      assets,
       true,
       dispatch_materials~,
     )

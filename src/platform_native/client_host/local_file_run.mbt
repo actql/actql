@@ -414,7 +414,6 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   request : @host.ClientRequestIdentity,
   compiled : @host.ClientCompiledRun,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   readers : NativeLocalRequestSourceReaders,
   query_contracts : () -> Result[(String, String)?, Issue],
   refuse : (NativeLocalFilePreparationIssue) -> Issue,
@@ -452,7 +451,6 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
     request,
     readers,
     contracts,
-    assets,
     contracts_wire,
     dispatch_materials~,
   )

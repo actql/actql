@@ -1260,7 +1260,6 @@ async fn InstalledLocalSubmission::run_computation(
           request,
           compiled,
           contracts,
-          runtime_assets.0,
           readers,
           () => runtime.query_contract_assets().map_err(_ => Environment),
           issue => {

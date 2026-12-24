@@ -335,7 +335,6 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           request,
           selected.compiled,
           self.installed_contracts,
-          self.assets,
           readers,
           () => Ok(query_contracts),
           issue => issue,
