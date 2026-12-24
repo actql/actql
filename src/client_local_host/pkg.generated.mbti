@@ -3444,6 +3444,7 @@ pub(all) enum InstalledHttpSourcePosition {
   Verify(InstalledHttpSourceRequest, @connector_read.VerificationContinuation)
   Done
 }
+pub fn InstalledHttpSourcePosition::verify_after_page(Self, InstalledHttpSourceRequest) -> Self
 
 pub struct InstalledHttpSourceProfile {
   dimensions : InstalledHttpSourceDimensions?

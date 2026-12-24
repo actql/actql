@@ -110,6 +110,23 @@ pub fn record_page_request_body(
 }
 
 ///|
+fn record_page_query(
+  cursor : String?,
+  per_page : Int32,
+) -> Result[String, RecordReadIssue] {
+  let prefix = match cursor {
+    None => ""
+    Some(value) => {
+      if !record_request_id(value) {
+        return Err(InvalidRequest)
+      }
+      "$id > " + value + " "
+    }
+  }
+  Ok(prefix + "order by $id asc limit " + per_page.to_string())
+}
+
+///|
 fn record_page_body(
   app : String,
   names : Array[String],
@@ -123,16 +140,13 @@ fn record_page_body(
   if per_page <= 0 || per_page > 500 || names.length() > 998 {
     return Err(InvalidRequest)
   }
-  let prefix = match cursor {
-    None => ""
-    Some(value) => {
-      if value.length() > max_bytes || !record_request_id(value) {
-        return Err(InvalidRequest)
-      }
-      "$id > " + value + " "
-    }
+  if cursor is Some(value) && value.length() > max_bytes {
+    return Err(InvalidRequest)
   }
-  let query = prefix + "order by $id asc limit " + per_page.to_string()
+  let query = match record_page_query(cursor, per_page) {
+    Ok(query) => query
+    Err(issue) => return Err(issue)
+  }
   let writer = @encode.writer(max_bytes, names.length() + 12, 3) catch {
     issue => return Err(RequestEncoding(issue))
   }

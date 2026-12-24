@@ -234,16 +234,8 @@ pub fn managed_record_recheck_form(
     Err(issue) => return refuse_managed_record(read, Form(issue))
   }
   read.observed_form = Some(observed)
-  let paths = @catalog.form_field_paths(original)
-  if paths.length() != @catalog.form_field_paths(observed).length() ||
-    original.app_id != observed.app_id ||
-    original.revision != observed.revision {
+  if !@catalog.form_field_catalog_matches(original, observed) {
     return refuse_managed_record(read, ForeignDeclaration)
-  }
-  for path in paths {
-    if !@catalog.form_field_definition_matches(original, observed, path) {
-      return refuse_managed_record(read, ForeignDeclaration)
-    }
   }
   read.needs_form = false
   Ok(())

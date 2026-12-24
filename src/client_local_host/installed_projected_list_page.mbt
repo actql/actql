@@ -150,20 +150,17 @@ fn prepared_http_list_codec(
                 state.val = Verifying(original, observation)
                 Rows({
                   ..rows,
-                  position: Verify(observation.request, FinishAfterVerification),
+                  position: rows.position.verify_after_page(observation.request),
                 })
               }
               (
-                Rows({ position: Cursor(cursor), .. } as rows),
+                Rows({ position: Cursor(_), .. } as rows),
                 Some(AfterEveryPage(observation)),
               ) => {
                 state.val = Verifying(original, observation)
                 Rows({
                   ..rows,
-                  position: Verify(
-                    observation.request,
-                    NextAfterVerification(Some(cursor)),
-                  ),
+                  position: rows.position.verify_after_page(observation.request),
                 })
               }
               _ => projection

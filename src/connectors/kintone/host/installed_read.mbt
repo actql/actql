@@ -89,10 +89,10 @@ fn kintone_source_codec(
           Err(_) => return Err(InvalidResponse)
         }
         kintone_read_request(read, form, profile).map(request => {
-          let after = if read.terminal_page {
-            @reader.VerificationContinuation::FinishAfterVerification
+          let position : @local.InstalledHttpSourcePosition = if read.terminal_page {
+            Done
           } else {
-            @reader.VerificationContinuation::NextAfterVerification(read.cursor)
+            read.cursor.map_or(More, cursor => Cursor(cursor))
           }
           @local.TypedRows({
             columns: read.columns,
@@ -100,7 +100,7 @@ fn kintone_source_codec(
             row_keys: @catalog.record_page_records(read.page.unwrap()).map(record => {
               record.record_id
             }),
-            position: Verify(request, after),
+            position: position.verify_after_page(request),
           })
         })
       }

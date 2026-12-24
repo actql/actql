@@ -353,3 +353,18 @@ pub fn form_field_definition_matches(
     _ => false
   }
 }
+
+///|
+/// Compare the complete selected Form. Neither revision nor a projected subset
+/// alone proves correspondence of an original field layout.
+pub fn form_field_catalog_matches(
+  original : FormFieldCatalog,
+  observed : FormFieldCatalog,
+) -> Bool {
+  original.app_id == observed.app_id &&
+  original.revision == observed.revision &&
+  original.fields.length() == observed.fields.length() &&
+  original.fields
+  .iter()
+  .all(field => form_field_named(observed, field.path) == Some(field))
+}

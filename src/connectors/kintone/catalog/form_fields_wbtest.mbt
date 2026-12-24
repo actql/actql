@@ -25,6 +25,30 @@ fn form_test_catalog(
 }
 
 ///|
+test "Form verification sees changes outside the selected Records projection" {
+  let body = form_test_body()
+  let original = form_test_catalog(body~)
+  assert_true(form_field_catalog_matches(original, form_test_catalog(body~)))
+  assert_false(
+    form_field_catalog_matches(original, form_test_catalog(app_id="13")),
+  )
+  let revision = body.replace(
+    old="\"revision\":\"7\"",
+    new="\"revision\":\"8\"",
+  )
+  assert_false(
+    form_field_catalog_matches(original, form_test_catalog(body=revision)),
+  )
+  let scale = body.replace(
+    old="\"displayScale\":\"3\"",
+    new="\"displayScale\":\"2\"",
+  )
+  assert_false(
+    form_field_catalog_matches(original, form_test_catalog(body=scale)),
+  )
+}
+
+///|
 test "original Form Fields retain app label revision field codes and numeric display metadata" {
   let body = form_test_body()
   let catalog = form_test_catalog()

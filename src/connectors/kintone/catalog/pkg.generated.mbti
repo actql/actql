@@ -23,6 +23,8 @@ pub fn checked_record_settings(CheckedRecordPage) -> AppNumberSettings?
 
 pub fn form_construction_geometry(FormFieldCatalog) -> FormConstructionGeometry?
 
+pub fn form_field_catalog_matches(FormFieldCatalog, FormFieldCatalog) -> Bool
+
 pub fn form_field_count(FormFieldCatalog) -> Int32
 
 pub fn form_field_definition_matches(FormFieldCatalog, FormFieldCatalog, Array[String]) -> Bool
