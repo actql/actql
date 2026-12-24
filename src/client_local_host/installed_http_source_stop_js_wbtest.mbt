@@ -313,6 +313,13 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             Ok(
               if scenario is CapacityRefused {
                 @execution.execution_capacity(2147483648L, 2147483648L).unwrap()
+              } else if scenario is AfterFundedObservation {
+                // The retained prefix can grow on a reply whose scratch fits
+                // inside less than the already reserved execution peak.
+                @execution.execution_capacity(
+                  provider.retained_bytes + 1L,
+                  provider.execution_bytes - 1L,
+                ).unwrap()
               } else {
                 provider
               },

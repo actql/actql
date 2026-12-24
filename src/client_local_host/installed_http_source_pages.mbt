@@ -605,6 +605,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   }
   let check = () => if current() { Ok(()) } else { Err(SourceNotCurrent) }
   let mut provider_capacity = initial_capacity
+  let funded_capacity = Ref(initial_capacity)
   let mut retained_keys = 0L
   let mut retained_key_units = 0L
   let mut received_bytes = 0L
@@ -623,9 +624,21 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       }
       required
     }
-    @row_source_host.grow_row_run_response_capacity(borrow, required).map_err(issue => {
-      Row(issue)
-    })
+    // A later response can retain more keys while needing less parser scratch.
+    // Keep the original reservation's peak on each axis until the reader closes.
+    let capacity = match funded_capacity.val {
+      Some(previous) if previous.retained_bytes >= required.retained_bytes &&
+        previous.execution_bytes >= required.execution_bytes => previous
+      Some(previous) =>
+        @execution.execution_capacity(
+          Int64::max(previous.retained_bytes, required.retained_bytes),
+          Int64::max(previous.execution_bytes, required.execution_bytes),
+        ).unwrap()
+      None => required
+    }
+    @row_source_host.grow_row_run_response_capacity(borrow, capacity)
+    .map(_ => funded_capacity.val = Some(capacity))
+    .map_err(issue => Row(issue))
   }
   let bind = request => {
     match bind_request(request) {
