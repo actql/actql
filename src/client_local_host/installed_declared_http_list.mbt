@@ -331,6 +331,7 @@ fn[B] installed_declared_http_list_page(
   keys~ : @list.ResponseKeys = NormalizeKeys,
   seek~ : @list.OrderedSeek? = None,
   value_depth~ : Int32? = None,
+  wire_limits~ : @list.ListWireProjectionLimits? = None,
 ) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
@@ -342,6 +343,7 @@ fn[B] installed_declared_http_list_page(
     keys~,
     seek~,
     value_depth~,
+    wire_limits~,
   )
   .bind(page => {
     let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => {

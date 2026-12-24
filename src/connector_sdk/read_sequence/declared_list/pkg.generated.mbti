@@ -44,9 +44,9 @@ pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
 pub fn read_followup_response(Bytes, DecodeLimits, String, String) -> Result[@decode_core.ObjectView, ListIssue]
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, seek? : OrderedSeek?, value_depth? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, seek? : OrderedSeek?, value_depth? : Int32?, wire_limits? : ListWireProjectionLimits?) -> Result[Page, ListIssue]
 
-pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, keys? : ResponseKeys, seek? : OrderedSeek?, value_depth? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, keys? : ResponseKeys, seek? : OrderedSeek?, value_depth? : Int32?, wire_limits? : ListWireProjectionLimits?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -82,6 +82,8 @@ pub(all) enum ColumnSource {
   ObjectFields(Array[String], Map[String, ColumnSource])
   ObjectProjection(Array[String], Map[String, ColumnSource])
   ArrayElements(Array[String], ColumnSource)
+  TaggedValue(TaggedListValue, ColumnSource)
+  KeyedArrayElements(Array[String], ColumnSource, ListArrayKey)
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
 }
 
@@ -123,6 +125,13 @@ pub(all) struct HttpListDefinition[B] {
   response_headers : Array[String]
 }
 
+pub(all) struct ListArrayKey {
+  field : String
+  accepts : (String) -> Bool
+  members_field : String
+  members_count : Int32
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ListIssue {
   InvalidLimits
@@ -148,6 +157,11 @@ pub(all) struct ListSpec[B] {
   envelope_fields : Array[String]?
   check_page : ((B, @decode_core.ObjectView) -> Result[Unit, ListIssue])?
   check_row : ((@decode_core.ObjectView) -> Result[Unit, ListIssue])?
+}
+
+pub(all) struct ListWireProjectionLimits {
+  tagged_cells : Int32
+  keyed_array_items : Int32
 }
 
 pub(all) struct OrderedSeek {
@@ -234,6 +248,14 @@ pub(all) enum ScalarTextProjection {
   Text
   BooleanToken
   Temporal((String) -> String?)
+}
+
+pub(all) struct TaggedListValue {
+  path : Array[String]
+  tag_field : String
+  tag : String
+  value_field : String
+  nullable : Bool
 }
 
 // Type aliases

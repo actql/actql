@@ -53,6 +53,7 @@ pub(all) struct InstalledHttpListPreparation {
   binding : InstalledHttpListBinding
   pagination : InstalledHttpListPagination
   keys : @list.ResponseKeys
+  wire_limits : @list.ListWireProjectionLimits?
 }
 
 ///|
@@ -63,8 +64,17 @@ pub fn prepare_installed_http_list(
   verification~ : InstalledHttpListVerification? = None,
   pagination~ : InstalledHttpListPagination = DeclaredTarget,
   keys~ : @list.ResponseKeys = NormalizeKeys,
+  wire_limits~ : @list.ListWireProjectionLimits? = None,
 ) -> InstalledHttpListPreparation {
-  { request, binding, observations, verification, pagination, keys, }
+  {
+    request,
+    binding,
+    observations,
+    verification,
+    pagination,
+    keys,
+    wire_limits,
+  }
 }
 
 ///|
@@ -113,7 +123,15 @@ fn prepared_http_list_codec(
   read : InstalledProjectedHttpRead,
   preparation : InstalledHttpListPreparation,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
-  let { observations, verification, request, binding, pagination, keys, } = preparation
+  let {
+    observations,
+    verification,
+    request,
+    binding,
+    pagination,
+    keys,
+    wire_limits,
+  } = preparation
   let state : Ref[PreparedHttpListState] = Ref(
     if observations.is_empty() {
       Preparing(binding)
@@ -205,6 +223,7 @@ fn prepared_http_list_codec(
             keys~,
             seek~,
             value_depth~,
+            wire_limits~,
           )
           .map(page => {
             let next = match page.position {
@@ -330,6 +349,7 @@ fn InstalledProjectedHttpRead::declared_query_page(
   keys~ : @list.ResponseKeys,
   seek~ : @list.OrderedSeek?,
   value_depth~ : Int32?,
+  wire_limits~ : @list.ListWireProjectionLimits?,
 ) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   let limits = if remaining is Some(rows) {
     // The previous page accepted the row count; cap the remaining page before decoding.
@@ -351,6 +371,7 @@ fn InstalledProjectedHttpRead::declared_query_page(
     keys~,
     seek~,
     value_depth~,
+    wire_limits~,
     provider_page_limit=seek.map(original => original.page_size),
   )
 }

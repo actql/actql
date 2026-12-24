@@ -31,6 +31,7 @@ test "a projected query retains the original child path and selected rows" {
     request: describe,
     pagination: DeclaredTarget,
     keys: NormalizeKeys,
+    wire_limits: None,
     binding: ProjectResponse((response, bounds) => {
       if response.body() != b"original description" {
         return Err(InvalidResponse)
@@ -154,6 +155,7 @@ test "projected lists observe preparation before rows and verify at the declared
       ),
       pagination: DeclaredTarget,
       keys: NormalizeKeys,
+      wire_limits: None,
       binding: AdoptedColumns(list, input => {
         guard @decode.nonempty_text_field(input.root, "original")
           is Some("schema") else {
@@ -257,6 +259,7 @@ test "prepared POST uses the original last identity and verifies an empty termin
     ),
     binding: AdoptedColumns(list, require_marker),
     keys: PreserveKeys,
+    wire_limits: None,
     pagination: OrderedJsonBody(
       (cursor, size) => {
         Ok([
@@ -333,6 +336,7 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
     request: metadata,
     pagination: DeclaredTarget,
     keys: NormalizeKeys,
+    wire_limits: None,
     binding: ProjectResponse((_, _) => Ok(list)),
   })
   let initial = (codec.request)(None, 7L).unwrap().unwrap()

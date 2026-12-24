@@ -25,6 +25,8 @@ pub fn checked_record_settings(CheckedRecordPage) -> AppNumberSettings?
 
 pub fn form_construction_geometry(FormFieldCatalog) -> FormConstructionGeometry?
 
+pub fn form_digits(String) -> Bool
+
 pub fn form_field_catalog_matches(FormFieldCatalog, FormFieldCatalog) -> Bool
 
 pub fn form_field_count(FormFieldCatalog) -> Int32
@@ -74,8 +76,6 @@ pub fn prepare_record_update_request(Array[(OriginalRecordTarget, RecordWriteVal
 pub fn prepare_record_write_values(FormFieldCatalog, Array[(String, @value_admission.CheckedValue)], RecordWriteLimits) -> Result[RecordWriteValues, RecordWriteIssue]
 
 pub fn prepare_record_write_values_json(FormFieldCatalog, Bytes, Int32, RecordWriteLimits) -> Result[RecordWriteValues, RecordWriteJsonIssue]
-
-pub fn prepare_verify_read_records(FormFieldCatalog, Array[String], RecordPageLimits) -> Result[(@decode_core.ObjectView) -> Result[Unit, RecordPageIssue], RecordPageIssue]
 
 pub fn project_checked_record_page(OriginalRecordPage, AppNumberSettings?, RecordValueLimits) -> Result[CheckedRecordPage, RecordValueIssue]
 
@@ -260,6 +260,10 @@ pub fn restore_record_create_request_proposal(FormFieldCatalog, Bytes, String, I
 pub fn selected_form_construction_geometry(FormFieldCatalog, Array[String]) -> SelectedFormConstructionGeometry?
 
 pub fn verify_read_form_fields(FormFieldCatalog, @decode_core.ObjectView, FormFieldLimits) -> Result[Unit, FormFieldIssue]
+
+pub fn verify_read_record_identity(@decode_core.ObjectView) -> Result[Unit, RecordPageIssue]
+
+pub fn verify_read_records_envelope(@decode_core.ObjectView, Int32) -> Result[Unit, RecordPageIssue]
 
 // Errors
 

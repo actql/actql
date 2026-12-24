@@ -1432,7 +1432,7 @@ pub fn prepare_installed_effect_row_source_input(@client_row_source_host.RowDecl
 
 pub fn prepare_installed_effect_staged_extent(ClientInstalledEffectOperationExtent, ClientInstalledEffectOperationExtent) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_http_list(InstalledHttpSourceRequest, InstalledHttpListBinding, observations? : Array[InstalledHttpListObservation], verification? : InstalledHttpListVerification?, pagination? : InstalledHttpListPagination, keys? : @declared_list.ResponseKeys) -> InstalledHttpListPreparation
+pub fn prepare_installed_http_list(InstalledHttpSourceRequest, InstalledHttpListBinding, observations? : Array[InstalledHttpListObservation], verification? : InstalledHttpListVerification?, pagination? : InstalledHttpListPagination, keys? : @declared_list.ResponseKeys, wire_limits? : @declared_list.ListWireProjectionLimits?) -> InstalledHttpListPreparation
 
 pub fn prepare_installed_logical_observation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientLogicalObservation, ClientLogicalObservationIssue]
 
@@ -3301,6 +3301,7 @@ pub(all) struct InstalledHttpListPreparation {
   binding : InstalledHttpListBinding
   pagination : InstalledHttpListPagination
   keys : @declared_list.ResponseKeys
+  wire_limits : @declared_list.ListWireProjectionLimits?
 }
 
 pub(all) enum InstalledHttpListVerification {

@@ -88,7 +88,7 @@ fn form_optional_text(
 }
 
 ///|
-fn form_digits(text : String) -> Bool {
+pub fn form_digits(text : String) -> Bool {
   if text.is_empty() {
     return false
   }
@@ -243,10 +243,11 @@ pub fn project_form_fields(
     return Err(InvalidResponse)
   }
   let fields = []
-  let (revision, _) = match visit_read_form_fields(object, limits, field => {
-    fields.push(field)
-    true
-  }) {
+  let (revision, _) = match
+    visit_read_form_fields(object, limits, field => {
+      fields.push(field)
+      true
+    }) {
     Ok(result) => result
     Err(issue) => return Err(issue)
   }

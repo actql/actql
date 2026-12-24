@@ -6,7 +6,7 @@ fn installed_record_path(
   path : Array[String],
   contract : @contract.Contract,
 ) -> Result[@list.ColumnSource, @local.InstalledHttpSourceCodecIssue] {
-  match field.native_type {
+  let source : @list.ColumnSource = match field.native_type {
     "SUBTABLE" => {
       guard contract.shape is @contract.Array(item, ..) &&
         item.shape is @contract.Object(fields) else {
@@ -26,7 +26,7 @@ fn installed_record_path(
             catalog,
             metadata,
             child_form_path,
-            ["value", child.name, "value"],
+            ["value", child.name],
             child.contract,
           )
           is Ok(source) else {
@@ -34,24 +34,40 @@ fn installed_record_path(
         }
         members[child.name] = source
       }
-      Ok(ArrayElements(path, ObjectProjection([], members)))
+      KeyedArrayElements([], ObjectProjection([], members), {
+        field: "id",
+        accepts: @catalog.form_digits,
+        members_field: "value",
+        members_count: members.length() - 1,
+      })
     }
-    "CREATOR" | "MODIFIER" =>
-      Ok(ObjectText(path, field="code", companion="name"))
+    "CREATOR" | "MODIFIER" => ObjectText([], field="code", companion="name")
     "USER_SELECT"
     | "ORGANIZATION_SELECT"
     | "GROUP_SELECT"
     | "STATUS_ASSIGNEE" =>
-      Ok(ArrayElements(path, ObjectText([], field="code", companion="name")))
+      ArrayElements([], ObjectText([], field="code", companion="name"))
     _ =>
       if contract.shape is @contract.Timestamp {
-        Ok(ScalarText(path, Temporal(@catalog.record_timestamp_text)))
+        ScalarText([], Temporal(@catalog.record_timestamp_text))
       } else if contract.shape is @contract.Date {
-        Ok(DateText(path, project=@catalog.record_date_text))
+        DateText([], project=@catalog.record_date_text)
       } else {
-        Ok(At(path))
+        At([])
       }
   }
+  Ok(
+    TaggedValue(
+      {
+        path,
+        tag_field: "type",
+        tag: field.native_type,
+        value_field: "value",
+        nullable: contract.nullable && !(contract.shape is @contract.Timestamp),
+      },
+      source,
+    ),
+  )
 }
 
 ///|
@@ -78,7 +94,7 @@ fn installed_kintone_read(
         original.catalog,
         metadata,
         [name],
-        [name, "value"],
+        [name],
         contract,
       )
       is Ok(source) else {
@@ -100,12 +116,6 @@ fn installed_kintone_read(
     Err(BudgetExceeded) => return Err(ResponseCapacity)
     Err(_) => return Err(InvalidResponse)
   }
-  let verify_records = match
-    @catalog.prepare_verify_read_records(original.catalog, names, profile.page) {
-    Ok(verify) => verify
-    Err(BudgetExceeded) => return Err(ResponseCapacity)
-    Err(_) => return Err(InvalidResponse)
-  }
   let list : @list.ListSpec[Unit] = {
     resource: profile.resource,
     request: {
@@ -122,13 +132,19 @@ fn installed_kintone_read(
     errors: Map([]),
     envelope_fields: None,
     check_page: Some((_, object) => {
-      match verify_records(object) {
-        Ok(_) => Ok(())
-        Err(BudgetExceeded) => Err(BudgetExceeded)
-        Err(_) => Err(InvalidResponse)
-      }
+      // Keep a configured page overflow in the capacity failure family.
+      @catalog.verify_read_records_envelope(object, profile.page.max_rows).map_err(issue => {
+          if issue is BudgetExceeded {
+            BudgetExceeded
+          } else {
+            InvalidResponse
+          }
+        },
+      )
     }),
-    check_row: None,
+    check_row: Some(row => {
+      @catalog.verify_read_record_identity(row).map_err(_ => InvalidResponse)
+    }),
   }
   let body = match record_form_body(profile.app_id, profile.max_request_bytes) {
     Ok(body) => @utf8.encode(body)
@@ -153,21 +169,26 @@ fn installed_kintone_read(
       Err(_) => Err(InvalidResponse)
     }
   }
-  Ok({
-    observations: [],
-    verification: Some(AfterEveryPage({ request, observe, })),
-    binding: AdoptedColumns(list, observe),
-    request,
-    pagination: OrderedJsonBody(
-      (cursor, size) => {
-        record_page_fields(profile.app_id, names, cursor, size).map_err(_ => {
-          @local.InstalledHttpSourceCodecIssue::InvalidResponse
-        })
-      },
-      record_id_after,
-      key_path=["$id", "value"],
-      value_depth=profile.values.max_depth,
+  Ok(
+    @local.prepare_installed_http_list(
+      request,
+      AdoptedColumns(list, observe),
+      verification=Some(AfterEveryPage({ request, observe, })),
+      pagination=OrderedJsonBody(
+        (cursor, size) => {
+          record_page_fields(profile.app_id, names, cursor, size).map_err(_ => {
+            @local.InstalledHttpSourceCodecIssue::InvalidResponse
+          })
+        },
+        record_id_after,
+        key_path=["$id", "value"],
+        value_depth=profile.values.max_depth,
+      ),
+      keys=PreserveKeys,
+      wire_limits=Some({
+        tagged_cells: profile.page.max_cells,
+        keyed_array_items: profile.page.max_table_rows,
+      }),
     ),
-    keys: PreserveKeys,
-  })
+  )
 }
