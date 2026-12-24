@@ -179,17 +179,17 @@ pub fn client_borrow_node_publication_evidence(NodePublicationEvidence, () -> @j
 
 pub fn client_borrow_registered_catalog_effect_reads(@effect_recipe.AdmittedEffectRecipe, String, String?, String?, String?) -> @effect_recipe.JsEffectRecipeValue
 
-pub fn client_broad_residual_advance(@client_local_host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_advance(@actql/actql/connectors/duckdb/host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_cancel(@client_local_host.ClientBroadResidual) -> Bool
+pub fn client_broad_residual_cancel(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> Bool
 
-pub fn client_broad_residual_cleanup(@client_local_host.ClientBroadResidual) -> Bool raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_cleanup(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> Bool raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_complete(@client_local_host.ClientBroadResidual) -> @acquisition.DuckDBBroadObservation raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_complete(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> @acquisition.DuckDBBroadObservation raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_prepare(@actql/actql/connectors/duckdb/host.BroadHostRun, Int32) -> @client_local_host.ClientBroadResidual raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_prepare(@actql/actql/connectors/duckdb/host.BroadHostRun, Int32) -> @actql/actql/connectors/duckdb/host.ClientBroadResidual raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_stopped(@client_local_host.ClientBroadResidual) -> Bool
+pub fn client_broad_residual_stopped(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> Bool
 
 pub fn client_calendar_events_column_names() -> FixedArray[String]
 
@@ -3773,7 +3773,7 @@ pub fn client_program_keyed_lookup_cleanup(@run_publication_host.ClientKeyedLook
 
 pub fn client_program_keyed_lookup_dag_inputs(@physical_strategy_host.CapturedDAG, Int32) -> Result[(@execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), @physical_strategy_host.RunIssue]
 
-pub fn client_program_keyed_lookup_dag_join_start(@client_local_host.ClientKeyedJoinPreparation, @physical_strategy_host.CapturedDAG) -> Result[@local.ManagedProviderExecution, @client_local_host.ClientQueryResidualIssue]
+pub fn client_program_keyed_lookup_dag_join_start(@client_local_host.ClientKeyedJoinPreparation, @physical_strategy_host.CapturedDAG) -> Result[@local.ManagedProviderExecution, @local.ClientQueryResidualIssue]
 
 pub fn client_program_keyed_lookup_dag_stop(@physical_strategy_host.CapturedDAG) -> Unit
 
@@ -3803,7 +3803,7 @@ pub fn client_program_keyed_lookup_join_cleanup(@local.ManagedProviderExecution)
 
 pub fn client_program_keyed_lookup_join_prepare(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedLookupInput, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @client_local_host.ClientKeyedJoinPreparation?
 
-pub fn client_program_keyed_lookup_join_start(@client_local_host.ClientKeyedJoinPreparation) -> Result[@local.ManagedProviderExecution, @client_local_host.ClientQueryResidualIssue]
+pub fn client_program_keyed_lookup_join_start(@client_local_host.ClientKeyedJoinPreparation) -> Result[@local.ManagedProviderExecution, @local.ClientQueryResidualIssue]
 
 pub fn client_program_keyed_lookup_join_work(@local.ManagedProviderExecution) -> Result[Int64, @local.ManagedProviderWorkIssue]
 
@@ -9015,7 +9015,7 @@ pub fn strategy_trusted_clock_not_before(String?, String) -> Bool
 
 // Errors
 pub(all) suberror ClientBroadResidualNodeIssue {
-  Preparation(@client_local_host.ClientQueryResidualIssue)
+  Preparation(@actql/actql/connectors/duckdb/host.ClientBroadResidualPreparationIssue)
   Local(@connector_sdk.FixedComputeIssue)
   Acquisition(@actql/actql/connectors/duckdb/host.BroadHostIssue)
   Stopped

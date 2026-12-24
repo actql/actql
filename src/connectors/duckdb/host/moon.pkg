@@ -3,6 +3,7 @@ supported_targets = "+js+wasm+native"
 import {
   "moonbitlang/core/bigint",
   "actql/actql/connector_sdk" @connector,
+  "actql/actql/connectors/local",
   "actql/actql/connectors/duckdb/acquisition" @duckdb_query,
   "actql/actql/query_planning" @planning,
   "actql/actql/connectors/duckdb/adapter" @duckdb,

@@ -185,7 +185,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
       @duckdb_query.duckdb_broad_capture_input_live(f.issuer, attempt, receipt)
     }
     let limits = dispatch_test_limits()
-    let residual = @client_local_host.prepare_client_query_residual(
+    let residual = @local_connector.prepare_client_query_residual(
       max_name_bytes=10000,
       f.sequence,
       receipt,
@@ -195,7 +195,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
       100,
       10000,
     ).unwrap()
-    let active = @client_local_host.client_query_residual_execution(residual)
+    let active = @local_connector.client_query_residual_execution(residual)
     let mut terminal = false
     let mut requested = false
     let mut used = 0L
@@ -249,7 +249,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
         @local_connector.Stopped(..) => {
           assert_true(requested)
           assert_true(
-            @client_local_host.client_query_residual_output(
+            @local_connector.client_query_residual_output(
               residual,
               f.sequence,
               receipt,
@@ -268,7 +268,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
     assert_true(@duckdb_query.duckdb_broad_attempt_row_count(attempt) is None)
     assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
     assert_true(
-      @client_local_host.client_query_residual_output(
+      @local_connector.client_query_residual_output(
         residual,
         f.sequence,
         receipt,
@@ -300,7 +300,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
       base
     }
     let guards = @planning.query_requirement_guards(f.requirement)
-    let residual = @client_local_host.prepare_client_query_residual(
+    let residual = @local_connector.prepare_client_query_residual(
       f.sequence,
       receipt,
       fn() {
@@ -321,9 +321,9 @@ test "bounded residual capture retains cleanup custody without repeating Compute
       guards.max_value_bytes,
       max_name_bytes=10000,
     ).unwrap()
-    let active = @client_local_host.client_query_residual_execution(residual)
+    let active = @local_connector.client_query_residual_execution(residual)
     assert_true(
-      @client_local_host.complete_client_broad_query_residual(
+      @acquisition_host.complete_client_broad_query_residual(
         residual,
         f.issuer,
         attempt,
@@ -345,7 +345,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
     assert_true(done)
     let work = @local_connector.managed_provider_cumulative_work(active).unwrap()
     assert_true(
-      @client_local_host.complete_client_broad_query_residual(
+      @acquisition_host.complete_client_broad_query_residual(
         residual,
         f.issuer,
         attempt,
@@ -364,7 +364,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
         attempt,
         receipt,
         fn(query, input, guards, _) {
-          @client_local_host.client_query_residual_output(
+          @local_connector.client_query_residual_output(
             residual,
             query,
             input,
@@ -382,7 +382,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
         limits,
       )
     } else {
-      @client_local_host.complete_client_broad_query_residual(
+      @acquisition_host.complete_client_broad_query_residual(
         residual,
         f.issuer,
         attempt,
@@ -398,7 +398,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
       )
       assert_eq(cleanup_calls.val, 1)
       assert_true(
-        @client_local_host.client_query_residual_output(
+        @local_connector.client_query_residual_output(
           residual,
           f.sequence,
           receipt,
@@ -429,7 +429,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
         @duckdb_query.cleanup_duckdb_broad_residual(attempt).unwrap(),
       )
       assert_true(
-        @client_local_host.client_query_residual_output(
+        @local_connector.client_query_residual_output(
           residual,
           f.sequence,
           receipt,
@@ -446,7 +446,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
       assert_eq(cleanup_calls.val, 2)
     }
     assert_true(
-      @client_local_host.client_query_residual_output(
+      @local_connector.client_query_residual_output(
         residual,
         f.sequence,
         receipt,

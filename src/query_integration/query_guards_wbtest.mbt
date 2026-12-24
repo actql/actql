@@ -111,7 +111,7 @@ test "bounded acquisition residual preserves demanded root ceilings" {
     ).unwrap()
     let limits = dispatch_test_limits()
     let active = match
-      @client_local_host.start_client_query_residual(
+      @local_connector.start_client_query_residual(
         max_name_bytes=10000,
         sequence,
         receipt,
@@ -178,7 +178,7 @@ test "bounded query guards share input output allowances and reject unpublished 
   // Each {"id":3} is eight bytes and two nodes. Each guard takes six
   // frames; two setup steps and one context binding give fifteen guard work.
   for mode in 0..<5 {
-    let residual = @client_local_host.prepare_client_query_residual(
+    let residual = @local_connector.prepare_client_query_residual(
       max_name_bytes=10000,
       sequence,
       receipt,
@@ -209,11 +209,11 @@ test "bounded query guards share input output allowances and reject unpublished 
         8
       },
     ).unwrap()
-    let active = @client_local_host.client_query_residual_execution(residual)
+    let active = @local_connector.client_query_residual_execution(residual)
     let rows = if mode == 2 { 0 } else { 1 }
     let bytes = if mode == 3 { 7 } else { 8 }
     assert_true(
-      @client_local_host.client_query_residual_output(
+      @local_connector.client_query_residual_output(
         residual, sequence, receipt, rows, bytes,
       )
       is None,
@@ -231,7 +231,7 @@ test "bounded query guards share input output allowances and reject unpublished 
           assert_true(
             @execution.completed_cell(output, 0, 0) is Some(Number(3)),
           )
-          let checked = @client_local_host.client_query_residual_output(
+          let checked = @local_connector.client_query_residual_output(
             residual, sequence, receipt, rows, bytes,
           ).unwrap()
           assert_true(physical_equal(checked, output))
@@ -242,13 +242,13 @@ test "bounded query guards share input output allowances and reject unpublished 
             run_limits().input_values,
           ).unwrap()
           assert_true(
-            @client_local_host.client_query_residual_output(
+            @local_connector.client_query_residual_output(
               residual, sequence, other, rows, bytes,
             )
             is None,
           )
           assert_true(
-            @client_local_host.client_query_residual_output(
+            @local_connector.client_query_residual_output(
               residual,
               sequence,
               receipt,
@@ -258,7 +258,7 @@ test "bounded query guards share input output allowances and reject unpublished 
             is None,
           )
           assert_true(
-            @client_local_host.client_query_residual_output(
+            @local_connector.client_query_residual_output(
               residual,
               sequence,
               receipt,
@@ -271,7 +271,7 @@ test "bounded query guards share input output allowances and reject unpublished 
         }
         @local_connector.Failed(issue, ..) => {
           assert_true(
-            @client_local_host.client_query_residual_output(
+            @local_connector.client_query_residual_output(
               residual, sequence, receipt, rows, bytes,
             )
             is None,
@@ -314,7 +314,7 @@ test "bounded query guards share input output allowances and reject unpublished 
     assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
     assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
     assert_true(
-      @client_local_host.client_query_residual_output(
+      @local_connector.client_query_residual_output(
         residual, sequence, receipt, rows, bytes,
       )
       is None,

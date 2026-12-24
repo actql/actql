@@ -6,6 +6,7 @@ import {
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/adapter",
+  "actql/actql/connectors/local",
   "actql/actql/decode_core",
   "actql/actql/encode_core",
   "actql/actql/execution_query",
@@ -24,6 +25,8 @@ pub fn abort_native_host(NativeHostRun) -> Unit
 pub fn accept_broad_host_chunk(BroadHostRun, Int32, Array[@decode_core.Cursor]) -> Result[Unit, BroadHostIssue]
 
 pub fn accept_native_host_chunk(NativeHostRun, Int32, Array[@decode_core.Cursor]) -> Result[Unit, NativeHostIssue]
+
+pub fn advance_client_broad_residual(ClientBroadResidual, Int32) -> Result[Bool, ClientBroadResidualAdvanceIssue]
 
 pub fn begin_broad_host_receipt(BroadHostRun, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, BroadHostIssue]
 
@@ -59,6 +62,10 @@ pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObserv
 
 pub fn cleanup_broad_host_residual(BroadHostRun) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
+pub fn cleanup_client_broad_residual(ClientBroadResidual) -> Result[Bool, @connector_sdk.FixedComputeIssue]
+
+pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
+
 pub fn close_broad_host(BroadHostRun) -> Unit
 
 pub fn close_native_host(NativeHostRun) -> Unit
@@ -66,6 +73,10 @@ pub fn close_native_host(NativeHostRun) -> Unit
 pub fn complete_broad_host(BroadHostRun) -> Result[@acquisition.DuckDBBroadObservation, BroadHostIssue]
 
 pub fn complete_broad_host_bounded_residual(BroadHostRun, @execution_query.QueryReceipt, (@execution_query.QuerySequence, @execution_query.QueryReceipt, @query_planning.QueryLogicalGuards, @acquisition.DuckDBBroadCompletionLimits) -> @execution_relation.CompletedOutput?, () -> Result[Bool, @connector_sdk.FixedComputeIssue]) -> Result[@acquisition.DuckDBBroadObservation, BroadHostIssue]
+
+pub fn complete_client_broad_query_residual(@local.ClientQueryResidual, @acquisition.DuckDBQueryIssuer, @acquisition.DuckDBBroadAttempt, @acquisition.DuckDBBroadCompletionLimits) -> Result[@acquisition.DuckDBBroadObservation, @acquisition.DuckDBEvidenceIssue]
+
+pub fn complete_client_broad_residual(ClientBroadResidual) -> Result[@acquisition.DuckDBBroadObservation, BroadHostIssue]
 
 pub fn complete_native_host(NativeHostRun, @acquisition.DuckDBNativeCompletionLimits) -> Result[@acquisition.DuckDBNativeObservation, NativeHostIssue]
 
@@ -133,6 +144,8 @@ pub fn native_host_source_statement(NativeHostRun, NativeSourceStatementKind, Na
 
 pub fn prepare_broad_host_residual_input(BroadHostRun) -> Result[(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @query_planning.QueryLogicalGuards, @acquisition.DuckDBBroadCompletionLimits), BroadHostIssue]
 
+pub fn prepare_client_broad_residual(BroadHostRun, Int32) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue]
+
 pub fn prepare_native_source_evidence_context(@query_planning.QueryRequirement) -> Result[NativeSourceEvidenceContext, NativeSourceEvidenceIssue]
 
 pub fn prepared_broad_capacity(@query_planning.QueryRequirement, BroadHostLimits) -> NativeCapacity?
@@ -179,6 +192,18 @@ pub struct CaptureConfiguration {
 pub enum CaptureConfigurationOwner {
   Native(NativeHostConfiguration)
   Broad(BroadHostConfiguration)
+}
+
+type ClientBroadResidual
+
+pub(all) enum ClientBroadResidualAdvanceIssue {
+  Local(@connector_sdk.FixedComputeIssue)
+  Stopped
+}
+
+pub(all) enum ClientBroadResidualPreparationIssue {
+  Acquisition(BroadHostIssue)
+  Local(@local.ClientQueryResidualIssue)
 }
 
 pub(all) struct CooperativeComputeObservation {

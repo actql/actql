@@ -923,8 +923,8 @@ pub(all) enum ResidentSourceComputeIssue {
   EffectInput(@run_publication_host.ClientEffectRetainedInputIssue)
   Acquisition(@host_native.NativeReadOnlySourceIssue)
   CooperativeAcquisition(@host_native.CooperativeSourceFailure)
-  BroadResidualPreparation(@client_local_host.ClientQueryResidualIssue)
-  BroadResidualExecution(@client_local_host.ClientBroadResidualAdvanceIssue)
+  BroadResidualPreparation(@host.ClientBroadResidualPreparationIssue)
+  BroadResidualExecution(@host.ClientBroadResidualAdvanceIssue)
   BroadAcquisition(@host.BroadHostIssue)
   Execution(@host_native.NativeAcquisitionFailure)
   Capture

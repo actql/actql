@@ -10,7 +10,6 @@ import {
   "actql/actql/connector_read",
   "actql/actql/connector_sdk",
   "actql/actql/connector_sdk/read_sequence/declared_list",
-  "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local",
   "actql/actql/connectors/local/driver",
@@ -113,8 +112,6 @@ pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
 
 pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> (@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences) raise ClientRequestProgramPlanIssue
-
-pub fn advance_client_broad_residual(ClientBroadResidual, Int32) -> Result[Bool, ClientBroadResidualAdvanceIssue]
 
 pub fn advance_client_infer_input(ClientInferInputExecution, Int32) -> Result[ClientInferInputPoll, ClientInferInputIssue]
 
@@ -386,8 +383,6 @@ pub fn[I] check_request_owned_submitted_intent(ClientRequestPreparation[I], I, @
 
 pub fn[I] check_request_retained_submitted_intent(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, public_primary~ : Bool, values_max_rows? : Int32?) -> Result[@run_publication_host.ClientProgramPreparationLimits, ClientRequestRetainedIntentIssue]
 
-pub fn cleanup_client_broad_residual(ClientBroadResidual) -> Result[Bool, @connector_sdk.FixedComputeIssue]
-
 pub fn cleanup_client_infer_input(ClientInferInputExecution) -> Result[Bool, ClientInferInputIssue]
 
 pub fn cleanup_client_original_keyed_prefix_input(ClientOriginalKeyedPrefixInput) -> Result[Bool, ClientSerializationPrefixIssue]
@@ -407,8 +402,6 @@ pub fn[I, P] clear_program_json_preparation(ClientProgramJsonPreparation[I, P]) 
 pub fn client_acquired_serialization_prefix_capacity(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_adopted_source_transfer_export_limits(@execution_query.CapturedInputSource, @client_row_source_host.RowAcquisition, Int32, Int32) -> Result[@run_publication_host.PublicationOutputExportLimits, ClientSourceCaptureIssue]
-
-pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
 
 pub fn[T] client_capture_input_inventory() -> ClientCaptureInputInventory[T]
 
@@ -508,10 +501,6 @@ pub fn client_original_keyed_left_prefix_capacity(@run_publication_host.Prepared
 
 pub fn client_original_keyed_serialization_suffix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_query_residual_execution(ClientQueryResidual) -> @local.ManagedProviderExecution
-
-pub fn client_query_residual_output(ClientQueryResidual, @execution_query.QuerySequence, @execution_query.QueryReceipt, Int32, Int32) -> @execution_relation.CompletedOutput?
-
 pub fn client_request_explanation_decisions(Array[@run_publication_host.ClientRunExecutionDecision]) -> ClientRequestExplanationDecisions
 
 pub fn client_request_preparation_control_capacity(ClientLocalResourcePolicy) -> (Int64, Int64)?
@@ -585,10 +574,6 @@ pub fn[I, P] compile_effect_program_check_preparation(ClientProgramCheckPreparat
 pub fn[I, P] compile_program_check_preparation(ClientProgramCheckPreparation[I, P], @run_publication_host.ClientProgramPreparationLimits, execution_profile? : @run_publication_host.ClientExecutionProfile) -> @run_publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue
 
 pub fn[I] complete_and_adopt_request_effect_run(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, Array[@run_publication_host.ClientModelReadScope]) -> Result[ClientInstalledManagedRun, ClientEffectRequestAdoptionIssue]
-
-pub fn complete_client_broad_query_residual(ClientQueryResidual, @acquisition.DuckDBQueryIssuer, @acquisition.DuckDBBroadAttempt, @acquisition.DuckDBBroadCompletionLimits) -> Result[@acquisition.DuckDBBroadObservation, @acquisition.DuckDBEvidenceIssue]
-
-pub fn complete_client_broad_residual(ClientBroadResidual) -> Result[@acquisition.DuckDBBroadObservation, @host.BroadHostIssue]
 
 pub fn complete_client_local_content_step(ClientLocalContentStep, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientSerializationGenerationIssue]
 
@@ -1298,8 +1283,6 @@ pub fn prepare_captured_local_requirements(@run_publication_host.PreparedClientP
 
 pub fn prepare_client_acquired_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> @execution_relation.GeneratedSequence?
 
-pub fn prepare_client_broad_residual(@host.BroadHostRun, Int32) -> Result[ClientBroadResidual, ClientQueryResidualIssue]
-
 pub fn prepare_client_composed_infer_prefix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
 
 pub fn prepare_client_composed_infer_suffix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
@@ -1333,8 +1316,6 @@ pub fn prepare_client_infer_suffix(@run_publication_host.PreparedClientProgram, 
 pub fn prepare_client_keyed_local_join(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedLookupInput, ClientInstalledSequenceContracts, String, String?, String?) -> ClientKeyedJoinPreparation?
 
 pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int32?) -> Array[@execution_relation.GeneratedSequence]?
-
-pub fn prepare_client_query_residual(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, Int32, max_name_bytes~ : Int32) -> Result[ClientQueryResidual, ClientQueryResidualIssue]
 
 pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts) -> Result[@host.CaptureConfiguration, ClientDuckDBAcquisitionIssue]
 
@@ -2168,7 +2149,7 @@ pub fn start_client_infer_input(@run_publication_host.PreparedClientProgram, Int
 
 pub fn start_client_infer_suffix(@execution_relation.GeneratedSequence, Array[@execution_relation.CompletedOutput], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Result[@local.ManagedProviderExecution, ClientInferInputIssue]
 
-pub fn start_client_keyed_local_join(ClientKeyedJoinPreparation, run? : @physical_strategy_host.CapturedDAG?) -> Result[@local.ManagedProviderExecution, ClientQueryResidualIssue]
+pub fn start_client_keyed_local_join(ClientKeyedJoinPreparation, run? : @physical_strategy_host.CapturedDAG?) -> Result[@local.ManagedProviderExecution, @local.ClientQueryResidualIssue]
 
 pub fn start_client_original_captured_serialization_prefix(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.PreparedClientProgram, Int32, Int32, @client_row_source_host.RowSourceCapture, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, workspace? : @execution_relation.ExecutionCapacity?) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
 
@@ -2195,8 +2176,6 @@ pub fn start_client_original_keyed_serialization_suffix(@run_publication_host.Cl
 pub fn start_client_original_row_acquisition(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.PreparedClientProgram, @client_row_source_host.RowAcquisition, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64) -> Result[@client_row_source_host.RowRun, ClientOriginalRowAcquisitionIssue]
 
 pub fn start_client_original_serialization_prefix(@run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, workspace? : @execution_relation.ExecutionCapacity?) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
-
-pub fn start_client_query_residual(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, Int32, max_name_bytes~ : Int32) -> Result[@local.ManagedProviderExecution, ClientQueryResidualIssue]
 
 pub fn start_client_restored_composed_infer_input(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence, String, String, String, Array[String], () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, reference_issuer? : @value_admission.ReferenceIssuer, original_read? : (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
@@ -2419,13 +2398,6 @@ pub suberror ClientRequestTerminalIssue {
 
 // Types and methods
 type ClientAccountedSourceCapture
-
-type ClientBroadResidual
-
-pub(all) enum ClientBroadResidualAdvanceIssue {
-  Local(@connector_sdk.FixedComputeIssue)
-  Stopped
-}
 
 type ClientCaptureInputInventory[T]
 
@@ -2948,19 +2920,6 @@ pub(all) enum ClientProgramValidationReadPhase {
   Inventory
   Plan
   Fence
-}
-
-type ClientQueryResidual
-
-pub(all) enum ClientQueryResidualIssue {
-  InvalidLimits
-  ForeignReceipt
-  InputUnavailable
-  UnsupportedProgram
-  Local(@connector_sdk.FixedComputeIssue)
-  Input(@execution_relation.ProducerReadIssue)
-  Guard(@execution_relation.FixedInputGuardIssue)
-  Acquisition(@host.BroadHostIssue)
 }
 
 pub(all) struct ClientRecoveredWholeModelInputs {

@@ -155,7 +155,7 @@ pub fn client_keyed_local_join_capacity(
 pub fn start_client_keyed_local_join(
   prepared : ClientKeyedJoinPreparation,
   run~ : @strategy.CapturedDAG? = None,
-) -> Result[@local.ManagedProviderExecution, ClientQueryResidualIssue] {
+) -> Result[@local.ManagedProviderExecution, @local.ClientQueryResidualIssue] {
   let (sequence, left, right) = match
     @publication_host.prepare_client_keyed_lookup_join_inputs(
       prepared.lookup,
