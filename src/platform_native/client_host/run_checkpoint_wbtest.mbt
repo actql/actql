@@ -120,6 +120,23 @@ fn checkpoint_test_waiting(
 }
 
 ///|
+fn waiting_effect_test_producer(
+  start : NativeClientWorkFirstStart,
+  waiting : NativeClientRunRecord,
+) -> NativeWaitingCheckpointProducer {
+  let checkpoint = waiting.checkpoint.unwrap()
+  {
+    request: start.request,
+    definition_cid: start.definition_cid,
+    store_binding: waiting.publication_binding.unwrap(),
+    revision: waiting.revision,
+    checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+    state_wire: checkpoint.state.wire,
+    kind: @checkpoint.EffectSet,
+  }
+}
+
+///|
 test "Effect Checkpoint keeps its revision when physical stop is confirmed and reopened" {
   let name = "waiting-effect-physical-stop"
   let (database, journal, request, _, compiled, original, reference) = run_observation_reuse_fixture(
@@ -154,9 +171,10 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
       () => true,
     )
     .unwrap()
+  let producer = waiting_effect_test_producer(start, waiting)
   let retain = current => {
-    journal.retain_waiting_effect_stop(
-      reference, start, waiting, current, operations,
+    journal.retain_waiting_checkpoint_stop(
+      reference, producer, current, operations,
     )
   }
   assert_true(retain(() => false) is Err(AuthorizationDenied))

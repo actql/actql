@@ -124,6 +124,7 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
       0,
       {
         binding: None,
+        reference: None,
         observe: (_, _) => {
           calls.val += 1
           Ok(false)

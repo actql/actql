@@ -73,10 +73,9 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
     }
     if stopped {
       journal
-      .retain_waiting_effect_stop(
+      .retain_waiting_checkpoint_stop(
         reference,
-        start,
-        waiting,
+        waiting_effect_test_producer(start, waiting),
         () => true,
         operations,
       )

@@ -38,7 +38,11 @@ fn NativeClientRunJournal::accept_fixture_cancellation(
       "fixture-cancellation",
       record.revision.to_int(),
       () => true,
-      { binding: record.publication_binding, observe: (_, _) => Ok(false), },
+      {
+        binding: record.publication_binding,
+        reference: None,
+        observe: (_, _) => Ok(false),
+      },
     )
     .unwrap()
   guard result.action == @host.AcceptCancellation else {
@@ -1156,6 +1160,7 @@ test "Native publication Write refreshes a Run cached before another connection 
       () => true,
       {
         binding: Some(binding),
+        reference: None,
         observe: (_, _) => {
           publication_contended.val = saving.fence_publication_outcome(
               request,
@@ -1226,6 +1231,7 @@ test "Native cancellation contends with the final publication Write and then obs
       () => true,
       {
         binding: Some(binding),
+        reference: None,
         observe: (_, _) => {
           match other.read("public_index", "committed-original") {
             Ok(row) if row.body == b"original-index" => Ok(true)
