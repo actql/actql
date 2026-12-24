@@ -1341,11 +1341,11 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
   } finally { snapshots?.close(); }
 }
 function adoptPackedDuckDb(mode: Mode, directory: string, resultNames: string[],
-    searchLimits: AdoptedDuckDbSources['searchLimits']) {
+    searchLimits: AdoptedDuckDbSources['searchLimits'], selectDuckDbCompute: boolean) {
   const setup = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
   assert(setup, 'Packed query cases need their same-version Native adopter');
   execFileSync(process.execPath, [setup, JSON.stringify({
-    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment, searchLimits,
+    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment, searchLimits, selectDuckDbCompute,
     sources: [{database, schema: 'main', table: 'records', alias: 'records',
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     resultNames, standardResultStore: true, configuredHttps: mode === 'remote',
@@ -1361,7 +1361,7 @@ async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Coho
   // Ordinary search is bounded by planning work, including in multi-stage DAGs.
   // The explicit four-revision refusal control is adopted separately.
   const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
-    {max_offers: null, max_strategies: null, max_work: null, max_revisions: null});
+    {max_offers: null, max_strategies: null, max_work: null, max_revisions: null}, false);
   const starts: string[] = [];
   await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
     if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
@@ -1448,7 +1448,7 @@ try {
       const control = queryCompositionSuccesses.find(item => item.name === 'set-reuses-cte');
       assert.ok(control, 'The ordinary corpus retains the same query as the four-revision control');
       const directory = `${root}-revision-limit`;
-      const installedDatabase = adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 4});
+      const installedDatabase = adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 4}, true);
       await exercisePackedQueryRevisionLimit({mode, directory, database: installedDatabase,
         realization, text: control.text});
     }
