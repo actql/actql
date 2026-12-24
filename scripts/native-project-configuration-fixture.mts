@@ -206,21 +206,19 @@ export function nativeProjectConfigurationFixture(namespace: string) {
   }
   const sharedProject = threeWriteMockProject(), sharedFile: Readonly<Record<string, string>> = sharedProject.files;
   const modelFixture = projectTemplateFiles('deal-review-mock');
-  for (const name of ['shared-file-empty-models', 'shared-file-missing-answers']) {
-    const path = directory(name);
-    const missingAnswers = name === 'shared-file-missing-answers';
+  const sharedFileRegistryModes = ['empty-models', 'unselected-model', 'foreign-answer'] as const;
+  for (const mode of sharedFileRegistryModes) {
+    const path = directory(`shared-file-${mode}`);
     mkdirSync(join(path, 'mock'), {mode: 0o700});
-    for (const file of ['actql.config.json', 'connectors.json', 'mock/catalog.json']) {
-      write(path, file, sharedFile[file]);
+    for (const file of ['connectors.json', 'mock/catalog.json']) write(path, file, sharedFile[file]);
+    const configuration = JSON.parse(sharedFile['actql.config.json']);
+    if (mode === 'foreign-answer') {
+      configuration.mock.answers = {'model-task:unknown.v1': './mock/unknown.answers.yaml'};
     }
-    write(path, 'model-tasks.json', missingAnswers ? modelFixture['model-tasks.json'] : sharedFile['model-tasks.json']);
-    if (missingAnswers) {
-      mkdirSync(join(path, 'model-tasks'), {mode: 0o700});
-      write(path, 'model-tasks/deal-review.v1.yaml', modelFixture['model-tasks/deal-review.v1.yaml']);
-    } else {
-      write(path, sharedProject.programFile, sharedFile[sharedProject.programFile]);
-      write(path, 'mock/data.json', sharedFile['mock/data.json']);
-    }
+    write(path, 'actql.config.json', JSON.stringify(configuration));
+    write(path, 'model-tasks.json', mode === 'empty-models' ? sharedFile['model-tasks.json'] : modelFixture['model-tasks.json']);
+    write(path, sharedProject.programFile, sharedFile[sharedProject.programFile]);
+    write(path, 'mock/data.json', sharedFile['mock/data.json']);
   }
   for (const [name, project] of [
     ['model-leading-delete', {files: nativeModelLeadingDeleteFiles()}],

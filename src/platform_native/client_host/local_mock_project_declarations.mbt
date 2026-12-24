@@ -157,9 +157,6 @@ pub fn read_native_local_mock_project_declarations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard registry.task_count() == project.mock_answer_count() else {
-    return Err(ProjectRejected(InvalidBindings))
-  }
   guard native_local_input_file_location(
       root,
       registry_name,
@@ -180,9 +177,9 @@ pub fn read_native_local_mock_project_declarations(
         break
       }
     }
-    guard answer_path is Some(answer_path) else {
-      return Err(ProjectRejected(InvalidBindings))
-    }
+    // A registry entry may carry metadata for a task this Mock installation
+    // does not select. Only configured answers lend a task document.
+    guard answer_path is Some(answer_path) else { continue }
     let wire = match
       read_native_local_mock_project_document(
         registry_root,
@@ -226,6 +223,9 @@ pub fn read_native_local_mock_project_declarations(
       Err(issue) => return Err(issue)
     }
     declarations.tasks.push((task, selection, answers, answer_path))
+  }
+  guard declarations.tasks.length() == project.mock_answer_count() else {
+    return Err(ProjectRejected(InvalidBindings))
   }
   Ok({ ..declarations, registry: Some(registry), })
 }

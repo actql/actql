@@ -901,7 +901,7 @@ test "Native Project Mock reads exact public declarations and retains same typed
 }
 
 ///|
-test "Native shared-file Mock admits an empty registry and still requires answers for selected Tasks" {
+test "Native shared-file Mock selects Tasks from configured answers" {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT").unwrap()
   for operation in ["adopt", "check"] {
     let args = if operation == "adopt" {
@@ -954,15 +954,21 @@ test "Native shared-file Mock admits an empty registry and still requires answer
     assert_eq(targets.length(), 2)
     assert_true(targets.contains(("salesforce", "Account")))
     assert_true(targets.contains(("salesforce", "Contact")))
-    let missing = local_project_read_from(
-        matches,
-        root + "/shared-file-missing-answers",
-      )
-      .unwrap()
-      .unwrap()
+    let read_mode = mode => {
+      local_project_read_from(matches, root + "/shared-file-" + mode)
+        .unwrap()
+        .unwrap()
+    }
+    let unselected = local_project_read_execution_bindings(
+      Some(read_mode("unselected-model")), operation,
+    ).unwrap().unwrap().mock_declarations.unwrap()
+    defer unselected.retire()
+    assert_eq(unselected._retained_registry.unwrap().task_count(), 1)
+    assert_eq(unselected._retained_tasks.length(), 0)
+    let foreign = read_mode("foreign-answer")
     assert_true(
       try {
-        ignore(local_project_read_execution_bindings(Some(missing), operation))
+        ignore(local_project_read_execution_bindings(Some(foreign), operation))
         false
       } catch {
         ClientStop(reason) => reason == "InvalidProjectBindings"
