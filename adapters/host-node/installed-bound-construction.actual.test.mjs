@@ -92,21 +92,6 @@ function failureMatches(failure, matches) {
   return false;
 }
 
-test('generated GitHub Source restores a real loopback-published generation without another request', async t => {
-  const f = await boundConstructionActualFixture(t);
-  const selected = await f.githubProfile();
-  const requests = selected.exchanges();
-  assert.ok(requests > 0);
-  const source = await f.load(selected);
-  assert.equal(source.connectorRegistration, 'github');
-  assert.equal(source.connectorBindings[0].connectorId, selected.value.connectorId);
-  assert.equal(selected.exchanges(), requests, 'installation restores publication, not remote discovery');
-  assert.equal(f.secretReads(), 0);
-  assert.equal(f.retire(), false);
-  await f.close();
-  assert.equal(f.retire(), true);
-});
-
 test('GitHub post-Site current failure releases its real journal and leaves sibling live', async t => {
   const f = await boundConstructionActualFixture(t);
   const first = await f.profile();
@@ -128,9 +113,11 @@ test('GitHub post-Site current failure releases its real journal and leaves sibl
   await f.close();
 });
 
-for (const provider of ['gcs', 'hubspot', 'kintone', 'snowflake']) {
+for (const [provider, testLegacyRegistration] of [
+  ['gcs', true], ['hubspot', true], ['kintone', false], ['snowflake', true],
+]) {
   const profile = f => provider === 'gcs' ? f.gcsProfile() : f.metadataSourceProfile(provider);
-  test(`generated ${provider} Source reaches its actual constructor and registration`, async t => {
+  if (testLegacyRegistration) test(`generated ${provider} Source reaches its actual constructor and registration`, async t => {
     const f = await boundConstructionActualFixture(t);
     const selected = await profile(f);
     const source = await f.load(selected);

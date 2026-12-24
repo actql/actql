@@ -151,7 +151,9 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
       sourceViewContractCid: selected.source_view_contract_cid, schemaContractCid: selected.carrier_schema_contract_cid}],
     limits: {maxResponseBytes: 8192, maxTotalResponseBytes: 8192 * maxRequests, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
       maxColumns: 8, maxCells: 64, maxTableRows: 16, maxValueNodes: 1000, maxValueDepth: 16,
-      maxValueTextBytes: 8192, maxContractPairs: 100, maxRequestBytes: 4096,
+      maxValueTextBytes: 8192, maxContractPairs: 100,
+      maxCursorBytes: 4096, maxIdentityBytes: 8192, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
+      maxRowsWireBytes: 65536, maxRowsWireNodes: 2048, maxRowsWireDepth: 20, maxRequestBytes: 4096,
       maxRequests: probe?.maxRequests ?? maxRequests, maxPages: 2,
       perPage: 2, maxSecretBytes: 128,
       maxRows: scenario === 'row-limit-empty' || scenario === 'row-limit-extra' ? 2 : scenario === 'last-page-full' ? 4 : 3,
@@ -263,6 +265,7 @@ for (const {scenario, transport} of [
       assert(before.outcome === 'completed', JSON.stringify(before));
       assert.equal(before.report.verdict, 'verified');
       assert.deepEqual(observed(), []);
+      assert.equal(resolutions, 0, 'opening and checking the adopted Source do not resolve credentials');
       const submission = client.newSubmission({nonce: 'kintone-adopted-sdk'});
       const execution = await client.startSource(sql, {format: 'sql', submissionRef: submission});
       const status = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});

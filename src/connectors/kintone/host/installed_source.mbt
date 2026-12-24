@@ -109,32 +109,33 @@ pub fn admit_kintone_source_definition(
     Ok(original) => original
     Err(issue) => return Err(issue)
   }
-  guard managed_record_construction_capacity(
-      original,
-      profile.page,
-      profile.values,
-      profile.max_contract_pairs,
-      profile.page.max_rows,
-      profile.max_request_bytes,
-    )
-    is Some(capacity) else {
-    return Err(Limits)
-  }
   let form = kintone_http_target(FormRead, guest)
   let records = kintone_http_target(RecordsRead, guest)
-  Ok({
-    connector_id: profile.connector_id,
-    authentication: @io.rest_auth("x-cybozu-api-token", "").unwrap(),
-    declaration: record_declaration(original),
-    capacity,
-    operations: [
-      kintone_source_operation(form, ConfiguredMetadataResource),
-      kintone_source_operation(records, NoMetadataAuthorization),
-    ],
-    codec: selection => {
-      kintone_source_codec(
-        profile, original, selection, form, records, capacity,
-      )
+  @local.admit_installed_prepared_http_list(
+    adoption,
+    {
+      catalog: AdoptedDeclaration(record_declaration(original)),
+      authentication: @io.rest_auth("x-cybozu-api-token", "").unwrap(),
+      operations: [
+        kintone_source_operation(form, ConfiguredMetadataResource),
+        kintone_source_operation(records, NoMetadataAuthorization),
+      ],
+      quota_refusal: None,
+      max_page_size: Some(500),
     },
-  })
+    selection => {
+      guard selection.columns() is Some(columns) else {
+        return Err(InvalidResponse)
+      }
+      let selected = []
+      for index, name in columns {
+        guard selection.column_contract(index) is Some(contract) else {
+          return Err(InvalidResponse)
+        }
+        selected.push((name, contract))
+      }
+      installed_kintone_read(profile, original, selected, form, records)
+    },
+    metadata_limit_fields=kintone_source_metadata_limits,
+  )
 }

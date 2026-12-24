@@ -11,6 +11,11 @@ import {CLIENT_PACKAGES} from '../../packed-client-packages.mjs';
 import {unpack, inventory} from '../../package-release.mjs';
 
 import type {BenchmarkPackageManifest} from '../../node-benchmark-evidence.mjs';
+import type {HostInstallation} from '@actql/local-node';
+
+// Historical external-loader fixture input. The adopted SDK refuses inline arrays.
+export type ExternalRestFixtureInstallation = Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath'> &
+  Readonly<{sourceProfilePaths?: readonly [string, string, ...string[]]}>;
 
 type ArchiveOffer = Pick<BenchmarkPackageManifest['packages'][number], 'name' | 'file' | 'bytes' | 'sha256' | 'integrity'>;
 type ModuleSelection = {consumerRoot: string} & ({builtin: 'notion'; connectorPackage?: never} |

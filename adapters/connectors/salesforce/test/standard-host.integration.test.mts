@@ -6,7 +6,7 @@ import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from './adopted-s
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, delimiter, join} from 'node:path';
@@ -257,7 +257,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     }] : [];
     const account = await adoptSalesforceReadSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site, environment,
-      realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
+      realization: salesforceSourceRealization, sourceConnection: `salesforce:${site.orgId}`, resources: adoptedReadable,
       results: adoptedResults, resultBytes: adoptedResultBytes, cancellation: adoptedCancellation,
       siteFile: basename(sitePath), principal: owner,
       additionalSources});
@@ -308,17 +308,24 @@ testAdoptedSource('a missing Salesforce publication refuses Host startup without
   async (t, transport) => {
     const setup = await installation(t);
     await setup.publish();
-    await setup.adopt();
-    await rm(setup.profile.publicationPath);
+    const {directory} = await setup.adopt();
+    const publication = join(directory, 'source', basename(setup.profile.publicationPath));
+    const original = await readFile(setup.profile.publicationPath);
+    assert.deepEqual(await readFile(publication), original);
     const start = setup.org.seen.length;
-    await assert.rejects(setup.openAdopted(transport), error => {
-      assert.equal((error as HostError).code,'InstalledHostInitializationFailed');
-      assert.equal((error as HostError).primaryFailure?.code,'SalesforcePublicationMissing');
-      assert.strictEqual((error as HostError).cause,(error as HostError).primaryFailure,'The same missing publication remains primary');
-      assert.equal((error as HostError).cleanupHandle!.status().pending,false);
-      return true;
-    });
+
+    // Preserve the adopted file identity for the recovery check.
+    const removed = join(setup.root, 'detached-publication.json');
+    await rename(publication, removed);
+    await assert.rejects(setup.openAdopted(transport), {code: 'LocalHostOpeningUnavailable'});
     assert.equal(setup.org.seen.length, start);
+    assert.deepEqual(await readFile(setup.profile.publicationPath), original);
+
+    await rename(removed, publication);
+    const {close} = await setup.openAdopted(transport);
+    await close();
+    assert.equal(setup.org.seen.length, start);
+    assert.equal(setup.queries().length, 0);
   });
 
 testAdoptedSource('public Client reads a published Salesforce source to a Named Result',
@@ -1204,29 +1211,44 @@ testAdoptedSource('a lost read permission acquires nothing and discloses nothing
 
 testAdoptedSource('a publication of another connection or Site generation is refused',
   async (t, transport) => {
-    for (const [change, field] of [
-      [{siteGeneration: 2}, 'site_generation'],
-      [{connectionRevision: 'connection-revision-b'}, 'connection_revision'],
-      [{orgId: '00D000000000009EAA'}, 'org_id'],
+    for (const [siteField, bindingField, changed] of [
+      ['siteGeneration', 'site_generation', 2],
+      ['connectionRevision', 'connection_revision', 'connection-revision-b'],
+      ['orgId', 'org_id', '00D000000000009EAA'],
     ] as const) {
       const setup = await installation(t);
       await setup.publish();
-      // Native adopts the changed Site with the original publication and environment.
-      await setup.adopt({...setup.siteDocument, ...change});
+      const selectedSite = {...setup.siteDocument, [siteField]: changed};
+      const {directory, account} = await setup.adopt(selectedSite);
+      const source = join(directory, 'source');
+      const original = await readFile(setup.profile.publicationPath);
+      assert.deepEqual(await readFile(join(source, basename(setup.profile.publicationPath))), original);
+      assert.equal(JSON.parse(original.toString('utf8')).binding[bindingField], setup.siteDocument[siteField]);
+      assert.deepEqual(JSON.parse(await readFile(join(source, basename(setup.sitePath)), 'utf8')), selectedSite);
+      // The current Account permits the selected Site, including a changed org.
+      const {entries} = JSON.parse(account.toString('utf8')) as
+        {entries: {entry_id: string; outcome: string; connection: object}[]};
+      const read = entries.find(entry => entry.entry_id === 'vendor-0-read');
+      assert.equal(read?.outcome, 'allow');
+      assert.deepEqual(read?.connection, {any_of: [`salesforce:${selectedSite.orgId}`]});
+
       const before = setup.org.seen.length;
-      let originalFailure: HostError | undefined;
-      await assert.rejects(setup.openAdopted(transport), error => {
-        const failure = error as HostError;
-        originalFailure = failure;
-        assert.equal(failure.code, 'InstalledHostInitializationFailed');
-        assert.equal(failure.primaryFailure?.code, 'ForeignSalesforceDeclaration');
-        assert.strictEqual(failure.cause, failure.primaryFailure);
-        assert.deepEqual(failure.primaryFailure?.fields, [field]);
-        return true;
-      }, JSON.stringify(change));
-      assert.ok(originalFailure?.cleanupHandle);
-      assert.equal((await originalFailure.cleanupHandle.retry()).pending, false,
-        'the same refused initialization must retire before another generation');
+      if (transport === 'local') {
+        await assert.rejects(setup.openAdopted(transport), {code: 'InvalidInstalledSourceProfile'}, bindingField);
+      } else {
+        let originalFailure: HostError | undefined;
+        await assert.rejects(setup.openAdopted(transport), error => {
+          const failure = error as HostError;
+          originalFailure = failure;
+          assert.equal(failure.code, 'InstalledHostInitializationFailed');
+          assert.equal(failure.primaryFailure?.code, 'InvalidInstalledSourceProfile');
+          assert.strictEqual(failure.cause, failure.primaryFailure);
+          return true;
+        }, bindingField);
+        assert.ok(originalFailure?.cleanupHandle);
+        assert.equal((await originalFailure.cleanupHandle.retry()).pending, false,
+          'the same refused initialization must retire before another generation');
+      }
       assert.equal(setup.org.seen.length, before);
       assert.equal(setup.queries().length, 0);
     }

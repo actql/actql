@@ -53,7 +53,9 @@ const siteKeys = ['version', 'apiOrigin', 'credentialAuthorityId', 'credentialKe
 const limitKeys = ['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxFields', 'maxNameUnits',
   'maxColumns', 'maxCells', 'maxTableRows', 'maxValueNodes', 'maxValueDepth',
   'maxValueTextBytes', 'maxContractPairs', 'maxRequestBytes', 'maxRequests',
-  'maxPages', 'perPage', 'maxSecretBytes', 'maxRows', 'maxDeclarationBytes', 'maxDeclarationNodes'] as const;
+  'maxPages', 'perPage', 'maxSecretBytes', 'maxRows', 'maxDeclarationBytes', 'maxDeclarationNodes',
+  'maxCursorBytes', 'maxIdentityBytes', 'maxTargetBytes', 'maxRouteComponentBytes',
+  'maxRowsWireBytes', 'maxRowsWireNodes', 'maxRowsWireDepth'] as const;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw Object.assign(new Error(code, {cause}), {code});};
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.isWellFormed() &&
   !/[\u0000-\u001f\u007f]/u.test(value);

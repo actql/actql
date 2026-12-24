@@ -124,18 +124,16 @@ configuration and open that installation directory. The CLI and SDK use the
 same checked Run and serve named Results from the same retained publication.
 All input reads require current authority.
 
-The HTTP Host can select independently published Sources with
-`sourceProfilePath` or `sourceProfilePaths`. This plural option accepts 2–128 absolute, distinct profile paths and
-cannot be combined with the singular option or environment fallback. The
-combined inventory remains bounded to 128 read bindings, 64 per member,
-1024 exact query aliases and the existing 16 MiB environment limit. Every
-member's declaration and physical binding is checked; installing a member
-does not read it or resolve its credentials. Each Run retains the existing
-maximum of two checked acquisition occurrences, selected by SourceRef.
-See the [current implementation status](https://github.com/actql/actql/blob/main/docs/reviews/current-product-status.md)
-for merged capabilities and work that is still in a PR. Salesforce requires
-explicit declaration publication through the packaged `publishSource` export;
-Host startup restores the publication without provider I/O.
+Select HTTP Sources in the operator configuration under `native.source`.
+Adopt the configuration with the CLI, then open the adopted directory using
+`open({stateDir})`, `connect({mode: 'local', installation: {directory}})` or the
+HTTP Host's `directory` option. For Local connections that supply a
+`sourceProfilePath`, the text identifies the Source already selected by that
+installation. The packaged `publishSource({directory, sourceProfilePath})`
+operation publishes one Source declaration explicitly. These two uses of
+`sourceProfilePath` have separate contracts. Source selection, accepted profiles,
+and published capabilities are described in the
+[current implementation status](https://github.com/actql/actql/blob/main/docs/reviews/current-product-status.md).
 
 The generated standard installation includes the finite Sheets Source and
 collection-only append Effect. Explicitly publish and select its installation
@@ -144,42 +142,17 @@ See the [Sheets guide](https://github.com/actql/actql/blob/main/docs/connectors/
 for the supported two-stage read Program, typed cell contract, approval and
 unknown non-resend rules. Real Google service acceptance remains separate.
 
-The HTTP Host selects multiple independently published Effects with
-`effectProfilePaths`. Publish each profile with the
-existing `publishEffect` operation first. The plural option takes two or more
-distinct absolute paths and cannot be combined with the singular option,
-`ACTQL_LOCAL_EFFECT_PROFILE`, or the HTTP Host's injected Effect installation. Every
-installation must own at least one unique admitted Mapping. The Host rejects
-more than 256 profiles before loading because its shared checker permits only
-256 Environment members in total; the same checker's 64 KiB, 4096-node and
-depth-64 limits still apply to the combined Environment. Profile files have a
-separate 8 MiB read bound. Run execution retains its existing member, row and
-work limits.
+Use `publishEffect({effectProfilePath, directory, resolveEffectSecret})` to
+publish an Effect's declaration, execution Mappings and Check Environment.
+Select the published Effect and its Site files in the operator configuration
+under `native.local.effect_http_installation`. Once adopted, pass that
+installation's `directory`, current `authorization` and any physical
+`resolveEffectSecret` callback to the HTTP Host.
 
-Checked Effect kinds, targets and exact Mapping references/CIDs select one
-installation for the complete Set before Compute. Missing, ambiguous or
-mixed-installation Sets fail preparation. Unused installations perform no
-target reads, secret resolution or dispatch. Target-read accounts remain
-separate, and restart selects the original authenticated capture's Mappings
-before the existing adapter validates its capability and physical bindings.
-The original Run, Checkpoint, Preview and ledger owners still govern unknown
-outcomes and cleanup.
-
-An installed Effect uses `publishEffect({effectProfilePath, directory,
-resolveEffectSecret})` to publish its declaration, execution Mappings and
-Check Environment before Host start. Pass `directory`, `effectProfilePath`,
-`authorization` and `resolveEffectSecret` to the HTTP Host. The profile retains
-credential references. Reconnecting with an equivalent profile, generation and
-Account configuration reuses its owner. A changed installation is refused.
-The installed Source and Effect profiles can be selected together after both publications
-are installed in the same Host root; shared connector bindings must match and
-read/commit authorization remains separate. The bounded acquired
-Read→Compute→Effect profile also supports approval and restart, with an
-immediate read decision for a checked Source selected from the inventory.
-The existing two-Source Effect profile still requires two distinct DuckDB
-owners; an unused member neither becomes an acquisition nor changes that
-selected pair's continuation support. Host admission and each selected
-Source's own read authorization remain separate. See the
+The adopted configuration owns Effect selection. When a Run also reads a
+Source, the shared connector bindings must match and the read and commit
+permissions are checked separately. The original Run, Checkpoint, Preview
+and ledger govern approval, unknown outcomes and cleanup. See the
 [installation and recovery evidence](https://github.com/actql/actql/blob/main/docs/reviews/current-product-status.md#source-and-effect-installation).
 
 Preparation, compilation, and Run evidence issuance retain the same checked
@@ -396,8 +369,9 @@ Host-issued authority scope used by request journals and Run references. Its
 policy CID covers the effective checker-consumed capacity body, including
 built-in defaults for omitted optional graph limits.
 
-Keyed SourceView JOIN also requires explicit finite lookup ceilings.
-`publishEffect` takes these in `hostLookupExecutionPolicy`.
+Keyed SourceView JOIN also requires explicit finite lookup ceilings. The Host
+reads `lookup_execution` from its adopted Check Environment. For explicit Effect
+publication, `publishEffect` takes the ceilings in `hostLookupExecutionPolicy`.
 This is the complete registered `actql-lookup-execution-policy/0.1` component:
 network attempts per request, request bytes per attempt, total request bytes,
 total response bytes, total decoded response bytes and total duration. Omission

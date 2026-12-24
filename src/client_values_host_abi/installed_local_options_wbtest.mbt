@@ -180,15 +180,43 @@ test "installed Local validates connection settings before opening the Host" {
 }
 
 ///|
+extern "js" fn local_options_change_memory(options : InstalledLocalOptions) =
+  #| options => {
+  #|   options.installation.requestMemory.retainedBytes = 67108864;
+  #|   options.installation.requestMemory.executionBytes = 33554432;
+  #| }
+
+///|
+extern "js" fn local_options_memory_accessor() -> InstalledLocalOptions =
+  #| () => ({mode: 'local', installation: {requestMemory: {
+  #|   get retainedBytes() { throw new Error('UnexpectedRequestMemoryAccessor'); },
+  #|   executionBytes: 134217728,
+  #| }}})
+
+///|
 test "installed Local selects the supplied Request memory before Host admission" {
-  let options = local_options_fixture(
-    (
-      #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":134217728}}}
-    ),
-  )
+  let original =
+    #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":134217728}}}
+  let options = local_options_fixture(original)
   let selected = client_admit_installed_local_options(options).unwrap()
+  local_options_change_memory(options)
   assert_eq(selected.request_limits.retained_bytes, 268435456L)
   assert_eq(selected.request_limits.execution_bytes, 134217728L)
+  let reopened = client_admit_installed_local_options(
+    local_options_fixture(original),
+  ).unwrap()
+  assert_eq(
+    reopened.request_limits.retained_bytes,
+    selected.request_limits.retained_bytes,
+  )
+  assert_eq(
+    reopened.request_limits.execution_bytes,
+    selected.request_limits.execution_bytes,
+  )
+  assert_true(
+    client_admit_installed_local_options(local_options_memory_accessor())
+    is Err(("InvalidInstalledRequestMemory", "installation.requestMemory")),
+  )
   let larger = client_admit_installed_local_options(
     local_options_fixture(
       (

@@ -43,12 +43,11 @@ export async function withPackedAdoptedHost<T>({mode, directory, realization, ob
   beforeRequest?: (request: IncomingMessage) => void | Promise<void>}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
   if (mode === 'local') {
-    const authorization = {
-      ...(observe === undefined ? {} : {observe}),
-      ...(decide === undefined ? {} : {decide}),
-    };
+    const authorization = observe === undefined
+      ? (decide === undefined ? undefined : {decide})
+      : {observe, ...(decide === undefined ? {} : {decide})};
     return use({mode, owner: 'local', durability: 'durable',
-      installation: {directory, ...(observe === undefined && decide === undefined ? {} : {authorization}),
+      installation: {directory, ...(authorization === undefined ? {} : {authorization}),
         ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret})}});
   }
   const account = await readFile(join(directory, 'source/account.json'));

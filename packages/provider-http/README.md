@@ -12,8 +12,8 @@ import {createInstalledHttpChatRegistration} from '@actql/provider-http';
 // trustedHostOptions retains the installed Host's actual original profile,
 // read/funding/raw policy/binding/quantity and secret selections.
 const transport = createInstalledHttpChatRegistration(trustedHostOptions);
-// Supply this callback through @actql/node's existing
-// installation.llm.transport with its admitted modelInstallation.
+// Supply this callback from an integration with the Host's admitted Model
+// registration and original physical context.
 ```
 
 The existing Host supplies the consuming runtime to this callback; an application

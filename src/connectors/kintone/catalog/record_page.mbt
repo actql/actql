@@ -320,18 +320,9 @@ pub fn project_record_page(
   if bytes.length() > limits.max_bytes || names.length() > limits.max_columns {
     return Err(BudgetExceeded)
   }
-  let selected = []
-  let seen : Map[String, Bool] = Map([])
-  for name in names {
-    if seen.contains(name) {
-      return Err(DuplicateSelection(name))
-    }
-    guard form_field_named(catalog, [name]) is Some(field) &&
-      record_native_available(field.native_type) else {
-      return Err(FieldUnavailable(name))
-    }
-    selected.push(field)
-    seen[name] = true
+  let selected = match select_record_fields(catalog, names) {
+    Ok(selected) => selected
+    Err(issue) => return Err(issue)
   }
   let parsed = match
     @source.parse_json_bytes_preserving(bytes, {
@@ -364,23 +355,110 @@ pub fn project_record_page(
         },
       )
   }
-  guard @decode.open_object(root) is Ok(object) &&
-    @decode.lookup(object, "records") is Some(list) &&
-    @decode.array_length(list) is Some(count) else {
+  guard @decode.open_object(root) is Ok(object) else {
     return Err(InvalidResponse)
   }
-  if count > limits.max_rows {
-    return Err(BudgetExceeded)
+  read_record_fields(object, catalog, selected, limits).map(result => {
+    let (records, total_count) = result
+    {
+      app_id: catalog.app_id,
+      form_revision: catalog.revision,
+      response_sha256: @sha.hex(bytes),
+      total_count,
+      catalog,
+      names: names.copy(),
+      records,
+    }
+  })
+}
+
+///|
+fn select_record_fields(
+  catalog : FormFieldCatalog,
+  names : Array[String],
+) -> Result[Array[FormFieldMetadata], RecordPageIssue] {
+  let selected = []
+  let seen : Map[String, Bool] = Map([])
+  for name in names {
+    if seen.contains(name) {
+      return Err(DuplicateSelection(name))
+    }
+    guard form_field_named(catalog, [name]) is Some(field) &&
+      record_native_available(field.native_type) else {
+      return Err(FieldUnavailable(name))
+    }
+    selected.push(field)
+    seen[name] = true
   }
-  let total_count = match @decode.field(object, "totalCount") {
-    ExplicitNull => None
+  Ok(selected)
+}
+
+///|
+/// Check the response envelope before converting the selected rows.
+pub fn verify_read_records_envelope(
+  object : @decode.ObjectView,
+  max_rows : Int32,
+) -> Result[Unit, RecordPageIssue] {
+  read_record_rows(object, max_rows).bind(_ => {
+    read_record_total_count(object).map(_ => ())
+  })
+}
+
+///|
+/// Check the required identity wrappers even when neither is projected.
+pub fn verify_read_record_identity(
+  row : @decode.ObjectView,
+) -> Result[Unit, RecordPageIssue] {
+  record_identity(row, "$id", "__ID__").bind(_ => {
+    record_identity(row, "$revision", "__REVISION__").map(_ => ())
+  })
+}
+
+///|
+fn read_record_total_count(
+  object : @decode.ObjectView,
+) -> Result[String?, RecordPageIssue] {
+  match @decode.field(object, "totalCount") {
+    ExplicitNull => Ok(None)
     Present(value) => {
       guard @decode.text(value) is Ok(text) && form_digits(text) else {
         return Err(InvalidResponse)
       }
-      Some(text)
+      Ok(Some(text))
     }
-    Missing => return Err(InvalidResponse)
+    Missing => Err(InvalidResponse)
+  }
+}
+
+///|
+fn read_record_rows(
+  object : @decode.ObjectView,
+  max_rows : Int32,
+) -> Result[(@decode.Cursor, Int32), RecordPageIssue] {
+  guard @decode.lookup(object, "records") is Some(list) &&
+    @decode.array_length(list) is Some(count) else {
+    return Err(InvalidResponse)
+  }
+  if count > max_rows {
+    return Err(BudgetExceeded)
+  }
+  Ok((list, count))
+}
+
+///|
+fn read_record_fields(
+  object : @decode.ObjectView,
+  catalog : FormFieldCatalog,
+  selected : Array[FormFieldMetadata],
+  limits : RecordPageLimits,
+) -> Result[(Array[OriginalRecord], String?), RecordPageIssue] {
+  let (list, count) = match read_record_rows(object, limits.max_rows) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let total_count = match read_record_total_count(object) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let budget : RecordProjectionBudget = {
     cells: limits.max_cells,
@@ -413,15 +491,7 @@ pub fn project_record_page(
     }
     records.push({ record_id, revision, fields, })
   }
-  Ok({
-    app_id: catalog.app_id,
-    form_revision: catalog.revision,
-    response_sha256: @sha.hex(bytes),
-    total_count,
-    catalog,
-    names: names.copy(),
-    records,
-  })
+  Ok((records, total_count))
 }
 
 ///|

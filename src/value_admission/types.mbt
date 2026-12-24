@@ -124,6 +124,26 @@ pub fn cancel_array_value(builder : ArrayBuilder) -> Bool {
 }
 
 ///|
+/// Assemble elements already admitted under the original Array item contract.
+pub fn checked_contract_array_value(
+  contract : @contract.Contract,
+  values : ArrayView[CheckedValue],
+) -> CheckedValue? {
+  guard contract.shape is @contract.Array(item, max_items~) &&
+    (max_items is None || values.length().to_int64() <= max_items.unwrap()) &&
+    prepare_array_value(values.length()) is Some(builder) else {
+    return None
+  }
+  for value in values {
+    guard physical_equal(value.contract, item) &&
+      append_array_item(builder, value.value) else {
+      return None
+    }
+  }
+  finish_array_value(builder).map(value => { contract, value, })
+}
+
+///|
 pub fn prepare_object_value(
   length : Int32,
   data_keys~ : Bool = false,

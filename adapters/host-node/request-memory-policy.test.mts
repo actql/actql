@@ -2,13 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import './effective-memory-projection.test.mjs';
 import {snapshotRequestMemory, localResourceResultReadLimits} from './installed-host-policy.mjs';
-import {beginOrdinaryHostControl, ordinaryHostControlInput} from './ordinary-host-control.mjs';
 import {openRequestPreparation, cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import resources from './ordinary-node-resource-runtime.cjs';
 
 import type {RequestPreparationState} from '../local-node/request-preparation-adapter.mjs';
 
-type RequestMemory = NonNullable<ReturnType<typeof snapshotRequestMemory>>;
 type ResourcePort = Parameters<typeof localResourceResultReadLimits>[0]['clientLocalPreparationResourceLimits'];
 type ResourceArgs = Parameters<ResourcePort>;
 type MemorySelection = [bigint | undefined, bigint | undefined];
@@ -17,32 +15,21 @@ type Admission = {
   ports: NonNullable<ReturnType<typeof resources.prepareOriginalLocalPreparationPorts>>;
 };
 
-test('installed memory pair is detached once before await and survives equal Saved configuration', async () => {
-  const originals = {host: {}, installation: {}, generation: {}, supplier: {}, moduleLifetime: {}};
-  let reads = 0, retained = 67108864, execution = 134217728;
-  const selected = {get retainedBytes() {reads++; return retained;},
-    get executionBytes() {reads++; return execution;}};
-  const scope = beginOrdinaryHostControl(originals, {installation: {requestMemory: selected}});
-  retained = execution = 1;
-  await Promise.resolve();
-  const actual = (ordinaryHostControlInput(scope, originals).installation as {requestMemory: RequestMemory}).requestMemory;
-  assert.deepEqual(actual, {retainedBytes: 67108864, executionBytes: 134217728});
-  assert(Object.isFrozen(actual)); assert.notStrictEqual(actual, selected);
-  assert.strictEqual(snapshotRequestMemory(actual), actual); assert.equal(reads, 2);
+test('selected memory reaches collection limits on initial and equal Saved configuration', () => {
+  const memory = {retainedBytes: 67108864, executionBytes: 134217728};
   const policy = {}, calls: MemorySelection[] = [];
   const moon = {clientLocalResourcePolicyOriginal: () => policy,
     clientLocalPreparationResourceLimits(original: ResourceArgs[0], r?: bigint, e?: bigint) {
       assert.strictEqual(original, policy); calls.push([r, e]);
       return [1n, 1n, 1n, 20000000n, r ?? 536870912n, e ?? 536870912n];
     }, clientLocalResourcePolicyRowCeiling: () => 1000000};
-  const first = localResourceResultReadLimits(moon, actual);
-  assert.deepEqual(localResourceResultReadLimits(moon, {...actual}), first);
+  const first = localResourceResultReadLimits(moon, memory);
+  assert.deepEqual(localResourceResultReadLimits(moon, {...memory}), first);
   assert.equal(first.maxRetainedValueBytes, 67108864);
-  assert.equal(first.maxRowRetainedValueBytes, actual.retainedBytes);
+  assert.equal(first.maxRowRetainedValueBytes, memory.retainedBytes);
   assert.equal(first.maxBatchRetainedValueBytes, 10485760);
   assert.equal(localResourceResultReadLimits(moon).maxRetainedValueBytes, 536870912);
   assert.deepEqual(calls, [[67108864n,134217728n], [67108864n,134217728n], [undefined,undefined]]);
-  assert.equal((await scope.close()).pending, false);
 });
 
 test('row and batch limits retain the finite Common selection independently of wire framing', () => {

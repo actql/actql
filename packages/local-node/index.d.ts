@@ -1,5 +1,5 @@
 import type {Client, RunReference} from '@actql/sdk';
-import type {HostCapacityPolicy, HostLookupExecutionPolicy, HostRequestValuePolicyVerifier} from './host-policy.js';
+import type {HostCapacityPolicy, HostLookupExecutionPolicy} from './host-policy.js';
 import type {HostObservationConnection} from './observation.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy,
   HostRequestValuePolicySubject, HostRequestValuePolicyValue,
@@ -43,24 +43,6 @@ export type InstalledConnectorEntry = Readonly<{
  * This handle does not identify or retain executable artifact bytes. */
 export declare function createInstalledConnectorTable(
   entries: readonly InstalledConnectorEntry[]): InstalledConnectorTable;
-
-/** Multiple independently published Sources: 2–128 profiles and at most
- * 128 total read bindings. Execution keeps its existing acquisition bounds. */
-export type SourceProfilePaths = readonly [string, string, ...string[]];
-/** Independently published Effect installations. The shared Environment bounds
- * their inventory; every complete Effect Set must select one installation. */
-export type EffectProfilePaths = readonly [string, string, ...string[]];
-
-/** Explicit immutable semantic artifact; no OS TZDB or default profile is selected. */
-export type CalendarArtifactInstallation = Readonly<{
-  selection: Readonly<{version: 'actql-calendar-selection/0.1'; tzdb_version: string;
-    conversion_law: 'actql-calendar-boundaries/0.1'; table_bytes_cid: string}>;
-  /** Exact canonical artifact body bytes, including no file-framing newline. */
-  tableBytes: Uint8Array;
-  limits: Readonly<{max_bytes: number; max_nodes: number; max_depth: number;
-    max_zones: number; max_transitions: number}>;
-  maxSelectionWork: number;
-}>;
 
 /** One optional disclosure of an original INFER call set. The callback sees
  * identities and policy only. An attempt is absent before physical dispatch. */
@@ -107,19 +89,15 @@ export type LocalRunObserver = (operation: 'physical_start_reserved' | 'dispatch
     primaryDiagnostic?: LocalRunBudgetDiagnostic}>,
   options: Readonly<{signal: AbortSignal}>) => unknown;
 
-/** Options of the installed Host and explicit Source or Effect installation operations. */
+type LocalHostAuthorization = Readonly<
+  {observe: LocalRunObserver; decide?: HostDecider} | {observe?: LocalRunObserver; decide: HostDecider}
+>;
+
+/** Select an adopted installation and supply its process-local callbacks. */
 export type HostInstallation = Readonly<{
   directory?: string;
-  connectorTable?: InstalledConnectorTable;
+  /** Select the text reference already bound to the adopted Source installation. */
   sourceProfilePath?: string;
-  sourceProfilePaths?: SourceProfilePaths;
-  /** Trusted closed query-alias namespace over this Host's complete installed Source range.
-   * Negative membership requires its own current inspect_absence authorization. */
-  sourceNamespace?: string;
-  /** Complete installed selector-registration namespace; absence needs a separate current grant. */
-  sourceSelectorNamespace?: string;
-  effectProfilePath?: string;
-  effectProfilePaths?: EffectProfilePaths;
   hostCapacityPolicy?: HostCapacityPolicy;
   /** Explicit positive signed-32-bit work limit for each source-free Local
    * Compute fragment/sequence counter. Core supplies the default when omitted.
@@ -134,29 +112,10 @@ export type HostInstallation = Readonly<{
    * owner funds actual demand. Explicit row limits may narrow this selection.
    * Reopen with the same installation selection for original Saved reads. */
   requestMemory?: Readonly<{retainedBytes: number; executionBytes: number}>;
-  hostLookupExecutionPolicy?: HostLookupExecutionPolicy;
   resolveSourceSecret?: (...args: any[]) => any;
   resolveEffectSecret?: (...args: any[]) => any;
-  authorization?: Readonly<{observe?: LocalRunObserver; decide?: HostDecider}>;
-  modelInstallation?: Readonly<Record<string, unknown>>;
-  calendarArtifact?: CalendarArtifactInstallation;
+  authorization?: LocalHostAuthorization;
   llm?: Readonly<{transport: (...args: any[]) => any}>;
-  verifyRequestValuePolicy?: HostRequestValuePolicyVerifier;
-  resultDataPolicy?: Readonly<Record<string, unknown>>;
-  inferEvidence?: Readonly<{
-    /** Omitted keeps full physical Evidence. typed-input selects retained logical inputs;
-     * usage selects only available Store-confirmed token/provenance observations.
-     * Both require original parent publication funding; missing stays incomplete.
-     * Neither reconstructs unavailable originals or implies disclosure permission. */
-    kind?: 'typed-input' | 'usage';
-    target: string | readonly string[]; destination: string; maxBytes: number;
-    authorizeCapture: (scope: InferEvidenceCaptureScope) => boolean | Promise<boolean>;
-    sink: Readonly<{
-      capture: (originals: Readonly<Record<string, unknown>>) => Promise<Readonly<Record<string, unknown>>>;
-      record: (receipt: Readonly<Record<string, unknown>>) => Promise<void>;
-    }>;
-  }>;
-  retainedRelationOutput?: boolean;
   observation?: HostObservationConnection;
 }>;
 /** The embedded Host adopts configuration and authority from this directory. */
@@ -192,7 +151,19 @@ export type HttpChatProviderOptions = Readonly<{
   transportTimeouts: Readonly<{connectMs: number; headersMs: number; bodyMs: number; callMs: number}>;
   observeEgress(): unknown;
 }>;
-export declare function publishSource(options?: Pick<HostInstallation,
-  'directory' | 'sourceProfilePath' | 'resolveSourceSecret' | 'connectorTable'> & {signal?: AbortSignal}): Promise<unknown>;
-export declare function publishEffect(options?: Pick<HostInstallation,
-  'directory' | 'effectProfilePath' | 'resolveEffectSecret' | 'hostCapacityPolicy' | 'hostLookupExecutionPolicy' | 'connectorTable'> & {signal?: AbortSignal}): Promise<unknown>;
+export declare function publishSource(options?: Readonly<{
+  directory?: string;
+  sourceProfilePath?: string;
+  resolveSourceSecret?: HostInstallation['resolveSourceSecret'];
+  connectorTable?: InstalledConnectorTable;
+  signal?: AbortSignal;
+}>): Promise<unknown>;
+export declare function publishEffect(options?: Readonly<{
+  directory?: string;
+  effectProfilePath?: string;
+  resolveEffectSecret?: HostInstallation['resolveEffectSecret'];
+  hostCapacityPolicy?: HostCapacityPolicy;
+  hostLookupExecutionPolicy?: HostLookupExecutionPolicy;
+  connectorTable?: InstalledConnectorTable;
+  signal?: AbortSignal;
+}>): Promise<unknown>;

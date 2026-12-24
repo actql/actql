@@ -225,6 +225,29 @@ fn record_contracts(
 }
 
 ///|
+pub fn record_timestamp_text(original : String) -> String? {
+  let text = if original.length() == 20 && original.has_suffix("Z") {
+    original[:19].to_owned() + ".000Z"
+  } else {
+    original
+  }
+  if text.length() == 24 && text < "1000-01-01T00:00:00.000Z" {
+    None
+  } else {
+    Some(text)
+  }
+}
+
+///|
+pub fn record_date_text(text : String) -> String? {
+  if text.length() == 10 && text < "1000-01-01" {
+    None
+  } else {
+    Some(text)
+  }
+}
+
+///|
 fn record_value_node(
   field : OriginalRecordField,
   contract : @contract.Contract,
@@ -360,12 +383,7 @@ fn record_value_node(
           }
           // REST returns UTC whole seconds. The Common Owner checks the
           // calendar; adding zero milliseconds preserves that exact instant.
-          let text = if text.length() == 20 && text.has_suffix("Z") {
-            text[:19].to_owned() + ".000Z"
-          } else {
-            text
-          }
-          if text.length() == 24 && text < "1000-01-01T00:00:00.000Z" {
+          guard record_timestamp_text(text) is Some(text) else {
             return Err(InvalidValue(code))
           }
           guard @scalar.admit_utf8_length(text, budget.text_bytes) is Ok(bytes) else {
@@ -374,9 +392,7 @@ fn record_value_node(
           budget.text_bytes -= bytes
           @source.String(text)
         } else {
-          if contract.shape is @contract.Date &&
-            text.length() == 10 &&
-            text < "1000-01-01" {
+          if contract.shape is @contract.Date && record_date_text(text) is None {
             return Err(InvalidValue(code))
           }
           guard @scalar.admit_utf8_length(text, budget.text_bytes) is Ok(bytes) else {

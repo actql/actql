@@ -7,16 +7,13 @@ import {performance} from 'node:perf_hooks';
 import {captureStandardRestRead, recoverStandardRestRead, observeOwnScopedStateFds} from './conformance.mjs';
 import {externalRestProgram, externalRestProvider} from './provider.fixture.mjs';
 import {assertAuthorRestRows, type AuthorRestCase} from './conformance-input.mjs';
-import {loadExternalRestModules} from './installed-modules.mjs';
+import {loadExternalRestModules, type ExternalRestFixtureInstallation} from './installed-modules.mjs';
 import {notionUsersProgram,notionUsersProvider} from './notion-users.fixture.mjs';
 
 import type {Client, DynamicRow, RunReference} from '@actql/node';
-import type {HostInstallation} from '@actql/local-node';
-
-type Installation = Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath' | 'sourceProfilePaths'>;
 type Configuration = {
   consumerRoot: string; outputRoot: string; connectorId: string; connectorPackage: string;
-  family?: string; installation: Installation; fixtureSecretPath: string; stateRoots: string[];
+  family?: string; installation: ExternalRestFixtureInstallation; fixtureSecretPath: string; stateRoots: string[];
   author?: Pick<AuthorRestCase, 'program' | 'parameters' | 'expected'>; mode?: string;
 };
 

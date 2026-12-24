@@ -2,6 +2,12 @@
 pub let kintone_source_profile_version : String = "actql-installed-kintone-source/0.1"
 
 ///|
+let kintone_source_metadata_limits : Array[String] = [
+  "maxFields", "maxNameUnits", "maxColumns", "maxCells", "maxTableRows", "maxValueDepth",
+  "maxContractPairs",
+]
+
+///|
 priv struct KintoneSourceReadProfile {
   connector_id : String
   app_id : String
@@ -67,11 +73,7 @@ fn kintone_source_read_profile(
     @local.installed_http_source_absolute_path(profile, "metadataPath")
     is Some(metadata_path) &&
     cursor.dimensions is Some(size) &&
-    cursor.limits([
-      "maxFields", "maxNameUnits", "maxColumns", "maxCells", "maxTableRows", "maxValueDepth",
-      "maxContractPairs",
-    ])
-    is Ok(limits) else {
+    cursor.list_limits(kintone_source_metadata_limits) is Ok(limits) else {
     return Err(Profile)
   }
   let positive = @local.installed_http_source_positive_int

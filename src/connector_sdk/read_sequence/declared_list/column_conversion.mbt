@@ -64,23 +64,20 @@ fn missing_column_cell(
 }
 
 ///|
-fn read_converted_cell(
+fn read_relative_cell(
   column : Column,
   row : RowInput,
-  path : Array[String],
+  cursor : @decode.Cursor,
   limits : @admitted.Limits,
-  convert : (@decode.Cursor) -> Result[
-    (@admitted.CheckedValue, Int32, Int32),
-    ListIssue,
-  ],
+  wire : ListWireProjectionBudget,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
-  match at_path(row.object, path[:]) {
-    Err(InvalidParent(name)) => Err(InvalidCell(name))
-    Ok(None) | Err(NullParent) => missing_column_cell(column, limits)
-    Ok(Some(cursor)) if @decode.is_null(cursor) =>
-      read_admitted_cell(column, cursor, limits)
-    Ok(Some(cursor)) => convert(cursor)
+  if original_column_path(column.source) is Some([]) || @decode.is_null(cursor) {
+    return read_cell_at(column, { ..row, cursor, }, cursor, limits, wire)
   }
+  guard @decode.open_object(cursor) is Ok(object) else {
+    return Err(InvalidCell(column.name))
+  }
+  read_cell(column, { ..row, cursor, object, }, limits, wire)
 }
 
 ///|
@@ -224,17 +221,23 @@ fn read_timestamp_text(
 }
 
 ///|
-fn original_object_member(source : ColumnSource) -> String? {
+fn original_column_path(source : ColumnSource) -> Array[String]? {
   match source {
-    At([name])
-    | SplitText([name], ..)
-    | SplitNonemptyText([name], ..)
-    | ScalarText([name], _)
-    | NumberTokenDecimal([name])
-    | DecimalText([name])
-    | TimestampText([name], ..)
-    | ObjectFields([name], _) => Some(name)
-    _ => None
+    At(path)
+    | SplitText(path, ..)
+    | SplitNonemptyText(path, ..)
+    | ScalarText(path, _)
+    | NumberTokenDecimal(path)
+    | DecimalText(path)
+    | TimestampText(path, ..)
+    | DateText(path, ..)
+    | ObjectText(path, ..)
+    | ObjectFields(path, _)
+    | ObjectProjection(path, _)
+    | ArrayElements(path, _)
+    | KeyedArrayElements(path, _, _) => Some(path)
+    TaggedValue(wire, _) => Some(wire.path)
+    Derived(_) => None
   }
 }
 
@@ -245,6 +248,8 @@ fn read_object_fields(
   cursor : @decode.Cursor,
   sources : Map[String, ColumnSource],
   limits : @admitted.Limits,
+  wire : ListWireProjectionBudget,
+  closed~ : Bool,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
   guard column.contract.shape is @contract.Object(fields) &&
     @decode.open_object(cursor) is Ok(object) else {
@@ -259,32 +264,43 @@ fn read_object_fields(
   }
   guard sources.length() == count else { return Err(InvalidCell(column.name)) }
   let names : Array[String] = []
-  let selected : Array[Column] = []
+  let selected : Array[(Column, Array[String], @decode.Cursor)] = []
   for index in 0..<count {
     let field = @contract.field_at(fields, index).unwrap()
     guard sources.get(field.name) is Some(source) &&
-      original_object_member(source) is Some(original) &&
-      @decode.lookup(object, original) is Some(_) &&
-      !names.contains(original) else {
+      original_column_path(source) is Some(path) &&
+      !path.is_empty() &&
+      !selected.iter().any(entry => entry.1 == path) &&
+      at_path(object, path[:]) is Ok(Some(original)) else {
       return Err(InvalidCell(column.name))
     }
-    names.push(original)
-    selected.push({ name: field.name, contract: field.contract, source, })
+    if !names.contains(path[0]) {
+      names.push(path[0])
+    }
+    selected.push(
+      ({ name: field.name, contract: field.contract, source, }, path, original),
+    )
   }
-  guard @decode.object_has_only_fields(object, names) else {
+  guard !closed || @decode.object_has_only_fields(object, names) else {
     return Err(InvalidCell(column.name))
   }
   let original = { ..row, object, cursor, }
   let children = []
   let mut nodes = 1
   let mut text = name_bytes
-  for field in selected {
+  for (field, _, input) in selected {
     match
-      read_cell(field, original, {
-        max_nodes: limits.max_nodes - nodes,
-        max_depth: limits.max_depth - 1,
-        max_text_bytes: limits.max_text_bytes - text,
-      }) {
+      read_cell_at(
+        field,
+        original,
+        input,
+        {
+          max_nodes: limits.max_nodes - nodes,
+          max_depth: limits.max_depth - 1,
+          max_text_bytes: limits.max_text_bytes - text,
+        },
+        wire,
+      ) {
       Ok((value, used_nodes, used_text)) => {
         nodes += used_nodes
         text += used_text
@@ -294,6 +310,74 @@ fn read_object_fields(
     }
   }
   guard @admitted.checked_contract_object_value(column.contract, children)
+    is Some(value) else {
+    return Err(InvalidCell(column.name))
+  }
+  Ok((value, nodes, text))
+}
+
+///|
+fn read_array_elements(
+  column : Column,
+  row : RowInput,
+  cursor : @decode.Cursor,
+  source : ColumnSource,
+  limits : @admitted.Limits,
+  wire : ListWireProjectionBudget,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  guard column.contract.shape is @contract.Array(item, max_items~) &&
+    @decode.array_length(cursor) is Some(count) else {
+    return Err(InvalidCell(column.name))
+  }
+  if max_items is Some(limit) && count.to_int64() > limit {
+    return Err(InvalidCell(column.name))
+  }
+  if limits.max_nodes <= count || (count > 0 && limits.max_depth < 1) {
+    return Err(BudgetExceeded)
+  }
+  let keyed = match column.source {
+    KeyedArrayElements(_, _, spec) => {
+      guard wire.charge_array_items(count) else { return Err(BudgetExceeded) }
+      let seen : Map[String, Bool] = Map([])
+      Some((spec, seen))
+    }
+    _ => None
+  }
+  let child : Column = { name: column.name, contract: item, source, }
+  let children = []
+  let mut nodes = 1
+  let mut text = 0
+  for index in 0..<count {
+    let value = @decode.element_at(cursor, index).unwrap()
+    if keyed is Some((spec, seen)) {
+      guard @decode.open_object(value) is Ok(object) &&
+        @decode.nonempty_text_field(object, spec.field) is Some(id) &&
+        (spec.accepts)(id) &&
+        @decode.lookup(object, spec.members_field) is Some(members) &&
+        @decode.object_length(members) == Some(spec.members_count) else {
+        return Err(InvalidCell(column.name))
+      }
+      if seen.contains(id) {
+        return Err(InvalidCell(column.name))
+      }
+      seen[id] = true
+    }
+    let remaining : @admitted.Limits = {
+      max_nodes: limits.max_nodes - nodes,
+      max_depth: limits.max_depth - 1,
+      max_text_bytes: limits.max_text_bytes - text,
+    }
+    let converted = read_relative_cell(child, row, value, remaining, wire)
+    match converted {
+      Ok((checked, used_nodes, used_text)) => {
+        children.push(checked)
+        nodes += used_nodes
+        text += used_text
+      }
+      Err(issue) => return Err(issue)
+    }
+  }
+  guard @admitted.checked_contract_array_value(column.contract, children[:])
     is Some(value) else {
     return Err(InvalidCell(column.name))
   }

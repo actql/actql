@@ -13,6 +13,8 @@ pub fn admit_record_number_value(OriginalRecordField, @value_contract.Contract, 
 
 pub fn admit_record_page_contracts(OriginalRecordPage, AppNumberSettings?, Array[String], Array[@value_contract.Contract], RecordValueLimits, Int32) -> Result[Array[Array[@value_admission.CheckedValue]], RecordValueIssue]
 
+pub fn check_record_projection_contracts(FormFieldCatalog, AppNumberSettings?, Array[String], Array[String], Array[@value_contract.Contract], RecordValueLimits, Int32) -> Result[Unit, RecordValueIssue]
+
 pub fn checked_record_columns(CheckedRecordPage) -> Array[String]
 
 pub fn checked_record_original(CheckedRecordPage) -> OriginalRecordPage
@@ -22,6 +24,10 @@ pub fn checked_record_rows(CheckedRecordPage) -> Array[Array[@value_admission.Ch
 pub fn checked_record_settings(CheckedRecordPage) -> AppNumberSettings?
 
 pub fn form_construction_geometry(FormFieldCatalog) -> FormConstructionGeometry?
+
+pub fn form_digits(String) -> Bool
+
+pub fn form_field_catalog_matches(FormFieldCatalog, FormFieldCatalog) -> Bool
 
 pub fn form_field_count(FormFieldCatalog) -> Int32
 
@@ -135,6 +141,8 @@ pub fn record_create_request_values_json(RecordCreateRequest, Int32, Int32, Int3
 
 pub fn record_create_required_fields(FormFieldCatalog, Int32, Int32) -> Result[Array[String], RecordWriteIssue]
 
+pub fn record_date_text(String) -> String?
+
 pub fn record_delete_acknowledgement_is_original(RecordDeleteAcknowledgement) -> Bool
 
 pub fn record_delete_acknowledgement_request(RecordDeleteAcknowledgement) -> RecordDeleteRequest
@@ -199,6 +207,8 @@ pub fn record_page_uses_catalog(OriginalRecordPage, FormFieldCatalog) -> Bool
 
 pub fn record_schema_wire(FormFieldCatalog, AppNumberSettings?, Array[String], RecordValueLimits, Int32) -> Result[String, RecordValueIssue]
 
+pub fn record_timestamp_text(String) -> String?
+
 pub fn record_update_acknowledgement_is_original(RecordUpdateAcknowledgement) -> Bool
 
 pub fn record_update_acknowledgement_records(RecordUpdateAcknowledgement) -> Array[(String, String)]
@@ -248,6 +258,12 @@ pub fn restore_record_create_request_json(FormFieldCatalog, Bytes, String, Int32
 pub fn restore_record_create_request_proposal(FormFieldCatalog, Bytes, String, Int32, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
 
 pub fn selected_form_construction_geometry(FormFieldCatalog, Array[String]) -> SelectedFormConstructionGeometry?
+
+pub fn verify_read_form_fields(FormFieldCatalog, @decode_core.ObjectView, FormFieldLimits) -> Result[Unit, FormFieldIssue]
+
+pub fn verify_read_record_identity(@decode_core.ObjectView) -> Result[Unit, RecordPageIssue]
+
+pub fn verify_read_records_envelope(@decode_core.ObjectView, Int32) -> Result[Unit, RecordPageIssue]
 
 // Errors
 

@@ -42,13 +42,20 @@ fn installed_projected_list_column_capacity(
 fn installed_projected_column_source_extent(
   source : @list.ColumnSource,
 ) -> @shape.CollectionConstructionExtent? {
-  let (path, extra_references) = match source {
-    At(path) | DecimalText(path) | NumberTokenDecimal(path) => (path, 0L)
+  let (path, extra_headers, extra_references, extra_words) = match source {
+    At(path) | DecimalText(path) | NumberTokenDecimal(path) =>
+      (path, 0L, 0L, 0L)
     SplitText(path, ..)
     | SplitNonemptyText(path, ..)
     | ScalarText(path, _)
     | TimestampText(path, ..)
-    | ObjectFields(path, _) => (path, 1L)
+    | DateText(path, ..)
+    | ObjectFields(path, _)
+    | ObjectProjection(path, _)
+    | ArrayElements(path, _) => (path, 0L, 1L, 0L)
+    ObjectText(path, ..) => (path, 0L, 2L, 0L)
+    TaggedValue(tag, _) => (tag.path, 1L, 5L, 1L)
+    KeyedArrayElements(path, _, _) => (path, 1L, 5L, 1L)
     Derived(_) => return None
   }
   guard @shape.reference_array_retained_extent(1L, path.capacity().to_int64())
@@ -56,11 +63,11 @@ fn installed_projected_column_source_extent(
     return None
   }
   let mut extent : @shape.CollectionConstructionExtent = {
-    record_headers: 1L + array.record_headers,
+    record_headers: 1L + extra_headers + array.record_headers,
     reference_slots: 1L + extra_references + array.reference_slots,
-    scalar_words: 1L + array.scalar_words,
+    scalar_words: 1L + extra_words + array.scalar_words,
   }
-  if source is ObjectFields(_, children) {
+  if source is (ObjectFields(_, children) | ObjectProjection(_, children)) {
     guard @shape.map_retained_extent(
         1L,
         @map_capacity.map_bucket_capacity(children).to_int64(),
@@ -78,6 +85,16 @@ fn installed_projected_column_source_extent(
       }
       extent = next
     }
+  }
+  if source
+    is (ArrayElements(_, item)
+    | TaggedValue(_, item)
+    | KeyedArrayElements(_, item, _)) {
+    guard installed_projected_column_source_extent(item) is Some(child) &&
+      @shape.add_collection_construction_extents(extent, child) is Some(next) else {
+      return None
+    }
+    extent = next
   }
   Some(extent)
 }
