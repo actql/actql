@@ -12,6 +12,7 @@ pub(all) enum ColumnSource {
   At(Array[String])
   SplitText(Array[String], separator~ : String)
   NumberTokenDecimal(Array[String])
+  DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
   ObjectFields(Array[String], Map[String, ColumnSource])
   Derived((RowInput) -> Result[@admitted.CheckedValue, ListIssue])
@@ -335,6 +336,19 @@ fn read_cell(
     NumberTokenDecimal(path) =>
       read_converted_cell(column, row, path, limits, cursor => {
         read_number_token_decimal(column, row, cursor, limits)
+      })
+    DecimalText(path) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        guard @decode.text(cursor) is Ok(lexeme) else {
+          return Err(InvalidCell(column.name))
+        }
+        if lexeme.is_empty() {
+          missing_column_cell(column, limits)
+        } else {
+          read_decimal_lexeme(column, limits, () => {
+            Ok((lexeme, row.bytes.length()))
+          })
+        }
       })
     TimestampText(path, project~) =>
       read_converted_cell(column, row, path, limits, cursor => {

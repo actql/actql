@@ -100,17 +100,34 @@ fn read_number_token_decimal(
   cursor : @decode.Cursor,
   limits : @admitted.Limits,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  read_decimal_lexeme(column, limits, () => {
+    guard @decode.finite_number(cursor) is Ok(_) &&
+      original_token(row, cursor) is Some(token) else {
+      return Err(InvalidCell(column.name))
+    }
+    let lexeme = @utf8.decode(token) catch {
+      _ => return Err(InvalidCell(column.name))
+    }
+    Ok((lexeme, token.length()))
+  })
+}
+
+///|
+fn read_decimal_lexeme(
+  column : Column,
+  limits : @admitted.Limits,
+  input : () -> Result[(String, Int32), ListIssue],
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
   guard limits.max_nodes >= 1 else { return Err(BudgetExceeded) }
-  guard column.contract.shape is @contract.Decimal(precision~, scale~) &&
-    @decode.finite_number(cursor) is Ok(_) &&
-    original_token(row, cursor) is Some(token) else {
+  guard column.contract.shape is @contract.Decimal(precision~, scale~) else {
     return Err(InvalidCell(column.name))
   }
-  let lexeme = @utf8.decode(token) catch {
-    _ => return Err(InvalidCell(column.name))
+  let (lexeme, max_input_units) = match input() {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
   }
   let text = match
-    @admitted.normalize_decimal_text(lexeme, precision, scale, token.length()) {
+    @admitted.normalize_decimal_text(lexeme, precision, scale, max_input_units) {
     Ok(value) => value
     Err(OutOfRange) => return Err(DecimalOutOfRange(column.name))
     Err(BeyondScale) => return Err(DecimalBeyondScale(column.name))
@@ -154,6 +171,7 @@ fn original_object_member(source : ColumnSource) -> String? {
     At([name])
     | SplitText([name], ..)
     | NumberTokenDecimal([name])
+    | DecimalText([name])
     | TimestampText([name], ..)
     | ObjectFields([name], _) => Some(name)
     _ => None

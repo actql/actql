@@ -153,6 +153,52 @@ test "declared Decimal conversion uses the original Number token and refuses los
 }
 
 ///|
+test "declared Decimal text retains exact optional fixed-scale values" {
+  let column : Column = {
+    name: "amount",
+    contract: @contract.decimal_contract(38, 10, nullable=true).unwrap(),
+    source: DecimalText(["properties", "amount"]),
+  }
+  let original =
+    #|{"items":[{"properties":{"amount":"9007199254740993.01"}}]}
+  let expected =
+    #|[{"amount":"9007199254740993.0100000000"}]
+  assert_eq(
+    column_conversion_fixture(@utf8.encode(original), column, 1, 27),
+    Ok(expected),
+  )
+  assert_eq(
+    column_conversion_fixture(@utf8.encode(original), column, 1, 26),
+    Err(BudgetExceeded),
+  )
+  let blank = b"{\"items\":[{\"properties\":{\"amount\":\"\"}}]}"
+  assert_eq(column_conversion_fixture(blank, column, 1, 0), Err(InvalidLimits))
+  assert_eq(
+    column_conversion_fixture(blank, column, 1, 1),
+    Ok("[{\"amount\":null}]"),
+  )
+  assert_eq(
+    column_conversion_fixture(
+      blank,
+      {
+        ..column,
+        contract: @contract.with_nullability(column.contract, false),
+      },
+      1,
+      1,
+    ),
+    Err(InvalidCell("amount")),
+  )
+  assert_eq(
+    column_conversion_fixture(
+      b"{\"items\":[{\"properties\":{\"amount\":\"0.00000000001\"}}]}", column, 1,
+      27,
+    ),
+    Err(DecimalBeyondScale("amount")),
+  )
+}
+
+///|
 test "declared Timestamp conversion reserves canonical output before lending original spelling" {
   let calls = Ref(0)
   let column : Column = {
