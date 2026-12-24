@@ -147,7 +147,10 @@ fn grow_workspace(
   let value_nodes = value_nodes.unwrap_or(growth.value_nodes)
   let text = text.unwrap_or(growth.text)
   let measured = measured.unwrap_or(growth.measured)
-  let retained = retained.unwrap_or(growth.retained_outputs.unwrap_or(0L))
+  let requested_retained = retained
+  let retained = requested_retained.unwrap_or(
+    growth.retained_outputs.unwrap_or(0L),
+  )
   if growth.failed ||
     growth.busy ||
     slots < 0 ||
@@ -237,8 +240,10 @@ fn grow_workspace(
   }
   // Fund only the largest simultaneous extent. Keep the funded reservation
   // through task cleanup even when the current extent subsequently shrinks.
-  if growth.retained_outputs is Some(_) {
-    growth.retained_outputs = Some(retained)
+  if requested_retained is Some(_) &&
+    growth.retained_outputs is Some(previous) &&
+    retained != previous {
+    growth.retained_outputs = requested_retained
   }
   growth.slots = slots
   growth.logical = logical
