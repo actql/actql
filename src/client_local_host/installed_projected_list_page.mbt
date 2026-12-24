@@ -1,7 +1,9 @@
 ///|
+/// The preparation codec receives an accepted original response and the same
+/// body parser limits the projected reader reserves for each response.
 pub(all) struct InstalledHttpListPreparation {
   request : InstalledHttpSourceRequest
-  prepare : (InstalledHttpSourceAcceptedReply) -> Result[
+  prepare : (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
     @list.ListSpec[Unit],
     InstalledHttpSourceCodecIssue,
   ]
@@ -50,7 +52,11 @@ fn prepared_http_list_codec(
     consume: (_, reply, _) => {
       match list.val {
         None =>
-          (preparation.prepare)(reply).map(original => {
+          (preparation.prepare)(reply, {
+            max_input_bytes: read.bounds.max_bytes,
+            max_nodes: read.bounds.max_nodes,
+            max_depth: read.bounds.max_depth,
+          }).map(original => {
             list.val = Some(original)
             Observation
           })

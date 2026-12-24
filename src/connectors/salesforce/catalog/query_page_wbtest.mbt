@@ -18,6 +18,7 @@ fn query_test_limits() -> QueryPageLimits {
 ///|
 fn query_test_typed_plan(
   names : Array[String],
+  describe_id~ : Bool = true,
 ) -> Result[ReadProjection, ReadProjectionIssue] {
   let listing_body =
     #|{"sobjects":[{"name":"Account","queryable":true}]}
@@ -32,6 +33,16 @@ fn query_test_typed_plan(
   let sync = begin_catalog_sync(listing)
   let describe_body =
     #|{"name":"Account","queryable":true,"fields":[{"name":"Id","type":"id","nillable":false},{"name":"Name","type":"string","nillable":true},{"name":"Active__c","type":"boolean","nillable":false},{"name":"Amount__c","type":"currency","nillable":true}]}
+  let describe_body = if describe_id {
+    describe_body
+  } else {
+    describe_body.replace(
+      old=(
+        #|{"name":"Id","type":"id","nillable":false},
+      ),
+      new="",
+    )
+  }
   catalog_sync_describe(sync, "Account", @utf8.encode(describe_body), {
     max_bytes: 4096,
     max_nodes: 100,

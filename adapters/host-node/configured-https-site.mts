@@ -50,7 +50,8 @@ type InstalledCreateHttpRequest = Readonly<{
 }>;
 
 type SiteDocuments = Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
-type SourceDocuments = SiteDocuments & Readonly<{registration: string}>;
+type SourceDocuments = SiteDocuments & Readonly<{registration: string;
+  selected_files?: readonly Readonly<{path: string; bytes: Uint8Array}>[]}>;
 type SiteInput = Readonly<{principal: string; sources?: readonly SourceDocuments[]}>;
 type EffectDocuments = SiteDocuments & Readonly<{
   publication_file: string; publication: Uint8Array; registration: string;
@@ -136,8 +137,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       const options = {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,
         installationServices: services, readRuntimeIdentity: async () => runtimeIdentity};
       if (input.sources !== undefined) {
-        source = await loadAdoptedInstalledSources(input.sources.map(({profile, site_file, site, registration}) =>
-          ({profile, siteFile: site_file, site, registration, current: assertCurrent})), options);
+        source = await loadAdoptedInstalledSources(input.sources.map(({profile, site_file, site, registration, selected_files}) =>
+          ({profile, siteFile: site_file, site, registration, selectedFiles: selected_files, current: assertCurrent})), options);
       }
       if (original.effects.length !== 0) {
         if (source !== undefined && original.effect_base_environment_wire === undefined) {

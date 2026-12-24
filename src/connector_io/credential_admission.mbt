@@ -67,6 +67,7 @@ pub fn CredentialRequestTarget::text(self : CredentialRequestTarget) -> String {
 pub(all) enum CredentialReadRoute {
   ExactPath
   ChildPath
+  ExactOrChildPath
 }
 
 ///|
@@ -82,9 +83,11 @@ pub fn CredentialReadTarget::matches_path(
 ) -> Bool {
   guard !installed.contains("?") else { return false }
   let request = self.target.text()
+  let exact = request == installed || request.has_prefix(installed + "?")
   match self.route {
-    ExactPath => request == installed || request.has_prefix(installed + "?")
-    ChildPath => {
+    ExactPath => exact
+    ExactOrChildPath if exact => true
+    ChildPath | ExactOrChildPath => {
       let prefix = if installed.has_suffix("/") {
         installed
       } else {

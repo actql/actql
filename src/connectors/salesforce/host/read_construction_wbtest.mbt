@@ -206,57 +206,10 @@ test "native read capacity composes returned originals and serial constructor pe
 }
 
 ///|
-test "Salesforce Host keeps the broad read when the SourceView does not declare filter pushdown" {
-  let resource = "Account"
-  let describe = @utf8.encode(
-    (
-      #|{"name":"Account","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true}]}
-    ),
-  )
-  let sync = @catalog.begin_named_catalog_sync([resource]).unwrap()
-  @catalog.catalog_sync_describe(sync, resource, describe, {
-    max_bytes: 1000,
-    max_nodes: 100,
-    max_depth: 10,
-    max_fields: 10,
-    max_name_units: 100,
-  }).unwrap()
-  @catalog.finish_catalog_sync(sync).unwrap()
-  let binding : @catalog.CatalogObservationBinding = {
-    namespace_id: "namespace-a",
-    principal: "principal-a",
-    environment: "test",
-    connection_revision: "connection-a",
-    org_id: "00D000000000001EAA",
-    site_key: "site-a",
-    site_generation: 1,
-    connector_registration: "salesforce",
-    connector_revision: "salesforce/0.1",
-    resource_origin: "https://example.invalid",
-    run_invocation_cid: "sha256:" + "a".repeat(64),
-    dispatch_request_cid: "sha256:" + "b".repeat(64),
-    sync_occurrence: "sync-a",
-  }
-  let observation = @catalog.prepare_catalog_observation(
-    sync,
-    binding,
-    "",
-    [Some("sha256:" + "d".repeat(64))],
-    [Some(@catalog.catalog_response_sha256(describe))],
-    4096,
-  ).unwrap()
-  let broad = @catalog.prepare_read_projection(
-    observation,
-    binding,
-    resource,
-    ["Score__c"],
-    100,
-  ).unwrap()
+fn salesforce_checked_integer_fixture(predicate : String) -> @lower.Expression {
   let pipeline_source =
-    #|[
-    #|  {"values":{"schema":{"Score__c":{"type":"number","nullable":false}},"rows":[]},"as":"accounts"},
-    #|  {"filter":{"gt":[{"field":"Score__c"},{"literal":4}]}}
-    #|]
+    #|[{"values":{"schema":{"Score__c":{"type":"number","nullable":false},"Gate__c":{"type":"number","nullable":false}},"rows":[]},"as":"accounts"},{"filter":
+  let pipeline_source = pipeline_source + predicate + "}]"
   let tree = @decode.admit(
     @source.parse_json(pipeline_source, {
       max_input_bytes: 1024,
@@ -290,19 +243,330 @@ test "Salesforce Host keeps the broad read when the SourceView does not declare 
     max_parameters=0,
     max_name_bytes=0,
   ).unwrap()
-  let candidate = @lower.lower_expression(bound, 1, 0, {
+  @lower.lower_expression(bound, 1, 0, {
     max_nodes: 100,
     max_work: 1000,
     max_depth: 20,
     max_literal_nodes: 100,
     max_literal_text_bytes: 1024,
   }).unwrap()
+}
+
+///|
+fn salesforce_projected_read_adoption_fixture(
+  origin : String,
+) -> @local.InstalledHttpSourceAdoption {
+  let input =
+    #|{"limits":{"maxResponseBytes":1024,"maxNodes":128,"maxDepth":16,"maxTotalResponseBytes":3072,"maxRows":2,"maxPages":2,"maxRequests":3,"perPage":2,"maxRequestBytes":256,"maxValueNodes":32,"maxValueTextBytes":512,"maxDeclarationBytes":8192,"maxDeclarationNodes":256,"maxCursorBytes":128,"maxIdentityBytes":32,"maxTargetBytes":256,"maxRowsWireBytes":512,"maxRowsWireNodes":64,"maxRowsWireDepth":16}}
+  let profile = @decode.admit(
+    @source.parse_json(input, {
+      max_input_bytes: 1024,
+      max_nodes: 128,
+      max_depth: 16,
+    }).unwrap(),
+    {
+      max_nodes: 128,
+      max_depth: 16,
+      max_string_bytes: 1024,
+      max_total_string_bytes: 1024,
+    },
+  ).unwrap()
+  {
+    profile: @local.installed_http_source_profile(profile),
+    origin,
+    site_fields: Map([]),
+    files: Map([]),
+    fund: (_, _) => false,
+  }
+}
+
+///|
+test "one live Salesforce Describe must match the adopted fields before SOQL" {
+  let resource = "Account"
+  let describe = @utf8.encode(
+    (
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true},{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"id","nillable":false}]}
+    ),
+  )
+  let sync = @catalog.begin_named_catalog_sync([resource]).unwrap()
+  let describe_limits : @catalog.DescribeLimits = {
+    max_bytes: 1000,
+    max_nodes: 100,
+    max_depth: 10,
+    max_fields: 10,
+    max_name_units: 100,
+  }
+  @catalog.catalog_sync_describe(sync, resource, describe, describe_limits).unwrap()
+  @catalog.finish_catalog_sync(sync).unwrap()
+  let binding : @catalog.CatalogObservationBinding = {
+    namespace_id: "namespace-a",
+    principal: "principal-a",
+    environment: "test",
+    connection_revision: "connection-a",
+    org_id: "00D000000000001EAA",
+    site_key: "site-a",
+    site_generation: 1,
+    connector_registration: "salesforce",
+    connector_revision: "salesforce/0.1",
+    resource_origin: "https://example.invalid",
+    run_invocation_cid: "sha256:" + "a".repeat(64),
+    dispatch_request_cid: "sha256:" + "b".repeat(64),
+    sync_occurrence: "sync-a",
+  }
+  let observation = @catalog.prepare_catalog_observation(
+    sync,
+    binding,
+    "",
+    [Some("sha256:" + "d".repeat(64))],
+    [Some(@catalog.catalog_response_sha256(describe))],
+    4096,
+  ).unwrap()
+  let declared = @catalog.generate_static_declaration(
+    observation,
+    binding,
+    @catalog.salesforce_implementation("salesforce/0.1").unwrap(),
+    "crm/main",
+    [resource],
+    { max_bytes: 200000, max_nodes: 20000, max_depth: 32, },
+  ).unwrap()
+  let live = @utf8.encode(
+    (
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"id","nillable":false},{"name":"Score__c","type":"int","nillable":false,"filterable":true}]}
+    ),
+  )
+  let broad = @catalog.prepare_adopted_read_projection(
+    declared,
+    resource,
+    ["Score__c", "Gate__c"],
+    live,
+    describe_limits,
+    128,
+  ).unwrap()
+  let candidate = salesforce_checked_integer_fixture(
+    (
+      #|{"gt":[{"field":"Score__c"},{"literal":4}]}
+    ),
+  )
   assert_true(integer_comparison(candidate) is Some(("Score__c", Greater, 4)))
   assert_true(
     @catalog.with_exact_int_comparison(broad, "Score__c", Greater, 4) is Some(_),
   )
   let plan = salesforce_provider_projection(broad, None, candidate)
   assert_true(physical_equal(plan, broad))
-  assert_eq(@catalog.read_projection_soql(plan), "SELECT Score__c FROM Account")
+  assert_eq(
+    @catalog.read_projection_soql(plan),
+    "SELECT Score__c,Gate__c FROM Account",
+  )
   assert_false(@catalog.read_projection_has_prefilter(plan))
+  let site = installed_salesforce_site(
+    binding.namespace_id,
+    binding.principal,
+    binding.environment,
+    binding.connection_revision,
+    binding.org_id,
+    binding.site_key,
+    binding.site_generation,
+    binding.resource_origin,
+  ).unwrap()
+  let original : InstalledSalesforceDeclaration = {
+    site,
+    declaration: declared,
+  }
+  let routes = installed_salesforce_query_routes(original, "v62.0").unwrap()
+  let adopted_rows = installed_salesforce_row_declaration(original).unwrap()
+  let definition = @local.admit_installed_prepared_http_list(
+    salesforce_projected_read_adoption_fixture(binding.resource_origin),
+    {
+      catalog: AdoptedDeclaration(adopted_rows),
+      authentication: @http.rest_bearer_auth(),
+      operations: routes.operations,
+      quota_refusal: None,
+      max_page_size: 2,
+    },
+    selection => {
+      installed_salesforce_query_preparation(
+        original, routes, selection, "v62.0", describe_limits, 128,
+      )
+    },
+  ).unwrap()
+  assert_eq(definition.connector_id, declared.connector_id)
+  assert_eq(definition.declaration.catalog_cid, declared.catalog_cid)
+  assert_eq(definition.declaration.catalog, declared.catalog)
+  assert_eq(definition.declaration.view_bodies, declared.view_bodies)
+  assert_eq(definition.declaration.manifest_entry, declared.manifest_entry)
+  assert_true(definition.declaration.views[0].fields.contains("Id"))
+  assert_true(routes.operations[0].metadata is SelectedMetadataResource)
+  assert_true(routes.operations[0].route is SelectedExactPath(_))
+  assert_eq(
+    routes.describe_paths.get(resource),
+    Some("/services/data/v62.0/sobjects/Account/describe"),
+  )
+  assert_true(routes.operations[1].metadata is NoMetadataAuthorization)
+  assert_true(
+    routes.operations[1].route
+    is FixedPath("/services/data/v62.0/query", ExactOrChildPath),
+  )
+  let mismatch = @local.installed_http_source_read_selection(
+    SourceOccurrenceMismatch,
+    declared.views[0].source_ref,
+    binding.run_invocation_cid,
+  )
+  assert_true(routes.describe_request(mismatch) is Err(UndeclaredSource))
+  assert_true(
+    installed_salesforce_query_preparation(
+      original, routes, mismatch, "v62.0", describe_limits, 128,
+    )
+    is Err(InvalidResponse),
+  )
+  assert_true(
+    project_installed_salesforce_describe_body(
+      original, mismatch, live, describe_limits, 128,
+    )
+    is Err(UndeclaredSource),
+  )
+  let number = @contract.primitive(NumberType, nullable=false)
+  let schema = @schema.from_object(
+    @contract.object_contract(
+      [("Score__c", number), ("Gate__c", number)],
+      nullable=false,
+      max_fields=2,
+      max_name_bytes=32,
+    ).unwrap(),
+  ).unwrap()
+  let source_view_cid = declared.views[0].view_cid
+  let selected = ["Score__c", "Gate__c"]
+  let keyed = prepare_salesforce_declared_page_projection(
+    declared,
+    (resource, source_view_cid),
+    selected,
+    _ => Some(number),
+    live,
+    describe_limits,
+    128,
+  ).unwrap()
+  let keyed_page = @catalog.salesforce_declared_query_page(keyed, "v62.0").unwrap()
+  assert_eq(keyed_page.request.fixed, [
+    ("q", "SELECT Score__c,Gate__c,Id FROM Account"),
+  ])
+  assert_eq(keyed_page.unique_key, Some("Id"))
+  assert_eq(selected, ["Score__c", "Gate__c"])
+  let changed_identity = @utf8.encode(
+    (
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"string","nillable":false},{"name":"Score__c","type":"int","nillable":false,"filterable":true}]}
+    ),
+  )
+  assert_true(
+    prepare_salesforce_declared_page_projection(
+      declared,
+      (resource, source_view_cid),
+      selected,
+      _ => Some(number),
+      changed_identity,
+      describe_limits,
+      128,
+    )
+    is Err(Preparation(Undeclared(SchemaChanged("Id")))),
+  )
+  let checked = bind_salesforce_checked_projection(
+    broad, schema, "crm/main", declared, source_view_cid,
+  ).unwrap()
+  assert_true(
+    bind_salesforce_checked_projection(
+      broad,
+      schema,
+      "crm/main",
+      declared,
+      "sha256:" + "f".repeat(64),
+    )
+    is Err(Undeclared(Undeclared)),
+  )
+  assert_true(
+    bind_salesforce_checked_projection(
+      broad, schema, "crm/other", declared, source_view_cid,
+    )
+    is Err(ForeignSource),
+  )
+  let exact = salesforce_checked_integer_fixture(
+    (
+      #|{"and":[{"gte":[{"field":"Score__c"},{"literal":4}]},{"lt":[{"field":"Score__c"},{"literal":8}]}]}
+    ),
+  )
+  let (sent, decision) = salesforce_integer_prefilter(checked, exact).unwrap()
+  assert_eq(decision, @environment.Exact)
+  assert_eq(
+    @catalog.read_projection_soql(sent),
+    "SELECT Score__c,Gate__c FROM Account WHERE Score__c >= 4 AND Score__c < 8",
+  )
+  let changed = @utf8.encode(
+    (
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true},{"name":"Gate__c","type":"string","nillable":false,"filterable":false}]}
+    ),
+  )
+  let changed_plan = @catalog.prepare_adopted_read_projection(
+    declared,
+    resource,
+    ["Score__c", "Gate__c"],
+    changed,
+    describe_limits,
+    128,
+  ).unwrap()
+  assert_true(
+    check_salesforce_bound_projection(declared, changed_plan, source_view_cid)
+    is Err(Undeclared(SchemaChanged("Gate__c"))),
+  )
+  let foreign = @utf8.encode(
+    (
+      #|{"name":"Contact","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true},{"name":"Gate__c","type":"int","nillable":false,"filterable":false}]}
+    ),
+  )
+  assert_true(
+    @catalog.prepare_adopted_read_projection(
+      declared,
+      resource,
+      ["Score__c", "Gate__c"],
+      foreign,
+      describe_limits,
+      128,
+    )
+    is Err(Describe(ResourceMismatch)),
+  )
+  assert_true(@catalog.read_projection_observation(sent) is None)
+  assert_false(
+    @catalog.read_projection_matches_site_scope(
+      sent,
+      binding.namespace_id,
+      binding.principal,
+      binding.environment,
+      binding.site_key,
+      binding.site_generation,
+      binding.connector_registration,
+      binding.connector_revision,
+      binding.resource_origin,
+      binding.run_invocation_cid,
+      binding.dispatch_request_cid,
+    ),
+  )
+  let partial = salesforce_checked_integer_fixture(
+    (
+      #|{"and":[{"gte":[{"field":"Score__c"},{"literal":4}]},{"lt":[{"field":"Gate__c"},{"literal":5}]}]}
+    ),
+  )
+  let (sent, decision) = salesforce_integer_prefilter(checked, partial).unwrap()
+  assert_eq(decision, @environment.Prefilter)
+  assert_eq(
+    @catalog.read_projection_soql(sent),
+    "SELECT Score__c,Gate__c FROM Account WHERE Score__c >= 4",
+  )
+  let dangerous = salesforce_checked_integer_fixture(
+    (
+      #|{"and":[{"gte":[{"field":"Score__c"},{"literal":4}]},{"gt":[{"divide":[{"literal":1},{"field":"Gate__c"}]},{"literal":0}]}]}
+    ),
+  )
+  assert_true(
+    salesforce_integer_prefilter(checked, dangerous) is Err(SemanticMismatch),
+  )
+  assert_eq(
+    @catalog.read_projection_soql(checked),
+    "SELECT Score__c,Gate__c FROM Account",
+  )
 }

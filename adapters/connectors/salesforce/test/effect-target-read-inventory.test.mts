@@ -300,7 +300,7 @@ function fixture() {
   const site = {connection: 'crm', context: {contextCid: cid('1')},
     namespaceId: 'namespace', principal: 'owner', environment: 'test',
     connectionRevision: 'revision-1', orgId: 'org-1',
-    instanceOrigin: 'https://example.invalid', siteKey: 'site-1',
+    apiOrigin: 'https://example.invalid', siteKey: 'site-1',
     siteGeneration: 'generation-1', apiVersion: 'v61.0',
     cliAlias: 'fixture', cliUsername: 'fixture@example.invalid',
     credentialAuthorityId: 'credential', credentialKeyId: 'key-1',
@@ -378,7 +378,7 @@ test('Salesforce driver forwards the same managed Describe and write transport c
   const request = {}, observation = {}, approval = {}, signal = new AbortController().signal;
   const readChild = () => assert.fail('Describe construction must not invoke its read child');
   let descriptions = 0, sends = 0;
-  const site = {instanceOrigin: 'https://example.invalid', credential: {},
+  const site = {apiOrigin: 'https://example.invalid', credential: {},
     describeEffectCatalog(options: Parameters<DriverOptions['site']['describeEffectCatalog']>[0]) {
       assert.equal(this, site);
       assert.strictEqual(options!.readChild, readChild);

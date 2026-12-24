@@ -1,4 +1,10 @@
 ///|
+pub(all) struct NativeLocalHttpSourceSelectedDocument {
+  path : String
+  bytes : Bytes
+}
+
+///|
 pub struct NativeLocalHttpSourceOriginal {
   principal : String
   site : @local.InstalledHttpSourceSite
@@ -11,6 +17,8 @@ pub struct NativeLocalHttpSourceOriginal {
   definition : @local.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
+  command : @local.InstalledHttpSourceCommandCredential?
+  discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
 }
 
 ///|
@@ -18,7 +26,7 @@ priv struct NativeLocalHttpSourceOperation {
   name : String
   request : (String) -> @credential_resource.NativeCredentialOperation
   route : @local.InstalledHttpSourceRoute
-  metadata_resource : String?
+  metadata : @local.InstalledHttpSourceMetadataAuthorization
 }
 
 ///|
@@ -85,7 +93,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         credential: credential_material,
       },
       route: declared.route,
-      metadata_resource: self.metadata_resources.get(declared.name),
+      metadata: declared.metadata,
     })
   }
   Ok(
@@ -106,19 +114,27 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         }
         let routes = []
         for operation in operations {
+          let resource = selection.target_resource()
           let (path, route) = match operation.route {
             FixedPath(path, route) => (path, route)
             SelectedExactPath(paths) => {
-              guard selection
-                .target_resource()
-                .bind(resource => paths.get(resource))
-                is Some(path) else {
+              guard resource.bind(value => paths.get(value)) is Some(path) else {
                 return Err(Some(HttpInvalidResponse))
               }
               (path, @connector_io.CredentialReadRoute::ExactPath)
             }
           }
-          routes.push((operation, path, route))
+          let metadata_resource = match operation.metadata {
+            NoMetadataAuthorization => None
+            ConfiguredMetadataResource =>
+              self.metadata_resources.get(operation.name)
+            SelectedMetadataResource => resource
+          }
+          guard operation.metadata is NoMetadataAuthorization ||
+            metadata_resource is Some(_) else {
+            return Err(Some(HttpInvalidResponse))
+          }
+          routes.push((operation, path, route, metadata_resource))
         }
         let codec = {
           ..codec,
@@ -141,7 +157,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
         let exchanges = Map([])
         for selected_route in routes {
-          let (operation, path, route) = selected_route
+          let (operation, path, route, metadata_resource) = selected_route
           let scope = self.read_scope(
             invocation_cid,
             runtime_bundle_cid,
@@ -159,7 +175,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             // including retries of the same request under this operation.
             self.budget.bounds.max_responses,
             input,
-            metadata=operation.metadata_resource.map(resource => {
+            metadata=metadata_resource.map(resource => {
               connection: self.describe.connection,
               resource,
               account: self.describe.account,
@@ -207,7 +223,11 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             guard exchanges.get(request.operation) is Some((_, exchange)) else {
               return Err(InvalidSourceRequest)
             }
-            (exchange.exchange)(request, ordinal, enter, charge)
+            let returned = (exchange.exchange)(request, ordinal, enter, charge)
+            if returned is Err(issue) {
+              invalidate_confirmed_http_source_token(issue, credential.val)
+            }
+            returned
           },
           close: () => {
             guard (physical.close)() &&
@@ -446,6 +466,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       }
   }
   let selected_files = Map([])
+  let discovery_files = []
   let prefix = host.session.source_path + "/"
   for path in files {
     guard path.strip_prefix(prefix) is Some(name) &&
@@ -477,22 +498,41 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       ) => return Err(ConfigurationLimit)
       _ => return Err(HttpSourceConfiguration(Profile))
     }
+    if registration.node_discovery {
+      discovery_files.push({ path, bytes, })
+    }
     selected_files[path] = @local.InstalledHttpSourceSelectedFile::{
       wire,
       cursor,
     }
   }
-  let definition = match
-    (registration.admit)({
-      profile,
-      origin: site.origin,
-      site_fields,
-      files: selected_files,
-      fund,
-    }) {
+  let admitted = match
+    (registration.admit)(
+      {
+        profile,
+        origin: site.origin,
+        site_fields,
+        files: selected_files,
+        fund,
+      },
+      { principal: document.principal, site, },
+    ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
+  let definition = admitted.definition
+  let connection_subject = match registration.connection_subject_field {
+    None => definition.connector_id
+    Some(name) => {
+      guard site_fields.get(name) is Some(field) &&
+        @decode.text(field) is Ok(subject) &&
+        !subject.is_empty() else {
+        return Err(HttpSourceConfiguration(Site))
+      }
+      subject
+    }
+  }
+  let command = if site.secret is Resolver { admitted.command } else { None }
   guard native_local_http_source_metadata_resources(profile_cursor, definition)
     is Some(metadata_resources) else {
     return Err(HttpSourceConfiguration(Profile))
@@ -507,7 +547,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Some(Err(issue)) => return Err(Configuration(issue))
     None => return Err(ConfigurationLimit)
   }
-  guard native_local_http_source_credential_capacity(max_secret_bytes)
+  guard native_local_http_source_credential_capacity(
+      max_secret_bytes,
+      command=command is Some(_),
+    )
     is Some(credential_capacity) &&
     add_http_source_credential_capacity(
       definition.capacity,
@@ -531,8 +574,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     metadata_resources,
     definition,
     credential_capacity,
+    command,
+    discovery_files: FixedArray::from_array(discovery_files),
     describe: {
-      connection: registration.name + ":" + definition.connector_id,
+      connection: registration.name + ":" + connection_subject,
       account: Some(account),
       declaration: definition.declaration,
       provider: Some(provider),
@@ -651,6 +696,17 @@ pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
 ) -> Bool {
   self.profile_version.bind(@http_sources.installed_http_source_registration)
   is Some(_)
+}
+
+///|
+pub fn NativeLocalAdoptedHttpsSiteDocuments::keeps_http_source_discovery(
+  self : Self,
+) -> Bool {
+  match
+    self.profile_version.bind(@http_sources.installed_http_source_registration) {
+    Some(registration) => registration.node_discovery
+    None => false
+  }
 }
 
 ///|

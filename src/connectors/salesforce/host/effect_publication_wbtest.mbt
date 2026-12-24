@@ -25,28 +25,57 @@ fn test_effect_publication_cursor(wire : String) -> @decode.Cursor {
 }
 
 ///|
+fn test_publication_site(site_generation : Int32) -> InstalledSalesforceSite {
+  installed_salesforce_site(
+    "namespace-a", "principal-a", "test", "connection-revision-a", "00D000000000001EAA",
+    "salesforce-site", site_generation, "https://127.0.0.1:62618",
+  ).unwrap()
+}
+
+///|
+let test_publication_declaration_limits : @catalog.DeclarationLimits = {
+  max_bytes: 400000,
+  max_nodes: 40000,
+  max_depth: 64,
+}
+
+///|
+test "Salesforce Effect admits only the common Site origin setting" {
+  let original =
+    #|{"version":"actql-installed-salesforce-site/0.1","apiVersion":"v62.0","apiOrigin":"https://example.invalid","cliAlias":"actql-test","cliUsername":"user@example.invalid","connectionRevision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"key-a","credentialPrivateKeyPath":"/fixture/key.pem","environment":"test","journalRoot":"/fixture/credential-journal","namespaceId":"namespace-a","orgId":"00D000000000001EAA","siteGeneration":1,"siteKey":"site-a"}
+  let (site, _, _) = decode_salesforce_effect_site(
+    test_effect_publication_cursor(original),
+    "principal-a",
+  ).unwrap()
+  assert_eq(site.resource_origin, "https://example.invalid")
+  let legacy = original.replace(old="\"apiOrigin\"", new="\"instanceOrigin\"")
+  let both = "{\"instanceOrigin\":\"https://example.invalid\"," +
+    original[1:].to_owned()
+  for wire in [legacy, both] {
+    assert_true(
+      decode_salesforce_effect_site(
+        test_effect_publication_cursor(wire),
+        "principal-a",
+      )
+      is None,
+    )
+  }
+}
+
+///|
 fn test_restore_effect_publication(
   wire : String,
   site_generation : Int32,
   environment : String,
   fund~ : (@execution.ExecutionCapacity) -> Bool = _ => true,
 ) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue {
-  let site = installed_salesforce_site(
-    "namespace-a", "principal-a", "test", "connection-revision-a", "00D000000000001EAA",
-    "salesforce-site", site_generation, "https://127.0.0.1:62618",
-  ).unwrap()
-  let limits : @catalog.DeclarationLimits = {
-    max_bytes: 400000,
-    max_nodes: 40000,
-    max_depth: 64,
-  }
   restore_salesforce_effect_publication(
-    site,
+    test_publication_site(site_generation),
     test_effect_publication_cursor(test_effect_publication_profile),
     test_effect_publication_cursor(wire),
     environment,
-    limits,
-    limits,
+    test_publication_declaration_limits,
+    test_publication_declaration_limits,
     fund,
   )
 }
@@ -108,6 +137,124 @@ test "published Salesforce Effect stops when its original construction is unfund
 }
 
 ///|
+test "published Salesforce Source lends the original funded Catalog" {
+  let prefix = "\"source\":"
+  let start = test_effect_publication.find(prefix).unwrap() + prefix.length()
+  let end = test_effect_publication
+    .rev_find(",\"version\":\"actql-salesforce-effect-publication/0.1\"")
+    .unwrap()
+  let source_wire = test_effect_publication[start:end].to_owned()
+  let restore = (wire, site_generation, resources, fund) => {
+    Ok(
+      restore_selected_salesforce_source_publication(
+        test_publication_site(site_generation),
+        test_effect_publication_cursor(wire),
+        "salesforce",
+        resources,
+        test_publication_declaration_limits,
+        fund,
+      ).0,
+    ) catch {
+      issue => Err(issue)
+    }
+  }
+  let resources = ["Test_Record__c"]
+  let funded = Ref(0)
+  let original = restore(source_wire, 1, resources, quote => {
+    funded.val = funded.val + 1
+    @execution.execution_capacity_retained_bytes(quote) > 0L &&
+    @execution.execution_capacity_execution_bytes(quote) > 0L
+  }).unwrap()
+  let declaration = installed_salesforce_row_declaration(original).unwrap()
+  assert_eq(funded.val, 2)
+  assert_eq(
+    declaration.catalog_cid,
+    "sha256:109c7784a472f9e9bdb77f347b4244fa7b8b0429a88a8151ee912a17ced433d8",
+  )
+  assert_eq(declaration.views[0].resource, "Test_Record__c")
+  assert_true(declaration.views[0].fields.contains("Id"))
+  for stop_at in [1, 2] {
+    let seen = Ref(0)
+    assert_true(
+      restore(source_wire, 1, resources, _ => {
+        seen.val = seen.val + 1
+        seen.val < stop_at
+      })
+      is Err(SalesforceEffectPublicationCapacity),
+    )
+    assert_eq(seen.val, stop_at)
+  }
+  assert_true(
+    restore(source_wire, 2, resources, _ => false)
+    is Err(ForeignSalesforceEffectPublication),
+  )
+  assert_true(
+    restore(source_wire, 1, ["Other__c"], _ => false)
+    is Err(ForeignSalesforceEffectPublication),
+  )
+  let alternate_layouts = [
+    source_wire + "\n",
+    "{\"version\":\"actql-salesforce-publication/0.1\"," +
+    source_wire[1:source_wire.rev_find(",\"version\":").unwrap()].to_owned() +
+    "}",
+  ]
+  for wire in alternate_layouts {
+    let equivalent = restore(wire, 1, resources, _ => true).unwrap()
+    assert_eq(
+      installed_salesforce_row_declaration(equivalent).unwrap().catalog_cid,
+      declaration.catalog_cid,
+    )
+  }
+  let invalid_fields = [
+    "{\"unexpected\":true," + source_wire[1:].to_owned(),
+    source_wire[:source_wire.rev_find(",\"version\":").unwrap()].to_owned() +
+    "}",
+    source_wire.replace(
+      old="\"resource_states\":[{\"name\":\"Test_Record__c\",\"state\":\"described\"}]",
+      new="\"resource_states\":{}",
+    ),
+  ]
+  for wire in invalid_fields {
+    let funded = Ref(false)
+    assert_true(
+      restore(wire, 1, resources, _ => {
+        funded.val = true
+        true
+      })
+      is Err(
+        InvalidSalesforceEffectPublication
+        | ForeignSalesforceEffectPublication,
+      ),
+    )
+    assert_false(funded.val)
+  }
+  let changed_digest = source_wire.replace(
+    old="9f3f1fbd930b5b17b9175bf557192d159a6d69f92c8094752f2d46f7cda3e5b6",
+    new="f".repeat(64),
+  )
+  assert_true(
+    restore(changed_digest, 1, resources, _ => true)
+    is Err(SalesforceEffectEvidence(Recovery(ResponseMismatch))),
+  )
+  let changed_use = source_wire.replace(
+    old="sha256:51da7692d6cc3eff1ab403ecaf9f1458d6b695a6b0641e1aa4765a00fe53b9d5",
+    new="sha256:" + "e".repeat(64),
+  )
+  assert_true(
+    restore(changed_use, 1, resources, _ => true)
+    is Err(SalesforceEffectEvidence(Recovery(ForeignObservation))),
+  )
+  let changed_catalog = source_wire.replace(
+    old=declaration.catalog_cid,
+    new="sha256:" + "d".repeat(64),
+  )
+  assert_true(
+    restore(changed_catalog, 1, resources, _ => true)
+    is Err(SalesforceEffectEvidence(ForeignDeclaration)),
+  )
+}
+
+///|
 test "Operator HTTP Effect references keep the exact adopted Account" {
   let profile =
     #|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"salesforce","siteProfilePath":"/test/installed/source/site.json","publicationPath":"/test/installed/source/published.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[]}
@@ -144,5 +291,87 @@ test "Operator HTTP Effect references keep the exact adopted Account" {
     salesforce_catalog_effect_profile(
       test_effect_publication_cursor(unsupported),
     ),
+  )
+}
+
+///|
+test "Salesforce registers the adopted publication without resolving the Site command" {
+  let prefix = "\"source\":"
+  let start = test_effect_publication.find(prefix).unwrap() + prefix.length()
+  let end = test_effect_publication
+    .rev_find(",\"version\":\"actql-salesforce-effect-publication/0.1\"")
+    .unwrap()
+  let wire = test_effect_publication[start:end].to_owned()
+  let path = "/fixture/source-publication.json"
+  let original = test_effect_publication_cursor(
+    (
+      #|{"version":"actql-installed-salesforce-site/0.1","apiOrigin":"https://127.0.0.1:62618","credentialAuthorityId":"issuer-a","credentialKeyId":"key-a","credentialPrivateKeyPath":"/fixture/key.pem","environment":"test","journalRoot":"/fixture/credential-journal","namespaceId":"namespace-a","siteGeneration":1,"siteKey":"salesforce-site"}
+    ),
+  )
+  let site = @local.admit_installed_http_source_site(
+    original, "actql-installed-salesforce-site/0.1",
+  ).unwrap()
+  let fields = test_effect_publication_cursor(
+    (
+      #|{"apiVersion":"v62.0","cliAlias":"fixture","cliUsername":"user@example.invalid","connectionRevision":"connection-revision-a","orgId":"00D000000000001EAA"}
+    ),
+  )
+  let profile = @local.installed_http_source_profile(
+    test_effect_publication_cursor(
+      (
+        #|{"version":"actql-installed-salesforce-source/0.1","siteProfilePath":"/fixture/site.json","accountConfigurationWire":"{}","connectorId":"salesforce","publicationPath":"/fixture/source-publication.json","resources":["Test_Record__c"],"limits":{"maxResponseBytes":65536,"maxNodes":8192,"maxDepth":32,"maxTotalResponseBytes":196608,"maxRows":100,"maxPages":2,"maxRequests":3,"perPage":100,"maxValueNodes":8192,"maxValueTextBytes":65536,"maxDeclarationBytes":400000,"maxDeclarationNodes":40000,"maxCursorBytes":2048,"maxIdentityBytes":128,"maxTargetBytes":16384,"maxRowsWireBytes":65536,"maxRowsWireNodes":8192,"maxRowsWireDepth":32}}
+      ),
+    ),
+  )
+  assert_eq(salesforce_source_selected_files(profile).unwrap(), [path])
+  let adoption : @local.InstalledHttpSourceAdoption = {
+    profile,
+    origin: site.origin,
+    site_fields: Map([
+      (
+        "apiVersion",
+        @decode.lookup_original_field(fields, "apiVersion").unwrap(),
+      ),
+      ("cliAlias", @decode.lookup_original_field(fields, "cliAlias").unwrap()),
+      (
+        "cliUsername",
+        @decode.lookup_original_field(fields, "cliUsername").unwrap(),
+      ),
+      (
+        "connectionRevision",
+        @decode.lookup_original_field(fields, "connectionRevision").unwrap(),
+      ),
+      ("orgId", @decode.lookup_original_field(fields, "orgId").unwrap()),
+    ]),
+    files: Map([(path, { wire, cursor: test_effect_publication_cursor(wire), })]),
+    fund: (retained, execution) => retained > 0L && execution > 0L,
+  }
+  let admitted = admit_installed_salesforce_http_source(adoption, {
+    principal: "principal-a",
+    site,
+  }).unwrap()
+  assert_eq(admitted.definition.connector_id, "salesforce")
+  assert_eq(
+    admitted.definition.declaration.catalog_cid,
+    "sha256:109c7784a472f9e9bdb77f347b4244fa7b8b0429a88a8151ee912a17ced433d8",
+  )
+  assert_eq(admitted.definition.operations.length(), 2)
+  assert_true(
+    admitted.definition.operations[0].metadata is SelectedMetadataResource,
+  )
+  assert_true(admitted.command is Some(_))
+  assert_true(
+    admit_installed_salesforce_http_source(adoption, {
+      principal: "different-principal",
+      site,
+    })
+    is Err(Profile),
+  )
+  assert_true(
+    admit_installed_salesforce_http_source({ ..adoption, files: Map([]), }, {
+      principal: "principal-a",
+      site,
+    })
+    is Err(Profile),
   )
 }

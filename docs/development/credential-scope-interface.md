@@ -245,7 +245,7 @@ remain with their respective Site admission paths.
 The shared signer preserves all scope members and the original task attempt.
 Ordinary Row Sites keep task attempt 1; Salesforce retains its explicit task
 attempt, org facts, origin and diagnostic classifications. Its private profile
-projection adds the original `instanceOrigin` as `resourceOrigin`; it does not
+projection adds the original `apiOrigin` as `resourceOrigin`; it does not
 regenerate the Account context, Site binding or any canonical contract. The
 original profile and this projection, key/control/journal, pending scope and
 signed envelope can overlap in the caller lifetime. This code movement is no

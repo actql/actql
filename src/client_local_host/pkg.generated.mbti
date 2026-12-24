@@ -892,6 +892,8 @@ pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionC
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
+pub fn installed_http_source_admission(InstalledHttpSourceDefinition) -> InstalledHttpSourceAdmission
+
 pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> Int32?
 
 pub fn installed_http_source_profile(@decode_core.Cursor) -> InstalledHttpSourceProfile
@@ -3270,7 +3272,7 @@ pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.Checked
 
 pub(all) struct InstalledHttpListPreparation {
   request : InstalledHttpSourceRequest
-  prepare : (InstalledHttpSourceAcceptedReply) -> Result[@declared_list.ListSpec[Unit], InstalledHttpSourceCodecIssue]
+  prepare : (InstalledHttpSourceAcceptedReply, @source_value.ParseLimits) -> Result[@declared_list.ListSpec[Unit], InstalledHttpSourceCodecIssue]
 }
 
 pub(all) struct InstalledHttpQuotaRefusal {
@@ -3287,6 +3289,11 @@ pub struct InstalledHttpSourceAcceptedReply {
   // private fields
 }
 pub fn InstalledHttpSourceAcceptedReply::body(Self) -> Bytes
+
+pub(all) struct InstalledHttpSourceAdmission {
+  definition : InstalledHttpSourceDefinition
+  command : InstalledHttpSourceCommandCredential?
+}
 
 pub(all) struct InstalledHttpSourceAdoption {
   profile : InstalledHttpSourceProfile
@@ -3311,6 +3318,16 @@ pub(all) enum InstalledHttpSourceCodecIssue {
   InvalidResponse
   DuplicateIdentity
 }
+
+pub(all) struct InstalledHttpSourceCommandCredential {
+  executable : String
+  environment : Map[String, String]
+  inspect_arguments : Array[String]
+  token_arguments : Array[String]
+  matches_connection : (@decode_core.Cursor) -> Bool
+  read_token : (@decode_core.Cursor) -> String?
+}
+pub async fn InstalledHttpSourceCommandCredential::refresh(Self, async (String, ArrayView[String], Map[String, String]) -> Bytes? noraise, (Bytes) -> Unit) -> String? noraise
 
 pub(all) struct InstalledHttpSourceDefinition {
   connector_id : String
@@ -3370,6 +3387,12 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   Exchange(ExchangeIssue)
 }
 
+pub(all) enum InstalledHttpSourceMetadataAuthorization {
+  NoMetadataAuthorization
+  ConfiguredMetadataResource
+  SelectedMetadataResource
+}
+
 pub(all) enum InstalledHttpSourceMethod {
   Get
   JsonPost
@@ -3386,7 +3409,7 @@ pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
   verb : InstalledHttpSourceMethod
-  metadata : Bool
+  metadata : InstalledHttpSourceMetadataAuthorization
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -3483,6 +3506,11 @@ pub struct InstalledHttpSourceSite {
   ca_path : String?
   public_key_path : String?
   secret : InstalledHttpSourceSecret
+}
+
+pub(all) struct InstalledHttpSourceSiteRead {
+  principal : String
+  site : InstalledHttpSourceSite
 }
 
 pub(all) struct InstalledHttpSourceTypedPage {

@@ -50,6 +50,7 @@ type ReadableSource<Access extends SourceReadAccess = SourceReadAccess> = Partia
   sourceReadAccesses?: readonly Access[];
   readAuthorization?: SourceAuthorization;
   ledgerCapacity?: unknown;
+  discoveryOnly?: true;
 }>;
 type SourceProfile<Member> = (Member & {sources?: undefined}) | Readonly<{sources: readonly Member[]}>;
 type SourcePaths = Readonly<{sourceProfilePath?: string; sourceProfilePaths?: unknown}>;
@@ -131,6 +132,7 @@ export function installedSourceReadAccesses<Access extends SourceReadAccess>(sou
 }
 
 export function installedSourceReadBindings(source: ReadableSource) {
+  if (source.discoveryOnly) return [];
   if (typeof source.sourceAccess?.authorization?.authorize !== 'function' ||
       typeof source.ledgerCapacity !== 'function' ||
       typeof source.admitsSource !== 'function') {

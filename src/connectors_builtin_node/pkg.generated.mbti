@@ -3391,18 +3391,6 @@ pub fn client_program_installed_row_capture_capacity(@client_row_source_host.Row
 
 pub fn client_program_installed_row_input_policy(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowInputLimits
 
-pub fn client_program_installed_salesforce_current_response_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/salesforce/catalog.QueryRead?, String, Bytes?, Int64, Int32) -> Result[@execution_relation.ExecutionCapacity, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
-
-pub fn client_program_installed_salesforce_current_response_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/salesforce/catalog.QueryRead?, String, Bytes?, Int64, Int32) -> Result[@execution_relation.ExecutionCapacity, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
-
-pub fn client_program_installed_salesforce_source_reader_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_salesforce_source_reader_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_salesforce_source_reader_response_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_salesforce_source_reader_response_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_program_installed_serialization_output_ceilings() -> (Int32, Int32)
 
 pub fn client_program_installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -5201,8 +5189,6 @@ pub fn client_program_prepare_run_state_observation(String, String, Int64) -> @r
 
 pub fn client_program_prepare_salesforce_declared_row_acquisition(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement, String, String) -> Result[@client_row_source_host.RowAcquisition, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
-pub fn client_program_prepare_salesforce_row_acquisition(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement, @actql/actql/connectors/salesforce/catalog.CatalogObservation, String, String, Int32) -> Result[(@actql/actql/connectors/salesforce/catalog.ReadProjection, @client_row_source_host.RowAcquisition), @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
-
 pub fn client_program_prepare_serialization(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@lowering_relation.PreparedSerialization, @run_publication_host.ClientSerializationPreparationIssue]
 
 pub fn client_program_prepare_serialization_captured_ledger(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledCaptureCapacity, Int64, Int64, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
@@ -5416,10 +5402,6 @@ pub fn client_program_readmit_serialization_generation(@run_publication_host.Cli
 pub fn client_program_rebind_accepted_model_result_retention(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesFirstWrite, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_rebind_installed_effect_result_retention(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @client_local_host.ClientEffectUnitPreparationIssue]
-
-pub fn client_program_recheck_salesforce_input_projection(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @client_row_source_host.RowInputAcquisition, @actql/actql/connectors/salesforce/catalog.CatalogObservation, Int32) -> Result[@actql/actql/connectors/salesforce/catalog.ReadProjection, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
-
-pub fn client_program_recheck_salesforce_row_projection(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @client_row_source_host.RowAcquisition, @actql/actql/connectors/salesforce/catalog.CatalogObservation, Int32) -> Result[@actql/actql/connectors/salesforce/catalog.ReadProjection, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
 pub fn client_program_reconcile_installed_source_construction(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, (ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment)], ClientLocalPreparationInputOriginal, @execution_relation.ExecutionCapacity) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
 
@@ -6047,8 +6029,6 @@ pub fn client_program_run_state_observation_wire(@run_publication.RunStateObserv
 
 pub fn client_program_run_wait_decision(String, Bool, Int64) -> String
 
-pub fn client_program_salesforce_begin_query_read(@actql/actql/connectors/salesforce/catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> Result[@actql/actql/connectors/salesforce/catalog.QueryRead, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
-
 pub fn client_program_salesforce_declaration_construction_capacity(Array[Int32], Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_salesforce_declaration_construction_capacity__js(FixedArray[Int32], Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> @execution_relation.ExecutionCapacity?
@@ -6072,32 +6052,6 @@ pub fn client_program_salesforce_observation_construction_dimensions__js(@actql/
 pub fn client_program_salesforce_original_initialization_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_salesforce_original_initialization_construction_capacity__js(FixedArray[String?], Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_salesforce_query_page_response_sha256(@actql/actql/connectors/salesforce/catalog.QueryPage) -> String
-
-pub fn client_program_salesforce_query_page_row_count(@actql/actql/connectors/salesforce/catalog.QueryPage) -> Int32
-
-pub fn client_program_salesforce_query_page_values(@actql/actql/connectors/salesforce/catalog.QueryPage) -> (Array[String], Array[Array[@value_admission.CheckedValue]])
-
-pub fn client_program_salesforce_query_page_values__js(@actql/actql/connectors/salesforce/catalog.QueryPage) -> (FixedArray[String], FixedArray[FixedArray[@value_admission.CheckedValue]])
-
-pub fn client_program_salesforce_query_read_accept_page(@actql/actql/connectors/salesforce/catalog.QueryRead, String, Bytes) -> Result[@actql/actql/connectors/salesforce/catalog.QueryPage, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
-
-pub fn client_program_salesforce_query_read_acknowledge_page(@actql/actql/connectors/salesforce/catalog.QueryRead, @actql/actql/connectors/salesforce/catalog.QueryPage) -> Result[Unit, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
-
-pub fn client_program_salesforce_query_read_complete(@actql/actql/connectors/salesforce/catalog.QueryRead) -> Bool
-
-pub fn client_program_salesforce_query_read_interrupt(@actql/actql/connectors/salesforce/catalog.QueryRead) -> Bool
-
-pub fn client_program_salesforce_query_read_next_path(@actql/actql/connectors/salesforce/catalog.QueryRead) -> Result[String?, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
-
-pub fn client_program_salesforce_query_read_row_count(@actql/actql/connectors/salesforce/catalog.QueryRead) -> Int64
-
-pub fn client_program_salesforce_query_read_value_violation(@actql/actql/connectors/salesforce/catalog.ReadProjection, @actql/actql/connectors/salesforce/catalog.QueryReadIssue) -> String?
-
-pub fn client_program_salesforce_read_projection_scope_matches(@actql/actql/connectors/salesforce/catalog.ReadProjection, String, String, String, String, Int32, String, String, String, String, String) -> Bool
-
-pub fn client_program_salesforce_recheck_read_projection(@actql/actql/connectors/salesforce/catalog.ReadProjection, @actql/actql/connectors/salesforce/catalog.CatalogObservation) -> Result[Bool, @actql/actql/connectors/salesforce/catalog.ReadProjectionIssue]
 
 pub fn client_program_salesforce_recover_observation(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, String, String, String, String, Array[String], Array[Bytes?], Array[Int32], Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32, String?) -> Result[@actql/actql/connectors/salesforce/catalog.CatalogObservation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 

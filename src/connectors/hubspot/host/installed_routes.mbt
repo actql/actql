@@ -88,9 +88,21 @@ pub fn prepare_hubspot_read_routes(
   Ok({
     views: specs,
     operations: [
-      operation(ACCOUNT_OPERATION, FixedPath(account_path, ExactPath), true),
-      operation(PROPERTIES_OPERATION, SelectedExactPath(properties_paths), true),
-      operation(OBJECTS_OPERATION, SelectedExactPath(objects_paths), false),
+      operation(
+        ACCOUNT_OPERATION,
+        FixedPath(account_path, ExactPath),
+        ConfiguredMetadataResource,
+      ),
+      operation(
+        PROPERTIES_OPERATION,
+        SelectedExactPath(properties_paths),
+        ConfiguredMetadataResource,
+      ),
+      operation(
+        OBJECTS_OPERATION,
+        SelectedExactPath(objects_paths),
+        NoMetadataAuthorization,
+      ),
     ],
     transfer_bytes: profile.total_response_bytes,
     target_bytes,

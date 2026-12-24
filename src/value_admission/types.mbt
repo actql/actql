@@ -208,6 +208,27 @@ pub fn append_contract_object_field(
 }
 
 ///|
+/// Assemble children already admitted under the original Object fields.
+pub fn checked_contract_object_value(
+  contract : @contract.Contract,
+  values : Array[CheckedValue],
+) -> CheckedValue? {
+  guard contract.shape is @contract.Object(fields) &&
+    values.length() == @contract.field_count(fields) &&
+    prepare_contract_object_value(contract) is Some(builder) else {
+    return None
+  }
+  for index, value in values {
+    guard @contract.field_at(fields, index) is Some(field) &&
+      physical_equal(value.contract, field.contract) &&
+      append_contract_object_field(builder, index, value.value) else {
+      return None
+    }
+  }
+  finish_object_value(builder).map(value => { contract, value, })
+}
+
+///|
 pub fn finish_object_value(builder : ObjectBuilder) -> Value? {
   if !builder.open || builder.values.length() != builder.expected {
     None

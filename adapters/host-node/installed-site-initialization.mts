@@ -53,7 +53,8 @@ export type InstalledSiteAbi = Readonly<{
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
     close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
     prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp['prepare'],
-    resolveSourceSecret: SourceHttp['resolve']):
+    resolveSourceSecret: SourceHttp['resolve'],
+    runSourceCredentialCommand?: SourceTransport['runInstalledSourceCredentialCommand']):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }> & InstalledFileSiteAbi;
 
@@ -139,7 +140,11 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
         return false;
       }
     }, async (...args) => (await loadSourcePhysical()).prepare(...args),
-    async (...args) => (await loadSourcePhysical()).resolve(...args));
+    async (...args) => (await loadSourcePhysical()).resolve(...args),
+    typeof ports?.resolveSecret === 'function' ? undefined : async (...args) => {
+      const {runInstalledSourceCredentialCommand} = await import('./installed-source-http-transport.mjs');
+      return runInstalledSourceCredentialCommand(...args);
+    });
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

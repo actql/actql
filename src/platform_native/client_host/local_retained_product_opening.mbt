@@ -1163,6 +1163,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           value.settings.effect_http_installation
         }),
         construction~,
+        source_originals=operator.bind(value => value.source),
         model_configurations=operator.bind(value => value.model_configurations),
         model_authorization=operator.bind(value => value.model_authorization),
       ) {
@@ -1176,7 +1177,6 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         operator_host~,
         canonical_journal=true,
         journal_open=Some(self.journal_open),
-        source_originals=operator.bind(value => value.source),
         retained_sdk_read=operator is None && configured_account is None,
         read_effective_account~,
         retained_product=Some(self),

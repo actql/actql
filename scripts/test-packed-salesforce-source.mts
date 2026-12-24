@@ -1,3 +1,4 @@
+import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from '../adapters/connectors/salesforce/test/adopted-salesforce-source-adoption.fixture.mjs';
 // The packed Local Host reading an installed Salesforce source, installed
 // outside this checkout and run without MoonBit: publish, a restarted Host
 // that restores the publication without provider I/O, discovery, a Program's
@@ -32,7 +33,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from './fixtures/native-https-site-adoption.mjs';
+import {withHttpsSiteSourceFixture} from './fixtures/native-https-site-adoption.mjs';
 import {residentSourceFixturePermission} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -253,12 +254,12 @@ acceptance: try {
     connectionRevision: 'packed-connection-a',
     credentialAuthorityId: 'packed-authority', credentialKeyId: 'packed-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'packed', instanceOrigin: server.origin,
+    environment: 'packed', apiOrigin: server.origin,
     journalRoot: join(root, 'credential-journal'), orgId, siteGeneration: 1,
     siteKey: 'packed-site', namespaceId: 'packed-namespace',
     caPath: join(root, 'org.crt')}));
   await writeFile(join(root, 'source.json'), JSON.stringify({
-    version: 'actql-installed-salesforce-source/0.1',
+    version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile,
     siteProfilePath: join(root, 'site.json'),
     publicationPath: join(root, 'publication.json'),
     connectorId: 'crm-main',
@@ -350,7 +351,7 @@ try {
     sourceConnection: `salesforce:${orgId}`, resources: ['Test_Record__c', 'Other_Record__c'],
     results: ['records'], principal,
     artifactDirectory: await realpath(join(packageDirectory, '_build/local-runtime'))};
-  await adoptHttpsSiteForTest({...sourceAdoption, directory: childEnvironment.ACTQL_LOCAL_STATE_DIR});
+  await adoptSalesforceReadSiteForTest({...sourceAdoption, directory: childEnvironment.ACTQL_LOCAL_STATE_DIR});
   const adoptedSourceEnvironment = {HOME: childEnvironment.HOME, PATH: childEnvironment.PATH,
     ACTQL_LOCAL_STATE_DIR: childEnvironment.ACTQL_LOCAL_STATE_DIR};
   // A new process: the Host restores the publication without provider I/O
@@ -362,7 +363,6 @@ try {
   assert.deepEqual(JSON.parse(output[1]),
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
   assert.deepEqual(server.seen.slice(2).map(item => item.path), [
-    '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/query']);
   console.log('packed Local Host Salesforce publish, restart, discovery and ' +
@@ -531,7 +531,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     'effect-publication.json'), 'utf8'));
   assert.deepEqual(Object.keys(generation),
     ['environment_cid', 'mappings', 'source', 'version']);
-  assert.deepEqual(server.seen.slice(5).map(item => item.path), [
+  assert.deepEqual(server.seen.slice(4).map(item => item.path), [
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Other_Record__c/describe']);
   console.log('packed Local Host Salesforce Effect publication passed');
@@ -555,7 +555,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
   const coinstalledEnvironment = {...adoptedSourceEnvironment, ACTQL_LOCAL_STATE_DIR: coinstalledDirectory,
     NODE_EXTRA_CA_CERTS: join(root, 'org.crt')};
   const coinstalledProfile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
-  await adoptHttpsSiteForTest({...sourceAdoption, directory: coinstalledDirectory, sourceInOperatorConfig: true,
+  await adoptSalesforceReadSiteForTest({...sourceAdoption, directory: coinstalledDirectory, sourceInOperatorConfig: true,
     async prepareOperator(source) {
       const profileFile = 'effect.json', publicationFile = 'effect-publication.json', issuerFile = 'effect-issuer.json';
       const configPath = join(source, 'config.json'), accountPath = join(source, 'account.json');
@@ -598,7 +598,6 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
   assert.deepEqual(JSON.parse(coinstalledRead[1]),
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
   assert.deepEqual(server.seen.slice(beforeCoinstalled).map(item => [item.method, item.path]), [
-    ['GET', '/services/data/v62.0/sobjects/Test_Record__c/describe'],
     ['GET', '/services/data/v62.0/sobjects/Test_Record__c/describe'],
     ['GET', '/services/data/v62.0/query'],
   ]);
@@ -2609,7 +2608,6 @@ try {
         ['admission-original'])).trim(), 'accepted');
       assert.deepEqual(server.seen.slice(acquisitionBefore).map(item => item.path), [
         '/services/data/v62.0/sobjects/Test_Record__c/describe',
-        '/services/data/v62.0/sobjects/Test_Record__c/describe',
         '/services/data/v62.0/query',
       ]);
       await signedSourceObservation('acquisition');
@@ -2952,7 +2950,7 @@ try {
       await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
     }
     for (const transport of ['local', 'https']) {
-      await adoptHttpsSiteForTest({...sourceAdoption, directory: join(root, 'source-authorization-' + transport),
+      await adoptSalesforceReadSiteForTest({...sourceAdoption, directory: join(root, 'source-authorization-' + transport),
         cancellation: true});
       const before = server.seen.length;
       const evidence = JSON.parse((await runChild('packed-source-authorization.mjs',
@@ -2960,10 +2958,9 @@ try {
         [transport])).trim());
       assert.deepEqual(server.seen.slice(before).map(item => item.path), [
         '/services/data/v62.0/sobjects/Test_Record__c/describe',
-        '/services/data/v62.0/sobjects/Test_Record__c/describe',
         '/services/data/v62.0/query'], 'only an allowed submission reads Salesforce');
       console.log('packed configured Source retains submission and cancellation behavior ' +
-        JSON.stringify({transport, providerRequests: 3, ...evidence}));
+        JSON.stringify({transport, providerRequests: 2, ...evidence}));
     }
   }
   if (!admissionOnly && compositionCases.includes('source')) await checkImmediateEffects();

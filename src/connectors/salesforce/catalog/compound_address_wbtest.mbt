@@ -78,15 +78,13 @@ test "compound Address preserves original Unicode text decimal lexemes and expli
     observation,
     binding,
     "Record__c",
-    ["BillingAddress"],
+    ["BillingAddress", "Id"],
     256,
   ).unwrap()
+  let reply =
+    #|{"totalSize":1,"done":true,"records":[{"Id":"a01A","BillingAddress":{"city":"東京","country":"日本","geocodeAccuracy":"Address","latitude":35.123456789012345,"longitude":139.123456789012345,"postalCode":"001-0001","state":null,"street":"a\nb"}}]}
   let page = project_query_page(
-    @utf8.encode(
-      (
-        #|{"totalSize":1,"done":true,"records":[{"BillingAddress":{"city":"東京","country":"日本","geocodeAccuracy":"Address","latitude":35.123456789012345,"longitude":139.123456789012345,"postalCode":"001-0001","state":null,"street":"a\nb"}}]}
-      ),
-    ),
+    @utf8.encode(reply),
     plan,
     "v62.0",
     query_test_limits(),
@@ -94,6 +92,16 @@ test "compound Address preserves original Unicode text decimal lexemes and expli
   assert_eq(
     address_test_wire(page),
     "{\"city\":\"東京\",\"country\":\"日本\",\"geocodeAccuracy\":\"Address\",\"latitude\":\"35.123456789012345\",\"longitude\":\"139.123456789012345\",\"postalCode\":\"001-0001\",\"state\":null,\"street\":\"a\\nb\"}",
+  )
+  let declared = read_salesforce_declared_test_page(plan, reply).unwrap()
+  assert_eq(
+    @list.rows_wire(declared, ["BillingAddress"], 4096, 128, 8),
+    Ok("[{\"BillingAddress\":" + address_test_wire(page) + "}]"),
+  )
+  let missing_component = reply.replace_all(old="\"state\":null,", new="")
+  assert_true(
+    read_salesforce_declared_test_page(plan, missing_component)
+    is Err(InvalidCell("BillingAddress")),
   )
 }
 

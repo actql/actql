@@ -389,15 +389,16 @@ fn exclusion_reason(field : FieldMetadata) -> DeclarationExclusionReason {
 }
 
 ///|
+fn record_identity_field(field : FieldMetadata) -> Bool {
+  field.name == "Id" &&
+  field.native_type == "id" &&
+  field.nullability_confirmed &&
+  !field.nullable
+}
+
+///|
 fn record_identity(resource : ResourceMetadata) -> Bool {
-  resource.fields
-  .iter()
-  .any(field => {
-    field.name == "Id" &&
-    field.native_type == "id" &&
-    field.nullability_confirmed &&
-    !field.nullable
-  })
+  resource.fields.iter().any(record_identity_field)
 }
 
 ///|

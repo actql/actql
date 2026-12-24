@@ -35,6 +35,7 @@ type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resol
   addressCodes?: boolean; addressCustom?: boolean; connectorId?: string;
   queryFailureStatus?: number; queryFailureOnRequest?: number; storedRecords?: ProviderRecord[];
   queryPageSize?: number; queryResponse?: (body: QueryReply) => unknown;
+  alternateReadCredential?: string;
   recordsByResource?: Record<string, ProviderRecord[]>; writableObjects?: string[];
   rejectWrites?: number[]; writeReplies?: Record<number, WriteReply>; statefulRecords?: boolean;
   loseReplyAfterApply?: number[]; collectionOutcomes?: CollectionOutcome[];
@@ -159,6 +160,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   // Bounded locator pages and exact reply faults for public Read acceptance.
   queryPageSize,
   queryResponse = body => body,
+  alternateReadCredential,
   // Resource-specific records for distinguishing two checked source views.
   recordsByResource,
   // Further writable objects shaped like Test_Record__c.
@@ -264,11 +266,13 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
       observed.acceptEncoding = request.headers['accept-encoding'];
     }
     seen.push(observed);
-    if (request.headers.authorization !== 'Bearer test-only-secret') {
+    const prefix = '/services/data/v62.0/';
+    const alternateRead = request.method === 'GET' && alternateReadCredential !== undefined &&
+      request.headers.authorization === `Bearer ${alternateReadCredential}`;
+    if (request.headers.authorization !== 'Bearer test-only-secret' && !alternateRead) {
       response.writeHead(401).end();
       return;
     }
-    const prefix = '/services/data/v62.0/';
     if (request.method === 'GET' && request.url?.startsWith(`${prefix}query/01gFIXTURE`)) {
       const offset = Number(request.url.slice(`${prefix}query/01gFIXTURE`.length));
       const records = queryPages.get(offset);
@@ -639,7 +643,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   // the test supplies only the local org and its secret.
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}));
+    type: 'pkcs8', format: 'pem'}), {mode: 0o600});
   await writeFile(join(root, 'org-ca.crt'), ca);
   const profilePath = join(root, 'salesforce-site.json');
   await writeFile(profilePath, JSON.stringify({
@@ -649,7 +653,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     credentialAuthorityId: 'credential-authority-a',
     credentialKeyId: 'credential-key-a',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', instanceOrigin: origin,
+    environment: 'test', apiOrigin: origin,
     journalRoot: join(root, 'journal'), orgId, siteGeneration: 4,
     siteKey: 'site-a', namespaceId: 'namespace-a', caPath: join(root, 'org-ca.crt'),
   }));

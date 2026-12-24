@@ -84,6 +84,19 @@ fn decimal(text : String, precision : Int32, scale : Int32) -> DecimalValue? {
 }
 
 ///|
+/// Bind checked Decimal wire text to the original column contract.
+pub fn checked_decimal_wire_value(
+  text : String,
+  contract : @contract.Contract,
+) -> CheckedValue? {
+  guard contract.shape is @contract.Decimal(precision~, scale~) &&
+    decimal(text, precision, scale) is Some(value) else {
+    return None
+  }
+  Some({ contract, value: Decimal(value), })
+}
+
+///|
 /// Construct an admitted exact Decimal leaf from its canonical signed
 /// coefficient. This is for checked arithmetic that already operates in the
 /// Decimal domain; it does not parse wire text, round, or coerce binary64.

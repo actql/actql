@@ -22,6 +22,7 @@ import {createInstalledSourcePhysicalConstruction} from './installed-source-phys
 import {createInstalledSourceMaterialAccounting} from './installed-source-material-accounting.mjs';
 import {createInstalledSourceContextCustody, captureInstalledSourceServices} from './installed-source-context-custody.mjs';
 import {createInstalledSourceContextFactory} from './installed-source-context-construction.mjs';
+import type {ResourceDiscoveryHandler} from './in-process-client.mjs';
 import type {RowSourceMappingRuntime} from './installed-row-source-mapping.mjs';
 import type {installRowSourceAuthorization as installAuthorization} from './installed-row-source-authorization.mjs';
 
@@ -91,6 +92,15 @@ type HostServicesInput = Readonly<{
   sourceMaterial?: Readonly<{input: unknown; capacity: unknown}>;
 }>;
 type RowFactory = (input: Readonly<Record<string, unknown>>) => Promise<NonNullable<Bound['adapter']>>;
+type DiscoveryInput = Readonly<{realizationKey: string; bindingCid: string; generationCid: string;
+  resourceCatalog: object; discovery: ResourceDiscoveryHandler}>;
+type DiscoverySource = Omit<DiscoveryInput, 'bindingCid'> & Readonly<{
+  discoveryOnly: true; sourceAccess: Readonly<{connection: string}>;
+  connectorRegistration: string; connectorRevision: string;
+  connectorBindings: readonly Readonly<{connectorId: string; bindingCid: string}>[];
+  environmentWire: string; environmentOriginal: NonNullable<ContextScope['prepared']>['environment'];
+  admitsSource(ref: string): boolean; close(): Promise<void>;
+}>;
 type TableSourceInputs = Parameters<typeof createInstalledTableSource>[0];
 type TableSiteInputs = Parameters<typeof installedTableReadSite>[0];
 type TableInput = Pick<TableSourceInputs, 'limits'> & Readonly<{
@@ -110,6 +120,7 @@ type BoundConstruction = Pick<Context,
     createDuckDBSource(): ReturnType<typeof createInstalledDuckDBSource>;
     createTableSource(options: unknown): ReturnType<typeof createInstalledTableSource>;
     createRowSource(options: unknown): ReturnType<RowFactory>;
+    createResourceDiscovery(options: DiscoveryInput): Promise<DiscoverySource>;
     createRowEffect(options: unknown): ReturnType<RowFactory>;
   }>;
 
@@ -189,7 +200,8 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
     current();
     return value;
   };
-  async function construct(options: unknown, role: ContextScope['role'], factory: RowFactory) {
+  async function construct<Adapter extends Awaited<ReturnType<RowFactory>>>(options: unknown,
+    role: ContextScope['role'], factory: (input: Readonly<Record<string, unknown>>) => Promise<Adapter>) {
     current();
     if (scope.role !== role || owned.attempted || owned.constructing || scope.prepared === undefined ||
         owned.site === undefined || owned.authorization === undefined ||
@@ -230,6 +242,35 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
       if (scope.prepared !== prepared || scope.source !== adapter) fail('ForeignInstalledSourceConstruction');
       return adapter;
     } finally {owned.constructing = false;}
+  }
+  async function createResourceDiscovery(input: Readonly<Record<string, unknown>>): Promise<DiscoverySource> {
+    const {site, environment, declaration, declared} = input as Readonly<{
+      site: Readonly<{connection: string; close(): unknown}>;
+      environment: NonNullable<DiscoverySource['environmentOriginal']>;
+      declaration: unknown; declared: unknown;
+    }>;
+    const {realizationKey, bindingCid, generationCid, resourceCatalog, discovery} = input as DiscoveryInput;
+    const {connectorId, connectorRegistration, connectorRevision} = input as Readonly<{
+      connectorId: string; connectorRegistration: string; connectorRevision: string;
+    }>;
+    let closed = false;
+    const original: DiscoverySource = Object.freeze({
+      realizationKey, connectorRegistration, connectorRevision, generationCid, resourceCatalog, discovery,
+      discoveryOnly: true,
+      sourceAccess: Object.freeze({connection: site.connection}),
+      environmentWire: environment.wire,
+      environmentOriginal: environment,
+      connectorBindings: Object.freeze([Object.freeze({connectorId, bindingCid})]),
+      admitsSource: () => false,
+      async close() {
+        if (closed) return;
+        await site.close();
+        closeInstalledSourceConstruction(context, original);
+        closed = true;
+      },
+    });
+    retainInstalledSourceConstruction(context, original, declaration, declared, environment);
+    return original;
   }
   const bound: BoundConstruction = Object.freeze({
     configurationReader: captureConfigurationReaders(installedSourceConfigurationReader(services), undefined,
@@ -434,6 +475,7 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
       } finally {owned.constructing = false;}
     },
     createRowSource: (options: unknown) => construct(options, 'source', createInstalledRowSource as RowFactory),
+    createResourceDiscovery: (options: DiscoveryInput) => construct(options, 'source', createResourceDiscovery),
     createRowEffect: (options: unknown) => construct(options, 'effect', createInstalledRowEffect as unknown as RowFactory),
   });
   return bound;

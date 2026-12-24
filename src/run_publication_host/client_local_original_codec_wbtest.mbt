@@ -150,6 +150,35 @@ test "shared selection codec preserves the ten selected files bound and original
 }
 
 ///|
+test "the adoption manifest retains the original documents selected by two Sources" {
+  let names = [
+    "config.json", "environment.json", "left-site.json", "profile.json", "read.json",
+    "retention.json", "right-site.json", "run.json", "runtime.json", "store.json",
+    "view-left.json", "view-right.json",
+  ]
+  let files : Array[ClientLocalOriginalConfigurationFile] = names.map(name => {
+    content_cid: local_codec_intent,
+    device: 1UL,
+    inode: 2UL,
+    name,
+    size: 3L,
+  })
+  assert_true(
+    client_local_configuration_selection_body(files, None, source_files=1)
+    is Err(ConfigurationLimit),
+  )
+  let body = client_local_configuration_selection_body(
+    files,
+    None,
+    source_files=2,
+  ).unwrap()
+  assert_eq(
+    client_local_retained_product_manifest_files(body).unwrap(),
+    names.map(name => (name, local_codec_intent)),
+  )
+}
+
+///|
 test "selection codec retains one distinct Host original without widening the ten implementation inputs" {
   let first : ClientLocalOriginalConfigurationFile = {
     content_cid: local_codec_intent,

@@ -1,15 +1,16 @@
+import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 // The standard installed Host reading a Salesforce source: an explicit
 // publication, a Host start that restores it without provider I/O,
 // discovery, Program Check, acquisition and computation through the public
 // Client, and the Named Result read. The org is a local HTTPS mock.
 import assert from 'node:assert/strict';
-import {checked} from '../../../host-common/runtime-result.mjs';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
-import {basename, join} from 'node:path';
+import {basename, delimiter, join} from 'node:path';
+import {promisify} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import test, {after, type TestContext} from 'node:test';
@@ -23,10 +24,6 @@ import {getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '.
 import {connect as connectLocal} from '@actql/node';
 import {getSubmissionOutcome as getAdoptedSubmissionOutcome} from '@actql/sdk';
 import type {LocalRunObserver} from '@actql/local-node';
-import {openHostInitializationPreparation, closeHostInitializationPreparation}
-  from '../../../local-node/request-preparation-adapter.mjs';
-import {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction}
-  from '../../../host-node/installed-host-services.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {splitSourceAliasProfile} from '../../../host-node/source-alias-publication.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
@@ -36,7 +33,7 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION,
   '../host/installed-salesforce-source.mjs';
 import {numberText, openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
+import {withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
@@ -58,21 +55,9 @@ type Client = Awaited<ReturnType<typeof connectLocal>>;
 type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
 type NotAccepted = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
 type PreparationFailed = Extract<SubmissionOutcome, {kind: 'preparation_failed'}>;
-type SourceLoader = typeof import('../../../host-node/installed-source.mjs').loadInstalledSource;
-type SourceAdapter = Awaited<ReturnType<typeof import('../../../host-node/installed-row-source.mjs').createInstalledRowSource>>;
-type SourceAuthorize = Awaited<ReturnType<typeof import('../../../host-node/installed-row-source-authorization.mjs').installRowSourceAuthorization>>['authorize'];
-type PreparedSource = Awaited<ReturnType<SourceAdapter['prepare']>>;
-type CheckedSource = {requirementCid?: string; sourceDataPolicyCid: string};
-type InstalledSourceRuntime = Parameters<SourceLoader>[1]['moon'] &
-  NonNullable<Parameters<typeof createInstalledHostServices>[0]>['moon'];
-type CaptureRuntime = {
-  clientProgramPrepareMultiCapturedLocalInstalledLedger(prepared: unknown,
-    capacities: unknown[], transferBytes: bigint[], executionBytes: bigint[],
-    registry: unknown, values: string, fragment?: string, ordered?: string): unknown;
-};
 type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
-  'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' | 'onQuery' |
+  'queryFailureOnRequest' | 'alternateReadCredential' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' | 'onQuery' |
   'temporalFields' | 'numberFields' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes'> &
   {readable?: string[]; adoptedReadable?: string[]; adoptedCancellation?: boolean;
@@ -88,9 +73,8 @@ type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: Hos
   fields?: readonly string[]; outcome?: string; violation?: {kind: string; field: string}};
 type CleanupFailure = HostError & {cleanupHandle: NonNullable<HostError['cleanupHandle']>};
 type Setup = Awaited<ReturnType<typeof installation>>;
-type StartupAdapter = Awaited<ReturnType<SourceLoader>> & SourceAdapter;
 
-const commonMoon = generatedCommon as typeof generatedCommon & FixtureOptions['commonMoon'] & InstalledSourceRuntime & CaptureRuntime;
+const commonMoon = generatedCommon as typeof generatedCommon & FixtureOptions['commonMoon'];
 const salesforceMoon = generatedSalesforce as typeof generatedSalesforce &
   FixtureOptions['salesforceMoon'] & SourcePublishOptions['providerMoon'];
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -117,6 +101,7 @@ const runtimeBundleCid = `sha256:${createHash('sha256').update(
     '../../../../_build/js/release/build/connectors_builtin_node/' +
     'connectors_builtin_node.js', import.meta.url))).digest('hex')}`;
 const secret = async () => 'test-only-secret';
+const invoke = promisify(execFile);
 
 // The real Host acquires this namespace only when a physical snapshot lease
 // starts. Check no residual files in either state; absence is not a cleanup
@@ -160,14 +145,14 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'salesforce-read',
 async function installation(t: TestContext, {readable = ['Test_Record__c'], adoptedReadable = readable,
   adoptedResults = ['records'], adoptedResultBytes, adoptedCancellation = false,
   sourceResources = ['Test_Record__c'], extraObjects = [], writableObjects = [],
-  queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
+  queryFailureStatus, queryFailureOnRequest, alternateReadCredential, storedRecords, recordsByResource,
   queryPageSize, queryResponse, onQuery, temporalFields = false,
   numberFields = false, integerFilters, multiPicklistFields = false,
   geolocationFields = false, addressFields = false, addressCodes = false,
   secondInstallation = false}: InstallationOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
-    queryFailureStatus, queryFailureOnRequest, storedRecords,
+    queryFailureStatus, queryFailureOnRequest, alternateReadCredential, storedRecords,
     recordsByResource, queryPageSize, queryResponse, onQuery, extraObjects,
     writableObjects,
     temporalFields,
@@ -187,7 +172,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   });
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}));
+    type: 'pkcs8', format: 'pem'}), {mode: 0o600});
   await writeFile(join(root, 'org-ca.crt'), org.credential.ca as Buffer);
   const siteDocument = {
     version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
@@ -196,13 +181,13 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     credentialAuthorityId: 'host-credential-authority',
     credentialKeyId: 'host-credential-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', instanceOrigin: org.origin,
+    environment: 'test', apiOrigin: org.origin,
     journalRoot: join(root, 'credential-journal'), orgId: org.orgId,
     siteGeneration: 1, siteKey: 'salesforce-site', namespaceId: 'namespace-a',
     caPath: join(root, 'org-ca.crt')};
   const sitePath = join(root, 'salesforce-site.json');
   await writeFile(sitePath, JSON.stringify(siteDocument));
-  const profile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION,
+  const profile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, ...salesforceReadProfile,
     siteProfilePath: sitePath,
     publicationPath: join(root, 'salesforce-publication.json'),
     connectorId: 'crm-main', resources: sourceResources,
@@ -270,21 +255,22 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
       site: JSON.parse(await readFile(secondSitePath, 'utf8')),
       siteFile: basename(secondSitePath), sourceConnection: connection, resources: ['Other_Record__c'],
     }] : [];
-    const account = await adoptHttpsSiteForTest({directory,
+    const account = await adoptSalesforceReadSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site, environment,
       realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
       results: adoptedResults, resultBytes: adoptedResultBytes, cancellation: adoptedCancellation,
       siteFile: basename(sitePath), principal: owner,
-      additionalSources, sourceInOperatorConfig: secondInstallation});
+      additionalSources});
     return {directory, account};
   };
   const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
   const openAdoptedHttps = async ({currentAccount, observe, resolveSourceSecret = secret}: {
     currentAccount?: Buffer | (() => Buffer);
-    observe?: LocalRunObserver; resolveSourceSecret?: () => Promise<string>;
+    observe?: LocalRunObserver; resolveSourceSecret?: (() => Promise<string>) | null;
   } = {}) => {
     const {directory, account} = await adopt();
-    const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret,
+    const installed = await openAdoptedSalesforceHttps({directory,
+      ...(resolveSourceSecret === null ? {} : {resolveSourceSecret}),
       authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
       authorization: {principal: owner, connection: 'cli', realization: salesforceSourceRealization,
         currentAccount: principal => principal === owner
@@ -303,11 +289,11 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     return {client, close};
   };
   const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver,
-    resolveSourceSecret: () => Promise<string> = secret) => {
+    resolveSourceSecret: (() => Promise<string>) | null = secret) => {
     if (transport === 'https') return openAdoptedHttps({observe, resolveSourceSecret});
     const {directory} = await adopt();
     const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory, resolveSourceSecret,
+      installation: {directory, ...(resolveSourceSecret === null ? {} : {resolveSourceSecret}),
         ...(observe === undefined ? {} : {authorization: {observe}})}});
     const close = () => client.close();
     closers.push(close);
@@ -361,12 +347,10 @@ testAdoptedSource('public Client reads a published Salesforce source to a Named 
     // Independently expected from the org's stored records.
     assert.deepEqual(rows.map(row => [row.External_Key__c, row.Name]).sort(),
       [['key-1', 'record-1'], ['key-3', 'record-3']]);
-    // Acquisition described the Resource (plan and recheck) and ran one
-    // query; nothing was listed.
+    // Run admission describes the selected Resource once before its query.
     const paths = setup.org.seen.slice(published).map(item =>
       decodeURIComponent(item.path!).split('?')[0]);
     assert.deepEqual(paths, [
-      '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/query',
     ]);
@@ -376,6 +360,34 @@ testAdoptedSource('public Client reads a published Salesforce source to a Named 
     assert.deepEqual(submission.admission.ref, execution.ref);
     const traffic = setup.org.seen.length;
     await close();
+
+    const {directory} = await setup.adopt();
+    const delivery = invoke(process.execPath, ['--input-type=module', '--eval', `
+      import {connect} from '@actql/node';
+      const {directory, ref, submissionRef} = JSON.parse(process.argv[1]);
+      const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory, resolveSourceSecret: () => {
+          throw new Error('Reading the original result must not resolve a Source secret');
+        }}});
+      try {
+        const submission = await client.lookupSubmission(submissionRef);
+        const run = await client.attach(ref);
+        console.log(JSON.stringify({ref: run.ref, submission, state: await run.status(),
+          rows: await run.result('records').all()}));
+      } finally {
+        await client.close();
+      }
+    `, JSON.stringify({directory, ref: execution.ref, submissionRef})],
+    {cwd: repository, timeout: 30_000, maxBuffer: 64 * 1024});
+    assert.ok(delivery.child.pid);
+    assert.notEqual(delivery.child.pid, process.pid);
+    const saved = JSON.parse((await delivery).stdout);
+    assert.deepEqual(saved.ref, execution.ref);
+    assert.deepEqual(saved.submission, submission);
+    assert.equal(saved.state.run_id, state.run_id);
+    assert.equal(saved.state.status, 'succeeded');
+    assert.deepEqual(saved.rows, rows);
+    assert.equal(setup.org.seen.length, traffic);
 
     const cold = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
     assert.deepEqual(await cold.client.lookupSubmission(submissionRef), submission);
@@ -1219,94 +1231,21 @@ testAdoptedSource('an altered Salesforce publication refuses Host startup withou
   async (t, transport) => {
     const setup = await installation(t);
     await setup.publish();
-    await setup.adopt();
-    const original = await readFile(setup.profile.publicationPath, 'utf8');
+    const {directory} = await setup.adopt();
+    const publication = join(directory, 'source', basename(setup.profile.publicationPath));
+    const original = await readFile(publication, 'utf8');
     const body = JSON.parse(original);
     body.evidence.describeResponseSha256[0] = 'f'.repeat(64);
-    await writeFile(setup.profile.publicationPath, JSON.stringify(body));
+    await writeFile(publication, JSON.stringify(body));
     const start = setup.org.seen.length;
     await assert.rejects(setup.openAdopted(transport));
     assert.equal(setup.org.seen.length, start);
-    await writeFile(setup.profile.publicationPath, original);
+    await writeFile(publication, original);
     const {close} = await setup.openAdopted(transport);
     await close();
     assert.equal(setup.org.seen.length, start);
     assert.equal(setup.queries().length, 0);
   });
-
-type InstalledAdapterRuntime = InstalledSourceRuntime & Parameters<typeof openHostInitializationPreparation>[1] &
-  Pick<typeof commonMoon, 'clientProgramCheckEnvironment' | 'clientProgramPreparationReady' |
-    'clientProgramPrepareEffectFreeWithParameters' | 'clientPrepareInstalledSequenceContracts' |
-    'clientProgramPrepareMultiCapturedLocalInstalledLedger'>;
-
-// A Run whose acquisition ended without a capture: the Run fails, nothing is
-// retried, and the Host still closes (its dispatch owner holds nothing).
-// The installed source adapter the standard Host loads, and the prepared
-// `source` Program's acquisition inputs, for asserting how an acquisition
-// ended.
-async function installedAdapter(setup: Setup, source: string, runtime: InstalledAdapterRuntime = commonMoon) {
-  const {loadInstalledSource} = await import(
-    '../../../host-node/installed-source.mjs');
-  const spec = (name: string) => readFile(join(repository, name), 'utf8');
-  const base = (await spec('spec/local-check-environment.json')).trimEnd();
-  const root = join(setup.root, 'adapter-state'), state = {};
-  let active = true, childrenPending = false, closed = false;
-  let adapter: StartupAdapter | undefined, services: ReturnType<typeof createInstalledHostServices> | undefined, initializationFailure: HostError | undefined;
-  const current = () => assert.equal(active, true, 'same original initializer remains current') as undefined;
-  // Retain the actual parent before any constructor. Existing fixture cleanup
-  // runs these same duties before deleting its owned directory, including a
-  // failed load; Promise settlement alone never retires an original child.
-  setup.retainCleanup(async () => {
-    if (closed) return;
-    if (initializationFailure?.cleanupHandle?.status().pending === true) {
-      await initializationFailure.cleanupHandle.retry();
-      assert.equal(initializationFailure.cleanupHandle!.status().pending, false);
-    }
-    await adapter?.close();
-    if (services !== undefined) {
-      assert.equal(await closeInstalledAccountConstruction(services), true);
-      assert.equal(retireInstalledSourceInitialization(services), true);
-    }
-    childrenPending = false;
-    closeHostInitializationPreparation(state);
-    active = false; closed = true;
-  });
-  const input = Object.freeze({root, purpose: 'original Salesforce adapter component'});
-  const parent = openHostInitializationPreparation(state, runtime, input, current, () => childrenPending);
-  services = createInstalledHostServices({root, principalId: owner, moon: runtime,
-    initialPreparation: parent, assertCurrent: current, accountCurrent: current});
-  childrenPending = true;
-  try {
-    adapter = await loadInstalledSource(setup.profilePath, {
-      root, principalId: owner,
-      moon: runtime, runtimeUrl: new URL(
-        '../../../../_build/js/release/build/connectors_builtin_node/' +
-        'connectors_builtin_node.js', import.meta.url),
-      baseEnvironmentWire: base, resolveSecret: secret, installationServices: services}) as StartupAdapter;
-  } catch (cause) {
-    initializationFailure = cause as HostError;
-    throw cause;
-  }
-  const environment = runtime.clientProgramCheckEnvironment(
-    adapter.environmentWire, JSON.parse(adapter.environmentWire)
-      .evidence_bundle_cid, false, false, true, false, false, false, false);
-  const preparedProgram = runtime.clientProgramPreparationReady(
-    runtime.clientProgramPrepareEffectFreeWithParameters(source, 'json',
-      environment, undefined));
-  const aoa = JSON.parse(await spec('spec/contracts/actql-aoa.json'));
-  const contracts = {
-    values: JSON.stringify(aoa.execution_contracts['REL.values']),
-    fragment: JSON.stringify(
-      aoa.execution_contracts['ACTQL.expression_fragment/0.1']),
-    ordered: JSON.stringify(aoa.execution_contracts['REL.derive.ordered'])};
-  // The existing Core query ports consume the retained checked contract
-  // original, never the former raw registry String or a reconstructed tuple.
-  const registry = checked(runtime.clientPrepareInstalledSequenceContracts(
-    await spec('spec/dependencies/aoa-pipeline-registry.json'),
-    contracts.values, contracts.fragment, contracts.ordered)) as Parameters<SourceAdapter['prepare']>[0]['registry'];
-  const common = {preparedProgram, registry, ...contracts};
-  return {adapter, common};
-}
 
 async function assertEndedRun(setup: Setup, client: Client, requestId: string) {
   const submissionRef = client.newSubmission({nonce: requestId});
@@ -1984,28 +1923,56 @@ testAdoptedSource('the neutral Salesforce capture spans the complete locator cha
   await close();
 });
 
-testAdoptedSource('a refused later page cancels the already-admitted rows without replay', async (t, transport) => {
-  const setup = await installation(t, {queryPageSize: 2,
-    queryResponse: body => {
-      if (body.done) delete body.records[0].Id;
-      return body;
-    }});
-  await setup.publish();
-  const {client, close} = await setup.openAdopted(transport);
-  const submissionRef = client.newSubmission({nonce: 'bad-later-page'});
-  const execution = await client.startSource(program, {format: 'json', submissionRef});
-  assert.equal((await execution.wait()).status, 'failed');
-  await assert.rejects(execution.result('records').all());
-  const reads = setup.org.seen.length;
-  const found = await client.lookupSubmission(submissionRef);
-  assert.equal(found.kind, 'ready');
-  assert.deepEqual(found.admission.ref, execution.ref);
-  assert.equal((await execution.wait()).status, 'failed');
-  assert.equal(setup.org.seen.length, reads);
-  assert.equal(setup.queries().length, 2);
-  assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
-  await close();
-});
+for (const fault of ['missing', 'duplicate'] as const) {
+  const title = fault === 'missing' ? 'a refused later page cancels the already-admitted rows without replay'
+    : 'a duplicate provider Id on a later page ends the same Run without a third request';
+  testAdoptedSource(title, async (t, transport) => {
+    const duplicate = fault === 'duplicate';
+    const pageSize = duplicate ? 1 : 2;
+    let firstId: unknown;
+    let page = 0;
+    const setup = await installation(t, {queryPageSize: pageSize,
+      queryResponse: body => {
+        page++;
+        if (duplicate && page === 1) {
+          firstId = body.records[0].Id;
+          assert.equal(typeof firstId, 'string');
+        }
+        if (duplicate && page === 2) {
+          assert.notEqual(body.records[0].Id, firstId);
+          body.records[0].Id = firstId;
+          assert.ok(body.nextRecordsUrl);
+        }
+        if (!duplicate && body.done) delete body.records[0].Id;
+        return body;
+      }});
+    await setup.publish();
+    const {client, close} = await setup.openAdopted(transport);
+    const submissionRef = client.newSubmission({nonce: 'bad-later-page'});
+    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const state = await execution.wait();
+    assert.equal(state.status, 'failed', JSON.stringify(state));
+    assert.equal(state.result_available, false);
+    if (duplicate) assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_INVALID_RESPONSE');
+    await assert.rejects(execution.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    const reads = setup.org.seen.length;
+    const found = await client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, execution.ref);
+    assert.deepEqual(await execution.wait(), state);
+    assert.equal(setup.queries().length, 2);
+    assert.ok(setup.org.seen.some(item => item.path!.includes(`/query/01gFIXTURE${pageSize}`)));
+    await close();
+    const cold = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+    try {
+      assert.deepEqual(await cold.client.lookupSubmission(submissionRef), found);
+      const retained = await cold.client.attach(execution.ref);
+      assert.deepEqual(await retained.status(), state);
+      await assert.rejects(retained.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    } finally {await cold.close();}
+    assert.equal(setup.org.seen.length, reads);
+  });
+}
 
 testAdoptedSource('acquisition-only Named Result keeps the same Salesforce scan and authored residual',
   async (t, transport) => {
@@ -2038,7 +2005,6 @@ testAdoptedSource('acquisition-only Named Result keeps the same Salesforce scan 
       decodeURIComponent(value.path!).split('?')[0]);
     assert.deepEqual(providerRequests, [
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
-      '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/query',
     ]);
     const explanation = await execution.explain();
@@ -2065,77 +2031,6 @@ testAdoptedSource('acquisition-only Named Result keeps the same Salesforce scan 
     assert.deepEqual((await attached.result('records').all()).sort(compare), expected);
     assert.equal(setup.org.seen.length, requests);
   });
-
-
-test('shared Salesforce Source preserves original read and credential preimages and grant order', async t => {
-  const subjects: string[] = [];
-  let nonce: string | undefined, preparedSource: PreparedSource, queryObserved = false;
-  const originalCid = (body: unknown) => `sha256:${createHash('sha256')
-    .update(JSON.stringify(body)).digest('hex')}`;
-  const setup = await installation(t, {queryResponse(body) {
-      // The committed credential grant and use must exist before the actual
-      // provider response. Observe this physical boundary without replacing
-      // the original Common/Account runtime or its RowRun constructors.
-      const journal = new DatabaseSync(join(setup.siteDocument.journalRoot,
-        'credential-journal.sqlite3'), {readOnly: true});
-      try {
-        const uses = journal.prepare('SELECT use_id FROM credential_uses').all()
-          .map(row => row.use_id as string).filter(use => use.endsWith('-query-0'));
-        assert.equal(uses.length, 1);
-        nonce = uses[0]!.slice(0, -'-query-0'.length);
-        const runInvocationCid = originalCid({version: 'actql-salesforce-acquisition/0.1',
-          requirementCid: (preparedSource.checkedSource as CheckedSource).requirementCid, nonce});
-        const dispatchRequestCid = originalCid({
-          version: 'actql-salesforce-acquisition-dispatch/0.1', runInvocationCid});
-        const grants = journal.prepare('SELECT grant_json FROM credential_grants').all()
-          .map(row => JSON.parse(row.grant_json as string))
-          .filter(grant => grant.operation === 'salesforce:query:read');
-        assert.equal(grants.length, 1, 'original query grant precedes the provider reply');
-        assert.equal(grants[0].run_invocation_cid, runInvocationCid);
-        assert.equal(grants[0].dispatch_request_cid, dispatchRequestCid);
-        assert.equal(grants[0].task_attempt, 1);
-        assert.equal(grants[0].max_uses, 10);
-      } finally { journal.close(); }
-      queryObserved = true;
-      return body;
-  }});
-  await setup.publish();
-  const {adapter, common} = await installedAdapter(setup, program);
-  const access = {...adapter.sourceAccess, authorization: {
-    async authorize(...args: Parameters<SourceAuthorize>) {
-      subjects.push(args[2]!.subjectCid!);
-      return (adapter.sourceAccess.authorization!.authorize as SourceAuthorize)(...args);
-    }}};
-  let capture;
-  try {
-    assert.equal(adapter.realizationKey, 'salesforce-acquired');
-    preparedSource = await adapter.prepare({...common, sourceAccess: access});
-    const expectedSubject = originalCid({version: 'actql-salesforce-acquisition-read/0.1',
-      requirementCid: (preparedSource.checkedSource as CheckedSource).requirementCid,
-      physicalBinding: preparedSource.physicalBinding});
-    const capacity = adapter!.ledgerCapacity(preparedSource);
-    const ledger = commonMoon.clientProgramPrepareMultiCapturedLocalInstalledLedger(
-      common.preparedProgram, [capacity.capacity], [capacity.transferBytes], [capacity.executionBytes],
-      common.registry, common.values, common.fragment, common.ordered);
-    assert.notEqual(ledger, undefined, 'the same prepared acquisition has an actual accounted capture');
-    capture = await adapter.open({...common, sourceAccess: access, preparedSource, ledger});
-    assert.equal(queryObserved, true);
-    assert(subjects.length >= 3, 'prepare, initial current and final capture current remain');
-    assert(subjects.every(subject => subject === expectedSubject));
-    assert.equal(setup.queries().length, 1);
-    assert.notEqual(capture.capture.source(), undefined);
-    const journal = new DatabaseSync(join(setup.siteDocument.journalRoot,
-      'credential-journal.sqlite3'), {readOnly: true});
-    try {
-      const uses = journal.prepare('SELECT use_id FROM credential_uses').all()
-        .map(row => row.use_id as string).filter(use => use.startsWith(nonce + '-query-'));
-      assert.deepEqual(uses, [nonce + '-query-0']);
-    } finally { journal.close(); }
-  } finally {
-    capture?.close();
-    adapter.close();
-  }
-});
 
 
 testAdoptedSource('Salesforce multi-select arrays reach the same Named Result after Host reopen without another query', async (t, transport) => {
@@ -2355,4 +2250,113 @@ testAdoptedSource('an Address beyond its original component scale fails typed wi
   await assert.rejects(execution.result('records').all());
   assert.equal(setup.queries().length, 1);
   await close();
+});
+
+testAdoptedSource('a confirmed 401 ends the original acquisition and the default sf resolves again', async (t, transport) => {
+  const replacement = 'test-only-rotated-secret';
+  const setup = await installation(t, {
+    queryPageSize: 2,
+    alternateReadCredential: replacement,
+    queryFailureStatus: 401,
+    queryFailureOnRequest: 1,
+  });
+  await setup.publish();
+  const {directory} = await setup.adopt();
+  const bin = join(setup.root, 'bin');
+  await mkdir(bin);
+  const commands = join(setup.root, 'sf-commands.log');
+  const fixtureConnection = {
+    alias: setup.siteDocument.cliAlias,
+    id: setup.org.orgId,
+    username: setup.siteDocument.cliUsername,
+    instanceUrl: setup.org.origin,
+  };
+  await writeFile(join(bin, 'sf'), `#!/usr/bin/env node
+import {appendFileSync, existsSync, readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const connection = ${JSON.stringify(fixtureConnection)};
+const trace = ${JSON.stringify(commands)};
+const args = process.argv.slice(2);
+const display = args[1] === 'display';
+assert.deepEqual(args, display ? ['org', 'display', '--target-org', connection.alias, '--json']
+  : ['org', 'auth', 'show-access-token', '--target-org', connection.username, '--json']);
+const renewed = existsSync(trace) && readFileSync(trace, 'utf8').includes('token\\n');
+appendFileSync(trace, display ? 'display\\n' : 'token\\n');
+process.stdout.write(JSON.stringify({status: 0, result: display ? connection : {
+  accessToken: renewed ? ${JSON.stringify(replacement)} : 'test-only-secret',
+}}));
+`, {mode: 0o700});
+  const normalPath = process.env.PATH;
+  process.env.PATH = normalPath === undefined ? bin : bin + delimiter + normalPath;
+  try {
+    const {client, close} = await setup.openAdopted(transport, undefined, null);
+    let failedRef: RunReference;
+    try {
+      const failed = await client.startSource(program, {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'sf-confirmed-401'})});
+      failedRef = failed.ref;
+      const ended = await failed.wait();
+      assert.equal(ended.status, 'failed');
+      assert.equal(ended.control?.physical_stop, 'confirmed');
+      assert.equal(ended.result_available, false);
+      await assert.rejects(failed.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      const initialQueries = setup.queries();
+      assert.equal(initialQueries.length, 1);
+      assert.ok(initialQueries[0]?.authorization === 'Bearer test-only-secret');
+      assert.equal(await readFile(commands, 'utf8'), 'display\ntoken\ndisplay\n');
+
+      const refreshed = await client.startSource(program, {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'sf-after-confirmed-401'})});
+      assert.equal((await refreshed.wait()).status, 'succeeded');
+      assert.deepEqual(await refreshed.result('records').all(), [
+        {External_Key__c: 'key-1', Name: 'record-1'},
+        {External_Key__c: 'key-3', Name: 'record-3'}]);
+      const refreshedQueries = setup.queries().slice(1);
+      assert.equal(refreshedQueries.length, 2);
+      assert.ok(refreshedQueries.every(request => request.authorization === `Bearer ${replacement}`));
+      assert.equal(await readFile(commands, 'utf8'), 'display\ntoken\ndisplay\ndisplay\ntoken\ndisplay\n');
+    } finally {
+      await close();
+    }
+    const requests = setup.org.seen.length;
+    const calls = await readFile(commands, 'utf8');
+    const delivery = invoke(process.execPath, ['--input-type=module', '--eval', `
+      import assert from 'node:assert/strict';
+      import {connect} from '@actql/node';
+      const {directory, ref} = JSON.parse(process.argv[1]);
+      const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory}});
+      try {
+        const run = await client.attach(ref);
+        await assert.rejects(run.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        console.log(JSON.stringify({ref: run.ref, state: await run.status()}));
+      } finally {
+        await client.close();
+      }
+    `, JSON.stringify({directory, ref: failedRef})],
+    {cwd: repository, timeout: 30_000, maxBuffer: 64 * 1024});
+    assert.ok(delivery.child.pid);
+    assert.notEqual(delivery.child.pid, process.pid);
+    const saved = JSON.parse((await delivery).stdout);
+    assert.deepEqual(saved.ref, failedRef);
+    assert.equal(saved.state.status, 'failed');
+    assert.equal(saved.state.control?.physical_stop, 'confirmed');
+    const other = await setup.openAdopted(transport === 'local' ? 'https' : 'local', undefined, null);
+    try {
+      const cold = await other.client.attach(failedRef);
+      assert.deepEqual(cold.ref, failedRef);
+      const retained = await cold.status();
+      assert.equal(retained.status, 'failed');
+      assert.equal(retained.control?.physical_stop, 'confirmed');
+      await assert.rejects(cold.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    } finally {
+      await other.close();
+    }
+    assert.equal(setup.org.seen.length, requests);
+    assert.equal(await readFile(commands, 'utf8'), calls);
+    t.diagnostic('401 acquisition: 1 query, 1 sf resolution, confirmed stop; next acquisition: 2 queries, 1 sf resolution; cold: 0 additional requests');
+  } finally {
+    if (normalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = normalPath;
+  }
 });

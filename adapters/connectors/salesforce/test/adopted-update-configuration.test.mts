@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
@@ -476,7 +477,7 @@ test('a failed Salesforce loader keeps its cause and hands over the Site release
     // Source load: its publication is missing.
     const sourceJournal = closeFailingJournal(1);
     const sourceFailure = await installation.loadSource({
-      version: 'actql-installed-salesforce-source/0.1',
+      version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile,
       siteProfilePath: installation.profile.siteProfilePath,
       publicationPath: join(installation.root, 'missing-source.json'),
       connectorId: 'salesforce', resources: ['Test_Record__c'],

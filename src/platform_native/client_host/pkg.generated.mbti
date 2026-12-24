@@ -79,6 +79,10 @@ import {
 }
 
 // Values
+pub const SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES : Int32 = 65536
+
+pub const SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS : Int32 = 30000
+
 pub fn admit_native_client_submission_epoch(String) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue]
 
 pub fn admit_native_client_submission_reference(String) -> Result[NativeClientSubmissionReference, NativeClientRunJournalIssue]
@@ -411,6 +415,8 @@ pub fn native_local_file_source_lookup_policy(Array[LocalProjectMockFileSource])
 
 pub fn native_local_file_source_publication(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockWriteInstallation], visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 
+pub fn native_local_http_source_command_credential(@client_local_host.InstalledHttpSourceCommandCredential, Int32, () -> Double, async (String, ArrayView[String], Map[String, String]) -> Bytes? noraise, (Bytes) -> Unit) -> async () -> NativeLocalHttpSourceToken? noraise
+
 pub fn native_local_input_file_location(String, String, ordinary_file? : Bool) -> (String, String)?
 
 pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
@@ -543,7 +549,7 @@ pub fn prepare_native_local_direct_effect_proposals(@client_local_host.ClientIns
 
 pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptionInput, @signature.Library) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, source_originals? : NativeLocalInstalledSources?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
@@ -553,7 +559,7 @@ pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequ
 
 pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(NativeLocalSiteProfile, @client_local_host.InstalledHttpSourceReadBounds, (NativeLocalSiteReadRequest, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue], NativeLocalSourceReadFailure?], async () -> Bool noraise) -> NativeLocalSiteSources
 
-pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, source_originals? : NativeLocalInstalledSources?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_initial_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
 
@@ -1749,6 +1755,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   principal : String
   // private fields
 }
+pub fn NativeLocalAdoptedHttpsSiteDocuments::keeps_http_source_discovery(Self) -> Bool
 pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(Self) -> Bool
 
 pub struct NativeLocalAdoptedRequestEnvironment {
@@ -1771,7 +1778,7 @@ pub fn NativeLocalAdoptionCapture::capture_journal_with_original_resources(Self,
 pub fn NativeLocalAdoptionCapture::check_current(Self, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::close(Self) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::descriptor_cleanup_acknowledged(Self) -> Bool
-pub fn NativeLocalAdoptionCapture::open(Self, product? : NativeLocalProductConfigurationCapture?, operator_host? : NativeLocalOperatorHostOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?, canonical_journal? : Bool, journal_open? : ((String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue])?, source_originals? : NativeLocalInstalledSources?, retained_sdk_read? : Bool, read_effective_account? : (Bytes) -> Int32, retained_product? : NativeLocalRetainedProductOpening?, selected_calendar? : Bool, initialization? : NativeLocalJournalInitialization) -> NativeLocalAdoptionCaptureReply
+pub fn NativeLocalAdoptionCapture::open(Self, product? : NativeLocalProductConfigurationCapture?, operator_host? : NativeLocalOperatorHostOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?, canonical_journal? : Bool, journal_open? : ((String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue])?, retained_sdk_read? : Bool, read_effective_account? : (Bytes) -> Int32, retained_product? : NativeLocalRetainedProductOpening?, selected_calendar? : Bool, initialization? : NativeLocalJournalInitialization) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::original_failure(Self) -> NativeLocalAdoptionOpenFailure?
 pub fn NativeLocalAdoptionCapture::original_journal(Self) -> NativeLocalJournalCapture?
 pub fn NativeLocalAdoptionCapture::original_session(Self) -> NativeLocalAdoptionSession?
@@ -2906,6 +2913,8 @@ pub struct NativeLocalHttpSourceOriginal {
   definition : @client_local_host.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
   credential_capacity : @execution_relation.ExecutionCapacity
+  command : @client_local_host.InstalledHttpSourceCommandCredential?
+  discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   // private fields
 }
 pub fn NativeLocalHttpSourceOriginal::describe_source(Self, String) -> NativeLocalSiteProfile?
@@ -2915,6 +2924,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLoc
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @client_local_host.InstalledHttpSourceSecret
+  command : @client_local_host.InstalledHttpSourceCommandCredential?
   authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
@@ -2932,9 +2942,15 @@ pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   exchange_failure : (ExchangeIssue) -> NativeLocalSourceReadFailure
 }
 
+pub(all) struct NativeLocalHttpSourceSelectedDocument {
+  path : String
+  bytes : Bytes
+}
+
 pub(all) struct NativeLocalHttpSourceToken {
   bytes : Bytes
   clear : () -> Unit
+  authentication_refused : () -> Unit
 }
 
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {

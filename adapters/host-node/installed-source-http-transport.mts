@@ -1,3 +1,5 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
@@ -74,6 +76,26 @@ type PreparedSourceTransport = Pick<
 
 type SourceCredentialResolution = Readonly<{kind: 'acquired'; bytes: Uint8Array} |
   {kind: 'refused'; issue: Error; close: () => Promise<boolean>}>;
+
+
+const executeSourceCredentialCommand = promisify(execFile);
+
+export async function runInstalledSourceCredentialCommand(executable: string, argv: readonly string[],
+  names: readonly string[], values: readonly string[], maxBytes: number, timeout: number) {
+  const env = {...process.env, ...Object.fromEntries(names.map((name, index) => [name, values[index]]))};
+  try {
+    const {stdout, stderr} = await executeSourceCredentialCommand(executable, argv, {
+      env, encoding: 'buffer', maxBuffer: maxBytes, timeout, killSignal: 'SIGKILL',
+    });
+    stderr.fill(0);
+    return stdout;
+  } catch (cause) {
+    const output = cause as {stdout?: Buffer; stderr?: Buffer};
+    output?.stdout?.fill(0);
+    output?.stderr?.fill(0);
+    return undefined;
+  }
+}
 
 export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalledSourcePhysicalFiles>,
   resolveSecret?: unknown) {

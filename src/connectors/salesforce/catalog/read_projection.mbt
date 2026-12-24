@@ -2,6 +2,7 @@
 #derive(Eq, Debug)
 pub(all) enum ReadProjectionIssue {
   Observation(CatalogObservationIssue)
+  Describe(DescribeIssue)
   Requirement(ResourceRequirementIssue)
   EmptyProjection
   QueryLimit
@@ -15,7 +16,7 @@ pub(all) enum ReadProjectionIssue {
 /// A provider-specific, pure candidate derived from one supplied observation.
 /// It grants neither current source authority nor an executable acquisition.
 pub struct ReadProjection {
-  observation_cid : String
+  observation_cid : String?
   binding : CatalogExecutionBinding
   resource : String
   fields : Array[FieldMetadata]
@@ -107,6 +108,47 @@ pub fn prepare_read_projection(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
+  prepare_described_read_projection(
+    resource,
+    SiteCatalog(current),
+    Some(observation.cid),
+    field_names,
+    max_soql_bytes,
+  )
+}
+
+///|
+/// Project the body of the accepted Describe for an adopted view. The
+/// Host owns the receipt, and the plan borrows the adopted declaration binding.
+pub fn prepare_adopted_read_projection(
+  declaration : StaticDeclaration,
+  resource_name : String,
+  field_names : Array[String],
+  body : Bytes,
+  describe_limits : DescribeLimits,
+  max_soql_bytes : Int32,
+) -> Result[ReadProjection, ReadProjectionIssue] {
+  project_describe(body, resource_name, describe_limits)
+  .map_err(issue => ReadProjectionIssue::Describe(issue))
+  .bind(resource => {
+    prepare_described_read_projection(
+      resource,
+      declaration.binding,
+      None,
+      field_names,
+      max_soql_bytes,
+    )
+  })
+}
+
+///|
+fn prepare_described_read_projection(
+  resource : ResourceMetadata,
+  binding : CatalogExecutionBinding,
+  observation_cid : String?,
+  field_names : Array[String],
+  max_soql_bytes : Int32,
+) -> Result[ReadProjection, ReadProjectionIssue] {
   if field_names.is_empty() {
     return Err(EmptyProjection)
   }
@@ -162,8 +204,8 @@ pub fn prepare_read_projection(
   sql.write_string(" FROM ")
   sql.write_string(resource.name)
   Ok({
-    observation_cid: observation.cid,
-    binding: SiteCatalog(current),
+    observation_cid,
+    binding,
     resource: resource.name,
     fields,
     field_components,
@@ -337,7 +379,7 @@ pub fn read_projection_has_prefilter(plan : ReadProjection) -> Bool {
 }
 
 ///|
-pub fn read_projection_observation(plan : ReadProjection) -> String {
+pub fn read_projection_observation(plan : ReadProjection) -> String? {
   plan.observation_cid
 }
 
@@ -382,6 +424,14 @@ pub fn recheck_read_projection(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
+  recheck_described_read_projection(plan, resource)
+}
+
+///|
+fn recheck_described_read_projection(
+  plan : ReadProjection,
+  resource : ResourceMetadata,
+) -> Result[Unit, ReadProjectionIssue] {
   if plan.ordered_by_id && !sortable_record_id(resource) {
     return Err(SchemaChanged("Id"))
   }
@@ -431,7 +481,9 @@ pub fn read_projection_matches_site_scope(
   run_invocation_cid : String,
   dispatch_request_cid : String,
 ) -> Bool {
-  guard plan.binding is SiteCatalog(binding) else { return false }
+  guard plan.observation_cid is Some(_) && plan.binding is SiteCatalog(binding) else {
+    return false
+  }
   binding.namespace_id == namespace_id &&
   binding.principal == principal &&
   binding.environment == environment &&
@@ -451,6 +503,14 @@ pub fn read_projection_fields(plan : ReadProjection) -> Array[String] {
     names.push(field.name)
   }
   names
+}
+
+///|
+pub fn read_projection_field_contract(
+  plan : ReadProjection,
+  index : Int32,
+) -> @contract.Contract? {
+  plan.contracts.get(index)
 }
 
 ///|

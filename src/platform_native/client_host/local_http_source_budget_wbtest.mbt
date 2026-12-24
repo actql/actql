@@ -46,9 +46,10 @@ test "HTTP Source metadata operations require their own adopted resources" {
     declaration,
     capacity: @execution.execution_capacity(0L, 0L).unwrap(),
     operations: [
-      operation("account", true),
-      operation("schema", true),
-      operation("rows", false),
+      operation("account", ConfiguredMetadataResource),
+      operation("schema", ConfiguredMetadataResource),
+      operation("rows", NoMetadataAuthorization),
+      operation("selected", SelectedMetadataResource),
     ],
     codec: _ => Err(InvalidResponse),
   }
@@ -60,6 +61,7 @@ test "HTTP Source metadata operations require their own adopted resources" {
   assert_eq(mapped.get("account"), Some("identity"))
   assert_eq(mapped.get("schema"), Some("columns"))
   assert_true(mapped.get("rows") is None)
+  assert_true(mapped.get("selected") is None)
   let view = declaration.views[0].resource
   for
     wire in [
@@ -67,6 +69,7 @@ test "HTTP Source metadata operations require their own adopted resources" {
       "{\"metadataResources\":{\"account\":\"identity\"}}",
       "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"identity\"}}",
       "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\",\"rows\":\"other\"}}",
+      "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\",\"selected\":\"other\"}}",
       "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"" +
       view +
       "\"}}",

@@ -148,7 +148,7 @@ export const INSTALLED_SALESFORCE_SITE_VERSION =
 const requiredKeys = Object.freeze([
   'apiVersion', 'cliAlias', 'cliUsername',
   'connectionRevision', 'credentialAuthorityId', 'credentialKeyId',
-  'credentialPrivateKeyPath', 'environment', 'instanceOrigin', 'journalRoot',
+  'credentialPrivateKeyPath', 'environment', 'apiOrigin', 'journalRoot',
   'orgId', 'siteGeneration', 'siteKey', 'namespaceId', 'version',
 ] as const);
 const optionalKeys = Object.freeze(['caPath'] as const);
@@ -237,7 +237,7 @@ export function installedSalesforceSiteBinding(site: SiteBinding, connectorId: s
     namespace_id: site.namespaceId, principal: site.principal,
     environment: site.environment, connection: site.connection,
     connectionRevision: site.connectionRevision, orgId: site.orgId,
-    instanceOrigin: site.instanceOrigin, siteKey: site.siteKey,
+    instanceOrigin: site.apiOrigin, siteKey: site.siteKey,
     siteGeneration: site.siteGeneration, apiVersion: site.apiVersion,
     cliAlias: site.cliAlias, cliUsername: site.cliUsername,
     credentialAuthorityId: site.credentialAuthorityId,
@@ -255,14 +255,14 @@ function validProfile(profile: SiteProfile | null | undefined): profile is SiteP
       !keys.every(key => requiredKeys.includes(key as typeof requiredKeys[number]) ||
         optionalKeys.includes(key as typeof optionalKeys[number]))) return false;
   let origin;
-  try { origin = new URL(profile.instanceOrigin); }
+  try { origin = new URL(profile.apiOrigin); }
   catch { return false; }
   return profile.version === INSTALLED_SALESFORCE_SITE_VERSION &&
     requiredKeys.filter(key => key !== 'siteGeneration')
       .every(key => text(profile[key])) &&
     Number.isSafeInteger(profile.siteGeneration) &&
     profile.siteGeneration >= 0 &&
-    origin.protocol === 'https:' && origin.origin === profile.instanceOrigin &&
+    origin.protocol === 'https:' && origin.origin === profile.apiOrigin &&
     /^v[1-9][0-9]*\.[0-9]+$/u.test(profile.apiVersion) &&
     /^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/u.test(profile.orgId) &&
     isAbsolute(profile.journalRoot) &&
@@ -352,7 +352,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // Keep the original Salesforce origin, task attempt and diagnostic names;
   // credential journal/signing/retirement are the shared Row Site's one path.
   const custody = await loadRowSourceCredentialCustody({
-    profile: Object.freeze({...profile, resourceOrigin: profile.instanceOrigin}),
+    profile: Object.freeze({...profile, resourceOrigin: profile.apiOrigin}),
     principalId, connectorRegistration: 'salesforce',
     connectorRevision: 'salesforce/0.1', runtimeBundleCid, commonMoon,
     now, grantLifetimeMs, configurationReader,
@@ -363,7 +363,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     caPath: profile.caPath, invalidCode: 'InvalidInstalledSalesforceSiteCredential',
     prepareResolver: () => resolveSecret ?? createSalesforceCliSecretResolver({
       connection: {alias: profile.cliAlias, orgId: profile.orgId,
-        username: profile.cliUsername, instanceOrigin: profile.instanceOrigin},
+        username: profile.cliUsername, instanceOrigin: profile.apiOrigin},
       principal: principalId, namespaceId: profile.namespaceId,
       environment: profile.environment, siteKey: profile.siteKey,
       siteGeneration: profile.siteGeneration, runtime: commonMoon,
@@ -560,7 +560,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         siteGeneration: profile.siteGeneration, runtimeBundleCid,
         connectorRegistration: 'salesforce',
         connectorRevision: 'salesforce/0.1',
-        resourceOrigin: profile.instanceOrigin, operation, runInvocationCid,
+        resourceOrigin: profile.apiOrigin, operation, runInvocationCid,
         taskAttempt, dispatchRequestCid},
       current() {
         ensureOpen();
@@ -576,7 +576,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // when the approved read is this installation's: the requesting principal,
   // org, connection revision, Site key and generation, origin and Resource.
   // The approval authorizes that Resource's data query (`issueGrant`) and,
-  // for the same read, its metadata describe (`describeForAcquisition`);
+  // for the same read and its metadata describe;
   // nothing else. It is decided current by the Checkpoint when returned.
   function admitCheckpointReadApproval(decision: Decision) {
     ensureOpen();
@@ -596,7 +596,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         facts.readTuple?.resource !== decision.tuple.resource ||
         binding?.version !== 'actql-installed-salesforce-target/0.1' ||
         binding.org_id !== profile.orgId ||
-        binding.instance_origin !== profile.instanceOrigin ||
+        binding.instance_origin !== profile.apiOrigin ||
         binding.site_key !== profile.siteKey ||
         binding.site_generation !== profile.siteGeneration ||
         binding.connection_revision !== profile.connectionRevision ||
@@ -722,7 +722,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
           configurationCid === undefined) fail('InvalidSalesforcePreparationDescribe');
       const scope = {namespaceId: profile.namespaceId, principal: principalId, environment: profile.environment,
         siteKey: profile.siteKey, siteGeneration: profile.siteGeneration, connectorRegistration: 'salesforce',
-        connectorRevision: 'salesforce/0.1', resourceOrigin: profile.instanceOrigin,
+        connectorRevision: 'salesforce/0.1', resourceOrigin: profile.apiOrigin,
         issuerAuthority: profile.credentialAuthorityId, runtimeBundleCid, taskAttempt: 1,
         runInvocationCid: runCid, dispatchRequestCid: dispatchCid};
       const observe = lendLocalDescribe(resources[0], accountId, configurationCid, {
@@ -880,7 +880,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     environment: profile.environment, org_id: profile.orgId,
     site_key: profile.siteKey, site_generation: profile.siteGeneration,
     connection_revision: profile.connectionRevision,
-    resource_origin: profile.instanceOrigin,
+    resource_origin: profile.apiOrigin,
     connector_registration: 'salesforce',
     connector_revision: 'salesforce/0.1'});
   // The declaration covers the targets the describe observed; a target the
@@ -1008,30 +1008,6 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     if (restoredOriginal === undefined || restored !== restoredOriginal) fail('InvalidSalesforceDeclaration');
     ensureOpen();
     return restored;
-  }
-
-  // A describe of exactly `resource` for one acquisition dispatch, under its
-  // own metadata read decision. The describe responses are retained so the
-  // runtime that owns the acquisition reprojects the observation itself.
-  async function describeForAcquisition({resource, runInvocationCid,
-    dispatchRequestCid, occurrence, approval, signal, readChild, controlConstruction}: DescribeScope &
-      Readonly<{resource: string}> = {} as DescribeScope & {resource: string}) {
-    ensureOpen();
-    if (!text(resource) || !text(occurrence) ||
-        !cidPattern.test(runInvocationCid ?? '') ||
-        !cidPattern.test(dispatchRequestCid ?? '')) {
-      fail('InvalidSalesforceCredentialGrantRequest');
-    }
-    const catalog = await describeNamed({resources: [resource], occurrence,
-      runInvocationCid, dispatchRequestCid, retainEvidence: true,
-      maxRetainedBytes: DEFAULT_SALESFORCE_CATALOG_LIMITS.maxObservationBytes,
-      approval, signal, readChild, controlConstruction});
-    if (catalog.status === 'interrupted') {
-      fail(catalog.interruptionCode === 'SalesforceCatalogCancelled'
-        ? 'SalesforceCatalogCancelled' : 'SalesforceCatalogRefreshInterrupted');
-    }
-    return Object.freeze({observationCid: catalog.observationCid,
-      evidence: catalog.evidence});
   }
 
   // A describe of exactly `resources` for one Effect dispatch, under their
@@ -1175,7 +1151,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
 
   const siteFacts = Object.freeze({
     orgId: profile.orgId, connection, apiVersion: profile.apiVersion,
-    instanceOrigin: profile.instanceOrigin, siteKey: profile.siteKey,
+    apiOrigin: profile.apiOrigin, siteKey: profile.siteKey,
     siteGeneration: profile.siteGeneration, namespaceId: profile.namespaceId,
     environment: profile.environment,
     connectionRevision: profile.connectionRevision,
@@ -1190,7 +1166,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   const site = Object.freeze({...siteFacts, authorization, credential, callResource: callHttpsCredentialResource,
     referenceCurrent: custody.referenceCurrent,
     issueGrant, bindRecordAcquisition, attestEffectCapability, refreshCatalog, declareCatalog,
-    restoreDeclaration, describeForAcquisition, describeEffectCatalog,
+    restoreDeclaration, describeEffectCatalog,
     admitCheckpointReadApproval,
     admitCheckpointEffectTargetRead, assertEffectTargetReadCurrent,
     prepareExecutionMapping, peek,

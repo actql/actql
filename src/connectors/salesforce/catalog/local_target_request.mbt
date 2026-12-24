@@ -59,6 +59,12 @@ pub fn local_target_read_request_cid(
 }
 
 ///|
+/// Project the operation from the already admitted Salesforce target read.
+pub fn LocalTargetReadRequest::operation(_self : Self) -> String {
+  target_observation_grant_operation
+}
+
+///|
 pub fn local_target_read_request_path(
   request : LocalTargetReadRequest,
 ) -> String {

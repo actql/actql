@@ -136,7 +136,7 @@ export async function installedEffect(t: TestContext, {writes, writeOperation = 
     credentialAuthorityId: 'host-credential-authority',
     credentialKeyId: 'host-credential-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', instanceOrigin: org.origin,
+    environment: 'test', apiOrigin: org.origin,
     journalRoot: join(root, 'credential-journal'), orgId: org.orgId,
     siteGeneration: 1, siteKey: 'salesforce-site', namespaceId: 'namespace-a',
     caPath: join(root, 'org-ca.crt'), ...siteProfile,

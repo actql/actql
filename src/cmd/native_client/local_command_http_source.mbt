@@ -32,7 +32,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     physical => {
       // The Library is loaned from the installed Runtime. Each Source owns
       // this Client until its original transport and request both return.
-      if physical.secret is Resolver {
+      if physical.secret is Resolver && physical.command is None {
         return Err(InvalidInput)
       }
       let client = match
@@ -52,8 +52,31 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         Err(RefusedBeforeAcquisition(_)) => return Err(CustodyLost)
       }
       cleanup.retain(() => client.close_checked() is Ok(_))
+      let command = physical.command.map(plan => {
+        @local_host.native_local_http_source_command_credential(
+          plan,
+          physical.max_secret_bytes,
+          () => local_monotonic_now().to_double(),
+          async fn(executable, arguments, environment) noraise {
+            @credential_command.run(
+              executable,
+              arguments,
+              environment,
+              @local_host.SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES,
+              @local_host.SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS,
+            ).to_option()
+          },
+          @http.clear_native_http_credential,
+        )
+      })
       Ok(() => @local_host.NativeLocalHttpSourceTransport::{
-        resolve: fn(_, source, _) {
+        resolve: async fn(_, source, _) noraise {
+          if command is Some(resolve) {
+            guard resolve() is Some(token) else {
+              return Err(@http.CredentialUnavailable)
+            }
+            return Ok(token)
+          }
           let acquired : Ref[Bytes?] = Ref(None)
           match
             source.with_original_read(capture, _ => {
@@ -79,6 +102,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
                 @local_host.NativeLocalHttpSourceToken::{
                   bytes,
                   clear: () => @http.clear_native_http_credential(bytes),
+                  authentication_refused: () => (),
                 }
               })
             }) {

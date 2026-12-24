@@ -231,19 +231,22 @@ fn effect_publication_write(
 }
 
 ///|
-fn restore_effect_publication_declaration(
+let published_salesforce_source_fields : Array[String] = [
+  "binding", "catalog_cid", "complete", "connector_id", "evidence", "observation_cid",
+  "resource_states", "resources", "version",
+]
+
+///|
+fn restore_salesforce_publication_declaration(
   site : InstalledSalesforceSite,
   source : @decode.Cursor,
   connector_id : String,
   resources : Array[String],
   declaration_limits : @catalog.DeclarationLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
-) -> (InstalledSalesforceDeclaration, Array[Int32], Int32) raise SalesforceEffectPublicationIssue {
+) -> (InstalledSalesforceDeclaration, Array[Int32], @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue {
   let fields = require_effect_publication(
-    @decode.closed_object(source, [
-      "binding", "catalog_cid", "complete", "connector_id", "evidence", "observation_cid",
-      "resource_states", "resources", "version",
-    ]),
+    @decode.closed_object(source, published_salesforce_source_fields),
   )
   guard effect_publication_text(fields, "version") ==
     "actql-salesforce-publication/0.1" &&
@@ -394,10 +397,34 @@ fn restore_effect_publication_declaration(
       (
         value,
         bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
-        describe_limits.max_fields,
+        describe_limits,
       )
     Err(issue) => raise SalesforceEffectEvidence(issue)
   }
+}
+
+///|
+/// Recover a read declaration from the selected publication and the existing
+/// Site binding. The retained Describe evidence is checked by the same
+/// original restorer used for Effect installation.
+pub fn restore_selected_salesforce_source_publication(
+  site : InstalledSalesforceSite,
+  publication : @decode.Cursor,
+  connector_id : String,
+  resources : Array[String],
+  declaration_limits : @catalog.DeclarationLimits,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+) -> (InstalledSalesforceDeclaration, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue {
+  guard @decode.lookup_original_field(publication, "resource_states").bind(
+      @decode.array_length,
+    )
+    is Some(_) else {
+    raise InvalidSalesforceEffectPublication
+  }
+  let (declaration, _, describe_limits) = restore_salesforce_publication_declaration(
+    site, publication, connector_id, resources, declaration_limits, fund,
+  )
+  (declaration, describe_limits)
 }
 
 ///|
@@ -452,7 +479,7 @@ pub fn restore_salesforce_effect_publication(
     }
   }
   let connector_id = effect_publication_text(selected, "connectorId")
-  let (declaration, describe_bytes, max_fields) = restore_effect_publication_declaration(
+  let (declaration, describe_bytes, describe_limits) = restore_salesforce_publication_declaration(
     site,
     require_effect_publication(@decode.required(record, "source")),
     connector_id,
@@ -499,7 +526,7 @@ pub fn restore_salesforce_effect_publication(
         connector_id.length(),
         connector_revision.length(),
         describe_bytes[resource_index],
-        max_fields,
+        describe_limits.max_fields,
         mapping_limits,
       )
       is Some(quote) &&

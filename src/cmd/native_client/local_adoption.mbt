@@ -188,37 +188,9 @@ async fn execute_native_local_adoption(
   let model_count = settings.selected_model_installation_count()
   if model_count > 0 {
     let installed = settings.installation_files
-    let host_file = settings.initial_host_signing is Some(_) ||
-      installed.contains("host.json")
     let add_host = settings.initial_host_signing is Some(_) &&
       !installed.contains("host.json")
     let count = installed.length() + 2 + (if add_host { 1 } else { 0 })
-    let model_signing_files = model_authorization
-      .map(original => original.separately_counted_file_count())
-      .unwrap_or(0)
-    let allowed = Int32::min(
-      @run_host.client_local_model_configuration_file_limit(model_count),
-      count - model_signing_files - (if host_file { 1 } else { 0 }),
-    )
-    if !@run_host.client_local_configuration_file_count_supported(
-        count,
-        host_file,
-        allowed,
-        model_count,
-        http_effect=settings.effect_http_installation is Some(_),
-        model_signing_files~,
-      ) &&
-      !@run_host.client_local_configuration_file_count_supported(
-        count,
-        host_file,
-        allowed,
-        model_count,
-        http_effect=settings.effect_http_installation is Some(_),
-        model_signing_files~,
-        file_site_placement=true,
-      ) {
-      stop("LocalModelHttpConfigurationLimit")
-    }
     // The command's distinct input vector and the selected Model descriptor
     // are live through the next capture's separately funded snapshot.
     let bindings = model_count.to_int64()

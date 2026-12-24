@@ -31,14 +31,25 @@ pub struct QueryRead {
 }
 
 ///|
-fn query_read_initial_path(
+pub fn salesforce_query_path(api_version : String) -> String? {
+  if query_api_version_valid(api_version) {
+    Some("/services/data/" + api_version + "/query")
+  } else {
+    None
+  }
+}
+
+///|
+pub fn query_read_initial_path(
   plan : ReadProjection,
   api_version : String,
 ) -> Result[String, QueryReadIssue] {
+  guard salesforce_query_path(api_version) is Some(path) else {
+    return Err(InvalidLimits)
+  }
   let out = StringBuilder()
-  out.write_string("/services/data/")
-  out.write_string(api_version)
-  out.write_string("/query?q=")
+  out.write_string(path)
+  out.write_string("?q=")
   for character in plan.soql.iter() {
     if (character >= 'a' && character <= 'z') ||
       (character >= 'A' && character <= 'Z') ||
@@ -72,8 +83,7 @@ pub fn begin_query_read(
   max_pages : Int32,
   max_total_rows : Int64,
 ) -> Result[QueryRead, QueryReadIssue] {
-  if !query_api_version_valid(api_version) ||
-    page_limits.max_bytes <= 0 ||
+  if page_limits.max_bytes <= 0 ||
     page_limits.max_nodes <= 0 ||
     page_limits.max_depth <= 0 ||
     page_limits.max_rows <= 0 ||

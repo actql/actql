@@ -176,7 +176,11 @@ fn NativeLocalFileEffectEvidence::identify(
       },
       bounds.retention.max_work,
       slots,
-      wire.max_bytes,
+      // The retained dependency has a different ceiling from the acquired rows.
+      Int32::min(
+        wire.max_bytes,
+        @execution_query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
+      ),
     ).map_err(issue => Capture(issue)),
   )
   self.scan = Some(scan)

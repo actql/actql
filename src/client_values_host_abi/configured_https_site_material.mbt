@@ -258,9 +258,13 @@ extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_sources(
   principal : String,
   sources : FixedArray[@installed_host.NativeLocalAdoptedHttpsSiteDocuments],
   registrations : FixedArray[String],
+  selected_files : FixedArray[
+    FixedArray[@installed_host.NativeLocalHttpSourceSelectedDocument],
+  ],
 ) -> NodeConfiguredHttpsSiteMaterialInput =
-  #|(principal, sources, registrations) => ({principal, sources: sources.map(
-  #|  ({profile, site_file, site, principal}, index) => ({profile, site_file, site, principal, registration: registrations[index]}))})
+  #|(principal, sources, registrations, selectedFiles) => ({principal, sources: sources.map(
+  #|  ({profile, site_file, site, principal}, index) => ({profile, site_file, site, principal,
+  #|    registration: registrations[index], selected_files: selectedFiles[index]}))})
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_principal(
@@ -337,12 +341,13 @@ pub fn client_initialize_installed_local_ports(
   initialize_file_site : () -> @js_async.Promise[Bool],
   prepare_http_source : JsPrepareInstalledHttpSource,
   resolve_http_source : JsResolveInstalledHttpSource,
+  run_source_credential_command : JsRunSourceCredentialCommand?,
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(() => {
     let site = match
       original.initialize_site_material(
         runtime_window, borrow_source_catalog, observe_runtime, construct, close,
-        prepare_http_source, resolve_http_source,
+        prepare_http_source, resolve_http_source, run_source_credential_command,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -378,6 +383,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
   close : () -> @js_async.Promise[Bool],
   prepare_http_source : JsPrepareInstalledHttpSource,
   resolve_http_source : JsResolveInstalledHttpSource,
+  run_source_credential_command : JsRunSourceCredentialCommand?,
 ) -> Result[Bool, String] noraise {
   guard original.runtime is Some(runtime) &&
     original.journal is Some(journal) &&
@@ -430,13 +436,28 @@ async fn InstalledLocalRuntime::initialize_site_material(
       original.site_close = Some(close)
     }
     if original.bind_configured_http_sources(
-        journal, shared, runtime, prepare_http_source, resolve_http_source,
+        journal, shared, runtime, prepare_http_source, resolve_http_source, run_source_credential_command,
       )
       is Err(_) {
       return Err("InstalledSourceInitializationUnavailable")
     }
-    let sources = sources.filter(source => !source.uses_shared_http_source())
-    if sources.is_empty() && effect is None {
+    let node_sources = []
+    let node_selected_files = []
+    let mut shared_index = 0
+    for source in sources {
+      if source.uses_shared_http_source() {
+        let original = shared[shared_index]
+        shared_index += 1
+        if source.keeps_http_source_discovery() {
+          node_sources.push(source)
+          node_selected_files.push(original.discovery_files)
+        }
+      } else {
+        node_sources.push(source)
+        node_selected_files.push([])
+      }
+    }
+    if node_sources.is_empty() && effect is None {
       if has_registered_effect {
         original.site_close = Some(close)
       }
@@ -458,15 +479,15 @@ async fn InstalledLocalRuntime::initialize_site_material(
       .map_err(_ => "InvalidPublicSourcePublication")
     }
     let (physical_input, base_environment, prepare_publication) = match
-      (context, sources, effect) {
+      (context, node_sources, effect) {
       (Some(adopted), [first, ..], _) => {
         guard adopted.source.bind(source => source.https_site()) is Some(_) else {
           return Err("InvalidInstalledSourceProfile")
         }
         let catalog = borrow_source_catalog()
-        let registrations = FixedArray::make(sources.length(), "")
-        for index in 0..<sources.length() {
-          guard sources[index].profile_version is Some(version) &&
+        let registrations = FixedArray::make(node_sources.length(), "")
+        for index in 0..<node_sources.length() {
+          guard node_sources[index].profile_version is Some(version) &&
             configured_https_source_registration(catalog, version)
             is Some(registration) else {
             return Err("InvalidInstalledSourceProfile")
@@ -509,8 +530,9 @@ async fn InstalledLocalRuntime::initialize_site_material(
         (
           NodeConfiguredHttpsSiteMaterialInput::from_sources(
             first.principal,
-            FixedArray::from_array(sources),
+            FixedArray::from_array(node_sources),
             registrations,
+            FixedArray::from_array(node_selected_files),
           ),
           base_environment,
           prepare,
@@ -546,7 +568,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
       }
       _ => return Err("InstalledSourceInitializationUnavailable")
     }
-    let effect_base_environment_wire = if sources.get(0) is Some(source) &&
+    let effect_base_environment_wire = if node_sources.get(0) is Some(source) &&
       effect is Some(effect) {
       guard effect.principal == source.principal &&
         journal.configured_effect_site_seed_in_original_read() is Ok(seed) else {

@@ -27,11 +27,18 @@ pub(all) enum InstalledHttpSourceRoute {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceMetadataAuthorization {
+  NoMetadataAuthorization
+  ConfiguredMetadataResource
+  SelectedMetadataResource
+}
+
+///|
 pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
   verb : InstalledHttpSourceMethod
-  metadata : Bool
+  metadata : InstalledHttpSourceMetadataAuthorization
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }

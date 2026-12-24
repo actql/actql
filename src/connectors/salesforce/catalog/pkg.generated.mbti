@@ -3,6 +3,7 @@ package "actql/actql/connectors/salesforce/catalog"
 
 import {
   "actql/actql/check_environment",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
   "actql/actql/encode_core",
   "actql/actql/source_value",
   "actql/actql/value_admission",
@@ -16,6 +17,8 @@ pub fn accept_catalog_http_describe(CatalogSync, String, Bool, Int32, Bytes, Des
 pub fn acknowledge_query_page(QueryRead, QueryPage) -> Result[Unit, QueryReadIssue]
 
 pub fn address_component_role_bounds() -> (Int32, Int32)
+
+pub fn admit_salesforce_preparation_selection(String) -> Result[SalesforcePreparationSelection, SalesforcePreparationSelectionIssue]
 
 pub fn authorize_collection_write_http(WriteCollectionRequest, CatalogObservation, String, SalesforceHttpScope, Int32) -> Result[SalesforceHttpRequest, SalesforceHttpAdmissionIssue]
 
@@ -121,6 +124,8 @@ pub fn local_target_read_request_cid(LocalTargetReadRequest) -> String
 
 pub fn local_target_read_request_path(LocalTargetReadRequest) -> String
 
+pub fn prepare_adopted_read_projection(StaticDeclaration, String, Array[String], Bytes, DescribeLimits, Int32) -> Result[ReadProjection, ReadProjectionIssue]
+
 pub fn prepare_catalog_http_endpoint(String) -> CatalogHttpEndpoint?
 
 pub fn prepare_catalog_observation(CatalogSync, CatalogObservationBinding, String, Array[String?], Array[String?], Int32) -> Result[CatalogObservation, CatalogObservationIssue]
@@ -211,6 +216,8 @@ pub fn query_read_accept_page(QueryRead, String, Bytes) -> Result[QueryPage, Que
 
 pub fn query_read_complete(QueryRead) -> Bool
 
+pub fn query_read_initial_path(ReadProjection, String) -> Result[String, QueryReadIssue]
+
 pub fn query_read_next_path(QueryRead) -> Result[String?, QueryReadIssue]
 
 pub fn query_read_page_count(QueryRead) -> Int32
@@ -223,6 +230,8 @@ pub fn query_read_row_count(QueryRead) -> Int64
 
 pub fn query_value_violation_json(QueryValueViolation) -> String
 
+pub fn read_projection_field_contract(ReadProjection, Int32) -> @value_contract.Contract?
+
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
 pub fn read_projection_has_prefilter(ReadProjection) -> Bool
@@ -231,7 +240,7 @@ pub fn read_projection_id_sortable(ReadProjection) -> Bool
 
 pub fn read_projection_matches_site_scope(ReadProjection, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
-pub fn read_projection_observation(ReadProjection) -> String
+pub fn read_projection_observation(ReadProjection) -> String?
 
 pub fn read_projection_ordered_by_id(ReadProjection) -> Bool
 
@@ -275,7 +284,13 @@ pub fn require_update_fields(ResourceMetadata, Array[String]) -> Result[Array[Fi
 
 pub fn require_upsert_fields(ResourceMetadata, String, Array[String]) -> Result[Array[FieldMetadata], ResourceRequirementIssue]
 
+pub fn salesforce_declared_query_page(ReadProjection, String) -> @declared_list.ListSpec[Unit]?
+
 pub fn salesforce_implementation(String) -> SalesforceImplementation?
+
+pub fn salesforce_query_path(String) -> String?
+
+pub let salesforce_query_read_operation : String
 
 pub fn select_described_resource(ResourceListing, String, ResourceMetadata?) -> Result[ResourceMetadata, ResourceSelectionIssue]
 
@@ -751,6 +766,7 @@ pub struct LocalTargetReadRequest {
   binding : LocalCatalogObservationBinding
   cid : String
 }
+pub fn LocalTargetReadRequest::operation(Self) -> String
 
 pub(all) enum NamedCatalogHttpObservationIssue {
   InvalidNamedResource
@@ -829,7 +845,7 @@ pub(all) struct QueryValueViolation {
 }
 
 pub struct ReadProjection {
-  observation_cid : String
+  observation_cid : String?
   binding : CatalogExecutionBinding
   resource : String
   fields : Array[FieldMetadata]
@@ -846,6 +862,7 @@ pub struct ReadProjection {
 #derive(Eq, @debug.Debug)
 pub(all) enum ReadProjectionIssue {
   Observation(CatalogObservationIssue)
+  Describe(DescribeIssue)
   Requirement(ResourceRequirementIssue)
   EmptyProjection
   QueryLimit
@@ -955,6 +972,20 @@ pub struct SalesforceImplementation {
   create : Bool
   update_by_id : Bool
   upsert_by_external_id : Bool
+}
+
+pub(all) struct SalesforcePreparationSelection {
+  connection_revision : String
+  connector_registration : String
+  connector_revision : String
+  environment : String
+  namespace_id : String
+  org_id : String
+  resource_origin : String
+}
+
+pub(all) enum SalesforcePreparationSelectionIssue {
+  InvalidSelection
 }
 
 pub struct SingleWriteRequest {

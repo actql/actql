@@ -739,19 +739,33 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     )
   }
   let source = registered.bind(physical => physical.source)
+  let source_access : NativeLocalRelationOriginalAccess? = if source
+    is Some(site) {
+    guard operation.registered_effect_original_access(
+        start,
+        policy,
+        self.first.definition,
+      )
+      is Some(base) else {
+      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+    }
+    Some({ base, source: RegisteredEffectSources(site.sources), })
+  } else {
+    None
+  }
   let (started, completed) = if registered is Some(physical) &&
-    source is Some(site) {
+    source is Some(site) &&
+    source_access is Some(access) {
     let started = (ports.clock)()
     self.capture_registered_sources(
       run,
       operation,
       start,
-      policy,
+      access,
       installation.namespace_id,
       site,
       physical.stop,
-      authorize,
-      progress,
+      current,
     )
     (started, (ports.clock)())
   } else {
@@ -763,10 +777,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     journal,
     run,
     installation,
-    start,
-    policy,
     (started, completed),
-    current,
+    fn() raise Error {
+      match source_access {
+        Some(access) =>
+          if access.require_registered_effect_current(start, current)
+            is Err(issue) {
+            raise NativeLocalDirectFileEffectIssue::Authority(issue)
+          }
+        None =>
+          require_direct_file_effect_authority(
+            journal.require_effect_start_in_original_read(
+              start,
+              request,
+              principal,
+              connection,
+              current,
+              https_write~,
+            ),
+          )
+      }
+    },
     ports,
   )
   let (execution, proposals, observation, invocation, limits) = ports.with_request(
@@ -833,6 +864,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     authorize,
     progress,
     registered,
+    source_access~,
   )
   let retention = match
     policy.retention_dependency_bodies_in_original_read(journal, request) {
@@ -924,6 +956,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
   authorize : (String, String) -> Unit raise Error,
   progress : () -> Unit raise Error,
   registered : NativeLocalRegisteredEffectPorts?,
+  source_access~ : NativeLocalRelationOriginalAccess? = None,
 ) -> (
   Array[NativeLocalRegisteredEffectPreviewTarget]?,
   NativeRegisteredCreateCapture?,
@@ -956,7 +989,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
       }
       let describe_account = match physical.target {
         TransitionalEffect(_) =>
-          policy.registered_describe_account_in_original_read(journal, request)
+          policy.registered_describe_account_in_original_read(
+            journal,
+            request,
+            source_access~,
+          )
         InstalledCreate(_) => None
       }
       let input : NativeLocalRegisteredEffectTargetInput = {
@@ -1198,10 +1235,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   installation : @local.ClientLocalRunInstallationData,
-  start : NativeClientWorkFirstStart,
-  policy : NativeLocalRunPolicyBinding,
   source_time : (String, String),
-  current : () -> Bool,
+  require_started : () -> Unit raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -1209,9 +1244,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
   NativeLocalFileEffectEvidence,
 ) raise Error {
   let (started, completed) = source_time
-  let (principal, connection) = policy.subjects()
-  let request = self.first.request
-  let https_write = policy.configured_https_write().map(pair => pair.1)
   let bound = self.first.bound
   let (host, captured, direct) = ports.with_request(journal, () => {
     let (host, captured) = match
@@ -1249,16 +1281,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
     }
   })
-  require_direct_file_effect_authority(
-    journal.require_effect_start_in_original_read(
-      start,
-      request,
-      principal,
-      connection,
-      current,
-      https_write~,
-    ),
-  )
+  require_started()
   (host, captured, direct)
 }
 

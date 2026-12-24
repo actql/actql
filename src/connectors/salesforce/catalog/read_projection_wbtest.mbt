@@ -31,7 +31,7 @@ test "read projection uses only the supplied complete resource view" {
   assert_eq(read_projection_soql(plan), "SELECT Id FROM Account")
   assert_eq(
     read_projection_observation(plan),
-    catalog_observation_identity(observation),
+    Some(catalog_observation_identity(observation)),
   )
   assert_eq(read_projection_fields(plan), ["Id"])
   assert_true(

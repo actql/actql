@@ -243,3 +243,18 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
     ReadScope(_) | Grant(_) | Credential(_) => HttpUnavailable
   }
 }
+
+///|
+/// The credential exchange returns ResourceRejected only after recording the
+/// original response and authorizing its return. Physical and custody failures
+/// never invalidate a credential owner.
+fn[Issue] invalidate_confirmed_http_source_token(
+  issue : NativeLocalHttpSourceExchangeIssue[Issue],
+  credential : NativeLocalHttpSourceToken?,
+) -> Unit {
+  if issue
+    is Credential(PossiblySent(CredentialExchangeOwner(ResourceRejected(401)))) &&
+    credential is Some(original) {
+    (original.authentication_refused)()
+  }
+}

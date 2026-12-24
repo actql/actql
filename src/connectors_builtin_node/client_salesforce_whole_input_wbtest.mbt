@@ -355,7 +355,7 @@ test "Salesforce full input bridge retains actual input contracts and leaves the
   let (current, binding) = salesforce_whole_observation()
   let declaration = salesforce_whole_declaration(current, binding)
   let acquisition = salesforce_whole_acquisition(declaration)
-  let plan = client_program_recheck_salesforce_input_projection(
+  let plan = @salesforce_host.recheck_installed_salesforce_input_projection(
     declaration, acquisition, current, 4096,
   ).unwrap()
   assert_eq(@salesforce_catalog.read_projection_resource(plan), "Account")
@@ -391,7 +391,7 @@ test "Salesforce full input bridge rejects another declaration or current Site w
     connector_id="other-crm",
   )
   assert_true(
-    client_program_recheck_salesforce_input_projection(
+    @salesforce_host.recheck_installed_salesforce_input_projection(
       other, acquisition, current, 4096,
     )
     is Err(@salesforce_host.UndeclaredSource),
@@ -400,13 +400,13 @@ test "Salesforce full input bridge rejects another declaration or current Site w
     connection_revision="foreign-revision",
   )
   assert_true(
-    client_program_recheck_salesforce_input_projection(
+    @salesforce_host.recheck_installed_salesforce_input_projection(
       declaration, acquisition, foreign, 4096,
     )
     is Err(@salesforce_host.ForeignBinding),
   )
   assert_true(
-    client_program_recheck_salesforce_input_projection(
+    @salesforce_host.recheck_installed_salesforce_input_projection(
       declaration, acquisition, current, 1,
     )
     is Err(@salesforce_host.Projection(@salesforce_catalog.QueryLimit)),
