@@ -293,6 +293,35 @@ class RemoteScopedComposition(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unplanned'):
                 MODULE.compile_selected_c(path, ['--arbitrary'])
 
+    def test_direct_core_accepts_pinned_moon_response_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / 'native_client.c'
+            object_file = root / 'native_client.o'
+            compiler = '/selected/moonc'
+            original = ['link-core', '-target', 'native', '-o', str(generated)]
+            selected = [compiler, 'link-core', '-target', MODULE.DIRECT_TARGET, '-o', str(object_file)]
+            response = root / 'native_client.c.rsp'
+            invocation = ['-rsp-file', str(response)]
+            response.write_text('# Moon compiler arguments\n' + '\n'.join(original) + '\n')
+            receipt = root / 'moonc-link-core.json'
+            plan = root / 'cc-plan.json'
+            plan.write_text(json.dumps({'emission': str(root), 'direct_core': {
+                'original': original, 'selected': selected, 'receipt': str(receipt)}}))
+
+            def compile_object(command, *, check):
+                self.assertEqual(command, selected)
+                self.assertFalse(check)
+                object_file.write_bytes(b'output object')
+                return subprocess.CompletedProcess(command, 0)
+
+            with mock.patch.object(MODULE.subprocess, 'run', side_effect=compile_object):
+                MODULE.compile_direct_core(plan, compiler, invocation)
+            self.assertFalse(generated.exists())
+            self.assertEqual(json.loads(receipt.read_text()), {'invocation': invocation,
+                'original': original, 'selected': selected, 'exit': 0,
+                'output': MODULE.original(object_file)})
+
     def test_actual_private_cc_driver_import_needs_no_release_parser_path(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -674,8 +674,9 @@ def direct_core_arguments(arguments: list[str], emission: Path) -> list[str]:
 def compile_direct_core(plan_path: Path, compiler: str, invocation: list[str]) -> None:
     # Moon uses one argument per line for its large link-core response file.
     arguments = invocation
-    if len(invocation) == 1 and invocation[0].startswith('@'):
-        arguments = Path(invocation[0][1:]).read_text().splitlines()
+    if len(invocation) == 2 and invocation[0] == '-rsp-file':
+        arguments = [line for line in Path(invocation[1]).read_text().splitlines()
+                     if line and not line.startswith('#')]
     if not arguments or arguments[0] != 'link-core':
         os.execv(compiler, [compiler, *invocation])
     plan = json.loads(plan_path.read_text())
@@ -690,7 +691,8 @@ def compile_direct_core(plan_path: Path, compiler: str, invocation: list[str]) -
     output = Path(selected[selected.index('-o') + 1])
     output.parent.mkdir(parents=True, exist_ok=True)
     result = subprocess.run(selected, check=False)
-    receipt = {'original': original_args, 'selected': selected, 'exit': result.returncode}
+    receipt = {'invocation': invocation, 'original': original_args,
+               'selected': selected, 'exit': result.returncode}
     if result.returncode == 0:
         receipt['output'] = original(output)
     Path(step['receipt']).write_text(json.dumps(receipt, indent=2) + '\n')
