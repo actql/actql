@@ -34,12 +34,15 @@ const runtime = {
   duckdbPackage: url('../../adapters/connectors/duckdb/node/package.json'),
 };
 const processFixture = fileURLToPath(new URL('../../scripts/fixtures/model-resume-public-process.mjs', import.meta.url));
+const modelAdopter = fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
 const parent = {traceId: '5'.repeat(32), spanId: '6'.repeat(16), traceFlags: 1};
 const recoveredParent = {traceId: '7'.repeat(32), spanId: '8'.repeat(16), traceFlags: 1};
 const expectedRows = [{id: '1', outcome: 'ok', value: {reason: null, risk: 'high'}}];
 async function phase(root: string, endpoint: string, name: 'wait' | 'approve' | 'resume-again' | 'cancel',
-  observeSourceModelBoundary = false): Promise<PhaseReport> {
-  const env = {...process.env};
+  {observeSourceModelBoundary = false, permitCancellation = false}: {
+    observeSourceModelBoundary?: boolean; permitCancellation?: boolean;
+  } = {}): Promise<PhaseReport> {
+  const env: NodeJS.ProcessEnv = {...process.env, ACTQL_TEST_INFER_SOURCE_ADOPTER: modelAdopter};
   for (const key of ['ACTQL_LOCAL_STATE_DIR', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[key];
   const child = spawn(process.execPath, [processFixture], {stdio: ['pipe', 'ignore', 'pipe'],
@@ -49,7 +52,7 @@ async function phase(root: string, endpoint: string, name: 'wait' | 'approve' | 
   child.stderr.on('data', bytes => { if (error.length < 65536) error += bytes.toString(); });
   const caller = name === 'wait' ? parent : recoveredParent;
   child.stdin.end(JSON.stringify({root, transport: 'https', phase: name, runtime,
-    observation: {endpoint, parent: caller}, observeSourceModelBoundary}));
+    observation: {endpoint, parent: caller}, observeSourceModelBoundary, permitCancellation}));
   try { assert.equal((await once(child, 'exit'))[0], 0, error); }
   finally { clearTimeout(timeout); }
   const report = JSON.parse(await readFile(join(root, `${name}-result.json`), 'utf8'));
@@ -90,13 +93,14 @@ test('public https: sampled approval restart retains capture and consumption', a
       '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
     {cwd: root, stdio: 'ignore'});
     const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const waiting = await phase(root, endpoint, 'wait', true);
+    const observation = {observeSourceModelBoundary: true};
+    const waiting = await phase(root, endpoint, 'wait', observation);
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.equal(waiting.calls, 0);
     const waitingPackets = packets.splice(0);
     const waitingBudget = custody(root, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
     assert.ok(waitingPackets.some(packet => packet.body.includes(Buffer.from('waiting_checkpoint'))));
-    const approved = await phase(root, endpoint, 'approve', true);
+    const approved = await phase(root, endpoint, 'approve', observation);
     assert.deepEqual(approved.ref, waiting.ref);
     assert.equal(approved.calls, 1);
     assert.equal(approved.status, 'succeeded');
@@ -117,7 +121,7 @@ test('public https: sampled approval restart retains capture and consumption', a
     assert.ok(packets.some(packet => packet.path === '/v1/traces' &&
       packet.body.includes(Buffer.from(parent.traceId, 'hex')) &&
       packet.body.includes(Buffer.from(recoveredParent.traceId, 'hex'))), 'recovery links the saved caller');
-    const replayed = await phase(root, endpoint, 'resume-again', true);
+    const replayed = await phase(root, endpoint, 'resume-again', observation);
     assert.deepEqual(replayed.rows, expectedRows);
     assert.equal(replayed.calls, 1, 'observation/recovery never resends the Model call');
     assert.equal(transportRecords(packets).length, 1,
@@ -150,8 +154,9 @@ test('public https: cancellation while waiting preserves Owner-confirmed outcome
       '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
     {cwd: root, stdio: 'ignore'});
     const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    await phase(root, endpoint, 'wait');
-    const cancelled = await phase(root, endpoint, 'cancel');
+    const authorization = {permitCancellation: true};
+    await phase(root, endpoint, 'wait', authorization);
+    const cancelled = await phase(root, endpoint, 'cancel', authorization);
     assert.equal(cancelled.status, 'cancelled');
     assert.equal(cancelled.calls, 0);
     assert.equal(cancelled.rows, undefined);
