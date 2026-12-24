@@ -14,8 +14,6 @@ fn native_local_site_keyed_plan(
   prepared : @host.PreparedClientProgram,
   site : NativeLocalSiteSources,
   count : Int32,
-  source_ref : String,
-  profile : NativeLocalSiteProfile,
 ) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
   match @host.select_client_single_keyed_acquisition(prepared) {
     Ok(None) => Ok(None)
@@ -24,7 +22,8 @@ fn native_local_site_keyed_plan(
         @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) &&
         @host.client_keyed_acquisition_source_evidence_facts(acquisition)
         is Some(facts) &&
-        facts.source_ref == source_ref else {
+        site.checked_profile(facts.source_ref, facts.source_contract_cid)
+        is Some(profile) else {
         return Err(FileWorkSourceBinding)
       }
       let subject = @checked.source_execution_subject(

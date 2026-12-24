@@ -37,6 +37,20 @@ pub(all) struct NativeLocalSiteSources {
 }
 
 ///|
+fn NativeLocalSiteSources::checked_profile(
+  self : Self,
+  source_ref : String,
+  contract_cid : String,
+) -> NativeLocalSiteProfile? {
+  guard (self.describe)(source_ref) is Some(profile) &&
+    @rows.row_declaration_view(profile.declaration, source_ref) is Some(view) &&
+    view.view_cid == contract_cid else {
+    return None
+  }
+  Some(profile)
+}
+
+///|
 priv enum NativeLocalRequestReadPort {
   DeclaredRows(NativeLocalDeclaredFileSources)
   SiteRows(NativeLocalSiteSources)
@@ -201,10 +215,7 @@ fn NativeLocalRequestSourceReaders::select(
           return SelectedDeclared(files)
         }
       SiteRows(site) =>
-        if (site.describe)(source_ref) is Some(profile) &&
-          @rows.row_declaration_view(profile.declaration, source_ref)
-          is Some(view) &&
-          view.view_cid == contract_cid {
+        if site.checked_profile(source_ref, contract_cid) is Some(profile) {
           return SelectedSite(site, profile)
         }
       CatalogRows(catalog) =>
@@ -485,8 +496,7 @@ fn collect_native_query_capture_inputs(
       execution_bytes,
     ) = if selected is SelectedSite(site, profile) {
       let source_ref = facts.source_ref
-      let keyed = match
-        native_local_site_keyed_plan(prepared, site, count, source_ref, profile) {
+      let keyed = match native_local_site_keyed_plan(prepared, site, count) {
         Ok(value) => value
         Err(_) => raise FilePreparationStop(Selection)
       }
