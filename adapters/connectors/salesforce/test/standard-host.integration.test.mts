@@ -1274,6 +1274,7 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     const failed = await run.wait();
     assert.equal(failed.status, 'failed');
     assert.equal(failed.terminal_error?.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    assert.equal(failed.control?.physical_stop, 'confirmed');
     assert.equal(failed.result_available, false);
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready');
@@ -1291,6 +1292,34 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     assert.deepEqual((await cold.client.checkpoints()).items, []);
     await cold.close();
     assert.equal(setup.org.seen.length, before);
+
+    const {directory} = await setup.adopt();
+    const delivery = invoke(process.execPath, ['--input-type=module', '--eval', `
+      import assert from 'node:assert/strict';
+      import {connect} from '@actql/node';
+      const {directory, ref, submissionRef} = JSON.parse(process.argv[1]);
+      const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory, resolveSourceSecret: () => {
+          throw new Error('A saved delegation refusal cannot resolve a Source secret');
+        }}});
+      try {
+        const submission = await client.lookupSubmission(submissionRef);
+        const attached = await client.attach(ref);
+        await assert.rejects(attached.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        console.log(JSON.stringify({ref: attached.ref, submission, state: await attached.status(),
+          checkpoints: (await client.checkpoints()).items}));
+      } finally {
+        await client.close();
+      }
+    `, JSON.stringify({directory, ref: run.ref, submissionRef})],
+    {cwd: repository, timeout: 30_000, maxBuffer: 64 * 1024});
+    assert.ok(delivery.child.pid);
+    assert.notEqual(delivery.child.pid, process.pid);
+    assert.deepEqual(JSON.parse((await delivery).stdout), {
+      ref: run.ref, submission: found, state: failed, checkpoints: [],
+    });
+    assert.equal(setup.org.seen.length, before);
+    t.diagnostic(`confirmed delegation refusal, separate PID ${delivery.child.pid}, additional provider requests 0`);
   });
 
 for (const authority of ['revoked', 'revoked during the query', 'unchanged'] as const) {

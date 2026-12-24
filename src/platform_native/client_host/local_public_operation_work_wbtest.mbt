@@ -1,4 +1,40 @@
 ///|
+test "HTTP Source metadata delegation preserves denial precedence" {
+  let tuple : @authorization.AccessTuple = {
+    principal: "operator",
+    connection: "source",
+    resource: "metadata",
+    operation: "read",
+  }
+  let decision = outcome => {
+    let wire =
+      $|{"version":"actql-execution-account-config/0.1","account_id":"source-account","entries":[{"entry_id":"metadata-read","outcome":"\{outcome}","principal":{"any_of":["operator"]},"connection":{"any_of":["source"]},"resource":{"any_of":["metadata"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    let account = @authorization.admit_account_configuration_json(wire).unwrap()
+    @authorization.evaluate_account(account, tuple)
+  }
+  let allowed = decision("allow")
+  let delegated = decision("delegate")
+  let denied = decision("deny")
+  assert_true(authorize_http_source_metadata(allowed, allowed) is Ok(_))
+  assert_true(
+    authorize_http_source_metadata(delegated, allowed)
+    is Err(SourceDelegationUnavailable),
+  )
+  assert_true(
+    authorize_http_source_metadata(allowed, delegated)
+    is Err(SourceDelegationUnavailable),
+  )
+  assert_true(
+    authorize_http_source_metadata(delegated, denied)
+    is Err(AuthorizationDenied),
+  )
+  assert_true(
+    authorize_http_source_metadata(denied, delegated)
+    is Err(AuthorizationDenied),
+  )
+}
+
+///|
 // Actual legacy Host/Account/read originals expose the cache's Native backing
 // lifetime. This does not supply an installed pair or acknowledge its Library.
 #cfg(target="native")

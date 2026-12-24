@@ -79,6 +79,23 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
   metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
+  self.in_original_read_with_authorization(
+    (operations, authorize) => call(operations, () => authorize() is Ok(_)),
+    source~,
+    metadata~,
+  )
+}
+
+///|
+fn[T] NativeLocalValuesOriginalAccess::in_original_read_with_authorization(
+  self : NativeLocalValuesOriginalAccess,
+  call : (
+    NativeClientJournalOperationAccess,
+    () -> Result[Unit, NativeClientValuesWorkIssue],
+  ) -> Result[T, NativeClientValuesWorkIssue],
+  source~ : NativeLocalWorkSourceOriginal,
+  metadata~ : NativeLocalSiteReadMetadata?,
+) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.operation.receiver.domain is StoreBusinessDomain(execution) else {
     return Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
   }
@@ -144,14 +161,16 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
       return Err(CustodyLost)
     }
     let direct_current = () => {
-      self.work_allowed_in_original_read(source, captured, host, material) &&
-      metadata
-      .map(original => {
-        self.metadata_read_allowed_in_original_read(
-          original, captured, host, material,
-        )
-      })
-      .unwrap_or(true)
+      guard self.work_allowed_in_original_read(source, captured, host, material) else {
+        return Err(NativeClientValuesWorkIssue::AuthorizationDenied)
+      }
+      match metadata {
+        None => Ok(())
+        Some(original) =>
+          self.authorize_metadata_in_original_read(
+            original, captured, host, material,
+          )
+      }
     }
 
     // The existing Journal operations invoke current before their read or
@@ -205,34 +224,50 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
 }
 
 ///|
-fn NativeLocalValuesOriginalAccess::metadata_read_allowed_in_original_read(
+fn NativeLocalValuesOriginalAccess::authorize_metadata_in_original_read(
   self : Self,
   metadata : NativeLocalSiteReadMetadata,
   capture : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,
   material : NativeLocalAdoptionMaterial,
-) -> Bool {
+) -> Result[Unit, NativeClientValuesWorkIssue] {
   let tuple : @authorization.AccessTuple = {
     principal: self.principal,
     connection: metadata.connection,
     resource: metadata.resource,
     operation: "read",
   }
-  guard metadata.account is Some(account) &&
-    capture.evaluate_read_account(account, tuple) is @authorization.Allow(_) else {
-    return false
+  guard metadata.account is Some(site) else {
+    return Err(AuthorizationDenied)
   }
-  match self.configured_https {
+  let site = capture.evaluate_read_account(site, tuple)
+  let current = match self.configured_https {
     Some(authority) => {
       guard physical_equal(authority.host, host) &&
         authority.configured_https_write_account() is Some(current) else {
-        return false
+        return Err(AuthorizationDenied)
       }
-      capture.evaluate_read_account(current, tuple) is @authorization.Allow(_)
+      capture.evaluate_read_account(current, tuple)
     }
     None =>
-      capture.operation_account(host, material, tuple)
-      is Ok(@authorization.Allow(_))
+      match capture.operation_account(host, material, tuple) {
+        Ok(outcome) => outcome
+        Err(_) => return Err(AuthorizationDenied)
+      }
+  }
+  authorize_http_source_metadata(site, current)
+}
+
+///|
+fn authorize_http_source_metadata(
+  site : @authorization.AccountOutcome,
+  current : @authorization.AccountOutcome,
+) -> Result[Unit, NativeClientValuesWorkIssue] {
+  match (site, current) {
+    (@authorization.Allow(_), @authorization.Allow(_)) => Ok(())
+    (@authorization.Deny(_), _) | (_, @authorization.Deny(_)) =>
+      Err(AuthorizationDenied)
+    _ => Err(SourceDelegationUnavailable)
   }
 }
 

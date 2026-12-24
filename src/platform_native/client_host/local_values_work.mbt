@@ -55,6 +55,7 @@ fn NativeValuesWorkStart::request(self : Self) -> @host.ClientRequestIdentity {
 ///|
 pub(all) enum NativeClientValuesWorkIssue {
   AuthorizationDenied
+  SourceDelegationUnavailable
   UnsupportedProfile
   Configuration
   Journal(NativeClientRunJournalIssue)

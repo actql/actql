@@ -1617,6 +1617,7 @@ pub fn NativeClientValuesWorkFailure::retained_carrier_run_definition(Self) -> S
 
 pub(all) enum NativeClientValuesWorkIssue {
   AuthorizationDenied
+  SourceDelegationUnavailable
   UnsupportedProfile
   Configuration
   Journal(NativeClientRunJournalIssue)

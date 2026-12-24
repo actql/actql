@@ -78,19 +78,13 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
       let prepare = () => issuer.prepare(scope, max_requests)
       let prepared = if request.read_scope is Some(_) || metadata is Some(_) {
         match
-          request.with_original_read(
+          request.with_original_read_authorization(
             journal,
-            authorized => {
-              if authorized() {
-                prepare()
-              } else {
-                Err(@credential_resource.AccessDenied)
-              }
-            },
+            authorize => authorize().map(_ => prepare()),
             metadata~,
           ) {
-          Ok(result) => result
-          Err(issue) => return Err(ReadScope(issue))
+          Ok(Ok(result)) => result
+          Ok(Err(issue)) | Err(issue) => return Err(ReadScope(issue))
         }
       } else {
         prepare()
@@ -214,6 +208,7 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
     Charge(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
       HttpResponseLimit
     Charge(_) => HttpUnavailable
+    ReadScope(SourceDelegationUnavailable) => DelegationUnavailable
     ReadScope(AuthorizationDenied)
     | Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))
     | Credential(

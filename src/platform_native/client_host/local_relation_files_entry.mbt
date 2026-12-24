@@ -131,12 +131,26 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
   operation : (() -> Bool) -> T,
   metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
+  self.with_original_read_authorization(
+    journal,
+    authorize => operation(() => authorize() is Ok(_)),
+    metadata~,
+  )
+}
+
+///|
+fn[T] NativeLocalSiteReadRequest::with_original_read_authorization(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : (() -> Result[Unit, NativeClientValuesWorkIssue]) -> T,
+  metadata~ : NativeLocalSiteReadMetadata?,
+) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.read_scope is Some(scope) &&
     scope.phase is SourceExecution &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return Err(AuthorizationDenied)
   }
-  scope.access.base.in_original_read(
+  scope.access.base.in_original_read_with_authorization(
     (_, authorized) => {
       scope.phase = OriginalReadBorrowed
       defer {
