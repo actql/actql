@@ -122,9 +122,7 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
         original.profile,
         // The existing async adapter uses the Task's checked dependencies.
         // They are not issued by the physical SDK.
-        (_, prompt) => {
-          @environment.model_openai_chat_instructions(prompt) is Some(_)
-        },
+        (_, prompt) => @environment.model_chat_instructions(prompt) is Some(_),
       )
       is Ok(provider) else {
       return Ok(
@@ -228,7 +226,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
             }
           })
         }
-        @model.advance_openai_chat_projection(projection)
+        @model.advance_chat_projection(projection)
         .map_err(native_model_http_projection_issue)
         .bind(result => {
           match result {
@@ -247,7 +245,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
               )
               port(self.provider, input, policy).map(physical => {
                 child.val = Some(physical)
-                @model.retire_openai_chat_projection(projection)
+                @model.retire_chat_projection(projection)
                 None
               })
             }
@@ -257,7 +255,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
       cleanup: () => {
         match child.val {
           None => {
-            @model.retire_openai_chat_projection(projection)
+            @model.retire_chat_projection(projection)
             true
           }
           Some(physical) => (physical.cleanup)()

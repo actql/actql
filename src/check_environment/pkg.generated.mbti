@@ -508,6 +508,8 @@ pub fn member_text_emission_construction_extent(Member) -> RegistryConstructionE
 
 pub fn member_usage(Member) -> (Int32, Int32)
 
+pub fn model_chat_instructions(ModelDependency) -> String?
+
 pub fn model_dependency_identity(ModelDependency) -> String
 
 pub fn model_dependency_payload(ModelDependency) -> @decode_core.Cursor?
@@ -541,8 +543,6 @@ pub fn model_mock_execution_materials(ModelMockProfile, NormalizedPublicModelTas
 pub fn model_mock_profile_current(ModelMockProfile) -> Bool
 
 pub fn model_mock_profile_originals(ModelMockProfile) -> (String, String, String, String, String, String)?
-
-pub fn model_openai_chat_instructions(ModelDependency) -> String?
 
 pub fn model_provider_defaults_resolution_construction_inventory(ModelProviderDefaults, Int64?) -> ModelProviderDefaultsResolutionConstructionInventory
 

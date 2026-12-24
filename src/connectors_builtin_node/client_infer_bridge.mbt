@@ -2102,9 +2102,9 @@ pub fn client_program_project_openai_chat_request(
   max_work : Int32,
 ) -> Result[
   (String, String, String, String, String, String, String),
-  @model.OpenAIChatProjectionIssue,
+  @model.ChatProjectionIssue,
 ] {
-  @model.project_openai_chat_request(
+  @model.project_chat_request(
     provider, request, max_bytes, max_nodes, max_depth, max_frames, max_work,
   )
 }
@@ -2112,7 +2112,7 @@ pub fn client_program_project_openai_chat_request(
 ///|
 #export_name("clientProgramOpenAIChatProjectionIssueKind")
 pub fn client_program_openai_chat_projection_issue_kind(
-  issue : @model.OpenAIChatProjectionIssue,
+  issue : @model.ChatProjectionIssue,
 ) -> String {
   match issue {
     @model.ForeignRequest => "foreign_request"
@@ -2124,20 +2124,20 @@ pub fn client_program_openai_chat_projection_issue_kind(
 ///|
 #export_name("clientProgramAdvanceOpenAIChatProjection")
 pub fn client_program_advance_openai_chat_projection(
-  cursor : @model.OpenAIChatProjection,
+  cursor : @model.ChatProjection,
 ) -> Result[
   (String, String, String, String, String, String, String)?,
-  @model.OpenAIChatProjectionIssue,
+  @model.ChatProjectionIssue,
 ] {
-  @model.advance_openai_chat_projection(cursor)
+  @model.advance_chat_projection(cursor)
 }
 
 ///|
 #export_name("clientProgramRetireOpenAIChatProjection")
 pub fn client_program_retire_openai_chat_projection(
-  cursor : @model.OpenAIChatProjection,
+  cursor : @model.ChatProjection,
 ) -> Unit {
-  @model.retire_openai_chat_projection(cursor)
+  @model.retire_chat_projection(cursor)
 }
 
 ///|

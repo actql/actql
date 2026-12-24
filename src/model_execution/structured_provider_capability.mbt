@@ -307,7 +307,7 @@ pub fn start_admitted_structured_sdk_projection(
   max_depth : Int32,
   max_frames : Int32,
   max_work : Int32,
-) -> Result[OpenAIChatProjection, OpenAIChatProjectionIssue] {
+) -> Result[ChatProjection, ChatProjectionIssue] {
   if !physical_equal(value.capability.profile, profile) ||
     check_structured_model_selection(
       value.capability,
@@ -318,7 +318,7 @@ pub fn start_admitted_structured_sdk_projection(
     is Err(_) {
     return Err(ForeignRequest)
   }
-  start_openai_chat_projection(
+  start_chat_projection(
     value.original,
     request,
     max_bytes,

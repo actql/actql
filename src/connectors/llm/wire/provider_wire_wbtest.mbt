@@ -315,3 +315,25 @@ test "Structured provider codecs preserve checked Int64 token options" {
     assert_true(result is Err(@encode.InvalidNumber))
   }
 }
+
+///|
+test "portable provider registrations own unique modes and codecs" {
+  let modes : Set[String] = Set([])
+  let codecs : Set[String] = Set([])
+  for provider in portable_generation_http_providers() {
+    assert_false(modes.contains(provider.api_mode()))
+    assert_false(codecs.contains(provider.codec_id()))
+    modes.insert(provider.api_mode())
+    codecs.insert(provider.codec_id())
+    assert_true(
+      portable_generation_http_by_mode(provider.api_mode()) == Some(provider),
+    )
+    assert_true(
+      portable_generation_http_by_codec(provider.codec_id()) == Some(provider),
+    )
+    assert_false(provider.headers().credential_name().is_empty())
+  }
+  assert_true(modes.contains(default_portable_generation_http().api_mode()))
+  assert_true(portable_generation_http_by_mode("unknown") is None)
+  assert_true(portable_generation_http_by_codec("unknown") is None)
+}

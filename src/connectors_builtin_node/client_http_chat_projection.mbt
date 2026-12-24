@@ -4,11 +4,13 @@
 pub fn client_program_normalize_installed_chat_mode(
   supplied : String?,
 ) -> String? {
-  let selected = supplied.unwrap_or("chat-completions")
-  guard @model.portable_generation_http_mode(selected) is Some(_) else {
-    return None
+  match supplied {
+    None => Some(@model.default_portable_generation_http().api_mode())
+    Some(mode) =>
+      @model.portable_generation_http_mode(mode).map(provider => {
+        provider.api_mode()
+      })
   }
-  Some(selected)
 }
 
 ///|
@@ -26,7 +28,7 @@ pub fn client_program_project_http_chat_request(
   profile : @check_environment.ModelResponseProfile?,
 ) -> Result[
   (String, String, String, String, String),
-  @model.OpenAIChatProjectionIssue,
+  @model.ChatProjectionIssue,
 ] {
   guard profile.bind(@model.portable_generation_http_profile_mode) is Some(mode) else {
     return Err(@model.Unsupported)

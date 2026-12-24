@@ -1,6 +1,6 @@
 ///|
 #derive(Eq, Debug)
-pub(all) enum OpenAIChatProjectionIssue {
+pub(all) enum ChatProjectionIssue {
   ForeignRequest
   Unsupported
   Limit
@@ -9,7 +9,7 @@ pub(all) enum OpenAIChatProjectionIssue {
 ///|
 /// Finite read-only convenience for non-driving consumers. Physical preflight
 /// uses the same original child cursor one advance at a time, not this loop.
-pub fn project_openai_chat_request(
+pub fn project_chat_request(
   provider : AdmittedModelProvider,
   request : ModelRequest,
   max_bytes : Int32,
@@ -19,19 +19,19 @@ pub fn project_openai_chat_request(
   max_work : Int32,
 ) -> Result[
   (String, String, String, String, String, String, String),
-  OpenAIChatProjectionIssue,
+  ChatProjectionIssue,
 ] {
   let cursor = match
-    start_openai_chat_projection(
+    start_chat_projection(
       provider, request, max_bytes, max_nodes, max_depth, max_frames, max_work,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   while true {
-    match advance_openai_chat_projection(cursor) {
+    match advance_chat_projection(cursor) {
       Ok(Some(value)) => {
-        retire_openai_chat_projection(cursor)
+        retire_chat_projection(cursor)
         return Ok(value)
       }
       Ok(None) => ()

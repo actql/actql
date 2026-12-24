@@ -97,9 +97,7 @@ test "portable HTTP borrows only the paid codec result of the exact request and 
       basis.execution,
       basis.dependencies,
       installation,
-      (_, prompt) => {
-        @environment.model_openai_chat_instructions(prompt) is Some(_)
-      },
+      (_, prompt) => @environment.model_chat_instructions(prompt) is Some(_),
     ).unwrap()
   }
   let admitted = admit()

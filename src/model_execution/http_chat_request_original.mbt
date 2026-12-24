@@ -12,7 +12,7 @@ pub struct PreparedModelHttpChatRequest {
 /// The existing Chat cursor owns all temporary projection state.
 pub struct ModelHttpChatProjection {
   priv provider : AdmittedStructuredModelProvider
-  priv cursor : OpenAIChatProjection
+  priv cursor : ChatProjection
 }
 
 ///|
@@ -46,9 +46,7 @@ pub fn admit_original_model_http_provider(
       execution,
       dependencies,
       installation,
-      (_, prompt) => {
-        @environment.model_openai_chat_instructions(prompt) is Some(_)
-      },
+      (_, prompt) => @environment.model_chat_instructions(prompt) is Some(_),
     )
     is Ok(provider) &&
     model_http_chat_installation_matches(provider, installation) else {
@@ -118,13 +116,13 @@ pub fn start_model_http_chat_request_projection(
   request : ModelRequest,
   installation : @environment.ModelResponseProfileInstallation,
   max_frames : Int32,
-) -> Result[ModelHttpChatProjection, OpenAIChatProjectionIssue] {
+) -> Result[ModelHttpChatProjection, ChatProjectionIssue] {
   let selected = provider.capability
   if !model_http_chat_installation_matches(provider, installation) {
     return Err(ForeignRequest)
   }
   let bounds = @environment.model_response_profile_limits(selected.profile)
-  start_openai_chat_projection(
+  start_chat_projection(
     provider.original,
     request,
     bounds.request_bytes,
@@ -140,23 +138,23 @@ pub fn start_model_http_chat_request_projection(
 /// escape to the physical Plan. Finishing or refusing spends this child.
 pub fn advance_model_http_chat_request_projection(
   value : ModelHttpChatProjection,
-) -> Result[PreparedModelHttpChatRequest?, OpenAIChatProjectionIssue] {
+) -> Result[PreparedModelHttpChatRequest?, ChatProjectionIssue] {
   let cursor = value.cursor
-  match advance_openai_chat_projection(cursor) {
+  match advance_chat_projection(cursor) {
     Ok(None) => Ok(None)
     Ok(Some(_)) => {
       guard cursor.request is Some(request) else {
-        retire_openai_chat_projection(cursor)
+        retire_chat_projection(cursor)
         return Err(ForeignRequest)
       }
       let provider = value.provider
       let model_id = provider.capability.resolved.model_id
       guard portable_generation_http_mode(provider.capability.resolved.api_mode)
         is Some(mode) else {
-        retire_openai_chat_projection(cursor)
+        retire_chat_projection(cursor)
         return Err(Unsupported)
       }
-      finish_openai_chat_http_projection(cursor, model_id, mode).bind(material => {
+      finish_http_chat_projection(cursor, model_id, mode).bind(material => {
         let body = @utf8.encode(material.0)
         if body.length() > cursor.max_bytes {
           Err(Limit)
@@ -166,7 +164,7 @@ pub fn advance_model_http_chat_request_projection(
       })
     }
     Err(issue) => {
-      retire_openai_chat_projection(cursor)
+      retire_chat_projection(cursor)
       Err(issue)
     }
   }
@@ -176,7 +174,7 @@ pub fn advance_model_http_chat_request_projection(
 pub fn retire_model_http_chat_request_projection(
   value : ModelHttpChatProjection,
 ) -> Unit {
-  retire_openai_chat_projection(value.cursor)
+  retire_chat_projection(value.cursor)
 }
 
 ///|
@@ -187,7 +185,7 @@ pub fn prepare_model_http_chat_request(
   request : ModelRequest,
   installation : @environment.ModelResponseProfileInstallation,
   max_frames : Int32,
-) -> Result[PreparedModelHttpChatRequest, OpenAIChatProjectionIssue] {
+) -> Result[PreparedModelHttpChatRequest, ChatProjectionIssue] {
   let original = match
     start_model_http_chat_request_projection(
       provider, request, installation, max_frames,
@@ -375,7 +373,7 @@ pub fn start_model_http_chat_preflight(
 
 ///|
 fn portable_chat_projection_issue(
-  issue : OpenAIChatProjectionIssue,
+  issue : ChatProjectionIssue,
 ) -> ModelExecutionIssue {
   match issue {
     ForeignRequest => RequestIdentity

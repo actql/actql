@@ -27,7 +27,7 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   let installed = native_model_http_installation_profile(
     manifest,
     route.endpoint,
-    @model.ChatCompletions,
+    @model.portable_generation_http_mode("chat-completions").unwrap(),
   )
   assert_eq(installed.endpoint, "https://models.example/v1/chat/completions")
   assert_eq(installed.build_artifact_cid, "sha256:" + manifest)
@@ -39,8 +39,14 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   assert_eq(installed.codec_id, "actql/openai-chat-envelope")
   for
     (mode, codec) in [
-      (@model.AnthropicMessages, "actql/anthropic-messages-envelope"),
-      (@model.GeminiGenerateContent, "actql/gemini-generate-content-envelope"),
+      (
+        @model.portable_generation_http_mode("anthropic-messages").unwrap(),
+        "actql/anthropic-messages-envelope",
+      ),
+      (
+        @model.portable_generation_http_mode("gemini-generate-content").unwrap(),
+        "actql/gemini-generate-content-envelope",
+      ),
     ] {
     let selected = native_model_http_installation_profile(
       manifest,
@@ -55,7 +61,7 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   let replaced = native_model_http_installation_profile(
     "b".repeat(64),
     route.endpoint,
-    @model.ChatCompletions,
+    @model.portable_generation_http_mode("chat-completions").unwrap(),
   )
   assert_true(replaced.build_artifact_cid != installed.build_artifact_cid)
   assert_true(

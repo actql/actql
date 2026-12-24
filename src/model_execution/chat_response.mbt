@@ -88,8 +88,8 @@ fn advance_chat_model_response(
   let provider_refused = !@io.http_status_succeeded(raw.status)
   // Keep quantities already read from the admitted original even when a
   // later stop or child work failure prevents shape or answer completion.
-  if chat.facts is Some(facts) {
-    match retain_chat_model_usage(state, call, facts, false) {
+  if chat_envelope_usage(chat) is Some(usage) {
+    match retain_chat_model_usage(state, call, usage, false) {
       Err(issue) => return @bounded.Failed(issue, 1, 1)
       Ok(_) => ()
     }
@@ -99,8 +99,8 @@ fn advance_chat_model_response(
       accept_saved_model_http_rejection_without_usage(state, call, raw.status)
     Err(issue) => @bounded.Failed(issue, 1, 1)
     Ok(None) => {
-      if chat.facts is Some(facts) {
-        match retain_chat_model_usage(state, call, facts, false) {
+      if chat_envelope_usage(chat) is Some(usage) {
+        match retain_chat_model_usage(state, call, usage, false) {
           Err(issue) => return @bounded.Failed(issue, 1, 1)
           Ok(_) => ()
         }
@@ -111,7 +111,13 @@ fn advance_chat_model_response(
     Ok(Some(facts)) => {
       // Preserve usage even on refusal, bad shape, HTTP failure or later
       // cancellation. Unknown remains None and is never an observed zero.
-      match retain_chat_model_usage(state, call, facts, true) {
+      match
+        retain_chat_model_usage(
+          state,
+          call,
+          http_response_usage(facts.usage),
+          true,
+        ) {
         Err(issue) => return @bounded.Failed(issue, 1, 1)
         Ok(_) => ()
       }
@@ -132,13 +138,13 @@ fn advance_chat_model_response(
       }
       let observation : @publication.ModelCaptureObservation = {
         origin: @publication.Reported,
-        provider_model: facts.provider_model,
-        provider_revision: facts.provider_revision,
-        provider_request_id: facts.provider_request_id,
+        provider_model: facts.reported_model,
+        provider_revision: facts.reported_revision,
+        provider_request_id: facts.request_id,
         gateway_request_id: None,
-        input_tokens: facts.input_tokens,
-        output_tokens: facts.output_tokens,
-        provider_finish_reason: facts.finish_reason,
+        input_tokens: facts.usage.input_tokens,
+        output_tokens: facts.usage.output_tokens,
+        provider_finish_reason: facts.reason,
         historical_finish_reason: None,
         response_profile_cid: Some(
           @environment.model_response_profile_identity(profile),
@@ -151,25 +157,21 @@ fn advance_chat_model_response(
       guard valid_reported_model_observation_fields(profile, observation) else {
         return @bounded.Failed(OutputIdentity, 1, 1)
       }
-      if !chat_envelope_complete(facts) {
+      guard facts.result is @llm_wire.Generated(answer) else {
         retain_chat_failure_observation(raw, observation, profile)
-        return accept_structured_model_failure(
-          state,
-          if facts.portable_outcome is Some(Err(failure)) {
-            failure
-          } else if facts.refused && !facts.malformed {
-            Refusal
-          } else if facts.finish_reason == Some("length") && !facts.malformed {
-            Truncated
-          } else {
-            SchemaInvalid
-          },
-        )
+        let failure = match facts.result {
+          @llm_wire.Refused => Refusal
+          @llm_wire.SafetyRejected => SafetyRejected
+          @llm_wire.Incomplete => Truncated
+          @llm_wire.NoCandidate | @llm_wire.GenerationFailed(_) => ProviderError
+          @llm_wire.InvalidResponse | @llm_wire.Generated(_) => SchemaInvalid
+        }
+        return accept_structured_model_failure(state, failure)
       }
       cursor.observation = Some(observation)
       let parse = match
         @source.start_json_parse(
-          facts.answer.unwrap(),
+          answer,
           {
             max_input_bytes: cursor.limits.response_bytes,
             max_nodes: cursor.limits.parse_nodes,
@@ -219,15 +221,11 @@ fn retain_chat_failure_observation(
 fn retain_chat_model_usage(
   state : ModelState,
   call : ModelPhysicalCall,
-  facts : ChatEnvelopeFacts,
+  usage : ModelPhysicalUsage,
   terminal : Bool,
 ) -> Result[Unit, ModelExecutionIssue] {
   if call.usage_result is Some(result) {
     return result
-  }
-  let usage : ModelPhysicalUsage = {
-    input_tokens: facts.input_tokens,
-    output_tokens: facts.output_tokens,
   }
   if terminal ||
     (usage.input_tokens is Some(_) && usage.output_tokens is Some(_)) {

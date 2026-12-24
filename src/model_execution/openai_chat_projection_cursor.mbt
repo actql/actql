@@ -1,19 +1,19 @@
 ///|
-priv enum OpenAIProjectionPhase {
+priv enum ChatProjectionPhase {
   Schema(@encode.Writer, @contract.CheckedEmission)
   InputStart(String)
   InputRole(String, @encode.Writer, Int32)
   InputKey(String, @encode.Writer, Int32, @encode.OrderedKeyEmitCursor)
   InputValue(String, @encode.Writer, Int32, @admitted.WireEmitCursor)
   Ready((String, String, String, String, String, String, String))
-  Failed(OpenAIChatProjectionIssue)
+  Failed(ChatProjectionIssue)
   Retired
 }
 
 ///|
 /// Read-only child of the existing Model preparation, never an execution or
 /// funding owner. Original inputs and writers remain borrowed until retirement.
-struct OpenAIChatProjection {
+struct ChatProjection {
   mut request : ModelRequest?
   mut instructions : String?
   max_bytes : Int32
@@ -22,11 +22,11 @@ struct OpenAIChatProjection {
   max_frames : Int32
   max_work : Int32
   mut work : Int32
-  mut phase : OpenAIProjectionPhase
+  mut phase : ChatProjectionPhase
 }
 
 ///|
-pub fn start_openai_chat_projection(
+pub fn start_chat_projection(
   provider : AdmittedModelProvider,
   request : ModelRequest,
   max_bytes : Int32,
@@ -34,7 +34,7 @@ pub fn start_openai_chat_projection(
   max_depth : Int32,
   max_frames : Int32,
   max_work : Int32,
-) -> Result[OpenAIChatProjection, OpenAIChatProjectionIssue] {
+) -> Result[ChatProjection, ChatProjectionIssue] {
   let task = @environment.model_execution_task(provider.execution)
   if !physical_equal(task, request.task) ||
     !@environment.single_attempt_model_dependencies_match(
@@ -47,7 +47,7 @@ pub fn start_openai_chat_projection(
     return Err(Unsupported)
   }
   let prompt = @environment.single_attempt_model_prompt(provider.dependencies)
-  let instructions = match @environment.model_openai_chat_instructions(prompt) {
+  let instructions = match @environment.model_chat_instructions(prompt) {
     Some(value) => value
     None => return Err(Unsupported)
   }
@@ -88,7 +88,7 @@ pub fn start_openai_chat_projection(
 }
 
 ///|
-pub fn retire_openai_chat_projection(cursor : OpenAIChatProjection) -> Unit {
+pub fn retire_chat_projection(cursor : ChatProjection) -> Unit {
   match cursor.phase {
     Schema(writer, emission) => {
       @contract.cancel_checked_emission(emission)
@@ -111,31 +111,31 @@ pub fn retire_openai_chat_projection(cursor : OpenAIChatProjection) -> Unit {
 }
 
 ///|
-fn openai_projection_fail(
-  cursor : OpenAIChatProjection,
-  issue : OpenAIChatProjectionIssue,
+fn chat_projection_fail(
+  cursor : ChatProjection,
+  issue : ChatProjectionIssue,
 ) -> Result[
   (String, String, String, String, String, String, String)?,
-  OpenAIChatProjectionIssue,
+  ChatProjectionIssue,
 ] {
-  retire_openai_chat_projection(cursor)
+  retire_chat_projection(cursor)
   cursor.phase = Failed(issue)
   Err(issue)
 }
 
 ///|
-pub fn openai_chat_projection_work(cursor : OpenAIChatProjection) -> Int32 {
+pub fn chat_projection_work(cursor : ChatProjection) -> Int32 {
   cursor.work
 }
 
 ///|
 /// One existing emitter transition or one fixed structural transition. This
 /// child work is not a Ledger planning-token conversion or execution grant.
-pub fn advance_openai_chat_projection(
-  cursor : OpenAIChatProjection,
+pub fn advance_chat_projection(
+  cursor : ChatProjection,
 ) -> Result[
   (String, String, String, String, String, String, String)?,
-  OpenAIChatProjectionIssue,
+  ChatProjectionIssue,
 ] {
   match cursor.phase {
     Ready(value) => return Ok(Some(value))
@@ -144,11 +144,11 @@ pub fn advance_openai_chat_projection(
     _ => ()
   }
   if cursor.work >= cursor.max_work {
-    return openai_projection_fail(cursor, Limit)
+    return chat_projection_fail(cursor, Limit)
   }
   cursor.work += 1
   guard cursor.request is Some(request) else {
-    return openai_projection_fail(cursor, ForeignRequest)
+    return chat_projection_fail(cursor, ForeignRequest)
   }
   try {
     match cursor.phase {
@@ -157,8 +157,8 @@ pub fn advance_openai_chat_projection(
           Ok(true) => cursor.phase = InputStart(@encode.finish(writer))
           Ok(false) => ()
           Err(@contract.Unsupported) =>
-            return openai_projection_fail(cursor, Unsupported)
-          Err(_) => return openai_projection_fail(cursor, Limit)
+            return chat_projection_fail(cursor, Unsupported)
+          Err(_) => return chat_projection_fail(cursor, Limit)
         }
       InputStart(schema) => {
         let writer = @encode.writer(
@@ -173,7 +173,7 @@ pub fn advance_openai_chat_projection(
         if index == request.inputs.length() {
           @encode.end_object(writer)
           guard cursor.instructions is Some(instructions) else {
-            return openai_projection_fail(cursor, ForeignRequest)
+            return chat_projection_fail(cursor, ForeignRequest)
           }
           let task = request.task
           let value = (
@@ -206,16 +206,16 @@ pub fn advance_openai_chat_projection(
         }
       InputValue(schema, writer, index, value) => {
         if @admitted.wire_emit_pending_frames(value) >= cursor.max_frames {
-          return openai_projection_fail(cursor, Limit)
+          return chat_projection_fail(cursor, Limit)
         }
         if @admitted.advance_wire_emit(value) {
           cursor.phase = InputRole(schema, writer, index + 1)
         }
       }
-      _ => return openai_projection_fail(cursor, ForeignRequest)
+      _ => return chat_projection_fail(cursor, ForeignRequest)
     }
     Ok(None)
   } catch {
-    _ => openai_projection_fail(cursor, Limit)
+    _ => chat_projection_fail(cursor, Limit)
   }
 }

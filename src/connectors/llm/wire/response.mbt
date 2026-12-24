@@ -43,12 +43,7 @@ fn response_identifier(
 ) -> Result[String?, Unit] {
   match response_field(root, name) {
     None => Ok(None)
-    Some(field) if @decode.is_null(field) => Ok(None)
-    Some(field) =>
-      match @decode.text(field) {
-        Ok(value) if !value.is_empty() => Ok(Some(value))
-        _ => Err(())
-      }
+    Some(field) => optional_response_text(field)
   }
 }
 
@@ -99,12 +94,7 @@ fn response_tokens(
 ) -> Result[Int64?, Unit] {
   match response_field(root, name) {
     None => Ok(None)
-    Some(field) if @decode.is_null(field) => Ok(None)
-    Some(field) =>
-      match @decode.safe_integer(field) {
-        Ok(value) if value >= 0L => Ok(Some(value))
-        _ => Err(())
-      }
+    Some(field) => optional_response_tokens(field)
   }
 }
 
@@ -129,5 +119,29 @@ fn response_usage(
       }
     }
     Some(_) => { input_tokens: None, output_tokens: None, valid: false, }
+  }
+}
+
+///|
+pub fn optional_response_text(source : @decode.Cursor) -> Result[String?, Unit] {
+  if @decode.is_null(source) {
+    return Ok(None)
+  }
+  match @decode.text(source) {
+    Ok(text) if !text.is_empty() => Ok(Some(text))
+    _ => Err(())
+  }
+}
+
+///|
+pub fn optional_response_tokens(
+  source : @decode.Cursor,
+) -> Result[Int64?, Unit] {
+  if @decode.is_null(source) {
+    return Ok(None)
+  }
+  match @decode.safe_integer(source) {
+    Ok(tokens) if tokens >= 0L => Ok(Some(tokens))
+    _ => Err(())
   }
 }

@@ -181,7 +181,8 @@ export declare function createHttpChatProvider(options: HttpChatProviderOptions)
   NonNullable<HostInstallation['llm']>['transport'];
 export type HttpChatProviderOptions = Readonly<{
   providerId: string; modelSelector: string; modelId: string; endpoint: string;
-  apiMode?: 'chat-completions' | 'anthropic-messages' | 'gemini-generate-content';
+  /** A generation mode registered in the installed runtime. */
+  apiMode?: string;
   credentialEnvironment: string;
   dataHandlingContractWire: string;
   rawPolicies: Readonly<Record<'retention' | 'metadata' | 'clock' | 'data', Readonly<{wire: string; cid: string}>>>;

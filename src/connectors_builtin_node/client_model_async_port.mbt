@@ -236,7 +236,7 @@ pub fn client_program_start_admitted_structured_sdk_projection(
   max_depth : Int32,
   max_frames : Int32,
   max_work : Int32,
-) -> Result[@model.OpenAIChatProjection, @model.OpenAIChatProjectionIssue] {
+) -> Result[@model.ChatProjection, @model.ChatProjectionIssue] {
   @model.start_admitted_structured_sdk_projection(
     admitted, request, profile, installation, max_bytes, max_nodes, max_depth, max_frames,
     max_work,

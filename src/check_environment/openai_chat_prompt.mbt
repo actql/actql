@@ -1,7 +1,7 @@
 ///|
 /// Provider-specific payload admission inside the unchanged prompt envelope.
 /// A String is borrowed without normalization. This observation grants no I/O.
-pub fn model_openai_chat_instructions(prompt : ModelDependency) -> String? {
+pub fn model_chat_instructions(prompt : ModelDependency) -> String? {
   if prompt.kind != ModelPrompt {
     return None
   }

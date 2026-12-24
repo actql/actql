@@ -203,7 +203,6 @@ test "native response child preserves original unknown data and nullable observe
   assert_eq(facts.provider_request_id, None)
   assert_eq(facts.input_tokens, None)
   assert_eq(facts.output_tokens, Some(7L))
-  assert_eq(facts.finish_reason, None)
   assert_false(facts.malformed)
   assert_true(native_decision_field(root, "opaque") is Some(_))
   assert_true(advance_native_envelope_decode(child) is Err(OutputIdentity))

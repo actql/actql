@@ -10,12 +10,39 @@ priv enum NativeEnvelopePhase {
 }
 
 ///|
+priv enum NativeEnvelopeRole {
+  NativeEnvelopeRoot
+  NativeEnvelopeUsage
+}
+
+///|
+priv struct NativeEnvelopeFrame {
+  source : @decode.Cursor
+  role : NativeEnvelopeRole
+  mut next : Int32
+}
+
+///|
+priv struct NativeEnvelopeFacts {
+  mut provider_model : String?
+  mut provider_request_id : String?
+  mut input_tokens : Int64?
+  mut output_tokens : Int64?
+  mut malformed : Bool
+}
+
+///|
+fn NativeEnvelopeFacts::usage(self : Self) -> ModelPhysicalUsage {
+  { input_tokens: self.input_tokens, output_tokens: self.output_tokens, }
+}
+
+///|
 priv struct NativeEnvelopeDecode {
   mut phase : NativeEnvelopePhase
   limits : @environment.ModelResponseProfileLimits
   mut remaining : Int32
-  mut facts : ChatEnvelopeFacts?
-  frames : Array[ChatEnvelopeFrame]
+  mut facts : NativeEnvelopeFacts?
+  frames : Array[NativeEnvelopeFrame]
 }
 
 ///|
@@ -63,16 +90,16 @@ fn cancel_native_envelope_decode(child : NativeEnvelopeDecode) -> Unit {
 ///|
 fn scan_native_envelope_field(
   child : NativeEnvelopeDecode,
-  facts : ChatEnvelopeFacts,
-  role : ChatEnvelopeRole,
+  facts : NativeEnvelopeFacts,
+  role : NativeEnvelopeRole,
   name : String,
   value : @decode.Cursor,
 ) -> Unit {
   match role {
-    RootEnvelope =>
+    NativeEnvelopeRoot =>
       match name {
         "model" | "id" =>
-          match chat_optional_text(value) {
+          match @llm_wire.optional_response_text(value) {
             Ok(text) =>
               if name == "model" {
                 facts.provider_model = text
@@ -84,17 +111,21 @@ fn scan_native_envelope_field(
         "usage" =>
           if !@decode.is_null(value) {
             if @decode.object_length(value) is Some(_) {
-              child.frames.push({ source: value, role: UsageEnvelope, next: 0, })
+              child.frames.push({
+                source: value,
+                role: NativeEnvelopeUsage,
+                next: 0,
+              })
             } else {
               facts.malformed = true
             }
           }
         _ => ()
       }
-    UsageEnvelope =>
+    NativeEnvelopeUsage =>
       match name {
         "input_tokens" | "output_tokens" =>
-          match chat_optional_tokens(value) {
+          match @llm_wire.optional_response_tokens(value) {
             Ok(tokens) =>
               if name == "input_tokens" {
                 facts.input_tokens = tokens
@@ -105,7 +136,6 @@ fn scan_native_envelope_field(
           }
         _ => ()
       }
-    _ => facts.malformed = true
   }
 }
 
@@ -159,22 +189,13 @@ fn advance_native_envelope_decode(
             return Err(OutputValue)
           }
           child.facts = Some({
-            answer: None,
             provider_model: None,
-            provider_revision: None,
             provider_request_id: None,
             input_tokens: None,
             output_tokens: None,
-            finish_reason: None,
-            choices_seen: false,
-            index_seen: false,
-            message_seen: false,
-            role_seen: false,
-            refused: false,
             malformed: false,
-            portable_outcome: None,
           })
-          child.frames.push({ source: root, role: RootEnvelope, next: 0, })
+          child.frames.push({ source: root, role: NativeEnvelopeRoot, next: 0, })
           child.phase = ScanNativeEnvelope(root)
         }
         Ok(@decode.AdmissionFailed(issue, ..)) => {

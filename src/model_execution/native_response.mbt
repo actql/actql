@@ -138,7 +138,7 @@ fn advance_native_model_response(
   let status = native.raw.status
   let provider_refused = !@io.http_status_succeeded(status)
   if child.facts is Some(facts) {
-    match retain_chat_model_usage(state, call, facts, false) {
+    match retain_chat_model_usage(state, call, facts.usage(), false) {
       Err(issue) => return @bounded.Failed(issue, 1, 1)
       Ok(_) => ()
     }
@@ -149,7 +149,7 @@ fn advance_native_model_response(
     Err(issue) => @bounded.Failed(issue, 1, 1)
     Ok(None) => {
       if child.facts is Some(facts) {
-        match retain_chat_model_usage(state, call, facts, false) {
+        match retain_chat_model_usage(state, call, facts.usage(), false) {
           Err(issue) => return @bounded.Failed(issue, 1, 1)
           Ok(_) => ()
         }
@@ -159,7 +159,7 @@ fn advance_native_model_response(
     }
     Ok(Some(root)) => {
       let facts = child.facts.unwrap()
-      match retain_chat_model_usage(state, call, facts, true) {
+      match retain_chat_model_usage(state, call, facts.usage(), true) {
         Err(issue) => return @bounded.Failed(issue, 1, 1)
         Ok(_) => ()
       }

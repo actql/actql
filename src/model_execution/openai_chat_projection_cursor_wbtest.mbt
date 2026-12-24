@@ -1,19 +1,19 @@
 ///|
 test "OpenAI original projection child yields without repeat work and returns one result" {
   let (provider, request, calls) = openai_projection_fixture()
-  let expected = project_openai_chat_request(
+  let expected = project_chat_request(
     provider, request, 10000, 1000, 40, 100, 10000,
   ).unwrap()
   let mut previous_work = None
   for quantum in [1, 7, 64] {
-    let cursor = start_openai_chat_projection(
+    let cursor = start_chat_projection(
       provider, request, 10000, 1000, 40, 100, 10000,
     ).unwrap()
     let mut result = None
     for _ in 0..<1000 {
       for _ in 0..<quantum {
         if result is None {
-          result = advance_openai_chat_projection(cursor).unwrap()
+          result = advance_chat_projection(cursor).unwrap()
         }
       }
       if result is Some(_) {
@@ -21,19 +21,19 @@ test "OpenAI original projection child yields without repeat work and returns on
       }
     }
     assert_eq(result, Some(expected))
-    let work = openai_chat_projection_work(cursor)
+    let work = chat_projection_work(cursor)
     if previous_work is Some(prior) {
       assert_eq(work, prior)
     }
     previous_work = Some(work)
-    let again = advance_openai_chat_projection(cursor).unwrap().unwrap()
+    let again = advance_chat_projection(cursor).unwrap().unwrap()
     assert_true(physical_equal(result.unwrap(), again))
-    assert_eq(openai_chat_projection_work(cursor), work)
-    retire_openai_chat_projection(cursor)
-    retire_openai_chat_projection(cursor)
+    assert_eq(chat_projection_work(cursor), work)
+    retire_chat_projection(cursor)
+    retire_chat_projection(cursor)
     assert_true(cursor.request is None && cursor.instructions is None)
-    assert_true(advance_openai_chat_projection(cursor) is Err(ForeignRequest))
-    assert_eq(openai_chat_projection_work(cursor), work)
+    assert_true(advance_chat_projection(cursor) is Err(ForeignRequest))
+    assert_eq(chat_projection_work(cursor), work)
   }
   assert_eq(calls(), 0)
 }
@@ -42,7 +42,7 @@ test "OpenAI original projection child yields without repeat work and returns on
 test "OpenAI original projection child retires schema key and value borrows on interruption" {
   let (provider, request, calls) = openai_projection_fixture()
   for phase in [0, 1, 2] {
-    let cursor = start_openai_chat_projection(
+    let cursor = start_chat_projection(
       provider, request, 10000, 1000, 40, 100, 10000,
     ).unwrap()
     let mut found = false
@@ -57,16 +57,16 @@ test "OpenAI original projection child retires schema key and value borrows on i
         found = true
         break
       }
-      assert_true(advance_openai_chat_projection(cursor) is Ok(None))
+      assert_true(advance_chat_projection(cursor) is Ok(None))
     }
     assert_true(found)
-    let work = openai_chat_projection_work(cursor)
-    retire_openai_chat_projection(cursor)
-    retire_openai_chat_projection(cursor)
+    let work = chat_projection_work(cursor)
+    retire_chat_projection(cursor)
+    retire_chat_projection(cursor)
     assert_true(cursor.phase is Retired)
     assert_true(cursor.request is None && cursor.instructions is None)
-    assert_true(advance_openai_chat_projection(cursor) is Err(ForeignRequest))
-    assert_eq(openai_chat_projection_work(cursor), work)
+    assert_true(advance_chat_projection(cursor) is Err(ForeignRequest))
+    assert_eq(chat_projection_work(cursor), work)
   }
   assert_eq(calls(), 0)
 }
@@ -75,12 +75,12 @@ test "OpenAI original projection child retires schema key and value borrows on i
 test "OpenAI original projection child exhaustion is durable within the same child" {
   let (provider, request, calls) = openai_projection_fixture()
   let limit = 40
-  let cursor = start_openai_chat_projection(
+  let cursor = start_chat_projection(
     provider, request, 10000, 1000, 40, 100, limit,
   ).unwrap()
   let mut refused = false
   for _ in 0..<1000 {
-    match advance_openai_chat_projection(cursor) {
+    match advance_chat_projection(cursor) {
       Err(Limit) => {
         refused = true
         break
@@ -90,9 +90,9 @@ test "OpenAI original projection child exhaustion is durable within the same chi
     }
   }
   assert_true(refused && cursor.phase is Failed(Limit))
-  assert_eq(openai_chat_projection_work(cursor), limit)
+  assert_eq(chat_projection_work(cursor), limit)
   assert_true(cursor.request is None && cursor.instructions is None)
-  assert_true(advance_openai_chat_projection(cursor) is Err(Limit))
-  assert_eq(openai_chat_projection_work(cursor), limit)
+  assert_true(advance_chat_projection(cursor) is Err(Limit))
+  assert_eq(chat_projection_work(cursor), limit)
   assert_eq(calls(), 0)
 }

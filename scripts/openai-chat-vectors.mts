@@ -70,7 +70,7 @@ export function openAIChatVectors() {
   for (const c of cases) {
     payloadMoon += `\n///|\ntest ${JSON.stringify('OpenAI payload: ' + c.id)} {\n` +
       `  let prompt = @check_environment.read_model_dependency(ModelPrompt, @utf8.encode(${literal(c.body)}), ${JSON.stringify(c.expected_cid)}, model_limits().bodies, 100000).unwrap()\n` +
-      `  assert_eq(@check_environment.model_openai_chat_instructions(prompt), ${c.accepted ? 'Some(' + JSON.stringify(c.payload!.instructions) + ')' : 'None'})\n}\n`;
+      `  assert_eq(@check_environment.model_chat_instructions(prompt), ${c.accepted ? 'Some(' + JSON.stringify(c.payload!.instructions) + ')' : 'None'})\n}\n`;
   }
   const limits = '{max_bytes:100000,max_nodes:10000,max_depth:100,max_members:10}';
   let modelMoon = `// Generated independent original Provider projection fixture.\n
@@ -84,7 +84,7 @@ fn openai_projection_fixture() -> (AdmittedModelProvider, ModelRequest, () -> In
   let dependencies = @environment.read_single_attempt_model_dependencies(execution,Some(@utf8.encode(${literal(prompt)})),Some(@utf8.encode(${literal(retry)})),Some(@utf8.encode(${literal(backoff)})),limits,1000000).unwrap()
   let mut calls = 0
   let provider = install_model_provider("models/fixture",_ => { calls += 1; Err(Cancelled) }).unwrap()
-  let admitted = admit_model_provider(provider,execution,dependencies,(_,p) => @environment.model_openai_chat_instructions(p) is Some(_)).unwrap()
+  let admitted = admit_model_provider(provider,execution,dependencies,(_,p) => @environment.model_chat_instructions(p) is Some(_)).unwrap()
   let text = @admitted.text_value("é\\r\\n😀",100).unwrap()
   let input = @admitted.recheck_runtime_value(text,@contract.primitive(@contract.StringType,nullable=true),{max_nodes:10,max_depth:4,max_text_bytes:100}).unwrap()
   let amount = @admitted.recheck_runtime_value(@admitted.decimal_from_coefficient("900719925474099300",20,2).unwrap(),@contract.decimal_contract(20,2,nullable=false).unwrap(),{max_nodes:10,max_depth:4,max_text_bytes:100}).unwrap()
@@ -96,13 +96,13 @@ fn openai_projection_fixture() -> (AdmittedModelProvider, ModelRequest, () -> In
 ///|
 test "original OpenAI projection binds actual Task prompt schema and preserves input" {
   let (provider,request,calls) = openai_projection_fixture()
-  let value = project_openai_chat_request(provider,request,10000,1000,40,100,10000).unwrap()
+  let value = project_chat_request(provider,request,10000,1000,40,100,10000).unwrap()
   assert_eq(value,(${JSON.stringify(prompt.payload!.instructions)},${JSON.stringify(canonicalText({absent:null,amount:'9007199254740993.00',text:'é\r\n😀'}))},${JSON.stringify(canonicalText(schema))},${JSON.stringify(task.contract_cid)},${JSON.stringify(prompt.self_cid)},${JSON.stringify(task.output_schema_cid)},"fixture-chat"))
   assert_eq("sha256:"+@sha.hex(@utf8.encode(value.2)),${JSON.stringify(cid(schema))})
   let (foreign,_,foreign_calls) = openai_projection_fixture()
-  assert_true(project_openai_chat_request(foreign,request,10000,1000,40,100,10000) is Err(ForeignRequest))
-  assert_true(project_openai_chat_request(provider,request,10000,1000,40,100,0) is Err(Limit))
-  assert_true(project_openai_chat_request(provider,request,10,1000,40,100,10000) is Err(Limit))
+  assert_true(project_chat_request(foreign,request,10000,1000,40,100,10000) is Err(ForeignRequest))
+  assert_true(project_chat_request(provider,request,10000,1000,40,100,0) is Err(Limit))
+  assert_true(project_chat_request(provider,request,10,1000,40,100,10000) is Err(Limit))
   assert_eq(calls(),0)
   assert_eq(foreign_calls(),0)
 }

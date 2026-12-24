@@ -60,7 +60,7 @@ fn openai_projection_fixture() -> (
     Err(Cancelled)
   }).unwrap()
   let admitted = admit_model_provider(provider, execution, dependencies, (_, p) => {
-    @environment.model_openai_chat_instructions(p) is Some(_)
+    @environment.model_chat_instructions(p) is Some(_)
   }).unwrap()
   let text = @admitted.text_value("é\r\n😀", 100).unwrap()
   let input = @admitted.recheck_runtime_value(
@@ -92,7 +92,7 @@ fn openai_projection_fixture() -> (
 ///|
 test "original OpenAI projection binds actual Task prompt schema and preserves input" {
   let (provider, request, calls) = openai_projection_fixture()
-  let value = project_openai_chat_request(
+  let value = project_chat_request(
     provider, request, 10000, 1000, 40, 100, 10000,
   ).unwrap()
   assert_eq(
@@ -112,15 +112,15 @@ test "original OpenAI projection binds actual Task prompt schema and preserves i
   )
   let (foreign, _, foreign_calls) = openai_projection_fixture()
   assert_true(
-    project_openai_chat_request(foreign, request, 10000, 1000, 40, 100, 10000)
+    project_chat_request(foreign, request, 10000, 1000, 40, 100, 10000)
     is Err(ForeignRequest),
   )
   assert_true(
-    project_openai_chat_request(provider, request, 10000, 1000, 40, 100, 0)
+    project_chat_request(provider, request, 10000, 1000, 40, 100, 0)
     is Err(Limit),
   )
   assert_true(
-    project_openai_chat_request(provider, request, 10, 1000, 40, 100, 10000)
+    project_chat_request(provider, request, 10, 1000, 40, 100, 10000)
     is Err(Limit),
   )
   assert_eq(calls(), 0)

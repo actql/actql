@@ -11,7 +11,7 @@ test "OpenAI payload: empty" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), Some(""))
+  assert_eq(@check_environment.model_chat_instructions(prompt), Some(""))
 }
 
 ///|
@@ -26,7 +26,7 @@ test "OpenAI payload: raw Unicode and line endings" {
     100000,
   ).unwrap()
   assert_eq(
-    @check_environment.model_openai_chat_instructions(prompt),
+    @check_environment.model_chat_instructions(prompt),
     Some("é\r\né\n😀"),
   )
 }
@@ -42,7 +42,7 @@ test "OpenAI payload: missing instructions" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), None)
+  assert_eq(@check_environment.model_chat_instructions(prompt), None)
 }
 
 ///|
@@ -56,7 +56,7 @@ test "OpenAI payload: NULL instructions" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), None)
+  assert_eq(@check_environment.model_chat_instructions(prompt), None)
 }
 
 ///|
@@ -70,7 +70,7 @@ test "OpenAI payload: wrong type" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), None)
+  assert_eq(@check_environment.model_chat_instructions(prompt), None)
 }
 
 ///|
@@ -84,7 +84,7 @@ test "OpenAI payload: extra key" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), None)
+  assert_eq(@check_environment.model_chat_instructions(prompt), None)
 }
 
 ///|
@@ -98,7 +98,7 @@ test "OpenAI payload: wrong format" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), None)
+  assert_eq(@check_environment.model_chat_instructions(prompt), None)
 }
 
 ///|
@@ -112,5 +112,5 @@ test "OpenAI payload: NULL payload" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), None)
+  assert_eq(@check_environment.model_chat_instructions(prompt), None)
 }

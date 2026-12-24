@@ -5,10 +5,10 @@ priv enum ModelRawUsageReader {
 }
 
 ///|
-fn model_raw_usage_facts(reader : ModelRawUsageReader) -> ChatEnvelopeFacts? {
+fn model_raw_usage_facts(reader : ModelRawUsageReader) -> ModelPhysicalUsage? {
   match reader {
-    ChatUsage(child) => child.facts
-    NativeUsage(child) => child.facts
+    ChatUsage(child) => chat_envelope_usage(child)
+    NativeUsage(child) => child.facts.map(facts => facts.usage())
   }
 }
 
@@ -23,14 +23,17 @@ fn cancel_model_raw_usage_reader(reader : ModelRawUsageReader) -> Unit {
 ///|
 fn advance_model_raw_usage_reader(
   reader : ModelRawUsageReader,
-) -> Result[ChatEnvelopeFacts?, ModelExecutionIssue] {
+) -> Result[ModelPhysicalUsage?, ModelExecutionIssue] {
   match reader {
-    ChatUsage(child) => advance_chat_envelope_decode(child)
+    ChatUsage(child) =>
+      advance_chat_envelope_decode(child).map(facts => {
+        facts.map(facts => http_response_usage(facts.usage))
+      })
     NativeUsage(child) =>
       advance_native_envelope_decode(child).map(root => {
         match root {
           None => None
-          Some(_) => child.facts
+          Some(_) => child.facts.map(facts => facts.usage())
         }
       })
   }
@@ -41,7 +44,7 @@ fn advance_model_raw_usage_reader(
 // evidence are not replaced by a later cleanup observation.
 fn retain_reconciled_raw_usage(
   call : ModelPhysicalCall,
-  facts : ChatEnvelopeFacts,
+  facts : ModelPhysicalUsage,
 ) -> Result[Unit, ModelExecutionIssue] {
   guard call.entry is Some(entry) else { return Err(RequestIdentity) }
   let state = entry.prepared.owner.state

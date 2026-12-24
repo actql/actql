@@ -156,12 +156,9 @@ pub fn NativeModelHttpConfiguration::matches_project_provider(
 
 ///|
 fn native_model_http_provider_matches(api_mode : String, kind : String) -> Bool {
-  match @model.portable_generation_http_mode(api_mode) {
-    Some(@model.ChatCompletions) => kind == "openai"
-    Some(@model.AnthropicMessages) => kind == "anthropic"
-    Some(@model.GeminiGenerateContent) => kind == "google"
-    None => false
-  }
+  @model.portable_generation_http_mode(api_mode)
+  .map(mode => mode.project_provider_kind() == kind)
+  .unwrap_or(false)
 }
 
 ///|
@@ -739,11 +736,7 @@ fn native_model_http_installation_profile(
   let artifact = "sha256:" + manifest_sha256
   let codec_id = mode.codec_id()
   {
-    builder_id: if mode is @model.ChatCompletions {
-      "actql/native-portable-chat"
-    } else {
-      "actql/native-portable-http"
-    },
+    builder_id: mode.builder_id(),
     builder_revision: "1",
     codec_id,
     codec_revision: "1",
@@ -1012,7 +1005,9 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
         provider,
         response,
         profile,
-        post_headers: native_model_http_post_headers(mode),
+        post_headers: native_model_http_post_headers_by_mode.get(
+          mode.api_mode(),
+        ),
         credential,
         run_policy,
         cooperative: cooperative.map(port => {
@@ -1210,7 +1205,7 @@ pub fn NativeModelHttpInstallation::start_model_http_preflight(
 
 ///|
 fn native_model_http_projection_issue(
-  issue : @model.OpenAIChatProjectionIssue,
+  issue : @model.ChatProjectionIssue,
 ) -> @model.ModelExecutionIssue {
   match issue {
     @model.ForeignRequest => @model.RequestIdentity
@@ -1397,41 +1392,23 @@ fn NativeClientModelHttpCall::start_for_entry(
 }
 
 ///|
-fn prepare_native_model_http_post_headers(
-  mode : @model.PortableGenerationHttp,
-) -> @http.ProjectedJsonPostHeaders? {
-  let headers = mode.headers()
-  @http.projected_json_post_headers(
-    headers.credential_name(),
-    headers.credential_prefix(),
-    headers.provider_header(),
-  )
-}
-
-///|
-let native_model_http_chat_post_headers : @http.ProjectedJsonPostHeaders? = prepare_native_model_http_post_headers(
-  @model.ChatCompletions,
-)
-
-///|
-let native_model_http_anthropic_post_headers : @http.ProjectedJsonPostHeaders? = prepare_native_model_http_post_headers(
-  @model.AnthropicMessages,
-)
-
-///|
-let native_model_http_gemini_post_headers : @http.ProjectedJsonPostHeaders? = prepare_native_model_http_post_headers(
-  @model.GeminiGenerateContent,
-)
-
-///|
-fn native_model_http_post_headers(
-  mode : @model.PortableGenerationHttp,
-) -> @http.ProjectedJsonPostHeaders? {
-  match mode {
-    @model.ChatCompletions => native_model_http_chat_post_headers
-    @model.AnthropicMessages => native_model_http_anthropic_post_headers
-    @model.GeminiGenerateContent => native_model_http_gemini_post_headers
+let native_model_http_post_headers_by_mode : Map[
+  String,
+  @http.ProjectedJsonPostHeaders,
+] = {
+  let result = Map([])
+  for mode in @model.portable_generation_http_providers() {
+    let headers = mode.headers()
+    if @http.projected_json_post_headers(
+        headers.credential_name(),
+        headers.credential_prefix(),
+        headers.provider_header(),
+      )
+      is Some(validated) {
+      result[mode.api_mode()] = validated
+    }
   }
+  result
 }
 
 ///|

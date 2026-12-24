@@ -66,8 +66,7 @@ fn first_m1_original_request_check(
     execution,
     dependencies,
     (_, prompt) => {
-      @environment.model_openai_chat_instructions(prompt)
-      is Some("Original é\r\n")
+      @environment.model_chat_instructions(prompt) is Some("Original é\r\n")
     },
   ).unwrap()
   let (compiled, definition) = original_input_capacity_run(prepared, plan)
@@ -157,7 +156,7 @@ fn first_m1_original_request_check(
       Some("\"hello\"") &&
       @node_fixture.client_program_model_request_generation(request) ==
       Some(("fixture-risk-model", 0.0, 1.0, 32L, Some(-7L)))
-    let cursor = @model.start_openai_chat_projection(
+    let cursor = @model.start_chat_projection(
       admitted, request, 10000, 1000, 40, 100, projection_work,
     ).unwrap()
     Ok({
@@ -166,7 +165,7 @@ fn first_m1_original_request_check(
         if observed.val || rejected.val {
           return Ok(None)
         }
-        match @model.advance_openai_chat_projection(cursor) {
+        match @model.advance_chat_projection(cursor) {
           Ok(Some(value)) => {
             projection_matches.val = value ==
               (
@@ -176,7 +175,7 @@ fn first_m1_original_request_check(
                 "sha256:d67003c78c0eb8b7ab0499bbed57bc8d5895c43ed0b3ce27755b656a65fd49f3",
                 "fixture-risk-model",
               )
-            @model.retire_openai_chat_projection(cursor)
+            @model.retire_chat_projection(cursor)
             observed.val = true
           }
           Err(@model.Limit) => rejected.val = true
@@ -190,7 +189,7 @@ fn first_m1_original_request_check(
         if !release.val {
           return false
         }
-        @model.retire_openai_chat_projection(cursor)
+        @model.retire_chat_projection(cursor)
         true
       },
     })
