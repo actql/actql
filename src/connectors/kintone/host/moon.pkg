@@ -18,10 +18,10 @@ import {
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/execution_relation" @execution,
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/encoding/base64",
 }
 
 import {
+  "moonbitlang/core/encoding/base64",
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",

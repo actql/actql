@@ -21,47 +21,13 @@ fn hubspot_account_parse_limits(
 }
 
 ///|
-fn hubspot_base64_body_size(encoded : String, maximum : Int32) -> Int32? {
-  let length = encoded.length()
-  if length % 4 != 0 {
-    return None
+fn hubspot_metadata_body_issue(
+  issue : @local.InstalledHttpSourceBase64Issue,
+) -> @local.InstalledHttpSourceInstallationIssue {
+  match issue {
+    InvalidEncoding | BodyLimit => Profile
+    Capacity => Limits
   }
-  let padding = if encoded.has_suffix("==") {
-    2L
-  } else if encoded.has_suffix("=") {
-    1L
-  } else {
-    0L
-  }
-  let bytes = length.to_int64() / 4L * 3L - padding
-  if bytes <= maximum.to_int64() {
-    Some(bytes.to_int())
-  } else {
-    None
-  }
-}
-
-///|
-fn hubspot_base64_body(encoded : String, size : Int32) -> Bytes? {
-  try {
-    let body = @base64.decode(encoded[:])
-    if body.length() == size && @base64.encode(body.exact_view()) == encoded {
-      Some(body)
-    } else {
-      None
-    }
-  } catch {
-    _ => None
-  }
-}
-
-///|
-fn funded_hubspot_construction(
-  fund : (Int64, Int64) -> Bool,
-  quote : @execution.ExecutionCapacity?,
-) -> Bool {
-  quote is Some(capacity) &&
-  fund(capacity.retained_bytes, capacity.execution_bytes)
 }
 
 ///|
@@ -90,25 +56,21 @@ pub fn load_hubspot_source_original(
     return Err(Profile)
   }
   let limits = profile.metadata_limits
-  guard hubspot_base64_body_size(encoded_account, limits.max_bytes)
-    is Some(account_size) else {
-    return Err(Profile)
+  let body = match
+    adoption.decode_base64_body(encoded_account, limits.max_bytes, (size, units) => {
+      @catalog.account_initialization_construction_capacity(
+        size,
+        units,
+        profile.portal_id.length(),
+        limits.max_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+    }) {
+    Ok(body) => body
+    Err(issue) => return Err(hubspot_metadata_body_issue(issue))
   }
-  guard funded_hubspot_construction(
-    adoption.fund,
-    @catalog.account_initialization_construction_capacity(
-      account_size,
-      encoded_account.length(),
-      profile.portal_id.length(),
-      limits.max_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    ),
-  ) else {
-    return Err(Limits)
-  }
-  guard hubspot_base64_body(encoded_account, account_size) is Some(body) &&
-    @catalog.project_account_identity(
+  guard @catalog.project_account_identity(
       body,
       hubspot_account_parse_limits(profile),
     )
@@ -127,28 +89,27 @@ pub fn load_hubspot_source_original(
       text(entry, "objectType") == Some(object_type) &&
       !originals.contains(resource) &&
       @decode.required(entry, "propertiesBody").bind(@decode.text)
-      is Ok(encoded) &&
-      hubspot_base64_body_size(encoded, limits.max_bytes) is Some(size) else {
+      is Ok(encoded) else {
       return Err(Profile)
     }
-    guard funded_hubspot_construction(
-      adoption.fund,
-      @catalog.object_initialization_construction_capacity(
-        size,
-        encoded.length(),
-        object_type.length(),
-        limits,
-        profile.max_columns,
-        limits.max_name_units,
-        profile.declaration_bytes,
-        profile.declaration_nodes,
-        limits.max_depth,
-      ),
-    ) else {
-      return Err(Limits)
+    let body = match
+      adoption.decode_base64_body(encoded, limits.max_bytes, (size, units) => {
+        @catalog.object_initialization_construction_capacity(
+          size,
+          units,
+          object_type.length(),
+          limits,
+          profile.max_columns,
+          limits.max_name_units,
+          profile.declaration_bytes,
+          profile.declaration_nodes,
+          limits.max_depth,
+        )
+      }) {
+      Ok(body) => body
+      Err(issue) => return Err(hubspot_metadata_body_issue(issue))
     }
-    guard hubspot_base64_body(encoded, size) is Some(body) &&
-      @catalog.project_properties(body, object_type, limits) is Ok(catalog) else {
+    guard @catalog.project_properties(body, object_type, limits) is Ok(catalog) else {
       return Err(Profile)
     }
     let names = @catalog.property_names(catalog)

@@ -66,6 +66,7 @@ import {
   "actql/actql/connectors/duckdb/adapter" @duckdb_input,
   "actql/actql/connectors/duckdb/host" @duckdb_host,
   "actql/actql/client_row_source_host" @row_source_host,
+  "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/string",

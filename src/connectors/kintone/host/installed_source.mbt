@@ -14,45 +14,35 @@ fn kintone_source_declaration(
     text(metadata, "connectorId") == Some(profile.connector_id) &&
     text(metadata, "appId") == Some(profile.app_id) &&
     text(metadata, "apiOrigin") == Some(origin) &&
-    @decode.required(metadata, "formBody").bind(@decode.text) is Ok(encoded) &&
-    encoded.length() % 4 == 0 else {
+    @decode.required(metadata, "formBody").bind(@decode.text) is Ok(encoded) else {
     return Err(Profile)
   }
-  let padding = if encoded.has_suffix("==") {
-    2
-  } else if encoded.has_suffix("=") {
-    1
-  } else {
-    0
+  let body = match
+    adoption.decode_base64_body(encoded, profile.form.max_bytes, (bytes, units) => {
+      let field_units = profile.fields.fold(init=0L, (total, field) => {
+        total + field.length().to_int64()
+      })
+      guard field_units <= 2147483647L else { return None }
+      record_read_declaration_construction_capacity(
+        bytes,
+        units,
+        profile.fields.length(),
+        field_units.to_int(),
+        profile.app_id.length(),
+        profile.resource.length(),
+        profile.connector_id.length(),
+        "kintone/0.1".length(),
+        profile.form,
+        profile.values,
+        profile.declaration,
+      )
+    }) {
+    Ok(body) => body
+    Err(InvalidEncoding) => return Err(Profile)
+    Err(BodyLimit | Capacity) => return Err(Limits)
   }
-  let bytes = encoded.length() / 4 * 3 - padding
-  if bytes > profile.form.max_bytes {
-    return Err(Limits)
-  }
-  let units = profile.fields.fold(init=0L, (units, field) => {
-    units + field.length().to_int64()
-  })
-  guard units <= 2147483647L &&
-    record_read_declaration_construction_capacity(
-      bytes,
-      encoded.length(),
-      profile.fields.length(),
-      units.to_int(),
-      profile.app_id.length(),
-      profile.resource.length(),
-      profile.connector_id.length(),
-      "kintone/0.1".length(),
-      profile.form,
-      profile.values,
-      profile.declaration,
-    )
-    is Some(quote) &&
-    (adoption.fund)(quote.retained_bytes, quote.execution_bytes) else {
-    return Err(Limits)
-  }
-  let body = @base64.decode(encoded[:]) catch { _ => return Err(Profile) }
-  guard @base64.encode(body.exact_view()) == encoded &&
-    @catalog.project_form_fields(body, profile.app_id, profile.form) is Ok(form) else {
+  guard @catalog.project_form_fields(body, profile.app_id, profile.form)
+    is Ok(form) else {
     return Err(Profile)
   }
   declare_records(

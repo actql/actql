@@ -3349,6 +3349,13 @@ pub(all) struct InstalledHttpSourceAdoption {
   files : Map[String, InstalledHttpSourceSelectedFile]
   fund : (Int64, Int64) -> Bool
 }
+pub fn InstalledHttpSourceAdoption::decode_base64_body(Self, String, Int32, (Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Bytes, InstalledHttpSourceBase64Issue]
+
+pub(all) enum InstalledHttpSourceBase64Issue {
+  InvalidEncoding
+  BodyLimit
+  Capacity
+}
 
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
