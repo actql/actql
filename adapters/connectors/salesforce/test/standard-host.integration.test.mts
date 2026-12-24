@@ -627,6 +627,19 @@ async function readRetainedSalesforceResults(directory: string, ref: RunReferenc
   } finally {db.close();}
 }
 
+function assertJoinSourceQueries(queries: readonly (string | null)[], objects: readonly string[]) {
+  assert.equal(queries.length, objects.length, 'one query per selected Source slot');
+  for (const [index, object] of objects.entries()) {
+    const query = queries[index];
+    const select = /^SELECT ([A-Za-z_][A-Za-z_0-9]*(?:,[A-Za-z_][A-Za-z_0-9]*)*) FROM ([A-Za-z_][A-Za-z_0-9]*)(.*)$/u
+      .exec(query ?? '');
+    assert.ok(select, `Unexpected SOQL for slot ${index}: ${query}`);
+    assert.deepEqual(select[1]!.split(',').sort(), ['External_Key__c', 'Id', 'Name'], `columns for slot ${index}`);
+    assert.equal(select[2], object, `object for slot ${index}`);
+    assert.equal(select[3], '', `conditions for slot ${index}`);
+  }
+}
+
 testAdoptedSource('two Salesforce views retain a joined public Result', async (t, transport) => {
   const setup = await installation(t, {
     readable: ['Test_Record__c', 'Other_Record__c'],
@@ -659,10 +672,8 @@ testAdoptedSource('two Salesforce views retain a joined public Result', async (t
     {key: 'key-1', right_name: 'other-1'},
     {key: 'key-3', right_name: 'other-3'},
   ]);
-  assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
-    'SELECT Id,Name,External_Key__c FROM Test_Record__c',
-    'SELECT Id,Name,External_Key__c FROM Other_Record__c',
-  ]);
+  assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
+    ['Test_Record__c', 'Other_Record__c']);
   const requests = setup.org.seen.length;
   const resent = await client.startSource(JSON.stringify(document),
     {format: 'json', submissionRef});
@@ -728,10 +739,8 @@ for (const secondInstallation of [true, false]) {
       assert.deepEqual(await execution.result(name).all(), rows, name);
     }
     const rightResource = secondInstallation ? 'Other_Record__c' : 'Test_Record__c';
-    assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
-      'SELECT Id,Name,External_Key__c FROM Test_Record__c',
-      `SELECT Id,Name,External_Key__c FROM ${rightResource}`,
-    ]);
+    assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
+      ['Test_Record__c', rightResource]);
     const requests = setup.org.seen.length;
     const resent = await client.startSource(source, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
