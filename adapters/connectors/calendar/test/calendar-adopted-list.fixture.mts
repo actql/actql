@@ -258,7 +258,6 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
   const {configurationDirectory} = await writeNativeDuckDbSources({directory,
     sources: [{database, schema: 'main', table: 'records', alias: 'crm.records'}],
     checkedEnvironment: fixture.environment, configuredHttps: true, resultNames: ['main'],
-    selectDuckDbCompute: false,
   }, packageDirectory, join(consumer!, 'package.json'), runtime);
   const read = async (name: string) => JSON.parse(await readFile(join(configurationDirectory, name), 'utf8'));
   const write = (name: string, value: object) => writeFile(join(configurationDirectory, name), canonicalJson(value));

@@ -288,7 +288,6 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
       const handoff = join(directory, 'original.json');
       await adoptNativeDuckDbSources({directory, checkedEnvironment: selected.environment,
         standardResultStore: true, resultNames: selected.expectedResults.map(result => result.resultName),
-        selectDuckDbCompute: sourcePath === 'query',
         environment: env, configuredHttps: mode === 'https',
         sources: [{database, schema: schemas[0], table: tables[0]},
           {database, schema: schemas[1], table: tables[1], sourceRef: secondBinding.source_ref}]}, packageDirectory);

@@ -79,7 +79,7 @@ packageDirectory: string, duckdbPackage?: string) {
 
 export async function writeNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
-  configuredHttps, searchLimits, delegatedSource, selectDuckDbCompute = true}: AdoptedDuckDbSources,
+  configuredHttps, searchLimits, delegatedSource, selectDuckDbCompute = false}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json'),
 artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
   const runtime = await realpath(artifactDirectory);

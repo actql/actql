@@ -1341,7 +1341,7 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
   } finally { snapshots?.close(); }
 }
 function adoptPackedDuckDb(mode: Mode, directory: string, resultNames: string[],
-    searchLimits: AdoptedDuckDbSources['searchLimits'], selectDuckDbCompute: boolean) {
+    searchLimits: AdoptedDuckDbSources['searchLimits'], selectDuckDbCompute?: true) {
   const setup = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
   assert(setup, 'Packed query cases need their same-version Native adopter');
   execFileSync(process.execPath, [setup, JSON.stringify({
@@ -1361,7 +1361,7 @@ async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Coho
   // Ordinary search is bounded by planning work, including in multi-stage DAGs.
   // The explicit four-revision refusal control is adopted separately.
   const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
-    {max_offers: null, max_strategies: null, max_work: null, max_revisions: null}, false);
+    {max_offers: null, max_strategies: null, max_work: null, max_revisions: null});
   const starts: string[] = [];
   await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
     if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
