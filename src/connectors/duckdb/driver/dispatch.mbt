@@ -6,7 +6,7 @@ pub(all) struct DuckDBDispatchLimits {
   join_validation : @execution.FixedJoinValidationLimits
   candidate_work : Int32
   execution : @compute.DuckDBComputeLimits
-  transport : @duckdb.TransportColumnLimits
+  transport : @duckdb.TransportFrameBudget
 }
 
 ///|
@@ -308,6 +308,19 @@ pub fn prepare_duckdb_dispatch(
     Err(Selection(issue)) => return Err(Candidate(issue))
     Err(NotSelected) => return Err(ForeignSelection)
   }
+  let choice = @compute.duckdb_selected_compute_choice(selected)
+  let candidate = @compute.duckdb_selected_compute_candidate(selected)
+  guard @connector.fixed_compute_choice_payload(choice, candidate)
+    is Some(query) else {
+    return Err(ForeignSelection)
+  }
+  let mut width = @duckdb.fixed_compute_output_column_count(query)
+  for port in 0..<@duckdb.fixed_compute_import_count(query) {
+    guard @duckdb.fixed_compute_import(query, port) is Some(input) else {
+      return Err(ForeignSelection)
+    }
+    width = Int32::max(width, @duckdb.fixed_import_column_count(input))
+  }
   @host.stage_dispatch_work(
     installed.channel,
     task,
@@ -317,11 +330,11 @@ pub fn prepare_duckdb_dispatch(
       installed.run,
       task,
       configure_compute_host(
-        @compute.duckdb_selected_compute_choice(selected),
-        @compute.duckdb_selected_compute_candidate(selected),
+        choice,
+        candidate,
         sequence,
         installed.limits.execution,
-        installed.limits.transport,
+        installed.limits.transport.for_width(width),
       ),
       output_file_bytes=installed.retained_output
         .map(policy => policy.0)
@@ -443,6 +456,16 @@ pub fn prepare_duckdb_managed_dispatch(
     return Err(InvalidConfiguration)
   }
   let max_index_cells = rows * width
+  let mut transport_width = width
+  for port in 0..<@duckdb.managed_fixed_query_input_count(query) {
+    guard @duckdb.managed_fixed_query_input_at(query, port) is Some(input) else {
+      return Err(ForeignSelection)
+    }
+    transport_width = Int32::max(
+      transport_width,
+      @schema.field_count(@execution.managed_producer_read_schema(input)),
+    )
+  }
   let join_output_ceilings = []
   guard @strategy.captured_task_join_output_count(installed.run, task)
     is Some(join_count) else {
@@ -463,7 +486,7 @@ pub fn prepare_duckdb_managed_dispatch(
     sequence,
     @execution.selected_managed_execution_profile(),
     installed.limits.execution,
-    installed.limits.transport,
+    installed.limits.transport.for_width(transport_width),
     output_file_bytes,
     max_index_cells,
     join_output_ceilings,

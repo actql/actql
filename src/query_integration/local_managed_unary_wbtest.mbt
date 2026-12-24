@@ -1754,7 +1754,7 @@ test "Local identity frame exact growth and one-short refusal keep original cust
       max_fields: if boundary == "schema_fields" {
         1
       } else {
-        limits.transport.max_columns
+        local_managed_test_column_limit
       },
       max_bytes: if boundary == "schema_bytes" {
         1

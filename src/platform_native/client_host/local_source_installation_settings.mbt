@@ -175,7 +175,7 @@ fn source_dispatch_limits(
     "max_rows", "max_cells", "max_nodes", "max_text_bytes",
   ])
   let transport = source_object(object, "transport", [
-    "max_bytes", "max_nodes", "max_columns", "max_rows", "max_text_bytes",
+    "max_bytes", "max_nodes", "max_rows", "max_text_bytes",
   ])
   {
     input_entries: source_count(object, "input_entries"),
@@ -256,7 +256,6 @@ fn source_dispatch_limits(
     transport: {
       max_bytes: source_count(transport, "max_bytes"),
       max_nodes: source_count(transport, "max_nodes"),
-      max_columns: source_count(transport, "max_columns"),
       max_rows: source_count(transport, "max_rows"),
       max_text_bytes: source_count(transport, "max_text_bytes"),
     },

@@ -68,7 +68,7 @@ fn captured_graph_duckdb_try_start(
         )
     },
     fixed_compute_attempt_limits(),
-    dispatch_test_limits().transport,
+    dispatch_test_limits().transport.for_width(10),
     transfer_bytes,
     execution_bytes,
     current => {

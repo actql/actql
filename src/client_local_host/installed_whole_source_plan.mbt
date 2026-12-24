@@ -1275,14 +1275,24 @@ pub fn prepare_installed_duckdb_whole_source_capacity(
   if max_page_depth != @duckdb_input.transport_column_frame_depth() {
     return Err(Unsupported)
   }
+  let selected = @sourceviews.mode_input(
+    @sourceviews.source_acquisition_mode(original),
+  )
+  let schema = @environment.source_request_schema(
+    @sourceviews.selected_contract(selected),
+  )
+  let limits = installed_row_input_policy(
+    max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
+  )
   prepare_installed_catalog_whole_source_capacity(
     prepared,
     original,
     contracts,
     registration,
-    installed_row_input_policy(
-      max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
-    ),
+    {
+      ..limits,
+      wire: { ..limits.wire, max_columns: @schema.field_count(schema), },
+    },
     input_only~,
     serialization~,
   )

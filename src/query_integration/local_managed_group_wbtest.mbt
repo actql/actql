@@ -1,4 +1,7 @@
 ///|
+let local_managed_test_column_limit : Int32 = 10
+
+///|
 // Import framing and output schema identity are independent selections. Keep
 // the existing non-schema metadata defaults while explicitly selecting this
 // fixture's authored Task transport bounds for its completed schema.
@@ -17,7 +20,7 @@ fn configure_local_managed_test_inputs(
       bridge_entries: imports.wire.max_nodes,
       completion_entries: imports.wire.max_nodes,
       schema: schema.unwrap_or({
-        max_fields: limits.transport.max_columns,
+        max_fields: local_managed_test_column_limit,
         max_bytes: limits.transport.max_bytes,
         max_nodes: limits.transport.max_nodes,
         max_depth: limits.guards.max_depth,
@@ -45,7 +48,7 @@ fn configure_local_managed_test_output(
         max_bytes: limits.transport.max_bytes,
         max_nodes: limits.transport.max_nodes,
         max_depth: limits.guards.max_depth,
-        max_columns: limits.transport.max_columns,
+        max_columns: local_managed_test_column_limit,
         max_order_work: limits.guards.max_work,
       },
       max_batch_bytes: 64,

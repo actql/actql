@@ -362,9 +362,7 @@ fn[Issue] prepare_resident_whole_inputs(
     let width = @schema.field_count(
       @rows.row_input_acquisition_schema(acquisition),
     )
-    guard width > 0 && width <= frame.max_columns else {
-      return Err(refuse(Capacity))
-    }
+    guard width > 0 else { return Err(refuse(Capacity)) }
     let limits = {
       ..physical_limits,
       max_rows: Int32::min(
@@ -376,7 +374,7 @@ fn[Issue] prepare_resident_whole_inputs(
       Some((physical, root)) =>
         CatalogInput({
           source: source.physical_source(settings, physical, root),
-          frame,
+          frame: frame.for_width(width),
           bounds: {
             result: limits,
             max_parameters: 0,
