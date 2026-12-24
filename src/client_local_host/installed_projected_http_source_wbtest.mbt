@@ -18,7 +18,6 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
   assert_eq(bounds.max_request_bytes, 1024)
   let projection : InstalledProjectedHttpRead = {
     columns: ["title", "labels"],
-
     column_contract: index => {
       let text = @contract.primitive(StringType, nullable=false)
       if index == 0 {

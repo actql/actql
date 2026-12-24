@@ -125,18 +125,20 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
           )
         }
         pages_seen.val += 1
-        Ok(installed_http_source_consumed(
-          Rows({
-            rows_wire: wire,
-            row_count: rows_per_page,
-            row_keys: Array::makei(rows_per_page, i => (first + i).to_string()),
-            position: if pages_seen.val == pages {
-              Done
-            } else {
-              Cursor(pages_seen.val.to_string())
-            },
-          }),
-        ))
+        Ok(
+          installed_http_source_consumed(
+            Rows({
+              rows_wire: wire,
+              row_count: rows_per_page,
+              row_keys: Array::makei(rows_per_page, i => (first + i).to_string()),
+              position: if pages_seen.val == pages {
+                Done
+              } else {
+                Cursor(pages_seen.val.to_string())
+              },
+            }),
+          ),
+        )
       },
     },
     request => {
@@ -331,7 +333,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         consume: (_, _, _) => {
           decoded.val += 1
           (match scenario {
-            AfterObservation | AfterFundedObservation => Ok(InstalledHttpSourceProjection::Observation)
+            AfterObservation | AfterFundedObservation =>
+              Ok(InstalledHttpSourceProjection::Observation)
             AfterDelayedObservation => Ok(ObservationAfter(12L))
             ExpiredObservation => Ok(ObservationAfter(98L))
             ExhaustedQuotaAfterChild | ExhaustedAllowanceAfterChild if decoded.val ==

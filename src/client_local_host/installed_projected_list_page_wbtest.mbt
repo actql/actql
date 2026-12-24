@@ -115,7 +115,6 @@ test "projected lists observe preparation before rows and verify at the declared
   let limits = installed_json_source_reader_policy(0, 0).unwrap().limits
   let read : InstalledProjectedHttpRead = {
     columns: ["id"],
-
     column_contract: _ => Some(@contract.primitive(StringType, nullable=false)),
     limits,
     bounds: installed_projected_read_bounds(limits, 1024),
@@ -169,7 +168,10 @@ test "projected lists observe preparation before rows and verify at the declared
     let account = (codec.request)(None, 1L).unwrap().unwrap()
     assert_eq(account.operation, "account")
     assert_true(
-      (codec.consume)(account, accepted_list_fixture(b"wrong account"), 1L).map(result => result.projection)
+      (codec.consume)(account, accepted_list_fixture(b"wrong account"), 1L).map(result => {
+          result.projection
+        },
+      )
       is Err(InvalidResponse),
     )
     assert_eq(trace, [])
@@ -183,9 +185,16 @@ test "projected lists observe preparation before rows and verify at the declared
     )
     let schema = (codec.request)(None, 1L).unwrap().unwrap()
     assert_eq(schema.operation, "schema")
-    assert_true((codec.consume)(schema, original_schema, 1L).map(result => result.projection) is Ok(Observation))
+    assert_true(
+      (codec.consume)(schema, original_schema, 1L).map(result => {
+        result.projection
+      })
+      is Ok(Observation),
+    )
     let initial = (codec.request)(None, 1L).unwrap().unwrap()
-    guard (codec.consume)(initial, first_page, 1L).map(result => result.projection)
+    guard (codec.consume)(initial, first_page, 1L).map(result => {
+        result.projection
+      })
       is Ok(TypedRows({ rows: [[_]], row_keys: ["one"], position, .. })) else {
       fail("expected the first original row")
     }
@@ -194,7 +203,10 @@ test "projected lists observe preparation before rows and verify at the declared
       Verify(request, NextAfterVerification(Some(locator))) if every_page => {
         assert_eq(request.path, verify.request.path)
         assert_true(
-          (codec.consume)(request, original_schema, 0L).map(result => result.projection) is Ok(Verified),
+          (codec.consume)(request, original_schema, 0L).map(result => {
+            result.projection
+          })
+          is Ok(Verified),
         )
         locator
       }
@@ -218,7 +230,12 @@ test "projected lists observe preparation before rows and verify at the declared
       ).map(result => result.projection)
       is Err(InvalidResponse),
     )
-    assert_true((codec.consume)(request, original_schema, 0L).map(result => result.projection) is Ok(Verified))
+    assert_true(
+      (codec.consume)(request, original_schema, 0L).map(result => {
+        result.projection
+      })
+      is Ok(Verified),
+    )
     assert_eq(
       trace,
       if every_page {
@@ -237,7 +254,6 @@ test "prepared POST uses the original last identity and verifies an empty termin
   let limits = { ..limits, page_size: 1, page_rows: 1, }
   let read : InstalledProjectedHttpRead = {
     columns: ["id"],
-
     column_contract: _ => Some(@contract.primitive(StringType, nullable=false)),
     limits,
     bounds: installed_projected_read_bounds(limits, 1024),
@@ -277,7 +293,10 @@ test "prepared POST uses the original last identity and verifies an empty termin
   let original = accepted_list_fixture(
     b"{\"e\\u0301\":\"exact\",\"é\":\"different\"}",
   )
-  assert_true((codec.consume)(form, original, 1L).map(result => result.projection) is Ok(Observation))
+  assert_true(
+    (codec.consume)(form, original, 1L).map(result => result.projection)
+    is Ok(Observation),
+  )
   let first = (codec.request)(None, 1L).unwrap().unwrap()
   assert_eq(first.body, b"{\"after\":\"\",\"size\":\"1\"}")
   let full = accepted_list_fixture(
@@ -292,12 +311,20 @@ test "prepared POST uses the original last identity and verifies an empty termin
     fail("expected the last original row key and Form verification")
   }
   assert_eq(last, "9007199254740993")
-  assert_true((codec.consume)(check, original, 0L).map(result => result.projection) is Ok(Verified))
+  assert_true(
+    (codec.consume)(check, original, 0L).map(result => result.projection)
+    is Ok(Verified),
+  )
   let next = (codec.request)(Some(last), 0L).unwrap().unwrap()
   assert_eq(next.path, first.path)
   assert_eq(next.body, b"{\"after\":\"9007199254740993\",\"size\":\"1\"}")
-  assert_true((codec.consume)(next, full, 0L).map(result => result.projection) is Err(_))
-  guard (codec.consume)(next, accepted_list_fixture(b"{\"entries\":[]}"), 0L).map(result => result.projection)
+  assert_true(
+    (codec.consume)(next, full, 0L).map(result => result.projection) is Err(_),
+  )
+  guard (codec.consume)(next, accepted_list_fixture(b"{\"entries\":[]}"), 0L).map(result => {
+        result.projection
+      },
+    )
     is Ok(
       TypedRows(
         { rows: [], position: Verify(final_check, FinishAfterVerification), .. },
@@ -305,7 +332,10 @@ test "prepared POST uses the original last identity and verifies an empty termin
     ) else {
     fail("expected terminal Form verification for the empty page")
   }
-  assert_true((codec.consume)(final_check, original, 0L).map(result => result.projection) is Ok(Verified))
+  assert_true(
+    (codec.consume)(final_check, original, 0L).map(result => result.projection)
+    is Ok(Verified),
+  )
 }
 
 ///|
@@ -344,7 +374,9 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
   let initial = (codec.request)(None, 7L).unwrap().unwrap()
   assert_eq(initial.path, metadata.path)
   assert_true(
-    (codec.consume)(initial, accepted_list_fixture(b"metadata"), 7L).map(result => result.projection)
+    (codec.consume)(initial, accepted_list_fixture(b"metadata"), 7L).map(result => {
+      result.projection
+    })
     is Ok(Observation),
   )
   let first = (codec.request)(None, 7L).unwrap().unwrap()

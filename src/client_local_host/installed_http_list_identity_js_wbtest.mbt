@@ -64,7 +64,6 @@ async fn capture_workspace_list_fixture(
   }
   let projected : InstalledProjectedHttpRead = {
     columns: ["id"],
-
     column_contract: _ => Some(number),
     limits,
     bounds: installed_projected_read_bounds(limits, 2),

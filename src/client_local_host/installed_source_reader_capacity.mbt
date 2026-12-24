@@ -772,7 +772,11 @@ fn installed_threaded_source_capacity(
       fields + compounds.to_int64() * limits.value_nodes.to_int64(),
     )
     is Some(values) &&
-    @execution.checked_preparation_add_product(0L, cells, limits.value_text_bytes.to_int64())
+    @execution.checked_preparation_add_product(
+      0L,
+      cells,
+      limits.value_text_bytes.to_int64(),
+    )
     is Some(value_text) &&
     @execution.checked_preparation_add_product(
       value_text,
@@ -809,19 +813,20 @@ fn installed_threaded_source_capacity(
     record_headers: 12L + 3L * rows,
     reference_slots: 40L + 8L * rows + 3L * cells,
     scalar_words: 16L + 4L * rows,
-    owned_utf16_units: 6L * (limits.cursor_bytes + 2L * limits.identity_bytes.to_int64()) +
+    owned_utf16_units: 6L *
+    (limits.cursor_bytes + 2L * limits.identity_bytes.to_int64()) +
     256L,
     // The original auth.test POST body is exactly the two UTF8 bytes {}.
     owned_wire_bytes: 2L,
   }
   @execution.preparation_execution_capacity({
-      retained,
-      workspace,
-      retained_nodes: values,
-      workspace_nodes: 0L,
-      retained_bytes: 0L,
-      workspace_bytes: 0L,
-    })
+    retained,
+    workspace,
+    retained_nodes: values,
+    workspace_nodes: 0L,
+    retained_bytes: 0L,
+    workspace_bytes: 0L,
+  })
 }
 
 ///|

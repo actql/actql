@@ -408,7 +408,7 @@ pub(all) struct InstalledHttpSourceConsumed {
 pub fn installed_http_source_consumed(
   projection : InstalledHttpSourceProjection,
 ) -> InstalledHttpSourceConsumed {
-  { projection, observed_rows: 0 }
+  { projection, observed_rows: 0, }
 }
 
 ///|

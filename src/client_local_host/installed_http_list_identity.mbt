@@ -104,19 +104,34 @@ pub fn admit_installed_http_identity_source(
     InstalledHttpIdentityList,
     InstalledHttpSourceCodecIssue,
   ],
-  continued~ : (InstalledHttpSourceRelationView, (InstalledProjectedHttpRead) -> Result[
-    InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
-    InstalledHttpSourceCodecIssue,
-  ])? = None,
+  continued~ : (
+    InstalledHttpSourceRelationView,
+    (InstalledProjectedHttpRead) -> Result[
+      InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+      InstalledHttpSourceCodecIssue,
+    ],
+  )? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  admit_installed_projected_http_source_with_layout(adoption, definition, (selection, read) => {
-    if continued is Some((view, codec)) && selection.target_resource() == Some(view.resource) {
+  admit_installed_projected_http_source_with_layout(adoption, definition, (
+    selection,
+    read,
+  ) => {
+    if continued is Some((view, codec)) &&
+      selection.target_resource() == Some(view.resource) {
       let compounds = view.fields
-          .iter()
-          .fold(init=0, (count, field) => {
-          if field.1.shape is (Array(_, ..) | Object(_) | Vector(..) | Json) { count + 1 } else { count }
+        .iter()
+        .fold(init=0, (count, field) => {
+          if field.1.shape is (Array(_, ..) | Object(_) | Vector(..) | Json) {
+            count + 1
+          } else {
+            count
+          }
         })
-        guard installed_threaded_source_capacity(read.limits, view.fields.length(), compounds)
+      guard installed_threaded_source_capacity(
+          read.limits,
+          view.fields.length(),
+          compounds,
+        )
         is Some(layout) else {
         return Err(ResponseCapacity)
       }
@@ -167,7 +182,11 @@ fn installed_http_identity_observation(
     request: preparation.request,
     observe: input => {
       (preparation.observe)(preparation.identity, input, name => {
-        @list.bounded_identity_field(input.root, name, read.limits.identity_bytes)
+        @list.bounded_identity_field(
+          input.root,
+          name,
+          read.limits.identity_bytes,
+        )
       })
       .map_err(declared_http_list_issue)
       .bind(matches => if matches { Ok(()) } else { Err(IdentityMismatch) })

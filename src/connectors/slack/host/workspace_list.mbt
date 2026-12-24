@@ -14,8 +14,7 @@ pub fn admit_slack_source_definition(
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  guard slack_workspace_profile(adoption.profile)
-    is Ok((_, workspace)) else {
+  guard slack_workspace_profile(adoption.profile) is Ok((_, workspace)) else {
     return Err(Profile)
   }
   let messages = slack_message_view()

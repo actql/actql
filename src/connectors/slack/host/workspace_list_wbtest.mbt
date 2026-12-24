@@ -80,7 +80,10 @@ test "the adopted Slack list profile declares the four resources and their origi
   }
   assert_eq(
     definition.operations.iter().map(operation => operation.name).collect(),
-    ["slack:workspace:identity", "slack:users:list", "slack:channels:list", "slack:messages:history", "slack:messages:replies"],
+    [
+      "slack:workspace:identity", "slack:users:list", "slack:channels:list", "slack:messages:history",
+      "slack:messages:replies",
+    ],
   )
   assert_true(definition.operations[0].verb is JsonPost)
 }
