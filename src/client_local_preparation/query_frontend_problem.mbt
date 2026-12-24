@@ -99,10 +99,25 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
 
 ///|
 fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String {
-  // The published Catalog adds this authored Event failure as it lowers.
+  // These field failures are decided by the pipeline against the original
+  // admitted Catalog. An unresolved Catalog or failed admission is separate.
   if issue
     is SourceProgram(
-      Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
+      Program(
+        Pipeline(
+          _,
+          {
+            kind: Event(Decode(MissingField))
+            | Operation(
+              Expression(
+                UnknownField(_)
+                | TypeMismatch("closed object receiver"),
+              ),
+            ),
+            ..
+          },
+        ),
+      ),
     ) {
     return "source_invalid_input"
   }
