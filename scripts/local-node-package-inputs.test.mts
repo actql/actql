@@ -55,7 +55,7 @@ function fixture(t: TestContext) {
 test('real declared providers supply runtime, adapter and static asset inventory', () => {
   const inputs = localNodePackageInputs(repository);
   assert.deepEqual(inputs.providerBundles.map(entry => entry.name),
-    ['calendar', 'gcs', 'github', 'hubspot', 'notion', 'salesforce', 'sheets', 'slack']);
+    ['calendar', 'gcs', 'github', 'hubspot', 'notion', 'salesforce', 'sheets']);
   for (const provider of inputs.providerBundles) {
     assert.ok(inputs.runtimePackages.includes(provider.package!));
     assert.ok(inputs.runtimeFiles.includes(provider.file));
