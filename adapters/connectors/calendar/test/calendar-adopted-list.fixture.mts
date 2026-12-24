@@ -101,7 +101,9 @@ function mixedProgram(id: string) {
   }, steps: [
     {from: 'calendars', as: 'joined', cross_join: {with: 'records', max_output_rows: 4,
       select: {calendar_id: 'left.id', record_id: 'right.id'}}},
-    {as: 'ordered', sort: [{calendar_id: 'asc'}, {record_id: 'asc'}]},
+    {from: 'joined', assert_rows: {unique_by: fields}, as: 'keyed'},
+    {from: 'keyed', as: 'ordered', sort: [{field: 'calendar_id', dir: 'asc', nulls: 'last'},
+      {field: 'record_id', dir: 'asc', nulls: 'last'}]},
   ], results: {main: {from: 'ordered', fields}}}],
   results: {main: {from: {stage: 'combine', result: 'main'}}}};
 }
@@ -248,7 +250,7 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
     instance.closeSync();
   }
   const {configurationDirectory} = await writeNativeDuckDbSources({directory,
-    sources: [{database, schema: 'main', table: 'records'}],
+    sources: [{database, schema: 'main', table: 'records', alias: 'crm.records'}],
     checkedEnvironment: fixture.environment, configuredHttps: true, resultNames: ['main'],
   }, packageDirectory, join(consumer!, 'package.json'), runtime);
   const read = async (name: string) => JSON.parse(await readFile(join(configurationDirectory, name), 'utf8'));
