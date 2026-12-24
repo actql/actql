@@ -696,7 +696,7 @@ async test "a continued child cannot replace the leading page receipt" {
               after: Done,
             }),
           )
-        2 => Ok(ContinueFollowup(Next(fixture_request(None))))
+        2 => Ok(ContinueFollowup(fixture_request(None)))
         _ => Ok(Rows((), 1, Done, receipt.use_cid))
       }
     },

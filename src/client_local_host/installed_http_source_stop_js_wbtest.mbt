@@ -550,7 +550,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
 
 ///|
 #cfg(target="js")
-async test "original RowRun settles continued children before sending siblings and returning to the list" {
+async test "original RowRun settles sequential continuations before sending siblings and returning to the list" {
   let paths = [
     "/list", "/verify-first", "/history", "/history?cursor=two", "/replies", "/replies?cursor=two",
     "/sibling", "/list?cursor=next",
@@ -652,13 +652,10 @@ async test "original RowRun settles continued children before sending siblings a
                 ],
                 Cursor("next"),
               )
-            1 => ContinueFollowup(Next(request(paths[2])))
-            2 => ContinueFollowup(Next(request(paths[3])))
-            3 =>
-              ContinueFollowup(
-                Children([{ request: request(paths[4]), key: "first/replies", }]),
-              )
-            4 => ContinueFollowup(Next(request(paths[5])))
+            1 => ContinueFollowup(request(paths[2]))
+            2 => ContinueFollowup(request(paths[3]))
+            3 => ContinueFollowup(request(paths[4]))
+            4 => ContinueFollowup(request(paths[5]))
             5 => rows(1, Done)
             6 => rows(2, Done)
             7 => rows(3, Done)

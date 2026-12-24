@@ -208,7 +208,7 @@ fn SlackMessagesCodec::begin_conversation(
       original,
     )
     if in_child {
-      ContinueFollowup(Next(request))
+      ContinueFollowup(request)
     } else {
       Followups([{ request, key: selection, }], More)
     }
@@ -277,7 +277,7 @@ fn SlackMessagesCodec::next_replies(
         ).map(request => {
           conversation.replies.push(replies)
           self.phase = Replies(conversation, replies, original)
-          @local.InstalledHttpSourceProjection::ContinueFollowup(Next(request))
+          @local.InstalledHttpSourceProjection::ContinueFollowup(request)
         })
       })
       .map_err(slack_message_page_issue)

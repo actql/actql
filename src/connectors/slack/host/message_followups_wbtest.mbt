@@ -27,7 +27,7 @@ test "Slack history lends the accepted page's opaque cursor then its exclusive t
     history, first, b"{\"ok\":true,\"messages\":[{\"type\":\"message\",\"ts\":\"10.000000001\",\"text\":\"first\"}],\"has_more\":true,\"response_metadata\":{\"next_cursor\":\"opaque+/=\"}}",
     1000, 2048,
   ).unwrap()
-  guard continuation is Some((next, ContinueFollowup(Next(request)))) else {
+  guard continuation is Some((next, ContinueFollowup(request))) else {
     fail("expected the original cursor continuation")
   }
   assert_eq(request.operation, initial.operation)
@@ -39,7 +39,7 @@ test "Slack history lends the accepted page's opaque cursor then its exclusive t
     history, next, b"{\"ok\":true,\"messages\":[{\"type\":\"message\",\"ts\":\"9.999999999\",\"text\":\"second\"}],\"has_more\":true}",
     1000, 2048,
   ).unwrap()
-  guard continuation is Some((last, ContinueFollowup(Next(request)))) else {
+  guard continuation is Some((last, ContinueFollowup(request))) else {
     fail("expected the original history timestamp")
   }
   assert_eq(
@@ -77,7 +77,7 @@ test "Slack replies lend the original parent and an exclusive oldest timestamp" 
     replies, original, b"{\"ok\":true,\"messages\":[{\"type\":\"message\",\"ts\":\"1.000001\",\"thread_ts\":\"1.000001\"},{\"type\":\"message\",\"ts\":\"1.000001001\",\"thread_ts\":\"1.000001\"}],\"has_more\":true}",
     4, 2048,
   ).unwrap()
-  guard continuation is Some((next, ContinueFollowup(Next(request)))) else {
+  guard continuation is Some((next, ContinueFollowup(request))) else {
     fail("expected the original replies timestamp")
   }
   assert_eq(request.operation, initial.operation)

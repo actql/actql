@@ -123,7 +123,7 @@ pub fn slack_accept_history_followup(
       Ok(None) => Ok((page, None))
       Ok(Some(next)) =>
         slack_history_followup_request(next, page_size, target_bytes).map(request => {
-          (page, Some((next, ContinueFollowup(Next(request)))))
+          (page, Some((next, ContinueFollowup(request))))
         })
       Err(issue) => Err(issue)
     }
@@ -149,7 +149,7 @@ pub fn slack_accept_replies_followup(
       Ok(None) => Ok((page, None))
       Ok(Some(next)) =>
         slack_replies_followup_request(next, page_size, target_bytes).map(request => {
-          (page, Some((next, ContinueFollowup(Next(request)))))
+          (page, Some((next, ContinueFollowup(request))))
         })
       Err(issue) => Err(issue)
     }

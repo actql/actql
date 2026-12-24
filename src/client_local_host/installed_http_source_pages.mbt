@@ -361,12 +361,6 @@ pub(all) struct InstalledHttpSourceFollowup {
 }
 
 ///|
-pub(all) enum InstalledHttpSourceFollowupContinuation {
-  Next(InstalledHttpSourceRequest)
-  Children(FixedArray[InstalledHttpSourceFollowup])
-}
-
-///|
 pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
@@ -392,7 +386,7 @@ pub(all) enum InstalledHttpSourceProjection {
     FixedArray[InstalledHttpSourceFollowup],
     InstalledHttpSourcePosition,
   )
-  ContinueFollowup(InstalledHttpSourceFollowupContinuation)
+  ContinueFollowup(InstalledHttpSourceRequest)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -866,12 +860,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
                 @reader.Followups({ requests, after, })
               })
             })
-          ContinueFollowup(Next(request)) =>
-            bind(request).map(request => @reader.ContinueFollowup(Next(request)))
-          ContinueFollowup(Children(followups)) =>
-            bind_followups(followups).map(requests => {
-              @reader.ContinueFollowup(Children(requests))
-            })
+          ContinueFollowup(request) =>
+            bind(request).map(request => @reader.ContinueFollowup(request))
           TypedRows(page) =>
             bind_position(page.position).map(position => {
               @reader.Rows(
