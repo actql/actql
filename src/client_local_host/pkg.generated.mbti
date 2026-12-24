@@ -102,7 +102,7 @@ pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery,
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String]) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String], connection_id_field? : String?) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
@@ -3480,6 +3480,7 @@ pub(all) struct InstalledHttpSourceSelectedFile {
 pub struct InstalledHttpSourceSite {
   origin : String
   credential : @remote_credential.InstalledCredentialSite
+  connection_id : String?
   ca_path : String?
   public_key_path : String?
   secret : InstalledHttpSourceSecret

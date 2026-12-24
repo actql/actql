@@ -15,6 +15,7 @@ pub(all) struct InstalledHttpSourceRegistration {
   name : String
   site_version : String
   site_fields : Array[String]
+  site_connection_id_field : String?
   selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   admit : (@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 }

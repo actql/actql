@@ -81,6 +81,28 @@ test "installed HTTP Source Site only allows connector fields declared by the re
 }
 
 ///|
+test "installed HTTP Source reads its declared connection identity from the Site" {
+  let version = "test-site/0.1"
+  let site = http_source_site_fixture("1", ",\"tenantId\":\"adopted-tenant\"")
+  assert_eq(
+    admit_installed_http_source_site_with_fields(site, version, ["tenantId"]).unwrap().connection_id,
+    None,
+  )
+  let admit = cursor => {
+    admit_installed_http_source_site_with_fields(
+      cursor,
+      version,
+      ["tenantId"],
+      connection_id_field=Some("tenantId"),
+    )
+  }
+  assert_eq(admit(site).unwrap().connection_id, Some("adopted-tenant"))
+  for fields in ["", ",\"tenantId\":42", ",\"tenantId\":\"\""] {
+    assert_true(admit(http_source_site_fixture("1", fields)) is Err(Site))
+  }
+}
+
+///|
 test "installed HTTP Source Site binds the same serialized HTTPS authority on both targets" {
   for
     origin in [

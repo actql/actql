@@ -2,6 +2,7 @@
 pub struct InstalledHttpSourceSite {
   origin : String
   credential : @credential.InstalledCredentialSite
+  connection_id : String?
   ca_path : String?
   public_key_path : String?
   secret : InstalledHttpSourceSecret
@@ -45,6 +46,7 @@ pub fn admit_installed_http_source_site_with_fields(
   site : @decode.Cursor,
   version : String,
   connector_fields : Array[String],
+  connection_id_field~ : String? = None,
 ) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue] {
   let text = @credential.installed_credential_site_text
   let fields = [
@@ -75,7 +77,14 @@ pub fn admit_installed_http_source_site_with_fields(
     (None, Some(name)) => Environment(name)
     (None, None) => Resolver
   }
-  Ok({ origin, credential, ca_path, public_key_path, secret, })
+  let connection_id = match connection_id_field {
+    None => None
+    Some(field) => {
+      guard text(fields, field) is Some(identity) else { return Err(Site) }
+      Some(identity)
+    }
+  }
+  Ok({ origin, credential, connection_id, ca_path, public_key_path, secret, })
 }
 
 ///|
