@@ -339,91 +339,50 @@ fn native_local_https_site_source_publication(
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
-  let aliases = match checking {
-    Some((journal, allowed, Some(describe))) => {
-      let output = StringBuilder()
-      output.write_char('[')
-      let mut separated = false
-      for site in source.sites {
-        let original = native_local_operator_settings_cursor(
-          Some((retained, working) => {
-            journal.fund_saved_result_read_metadata(retained, working)
-          }),
-          site.query_aliases_wire,
-          max_input_bytes=65536,
-        ) catch {
-          _ => return Err(Environment)
-        }
-        guard @decode.array_length(original) is Some(count) else {
-          return Err(Environment)
-        }
-        let units = site.query_aliases_wire.length().to_int64()
-        // The projection copies selected spans out of the admitted UTF-8 wire.
-        guard journal.fund_saved_result_read_metadata(2L * units, 3L * units) else {
-          return Err(Environment)
-        }
-        let wire = @utf8.encode(site.query_aliases_wire)
-        for index in 0..<count {
-          guard @decode.element_at(original, index) is Some(entry) &&
-            @decode.lookup_original_field(entry, "sourceRef") is Some(field) &&
-            @decode.text(field) is Ok(reference) else {
-            return Err(Environment)
-          }
-          guard describe(reference) is Some(profile) &&
-            @rows.row_declaration_view(profile.declaration, reference)
+  let aliases : Array[Json] = []
+  for site in source.sites {
+    if journal is Some(read) {
+      let units = site.query_aliases.fold(
+        (size, entry) => {
+          size +
+          100L +
+          6L *
+          (
+            entry.name.length().to_int64() +
+            entry.source_ref.length().to_int64() +
+            entry.view_cid.length().to_int64() +
+            entry.schema_cid.length().to_int64()
+          )
+        },
+        init=0L,
+      )
+      guard read.fund_saved_result_read_metadata(2L * units, 3L * units) else {
+        return Err(Environment)
+      }
+    }
+    for entry in site.query_aliases {
+      match checking {
+        Some((_, allowed, Some(describe))) => {
+          guard describe(entry.source_ref) is Some(profile) &&
+            @rows.row_declaration_view(profile.declaration, entry.source_ref)
             is Some(view) &&
             allowed(profile.connection, view.resource) else {
             continue
           }
-          let span = @decode.cursor_span(entry)
-          let item = @utf8.decode(wire[span.start_byte:span.end_byte]) catch {
-            _ => return Err(Environment)
-          }
-          if separated {
-            output.write_char(',')
-          }
-          output.write_string(item)
-          separated = true
         }
+        Some(_) => continue
+        None => ()
       }
-      output.write_char(']')
-      output.to_string()
+      aliases.push(entry.publication_member())
     }
-    Some(_) => "[]"
-    None =>
-      match source.sites {
-        [site] => site.query_aliases_wire
-        _ => {
-          let units = source.sites.fold(
-            (total, site) => total + site.query_aliases_wire.length().to_int64(),
-            init=2L,
-          )
-          if journal is Some(read) &&
-            !read.fund_saved_result_read_metadata(2L * units, 6L * units) {
-            return Err(Environment)
-          }
-          let output = StringBuilder()
-          output.write_char('[')
-          let mut separated = false
-          for site in source.sites {
-            let wire = site.query_aliases_wire
-            if wire != "[]" {
-              if separated {
-                output.write_char(',')
-              }
-              output.write_string(wire[1:wire.length() - 1].to_owned())
-              separated = true
-            }
-          }
-          output.write_char(']')
-          output.to_string()
-        }
-      }
+  }
+  guard local_project_mock_relation_wire(Json::array(aliases)) is Ok(alias_wire) else {
+    return Err(Environment)
   }
   let wire = "{\"environmentCid\":\"" +
     @checked.checking_environment_cid(environment) +
     "\",\"aliases\":" +
-    aliases +
+    alias_wire +
     "}"
   @source_publication.prepare_published_query_environment(environment, wire)
   .map(value => (value, wire))
@@ -509,9 +468,19 @@ pub fn native_local_file_effect_update_aliases(
 }
 
 ///|
+fn NativeLocalSourceQueryAlias::publication_member(self : Self) -> Json {
+  {
+    "name": Json::string(self.name),
+    "sourceRef": Json::string(self.source_ref),
+    "sourceViewContractCid": Json::string(self.view_cid),
+    "schemaContractCid": Json::string(self.schema_cid),
+  }
+}
+
+///|
 fn native_local_resident_source_publication(
   environment : @checked.CheckEnvironment,
-  originals : Array[NativeLocalResidentSourceQueryAlias],
+  originals : Array[NativeLocalSourceQueryAlias],
   visible : ((String) -> Bool)?,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
@@ -522,12 +491,7 @@ fn native_local_resident_source_publication(
     if visible is Some(allowed) && !allowed(original.source_ref) {
       continue
     }
-    aliases.push({
-      "name": Json::string(original.name),
-      "sourceRef": Json::string(original.source_ref),
-      "sourceViewContractCid": Json::string(original.view_cid),
-      "schemaContractCid": Json::string(original.schema_cid),
-    })
+    aliases.push(original.publication_member())
   }
   native_local_file_publication(environment, aliases, [])
 }

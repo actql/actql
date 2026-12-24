@@ -424,7 +424,7 @@ pub(all) struct NativeLocalResidentSourceBinding {
 }
 
 ///|
-pub(all) struct NativeLocalResidentSourceQueryAlias {
+pub(all) struct NativeLocalSourceQueryAlias {
   name : String
   source_ref : String
   view_cid : String
@@ -434,7 +434,7 @@ pub(all) struct NativeLocalResidentSourceQueryAlias {
 ///|
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
-  query_aliases : Array[NativeLocalResidentSourceQueryAlias]
+  query_aliases : Array[NativeLocalSourceQueryAlias]
   duckdb_library : String
   query_contract_body : String
   evidence_contract_body : String
@@ -520,7 +520,7 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
 pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
   profile_version : String?
-  query_aliases_wire : String
+  query_aliases : Array[NativeLocalSourceQueryAlias]
   connector_id : String?
   site_file : String
 }
@@ -767,23 +767,17 @@ fn native_https_site_selection(
     site_file != "host.json" else {
     operator_settings_stop(invalid)
   }
-  let (query_aliases_wire, connector_id, profile_version) = native_https_site_profile_selection(
+  let (query_aliases, connector_id, profile_version) = native_https_site_profile_selection(
     profile_wire, funding,
   )
-  {
-    profile_wire,
-    profile_version,
-    query_aliases_wire,
-    connector_id,
-    site_file,
-  }
+  { profile_wire, profile_version, query_aliases, connector_id, site_file, }
 }
 
 ///|
 fn native_https_site_profile_selection(
   profile : String,
   funding : ((Int64, Int64) -> Bool)?,
-) -> (String, String?, String?) raise NativeLocalOperatorSettingsIssue {
+) -> (Array[NativeLocalSourceQueryAlias], String?, String?) raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalHttpsSiteSourceInstallation"
   let source = native_local_operator_settings_cursor(
     funding,
@@ -817,25 +811,40 @@ fn native_https_site_profile_selection(
     None => None
   }
   guard @decode.lookup_original_field(source, "queryAliases") is Some(aliases) else {
-    return ("[]", connector_id, profile_version)
+    return ([], connector_id, profile_version)
   }
   guard @decode.array_length(aliases) is Some(count) && count <= 1024 else {
     operator_settings_stop(invalid)
   }
-  if count == 0 {
-    return ("[]", connector_id, profile_version)
+  let entries = Array(capacity=count)
+  let size = count.to_int64()
+  let structure = operator_metadata_price(
+    operator_metadata_units(size + 1L, 5L * size, 0L, 0L),
+  )
+  fund_operator_settings(funding, structure, structure)
+  for index in 0..<count {
+    guard @decode.element_at(aliases, index) is Some(entry) else {
+      operator_settings_stop(invalid)
+    }
+    let fields = native_local_operator_settings_object(
+      funding,
+      entry,
+      ["name", "sourceRef", "sourceViewContractCid", "schemaContractCid"],
+      4,
+      invalid,
+    )
+    let name = source_text(fields, "name")
+    let source_ref = source_text(fields, "sourceRef")
+    let view_cid = source_text(fields, "sourceViewContractCid")
+    let schema_cid = source_text(fields, "schemaContractCid")
+    let units = name.length().to_int64() +
+      source_ref.length().to_int64() +
+      view_cid.length().to_int64() +
+      schema_cid.length().to_int64()
+    fund_operator_settings(funding, 2L * units, 2L * units)
+    entries.push({ name, source_ref, view_cid, schema_cid, })
   }
-  // Byte offsets preserve the original request values and spelling until the
-  // shared publication validator binds the aliases to the adopted Catalog.
-  let span = @decode.cursor_span(aliases)
-  let working = 3L * profile.length().to_int64()
-  let retained = 2L * (span.end_byte - span.start_byte).to_int64()
-  fund_operator_settings(funding, retained, working + retained)
-  let bytes = @utf8.encode(profile)
-  let aliases = @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
-    _ => operator_settings_stop(invalid)
-  }
-  (aliases, connector_id, profile_version)
+  (entries, connector_id, profile_version)
 }
 
 ///|
@@ -912,7 +921,7 @@ fn local_resident_source_query_aliases(
   source : @decode.ObjectView,
   sources : Array[NativeLocalResidentSourceBinding],
   funding : ((Int64, Int64) -> Bool)?,
-) -> Array[NativeLocalResidentSourceQueryAlias] raise NativeLocalOperatorSettingsIssue {
+) -> Array[NativeLocalSourceQueryAlias] raise NativeLocalOperatorSettingsIssue {
   match @decode.lookup(source, "query_aliases") {
     None => []
     Some(entries) => {

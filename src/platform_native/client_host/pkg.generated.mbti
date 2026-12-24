@@ -2948,7 +2948,7 @@ pub(all) struct NativeLocalHttpSourceTransport[Issue] {
 pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
   profile_version : String?
-  query_aliases_wire : String
+  query_aliases : Array[NativeLocalSourceQueryAlias]
   connector_id : String?
   site_file : String
 }
@@ -3877,13 +3877,6 @@ pub(all) struct NativeLocalResidentSourceDeclaration {
 type NativeLocalResidentSourceEntry
 pub fn NativeLocalResidentSourceEntry::open(Self, String, () -> String, @publication_store.Store) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
 
-pub(all) struct NativeLocalResidentSourceQueryAlias {
-  name : String
-  source_ref : String
-  view_cid : String
-  schema_cid : String
-}
-
 type NativeLocalResidentSourceRun
 pub fn NativeLocalResidentSourceRun::close_work(Self) -> Bool
 pub fn NativeLocalResidentSourceRun::has_work(Self) -> Bool
@@ -3891,7 +3884,7 @@ pub fn NativeLocalResidentSourceRun::new() -> Self
 
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
-  query_aliases : Array[NativeLocalResidentSourceQueryAlias]
+  query_aliases : Array[NativeLocalSourceQueryAlias]
   duckdb_library : String
   query_contract_body : String
   evidence_contract_body : String
@@ -4378,6 +4371,13 @@ pub(all) enum NativeLocalSourceInstallation {
 }
 pub fn NativeLocalSourceInstallation::resident_original(Self) -> NativeLocalResidentSourceSettingsOriginal?
 pub fn NativeLocalSourceInstallation::site_file_is_selected(Self, Array[String]) -> Bool
+
+pub(all) struct NativeLocalSourceQueryAlias {
+  name : String
+  source_ref : String
+  view_cid : String
+  schema_cid : String
+}
 
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
