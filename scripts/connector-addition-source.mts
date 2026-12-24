@@ -44,9 +44,11 @@ export function copyConnectorAdditionHostSource(root: string, destination: strin
   // Moon still owns target selection and checks every retained declaration.
   const nodeSources = productionMoonSources(root,nodePackage)
     .filter(path => path !== nodePackage+'/bridge.generated.mbt');
-  // The isolate omits the aggregate assembly. Keep its leaf registries that
-  // the common Host actually imports so they survive both assembly passes.
-  const hostManifests = ['src/platform_native/client_host/moon.pkg', 'src/client_values_host_abi/moon.pkg'];
+  // The isolate omits the aggregate assemblies. Keep the leaf registrations
+  // used by the retained Native hosts and Node data and bridge sources.
+  const hostManifests = ['src/platform_native/client_host/moon.pkg',
+    'src/platform_native/remote_resident_host/moon.pkg', 'src/client_values_host_abi/moon.pkg',
+    nodePackage+'/moon.pkg'];
   const registrySources = hostManifests
     .flatMap(path => productionPackageImports(readFileSync(join(root, path), 'utf8')))
     .filter(name => name.startsWith('connectors_builtin/') || name.startsWith('connectors_builtin_node/'))

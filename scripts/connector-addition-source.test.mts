@@ -33,8 +33,12 @@ function fixture(t: TestContext) {
   mkdirSync(join(root, 'src/client_values_host_abi'), {recursive: true});
   writeFileSync(join(root, 'src/client_values_host_abi/moon.pkg'),
     'import { "actql/actql/connectors_builtin_node/engine" }');
+  const residentHost = join(root, 'src/platform_native/remote_resident_host');
+  mkdirSync(residentHost, {recursive: true});
+  writeFileSync(join(residentHost, 'moon.pkg'), 'import {}');
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
     'src/connectors_builtin_node/engine/moon.pkg', 'src/connectors_builtin_node/engine/installed_engine.mbt',
+    'src/connectors_builtin/broad_source/moon.pkg', 'src/connectors_builtin/broad_source/guarded_residual.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin/transport_registry/moon.pkg','src/connectors_builtin/transport_registry/dispatch.mbt',
     'src/connectors_builtin/transport_registry/dispatch_test.mbt',
@@ -44,6 +48,8 @@ function fixture(t: TestContext) {
     ...connectorAdditionNativeSourcePaths]) {
     mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),path);
   }
+  writeFileSync(join(root, 'src/connectors_builtin_node/moon.pkg'),
+    'import { "actql/actql/connectors_builtin/broad_source" }');
   return root;
 }
 
@@ -134,6 +140,7 @@ test('connector isolation preserves the actual common Client declaration package
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin/http_effects/moon.pkg','src/connectors_builtin/http_effects/registry.mbt',
+    'src/connectors_builtin/broad_source/moon.pkg','src/connectors_builtin/broad_source/guarded_residual.mbt',
     'src/connectors_builtin_node/engine/moon.pkg','src/connectors_builtin_node/engine/installed_engine.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client_infer_bridge.mbt','src/connectors_builtin_node/client_model_generation_config.mbt',
@@ -186,7 +193,7 @@ test('connector isolation retains exactly the transitive Native bootstrap and SQ
 
 test('connector source copy retains other-owner generated production data but excludes tests and assembly outputs', t => {
   const root = fixture(t),destination = temporary(t),pkg = join(root,'src/connectors_builtin_node');
-  for (const name of ['plain.mbt','fields.generated.mbt','bridge.generated.mbt','sample_test.mbt','sample_wbtest.mbt','moon.pkg','pkg.generated.mbti','unrelated.log']) {
+  for (const name of ['plain.mbt','fields.generated.mbt','bridge.generated.mbt','sample_test.mbt','sample_wbtest.mbt','pkg.generated.mbti','unrelated.log']) {
     writeFileSync(join(pkg,name),Buffer.from([0,13,10,255]));
   }
   chmodSync(join(pkg,'plain.mbt'),0o640);
@@ -195,6 +202,7 @@ test('connector source copy retains other-owner generated production data but ex
   for (const name of ['bridge.generated.mbt','sample_test.mbt','sample_wbtest.mbt','moon.pkg','pkg.generated.mbti','unrelated.log']) {
     assert.equal(existsSync(join(destination,'src/connectors_builtin_node',name)),false,name);
   }
+  assert(existsSync(join(destination,'src/connectors_builtin/broad_source/guarded_residual.mbt')));
   assert(existsSync(join(destination,'src/connectors_builtin/transport_registry/moon.pkg')));
   assert(existsSync(join(destination,'src/connectors_builtin/transport_registry/dispatch.mbt')));
   assert.equal(existsSync(join(destination,'src/connectors_builtin/transport_registry/dispatch_test.mbt')),false);
