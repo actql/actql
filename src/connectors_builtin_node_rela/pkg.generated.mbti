@@ -2397,37 +2397,13 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(@run_publica
 
 pub fn client_program_prepare_logical_observation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@client_local_host.ClientLogicalObservation, @client_local_host.ClientLogicalObservationIssue]
 
-pub fn client_program_prepare_multi_captured_effect_acquisition_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@actql/actql/connectors/duckdb/host.CaptureConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_acquisition_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@actql/actql/connectors/duckdb/host.CaptureConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_capacity_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_capacity_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
 pub fn client_program_prepare_multi_captured_effect_installed_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@client_local_host.ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn client_program_prepare_multi_captured_effect_installed_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@client_local_host.ClientInstalledCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
-pub fn client_program_prepare_multi_captured_effect_local_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_local_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_acquisition_ledger(@run_publication_host.PreparedClientProgram, Array[@actql/actql/connectors/duckdb/host.CaptureConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_acquisition_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@actql/actql/connectors/duckdb/host.CaptureConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_capacity_ledger(@run_publication_host.PreparedClientProgram, Array[@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_capacity_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
 pub fn client_program_prepare_multi_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, Array[@client_local_host.ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn client_program_prepare_multi_captured_local_installed_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@client_local_host.ClientInstalledCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_ledger(@run_publication_host.PreparedClientProgram, Array[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn client_program_prepare_program_check_carriers(@client_local_host.ClientProgramCheckPreparation[ClientLocalPreparationInputOriginal, Unit]) -> ClientNodeReply[@program_check.ParsedCheckRegistry, @client_local_host.ClientProgramCheckPreparationIssue]
 

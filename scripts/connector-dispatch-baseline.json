@@ -407,7 +407,7 @@
   "src/client_infer_host/local_provider.mbt": 1,
   "src/client_infer_host/moon.pkg": 3,
   "src/client_infer_host/physical_response_poll_wbtest.mbt": 2,
-  "src/client_local_host/captured_ledger.mbt": 60,
+  "src/client_local_host/captured_ledger.mbt": 40,
   "src/client_local_host/client_query_requirement.mbt": 17,
   "src/client_local_host/client_sequence.mbt": 4,
   "src/client_local_host/cte_set_installed_overlap_js_wbtest.mbt": 2,
