@@ -129,6 +129,10 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
   });
   const directory = join(scratch.path, 'host'), configuration = join(directory, 'source');
   const credentialPrivateKeyPath = join(scratch.path, 'authority.key');
+  const credentialSecretPath = join(scratch.path, 'provider-secret');
+  if (probe !== undefined) {
+    await writeFile(credentialSecretPath, token, {mode: 0o600, flag: 'wx'});
+  }
   await writeFile(credentialPrivateKeyPath, generateKeyPairSync('ed25519').privateKey.export(
     {format: 'pem', type: 'pkcs8'}), {mode: 0o600, flag: 'wx'});
   const metadataFile = 'kintone-original.json', siteFile = 'kintone-site.json';
@@ -158,7 +162,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
     cancellation: holdRecords !== undefined,
     site: {version: 'actql-installed-kintone-site/0.1', apiOrigin: provider.origin,
       credentialAuthorityId: 'kintone-fixture', credentialKeyId: 'key', credentialPrivateKeyPath,
-      tokenEnvironment, caPath: provider.caPath, environment: 'test',
+      ...(probe?.siteCredential(credentialSecretPath) ?? {tokenEnvironment}), caPath: provider.caPath, environment: 'test',
       journalRoot: join(scratch.path, 'credential-journal'), namespaceId: 'kintone-fixture',
       siteGeneration: 1, siteKey: 'kintone-test', ...(guest ? {guestSpaceId: '5'} : {})},
     sourceInOperatorConfig: true,
