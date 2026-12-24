@@ -242,6 +242,7 @@ options(
     "installed_direct_occurrences_js_wbtest.mbt": [ "js" ],
     "installed_effect_content_model_js_wbtest.mbt": [ "js" ],
     "installed_effect_operation_parent_js_wbtest.mbt": [ "js" ],
+    "installed_http_list_identity_js_wbtest.mbt": [ "js" ],
     "installed_effect_retention_js_wbtest.mbt": [ "js" ],
     "initial_retention_js_wbtest.mbt": [ "js" ],
     "installed_effect_provider_plan_js_wbtest.mbt": [ "js" ],
