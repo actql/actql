@@ -648,7 +648,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
 /// Connection facts come from the admitted Site cursor, before a reader can
 /// choose any operation. The registration supplies only the assembly rule.
 fn adopted_http_source_connection_subject(
-  rule : @http_sources.InstalledHttpSourceConnection,
+  rule : @local.InstalledHttpSiteConnection,
   site : @local.InstalledHttpSourceSite,
   fields : Map[String, @decode.Cursor],
   connector_id : String,
@@ -662,8 +662,8 @@ fn adopted_http_source_connection_subject(
   match rule {
     ConnectorId => Some(connector_id)
     SiteField(name) => field(name)
-    HttpsAuthorityAndSiteField(name) =>
-      adopted_https_site_authority_path(site.origin, fields, [name])
+    HttpsAuthorityAndSiteFields(names) =>
+      adopted_https_site_authority_path(site.origin, fields, names)
   }
 }
 

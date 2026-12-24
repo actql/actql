@@ -3207,6 +3207,12 @@ pub(all) struct InstalledHttpQuotaRefusal {
   retry_after_header : String
 }
 
+pub(all) enum InstalledHttpSiteConnection {
+  ConnectorId
+  SiteField(String)
+  HttpsAuthorityAndSiteFields(Array[String])
+}
+
 pub struct InstalledHttpSourceAcceptedReply {
   receipt : @connector_io.Receipt
   remaining_requests : Int32

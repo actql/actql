@@ -1,4 +1,11 @@
 ///|
+pub(all) enum InstalledHttpSiteConnection {
+  ConnectorId
+  SiteField(String)
+  HttpsAuthorityAndSiteFields(Array[String])
+}
+
+///|
 pub struct InstalledHttpSourceSite {
   origin : String
   credential : @credential.InstalledCredentialSite

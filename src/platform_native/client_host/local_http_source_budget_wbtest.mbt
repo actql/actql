@@ -47,7 +47,7 @@ test "HTTP Source connection uses the registered shape and the same adopted Site
   ])
   assert_eq(
     adopted_http_source_connection_subject(
-      HttpsAuthorityAndSiteField("book"),
+      HttpsAuthorityAndSiteFields(["book"]),
       site,
       fields,
       "other-connector",
@@ -65,7 +65,7 @@ test "HTTP Source connection uses the registered shape and the same adopted Site
   )
   assert_true(
     adopted_http_source_connection_subject(
-      HttpsAuthorityAndSiteField("missing"),
+      HttpsAuthorityAndSiteFields(["missing"]),
       site,
       fields,
       "other-connector",

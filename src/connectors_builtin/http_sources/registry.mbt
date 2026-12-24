@@ -1,16 +1,9 @@
 ///|
-pub(all) enum InstalledHttpSourceConnection {
-  ConnectorId
-  SiteField(String)
-  HttpsAuthorityAndSiteField(String)
-}
-
-///|
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
   site_version : String
   site_fields : Array[String]
-  connection : InstalledHttpSourceConnection
+  connection : @local.InstalledHttpSiteConnection
   keyless_resource : String?
   optional_limits : Bool
   node_discovery : Bool
@@ -163,7 +156,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "sheets",
         site_version: "actql-installed-sheets-site/0.1",
         site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
-        connection: HttpsAuthorityAndSiteField("spreadsheetId"),
+        connection: HttpsAuthorityAndSiteFields(["spreadsheetId"]),
         keyless_resource: Some("rows"),
         optional_limits: true,
         node_discovery: false,

@@ -11,17 +11,11 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 // Errors
 
 // Types and methods
-pub(all) enum InstalledHttpSourceConnection {
-  ConnectorId
-  SiteField(String)
-  HttpsAuthorityAndSiteField(String)
-}
-
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
   site_version : String
   site_fields : Array[String]
-  connection : InstalledHttpSourceConnection
+  connection : @client_local_host.InstalledHttpSiteConnection
   keyless_resource : String?
   optional_limits : Bool
   node_discovery : Bool

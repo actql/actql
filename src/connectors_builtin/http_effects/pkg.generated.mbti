@@ -2,6 +2,7 @@
 package "actql/actql/connectors_builtin/http_effects"
 
 import {
+  "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk/installed_effect",
@@ -24,6 +25,7 @@ pub fn installed_saved_effect_original(String) -> ((@decode_core.Cursor, Bytes, 
 pub struct InstalledCreateRegistration {
   site_version : String
   site_fields : Array[String]
+  connection : @client_local_host.InstalledHttpSiteConnection
   originals : (@decode_core.Cursor, Bytes) -> @installed_effect.InstalledHttpEffectOriginals?
   target : (@installed_effect.InstalledHttpEffectTargetInput) -> @installed_effect.InstalledHttpEffectTarget?
   admit : (@installed_effect.InstalledHttpEffectCreateInput) -> @installed_effect.InstalledHttpEffectCreate?

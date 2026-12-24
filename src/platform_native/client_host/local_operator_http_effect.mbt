@@ -529,9 +529,12 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
     )
     mapping.bind(mapping => {
       local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
-        guard @decode.lookup_original_field(profile, "accountConfigurationWire")
-            .bind(value => @decode.text(value).to_option())
-          is Some(account) && !account.is_empty() &&
+        guard @decode.lookup_original_field(profile, "accountConfigurationWire").bind(value => {
+              @decode.text(value).to_option()
+            },
+          )
+          is Some(account) &&
+          !account.is_empty() &&
           @utf8.encode(account) == host.session.source_body else {
           return Ok(None)
         }
@@ -543,21 +546,34 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
               create.site_fields,
             ) {
             Ok(value) => value
-            Err(_) => return Ok(None)
+            Err(issue) => return Err(HttpSourceConfiguration(issue))
           }
           guard admitted.secret is Environment(credential_environment) else {
-            return Ok(None)
+            return Err(HttpSourceConfiguration(Site))
           }
           let fields = Map([])
           for name in create.site_fields {
             guard @decode.lookup_original_field(site, name) is Some(value) else {
-              return Ok(None)
+              return Err(HttpSourceConfiguration(Site))
             }
             fields[name] = value
           }
-          guard adopted_https_site_authority_path(
-              admitted.origin, fields, create.site_fields,
-            ) is Some(subject) else { return Ok(None) }
+          guard @decode.lookup_original_field(profile, "connectorId").bind(value => {
+              @decode.text(value).to_option()
+            })
+            is Some(connector_id) &&
+            !connector_id.is_empty() else {
+            return Err(HttpSourceConfiguration(Profile))
+          }
+          guard adopted_http_source_connection_subject(
+              create.connection,
+              admitted,
+              fields,
+              connector_id,
+            )
+            is Some(subject) else {
+            return Err(HttpSourceConfiguration(Site))
+          }
           let connection = documents.registration + ":" + subject
           let credential = admitted.credential
           local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
