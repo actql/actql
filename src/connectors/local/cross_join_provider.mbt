@@ -19,7 +19,7 @@ fn cross_join_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> ManagedProvider {
-  managed_provider(
+  managed_provider_with_inputs(
     sequence => {
       guard @execution.generated_sequence_step_index_at(sequence, 0)
         is Some(step) &&
@@ -41,6 +41,8 @@ fn cross_join_provider(
     },
     (sequence, inputs, _max_rows, max_value_bytes, execution) => {
       guard inputs is [left, right] &&
+        managed_provider_trusted_relation(left) is Some(left) &&
+        managed_provider_trusted_relation(right) is Some(right) &&
         @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) else {
         return Err(@connector.Execution(@execution.InputSet))
       }

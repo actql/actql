@@ -25,16 +25,8 @@ fn selected_join_execution(
   guard inputs is [left, right] else {
     return Err(@connector.Execution(@execution.InputSet))
   }
-  let project = fn(input : ManagedProviderInput) {
-    match input {
-      RelationInput(read) =>
-        Some(@execution.trusted_output_relation_input(read))
-      SuppliedRelationInput(read) =>
-        Some(@execution.trusted_output_supplied_relation_input(read))
-      CarrierInput(_) => None
-    }
-  }
-  guard project(left) is Some(left) && project(right) is Some(right) else {
+  guard managed_provider_trusted_relation(left) is Some(left) &&
+    managed_provider_trusted_relation(right) is Some(right) else {
     return Err(@connector.Execution(@execution.InputSet))
   }
   let started = @execution.start_bounded_join(

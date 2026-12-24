@@ -1671,7 +1671,7 @@ pub fn start_bounded_binding_rows(@bounded_execution.Control, GeneratedSequence,
 
 pub fn start_bounded_binding_rows_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
 
-pub fn start_bounded_cross_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue]
+pub fn start_bounded_cross_join(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue]
 
 pub fn start_bounded_global_count(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
 

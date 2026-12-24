@@ -640,15 +640,9 @@ pub fn start_bounded_join(
     max_name_bytes < 0 {
     return Err(InvalidExecution)
   }
-  let left = match left.value {
-    RelationInput(read) => CompletedRelation(read)
-    SuppliedRelationInput(read) => SuppliedRelation(read)
-    CarrierInput(_) => return Err(InvalidExecution)
-  }
-  let right = match right.value {
-    RelationInput(read) => CompletedRelation(read)
-    SuppliedRelationInput(read) => SuppliedRelation(read)
-    CarrierInput(_) => return Err(InvalidExecution)
+  guard fixed_relation_read_from_trusted(left) is Some(left) &&
+    fixed_relation_read_from_trusted(right) is Some(right) else {
+    return Err(InvalidExecution)
   }
   let owner = @lower.sequence_owner(generated.sequence)
   guard generated_sequence_step_index_at(generated, 0) is Some(step) &&

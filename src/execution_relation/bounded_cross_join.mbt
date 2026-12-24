@@ -13,8 +13,8 @@ priv enum BoundedCrossJoinPhase {
 
 ///|
 priv struct BoundedCrossJoinState {
-  left : ProducerRead
-  right : ProducerRead
+  left : FixedRelationRead
+  right : FixedRelationRead
   profile : @lower.PreparedCrossJoin
   output_schema : @schema.Schema
   output_ceiling : Int32
@@ -145,14 +145,14 @@ fn bounded_cross_join_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedCrossJoinIssue] {
   let mut used = 0
   let mut progress = 0
-  let left_count = producer_read_row_count(state.left)
-  let right_count = producer_read_row_count(state.right)
+  let left_count = fixed_relation_read_row_count(state.left)
+  let right_count = fixed_relation_read_row_count(state.right)
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !producer_read_available(state.left) ||
-      !producer_read_available(state.right) {
+    if !bounded_binding_input_available(state.left) ||
+      !bounded_binding_input_available(state.right) {
       return bounded_cross_join_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -248,7 +248,7 @@ fn bounded_cross_join_step(
         used += 1
       }
       ResolveSource => {
-        let schema = producer_read_schema(
+        let schema = fixed_relation_read_schema(
           if state.on_left {
             state.left
           } else {
@@ -330,7 +330,7 @@ fn bounded_cross_join_step(
           continue
         }
         let source = state.columns[state.column]
-        guard producer_read_cell(
+        guard fixed_relation_read_cell(
             if source.0 {
               state.left
             } else {
@@ -468,8 +468,8 @@ fn bounded_cross_join_step(
 pub fn start_bounded_cross_join(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  left : ProducerRead,
-  right : ProducerRead,
+  left : TrustedOutputInput,
+  right : TrustedOutputInput,
   max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
@@ -485,15 +485,19 @@ pub fn start_bounded_cross_join(
     max_name_bytes < 0 {
     return Err(InvalidExecution)
   }
+  guard fixed_relation_read_from_trusted(left) is Some(left) &&
+    fixed_relation_read_from_trusted(right) is Some(right) else {
+    return Err(InvalidExecution)
+  }
   let owner = @lower.sequence_owner(generated.sequence)
   guard generated_sequence_step_index_at(generated, 0) is Some(step) &&
     generated_sequence_step_index_at(generated, 1) is None &&
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.CrossJoinStep(kernel)) &&
-    producer_read_matches_operation_input(left, owner, step, 0) &&
-    producer_read_matches_operation_input(right, owner, step, 1) &&
-    producer_read_has_cell_access(left) &&
-    producer_read_has_cell_access(right) &&
+    fixed_relation_read_matches_operation_input(left, owner, step, 0) &&
+    fixed_relation_read_matches_operation_input(right, owner, step, 1) &&
+    bounded_binding_input_available(left) &&
+    bounded_binding_input_available(right) &&
     @lower.preparation_schema_at(
       @lower.bound_preparation(owner),
       @pipeline.Step(step),
@@ -501,8 +505,8 @@ pub fn start_bounded_cross_join(
     is Some(output_schema) else {
     return Err(InvalidExecution)
   }
-  let left_count = producer_read_row_count(left)
-  let right_count = producer_read_row_count(right)
+  let left_count = fixed_relation_read_row_count(left)
+  let right_count = fixed_relation_read_row_count(right)
   if left_count > max_rows || right_count > max_rows {
     return Err(Rows(RowLimit))
   }
@@ -538,7 +542,7 @@ pub fn start_bounded_cross_join(
     return Err(Rows(RowLimit))
   }
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  guard binary_input_scan(left, right, input_values, control, workspace)
+  guard binary_binding_input_scan(left, right, input_values, control, workspace)
     is Some(input_scan) else {
     return Err(InvalidExecution)
   }
@@ -562,8 +566,8 @@ pub fn start_bounded_cross_join(
       max_entries,
       max_name_bytes,
       Some([
-        trusted_output_relation_input(left),
-        trusted_output_relation_input(right),
+        trusted_output_fixed_relation_input(left),
+        trusted_output_fixed_relation_input(right),
       ]),
     ) {
     Ok(value) => value

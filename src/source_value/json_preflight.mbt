@@ -106,12 +106,63 @@ fn make_json_source_preflight(cursor : JsonParse) -> JsonSourcePreflight {
 /// Observe ASCII JSON structure in the original UTF-8 bytes, without
 /// decoding or allocating a value tree. The parser still validates the body.
 /// Non-ASCII bytes cannot act as structural punctuation, or reset an atom.
-pub fn json_wire_node_upper(body : Bytes) -> Int32 {
+#derive(Eq, Debug)
+pub(all) struct JsonWireStructure {
+  node_upper : Int32
+  key_bytes : Int32
+  largest_key_bytes : Int32
+}
+
+///|
+pub fn observe_json_wire_structure(
+  body : Bytes,
+  max_depth : Int32,
+) -> JsonWireStructure {
   let state = empty_json_geometry()
+  let containers = FixedArray::make(
+    Int32::min(body.length(), max_depth).max(0),
+    false,
+  )
+  let mut expects_key = false
+  let mut reading_key = false
+  let mut key_bytes = 0
+  let mut largest_key_bytes = 0
   for offset in 0..<body.length() {
-    observe_json_wire_scalar(state, None, body[offset].to_int(), 1, offset)
+    let byte = body[offset].to_int()
+    let in_string = state.in_string
+    if !in_string {
+      match byte {
+        0x7b | 0x5b => {
+          guard state.depth < containers.length() else {
+            return {
+              node_upper: body.length(),
+              key_bytes: body.length(),
+              largest_key_bytes: body.length(),
+            }
+          }
+          let object = byte == 0x7b
+          containers[state.depth] = object
+          expects_key = object
+        }
+        0x2c => expects_key = state.depth > 0 && containers[state.depth - 1]
+        0x22 => {
+          reading_key = expects_key
+          expects_key = false
+        }
+        0x20 | 0x09 | 0x0a | 0x0d => ()
+        _ => expects_key = false
+      }
+    }
+    observe_json_wire_scalar(state, None, byte, 1, offset)
+    // A key is normalized when its quote closes, before the parser checks
+    // the colon. Count it even when the original document ends there.
+    if reading_key && in_string && !state.in_string {
+      key_bytes += state.current_quoted
+      largest_key_bytes = Int32::max(largest_key_bytes, state.current_quoted)
+      reading_key = false
+    }
   }
-  state.node_upper
+  { node_upper: state.node_upper, key_bytes, largest_key_bytes, }
 }
 
 ///|

@@ -93,6 +93,18 @@ pub fn managed_provider_supplied_relation_input(
 }
 
 ///|
+fn managed_provider_trusted_relation(
+  input : ManagedProviderInput,
+) -> @execution.TrustedOutputInput? {
+  match input {
+    RelationInput(read) => Some(@execution.trusted_output_relation_input(read))
+    SuppliedRelationInput(read) =>
+      Some(@execution.trusted_output_supplied_relation_input(read))
+    CarrierInput(_) => None
+  }
+}
+
+///|
 pub fn managed_provider_carrier_input(
   value : @carrier_runtime.ProducerView,
 ) -> ManagedProviderInput {

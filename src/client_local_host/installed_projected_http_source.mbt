@@ -125,8 +125,7 @@ fn admit_installed_projected_http_source_with_layout(
       0L,
       0,
       0,
-      prefix_nodes=0L,
-      largest_nodes=0,
+      empty_projected_response_structure,
     )
     is Some(capacity) else {
     return Err(Limits)
@@ -155,25 +154,22 @@ fn admit_installed_projected_http_source_with_layout(
       }
       codec(selection, projection).map(prepared => {
         let (codec, layout) = prepared
-        let mut prefix_nodes = 0L
-        let mut largest_nodes = 0
+        let mut structure = empty_projected_response_structure
         {
           ..codec,
           quota_refusal: definition.quota_refusal,
           response_capacity: Some((_, reply) => {
-            let nodes = Int32::min(
+            structure = structure.observe(
+              reply.body(),
               limits.response_nodes,
-              @source.json_wire_node_upper(reply.body()),
+              limits.response_depth,
             )
-            prefix_nodes += nodes.to_int64()
-            largest_nodes = Int32::max(largest_nodes, nodes)
             installed_projected_http_response_capacity(
               limits,
               physical_columns,
               size.request_bytes,
               reply,
-              prefix_nodes,
-              largest_nodes,
+              structure,
               layout~,
             )
           }),
@@ -184,13 +180,66 @@ fn admit_installed_projected_http_source_with_layout(
 }
 
 ///|
+priv struct InstalledProjectedResponseStructure {
+  prefix_nodes : Int64
+  largest_nodes : Int32
+  key_bytes : Int64
+  largest_key_bytes : Int32
+}
+
+///|
+let empty_projected_response_structure : InstalledProjectedResponseStructure = {
+  prefix_nodes: 0L,
+  largest_nodes: 0,
+  key_bytes: 0L,
+  largest_key_bytes: 0,
+}
+
+///|
+fn InstalledProjectedResponseStructure::observe(
+  self : Self,
+  body : Bytes,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Self {
+  let original = @source.observe_json_wire_structure(body, max_depth)
+  let nodes = Int32::min(max_nodes, original.node_upper)
+  {
+    prefix_nodes: self.prefix_nodes + nodes.to_int64(),
+    largest_nodes: Int32::max(self.largest_nodes, nodes),
+    key_bytes: self.key_bytes + original.key_bytes.to_int64(),
+    largest_key_bytes: Int32::max(
+      self.largest_key_bytes,
+      original.largest_key_bytes,
+    ),
+  }
+}
+
+///|
+fn InstalledProjectedResponseStructure::workspace(
+  self : Self,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> @execution.PreparationRepresentationUnits? {
+  // Values continue to use the observed body extent. Only the actual key
+  // bytes require canonical key storage and one key's normalization scratch.
+  installed_source_response_workspace_with_key_extent(
+    bytes,
+    nodes,
+    depth,
+    Int64::min(self.key_bytes, bytes.to_int64()).to_int(),
+    Int32::min(self.largest_key_bytes, bytes),
+  )
+}
+
+///|
 fn installed_projected_http_response_capacity(
   limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   request_bytes : Int32,
   reply : InstalledHttpSourceAcceptedReply,
-  prefix_nodes : Int64,
-  largest_nodes : Int32,
+  structure : InstalledProjectedResponseStructure,
   layout~ : @execution.ExecutionCapacity? = None,
 ) -> Result[@execution.ExecutionCapacity, InstalledHttpSourceCodecIssue] {
   match
@@ -201,8 +250,7 @@ fn installed_projected_http_response_capacity(
       reply.received_bytes,
       reply.received_responses,
       reply.largest_received_body,
-      prefix_nodes~,
-      largest_nodes~,
+      structure,
     ) {
     Some(value) =>
       match layout {
@@ -225,8 +273,7 @@ fn installed_projected_http_capacity(
   received_bytes : Int64,
   received_responses : Int32,
   largest_body : Int32,
-  prefix_nodes~ : Int64,
-  largest_nodes~ : Int32,
+  structure : InstalledProjectedResponseStructure,
 ) -> @execution.ExecutionCapacity? {
   guard received_bytes <= limits.total_response_bytes &&
     received_responses <= limits.quoted_responses &&
@@ -256,9 +303,20 @@ fn installed_projected_http_capacity(
       received_responses,
       largest_body,
       fund_row_keys=true,
-      observed_response_nodes=Some(largest_nodes.max(1)),
+      observed_response_nodes=Some(structure.largest_nodes.max(1)),
+      response_workspace=(bytes, nodes, depth) => {
+        structure.workspace(bytes, nodes, depth)
+      },
     )
-    is Some(reader) else {
+    is Some(reader) &&
+    // Fund the lexical controls and depth-bounded scalar stack at opening,
+    // before an accepted reply can enter the scan.
+    @execution.json_source_preflight_capacity(
+      limits.response_depth,
+      object_width_depth=limits.response_depth,
+    )
+    is Some(measurement) &&
+    @execution.add_execution_capacity(reader, measurement) is Some(reader) else {
     return None
   }
   if received_bytes == 0L {
@@ -271,12 +329,8 @@ fn installed_projected_http_capacity(
   let bytes = received_bytes.to_int()
   // Each body was counted while still in its original bytes. Structural
   // tokens and string length are independent dimensions of the same prefix.
-  let nodes = Int64::min(received_bytes, prefix_nodes).to_int()
-  guard installed_source_response_workspace(
-      bytes.max(1),
-      nodes.max(1),
-      limits.response_depth,
-    )
+  let nodes = Int64::min(received_bytes, structure.prefix_nodes).to_int()
+  guard structure.workspace(bytes.max(1), nodes.max(1), limits.response_depth)
     is Some(prefix) &&
     @execution.preparation_execution_capacity({
       retained: prefix,

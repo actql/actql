@@ -159,6 +159,17 @@ fn bounded_binding_same_admitted_contract(
 }
 
 ///|
+fn fixed_relation_read_from_trusted(
+  input : TrustedOutputInput,
+) -> FixedRelationRead? {
+  match input.value {
+    RelationInput(read) => Some(CompletedRelation(read))
+    SuppliedRelationInput(read) => Some(SuppliedRelation(read))
+    CarrierInput(_) => None
+  }
+}
+
+///|
 fn bounded_binding_input_available(input : FixedRelationRead) -> Bool {
   fixed_relation_read_available(input) &&
   fixed_relation_read_has_cell_access(input)
