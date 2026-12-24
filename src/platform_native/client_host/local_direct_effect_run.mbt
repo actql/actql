@@ -864,6 +864,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     authorize,
     progress,
     registered,
+    source_access~,
   )
   let retention = match
     policy.retention_dependency_bodies_in_original_read(journal, request) {
@@ -955,6 +956,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
   authorize : (String, String) -> Unit raise Error,
   progress : () -> Unit raise Error,
   registered : NativeLocalRegisteredEffectPorts?,
+  source_access~ : NativeLocalRelationOriginalAccess? = None,
 ) -> (
   Array[NativeLocalRegisteredEffectPreviewTarget]?,
   NativeRegisteredCreateCapture?,
@@ -987,7 +989,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
       }
       let describe_account = match physical.target {
         TransitionalEffect(_) =>
-          policy.registered_describe_account_in_original_read(journal, request)
+          policy.registered_describe_account_in_original_read(
+            journal,
+            request,
+            source_access~,
+          )
         InstalledCreate(_) => None
       }
       let input : NativeLocalRegisteredEffectTargetInput = {

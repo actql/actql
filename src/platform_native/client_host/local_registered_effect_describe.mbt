@@ -17,7 +17,30 @@ fn NativeLocalRunPolicyBinding::registered_describe_account_in_original_read(
   self : NativeLocalRunPolicyBinding,
   capture : NativeLocalJournalCapture,
   request : @host.ClientRequestIdentity,
+  source_access~ : NativeLocalRelationOriginalAccess? = None,
 ) -> @authorization.AdmittedAccountConfiguration? {
+  if source_access is Some(access) {
+    // Source capture returns its Read before target observation. Enter that
+    // same Store loan to obtain the Account used by the Describe lease.
+    return access.base
+      .in_original_read(
+        (_, _) => {
+          Ok(
+            match access.base.configured_https {
+              Some(authority) => authority.configured_https_write_account()
+              None =>
+                self.current_local_account_in_original_read(
+                  capture,
+                  Some(request),
+                  false,
+                )
+            },
+          )
+        },
+        source=access.source,
+      )
+      .unwrap_or(None)
+  }
   match self.https_write {
     None =>
       self.current_local_account_in_original_read(capture, Some(request), false)
