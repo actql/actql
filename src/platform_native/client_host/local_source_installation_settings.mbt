@@ -1069,14 +1069,9 @@ fn local_resident_source_installation(
       sources.push(local_resident_source_binding(binding, body, funding))
     }
   }
-  let contracts = source_object(source, "contracts", [
-    "query", "evidence", "fragment", "registry", "values",
-  ])
+  let contracts = source_object(source, "contracts", ["query", "evidence"])
   let query_contract_body = source_text(contracts, "query")
   let evidence_contract_body = source_text(contracts, "evidence")
-  let fragment_contract_body = source_text(contracts, "fragment")
-  let registry = source_text(contracts, "registry")
-  let values_body = source_text(contracts, "values")
   let ledger = source_object(source, "ledger", [
     "planning_work", "attempts", "holdings", "transfer_bytes", "retained_bytes",
     "execution_bytes",
@@ -1095,15 +1090,6 @@ fn local_resident_source_installation(
     engine_library,
     ledger.planning_work,
   )
-  guard @local.prepare_installed_sequence_contracts(
-      registry,
-      values_body,
-      Some(fragment_contract_body),
-      None,
-    )
-    is Ok(_) else {
-    operator_settings_stop("InvalidLocalSourceInstalledContracts")
-  }
   {
     sources,
     query_aliases: local_resident_source_query_aliases(source, sources, funding),
