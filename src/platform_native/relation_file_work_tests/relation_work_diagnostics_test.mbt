@@ -153,6 +153,7 @@ fn relation_work_values_issue(
 ) -> String {
   match issue {
     AuthorizationDenied => "AuthorizationDenied"
+    SourceDelegationUnavailable => "SourceDelegationUnavailable"
     UnsupportedProfile => "UnsupportedProfile"
     Configuration => "Configuration"
     Journal(_) => "Journal (original retained)"
@@ -321,6 +322,8 @@ fn relation_return_work_label(
     Preparation(_) => "Work.Preparation"
     OriginalOperation(AuthorizationDenied) =>
       "Work.OriginalOperation.AuthorizationDenied"
+    OriginalOperation(SourceDelegationUnavailable) =>
+      "Work.OriginalOperation.SourceDelegationUnavailable"
     OriginalOperation(UnsupportedProfile) =>
       "Work.OriginalOperation.UnsupportedProfile"
     OriginalOperation(Configuration) => "Work.OriginalOperation.Configuration"
