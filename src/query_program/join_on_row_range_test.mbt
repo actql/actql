@@ -15,7 +15,7 @@ test "JOIN ON does not reinterpret a bare ordinary left range as its numeric col
     row_on_query(
       "SELECT l.id FROM (SELECT 1 AS l,2 AS id) l JOIN (SELECT 1 AS id) r ON l=r.id MAX_OUTPUT_ROWS 10",
     )
-    is Err(UnsupportedJoin),
+    is Err(UnsupportedOrdinaryRangeJoinKey),
   )
 }
 
@@ -25,7 +25,7 @@ test "JOIN ON keeps ordinary right range precedence in the shared row binder" {
     row_on_query(
       "SELECT l AS row FROM (SELECT 1 AS id) l JOIN (SELECT 1 AS r,2 AS id) r ON l.id=r MAX_OUTPUT_ROWS 10",
     )
-    is Err(UnsupportedJoin),
+    is Err(UnsupportedOrdinaryRangeJoinKey),
   )
 }
 
@@ -35,7 +35,7 @@ test "CTE Pipe JOIN ON retains quoted ordinary range kind" {
     row_on_query(
       "WITH a AS (SELECT 1 AS l,2 AS id),b AS (SELECT 1 AS id) FROM a AS `L` |> JOIN b AS r ON `L`=r.id MAX_OUTPUT_ROWS 10 |> SELECT `L`.id",
     )
-    is Err(UnsupportedJoin),
+    is Err(UnsupportedOrdinaryRangeJoinKey),
   )
 }
 
@@ -82,7 +82,7 @@ test "ordinary named source JOIN ON cannot bypass row precedence through special
           construction_limits(),
         ),
       ] {
-      assert_true(result is Err(UnsupportedJoin), msg=source)
+      assert_true(result is Err(UnsupportedOrdinaryRangeJoinKey), msg=source)
     }
   }
 }

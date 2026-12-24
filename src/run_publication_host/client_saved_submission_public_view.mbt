@@ -243,6 +243,10 @@ pub let client_authored_source_free_star_problem : String = "ClientAuthoredSourc
 pub let client_authored_constant_analytic_partition_problem : String = "ClientAuthoredConstantAnalyticPartitionLimit"
 
 ///|
+/// An ordinary range in a JOIN key denotes its entire row.
+pub let client_authored_ordinary_range_join_key_problem : String = "ClientAuthoredOrdinaryRangeJoinKeyLimit"
+
+///|
 /// An authored envelope rejected before a Program or any Source was selected.
 pub let client_authored_program_structure_problem : String = "ClientAuthoredProgramStructureInvalid"
 
@@ -284,7 +288,8 @@ pub fn client_submission_problem_view(
   report_admitted~ : Bool = false,
 ) -> (String, String) {
   if code == client_authored_source_free_star_problem ||
-    code == client_authored_constant_analytic_partition_problem {
+    code == client_authored_constant_analytic_partition_problem ||
+    code == client_authored_ordinary_range_join_key_problem {
     return if classification == "implementation_limit" {
       ("ClientProgramImplementationLimit", classification)
     } else {

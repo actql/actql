@@ -232,6 +232,7 @@ fn public_signed64_query_issue(issue : @query_program.Issue) -> String {
       "UnsupportedConstantAnalyticPartition"
     UnsupportedSet => "UnsupportedSet"
     UnsupportedJoin => "UnsupportedJoin"
+    UnsupportedOrdinaryRangeJoinKey => "UnsupportedOrdinaryRangeJoinKey"
     UnsupportedCte => "UnsupportedCte"
     UnsupportedGraph => "UnsupportedGraph"
     UnsupportedNearest => "UnsupportedNearest"

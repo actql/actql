@@ -2835,6 +2835,7 @@ fn check_frontend_issue(
       | UnsupportedOrdering
       | UnsupportedAnalytic
       | UnsupportedConstantAnalyticPartition
+      | UnsupportedOrdinaryRangeJoinKey
       | UnsupportedSet
       | UnsupportedJoin
       | UnsupportedCte

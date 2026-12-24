@@ -96,11 +96,23 @@ test "grouped JOIN conjunctions retain both independent key pairs" {
 }
 
 ///|
-test "parentheses do not turn arithmetic object or ordinary row keys into columns" {
+test "parentheses preserve the ordinary range reason for an unsupported JOIN key" {
   for
     source in [
       "SELECT l.id FROM (SELECT 1 AS l,2 AS id) l JOIN (SELECT 1 AS id) r ON (l)=(r.id) MAX_OUTPUT_ROWS 10",
       "SELECT l.id FROM (SELECT 1 AS id) l JOIN (SELECT 1 AS r,2 AS id) r ON (l.id)=((r)) MAX_OUTPUT_ROWS 10",
+    ] {
+    assert_true(
+      row_on_query(source) is Err(UnsupportedOrdinaryRangeJoinKey),
+      msg=source,
+    )
+  }
+}
+
+///|
+test "parenthesized expression JOIN keys keep their generic unsupported reason" {
+  for
+    source in [
       "SELECT l.id FROM (SELECT 1 AS id) l JOIN (SELECT 1 AS id) r ON (l.id+1)=(r.id) MAX_OUTPUT_ROWS 10",
       "SELECT l.id FROM (SELECT 1 AS id) l JOIN (SELECT 1 AS id) r ON (+l.id)=(r.id) MAX_OUTPUT_ROWS 10",
     ] {

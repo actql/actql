@@ -90,6 +90,7 @@ pub(all) enum Issue {
   UnsupportedOrdering
   UnsupportedAnalytic
   UnsupportedConstantAnalyticPartition
+  UnsupportedOrdinaryRangeJoinKey
   UnsupportedSet
   UnsupportedJoin
   UnsupportedCte

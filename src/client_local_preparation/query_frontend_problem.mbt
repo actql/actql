@@ -24,6 +24,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         | UnsupportedOrdering
         | UnsupportedAnalytic
         | UnsupportedConstantAnalyticPartition
+        | UnsupportedOrdinaryRangeJoinKey
         | UnsupportedSet
         | UnsupportedJoin
         | UnsupportedCte
@@ -156,6 +157,13 @@ pub fn client_query_frontend_submission_problem(
     return Some(
       (
         @host.client_authored_constant_analytic_partition_problem, "implementation_limit",
+      ),
+    )
+  }
+  if issue is QueryLowering(UnsupportedOrdinaryRangeJoinKey) {
+    return Some(
+      (
+        @host.client_authored_ordinary_range_join_key_problem, "implementation_limit",
       ),
     )
   }

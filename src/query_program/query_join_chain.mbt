@@ -163,7 +163,7 @@ fn join_chain_reference(
     // unsupported boundary explicit instead of substituting a same-named field.
     if scope.ranges.any(range => same_name(path[0], range.0)) ||
       right_scope.ranges.any(range => same_name(path[0], range.0)) {
-      raise Abort(UnsupportedJoin)
+      raise Abort(UnsupportedOrdinaryRangeJoinKey)
     }
   }
   for (side, candidate) in [("left", scope), ("right", right_scope)] {
