@@ -224,9 +224,8 @@
       {
         "connector_manifest_cid": "sha256:9a6a8e56c272ccc2e238e67707085a0ba0eedadee6cbe701670c830ab704459a",
         "conversions": [],
-        "mapping_contract_cid": "sha256:f244d72c15ceb372a039ae524526709902dd9eb64b2ca965f82aade4d82e1a38",
+        "mapping_contract_cid": "sha256:d83e75f8b89cd9b82ef04e617c6a260da9e4870a9940ca4e3f3f9e431b6f83da",
         "mapping_ref": "mapping:salesforce.churn.v1",
-        "minimum_approval": "required",
         "permission_rules": [
           {
             "effect_kind": "update",
@@ -287,7 +286,7 @@
     "schema_snapshots": [],
     "source_views": [],
     "version": "actql-check-environment/0.1",
-    "evidence_bundle_cid": "sha256:af39fba1d1e1db2421bd5e3fedd065e0e98455fe865a3f54ef3d252bc175d192"
+    "evidence_bundle_cid": "sha256:81e2d29888605a42d8918eca066163e351e087027e4fe166ba54f58a9f4cb50a"
   },
-  "base_environment_cid": "sha256:af39fba1d1e1db2421bd5e3fedd065e0e98455fe865a3f54ef3d252bc175d192"
+  "base_environment_cid": "sha256:81e2d29888605a42d8918eca066163e351e087027e4fe166ba54f58a9f4cb50a"
 }

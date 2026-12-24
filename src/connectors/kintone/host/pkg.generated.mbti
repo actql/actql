@@ -45,9 +45,9 @@ pub fn prepare_record_create_execution_proposal(RecordCreateMapping, Bytes, Int3
 
 pub fn prepare_record_create_execution_request(RecordCreateMapping, Bytes, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
 
-pub fn prepare_record_create_mapping(RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], String, @client_row_source_host.RowDeclarationLimits) -> Result[RecordCreateMapping, @client_row_source_host.RowMappingIssue]
+pub fn prepare_record_create_mapping(RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], @client_row_source_host.RowDeclarationLimits) -> Result[RecordCreateMapping, @client_row_source_host.RowMappingIssue]
 
-pub fn prepare_record_delete_mapping(RecordDeclaration, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[RecordDeleteMapping, @client_row_source_host.RowMappingIssue]
+pub fn prepare_record_delete_mapping(RecordDeclaration, String, @client_row_source_host.RowDeclarationLimits) -> Result[RecordDeleteMapping, @client_row_source_host.RowMappingIssue]
 
 pub fn prepare_record_delete_preview(RecordDeleteMapping, @catalog.OriginalRecordTarget, @catalog.RecordValueLimits, @catalog.RecordMutationLimits) -> Result[RecordDeletePreview, RecordReadIssue]
 
@@ -65,7 +65,7 @@ pub fn prepare_record_key_upsert_request_from_before(RecordKeyUpsertProposal, Re
 
 pub fn prepare_record_read(RecordDeclaration, @query_planning.QueryRequirement, String, String) -> Result[PreparedRecordRead, RecordReadIssue]
 
-pub fn prepare_record_update_mapping(RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], String, @client_row_source_host.RowDeclarationLimits) -> Result[RecordUpdateMapping, @client_row_source_host.RowMappingIssue]
+pub fn prepare_record_update_mapping(RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], @client_row_source_host.RowDeclarationLimits) -> Result[RecordUpdateMapping, @client_row_source_host.RowMappingIssue]
 
 pub fn prepare_record_update_preview(RecordUpdateProposal, Bytes, @catalog.RecordPageLimits, @catalog.RecordValueLimits, @catalog.RecordMutationLimits) -> Result[RecordUpdatePreview, RecordUpdateExecutionIssue]
 

@@ -444,8 +444,6 @@ pub fn mapping_row_fields_source_at(MappingRowFields, Int32) -> (String, String?
 
 pub fn mapping_row_fields_work(MappingRowFields) -> Int32
 
-pub fn mapping_shape_approval_required(MappingContractShape) -> Bool
-
 pub fn mapping_shape_at(MappingContractShapes, Int32) -> MappingContractShape?
 
 pub fn mapping_shape_cid(MappingContractShape) -> String

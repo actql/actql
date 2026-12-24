@@ -6,14 +6,13 @@ pub fn client_program_kintone_prepare_update_mapping(
   original : @kintone_host.RecordDeclaration,
   resource : String,
   sources : Array[@client_row_source_host.RowMappingSource],
-  approval : String,
   limits : @client_row_source_host.RowDeclarationLimits,
 ) -> Result[
   @kintone_host.RecordUpdateMapping,
   @client_row_source_host.RowMappingIssue,
 ] {
   @kintone_host.prepare_record_update_mapping(
-    original, resource, sources, approval, limits,
+    original, resource, sources, limits,
   )
 }
 
@@ -534,8 +533,7 @@ pub fn client_program_kintone_prepare_update_mapping__js(
   js_arg_0 : @kintone_host.RecordDeclaration,
   js_arg_1 : String,
   js_arg_2 : FixedArray[@client_row_source_host.RowMappingSource],
-  js_arg_3 : String,
-  js_arg_4 : @client_row_source_host.RowDeclarationLimits,
+  js_arg_3 : @client_row_source_host.RowDeclarationLimits,
 ) -> Result[
   @kintone_host.RecordUpdateMapping,
   @client_row_source_host.RowMappingIssue,
@@ -545,7 +543,6 @@ pub fn client_program_kintone_prepare_update_mapping__js(
     js_arg_1,
     Array::from_fixed_array(js_arg_2),
     js_arg_3,
-    js_arg_4,
   )
   js_boundary_export_result
 }

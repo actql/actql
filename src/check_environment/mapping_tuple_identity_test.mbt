@@ -19,7 +19,7 @@ fn tuple_mapping_test_original(
     @json.parse(
       "{\"connector_manifest_cid\":\"" +
       connector_cid +
-      "\",\"conversions\":[],\"mapping_ref\":\"mapping:example.record.v1\",\"minimum_approval\":\"required\",\"permission_rules\":[{\"effect_kind\":\"update\",\"selector_class\":\"" +
+      "\",\"conversions\":[],\"mapping_ref\":\"mapping:example.record.v1\",\"permission_rules\":[{\"effect_kind\":\"update\",\"selector_class\":\"" +
       selector +
       "\",\"write_fields\":[\"" +
       writable +

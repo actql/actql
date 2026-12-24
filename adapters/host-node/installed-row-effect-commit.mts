@@ -1,4 +1,3 @@
-import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {snapshotEffectDispatchClaim} from './effect-dispatch-claim.mjs';
 
@@ -7,12 +6,7 @@ import type {effectApplicationControl} from '../host-common/effect-application-c
 import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 
 type Decision = Awaited<ReturnType<typeof requireAuthorizedDispatch>>;
-type ApprovalDecision = Pick<Decision, 'basis' | 'checkpointCid' | 'resolutionCid'>;
-type MappingApproval = Readonly<{mapping: Readonly<{approval?: string}>}>;
-type ApprovalMember =
-  | (MappingApproval & Readonly<{kind: 'create' | 'update' | 'upsert' | 'delete'}>)
-  | Readonly<{kind: 'command'}>;
-type MemberRef = Readonly<{kind: ApprovalMember['kind']; resource: string}>;
+type MemberRef = Readonly<{kind: 'create' | 'update' | 'upsert' | 'delete' | 'command'; resource: string}>;
 type Row = Readonly<{
   target_row_identity?: unknown;
   intended_changes?: Readonly<{value?: unknown}>;
@@ -57,7 +51,7 @@ type Admission<Member> = Readonly<{
   previewRow: Row;
 }>;
 type CommitControls<Member extends MemberRef> = Readonly<{
-  moon: RowPreviewRuntime & RowRequestRuntime & CommitAdmissionRuntime & Readonly<{
+  moon: RowPreviewRuntime & RowRequestRuntime & Readonly<{
     strategyEffectPreviewOrderedRowCid: EffectControl['previewOrderedRowCid'];
     clientAdmitEffectCommitScopes(members: readonly (readonly string[])[],
       decisions: readonly (Decision | undefined)[], subjectCid: string,
@@ -71,14 +65,7 @@ type CommitControls<Member extends MemberRef> = Readonly<{
   fail(code: string): never;
 }>;
 
-// Command has no contract minimum. Only legacy Mapping DATA uses this reader.
-export const approvalOf = (member: MappingApproval) => member.mapping.approval;
 const encode = (value: unknown) => canonicalValueJson(value, {dataKeys: true});
-
-type CommitAdmissionRuntime = Readonly<{
-  clientAdmitEffectCommitRow<Row>(member: ApprovalMember, decision: ApprovalDecision | undefined,
-    admitOriginal: () => Row, approvalRefusal: () => Error): Row;
-}>;
 
 export function createInstalledRowRequestMatch(moon: RowRequestRuntime): InstalledRowRequestMatches {
   return (kind, entry, expectedRequestCid, row) =>
@@ -89,10 +76,6 @@ export function createInstalledRowEffectCommit<Member extends MemberRef>({
   moon, effect, ownerOf, fail,
 }: CommitControls<Member>) {
   const reject: CommitControls<Member>['fail'] = fail;
-  const admitCommittedRow = <Original,>(member: ApprovalMember, decision: ApprovalDecision | undefined,
-    admitOriginal: () => Original) => moon.clientAdmitEffectCommitRow(member, decision, admitOriginal,
-    () => refusedEffectPreparation(Object.assign(new Error('InstalledRowEffectApprovalRequired'),
-      {code: 'InstalledRowEffectApprovalRequired'})));
   const scopeKey = (member: Member) => JSON.stringify([ownerOf(member).connection, member.resource]);
   const matchesPreview: InstalledRowPreviewMatches = (kind, entry, row) =>
     moon.clientEffectRowPreviewMatches(kind, {entry, row, encode});
@@ -122,5 +105,5 @@ export function createInstalledRowEffectCommit<Member extends MemberRef>({
     return ownedClaim;
   };
 
-  return {scopeKey, commitDecisions, admitRow, admitCommittedRow, matchesPreview, matchesRequest};
+  return {scopeKey, commitDecisions, admitRow, matchesPreview, matchesRequest};
 }

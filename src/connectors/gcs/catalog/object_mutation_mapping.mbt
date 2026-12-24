@@ -226,7 +226,6 @@ fn object_mutation_mapping_body(
     "conversions": [],
     "permission_rules": Json::array(rules),
     "required_permissions": permissions,
-    "minimum_approval": "required",
     "row_mapping": {},
   }
   upload_declaration_seal(mapping, "mapping_contract_cid", limits)

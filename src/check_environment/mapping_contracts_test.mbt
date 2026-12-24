@@ -15,7 +15,7 @@ fn mapping_shape_fixture(body : String) -> @check_environment.WireEnvironment {
 ///|
 fn mapping_shape_preimage() -> String {
   "{\"connector_manifest_cid\":\"sha256:b1b75d3b468de053f98c678ec9eedfb2f1fe7b6fcb76562b0f392121378ec7c1\",\"conversions\":[]," +
-  "\"mapping_ref\":\"mapping:crm.account.v1\",\"minimum_approval\":\"none\",\"permission_rules\":[{\"effect_kind\":\"create\",\"permissions\":[\"scope:create\"],\"selector_class\":\"none\",\"write_fields\":[\"Name\"]}]," +
+  "\"mapping_ref\":\"mapping:crm.account.v1\",\"permission_rules\":[{\"effect_kind\":\"create\",\"permissions\":[\"scope:create\"],\"selector_class\":\"none\",\"write_fields\":[\"Name\"]}]," +
   "\"primary_identity\":\"Id\",\"required_fields\":[],\"required_permissions\":[],\"resource_identity_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"," +
   "\"row_mapping\":{\"Name\":{\"field\":\"name\",\"null_behavior\":\"reject\"}},\"schema\":\"actql.mapping_contract/0.1\",\"target_ref\":\"connector://crm/account\"," +
   "\"target_schema\":{\"additional_properties\":false,\"fields\":{\"Id\":{\"nullable\":false,\"type\":\"string\"},\"Name\":{\"nullable\":true,\"type\":\"string\"}},\"nullable\":false,\"type\":\"object\"}," +
@@ -164,7 +164,7 @@ test "collection Mapping refuses omitted identity and non-create rules before se
 test "resolved Mapping shape binds full target schema and exact body CID" {
   assert_eq(
     "sha256:" + @sha.hex(@utf8.encode(mapping_shape_preimage())),
-    "sha256:07267191c48e2a8492eabdd29aa77f4ffbc00ade1878980bf5c2d30d004dea2e",
+    "sha256:14cbbd94fb917d7dd57a0cba8f9f4791e3a4e4794d4a3e1119bf9346b23e6966",
   )
   let environment = mapping_shape_fixture(mapping_shape_body())
   let shapes = @check_environment.check_mapping_contract_shapes(
@@ -199,7 +199,7 @@ test "resolved Mapping shape binds full target schema and exact body CID" {
   )
   assert_eq(
     @check_environment.mapping_shape_cid(selected),
-    "sha256:07267191c48e2a8492eabdd29aa77f4ffbc00ade1878980bf5c2d30d004dea2e",
+    "sha256:14cbbd94fb917d7dd57a0cba8f9f4791e3a4e4794d4a3e1119bf9346b23e6966",
   )
   assert_eq(
     @check_environment.mapping_shape_primary_identity(selected),

@@ -74,7 +74,6 @@ test "standard CREATE Site outcome uses the same actual native Mapping request a
     declaration,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let write : @catalog.RecordWriteLimits = {
@@ -181,7 +180,6 @@ test "pure CREATE Form request projection retains actual native originals withou
     declaration,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let write = create_construction_write(16)
@@ -327,7 +325,6 @@ test "standard CREATE declaration consumes original change wire and cold native 
     declaration,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_true(

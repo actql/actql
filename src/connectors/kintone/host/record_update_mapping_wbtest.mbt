@@ -108,7 +108,6 @@ test "kintone typed UPDATE Mapping retains original Array schema and same reques
     original,
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let mapping = record_update_mapping(owned)
@@ -151,7 +150,6 @@ test "kintone UPDATE Mapping refuses foreign Form incomplete original page and o
     update_mapping_declaration(catalog),
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_false(
@@ -183,7 +181,6 @@ test "kintone UPDATE Mapping uses original write evidence rather than readable c
         original,
         "inquiries",
         [{ target: field, field: "value", null_behavior: "reject", }],
-        "required",
         delete_declaration_limits(),
       )
       is Err(FieldNotWritable(_)),
@@ -194,7 +191,6 @@ test "kintone UPDATE Mapping uses original write evidence rather than readable c
       original,
       "other",
       update_mapping_sources(),
-      "required",
       delete_declaration_limits(),
     )
     is Err(_),
@@ -203,18 +199,7 @@ test "kintone UPDATE Mapping uses original write evidence rather than readable c
     prepare_record_update_mapping(
       original,
       "inquiries",
-      update_mapping_sources(),
-      "default",
-      delete_declaration_limits(),
-    )
-    is Err(InvalidSpecification),
-  )
-  assert_true(
-    prepare_record_update_mapping(
-      original,
-      "inquiries",
       [{ target: "Tags", field: "tags", null_behavior: "write_null", }],
-      "required",
       delete_declaration_limits(),
     )
     is Err(InvalidNullBehavior("Tags")),
@@ -229,7 +214,6 @@ test "kintone UPDATE Mapping requires exact written fields with only explicit om
     original,
     "inquiries",
     [update_mapping_sources()[0]],
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_false(
@@ -245,7 +229,6 @@ test "kintone UPDATE Mapping requires exact written fields with only explicit om
       update_mapping_sources()[0],
       { target: "Tags", field: "originalTags", null_behavior: "omit", },
     ],
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_true(

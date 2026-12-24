@@ -323,7 +323,7 @@ pub fn prepare_relation_target_update(RelationTargetDocument, RelationTargetRow,
 
 pub fn prepare_row_acquisition(RowDeclaration, @query_planning.QueryRequirement, String, String, listing_policy? : @capacity_policy.Policy?) -> Result[RowAcquisition, RowHostIssue]
 
-pub fn prepare_row_delete_mapping(RowDeclaration, String, String, String, String, RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]
+pub fn prepare_row_delete_mapping(RowDeclaration, String, String, String, RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]
 
 pub fn prepare_row_delete_mapping_from_writes(RowDeclaration, String, String) -> Result[RowMapping, RowMappingIssue]
 
@@ -1073,7 +1073,6 @@ pub(all) struct RowRelationWriteSpec {
   writable_fields : Array[String]
   required_fields : Array[String]
   permission : String
-  approval : String
 }
 
 pub enum RowResponseSelection {
@@ -1212,7 +1211,6 @@ pub(all) struct RowWriteSpec {
   create_fields : Array[String]
   required_fields : Array[String]
   permission : String
-  approval : String
 }
 
 // Type aliases

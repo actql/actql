@@ -18,7 +18,6 @@ test "original CREATE Form recheck inventory covers nested observed refusal and 
     create_mapping_declaration(catalog),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let request = prepare_record_create_execution_request(
@@ -84,7 +83,6 @@ test "original one-row CREATE response inventory keeps wide refusal prefix and e
     create_mapping_declaration(create_mapping_catalog()),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let limits = create_construction_request()

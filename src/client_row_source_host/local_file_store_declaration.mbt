@@ -180,7 +180,6 @@ fn local_file_store_declaration(
       ("conversions", []),
       ("permission_rules", permission_rules),
       ("required_permissions", permissions),
-      ("minimum_approval", Json("required")),
       ("row_mapping", row_mapping),
       (
         "store_command",

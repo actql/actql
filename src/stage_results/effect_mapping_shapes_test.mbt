@@ -20,7 +20,7 @@ fn effect_mapping_shape_fixture_with_body(
   } else {
     row_mapping
   }
-  let after = "\"mapping_ref\":\"mapping:crm.account.v1\",\"minimum_approval\":\"none\",\"permission_rules\":" +
+  let after = "\"mapping_ref\":\"mapping:crm.account.v1\",\"permission_rules\":" +
     rules +
     "," +
     "\"primary_identity\":" +

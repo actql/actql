@@ -173,7 +173,7 @@ test('Mapping 0.1 body pins the complete resolved target and permission dimensio
     ['id','version','cid']);
   assert.equal(schema.properties.mapping_ref.pattern,
     '^mapping:[A-Za-z0-9][A-Za-z0-9._/-]*\\.v[0-9]+$');
-  assert.equal(schema.properties.minimum_approval.enum.join(','),'none,required');
+  assert.equal(Object.hasOwn(schema.properties, 'minimum_approval'), false);
   assert.equal(schema.properties.permission_rules.items.additionalProperties,false);
   assert.deepEqual(schema.properties.permission_rules.items.required,
     ['effect_kind','selector_class','write_fields','permissions']);

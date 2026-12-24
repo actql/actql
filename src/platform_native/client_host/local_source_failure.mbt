@@ -631,7 +631,6 @@ pub(all) suberror NativeLocalFileEffectUnrecordedFailure {
 /// Closed terminal diagnostics. No provider reply or exception text is saved.
 priv enum NativeLocalFileEffectTerminalFailure {
   AccountDenied
-  ApprovalRequired
   TargetRefused
   TargetUnavailable
   RetentionLimit
@@ -647,7 +646,6 @@ fn file_effect_terminal_failure(
   match issue {
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
       Some(AccountDenied)
-    NativeLocalDirectFileEffectIssue::ApprovalRequired => Some(ApprovalRequired)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
     | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
     NativeLocalDirectFileEffectIssue::Target(WriteValueRefused(refusal)) =>
@@ -681,10 +679,6 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
   match self {
     AccountDenied =>
       (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Effect")
-    ApprovalRequired =>
-      (
-        "ACTQL_E_EFFECT_APPROVAL_REQUIRED", "The Effect Mapping requires approval",
-      )
     TargetRefused =>
       ("ACTQL_E_EFFECT_TARGET_REFUSED", "The Effect target was refused")
     TargetUnavailable =>

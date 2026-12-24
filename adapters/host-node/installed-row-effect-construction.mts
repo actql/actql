@@ -44,7 +44,7 @@ type CommandInput = Readonly<{resource: string; commandRef: string; commandCid: 
 type StorePair = Readonly<{catalog_cid: string; command_ref: string; command_contract_cid: string}>;
 type MappingBody = InstalledTextUpdateMapping & Readonly<{
   schema?: string;
-  mapping_contract_cid: string; minimum_approval: 'required' | 'none'; target_ref: string; primary_identity?: unknown;
+  mapping_contract_cid: string; target_ref: string; primary_identity?: unknown;
   permission_rules?: readonly Readonly<{effect_kind: string; selector_class?: string; permissions?: readonly string[]}>[];
   store_command?: StorePair;
 }>;
@@ -252,7 +252,7 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
       if (!text(mapping.resource) || !text(mapping.mappingRef) ||
           !text(mapping.mappingCid) || body.mapping_contract_cid !==
             mapping.mappingCid ||
-          !['required', 'none'].includes(body.minimum_approval)) {
+          Object.hasOwn(body, 'minimum_approval')) {
         reject('InvalidInstalledRowEffect');
       }
       if (managedTargetPlanRecipes !== undefined) {
@@ -273,8 +273,7 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
         ...(standardText?.admitsNull(mapping.resource, body) === true ? {standardTextAcceptsNull: true as const} : {}),
         rules: Object.freeze(body.permission_rules ?? []),
         ...(body.store_command === undefined ? {} : {
-          storeCommand: Object.freeze({...body.store_command})}),
-        approval: body.minimum_approval});
+          storeCommand: Object.freeze({...body.store_command})})});
     }));
     const installedCommands = Object.freeze((commands as readonly CommandInput[]).map(command => {
       const body = JSON.parse(command.body) as CommandBody;

@@ -75,7 +75,7 @@ fn tuple_plan_fixture_mappings(
   )
   let connector = "{\"connector\":\"example\",\"connector_id\":\"example\",\"connector_version\":\"v1\"}"
   let mapping =
-    #|{"connector_manifest_cid":"@connector","conversions":[],"mapping_ref":"mapping:example.record.v1","minimum_approval":"required","permission_rules":[{"effect_kind":"delete","selector_class":"match_tuple","write_fields":[],"permissions":["scope:delete"]}],"primary_identity":{"kind":"tuple","fields":["a","b"]},"required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","row_mapping":{},"schema":"actql.mapping_contract/0.2","target_ref":"connector://example/record","target_schema":@schema,"target_schema_identity":"@identity","version":"v1","writable_fields":[]}
+    #|{"connector_manifest_cid":"@connector","conversions":[],"mapping_ref":"mapping:example.record.v1","permission_rules":[{"effect_kind":"delete","selector_class":"match_tuple","write_fields":[],"permissions":["scope:delete"]}],"primary_identity":{"kind":"tuple","fields":["a","b"]},"required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","row_mapping":{},"schema":"actql.mapping_contract/0.2","target_ref":"connector://example/record","target_schema":@schema,"target_schema_identity":"@identity","version":"v1","writable_fields":[]}
   let (mapping, _) = tuple_plan_fixture_seal(
     mapping
     .replace(

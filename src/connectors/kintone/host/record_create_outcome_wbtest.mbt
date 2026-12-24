@@ -53,7 +53,6 @@ fn create_outcome_mapping() -> (
     original,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   (mapping, create_mapping_request(catalog, ["Subject", "Tags"]))

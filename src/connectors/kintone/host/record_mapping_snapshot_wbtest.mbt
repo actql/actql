@@ -6,7 +6,6 @@ test "UPDATE Mapping original before fields survive escaped declaration metadata
     original,
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   record_declaration(original).views[0].fields.clear()
@@ -25,7 +24,6 @@ test "UPDATE Mapping exact writes survive escaped Mapping metadata mutation" {
     update_mapping_declaration(catalog),
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let exposed = record_update_mapping(owned)
@@ -48,7 +46,6 @@ test "UPDATE Mapping schema names come from the checked body before any escaped 
     original,
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_false(

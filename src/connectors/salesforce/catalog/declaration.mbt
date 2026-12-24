@@ -1346,7 +1346,6 @@ pub fn prepare_execution_mapping(
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", Json("none")),
         ("row_mapping", object(row_mapping)),
       ],
       "mapping_contract_cid",

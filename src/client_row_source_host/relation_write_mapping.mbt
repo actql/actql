@@ -19,7 +19,6 @@ pub(all) struct RowRelationWriteSpec {
   writable_fields : Array[String]
   required_fields : Array[String]
   permission : String
-  approval : String
 }
 
 ///|
@@ -102,7 +101,6 @@ fn prepare_relation_row_write_mapping_original(
     spec.writable_fields.length() > limits.max_fields ||
     spec.required_fields.length() > limits.max_fields ||
     spec.permission.is_empty() ||
-    (spec.approval != "none" && spec.approval != "required") ||
     !distinct(spec.writable_fields) ||
     !distinct(spec.required_fields) ||
     spec.writable_fields.contains(primary_identity) ||
@@ -260,7 +258,6 @@ fn prepare_relation_row_write_mapping_original(
     RelationKeyUpsert(native_identity~, ..) => native_identity
     _ => primary_identity
   }
-  let approval = spec.approval
   let writer = @encode.writer(
     limits.max_bytes,
     limits.max_nodes,
@@ -388,7 +385,6 @@ fn prepare_relation_row_write_mapping_original(
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", Json(approval)),
         ("row_mapping", object(row_mapping)),
       ],
       "mapping_contract_cid",

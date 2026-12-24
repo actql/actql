@@ -90,7 +90,6 @@ test "kintone CREATE Mapping retains original required evidence Array Contract a
     original,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let mapping = record_create_mapping(owned)
@@ -121,7 +120,6 @@ test "kintone CREATE does not use provider defaults to replace required sources"
       original,
       "inquiries",
       [{ target: "Tags", field: "tags", null_behavior: "reject", }],
-      "required",
       delete_declaration_limits(),
     )
     is Err(MissingRequiredField("Subject")),
@@ -131,7 +129,6 @@ test "kintone CREATE does not use provider defaults to replace required sources"
       original,
       "inquiries",
       [{ target: "Subject", field: "subject", null_behavior: "omit", }],
-      "required",
       delete_declaration_limits(),
     )
     is Err(InvalidNullBehavior("Subject")),
@@ -145,7 +142,6 @@ test "kintone CREATE omission is explicit and foreign or extra writes do not cor
     create_mapping_declaration(catalog),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let omitted = create_mapping_request(catalog, ["Subject"])
@@ -181,7 +177,6 @@ test "escaped CREATE Mapping metadata cannot weaken original required or intende
     create_mapping_declaration(catalog),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let mapping = record_create_mapping(owned)

@@ -269,7 +269,7 @@ function mappingOf(moon: Common, profile: Profile, site: Site, declaration: unkn
     collection_identity: {spreadsheet_id: site.spreadsheetId, sheet_id: site.appendSheetId},
     fields: site.columns, create: {fields: site.columns.map(column => column.name),
       required: site.columns.map(column => column.name),
-      permission: SHEETS_APPEND_OPERATION, approval: 'required'}}]});
+      permission: SHEETS_APPEND_OPERATION}}]});
   if (sourceInitialization !== undefined) {
     const constructor = Object.getOwnPropertyDescriptor(sourceInitialization, 'prepareMappings');
     if (!constructor || !Object.hasOwn(constructor, 'value') || typeof constructor.value !== 'function') {

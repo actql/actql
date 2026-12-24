@@ -56,7 +56,6 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
   connection : String
   resource : String
   permissions : Array[String]
-  approval : String?
   capability : String
   footprint : String
   rows : FixedArray[NativeLocalRegisteredEffectPreviewRow]
@@ -391,7 +390,7 @@ fn build_native_local_effect_preview(
         entry._retained_artifact is Some(artifact) else {
         fail_native_local_effect_preview(TargetMapping)
       }
-      let (target, binding, permissions, approval) = match registered_targets {
+      let (target, binding, permissions) = match registered_targets {
         Some(originals) => {
           guard (creating || deleting || upserting || descriptor.2 == "update") &&
             originals.get(index) is Some(selected) &&
@@ -402,7 +401,6 @@ fn build_native_local_effect_preview(
             RegisteredPreviewTarget(selected),
             selected.binding,
             Json::array(selected.permissions.map(value => Json::string(value))),
-            selected.approval,
           )
         }
         None => {
@@ -424,7 +422,6 @@ fn build_native_local_effect_preview(
             FilePreviewTarget(selected, owner, mapping),
             selected.binding,
             permissions,
-            Some("required"),
           )
         }
       }
@@ -692,9 +689,6 @@ fn build_native_local_effect_preview(
         "row_order": [],
         "effect_member_preview_cid": Json::string(pending),
         "executed": false,
-      }
-      if approval is Some(value) {
-        body["approval"] = Json::string(value)
       }
       let rules = @stage_results.effect_static_candidate_mapping_rules(
         @checked.effect_program_static_effects(

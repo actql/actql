@@ -16,7 +16,6 @@ import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-phys
 import {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPreview} from './installed-row-effect-preview.mjs';
 import {runtimePair, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
-import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 
 // Admission/provenance tests only. Core issuance and physical dispatch are not
 // replaced with successful doubles; accepted recovery stops before the Ledger.
@@ -54,7 +53,7 @@ async function fixture(t, variants = [{}, {}]) {
       mappingRef, mappingCid: identity};
     const options = {moon, mappings: [{resource: 'records', mappingRef,
       mappingCid: identity, body: JSON.stringify({mapping_contract_cid: identity,
-        target_ref: target, minimum_approval: 'required', permission_rules: [
+        target_ref: target, permission_rules: [
           {effect_kind: kind, permissions: ['write']}], primary_identity: ['id']})}],
     environmentWire: '{}', connectorId: name, connectorRegistration: name,
     connectorRevision: `${name}/0.1`, connection: name,
@@ -258,8 +257,6 @@ test('schema-valid Command without approval minimum reaches the actual installed
   assert.deepEqual(f.calls, ['close:owner-0']);
 });
 
-const {admitCommittedRow} = createInstalledRowEffectCommit({moon: commonMoon});
-
 test('compiled Effect bindings preserve JS row order and reject a mismatched commit decision', () => {
   const changes = [{row_preview_cid: 'first'}, {row_preview_cid: 'second'}];
   const refuseOrder = () => {throw new Error('InstalledRowEffectPreviewOrderMismatch');};
@@ -290,37 +287,7 @@ test('a commit decision without its original connection keeps the authorization 
   assert.throws(() => commitDecisions([decision], 'original', [member]), {code: 'InstalledRowEffectCommitNotAuthorized'});
 });
 
-test('Command dispatch adds no contract floor to the original Account allow or immediate permit', () => {
-  // Exact production admission. Decisions are explicit DATA here;
-  // the separate original authorization gate owns interpretation and custody.
-  const originalRow = {};
-  const command = {kind: 'command', command: {approval: 'required'}};
-  for (const basis of ['account_allow', 'permitted_by_host']) {
-    assert.strictEqual(admitCommittedRow(command, {action: 'dispatch', basis}, () => originalRow), originalRow);
-  }
-  const mapping = {kind: 'update', mapping: {approval: 'required'}};
-  for (const decision of [
-    {basis: 'account_allow'},
-    {basis: 'resumed', checkpointCid: cid('a')},
-    {basis: 'resumed', resolutionCid: cid('b')},
-  ]) {
-    assert.throws(() => admitCommittedRow(mapping, {action: 'dispatch', ...decision}, () =>
-      assert.fail('the original row was inspected before approval')),
-      error => error.code === 'InstalledRowEffectApprovalRequired' && isEffectPreparationRefusal(error));
-  }
-  const decision = {action: 'dispatch', basis: 'resumed', checkpointCid: cid('a'), resolutionCid: cid('b')};
-  let admissions = 0;
-  assert.strictEqual(admitCommittedRow(mapping, decision, () => {
-    admissions++;
-    return originalRow;
-  }), originalRow);
-  assert.equal(admissions, 1);
-  const originalRefusal = new Error('original Preview row was refused');
-  assert.throws(() => admitCommittedRow(mapping, decision, () => { throw originalRefusal; }),
-    error => error === originalRefusal);
-});
-
-test('Command Preview omits contract approval DATA while Mapping carriage stays exact', () => {
+test('Command and Mapping Previews omit contract approval DATA', () => {
   // Execute the complete original builder with explicit descriptor, identity,
   // source-binding and canonicalization ports. This does not issue Core facts.
   const ok = value => ({$tag: 1, _0: value});
@@ -350,7 +317,7 @@ test('Command Preview omits contract approval DATA while Mapping carriage stays 
     payloads: members.map(() => ({summary: {artifact: {}}, localResultArtifact: {identity: cid('5')}}))});
   const effects = JSON.parse(result.wire).effects;
   assert.equal(Object.hasOwn(effects[0], 'approval'), false);
-  assert.equal(effects[1].approval, 'required');
+  assert.equal(Object.hasOwn(effects[1], 'approval'), false);
 });
 
 function commandAccountGate(outcome, answer = 'permit') {
@@ -410,14 +377,12 @@ function commandAccountGate(outcome, answer = 'permit') {
 }
 
 test('Command uses the same original Account gate for allow deny no-match immediate permit reject and defer', async () => {
-  const member = {kind: 'command', command: {}};
   for (const [outcome, answer, allowed] of [['allow', 'permit', true], ['deny', 'permit', false],
     ['no_match', 'permit', false], ['delegate', 'permit', true], ['delegate', 'reject', false], ['delegate', 'defer', false]]) {
     const x = commandAccountGate(outcome, answer);
     try {
       const enter = async () => {
         const decision = await requireAuthorizedDispatch(x.gate, 'effect_commit', x.scope, {subjectCid: x.subjectCid});
-        assert.strictEqual(admitCommittedRow(member, decision, () => decision), decision);
         assertAuthorizationAccountCurrent(decision);
         assert.ok(authorizationDispatchFacts(decision));
         assert.equal(decision.checkpointCid, undefined);
@@ -447,7 +412,6 @@ test('Command defer still requires the same committed Set Resolution original cl
     const original = await resume();
     assert.equal(original.action, 'dispatch');assert.equal(original.basis, 'resumed');
     assert.equal(original.checkpointCid, cid('b'));assert.equal(original.resolutionCid, cid('c'));
-    assert.strictEqual(admitCommittedRow({kind: 'command', command: {}}, original, () => original), original);
     assertAuthorizationAccountCurrent(original);
     assert.throws(() => assertAuthorizationAccountCurrent({...original}), {code: 'ForeignAuthorizationDecision'});
     original.admission.enter();
@@ -474,7 +438,7 @@ test('Command constructor refuses an illegal minimum or foreign whole-body ident
   }
 });
 
-test('Local STORE declaration keeps its separate Mapping floor while its Command carries none', () => {
+test('Local STORE links its Mapping and Command without an approval field', () => {
   // Actual pure declaration assembler, explicit original declaration DATA.
   // rootPath is identity DATA only: no filesystem, Account or grant is opened.
   const hash = value => `sha256:${createHash('sha256').update(canonicalJson(value)).digest('hex')}`;
@@ -488,7 +452,7 @@ test('Local STORE declaration keeps its separate Mapping floor while its Command
     rootPath: '/fixture/local-root', maxBytes: 65536});
   const command = JSON.parse(selected.commandWire), mapping = JSON.parse(selected.mappingWire);
   assert.equal(Object.hasOwn(command, 'minimum_approval'), false);
-  assert.equal(mapping.minimum_approval, 'required');
+  assert.equal(Object.hasOwn(mapping, 'minimum_approval'), false);
   assert.equal(mapping.store_command.command_contract_cid, command.contract_cid);
   assert.equal(mapping.store_command.catalog_cid, JSON.parse(selected.declarationWire).catalog_cid);
 });
@@ -584,7 +548,6 @@ test('out-of-order Catalog refreshes preserve their exact dispatch originals', a
     admitCapability: () => ({identity: 'capability'}),
     routeOf: () => 'route',
     commitDecisions: () => new Map(),
-    admitCommittedRow: () => undefined,
     scopeKey: () => 'scope',
     admitRow: () => ({}),
     installedEffectWriteOperation: () => 'create',

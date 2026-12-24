@@ -155,15 +155,12 @@ pub fn client_program_kintone_delete_response_request(
 pub fn client_program_kintone_prepare_delete_mapping(
   original : @kintone_host.RecordDeclaration,
   resource : String,
-  approval : String,
   limits : @client_row_source_host.RowDeclarationLimits,
 ) -> Result[
   @kintone_host.RecordDeleteMapping,
   @client_row_source_host.RowMappingIssue,
 ] {
-  @kintone_host.prepare_record_delete_mapping(
-    original, resource, approval, limits,
-  )
+  @kintone_host.prepare_record_delete_mapping(original, resource, limits)
 }
 
 ///|

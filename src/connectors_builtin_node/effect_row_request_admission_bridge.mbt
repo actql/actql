@@ -4,41 +4,11 @@ pub type JsEffectRequestRow
 
 ///|
 #external
-pub type JsEffectCommitRow
-
-///|
-#external
-pub type JsEffectCommitRefusal
-
-///|
-extern "js" fn throw_effect_commit_error(
-  cause : JsEffectCommitRefusal,
-) -> JsEffectCommitRow = "(cause) => { throw cause; }"
-
-///|
-#external
-pub type JsEffectCommitMember
-
-///|
-#external
 pub type JsEffectCommitDecision
 
 ///|
 #external
 pub type JsEffectCommitScopes
-
-///|
-extern "js" fn JsEffectCommitMember::kind(self : Self) -> String = "(member) => member.kind"
-
-///|
-extern "js" fn JsEffectCommitMember::approval(self : Self) -> String = "(member) => member.mapping.approval ?? ''"
-
-///|
-extern "js" fn JsEffectCommitDecision::approval_fields(
-  self : Self,
-) -> FixedArray[String] =
-  #|(decision) => [decision?.basis, decision?.checkpointCid, decision?.resolutionCid]
-  #|  .map(value => typeof value === 'string' ? value : '')
 
 ///|
 extern "js" fn JsEffectCommitDecision::scope_fields(
@@ -58,31 +28,6 @@ extern "js" fn effect_decisions_by_scope(
 ) -> JsEffectCommitScopes =
   #|(decisions, scopes) => new Map(decisions.map((decision, index) =>
   #|  [JSON.stringify(scopes[index]), decision]))
-
-///|
-#export_name("clientAdmitEffectCommitRow")
-pub fn client_admit_effect_commit_row(
-  original_member : JsEffectCommitMember,
-  decision : JsEffectCommitDecision,
-  admit_original : () -> JsEffectCommitRow,
-  approval_refusal : () -> JsEffectCommitRefusal,
-) -> JsEffectCommitRow {
-  let fields = decision.approval_fields()
-  let result : Result[JsEffectCommitRow, @effect.EffectCommitRowIssue[Unit]] = @effect.admit_effect_commit_row(
-    original_member.kind(),
-    () => original_member.approval(),
-    fields[0],
-    fields[1],
-    fields[2],
-    () => Ok(admit_original()),
-  )
-  match result {
-    Ok(row) => row
-    Err(ApprovalRequired) => throw_effect_commit_error(approval_refusal())
-    Err(PreviewRejected(_)) =>
-      abort("Unreachable JS Effect commit admission result")
-  }
-}
 
 ///|
 #export_name("clientAdmitEffectCommitScopes")

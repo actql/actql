@@ -86,7 +86,6 @@
           }
         },
         "conversions": [],
-        "minimum_approval": "required",
         "required_permissions": [],
         "permission_rules": [
           {
@@ -101,7 +100,7 @@
             ]
           }
         ],
-        "mapping_contract_cid": "sha256:b952a5acf065b108c8fa9ec939c5298bf13c73da0cfe827b4b41445c5bbc47c7"
+        "mapping_contract_cid": "sha256:02a402d4845cb05e10189f84865b72773cf0f95c48643d5dcf6f523803cb974d"
       }
     ],
     "model_task_contracts": [
@@ -204,7 +203,7 @@
         "version": "actql-capacity-host-policy/0.1"
       }
     },
-    "evidence_bundle_cid": "sha256:3497da6024e88702936ae75a95f05fb197c22bd6a0d5f9dcddf7d5f80fab0844"
+    "evidence_bundle_cid": "sha256:3d38415dc82f470e5b879b909a1fe0c532d25e3c0d4c896a44e5f273b1d1a453"
   },
   "declarations": {
     "salesforce.opportunities": {
@@ -281,7 +280,7 @@
   },
   "sql": "SELECT o.id AS id, o.StageName, o.NextStep,\n       c.content AS notes\nFROM salesforce.opportunities AS o\nJOIN drive.files AS f ON f.name = o.name\nJOIN drive.contents AS c USING (resource, version)\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:deal-review.v1`\n     INPUT (StageName, NextStep, notes) AS review\n|> WHERE review.outcome = 'ok' AND review.value.changed\n|> RESULT updates\n|> EFFECT UPDATE salesforce.Opportunity\n     ID id SET (\n       StageName = review.value.stage,\n       NextStep = review.value.next_step\n     );",
   "qualification": "Independent complete typed compiler inputs for the current README deal-review example. Source declarations are static contracts, not observed rows, issued ResourceRef/ContentRef values, installed connector authority or model execution. File names are not keys; the authored ASSERT UNIQUE BY enforces deal correlation.",
-  "expected_environment_cid": "sha256:3497da6024e88702936ae75a95f05fb197c22bd6a0d5f9dcddf7d5f80fab0844",
+  "expected_environment_cid": "sha256:3d38415dc82f470e5b879b909a1fe0c532d25e3c0d4c896a44e5f273b1d1a453",
   "expected_input_fields": [
     "StageName",
     "NextStep",

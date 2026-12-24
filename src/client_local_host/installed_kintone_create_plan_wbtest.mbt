@@ -47,7 +47,6 @@ fn installed_kintone_create_fixture() -> (
     original,
     "inquiries",
     [{ target: "Subject", field: "originalSubject", null_behavior: "reject", }],
-    "required",
     bounds,
   ).unwrap()
   let mapping = @kintone_host.record_create_mapping(selected)

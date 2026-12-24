@@ -5,7 +5,6 @@ test "mapped CREATE execution retains same Form required fields and omitted opti
     create_mapping_declaration(catalog),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let request = prepare_record_create_execution_request(
@@ -44,7 +43,6 @@ test "mapped CREATE missing required or extra intended fields refuses before exp
     create_mapping_declaration(create_mapping_catalog()),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   for
@@ -83,7 +81,6 @@ test "copied CREATE Mapping retaining every original field is not the original" 
     original,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let copied : RecordCreateMapping = { ..mapping, }
@@ -124,7 +121,6 @@ fn restore_create_mapping() -> RecordCreateMapping {
     create_mapping_declaration(create_mapping_catalog()),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
 }

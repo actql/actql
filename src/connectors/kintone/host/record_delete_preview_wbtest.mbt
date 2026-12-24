@@ -28,7 +28,6 @@ fn delete_preview_mapping(
   prepare_record_delete_mapping(
     delete_original_declaration(catalog),
     "inquiries",
-    "required",
     delete_declaration_limits(),
   ).unwrap()
 }
@@ -320,7 +319,6 @@ test "kintone before preserves checked array order duplicates and exact selected
   let mapping = prepare_record_delete_mapping(
     original,
     "inquiries",
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let page = @catalog.project_record_page(

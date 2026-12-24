@@ -15,7 +15,6 @@ pub fn prepare_record_update_mapping(
   original : RecordDeclaration,
   resource : String,
   sources : Array[@rows.RowMappingSource],
-  approval : String,
   limits : @rows.RowDeclarationLimits,
 ) -> Result[RecordUpdateMapping, @rows.RowMappingIssue] {
   if original.declaration.connector_registration != "kintone" ||
@@ -41,7 +40,6 @@ pub fn prepare_record_update_mapping(
         writable_fields: writable,
         required_fields: [],
         permission: "kintone:records:update",
-        approval,
       },
       sources,
       limits,

@@ -51,7 +51,6 @@
           }
         ],
         "required_permissions": [],
-        "minimum_approval": "none",
         "row_mapping": {
           "content": {
             "field": "content",
@@ -67,7 +66,7 @@
           "command_ref": "command:fixture.upload.v1",
           "command_contract_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2"
         },
-        "mapping_contract_cid": "sha256:7d2514050811313eeb33ef05a6a694c0dfb5bbfd6cf1347a072853b6320b459a"
+        "mapping_contract_cid": "sha256:61b3ba94a7bf5801018a1d815b6753d52987add79e4a80566dfe910cfe090b4b"
       }
     ],
     "source_views": [],
@@ -289,10 +288,10 @@
         }
       ]
     },
-    "evidence_bundle_cid": "sha256:f90cdb6f1b80d81f2ca9707aa5378f63be5aae1dc73b9a6c7e0028dd5f837c3f"
+    "evidence_bundle_cid": "sha256:73711225d029eb36596d8bf952d7ee9576939b2f8163f2182d7b63debeef00f9"
   },
-  "expected_environment_cid": "sha256:f90cdb6f1b80d81f2ca9707aa5378f63be5aae1dc73b9a6c7e0028dd5f837c3f",
-  "expected_mapping_cid": "sha256:7d2514050811313eeb33ef05a6a694c0dfb5bbfd6cf1347a072853b6320b459a",
+  "expected_environment_cid": "sha256:73711225d029eb36596d8bf952d7ee9576939b2f8163f2182d7b63debeef00f9",
+  "expected_mapping_cid": "sha256:61b3ba94a7bf5801018a1d815b6753d52987add79e4a80566dfe910cfe090b4b",
   "catalog_cid": "sha256:a937153e39e2f69f5d6893275d3b6a7457498cc22627a1152627d473897f8757",
   "command_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2",
   "collection_identity_body": {

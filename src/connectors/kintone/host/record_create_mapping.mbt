@@ -16,7 +16,6 @@ pub fn prepare_record_create_mapping(
   original : RecordDeclaration,
   resource : String,
   sources : Array[@rows.RowMappingSource],
-  approval : String,
   limits : @rows.RowDeclarationLimits,
 ) -> Result[RecordCreateMapping, @rows.RowMappingIssue] {
   if original.declaration.connector_registration != "kintone" ||
@@ -58,7 +57,6 @@ pub fn prepare_record_create_mapping(
         writable_fields: writable,
         required_fields: required,
         permission: "kintone:records:create",
-        approval,
       },
       sources,
       limits,

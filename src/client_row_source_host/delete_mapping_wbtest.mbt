@@ -36,7 +36,6 @@ fn original_delete_mapping(declaration : RowDeclaration) -> RowMapping {
     "records",
     "id",
     "fixture:delete",
-    "required",
     delete_mapping_limits(),
   ).unwrap()
 }
@@ -48,7 +47,7 @@ test "DELETE Mapping retains original manifest full schema and no proposed-value
   assert_eq(
     mapping.body,
     (
-      #|{"connector_manifest_cid":"sha256:5fa04bd432bc9b4a4b5b777502699b8acb1c94e049c449b9a15a6cb08293f47d","conversions":[],"mapping_contract_cid":"sha256:9c14d11bfbbf6c423411f3bb7f156709954fe13437cb6cd4fe1e07baef8a8980","mapping_ref":"mapping:original-delete/records/delete-5e1ac3629b05d411.v1","minimum_approval":"required","permission_rules":[{"effect_kind":"delete","permissions":["fixture:delete"],"selector_class":"id","write_fields":[]}],"primary_identity":"id","required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:8d405a8763bfe82c234811a4af5e47f59588f9c5a5cc1cea596f6bfe4fcfc416","row_mapping":{},"schema":"actql.mapping_contract/0.1","target_ref":"connector://original-delete/records","target_schema":{"additional_properties":false,"fields":{"id":{"nullable":false,"type":"string"},"value":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"target_schema_identity":"sha256:adfed565bc1dc4bff1f6a90f20e7548a777c5df0cc16acdf55255016949acbf9","version":"fixture/0.1","writable_fields":[]}
+      #|{"connector_manifest_cid":"sha256:5fa04bd432bc9b4a4b5b777502699b8acb1c94e049c449b9a15a6cb08293f47d","conversions":[],"mapping_contract_cid":"sha256:79de7e3a1f9a842b2bf784b86e1592acf119d564a07ae450ae6f596687513d73","mapping_ref":"mapping:original-delete/records/delete-5e1ac3629b05d411.v1","permission_rules":[{"effect_kind":"delete","permissions":["fixture:delete"],"selector_class":"id","write_fields":[]}],"primary_identity":"id","required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:8d405a8763bfe82c234811a4af5e47f59588f9c5a5cc1cea596f6bfe4fcfc416","row_mapping":{},"schema":"actql.mapping_contract/0.1","target_ref":"connector://original-delete/records","target_schema":{"additional_properties":false,"fields":{"id":{"nullable":false,"type":"string"},"value":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"target_schema_identity":"sha256:adfed565bc1dc4bff1f6a90f20e7548a777c5df0cc16acdf55255016949acbf9","version":"fixture/0.1","writable_fields":[]}
     ),
   )
   assert_eq(mapping.resource, "records")
@@ -60,7 +59,6 @@ test "DELETE Mapping retains original manifest full schema and no proposed-value
     Some(original.manifest_entry_cid),
   )
   assert_eq(spec_text(body, "primary_identity"), Some("id"))
-  assert_eq(spec_text(body, "minimum_approval"), Some("required"))
   guard body is Object(entries) else { fail("OriginalMappingObjectRequired") }
   assert_eq(entries.get("row_mapping"), Some(({} : Json)))
   assert_eq(entries.get("writable_fields"), Some(([] : Json)))
@@ -100,8 +98,7 @@ test "DELETE Mapping retains original manifest full schema and no proposed-value
     original,
     "records",
     "id",
-    "fixture:delete",
-    "none",
+    "fixture:delete-other",
     delete_mapping_limits(),
   ).unwrap()
   assert_true(changed.mapping_cid != mapping.mapping_cid)
@@ -115,7 +112,6 @@ test "DELETE Mapping rejects absent or nullable identity foreign Resource and in
       "records",
       "id",
       "fixture:delete",
-      "required",
       delete_mapping_limits(),
     )
     is Err(InvalidSpecification),
@@ -127,7 +123,6 @@ test "DELETE Mapping rejects absent or nullable identity foreign Resource and in
         "records",
         name,
         "fixture:delete",
-        "required",
         delete_mapping_limits(),
       )
       is Err(InvalidSpecification),
@@ -139,25 +134,20 @@ test "DELETE Mapping rejects absent or nullable identity foreign Resource and in
       "other",
       "id",
       "fixture:delete",
-      "required",
       delete_mapping_limits(),
     )
     is Err(NotWritable("other")),
   )
-  for
-    (permission, approval) in [("", "required"), ("fixture:delete", "default")] {
-    assert_true(
-      prepare_row_delete_mapping(
-        delete_mapping_declaration(),
-        "records",
-        "id",
-        permission,
-        approval,
-        delete_mapping_limits(),
-      )
-      is Err(InvalidSpecification),
+  assert_true(
+    prepare_row_delete_mapping(
+      delete_mapping_declaration(),
+      "records",
+      "id",
+      "",
+      delete_mapping_limits(),
     )
-  }
+    is Err(InvalidSpecification),
+  )
 }
 
 ///|
@@ -172,20 +162,16 @@ test "DELETE Mapping caller ceilings apply before parsing original envelope and 
     ] {
     assert_true(
       prepare_row_delete_mapping(
-        original, "records", "id", "fixture:delete", "required", limits,
+        original, "records", "id", "fixture:delete", limits,
       )
       is Err(_),
     )
   }
   assert_true(
-    prepare_row_delete_mapping(
-      original,
-      "records",
-      "id",
-      "fixture:delete",
-      "required",
-      { ..delete_mapping_limits(), max_bytes: 0, },
-    )
+    prepare_row_delete_mapping(original, "records", "id", "fixture:delete", {
+      ..delete_mapping_limits(),
+      max_bytes: 0,
+    })
     is Err(InvalidSpecification),
   )
   assert_eq(
@@ -210,7 +196,6 @@ test "DELETE Mapping refuses mutated original schema and view envelopes without 
       "records",
       "id",
       "fixture:delete",
-      "required",
       delete_mapping_limits(),
     )
     is Err(InvalidSpecification),
@@ -226,7 +211,6 @@ test "DELETE Mapping refuses mutated original schema and view envelopes without 
       "records",
       "id",
       "fixture:delete",
-      "required",
       delete_mapping_limits(),
     )
     is Err(InvalidSpecification),
@@ -345,7 +329,6 @@ test "DELETE Mapping preserves a required Array field and refuses invented condi
       "records",
       "id",
       "fixture:delete",
-      "required",
       delete_mapping_limits(),
     )
   }

@@ -6,7 +6,6 @@ test "kintone UPDATE Mapping refuses copied DATA with the same retained declarat
     original,
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let copied : RecordUpdateMapping = { ..mapping, }
