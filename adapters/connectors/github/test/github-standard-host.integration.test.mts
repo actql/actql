@@ -405,8 +405,7 @@ function testAdopted(name: string, run: (t: TestContext, mode: AdoptedMode) => P
 
 for (const withComment of [false, true]) {
   test(`GitHub comment Source reads nine issues with ${withComment ? 'one comment in three requests' : 'no comments in two requests'}`, async t => {
-    const setup = await installation(t, {issueComments: true,
-      adoptedCommentRead: !withComment});
+    const setup = await installation(t, {issueComments: true, adoptedCommentRead: true});
     const repository = setup.state.repositories.get('R_hello');
     assert.ok(repository);
     repository.issues = Array.from({length: 9}, (_, index) => ({number: index + 1,
@@ -428,9 +427,10 @@ for (const withComment of [false, true]) {
     const state = await run.wait();
     const requests = setup.api.seen().slice(before);
     assert.equal(state.status, 'succeeded', `${state.status} after ${requests.length} provider requests: ${JSON.stringify(state)}`);
-    assert.deepEqual(await run.result('issues').all(), withComment ? [
+    const expectedRows = withComment ? [
       {id: '9007199254740993', subject_number: '5', body: 'One original comment'},
-    ] : []);
+    ] : [];
+    assert.deepEqual(await run.result('issues').all(), expectedRows);
     assert.deepEqual(requests.map(entry => {
       const {query, variables} = JSON.parse(entry.body);
       if (query.startsWith('query ActqlCommentSubjects(')) {
@@ -440,7 +440,6 @@ for (const withComment of [false, true]) {
       return ['comments', variables.id];
     }), withComment ? [['issues', 'R_hello'], ['comments', 'I_5'], ['pullRequests', 'R_hello']]
       : [['issues', 'R_hello'], ['pullRequests', 'R_hello']]);
-    if (withComment) return;
 
     assert.equal(before, 1);
     assert.equal(state.result_available, true);
@@ -472,8 +471,10 @@ for (const withComment of [false, true]) {
     assert.equal(cold.state.run_id, state.run_id);
     assert.equal(cold.state.status, 'succeeded');
     assert.equal(cold.state.control?.physical_stop, 'confirmed');
-    assert.equal(await native('read', ...input, '--result-name', 'issues', '--attempt-id', 'github-sdk-cold-read',
-      '--purpose', 'inspection', '--format', 'jsonl', '--max-output-bytes', '65536'), '');
+    const delivered = await native('read', ...input, '--result-name', 'issues', '--attempt-id', 'github-sdk-cold-read',
+      '--purpose', 'inspection', '--format', 'jsonl', '--max-output-bytes', '65536');
+    const rows = delivered === '' ? [] : delivered.trimEnd().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(rows, expectedRows);
     const coldSends = setup.api.seen().length - before - requests.length;
     assert.equal(coldSends, 0);
     t.diagnostic(JSON.stringify({runId: state.run_id, physicalStop: cold.state.control.physical_stop,
