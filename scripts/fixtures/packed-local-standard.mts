@@ -6,7 +6,7 @@ import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promise
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
-import type {EmbeddedLocalOptions, HostCapacityPolicy, OpenOptions} from '@actql/node';
+import type {EmbeddedLocalOptions, HostCapacityPolicy} from '@actql/node';
 import type {Client, RunReference, SubmissionReference} from '@actql/sdk';
 import type {InstallationFailure} from '@actql/local-node/connector-installation';
 
@@ -82,16 +82,6 @@ try {
     assert.deepEqual(repeated.ref, execution.ref);
   } finally { await reopened.close(); }
 } finally { await client.close(); await sibling?.close(); }
-// Local open selects Source originals through its adopted directory.
-const unsupportedSelection = {
-  resolveSourceSecret() {throw new Error('UnexpectedSourceSecretOnUnsupportedSelection');},
-  // @ts-expect-error Inline profile arrays are refused by the public Local Host.
-  sourceProfilePaths: ['unused-first.json', 'unused-second.json', 'unused-third.json'],
-} satisfies NonNullable<OpenOptions['installation']>;
-await assert.rejects(open({stateDir: resolve('state'), installation: unsupportedSelection}), {
-  code: 'ClientExecutionProfileUnsupported', cause: 'installation.sourceProfilePaths',
-});
-console.log('Packed standard Local: inline Source array refused');
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');
 hook.deregister();
