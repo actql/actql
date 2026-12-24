@@ -159,6 +159,7 @@ pub(all) enum CooperativeSourceFailure {
   SourceNotCurrent
   Capture
 }
+pub fn CooperativeSourceFailure::observed_row_limit(Self) -> Bool
 
 pub(all) enum NativeAcquisitionExecutionIssue {
   RuntimeState

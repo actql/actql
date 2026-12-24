@@ -153,6 +153,6 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
     Row(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
       Some(HttpResponseLimit)
     ForeignResponse => Some(HttpInvalidResponse)
-    Read(_) | Row(_) => Some(HttpUnavailable)
+    Read(_) | Row(_) => Some(SourceUnavailable)
   }
 }

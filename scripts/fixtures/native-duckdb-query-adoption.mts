@@ -112,7 +112,8 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
       ...(acquisitionPlanning === undefined ? {} : {acquisition_planning: acquisitionPlanning})};
   });
   const [primary, ...additional] = bindings;
-  Object.assign(resident, primary, {duckdb_library: library});
+  Object.assign(resident, primary);
+  resident.engine.library = library;
   if (additional.length) resident.additional_sources = additional;
   const queryAliases = sources.flatMap(({alias}, index) => {
     if (alias === undefined) return [];

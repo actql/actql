@@ -3051,6 +3051,7 @@ pub fn[I] NativeLocalInstalledSiteMaterial::finish_construction(Self[I], Bool) -
 pub struct NativeLocalInstalledSources {
   // private fields
 }
+pub fn NativeLocalInstalledSources::allows_project_directory(Self) -> Bool
 pub fn NativeLocalInstalledSources::configuration_originals(Self) -> Array[(String, Bytes)]
 pub fn NativeLocalInstalledSources::declared_file(Self) -> NativeLocalDeclaredFileSourceOriginal?
 pub fn NativeLocalInstalledSources::empty() -> Self
@@ -3867,7 +3868,8 @@ pub fn NativeLocalResidentSourceRun::new() -> Self
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
-  duckdb_library : String
+  engine_registration : String
+  engine_library : String
   query_contract_body : String
   evidence_contract_body : String
   fragment_contract_body : String
@@ -4364,7 +4366,6 @@ pub(all) struct NativeLocalSourceQueryAlias {
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
   FileCapacity(@physical_resources.PublicationByteRefusal)
-  DuckDB(@host_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
   HttpProviderQuotaExhausted
@@ -4374,7 +4375,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpDuplicateKey
   HttpInvalidResponse
   HttpCredentialDenied
-  HttpUnavailable
+  SourceUnavailable
   HttpRetryWaitFailed
   ComputeSearchLimit(String)
   DelegationUnavailable

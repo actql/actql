@@ -323,7 +323,7 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     sourceDirectory, environmentName: 'environment.json', run, read,
     ...(files ? {} : {source, configured: selected.environment})});
   if (files) await writeFile(filePayload, canonicalText(files.payload));
-  source.native.source.duckdb_library = duckdbLibrary;
+  source.native.source.engine.library = duckdbLibrary;
   if (preferBroadForSecond) {
     const [second] = source.native.source.additional_sources ?? [];
     assert(second);

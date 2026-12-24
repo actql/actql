@@ -213,7 +213,7 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
     Wait(_) => HttpRetryWaitFailed
     Charge(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
       HttpResponseLimit
-    Charge(_) => HttpUnavailable
+    Charge(_) => SourceUnavailable
     ReadScope(AuthorizationDenied)
     | Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))
     | Credential(
@@ -238,8 +238,8 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
         ResponseLimit => HttpResponseLimit
         InvalidResponse => HttpInvalidResponse
         CredentialDenied => HttpCredentialDenied
-        Unavailable => HttpUnavailable
+        Unavailable => SourceUnavailable
       }
-    ReadScope(_) | Grant(_) | Credential(_) => HttpUnavailable
+    ReadScope(_) | Grant(_) | Credential(_) => SourceUnavailable
   }
 }

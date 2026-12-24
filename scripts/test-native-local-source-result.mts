@@ -35,7 +35,7 @@ type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resu
 type SourceBinding = {source_ref: string; source_contract_cid: string; database_file: string;
   memory_bytes: number; schema: string; table: string};
 type SourceRate = {fixed_ms: number; per_row_ms: number};
-type SourceFixture = {native: {source: SourceBinding & {duckdb_library?: string; contracts: Record<string, string>;
+type SourceFixture = {native: {source: SourceBinding & {engine: {registration: string; library: string}; contracts: Record<string, string>;
   estimates: {local_rates: SourceRate[]; native_rates: SourceRate[]; native_capacity: {execution_bytes: number}}[];
   search: {max_offers?: number | null; max_strategies?: number | null;
     max_work?: number | null; max_revisions?: number | null};
@@ -523,7 +523,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       await copyFile(join(fixtures, 'run-installation.json'), join(root, 'run-installation.json'));
     }
     await writeFile(join(root, 'read-installation.json'), JSON.stringify(readInstallation));
-    installation.native.source.duckdb_library = duckdbLibrary;
+    installation.native.source.engine.library = duckdbLibrary;
     await writeFile(join(root, 'source-installation.json'), JSON.stringify(installation) + '\r\n');
     const accountEntries = [residentSourceFixturePermission('submit', 'run', finite ? ['publish', 'submit'] : 'submit'),
       residentSourceFixturePermission('run-read', 'run', 'read'), residentSourceFixturePermission('cancel', 'run', 'cancel'),

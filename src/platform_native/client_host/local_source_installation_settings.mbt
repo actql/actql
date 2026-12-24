@@ -435,7 +435,8 @@ pub(all) struct NativeLocalSourceQueryAlias {
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
-  duckdb_library : String
+  engine_registration : String
+  engine_library : String
   query_contract_body : String
   evidence_contract_body : String
   fragment_contract_body : String
@@ -541,6 +542,15 @@ pub struct NativeLocalInstalledSources {
 ///|
 pub fn NativeLocalInstalledSources::empty() -> Self {
   { originals: [], }
+}
+
+///|
+/// An external Source installation owns the namespace. A Project directory
+/// can contribute declarations only while all the adopted Sources are files.
+pub fn NativeLocalInstalledSources::allows_project_directory(
+  self : Self,
+) -> Bool {
+  self.originals.all(source => source is DeclaredFile(_))
 }
 
 ///|
@@ -1039,7 +1049,7 @@ fn local_resident_source_query_aliases(
 
 ///|
 let resident_source_installation_fields : Array[String] = [
-  "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
+  "source_ref", "source_contract_cid", "engine", "database_file", "memory_bytes",
   "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search", "imports",
   "transfer_bytes", "execution_bytes", "additional_sources", "query_aliases", "acquisition_planning",
 ]
@@ -1055,7 +1065,12 @@ fn local_resident_source_installation(
   ).unwrap_or_else(() => {
     operator_settings_stop("InvalidLocalSourceInstallation")
   })
-  let duckdb_library = source_text(source, "duckdb_library")
+  let engine = source_object(source, "engine", ["registration", "library"])
+  let engine_registration = source_text(engine, "registration")
+  guard engine_registration == @builtin.duckdb_source_compute_capability.name else {
+    operator_settings_stop("InvalidLocalSourceInstallation")
+  }
+  let engine_library = source_text(engine, "library")
   let sources = [local_resident_source_binding(source, body, funding)]
   if @decode.lookup(source, "additional_sources") is Some(additional) {
     let count = @decode.array_length(additional).unwrap_or_else(() => {
@@ -1153,7 +1168,8 @@ fn local_resident_source_installation(
   {
     sources,
     query_aliases: local_resident_source_query_aliases(source, sources, funding),
-    duckdb_library,
+    engine_registration,
+    engine_library,
     query_contract_body,
     evidence_contract_body,
     fragment_contract_body,
@@ -1257,7 +1273,7 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
   @duckdb.NativeDuckDBIssue,
 ] {
   let settings = self.settings
-  @duckdb.load_library(settings.duckdb_library).map(library => {
+  @duckdb.load_library(settings.engine_library).map(library => {
     let physical = @resident.native_resident_source_physical(library)
     let sources = settings.sources.map(source => {
       source.physical_source(settings, physical, root)
@@ -1270,14 +1286,7 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
 pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(
   self : Self,
 ) -> String {
-  self.settings.engine_registration()
-}
-
-///|
-fn NativeLocalResidentSourceSettings::engine_registration(
-  _self : Self,
-) -> String {
-  @builtin.duckdb_source_compute_capability.name
+  self.settings.engine_registration
 }
 
 ///|
