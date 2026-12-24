@@ -10,7 +10,9 @@ priv enum HttpSourceStopFixture {
   ExpiredObservation
   RefusedStatus
   RetryAfterStatus
-  ProviderRefusedStatus
+  ProviderQuotaOn429
+  ProviderQuotaOn403
+  ProviderPlain403
   DuplicateTypedKey
   ExhaustedQuotaAfterChild
   ExhaustedAllowanceAfterChild
@@ -107,7 +109,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
         Ok(Some({ operation: "read", path: "/read", body: b"", }))
       },
       retire: None,
-      reject_response: None,
+      quota_refusal: None,
       response_capacity: None,
       consume: (_, response, _) => {
         let wire = @utf8.decode(response.body()) catch {
@@ -227,7 +229,9 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       ExpiredObservation,
       RefusedStatus,
       RetryAfterStatus,
-      ProviderRefusedStatus,
+      ProviderQuotaOn429,
+      ProviderQuotaOn403,
+      ProviderPlain403,
       DuplicateTypedKey,
       ExhaustedQuotaAfterChild,
       ExhaustedAllowanceAfterChild,
@@ -285,14 +289,14 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
           Ok(Some({ operation: "read", path: "/read", body: b"", }))
         },
         retire: None,
-        reject_response: if scenario is ProviderRefusedStatus {
-          Some(response => {
-            guard response.status == 429 &&
-              @resources.ledger_usage(ledger).transferred_bytes ==
-              before.transferred_bytes + 4L else {
-              return Some("provider refusal lost its original response charge")
-            }
-            Some("provider quota refused")
+        quota_refusal: if scenario
+          is (ProviderQuotaOn429
+          | ProviderQuotaOn403
+          | ProviderPlain403
+          | ExhaustedQuotaAfterChild) {
+          Some({
+            remaining_header: "x-provider-remaining",
+            retry_after_header: "retry-after",
           })
         } else {
           None
@@ -390,7 +394,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         }
         let status = match scenario {
           RefusedStatus => 401
-          RetryAfterStatus | ProviderRefusedStatus => 429
+          RetryAfterStatus | ProviderQuotaOn429 => 429
+          ProviderQuotaOn403 | ProviderPlain403 => 403
           _ => 200
         }
         Ok(
@@ -403,7 +408,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                   headers: if scenario is ExhaustedQuotaAfterChild {
                     [
                       (
-                        "x-ratelimit-remaining",
+                        "x-provider-remaining",
                         if ordinal == 0 {
                           "1"
                         } else {
@@ -411,6 +416,10 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                         },
                       ),
                     ]
+                  } else if scenario is ProviderQuotaOn403 {
+                    [("x-provider-remaining", "0")]
+                  } else if scenario is ProviderQuotaOn429 {
+                    [("retry-after", "0")]
                   } else {
                     []
                   },
@@ -419,7 +428,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 use_cid: "original-receipt",
               },
               retry_after: if scenario
-                is (RetryAfterStatus | ProviderRefusedStatus) {
+                is (RetryAfterStatus | ProviderQuotaOn429) {
                 Some({ name: "retry-after", value: "0", occurrences: 1, })
               } else {
                 None
@@ -446,8 +455,9 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       Err(Row(Physical(RetentionLimit | ExecutionLimit))) if scenario
         is CapacityRefused => ()
       Err(HttpStatus(401)) if scenario is RefusedStatus => ()
-      Err(Codec("provider quota refused")) if scenario is ProviderRefusedStatus =>
-        ()
+      Err(ProviderQuotaExhausted) if scenario
+        is (ProviderQuotaOn429 | ProviderQuotaOn403) => ()
+      Err(HttpStatus(403)) if scenario is ProviderPlain403 => ()
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
       Err(ProviderQuotaExhausted) if scenario is ExhaustedQuotaAfterChild => ()
       Err(RequestLimit) if scenario is ExhaustedAllowanceAfterChild => ()

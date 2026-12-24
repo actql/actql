@@ -48,7 +48,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_SOURCE_HTTP_REJECTED",
         "The Source provider rejected the request with HTTP \{status}",
       )
-    HttpProviderQuotaExhausted => @publication.unpublished_run_diagnostic()
+    HttpProviderQuotaExhausted => {
+      let (code, _) = @publication.unpublished_run_diagnostic()
+      (code, "The Source provider's request quota is exhausted")
+    }
     HttpRequestLimit =>
       ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its request limit")
     HttpPageLimit =>

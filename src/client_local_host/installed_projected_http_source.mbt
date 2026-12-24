@@ -16,6 +16,7 @@ pub(all) struct InstalledProjectedHttpSource {
   catalog : InstalledProjectedHttpCatalog
   authentication : @http.RestAuth
   operations : FixedArray[InstalledHttpSourceOperation]
+  quota_refusal : InstalledHttpQuotaRefusal?
   max_page_size : Int32
   content_limits : Array[String]
 }
@@ -23,6 +24,7 @@ pub(all) struct InstalledProjectedHttpSource {
 ///|
 pub struct InstalledProjectedHttpRead {
   priv columns : Array[String]
+  priv column_contract : (Int32) -> @contract.Contract?
   priv limits : InstalledJsonSourceReaderLimits
   priv content : Map[String, Int32]
   max_requests : Int32
@@ -133,6 +135,7 @@ pub fn admit_installed_projected_http_source(
       let physical_columns = view.fields.length()
       let projection = {
         columns,
+        column_contract: index => selection.column_contract(index),
         limits,
         content,
         max_requests: size.requests,
@@ -141,6 +144,7 @@ pub fn admit_installed_projected_http_source(
       }
       codec(selection, projection).map(codec => {
         ..codec,
+        quota_refusal: definition.quota_refusal,
         response_capacity: Some((_, reply) => {
           installed_projected_http_response_capacity(
             limits,
@@ -232,53 +236,31 @@ pub fn InstalledProjectedHttpRead::rows(
     @scalar.admit_utf8_length64(cursor, limits.cursor_bytes) is Err(_) {
     return Err(ResponseCapacity)
   }
-  let writer = @encode.writer(
-    limits.wire_bytes,
-    limits.wire_nodes,
-    limits.wire_depth,
-  ) catch {
-    _ => return Err(ResponseCapacity)
-  }
   let keys = Array(capacity=rows.length())
-  try {
-    @encode.begin_array(writer)
-    for row in rows {
-      guard row is Object(cells) &&
-        cells.get(key) is Some(String(identity)) &&
-        !identity.is_empty() else {
-        @encode.cancel_writer(writer)
-        return Err(InvalidResponse)
-      }
-      guard @scalar.utf8_length_within(identity, limits.identity_bytes)
-        is Some(_) else {
-        @encode.cancel_writer(writer)
-        return Err(ResponseCapacity)
-      }
-      keys.push(identity)
-      @encode.begin_object(writer)
-      for name in self.columns {
-        guard cells.get(name) is Some(value) else {
-          @encode.cancel_writer(writer)
-          return Err(InvalidResponse)
-        }
-        @encode.key(writer, name)
-        @encode.emit_json(value, writer)
-      }
-      @encode.end_object(writer)
+  for row in rows {
+    guard row is Object(cells) &&
+      cells.get(key) is Some(String(identity)) &&
+      !identity.is_empty() else {
+      return Err(InvalidResponse)
     }
-    @encode.end_array(writer)
-    Ok(
-      Rows({
-        rows_wire: @encode.finish(writer),
-        row_count: rows.length(),
-        row_keys: keys,
-        position,
-      }),
-    )
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      Err(ResponseCapacity)
+    guard @scalar.utf8_length_within(identity, limits.identity_bytes) is Some(_) else {
+      return Err(ResponseCapacity)
     }
+    keys.push(identity)
   }
+  @list.projected_json_rows_wire(
+    rows,
+    self.columns,
+    self.column_contract,
+    {
+      max_nodes: limits.value_nodes,
+      max_depth: limits.response_depth,
+      max_text_bytes: limits.value_text_bytes,
+    },
+    (limits.wire_bytes, limits.wire_nodes, limits.wire_depth),
+  )
+  .map_err(declared_http_list_issue)
+  .map(rows_wire => {
+    Rows({ rows_wire, row_count: rows.length(), row_keys: keys, position, })
+  })
 }

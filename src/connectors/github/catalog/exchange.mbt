@@ -8,11 +8,17 @@ pub let api_version : String = "2026-03-10"
 pub let user_agent : String = "actql-github-connector/0.1"
 
 ///|
+pub let quota_remaining_header : String = "x-ratelimit-remaining"
+
+///|
+pub let quota_retry_after_header : String = "retry-after"
+
+///|
 /// The response headers the GitHub drivers read. The common exchange admits
 /// only these names, under its caps.
 pub let response_headers : Array[String] = [
-  "link", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset",
-  "x-ratelimit-resource",
+  "link", quota_retry_after_header, "x-ratelimit-limit", quota_remaining_header,
+  "x-ratelimit-reset", "x-ratelimit-resource",
 ]
 
 ///|
@@ -58,13 +64,17 @@ pub(all) struct RateLimitBasis {
 ///|
 pub fn rate_limit_basis(headers : HeaderObservation) -> RateLimitBasis {
   {
-    retry_after_seconds: header_value(headers, "retry-after").bind(
-      @http.observed_http_unsigned_decimal,
+    retry_after_seconds: @http.observed_http_unsigned_header(
+      headers.entries,
+      quota_retry_after_header,
     ),
     reset_epoch_seconds: header_value(headers, "x-ratelimit-reset").bind(
       @http.observed_http_unsigned_decimal,
     ),
-    remaining: @http.observed_http_rate_limit_remaining(headers.entries),
+    remaining: @http.observed_http_unsigned_header(
+      headers.entries,
+      quota_remaining_header,
+    ),
     resource: header_value(headers, "x-ratelimit-resource"),
   }
 }

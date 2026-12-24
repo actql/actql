@@ -8,6 +8,7 @@ import {
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -34,6 +35,8 @@ pub fn original_token(RowInput, @decode_core.Cursor) -> BytesView?
 pub fn page_keys(Page) -> ArrayView[String]
 
 pub fn page_read_positive_limits(FixedArray[Double]) -> Array[Int32]?
+
+pub fn projected_json_rows_wire(Array[@json.Json], Array[String], (Int32) -> @value_contract.Contract?, @value_admission.Limits, (Int32, Int32, Int32)) -> Result[String, ListIssue]
 
 pub fn projected_row_wire(Array[(String, @value_contract.Contract)], Array[@value_admission.Value], ArrayView[String], @value_admission.Limits, Int32, Int32, Int32) -> Result[String, ListIssue]
 

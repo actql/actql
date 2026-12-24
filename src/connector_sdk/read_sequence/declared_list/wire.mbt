@@ -210,6 +210,82 @@ pub fn projected_row_wire(
 }
 
 ///|
+/// Bind projected JSON directly to the selected contracts and the common
+/// checked row writer, without a serialized intermediate page.
+pub fn projected_json_rows_wire(
+  rows : Array[Json],
+  columns : Array[String],
+  contract_at : (Int32) -> @contract.Contract?,
+  limits : @admitted.Limits,
+  wire_bounds : (Int32, Int32, Int32),
+) -> Result[String, ListIssue] {
+  let contracts = Array(capacity=columns.length())
+  for index, column in columns {
+    guard contract_at(index) is Some(contract) else {
+      return Err(InvalidSelection(column))
+    }
+    contracts.push(contract)
+  }
+  let checked = Array(capacity=rows.length())
+  let mut remaining = limits
+  for row in rows {
+    guard row is Object(cells) else { return Err(InvalidResponse) }
+    let projected = Array(capacity=columns.length())
+    for index, column in columns {
+      guard cells.get(column) is Some(cell) else {
+        return Err(InvalidCell(column))
+      }
+      let cursor = match
+        @decode.admit_raw_json(
+          cell,
+          {
+            start_byte: 0,
+            end_byte: 0,
+            start_line: 1,
+            start_column: 1,
+            end_line: 1,
+            end_column: 1,
+            source_path: "<projected-source-cell>",
+          },
+          {
+            max_nodes: remaining.max_nodes,
+            max_depth: remaining.max_depth,
+            max_string_bytes: remaining.max_text_bytes,
+            max_total_string_bytes: remaining.max_text_bytes,
+          },
+        ) {
+        Ok(value) => value
+        Err({ kind: @decode.BudgetExceeded, .. }) => return Err(BudgetExceeded)
+        Err(_) => return Err(InvalidCell(column))
+      }
+      let (value, nodes, text) = match
+        @admitted.admit_usage(contracts[index], cursor, remaining) {
+        Ok(value) => value
+        Err(@admitted.ValueIssue(@admitted.BudgetExceeded, ..)) =>
+          return Err(BudgetExceeded)
+        Err(_) => return Err(InvalidCell(column))
+      }
+      remaining = {
+        ..remaining,
+        max_nodes: remaining.max_nodes - nodes,
+        max_text_bytes: remaining.max_text_bytes - text,
+      }
+      projected.push(value)
+    }
+    checked.push(projected)
+  }
+  let (max_bytes, max_nodes, max_depth) = wire_bounds
+  checked_rows_wire(
+    columns[:],
+    checked,
+    columns[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
 pub fn read_followup_response(
   body : Bytes,
   limits : DecodeLimits,

@@ -175,6 +175,10 @@ pub let pull_requests_query : String
 
 pub fn pull_requests_request(String, Int32, String?, PullRequestFilters) -> Result[String, GraphqlRequestIssue]
 
+pub let quota_remaining_header : String
+
+pub let quota_retry_after_header : String
+
 pub fn rate_limit_basis(HeaderObservation) -> RateLimitBasis
 
 pub fn read_installed_comment_profile(@decode_core.Cursor, Bytes) -> InstalledCommentProfile?

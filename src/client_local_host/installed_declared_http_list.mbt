@@ -229,28 +229,26 @@ fn[B] installed_declared_http_list_codec(
         Int64::min(remaining, limits.page_size.to_int64()).to_int()
       }
       let query = @list.request_query(route, size, cursor)
-      guard @http.credential_query_target(
-          route.path,
-          query[:],
-          limits.target_bytes,
-        )
-        is Some(target) else {
-        return Err(InvalidResponse)
-      }
-      Ok(Some({ operation: route.operation, path: target.text(), body: b"", }))
+      installed_declared_http_list_target(
+        route.operation,
+        route.path,
+        query[:],
+        limits.target_bytes,
+      ).map(request => Some(request))
     },
     retire: None,
-    reject_response: None,
+    quota_refusal: None,
     response_capacity: None,
     consume: (_, reply, remaining) => {
       match followup {
         None =>
           installed_declared_http_list_page(
-            definition,
+            definition.list,
             binding,
             limits,
             columns,
             reply.body(),
+            provider_page_limit=definition.max_page_size,
           )
         Some(detail) =>
           installed_declared_http_followup_page(
@@ -262,20 +260,34 @@ fn[B] installed_declared_http_list_codec(
 }
 
 ///|
+fn installed_declared_http_list_target(
+  operation : String,
+  path : String,
+  query : ArrayView[(String, String)],
+  target_bytes : Int32,
+) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue] {
+  guard @http.credential_query_target(path, query, target_bytes) is Some(target) else {
+    return Err(InvalidResponse)
+  }
+  Ok({ operation, path: target.text(), body: b"", })
+}
+
+///|
 fn[B] installed_declared_http_list_page(
-  definition : @list.HttpListDefinition[B],
+  list : @list.ListSpec[B],
   binding : B,
   limits : InstalledJsonSourceReaderLimits,
   columns : Array[String],
   body : Bytes,
+  provider_page_limit~ : Int32? = None,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
   @list.read_response(
-    definition.list,
+    list,
     binding,
     body,
     installed_declared_http_decode_limits(limits),
     max_key_text_bytes=Some(limits.identity_bytes),
-    provider_page_limit=definition.max_page_size,
+    provider_page_limit~,
   )
   .bind(page => {
     @list.rows_wire(

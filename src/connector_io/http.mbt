@@ -51,13 +51,13 @@ pub(all) struct Receipt {
 pub type Http[Cause] = async (Request, Int32) -> Result[Receipt, Cause] noraise
 
 ///|
-/// Interpret the original declared remaining-quota header without waiting or
-/// replenishing the request allowance.
-pub fn observed_http_rate_limit_remaining(
+/// Interpret one declared header without converting its value to a float.
+pub fn observed_http_unsigned_header(
   headers : Array[(String, String)],
+  name : String,
 ) -> Int64? {
   for header in headers {
-    if header.0 == "x-ratelimit-remaining" {
+    if header.0 == name {
       return observed_http_unsigned_decimal(header.1)
     }
   }

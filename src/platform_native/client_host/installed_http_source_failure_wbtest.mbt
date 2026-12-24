@@ -24,7 +24,9 @@ test "installed HTTP Source retains separate public provider quota and Host allo
   let host = installed_http_source_failure(allowance, codec, exchange).unwrap()
   assert_eq(
     provider.diagnostic(),
-    ("ACTQL_E_UNPUBLISHED_RUN", "Run ended before publication"),
+    (
+      "ACTQL_E_UNPUBLISHED_RUN", "The Source provider's request quota is exhausted",
+    ),
   )
   assert_eq(
     host.diagnostic(),

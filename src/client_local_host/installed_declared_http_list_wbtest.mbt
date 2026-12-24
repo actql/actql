@@ -187,22 +187,29 @@ test "declared provider page sizes and duplicate identities apply to both cursor
     let definition = { ..definition, list: { ..definition.list, cursor, }, }
     assert_true(
       installed_declared_http_list_page(
-        { ..definition, max_page_size: Some(1), },
+        definition.list,
         (),
         limits,
         ["id"],
         two,
+        provider_page_limit=Some(1),
       )
       is Err(InvalidResponse),
     )
     let definition = { ..definition, max_page_size: None, }
     assert_true(
-      installed_declared_http_list_page(definition, (), limits, ["id"], two)
+      installed_declared_http_list_page(
+        definition.list,
+        (),
+        limits,
+        ["id"],
+        two,
+      )
       is Ok(Rows(_)),
     )
     assert_true(
       installed_declared_http_list_page(
-        definition,
+        definition.list,
         (),
         limits,
         ["id"],

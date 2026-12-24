@@ -3,6 +3,14 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
   let base = installed_json_source_reader_policy(0, 0).unwrap().limits
   let projection : InstalledProjectedHttpRead = {
     columns: ["title", "labels"],
+    column_contract: index => {
+      let text = @contract.primitive(StringType, nullable=false)
+      if index == 0 {
+        Some(text)
+      } else {
+        @contract.array_contract(text, nullable=false)
+      }
+    },
     limits: {
       ..base,
       page_rows: 2,
@@ -31,6 +39,17 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
     page.rows_wire,
     "[{\"title\":\"first\",\"labels\":[\"first\",\"second\"]}]",
   )
+  let visible_number = {
+    ..projection,
+    columns: ["number"],
+    column_contract: _ => {
+      Some(@contract.primitive(Signed64Type, nullable=false))
+    },
+  }
+  guard visible_number.rows(rows, "number", Done, 1L).unwrap() is Rows(number) else {
+    abort("expected the signed integer in the selected row")
+  }
+  assert_eq(number.rows_wire, "[{\"number\":\"9007199254740993\"}]")
   assert_true(projection.rows(rows, "number", Done, 0L) is Err(RowBound))
   let short = {
     ..projection,

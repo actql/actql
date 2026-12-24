@@ -425,10 +425,18 @@ pub fn InstalledHttpSourceAcceptedReply::body(self : Self) -> Bytes {
 }
 
 ///|
+/// A declared terminal rate limit: all 429 responses or a 403 carrying
+/// Retry-After or an exhausted remaining allowance.
+pub(all) struct InstalledHttpQuotaRefusal {
+  remaining_header : String
+  retry_after_header : String
+}
+
+///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
   retire : (() -> Bool)?
-  reject_response : ((@http.Response) -> Issue?)?
+  quota_refusal : InstalledHttpQuotaRefusal?
   // Price this response from the charged body before projecting it into rows.
   response_capacity : ((
     InstalledHttpSourceRequest,
@@ -653,7 +661,31 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       })
     },
     inspect: response => {
-      Ok(@http.observed_http_rate_limit_remaining(response.headers))
+      match codec.quota_refusal {
+        None => Ok(None)
+        Some(policy) => {
+          let remaining = @http.observed_http_unsigned_header(
+            response.headers,
+            policy.remaining_header,
+          )
+          if response.status == 429 ||
+            (
+              response.status == 403 &&
+              (
+                remaining is Some(0L) ||
+                @http.observed_http_unsigned_header(
+                  response.headers,
+                  policy.retry_after_header,
+                )
+                is Some(_)
+              )
+            ) {
+            Err(ProviderQuotaExhausted)
+          } else {
+            Ok(remaining)
+          }
+        }
+      }
     },
     exhausted: remaining => remaining is Some(0L),
     keys: page => {
@@ -667,10 +699,6 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       let body = receipt.response.body
       received_bytes += body.length().to_int64()
       largest_received_body = Int32::max(largest_received_body, body.length())
-      if codec.reject_response.bind(reject => reject(receipt.response))
-        is Some(issue) {
-        return Err(Codec(issue))
-      }
       let remaining_ms = if observed.observed_at_ms >= 0L &&
         observed.authorised_until_ms > observed.observed_at_ms {
         observed.authorised_until_ms - observed.observed_at_ms
