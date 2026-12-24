@@ -35,7 +35,10 @@ for (const entry of installedConnectors) {
     const runtime = await import(url!.href);
     assert.ok(Object.keys(runtime).length > 0, entry.name);
   }
-  if (entry.source) await loadInstalledConnectorModule(entry);
+  if (entry.source) {
+    if (entry.registration === 'github') await loadInstalledConnectorModule(entry, 'publication');
+    else await loadInstalledConnectorModule(entry);
+  }
   if (entry.effect) await loadInstalledEffectModule(entry, 'publication');
   providers.push(entry.name);
 }
@@ -46,6 +49,9 @@ const {canonicalJson} = await import(pathToFileURL(join(root,
   'adapters/host-node/local-account-config.mjs')).href);
 const {checked} = await import(pathToFileURL(join(root,
   'adapters/host-common/runtime-result.mjs')).href);
+const {rowSourceCheckEnvironment} = await import(pathToFileURL(join(root,
+  'adapters/host-node/installed-row-source-environment.mjs')).href) as
+  typeof import('../../adapters/host-node/installed-row-source-environment.mjs');
 const views = await readFile(join(root, 'src/connectors/github/source-views.json'), 'utf8');
 await readFile(join(root, 'src/connectors/github/writes.json'), 'utf8');
 // The normal common owner issues the Catalog identity of these authored
@@ -53,6 +59,8 @@ await readFile(join(root, 'src/connectors/github/writes.json'), 'utf8');
 const declaration = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
   'gh-fixture', 'github', 'github/0.1', views, undefined));
 const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
+const baseEnvironment = await readFile(join(root, 'spec/local-check-environment.json'), 'utf8');
+const environment = rowSourceCheckEnvironment(baseEnvironment.trimEnd(), declared).wire;
 const directory = join(process.cwd(), 'installed-fixture');
 await mkdir(directory);
 const keys = generateKeyPairSync('ed25519');
@@ -99,7 +107,7 @@ const resolveSecret = () => { secretCalls++; throw new Error('NoProviderCredenti
 const setup = process.argv[2];
 assert(setup, 'The packed inventory needs the checkout Native GitHub fixture setup');
 const input: GitHubInventoryAdoption = {directory, packageDirectory: root,
-  sourcePath, effectPath, sitePath, publicationPath};
+  sourcePath, effectPath, sitePath, publicationPath, environment};
 const adopted = JSON.parse(execFileSync(process.execPath, [setup, JSON.stringify(input)], {
   encoding: 'utf8', timeout: 30000,
 })) as AdoptedGitHubInventory;

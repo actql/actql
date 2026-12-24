@@ -2,7 +2,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from './native-https-site-adoption.mjs';
+import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
 export type GitHubInventoryAdoption = Readonly<{
@@ -12,6 +12,7 @@ export type GitHubInventoryAdoption = Readonly<{
   effectPath: string;
   sitePath: string;
   publicationPath: string;
+  environment: string;
 }>;
 
 type InstalledSite = Readonly<{apiOrigin: string; owner: string; repo: string}> &
@@ -19,21 +20,17 @@ type InstalledSite = Readonly<{apiOrigin: string; owner: string; repo: string}> 
 
 // Both installations use the normal finite Operator setup and Native adopter.
 async function adoptGitHubInventory({directory, packageDirectory, sourcePath, effectPath, sitePath,
-  publicationPath}: GitHubInventoryAdoption) {
+  publicationPath, environment}: GitHubInventoryAdoption) {
   const artifactDirectory = join(packageDirectory, '_build/local-runtime');
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const principal = 'operator';
   const connection = 'cli';
   const repository = JSON.parse(await readFile(sitePath, 'utf8')) as InstalledSite;
   const profile = JSON.parse(await readFile(sourcePath, 'utf8')) as object;
-  const resolveSecret = () => {throw new Error('NoProviderCredentialAllowed');};
-  const sourceEnvironment = await withHttpsSiteSourceFixture(
-    {profilePath: sourcePath, packageDirectory, principalId: principal, resolveSecret},
-    source => source.environmentWire);
   const sourceDirectory = join(directory, 'adopted-source');
   const sourceAccount = await adoptHttpsSiteForTest({
     directory: sourceDirectory, artifactDirectory, profile, site: repository,
-    environment: sourceEnvironment, realization: 'row-source-acquired',
+    environment, realization: 'row-source-acquired',
     sourceConnection: `github:${new URL(repository.apiOrigin).host}/${repository.owner}/${repository.repo}`,
     resources: ['issues'], results: ['issues'], principal, siteFile: 'site.json',
   });
