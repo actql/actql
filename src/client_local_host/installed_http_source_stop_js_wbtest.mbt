@@ -11,6 +11,7 @@ priv enum HttpSourceStopFixture {
   RefusedStatus
   RetryAfterStatus
   DuplicateTypedKey
+  ExhaustedQuotaAfterChild
 }
 
 ///|
@@ -213,6 +214,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       RefusedStatus,
       RetryAfterStatus,
       DuplicateTypedKey,
+      ExhaustedQuotaAfterChild,
     ] {
     let plan = effect_operation_source_plan_fixture(
       whole_inputs=true,
@@ -254,7 +256,11 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         page: { max_bytes: 128, max_nodes: 1000, max_depth: 20, max_rows: 3, },
         max_rows: 3,
         max_pages: 2,
-        max_responses: 2,
+        max_responses: if scenario is ExhaustedQuotaAfterChild {
+          3
+        } else {
+          2
+        },
         transfer_bytes: 1024L,
         execution_bytes: 2048L,
       },
@@ -286,6 +292,16 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             AfterObservation | AfterFundedObservation => Ok(Observation)
             AfterDelayedObservation => Ok(ObservationAfter(12L))
             ExpiredObservation => Ok(ObservationAfter(98L))
+            ExhaustedQuotaAfterChild if decoded.val == 1 => Ok(ContinuePage)
+            ExhaustedQuotaAfterChild =>
+              Ok(
+                Rows({
+                  rows_wire: "[{\"id\":1}]",
+                  row_count: 1,
+                  row_keys: ["first-row"],
+                  position: Cursor("unfetched"),
+                }),
+              )
             DuplicateTypedKey if decoded.val == 1 =>
               Ok(
                 Rows({
@@ -324,7 +340,10 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         guard enter() else { return Err("unexpected refusal before send") }
         sent.push((ordinal, request.path))
         if scenario is BeforeReceipt ||
-          (ordinal > 0 && !(scenario is DuplicateTypedKey)) {
+          (
+            ordinal > 0 &&
+            !(scenario is (DuplicateTypedKey | ExhaustedQuotaAfterChild))
+          ) {
           return Err("physical failure")
         }
         let body = b"page"
@@ -346,7 +365,20 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 response: {
                   accepted: status == 200,
                   status,
-                  headers: [],
+                  headers: if scenario is ExhaustedQuotaAfterChild {
+                    [
+                      (
+                        "x-ratelimit-remaining",
+                        if ordinal == 0 {
+                          "1"
+                        } else {
+                          "0"
+                        },
+                      ),
+                    ]
+                  } else {
+                    []
+                  },
                   body,
                 },
                 use_cid: "original-receipt",
@@ -379,6 +411,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         is CapacityRefused => ()
       Err(HttpStatus(401)) if scenario is RefusedStatus => ()
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
+      Err(RequestLimit) if scenario is ExhaustedQuotaAfterChild => ()
       Err(SourceNotCurrent) if scenario is (AfterReceipt | ExpiredObservation) =>
         ()
       Err(Exchange("physical failure")) if !(scenario
@@ -402,13 +435,14 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       | AfterFundedObservation
       | AfterDelayedObservation
       | RetryAfterStatus
-      | DuplicateTypedKey) {
+      | DuplicateTypedKey
+      | ExhaustedQuotaAfterChild) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
       assert_eq(
         decoded.val,
         match scenario {
           RetryAfterStatus => 0
-          DuplicateTypedKey => 2
+          DuplicateTypedKey | ExhaustedQuotaAfterChild => 2
           _ => 1
         },
       )
@@ -431,7 +465,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       spent.transferred_bytes - before.transferred_bytes,
       match scenario {
         BeforeReceipt => 0L
-        DuplicateTypedKey => 8L
+        DuplicateTypedKey | ExhaustedQuotaAfterChild => 8L
         _ => 4L
       },
     )

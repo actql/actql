@@ -354,6 +354,7 @@ pub(all) struct InstalledHttpSourceTypedPage {
 ///|
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  ContinuePage
   Verified
   ObservationAfter(Int64)
   Followups(
@@ -624,7 +625,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     InstalledHttpSourceRows,
     InstalledHttpSourceResponseEvidence,
     InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
-    Unit,
+    Int64?,
   ] = {
     next: position => {
       check().bind(_ => {
@@ -633,8 +634,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         .bind(request => bind(request).map(request => Some(request)))
       })
     },
-    inspect: _ => Ok(()),
-    exhausted: _ => false,
+    inspect: response => {
+      Ok(@http.observed_http_rate_limit_remaining(response.headers))
+    },
+    exhausted: remaining => remaining is Some(0L),
     keys: page => {
       match page {
         JsonRows(page) => Some(page.row_keys)
@@ -694,6 +697,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       .bind(projected => {
         match projected {
           Observation => Ok(@reader.Observation)
+          ContinuePage => Ok(@reader.ContinuePage)
           Verified => Ok(@reader.Verified)
           ObservationAfter(0L) => Ok(@reader.Observation)
           ObservationAfter(delay) if delay > 0L && delay < remaining_ms =>

@@ -3389,6 +3389,7 @@ pub fn InstalledHttpSourceProfile::limits(Self, Array[String]) -> Result[@decode
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation
+  ContinuePage
   Verified
   ObservationAfter(Int64)
   Followups(FixedArray[InstalledHttpSourceFollowup], InstalledHttpSourcePosition)
