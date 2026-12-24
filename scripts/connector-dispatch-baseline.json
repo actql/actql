@@ -251,7 +251,6 @@
   "adapters/host-common/file-media-type-consumers.test.mts": 1,
   "adapters/host-common/http-exchange.test.mts": 4,
   "adapters/host-common/managed-failure.test.mts": 3,
-  "adapters/host-common/runtime-model-preparation-control.mts": 6,
   "adapters/host-node/acquired-effect-sources.mts": 4,
   "adapters/host-node/adopted-host-fenced-close.test.mts": 5,
   "adapters/host-node/captured-duckdb-source.mts": 27,
