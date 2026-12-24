@@ -2703,7 +2703,6 @@ pub fn NativeLocalFileRun::request_source_readers(Self, NativeLocalInstalledSour
 pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(Self, async () -> Bool noraise) -> Bool
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
-pub fn NativeLocalFileRun::source_site_ports(Self, NativeLocalSiteSources?, (() -> Unit)?) -> (NativeLocalSiteSources?, (() -> Unit)?)
 
 pub struct NativeLocalFileSiteInstallation {
   site : NativeLocalExecutionSite

@@ -1420,15 +1420,11 @@ async fn InstalledLocalSubmission::run_computation(
         )
       }
       Some(Sources(normalization)) => {
-        let (site, stop) = self.file.source_site_ports(
-          physical.site,
-          physical.site_stop,
-        )
         let (_, contracts) = runtime_assets
         let readers = self.file.request_source_readers(
           adopted_sources,
           journal,
-          site,
+          physical.site,
           cooperative=Some(
             @duckdb_node.node_installed_cooperative_source_read(catalog_read),
           ),
@@ -1439,7 +1435,12 @@ async fn InstalledLocalSubmission::run_computation(
           {
             values: None,
             resident: None,
-            file: Some(file_input(normalization, stop)),
+            file: Some(
+              file_input(
+                normalization,
+                physical.site.bind(_ => physical.site_stop),
+              ),
+            ),
           },
         )
       }

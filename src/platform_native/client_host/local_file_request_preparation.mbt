@@ -89,8 +89,11 @@ pub fn NativeLocalFileRun::request_source_readers(
 ) -> NativeLocalRequestSourceReaders {
   let readers = native_local_declared_request_readers(
     self.declared_sources(),
-    site,
+    self.project_site,
   )
+  if site is Some(adopted_site) {
+    readers.ports.push(SiteRows(adopted_site))
+  }
   if adopted is Some(adopted) &&
     adopted.originals.any(source => source is Resident(_)) {
     // Request preparation suspends the original Journal Read. Lend the

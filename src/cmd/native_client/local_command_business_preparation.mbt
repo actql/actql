@@ -316,7 +316,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     authoring,
     file_source,
     site: if inputs is Some(Sources(_)) {
-      self.file.source_site_ports(http_ports, None).0
+      http_ports
     } else {
       None
     },

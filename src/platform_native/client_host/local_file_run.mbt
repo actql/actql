@@ -267,18 +267,6 @@ pub fn NativeLocalFileRun::has_project_listings(self : Self) -> Bool {
 }
 
 ///|
-pub fn NativeLocalFileRun::source_site_ports(
-  self : Self,
-  installed : NativeLocalSiteSources?,
-  stop : (() -> Unit)?,
-) -> (NativeLocalSiteSources?, (() -> Unit)?) {
-  match self.project_site {
-    Some(_) as original => (original, None)
-    None => (installed, if installed is Some(_) { stop } else { None })
-  }
-}
-
-///|
 pub fn NativeLocalFileRun::prepare_declarations(
   self : Self,
   journal : NativeLocalJournalCapture,
