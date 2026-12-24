@@ -70,7 +70,7 @@ const builtins = new Set(['abort', 'assert_eq', 'assert_false', 'assert_true',
   'fail', 'physical_equal', 'for', 'if', 'let', 'match', 'while']);
 const constructors = new Set(['Cost', 'Err', 'EstimatedFastest', 'Execution',
   'ForeignRequest', 'Guard', 'Import', 'Measurement', 'Number', 'Ok', 'Physical',
-  'Proposed', 'Receiving', 'Request', 'Some', 'Step', 'Validation', 'ValueBytes']);
+  'Proposed', 'Receiving', 'Ref', 'Request', 'Some', 'Step', 'Validation', 'ValueBytes']);
 const zero = '0'.repeat(40);
 const object = /^[0-9a-f]{40}$/u;
 const gitDefault: GitRead = args => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
