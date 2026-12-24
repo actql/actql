@@ -399,6 +399,7 @@ test('Adopted HubSpot keeps a 102-column declared Source and its complete result
     assert.equal((await result.describe()).columns?.length, 102);
     assert.deepEqual(await result.all(), expected);
     assert.deepEqual(observed().map(({method, path, authorized}) => {
+      assert(path, 'HubSpot served a request without a target');
       const url = new URL(path, 'https://fixture.invalid');
       return {method, path: url.pathname, continuation: url.searchParams.has('after'), authorized};
     }), [
