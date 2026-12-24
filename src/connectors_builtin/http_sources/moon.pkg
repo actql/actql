@@ -9,3 +9,8 @@ import {
   "actql/actql/connectors/kintone/host" @kintone,
   "actql/actql/connectors/notion/host" @notion,
 }
+
+import {
+  "actql/actql/decode_core" @decode,
+  "actql/actql/source_value" @source,
+} for "wbtest"
