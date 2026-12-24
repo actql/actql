@@ -107,20 +107,41 @@ test('public Model HTTPS keeps a waiting Model Checkpoint private from an adopte
   assertSends(f, []);
 });
 
-for (const decision of ['approved', 'rejected']) {
-  test(`public Model https: a signed ${decision} answer commits after reopening without an Account`, async t => {
-    const f = await fixture(t, {transport: 'https', accountlessAnswer: decision});
-    const waiting = f.phase('wait');
-    const reopened = f.phase('missing-account-review');
-    assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
-    assert.ok(reopened.reviewBytes > 0);
-    assert.deepEqual(reopened.resolution.results.map(({checkpointCid, status, decision}) =>
-      ({checkpointCid, status, decision})), [
-      {checkpointCid: waiting.summary.checkpointCid, status: 'committed', decision},
-    ]);
-    assertSends(f, []);
-  });
-}
+test('public Model https: a signed approved answer commits after reopening without an Account', async t => {
+  const f = await fixture(t, {transport: 'https', accountlessAnswer: 'approved'});
+  const waiting = f.phase('wait');
+  const reopened = f.phase('missing-account-review');
+  assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
+  assert.ok(reopened.reviewBytes > 0);
+  assert.deepEqual(reopened.resolution.results.map(({checkpointCid, status, decision}) =>
+    ({checkpointCid, status, decision})), [
+    {checkpointCid: waiting.summary.checkpointCid, status: 'committed', decision: 'approved'},
+  ]);
+  assertSends(f, []);
+});
+
+test('public Model https: a signed rejected answer requires a current Account after reopening', async t => {
+  const f = await fixture(t, {transport: 'https', accountlessAnswer: 'rejected'});
+  const waiting = f.phase('wait');
+  const retained = combinedWaitingClosure(f, waiting.ref);
+  const refused = f.phase('refuse-accountless-answer');
+  assertSameRun(waiting, refused);
+  assert.equal(refused.checkpointCid, waiting.summary.checkpointCid);
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), retained);
+  assertSends(f, []);
+  const reopened = f.phase('answer-with-account');
+  assertSameRun(waiting, reopened);
+  assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
+  assert.ok(reopened.reviewBytes > 0);
+  assert.deepEqual(reopened.resolution.results.map(({checkpointCid, status, decision}) =>
+    ({checkpointCid, status, decision})), [
+    {checkpointCid: waiting.summary.checkpointCid, status: 'committed', decision: 'rejected'},
+  ]);
+  const replay = f.phase('resume');
+  assertSameRun(waiting, replay);
+  assert.equal(replay.status, 'cancelled');
+  assertSends(f, []);
+});
 
 test('public Model HTTPS rejects foreign signatures and original bindings without admitting a provider call', async t => {
   const f = await fixture(t, {transport: 'https'});

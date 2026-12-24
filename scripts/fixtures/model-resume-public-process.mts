@@ -708,7 +708,8 @@ const execute = async () => { try {
         realization: acquired ? 'duckdb-acquired' : 'source-free-values',
         currentAccount(principal) {
           if (principal === modelMetadataOnlyPrincipal) return metadataAccount;
-          if (principal !== owner || (!opening && phase === 'missing-account-review')) return;
+          if (principal !== owner ||
+              (!opening && (phase === 'missing-account-review' || phase === 'refuse-accountless-answer'))) return;
           if (stopAccount === 'withdrawn' || stopAccount === 'denied') {
             stopAccount = 'denied';
             return;
@@ -906,6 +907,31 @@ const execute = async () => { try {
     const resolution = options.accountlessAnswer === undefined ? undefined :
       await client!.resolveCheckpoints([{checkpoint: summary, decision: options.accountlessAnswer}], {signer});
     output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
+    return;
+  }
+  if (phase === 'refuse-accountless-answer') {
+    assert.equal(transport, 'https');
+    const summary = read<CheckpointSummary>('model_invocation-summary.json');
+    await assert.rejects(client!.checkpoints(), {code: 'RunStateAccessDenied', status: 403});
+    await assert.rejects(client!.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied', status: 403});
+    assert.throws(() => client!.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+    await assert.rejects(client!.start(program, {submissionRef: read<SubmissionReference>('submission-ref.json')}),
+      {code: 'SubmissionEpochUnavailable'});
+    assert.ok(options.accountlessAnswer);
+    const signed = [await signCheckpointAnswer(summary, options.accountlessAnswer, signer)];
+    await assert.rejects(client!.resolveCheckpoints(signed), {code: 'CheckpointAnswerDenied', status: 403});
+    save('model_invocation-signed.json', signed);
+    output({checkpointCid: summary.checkpointCid});
+    return;
+  }
+  if (phase === 'answer-with-account') {
+    const original = read<CheckpointSummary>('model_invocation-summary.json');
+    const {items} = await client!.checkpoints({checkpointId: original.checkpointId});
+    assert.deepEqual(items, [original]);
+    const review = await client!.reviewCheckpoint(original);
+    assert.equal(new TextDecoder().decode(review.bytes), read<string>('original-model-review.json'));
+    const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('model_invocation-signed.json'));
+    output({checkpointCid: original.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
     return;
   }
   if (phase === 'cold-batch-answers' || phase === 'cold-batch-wait') {
