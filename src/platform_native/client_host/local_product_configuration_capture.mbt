@@ -33,16 +33,10 @@ fn product_original_names(
   originals : Array[(String, Bytes)],
   effect_http : Array[NativeLocalHttpEffectFiles]?,
 ) -> Bool {
-  // Account and ten installation files. The operator Host is borrowed
-  // directly from its own physical original.
+  // The Operator Host is borrowed directly from its own physical original.
   if originals.is_empty() ||
-    !@host.client_local_configuration_file_count_supported(
-      originals.length() - 1,
-      false,
-      0,
-      0,
-      http_effect=effect_http is Some(_),
-    ) ||
+    @host.client_local_configuration_manifest_limits(originals.length() - 1)
+    is None ||
     (
       effect_http is Some(effects) &&
       !local_http_effect_installations_selected(

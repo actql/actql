@@ -112,7 +112,7 @@ test "shared selection codec preserves NULL managed root and the exact unsigned 
 }
 
 ///|
-test "shared selection codec preserves the ten selected files bound and original order" {
+test "configuration manifest preserves file order and stops at the byte limit" {
   let first : ClientLocalOriginalConfigurationFile = {
     content_cid: local_codec_intent,
     device: 1UL,
@@ -124,28 +124,26 @@ test "shared selection codec preserves the ten selected files bound and original
   let forward = client_local_configuration_selection_body([first, second], None).unwrap()
   let reverse = client_local_configuration_selection_body([second, first], None).unwrap()
   assert_true(forward != reverse)
-  assert_true(
-    client_local_configuration_selection_body(Array::make(8, first), None)
-    is Ok(_),
+  let files = Array::makei(17, index => {
+    ..first,
+    name: "selected-" + index.to_string() + ".json",
+  })
+  let root = { device: 1UL, inode: 2UL, path: "", }
+  let body = client_local_configuration_selection_body(files, Some(root)).unwrap()
+  let at_limit = "a".repeat(
+    CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES - body.length(),
   )
-  assert_true(
-    client_local_configuration_selection_body(Array::make(9, first), None)
-    is Ok(_),
-  )
-  assert_true(
-    client_local_configuration_selection_body(Array::make(10, first), None)
-    is Ok(_),
-  )
-  assert_true(
-    client_local_configuration_selection_body(Array::make(11, first), None)
-    is Err(ConfigurationLimit),
-  )
+  let maximum = client_local_configuration_selection_body(
+    files,
+    Some({ ..root, path: at_limit, }),
+  ).unwrap()
+  assert_eq(maximum.length(), CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES)
   assert_true(
     client_local_configuration_selection_body(
-      [first],
-      Some({ device: 1UL, inode: 2UL, path: "x".repeat(8193), }),
+      files,
+      Some({ ..root, path: at_limit + "a", }),
     )
-    is Err(Encoding),
+    is Err(ConfigurationLimit),
   )
 }
 
@@ -163,119 +161,10 @@ test "the adoption manifest retains the original documents selected by two Sourc
     name,
     size: 3L,
   })
-  assert_true(
-    client_local_configuration_selection_body(files, None, source_files=1)
-    is Err(ConfigurationLimit),
-  )
-  let body = client_local_configuration_selection_body(
-    files,
-    None,
-    source_files=2,
-  ).unwrap()
+  let body = client_local_configuration_selection_body(files, None).unwrap()
   assert_eq(
     client_local_retained_product_manifest_files(body).unwrap(),
     names.map(name => (name, local_codec_intent)),
-  )
-}
-
-///|
-test "selection codec retains one distinct Host original without widening the ten implementation inputs" {
-  let first : ClientLocalOriginalConfigurationFile = {
-    content_cid: local_codec_intent,
-    device: 1UL,
-    inode: 2UL,
-    name: "input.json",
-    size: 3L,
-  }
-  let files = Array::make(10, first)
-  files.push({ ..first, name: "host.json", })
-  assert_true(client_local_configuration_selection_body(files, None) is Ok(_))
-  files.push({ ..first, name: "foreign.json", })
-  assert_true(
-    client_local_configuration_selection_body(files, None)
-    is Err(ConfigurationLimit),
-  )
-  assert_true(
-    client_local_configuration_selection_body(Array::make(11, first), None)
-    is Err(ConfigurationLimit),
-  )
-}
-
-///|
-test "configured Model settings retain every original under the shared manifest bound" {
-  let first : ClientLocalOriginalConfigurationFile = {
-    content_cid: local_codec_intent,
-    device: 3UL,
-    inode: 4UL,
-    name: "original.json",
-    size: 5L,
-  }
-  let names = Array::makei(20, index => {
-    "selected-" + index.to_string() + ".json"
-  })
-  let originals = names.map(name => { ..first, name, })
-  // The ordinary codec still refuses the observed twenty-entry input.
-  assert_true(
-    client_local_configuration_selection_body(originals, None)
-    is Err(ConfigurationLimit),
-  )
-  let wire = client_local_configuration_selection_body(
-    originals,
-    None,
-    model_files=11,
-    model_bindings=1,
-  ).unwrap()
-  let text = @utf8.decode(wire)
-  for name in names {
-    assert_true(text.contains("\"name\":\"" + name + "\""))
-  }
-  originals.push({ ..first, name: "last-model-set-member.json", })
-  assert_true(
-    client_local_configuration_selection_body(
-      originals,
-      None,
-      model_files=11,
-      model_bindings=1,
-    )
-    is Ok(_),
-  )
-  assert_true(
-    client_local_configuration_selection_body(
-      originals,
-      None,
-      model_files=10,
-      model_bindings=1,
-    )
-    is Err(ConfigurationLimit),
-  )
-  originals.push({ ..first, name: "host.json", })
-  assert_true(
-    client_local_configuration_selection_body(
-      originals,
-      None,
-      model_files=11,
-      model_bindings=1,
-    )
-    is Ok(_),
-  )
-  originals.push({ ..first, name: "foreign.json", })
-  assert_true(
-    client_local_configuration_selection_body(
-      originals,
-      None,
-      model_files=11,
-      model_bindings=1,
-    )
-    is Err(ConfigurationLimit),
-  )
-  assert_true(
-    client_local_configuration_selection_body(
-      originals,
-      None,
-      model_files=12,
-      model_bindings=1,
-    )
-    is Err(ConfigurationLimit),
   )
 }
 
@@ -288,42 +177,10 @@ test "two configured Model bindings retain the exact union under the original ma
     inode: index.to_uint64(),
     size: 5L,
   })
-  let wire = client_local_configuration_selection_body(
-    files,
-    None,
-    model_files=22,
-    model_bindings=2,
-  ).unwrap()
+  let wire = client_local_configuration_selection_body(files, None).unwrap()
   assert_true(wire.length() <= 8192)
   let text = @utf8.decode(wire)
   for original in files {
     assert_true(text.contains("\"name\":\"" + original.name + "\""))
   }
-  assert_true(
-    client_local_configuration_selection_body(
-      files,
-      None,
-      model_files=21,
-      model_bindings=2,
-    )
-    is Err(ConfigurationLimit),
-  )
-  assert_true(
-    client_local_configuration_selection_body(
-      files,
-      None,
-      model_files=23,
-      model_bindings=2,
-    )
-    is Err(ConfigurationLimit),
-  )
-  assert_true(
-    client_local_configuration_selection_body(
-      files,
-      None,
-      model_files=22,
-      model_bindings=1,
-    )
-    is Err(ConfigurationLimit),
-  )
 }

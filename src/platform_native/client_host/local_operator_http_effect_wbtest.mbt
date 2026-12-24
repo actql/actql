@@ -117,13 +117,13 @@ test "existing Operator adoption applies the same bound before reading HTTP orig
       crypto,
       256,
     )
-    is Err(ConfigurationLimit),
+    is Ok(_),
   )
   crypto.close_checked().unwrap()
 }
 
 ///|
-test "only the configured Operator HTTP group contributes three original slots" {
+test "Operator HTTP Effect selection requires its adopted originals" {
   let expected : NativeLocalHttpEffectFiles = {
     profile: "effect.json",
     site: "site.json",
@@ -135,24 +135,24 @@ test "only the configured Operator HTTP group contributes three original slots" 
     "read.json", "retention.json", "store.json", "material-read.json", "file-read.json",
   ]
   let names = usual + [expected.profile, expected.site, expected.publication]
-  assert_true(local_adoption_configuration_count_supported(usual, None))
-  assert_false(local_adoption_configuration_count_supported(names, None))
+  assert_true(local_adoption_configuration_supported(usual, None))
+  assert_true(local_adoption_configuration_supported(names, None))
   assert_true(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       names,
       None,
       effect_http=Some([expected]),
     ),
   )
   assert_false(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       names,
       None,
       effect_http=Some([{ ..expected, site: "unselected-site.json", }]),
     ),
   )
   assert_false(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       names,
       None,
       effect_http=Some([{ ..expected, site: expected.profile, }]),
@@ -161,7 +161,7 @@ test "only the configured Operator HTTP group contributes three original slots" 
   let with_issuer = { ..expected, issuer: Some("runtime.json"), }
   assert_true(local_http_effect_files_selected(names, with_issuer))
   assert_true(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       names,
       None,
       effect_http=Some([with_issuer]),
@@ -175,14 +175,10 @@ test "only the configured Operator HTTP group contributes three original slots" 
       }),
     )
   }
-  assert_true(
-    @host.client_local_configuration_selection_limits(0, 0, http_effect=true)
-    is Some((8192, 146, 4)),
-  )
 }
 
 ///|
-test "Operator HTTP Effect selection preserves order and the existing file ceiling" {
+test "Operator HTTP Effect selection preserves declared order" {
   let first =
     #|{"profile_file":"z-effect.json","site_file":"z-site.json","publication_file":"z-publication.json","issuer_file":"issuer.json"}
   let second =
@@ -207,14 +203,14 @@ test "Operator HTTP Effect selection preserves order and the existing file ceili
   ])
   assert_eq(select(first).map(effect => effect.profile), ["z-effect.json"])
   assert_true(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       files,
       None,
       effect_http=Some(effects),
     ),
   )
-  assert_false(
-    local_adoption_configuration_count_supported(
+  assert_true(
+    local_adoption_configuration_supported(
       files + ["retention.json"],
       None,
       effect_http=Some(effects),
@@ -321,7 +317,6 @@ test "Operator HTTP Effect registration retains each adopted validator outcome" 
     let original = @host.prepare_client_local_journal_settings_original(
       files.map(file => file.original),
       None,
-      http_effect=true,
     ).unwrap()
     let manifest = original.manifest()
     select_local_operator_http_effect_originals(

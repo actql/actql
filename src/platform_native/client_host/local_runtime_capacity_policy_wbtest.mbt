@@ -193,25 +193,19 @@ test "adoption inventory counts distinct Providers and rejects duplicate physica
   let duplicate = selection("models/derived", "source.json")
   let names = ["source.json", "derived.json"]
   assert_true(
-    local_adoption_configuration_count_supported(
-      names,
-      Some([original, distinct]),
-    ),
+    local_adoption_configuration_supported(names, Some([original, distinct])),
   )
   assert_true(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       names,
       Some([original, same_provider]),
     ),
   )
   assert_false(
-    local_adoption_configuration_count_supported(
-      names,
-      Some([original, duplicate]),
-    ),
+    local_adoption_configuration_supported(names, Some([original, duplicate])),
   )
   assert_false(
-    local_adoption_configuration_count_supported(
+    local_adoption_configuration_supported(
       names,
       Some([original, distinct, selection("models/third", "third.json")]),
     ),

@@ -384,8 +384,6 @@ test "retained product settings are selected by the original manifest and adopti
   let select = (
     names : Array[String],
     expected : ClientLocalRetainedProductSettings?,
-    model_files : Int32,
-    model_bindings : Int32,
   ) => {
     let names = names.copy()
     names.sort_by((left, right) => left.lexical_compare(right))
@@ -399,12 +397,7 @@ test "retained product settings are selected by the original manifest and adopti
       inode: (20 + index).to_uint64(),
       size: 14L,
     })
-    let body = client_local_configuration_selection_body(
-      rows,
-      None,
-      model_files~,
-      model_bindings~,
-    ).unwrap()
+    let body = client_local_configuration_selection_body(rows, None).unwrap()
     assert_eq(
       client_local_retained_product_manifest_files(body).unwrap(),
       rows.map(file => (file.name, file.content_cid)),
@@ -517,33 +510,33 @@ test "retained product settings are selected by the original manifest and adopti
     )
   }
   required.sort_by((left, right) => left.lexical_compare(right))
-  select(required, Some(SdkProduct(required)), 0, 0)
+  select(required, Some(SdkProduct(required)))
   let previous = client_local_product_sdk_settings().file_names(
     include_file_read=false,
   )
   previous.sort_by((left, right) => left.lexical_compare(right))
-  select(previous, Some(SdkProduct(previous)), 0, 0)
+  select(previous, Some(SdkProduct(previous)))
   let approved = previous.copy()
   approved.push("host.json")
   approved.push("effect-host-attestation.json")
   approved.push("effect-reviewer.json")
   approved.sort_by((left, right) => left.lexical_compare(right))
-  select(approved, Some(SdkEffectProduct(approved)), 0, 0)
+  select(approved, Some(SdkEffectProduct(approved)))
   let operator = [
     "config.json", "environment.json", "runtime.json", "host.json",
   ]
-  select(operator, Some(OperatorProduct("config.json")), 0, 0)
+  select(operator, Some(OperatorProduct("config.json")))
   let bindings = client_local_model_configuration_limit()
   let file_limit = client_local_model_configuration_file_limit(bindings)
   for i in 0..<file_limit {
     operator.push("model-original-" + i.to_string())
   }
-  select(operator, Some(OperatorProduct("config.json")), file_limit, bindings)
+  select(operator, Some(OperatorProduct("config.json")))
   let ambiguous = required.copy()
   ambiguous.push("config.json")
-  select(ambiguous, None, 0, 0)
-  select(["environment.json", "runtime.json"], None, 0, 0)
-  select(["config.json", "environment.json"], None, 0, 0)
+  select(ambiguous, None)
+  select(["environment.json", "runtime.json"], None)
+  select(["config.json", "environment.json"], None)
 }
 
 ///|

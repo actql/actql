@@ -193,22 +193,6 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     "config.json", "environment.json",
   )
   assert_eq(files.length(), 10)
-  assert_true(
-    @host.client_local_configuration_file_count_supported(
-      files.length(),
-      false,
-      0,
-      0,
-    ),
-  )
-  assert_false(
-    @host.client_local_configuration_file_count_supported(
-      files.length() + 1,
-      false,
-      0,
-      0,
-    ),
-  )
   let mixed = operator_text
     .replace(
       old="\"source_file\":\"config.json\"",

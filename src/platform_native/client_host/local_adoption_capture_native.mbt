@@ -116,6 +116,13 @@ fn prepare_local_existing_adoption_capture(
   source_originals~ : NativeLocalInstalledSources? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
+  if !local_adoption_configuration_supported(
+      input.configuration_files,
+      model_configurations,
+      effect_http~,
+    ) {
+    return Err(ConfigurationLimit)
+  }
   let source_documents : Array[String] = []
   if (source_originals, construction) is (Some(sources), Some(prepare)) {
     let fund = (retained, execution) => {
@@ -149,24 +156,15 @@ fn prepare_local_existing_adoption_capture(
       }
     }
   }
-  // Bound the ordinary inventory before copying it. A registered Source's
-  // selected extra originals share the same funded manifest and file reads.
-  if !local_adoption_configuration_count_supported(
-      input.configuration_files,
-      model_configurations,
-      effect_http~,
-      model_authorization~,
-      file_site_placement=None,
-      source_files=source_documents.length(),
-    ) {
+  if (
+      !source_documents.is_empty() ||
+      model_configurations is Some(_) ||
+      effect_http is Some(_)
+    ) &&
+    construction is None {
     return Err(ConfigurationLimit)
   }
-  if !source_documents.is_empty() ||
-    model_configurations is Some(_) ||
-    effect_http is Some(_) ||
-    input.configuration_files.length() >
-    @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT {
-    guard construction is Some(prepare) else { return Err(ConfigurationLimit) }
+  if construction is Some(prepare) {
     let slots = input.configuration_files.length().to_int64()
     // Snapshot arrays, input record and bounded capture controls before
     // copying the selected names and configuration references.

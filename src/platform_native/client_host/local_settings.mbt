@@ -33,90 +33,53 @@ priv struct NativeLocalConfigurationSelection {
 }
 
 ///|
-// Capture can check the maximum shape before its first copy. The actual
-// selector partitions the same inventory using the two admitted locator files.
-fn local_adoption_configuration_count_supported(
+/// Check that the manifest can fit before copying selected names. Model
+/// configuration selection and Effect roles retain their own identity checks.
+fn local_adoption_configuration_supported(
   names : Array[String],
   models : Array[NativeLocalModelConfigurationSelection]?,
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
-  model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
-  file_site_placement~ : Bool? = Some(false),
-  source_files~ : Int32 = 0,
 ) -> Bool {
-  if effect_http is Some(effects) &&
-    !local_http_effect_installations_selected(names, effects) {
+  if @host.client_local_configuration_manifest_limits(names.length()) is None ||
+    (
+      effect_http is Some(effects) &&
+      !local_http_effect_installations_selected(names, effects)
+    ) {
     return false
   }
-  let host = names.contains("host.json")
-  let model_signing_files = if models is Some(_) {
-    local_model_signing_configuration_count(
-      names,
-      model_authorization,
-      [],
-      effect_http,
-    )
-  } else {
-    0
-  }
-  let allowed = match models {
-    None => 0
-    Some(models) => {
-      if models.is_empty() ||
-        models.length() > @host.client_local_model_configuration_limit() {
-        return false
-      }
-      for index, model in models {
-        guard model.files is PortableModelFiles(current) else { continue }
-        for prior in 0..<index {
-          if models[prior].files is PortableModelFiles(original) &&
-            original.setting == current.setting {
-            return false
-          }
+  if models is Some(models) {
+    if models.is_empty() ||
+      models.length() > @host.client_local_model_configuration_limit() {
+      return false
+    }
+    for index, model in models {
+      guard model.files is PortableModelFiles(current) else { continue }
+      for prior in 0..<index {
+        if models[prior].files is PortableModelFiles(original) &&
+          original.setting == current.setting {
+          return false
         }
       }
-      Int32::min(
-        @host.client_local_model_configuration_file_limit(models.length()),
-        names.length() - model_signing_files - (if host { 1 } else { 0 }),
-      )
     }
   }
-  let model_bindings = models.map(values => values.length()).unwrap_or(0)
-  let supported = placement => {
-    @host.client_local_configuration_file_count_supported(
-      names.length(),
-      host,
-      allowed,
-      model_bindings,
-      http_effect=effect_http is Some(_),
-      model_signing_files~,
-      file_site_placement=placement,
-      source_files~,
-    )
-  }
-  match file_site_placement {
-    Some(placement) => supported(placement)
-    // Preparation can bound the name snapshot before it borrows host.json.
-    None => supported(false) || supported(true)
-  }
+  true
 }
 
 ///|
-fn local_model_signing_configuration_count(
+fn local_model_signing_original_selected(
   names : Array[String],
   authorization : NativeLocalModelAuthorizationOriginal?,
   http_files : Array[String],
   effect_http : Array[NativeLocalHttpEffectFiles]?,
-) -> Int32 {
-  guard authorization is Some(original) &&
-    original.separately_counted_files.all(file => {
-      names.contains(file) &&
-      !http_files.contains(file) &&
-      !(effect_http is Some(effects) &&
-      effects.any(effect => effect.selects_document(file)))
-    }) else {
-    return 0
-  }
-  original.separately_counted_files.length()
+) -> Bool {
+  authorization is Some(original) &&
+  !original.separately_counted_files.is_empty() &&
+  original.separately_counted_files.all(file => {
+    names.contains(file) &&
+    !http_files.contains(file) &&
+    !(effect_http is Some(effects) &&
+    effects.any(effect => effect.selects_document(file)))
+  })
 }
 
 ///|
@@ -418,20 +381,9 @@ fn quote_model_configuration_inventory(
 ///|
 fn quote_local_configuration_manifest(
   count : Int32,
-  model_files : Int32,
-  model_bindings : Int32,
-  http_effect : Bool,
-  model_signing_files : Int32,
-  source_files : Int32,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
-  guard @host.client_local_configuration_selection_limits(
-      model_files,
-      model_bindings,
-      http_effect~,
-      model_signing_files~,
-      source_files~,
-    )
+  guard @host.client_local_configuration_manifest_limits(count)
     is Some((bytes, nodes, depth)) &&
     @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -500,13 +452,10 @@ fn select_native_local_configuration(
   selected_calendar~ : Bool = false,
   source_documents~ : Array[String] = [],
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
-  if !local_adoption_configuration_count_supported(
+  if !local_adoption_configuration_supported(
       names,
       model_configurations,
       effect_http~,
-      model_authorization~,
-      file_site_placement=None,
-      source_files=source_documents.length(),
     ) {
     return Err(ConfigurationLimit)
   }
@@ -517,19 +466,8 @@ fn select_native_local_configuration(
     !quote_native_local_settings_original(names.length(), prepare) {
     return Err(ConfigurationLimit)
   }
-  let extended_host = names.contains("host.json") &&
-    names.length() - source_documents.length() >
-    @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT
-  let file_construction = if model_configurations is Some(_) ||
-    effect_http is Some(_) ||
-    extended_host {
-    guard construction is Some(_) else { return Err(ConfigurationLimit) }
-    construction
-  } else {
-    None
-  }
   if model_configurations is Some(models) {
-    guard file_construction is Some(prepare) &&
+    guard construction is Some(prepare) &&
       quote_model_configuration_inventory(
         names.length(),
         models.length(),
@@ -549,9 +487,7 @@ fn select_native_local_configuration(
   }
   let host_file = if names.contains("host.json") {
     match
-      select_native_local_host_file(
-        source, crypto, operator_host, file_construction,
-      ) {
+      select_native_local_host_file(source, crypto, operator_host, construction) {
       Ok(file) => Some(file)
       Err(issue) => return Err(issue)
     }
@@ -563,15 +499,12 @@ fn select_native_local_configuration(
       admit_native_local_site_host_configuration(file.body, selected_calendar)
     None => Ok(None)
   }
-  let file_site_placement = extended_host &&
-    execution_site_host is Ok(Some(config)) &&
-    config.selects_file_site_placement()
   let has_registered = model_configurations is Some(models) &&
     models.any(model => model.files is RegisteredModelFiles(_, _))
   let loaded = model_configurations.map(models => {
     Array(capacity=2 * models.length() + (if has_registered { 2 } else { 0 }))
   })
-  let http_files = match (model_configurations, loaded, file_construction) {
+  let http_files = match (model_configurations, loaded, construction) {
     (None, None, _) => []
     (Some(models), Some(loaded), Some(prepare)) => {
       let selected = Array(
@@ -627,29 +560,10 @@ fn select_native_local_configuration(
   }) else {
     return Err(InvalidInput)
   }
-  let model_files = http_files.length()
-  let model_bindings = model_configurations
-    .map(values => values.length())
-    .unwrap_or(0)
-  let model_signing_files = if model_bindings > 0 {
-    local_model_signing_configuration_count(
+  let model_has_authorization = model_configurations is Some(_) &&
+    local_model_signing_original_selected(
       names, model_authorization, http_files, effect_http,
     )
-  } else {
-    0
-  }
-  if !@host.client_local_configuration_file_count_supported(
-      names.length(),
-      names.contains("host.json"),
-      model_files,
-      model_bindings,
-      http_effect=effect_http is Some(_),
-      model_signing_files~,
-      file_site_placement~,
-      source_files=source_documents.length(),
-    ) {
-    return Err(ConfigurationLimit)
-  }
   let files = Array(capacity=names.length())
   for name in names {
     let file : NativeLocalSelectedFile = if loaded.bind(files => {
@@ -665,11 +579,7 @@ fn select_native_local_configuration(
           source,
           name,
           crypto,
-          if source_documents.contains(name) {
-            construction
-          } else {
-            file_construction
-          },
+          construction,
           selected_source_document=source_documents.contains(name),
         ) {
         Ok(value) => value
@@ -678,7 +588,7 @@ fn select_native_local_configuration(
     }
     files.push(file)
   }
-  if model_signing_files > 0 && model_authorization is Some(original) {
+  if model_has_authorization && model_authorization is Some(original) {
     guard files.iter().find_first(file => file.name == original.name)
       is Some(file) &&
       file.body == original.body else {
@@ -706,21 +616,8 @@ fn select_native_local_configuration(
       Some({ path, root, ownership, })
     }
   }
-  let source_construction = if source_documents.is_empty() {
-    file_construction
-  } else {
-    construction
-  }
-  if source_construction is Some(prepare) &&
-    !quote_local_configuration_manifest(
-      files.length(),
-      model_files,
-      model_bindings,
-      effect_http is Some(_),
-      model_signing_files,
-      source_documents.length(),
-      prepare,
-    ) {
+  if construction is Some(prepare) &&
+    !quote_local_configuration_manifest(files.length(), prepare) {
     return Err(ConfigurationLimit)
   }
   let original_managed : @host.ClientLocalOriginalManagedRoot? = managed.map(root => {
@@ -732,12 +629,6 @@ fn select_native_local_configuration(
     @host.prepare_client_local_journal_settings_original(
       files.map(file => file.original),
       original_managed,
-      model_files~,
-      model_bindings~,
-      http_effect=effect_http is Some(_),
-      model_signing_files~,
-      file_site_placement~,
-      source_files=source_documents.length(),
     ) {
     Ok(value) => value
     Err(@host.ConfigurationLimit) => return Err(ConfigurationLimit)
@@ -748,7 +639,7 @@ fn select_native_local_configuration(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if source_construction is Some(prepare) {
+  if construction is Some(prepare) {
     let largest = files
       .iter()
       .fold(init=0L, fn(maximum, file) {

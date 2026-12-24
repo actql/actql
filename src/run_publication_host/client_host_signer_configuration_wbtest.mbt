@@ -272,49 +272,6 @@ test "Host configuration references the exact adopted execution Site originals" 
 }
 
 ///|
-test "File Site placement alone admits a sixteen-file configuration inventory" {
-  assert_true(client_local_configuration_file_count_supported(11, true, 0, 0))
-  assert_false(client_local_configuration_file_count_supported(12, true, 0, 0))
-  assert_false(
-    client_local_configuration_file_count_supported(
-      16,
-      false,
-      0,
-      0,
-      file_site_placement=true,
-    ),
-  )
-  assert_true(
-    client_local_configuration_file_count_supported(
-      16,
-      true,
-      0,
-      0,
-      file_site_placement=true,
-    ),
-  )
-  assert_false(
-    client_local_configuration_file_count_supported(
-      17,
-      true,
-      0,
-      0,
-      file_site_placement=true,
-    ),
-  )
-  assert_true(client_local_configuration_file_count_supported(15, true, 4, 1))
-  assert_false(
-    client_local_configuration_file_count_supported(
-      17,
-      true,
-      6,
-      1,
-      file_site_placement=true,
-    ),
-  )
-}
-
-///|
 test "File producer selection requires distinct configured execution, evidence and movement roles" {
   let digest = (part : String) => "sha256:" + part.repeat(64)
   let budget = @remote.prepare_remote_dispatch_budget(65536L, 131072L).unwrap()

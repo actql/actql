@@ -107,95 +107,24 @@ pub fn client_local_model_configuration_file_limit(bindings : Int32) -> Int32 {
 }
 
 ///|
-const CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT : Int32 = 5
-
-///|
-pub const CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT : Int32 = 11
-
-///|
 const CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES : Int32 = 8192
 
 ///|
-const CLIENT_LOCAL_PLACED_FILE_SITE_FILE_LIMIT : Int32 = 16
-
-///|
-/// Restrict the ordinary inventory independently of the checked Model
-/// selection. One separately selected Host file keeps its existing slot.
-pub fn client_local_configuration_file_count_supported(
-  count : Int32,
-  includes_host : Bool,
-  model_files : Int32,
-  model_bindings : Int32,
-  http_effect~ : Bool = false,
-  model_signing_files~ : Int32 = 0,
-  file_site_placement~ : Bool = false,
-  source_files~ : Int32 = 0,
-) -> Bool {
-  if count < 0 ||
-    source_files < 0 ||
-    source_files > count ||
-    client_local_configuration_selection_limits(
-      model_files,
-      model_bindings,
-      http_effect~,
-      model_signing_files~,
-      source_files~,
-    )
-    is None {
-    return false
-  }
-  let ordinary = count -
-    source_files -
-    model_files -
-    model_signing_files -
-    (if http_effect { 3 } else { 0 })
-  if file_site_placement {
-    return includes_host &&
-      ordinary >= 1 &&
-      count - source_files <= CLIENT_LOCAL_PLACED_FILE_SITE_FILE_LIMIT
-  }
-  let host_slots = if includes_host { 1 } else { 0 }
-  ordinary >= host_slots &&
-  ordinary <= CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT - 1 + host_slots
-}
-
-///|
-/// One additional file contributes its object plus five field values.
-pub fn client_local_configuration_selection_limits(
-  model_files : Int32,
-  model_bindings : Int32,
-  http_effect~ : Bool = false,
-  model_signing_files~ : Int32 = 0,
-  source_files~ : Int32 = 0,
+/// Bound the writer inventory by its encoded byte envelope before reading
+/// installation files. The writer checks the actual names and generations.
+pub fn client_local_configuration_manifest_limits(
+  files : Int32,
 ) -> (Int32, Int32, Int32)? {
-  if source_files < 0 ||
-    model_bindings < 0 ||
-    model_bindings > client_local_model_configuration_limit() ||
-    model_files < 0 ||
-    model_files > client_local_model_configuration_file_limit(model_bindings) ||
-    model_signing_files < 0 ||
-    model_signing_files > CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT ||
-    (model_signing_files > 0 && model_bindings == 0) {
-    None
-  } else {
-    Some(
-      (
-        CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES,
-        Int64::min(
-          CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES.to_int64(),
-          128L +
-          6L *
-          (
-            model_files.to_int64() +
-            model_signing_files.to_int64() +
-            source_files.to_int64()
-          ) +
-          (if http_effect { 18L } else { 0L }),
-        ).to_int(),
-        4,
-      ),
-    )
+  // The shortest file object has five string values. Even an empty name
+  // and CID require these keys, delimiters and the three decimal digits.
+  let minimum_entry =
+    #|{"content_cid":"","device":"0","inode":"0","name":"","size":"0"}
+  let minimum_bytes = files.to_int64() * minimum_entry.length().to_int64()
+  if files < 0 ||
+    minimum_bytes > CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES.to_int64() {
+    return None
   }
+  Some((CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES, 7 + 6 * files, 4))
 }
 
 ///|
@@ -205,32 +134,8 @@ pub fn client_local_configuration_selection_limits(
 pub fn client_local_configuration_selection_body(
   files : Array[ClientLocalOriginalConfigurationFile],
   managed : ClientLocalOriginalManagedRoot?,
-  model_files~ : Int32 = 0,
-  model_bindings~ : Int32 = 0,
-  http_effect~ : Bool = false,
-  model_signing_files~ : Int32 = 0,
-  file_site_placement~ : Bool = false,
-  source_files~ : Int32 = 0,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
-  if !client_local_configuration_file_count_supported(
-      files.length(),
-      files.any(file => file.name == "host.json"),
-      model_files,
-      model_bindings,
-      http_effect~,
-      model_signing_files~,
-      file_site_placement~,
-      source_files~,
-    ) {
-    return Err(ConfigurationLimit)
-  }
-  guard client_local_configuration_selection_limits(
-      model_files,
-      model_bindings,
-      http_effect~,
-      model_signing_files~,
-      source_files~,
-    )
+  guard client_local_configuration_manifest_limits(files.length())
     is Some((bytes, nodes, depth)) else {
     return Err(ConfigurationLimit)
   }
@@ -275,6 +180,7 @@ pub fn client_local_configuration_selection_body(
     @encode.end_object(writer)
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
+    @encode.OutputLimit => Err(ConfigurationLimit)
     _ => Err(Encoding)
   }
 }
@@ -331,17 +237,10 @@ struct ClientLocalJournalSettingsOriginal {
 }
 
 ///|
-/// The existing role selection supplies the same ordered file loans and any
-/// admitted Model counts. This encoder owns their retained manifest.
+/// The existing role selection supplies the same ordered file loans.
 pub fn prepare_client_local_journal_settings_original(
   files : Array[ClientLocalJournalSettingsFile],
   managed : ClientLocalOriginalManagedRoot?,
-  model_files~ : Int32 = 0,
-  model_bindings~ : Int32 = 0,
-  http_effect~ : Bool = false,
-  model_signing_files~ : Int32 = 0,
-  file_site_placement~ : Bool = false,
-  source_files~ : Int32 = 0,
 ) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue] {
   for index in 1..<files.length() {
     if files[index - 1].description.name.lexical_compare(
@@ -354,12 +253,6 @@ pub fn prepare_client_local_journal_settings_original(
   client_local_configuration_selection_body(
     files.map(file => file.description),
     managed,
-    model_files~,
-    model_bindings~,
-    http_effect~,
-    model_signing_files~,
-    file_site_placement~,
-    source_files~,
   ).map(manifest => { manifest, files: files.copy(), })
 }
 
