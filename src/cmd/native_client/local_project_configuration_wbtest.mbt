@@ -956,12 +956,15 @@ test "Native shared-file Mock selects Tasks from configured answers" {
     assert_true(targets.contains(("salesforce", "Contact")))
     let read_mode = mode => {
       local_project_read_from(matches, root + "/shared-file-" + mode)
-        .unwrap()
-        .unwrap()
+      .unwrap()
+      .unwrap()
     }
     let unselected = local_project_read_execution_bindings(
-      Some(read_mode("unselected-model")), operation,
-    ).unwrap().unwrap().mock_declarations.unwrap()
+      Some(read_mode("unselected-model")),
+      operation,
+    )
+    .unwrap()
+    .unwrap().mock_declarations.unwrap()
     defer unselected.retire()
     assert_eq(unselected._retained_registry.unwrap().task_count(), 1)
     assert_eq(unselected._retained_tasks.length(), 0)
