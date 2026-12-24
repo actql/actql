@@ -2,7 +2,7 @@
 /// Proof-only source overlay. No observed object is stored outside this call.
 fn capacity_observe(state : BoundedBindingRowsState, event : String) -> Unit {
   if !state.distinct || state.dedupe { return }
-  let n = bounded_binding_input_row_count(state.input)
+  let n = fixed_relation_read_row_count(state.input)
   let w = state.output_names.length()
   let mut index = state.sorted_indices.map(a => a.length()).unwrap_or(0)
   // The nested sort is observed in its own state: these two arrays are still

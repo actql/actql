@@ -127,7 +127,7 @@ for (const offset of [-1, 0, 1]) {
   test(`workspace boundary ${offset} preserves the original Task growth attachment`, () => {
     const changed = workspaceOverlay(rows, offset);
     const expected = `${workspace}
-  let capacity_n = bounded_binding_input_row_count(input)
+  let capacity_n = fixed_relation_read_row_count(input)
   let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n, 6 * output_width + capacity_n) }
   let workspace = if distinct && !dedupe { { ..workspace, limit: capacity_peak + (${offset}), } } else { workspace }`;
     assert.equal(rows.split(workspace).length, 2);

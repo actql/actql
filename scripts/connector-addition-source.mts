@@ -46,9 +46,11 @@ export function copyConnectorAdditionHostSource(root: string, destination: strin
     .filter(path => path !== nodePackage+'/bridge.generated.mbt');
   // The isolate omits the aggregate assembly. Keep its leaf registries that
   // the common Host actually imports so they survive both assembly passes.
-  const hostManifest = readFileSync(join(root,'src/platform_native/client_host/moon.pkg'),'utf8');
-  const registrySources = productionPackageImports(hostManifest)
-    .filter(name => name.startsWith('connectors_builtin/')).flatMap(name => {
+  const hostManifests = ['src/platform_native/client_host/moon.pkg', 'src/client_values_host_abi/moon.pkg'];
+  const registrySources = hostManifests
+    .flatMap(path => productionPackageImports(readFileSync(join(root, path), 'utf8')))
+    .filter(name => name.startsWith('connectors_builtin/') || name.startsWith('connectors_builtin_node/'))
+    .flatMap(name => {
       const packagePath = 'src/'+name;
       return [packagePath+'/moon.pkg', ...productionMoonSources(root,packagePath)];
     });

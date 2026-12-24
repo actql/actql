@@ -231,5 +231,5 @@ export function workspaceOverlay(original: string, offset: unknown): string {
   // Keep the original growth attachment. Passing the diagnostic limit into
   // working_row_workspace would expand it again for an attached Task, hiding
   // the independent exact/one-short structural workspace boundary.
-  return original.replace(before, `${before}\n  let capacity_n = bounded_binding_input_row_count(input)\n  let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n, 6 * output_width + capacity_n) }\n  let workspace = if distinct && !dedupe { { ..workspace, limit: capacity_peak + (${offset}), } } else { workspace }`);
+  return original.replace(before, `${before}\n  let capacity_n = fixed_relation_read_row_count(input)\n  let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n, 6 * output_width + capacity_n) }\n  let workspace = if distinct && !dedupe { { ..workspace, limit: capacity_peak + (${offset}), } } else { workspace }`);
 }

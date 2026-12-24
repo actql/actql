@@ -38,7 +38,7 @@ export const stableFocusedFiles = Object.freeze([
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/duckdb_compute_attempt_wbtest.mbt': '45a1e1c9460d92ade5b31a4d6573de7b22a04a78',
-  'src/query_integration/duckdb_fixed_import_wbtest.mbt': '9273b15655385af233b7fe8f3eec33677668ab96',
+  'src/query_integration/duckdb_fixed_import_wbtest.mbt': '4078103593e63a5f1f5e6c427244a4ea9ffcab2f',
   'src/query_integration/duckdb_native_query_wbtest.mbt': 'b32cbe013055b19be26c3db899181a95c0ea487e',
   'src/query_integration/engine_fixtures_wbtest.mbt': '1e78886d09eddd47ecbddc552ace3ed6297fdf8d',
   'src/query_integration/managed_zero_input_request_wbtest.mbt': 'd34b2433e06929baa87f38d47c195b0432ab198b',

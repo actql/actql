@@ -30,7 +30,11 @@ function fixture(t: TestContext) {
     import { "actql/actql/connectors_builtin/transport_registry" @transport }
     import { "actql/actql/connectors_builtin/test_registry" } for "wbtest"
   `);
+  mkdirSync(join(root, 'src/client_values_host_abi'), {recursive: true});
+  writeFileSync(join(root, 'src/client_values_host_abi/moon.pkg'),
+    'import { "actql/actql/connectors_builtin_node/engine" }');
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
+    'src/connectors_builtin_node/engine/moon.pkg', 'src/connectors_builtin_node/engine/installed_engine.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin/transport_registry/moon.pkg','src/connectors_builtin/transport_registry/dispatch.mbt',
     'src/connectors_builtin/transport_registry/dispatch_test.mbt',
@@ -130,6 +134,7 @@ test('connector isolation preserves the actual common Client declaration package
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin/http_effects/moon.pkg','src/connectors_builtin/http_effects/registry.mbt',
+    'src/connectors_builtin_node/engine/moon.pkg','src/connectors_builtin_node/engine/installed_engine.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client_infer_bridge.mbt','src/connectors_builtin_node/client_model_generation_config.mbt',
     'src/connectors_builtin_node/client_infer_original_composed.mbt',
