@@ -20,12 +20,22 @@ type LocalStockFileControl = {source: unknown; recipe: Member; header: Member; s
   recipeSha256: unknown; permission: unknown; physicalAcquired: unknown};
 type Receipt = {source: string; entry: string; target: string; plan_only: boolean; moon_build_exit: number;
   providers: number; core_modules: number; commands_completed: number; completed_c_steps: number;
-  package_version?: string; executable: Member; generated_c: Member;
+  package_version?: string; executable: Member; compiler_backend: string;
+  generated_c?: Member; generated_object?: Member;
   stock_runtime: StockRuntime;
   local_stock_file_control: LocalStockFileControl};
-type CPlan = {steps: {original: string[]; selected: string[]; receipt: string}[]};
+type CPlan = {steps: {original: string[]; selected: string[]; receipt: string}[];
+  direct_core?: {original: string[]; selected: string[]; receipt: string; omitted_c: string[]}};
 type CResult = {exit: unknown; original: string[]; selected: unknown; output: Member};
-type ProviderOptions = {packageVersion?: string; platform?: string};
+export const directNativeBackend = 'moonc-object';
+export const directNativeTarget = 'x86_64-unknown-linux-gnu';
+export const nativeCompilerBackend = (value: unknown = 'c') => {
+  assert(value === 'c' || value === directNativeBackend, 'Unknown Native compiler backend');
+  return value;
+};
+export const nativeExecutableMaximum = 64 * 1024 * 1024;
+
+type ProviderOptions = {packageVersion?: string; platform?: string; compilerBackend?: string};
 
 const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 // Match the pinned compiler driver's checkout-source/runtime spelling adjustment.
@@ -76,7 +86,8 @@ async function jsonMember<T>(path: string, maximum: number): Promise<T> {
 }
 
 export async function admitCompletedNativeLocalProvider(destination: string, source: string, repository: string, moonHome: string,
-  {packageVersion, platform = 'darwin-arm64'}: ProviderOptions = {}) {
+  {packageVersion, platform = 'darwin-arm64', compilerBackend}: ProviderOptions = {}) {
+  const direct = nativeCompilerBackend(compilerBackend) === directNativeBackend;
   const selectedVersion = packageVersion === undefined ? undefined : releaseVersion(packageVersion).version;
   assert(['darwin-arm64', 'linux-x64-gnu'].includes(platform), 'No selected Local provider platform');
   const target = platform === 'darwin-arm64' ? platform : 'linux-x64';
@@ -97,6 +108,11 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   assert.equal(receipt.plan_only, false);
   assert.equal(receipt.moon_build_exit, 0);
   assert.equal(receipt.providers, 1);
+  assert.equal(receipt.compiler_backend, direct ? `pinned moonc object (${directNativeTarget})`
+    : 'pinned ordinary C (MOONBIT_NEW_NATIVE=0)');
+  assert(!direct || target === 'linux-x64');
+  assert.equal(Object.hasOwn(receipt, 'generated_object'), direct);
+  assert.equal(Object.hasOwn(receipt, 'generated_c'), !direct);
   assert.equal(receipt.core_modules, 1);
   const commands = await jsonMember<string[][]>(join(provider, 'commands.json'), 16 * 1024 * 1024);
   assert(Array.isArray(commands) && commands.length > 0 && commands.length <= 10000);
@@ -122,7 +138,7 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
     const originalArguments = canonicalCArguments(step.original, repository);
     const originalSources = originalArguments.filter(value => value.endsWith('.c'));
     const runtimeSources = originalSources.filter(value => value.startsWith(runtimeDirectory));
-    if (runtimeSources.length > 0 || originalSources.includes(receipt.generated_c.path)) {
+    if (runtimeSources.length > 0 || originalSources.includes(receipt.generated_c?.path ?? '')) {
       assert.deepEqual(step.selected.filter(value => value.endsWith('.c')), originalSources,
         'Completed Local CLI must compile the original MoonBit C sources');
       assert.deepEqual(step.selected.filter(value => value.startsWith('-I')),
@@ -199,10 +215,30 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   }
   const build = join(provider, 'emission/native/release/build/actql/actql/cmd/native_client');
   const binary = join(build, 'native_client.exe'), generatedC = join(build, 'native_client.c');
-  await observedFile(binary, receipt.executable, 64 * 1024 * 1024);
-  await observedFile(generatedC, receipt.generated_c);
+  await observedFile(binary, receipt.executable, nativeExecutableMaximum);
+  if (direct) {
+    const object = join(build, '__moonbit_link_core__/native_client.o');
+    const step = plan.direct_core;
+    assert(step && step.receipt === join(provider, 'moonc-link-core.json'));
+    assert.deepEqual(step.selected.slice(0, 2), [join(moonHome, 'bin/moonc'), 'link-core']);
+    assert.equal(step.selected[step.selected.indexOf('-target') + 1], directNativeTarget);
+    assert.equal(step.selected[step.selected.indexOf('-o') + 1], object);
+    assert(commandSignatures.has(JSON.stringify(step.selected)));
+    assert.equal(commands.filter(command => command[1] === 'link-core').length, 1);
+    assert(!commands.some(command => command.includes(generatedC)));
+    assert(plan.steps.some(item => item.selected.includes(object) && item.selected.includes(binary) &&
+      !item.selected.includes('-c')));
+    const link = await jsonMember<CResult>(step.receipt, 4 * 1024 * 1024);
+    assert.equal(link.exit, 0);
+    assert.deepEqual(link.selected, step.selected);
+    assert.deepEqual(link.output, receipt.generated_object);
+    await observedFile(object, link.output);
+  } else {
+    assert.equal(plan.direct_core, undefined);
+    await observedFile(generatedC, receipt.generated_c!);
+  }
   const generation = await jsonMember<[string, ...string[]]>(join(provider, 'moon-build-command.json'), 65536);
   assert.deepEqual(generation, [join(moonHome, 'bin/moon'), 'build', '--target', 'native', '--release',
     '--target-dir', join(provider, 'emission'), '-j', '1', 'src/cmd/native_client', '--verbose']);
-  return {receipt, binary, generatedC, generation};
+  return {receipt, binary, generation};
 }

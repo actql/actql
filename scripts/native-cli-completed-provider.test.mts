@@ -74,6 +74,7 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const receipt: FixtureReceipt = {source, entry: 'src/cmd/native_client', target,
     plan_only: false, moon_build_exit: 0, providers: 1, core_modules: 1,
     commands_completed: 2, completed_c_steps: 2, executable: binary, generated_c: generated,
+    compiler_backend: 'pinned ordinary C (MOONBIT_NEW_NATIVE=0)',
     stock_runtime: {target, recipe_sha256: sha(Buffer.from(JSON.stringify(recipe))),
       inputs: {...recipe.inputs, ...binaries}}};
   if (platform === 'linux-x64-gnu') {
@@ -120,8 +121,37 @@ test('completed Local provider keeps exact source, bytes and actual generation w
   const f = await fixture(t);
   const result = await f.admit();
   assert.deepEqual(result, {receipt: f.receipt, binary: f.binary.path,
-    generatedC: f.generated.path, generation: f.generation});
+    generation: f.generation});
   await assert.rejects(readFile(join(f.artifact, 'artifact.json')), {code: 'ENOENT'});
+});
+
+test('completed direct Local provider binds the actual object and has no generated C step', async t => {
+  const f = await fixture(t, false, 'linux-x64-gnu');
+  const direct = () => admitCompletedNativeLocalProvider(f.artifact, source, f.repository, f.moon,
+    {platform: 'linux-x64-gnu', compilerBackend: 'moonc-object'});
+  await rm(f.generated.path);
+  const objectPath = join(dirname(f.binary.path), '__moonbit_link_core__/native_client.o');
+  const bytes = Buffer.from('synthetic direct object');
+  await mkdir(dirname(objectPath));
+  await writeFile(objectPath, bytes);
+  const object = {path: objectPath, bytes: bytes.length, sha256: sha(bytes)};
+  const original = ['link-core', '-target', 'native', '-o', f.generated.path];
+  const selected = [join(f.moon, 'bin/moonc'), 'link-core', '-target', 'x86_64-unknown-linux-gnu', '-o', object.path];
+  const core = {original, selected, omitted_c: ['-c', f.generated.path, '-o', object.path],
+    receipt: join(f.provider, 'moonc-link-core.json')};
+  const link = ['selected-clang', '-o', f.binary.path, object.path];
+  const final = {...f.step, original: link.slice(1), selected: link};
+  await f.json(join(f.provider, 'commands.json'), [selected, link, f.runtimeStep.selected]);
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [final, f.runtimeStep], direct_core: core});
+  await f.json(final.receipt, {...final, exit: 0, output: f.binary});
+  await f.json(core.receipt, {...core, exit: 0, output: object});
+  const receipt = {...f.receipt, generated_c: undefined, generated_object: object, commands_completed: 3,
+    compiler_backend: 'pinned moonc object (x86_64-unknown-linux-gnu)'};
+  await f.json(join(f.provider, 'build.json'), receipt);
+  assert.equal((await direct()).receipt.generated_object?.sha256, object.sha256);
+  await assert.rejects(f.admit(), /pinned ordinary C/u);
+  await writeFile(objectPath, Buffer.alloc(object.bytes, 88));
+  await assert.rejects(direct(), /Completed provider member changed/u);
 });
 
 test('completed versioned Local provider retains the actual original version C step and cannot relabel an old provider', async t => {

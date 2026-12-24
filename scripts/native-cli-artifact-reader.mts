@@ -7,11 +7,13 @@ import {join} from 'node:path';
 import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
 import {nativeCliPlatforms as platforms} from './native-cli-package-inputs.mjs';
 import {releaseVersion} from './release-version.mjs';
+import {directNativeBackend, nativeExecutableMaximum} from './native-cli-completed-provider.mjs';
 import type {BinaryLike} from 'node:crypto';
 
 // Unchecked artifact DATA. Byte, source, format and version checks stay below.
 type Artifact = {version: string; sourceSha: string; platform: string;
-  binarySha256: string; binaryBytes: number; generatedCSha256: string; toolchainPinSha256: string;
+  binarySha256: string; binaryBytes: number; generatedCSha256?: string;
+  compilerBackend?: string; generatedObjectSha256?: string; toolchainPinSha256: string;
   notices: unknown; toolchain: unknown; testedHost: unknown; generation: unknown;
   abi: {format: string; minimumMacOS?: string; minimumGlibc?: string};
   localRuntime?: Parameters<typeof admitInstalledLocalRuntime>[0]['metadata'];
@@ -23,13 +25,20 @@ const exact = (value: object, keys: readonly string[]) => assert.deepEqual(Objec
 
 async function readArtifact(directory: string, sourceSha: string, binaryMember: string) {
   const record = JSON.parse(await readFile(join(directory, 'artifact.json'), 'utf8')) as Artifact;
-  exact(record, ['version', 'sourceSha', 'platform', 'binarySha256', 'binaryBytes', 'generatedCSha256', 'toolchainPinSha256', 'notices', 'toolchain', 'abi', 'testedHost', 'generation',
+  const direct = Object.hasOwn(record, 'compilerBackend');
+  exact(record, ['version', 'sourceSha', 'platform', 'binarySha256', 'binaryBytes', 'toolchainPinSha256', 'notices', 'toolchain', 'abi', 'testedHost', 'generation',
+    ...(direct ? ['compilerBackend', 'generatedObjectSha256'] : ['generatedCSha256']),
     ...(Object.hasOwn(record, 'localRuntime') ? ['localRuntime'] : []),
     ...(Object.hasOwn(record, 'packageVersion') ? ['packageVersion', 'packageVersionObservation'] : [])]);
   assert.equal(record.version, 'actql-native-cli-artifact/0.1'); assert.equal(record.sourceSha, sourceSha);
   assert(Object.hasOwn(platforms, record.platform), 'Unknown Native artifact platform');
-  for (const key of ['binarySha256', 'generatedCSha256', 'toolchainPinSha256'] as const) assert.match(record[key], /^[a-f0-9]{64}$/u);
-  assert(Number.isSafeInteger(record.binaryBytes) && record.binaryBytes > 0 && record.binaryBytes <= 64 * 1024 * 1024);
+  if (direct) {
+    assert.equal(record.compilerBackend, directNativeBackend);
+    assert.equal(record.platform, 'linux-x64-gnu');
+  }
+  for (const digest of [record.binarySha256, record.toolchainPinSha256,
+    direct ? record.generatedObjectSha256 : record.generatedCSha256]) assert.match(digest!, /^[a-f0-9]{64}$/u);
+  assert(Number.isSafeInteger(record.binaryBytes) && record.binaryBytes > 0 && record.binaryBytes <= nativeExecutableMaximum);
   const bytes = await readFile(join(directory, binaryMember));
   assert.equal(bytes.length, record.binaryBytes); assert.equal(hash(bytes), record.binarySha256);
   if (Object.hasOwn(record, 'packageVersion')) requireNativePackageVersion(record, record.packageVersion!);
@@ -65,7 +74,10 @@ export function requireNativePackageVersion<T extends Artifact>(record: T, versi
 
 export function requireNativeCohortPackageVersions<T extends {artifacts: Artifact[]; cohort: {packageVersion: string}}>(manifest: T) {
   assert(Array.isArray(manifest.artifacts) && manifest.artifacts.length > 0);
-  for (const record of manifest.artifacts) requireNativePackageVersion(record, manifest.cohort.packageVersion);
+  for (const record of manifest.artifacts) {
+    assert.equal(record.compilerBackend, undefined, 'CI-only Native objects cannot enter distribution');
+    requireNativePackageVersion(record, manifest.cohort.packageVersion);
+  }
   return manifest;
 }
 

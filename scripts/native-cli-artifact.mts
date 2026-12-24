@@ -13,7 +13,7 @@ import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runti
 import {prepareNativeLocalRuntime} from './native-cli-local-runtime.mjs';
 import {assertScalarPairEvidenceFresh} from './native-local-scalar-pair-evidence.mjs';
 import {assertNativeLocalFreshRuntimeRecipe} from './native-cli-default-assets.mjs';
-import {admitCompletedNativeLocalProvider} from './native-cli-completed-provider.mjs';
+import {admitCompletedNativeLocalProvider, directNativeBackend, nativeCompilerBackend, nativeExecutableMaximum} from './native-cli-completed-provider.mjs';
 import {prepareNativeVersionCompiler, observeNativePackageVersion, nativePackageVersion} from './native-cli-version.mjs';
 import {ordinaryNativeSqlitePreparation, type PinnedSqlite} from './native-core-pinned-sqlite.mjs';
 
@@ -21,7 +21,7 @@ import type {BinaryLike} from 'node:crypto';
 
 type RuntimeRecipe = Parameters<typeof prepareNativeLocalRuntime>[1];
 type Options = {verbose?: boolean; localRuntime?: RuntimeRecipe; compileSeconds?: number;
-  completedLocalProvider?: boolean; packageVersion?: string};
+  completedLocalProvider?: boolean; packageVersion?: string; compilerBackend?: string};
 type CompilerObservation = (tool: string, args: readonly string[], options: {encoding: 'utf8'; maxBuffer: number}) => string;
 type ChildFailure = {stdout?: string | Uint8Array; stderr?: string | Uint8Array;
   code?: string | number; status?: number | null; signal?: NodeJS.Signals | null};
@@ -77,7 +77,9 @@ export function nativeLocalCompilerArguments(platform: string, {clang, sdk}: {cl
 }
 
 export async function buildNativeCliArtifact(destination: string, {verbose = false, localRuntime, compileSeconds,
-  completedLocalProvider = false, packageVersion}: Options = {}) {
+  completedLocalProvider = false, packageVersion, compilerBackend}: Options = {}) {
+  const backend = nativeCompilerBackend(compilerBackend);
+  const direct = backend === directNativeBackend;
   const selectedVersion = packageVersion === undefined ? undefined : nativePackageVersion(packageVersion);
   const budget = nativeCliCompileBudget(compileSeconds, localRuntime !== undefined);
   assert.equal(typeof verbose, 'boolean', 'verbose must be an explicit Boolean');
@@ -94,10 +96,11 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
   assert(moon.includes(pins.moon)); assert(moonc.includes(pins.moonc));
   const glibc = process.platform === 'linux' ? (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime : undefined;
   const platform = platformKey({platform: process.platform, arch: process.arch, glibc});
+  assert(!direct || platform === 'linux-x64-gnu', 'Direct Core generation requires Linux x64 GNU');
   destination = resolve(destination);
   const completed = completedLocalProvider ? await admitCompletedNativeLocalProvider(
     destination, source.revision, repository, await realpath(process.env.MOON_HOME!),
-    {packageVersion: selectedVersion, platform}) : undefined;
+    {packageVersion: selectedVersion, platform, compilerBackend: backend}) : undefined;
   let localMetadata;
   if (localRuntime !== undefined) {
     assert.equal(localRuntime.sourceSha, source.revision, 'Local runtime must belong to this exact source');
@@ -116,7 +119,7 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
   let built = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.exe');
   let c = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.c');
   let scopedReceipt = completed?.receipt;
-  if (selectedVersion !== undefined && localMetadata === undefined) {
+  if (!direct && selectedVersion !== undefined && localMetadata === undefined) {
     await mkdir(destination);
     // A fresh target directory prevents an older macro/object from being
     // silently reused when only the explicitly selected package version changes.
@@ -133,24 +136,25 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
     c = join(emission, 'native/release/build/actql/actql/cmd/native_client/native_client.c');
     buildEnvironment = {...process.env, PATH: `${versionCompiler.directory}${delimiter}${process.env.PATH ?? ''}`};
   }
-  if (localMetadata !== undefined) {
+  if (localMetadata !== undefined || direct) {
     assert(process.env.MOON_HOME, 'Set MOON_HOME to the selected pinned toolchain');
     const sdk = platform === 'darwin-arm64' ? await realpath(run('xcrun', ['--show-sdk-path']).trim()) : undefined;
     const clang = await realpath(platform === 'darwin-arm64' ? run('xcrun', ['--find', 'clang']).trim()
-      : run('sh', ['-c', 'command -v clang']).trim());
+      : run('sh', ['-c', localMetadata === undefined ? 'command -v cc' : 'command -v clang']).trim());
     buildCommand = run('python3', ['-c', 'import os,sys;print(os.path.realpath(sys.executable))']).trim();
     selectedBuildArgs = [join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
       '--source', source.revision, '--moon-home', await realpath(process.env.MOON_HOME!),
       ...nativeLocalCompilerArguments(platform, {clang, sdk}), '--destination', join(destination, 'native-producer'),
       '--seconds', String(budget.seconds), '--entry', 'src/cmd/native_client',
-      ...(selectedVersion === undefined ? [] : ['--package-version', selectedVersion])];
+      ...(selectedVersion === undefined ? [] : ['--package-version', selectedVersion]),
+      ...(direct ? ['--compiler-backend', backend] : []),
+      ...(localMetadata === undefined ? ['--ordinary-local-entry'] : [])];
     built = join(destination, 'native-producer/emission/native/release/build/actql/actql/cmd/native_client/native_client.exe');
     c = join(destination, 'native-producer/emission/native/release/build/actql/actql/cmd/native_client/native_client.c');
   }
   if (completed) {
     [buildCommand, ...selectedBuildArgs] = completed.generation;
     assert.equal(built, completed.binary);
-    assert.equal(c, completed.generatedC);
   }
   const startedAt = performance.now();
   if (verbose) console.log(JSON.stringify({phase: completed ? 'native-cli-provider-completed' : 'native-cli-build-start',
@@ -158,7 +162,7 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
   try {
     const output = completed ? '' : run(buildCommand, selectedBuildArgs,
       {timeout: budget.timeoutMs, env: buildEnvironment});
-    if (localMetadata !== undefined && !completed) {
+    if ((localMetadata !== undefined || direct) && !completed) {
       scopedReceipt = JSON.parse(await readFile(join(destination, 'native-producer/build.json'), 'utf8')) as ProviderReceipt;
       assert.equal(scopedReceipt.source, source.revision);
       assert.equal(scopedReceipt.entry, 'src/cmd/native_client');
@@ -188,7 +192,7 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
     throw error;
   }
   assert.deepEqual(checkoutState(repository), source);
-  if (localMetadata === undefined && selectedVersion === undefined) await mkdir(destination);
+  if (!direct && localMetadata === undefined && selectedVersion === undefined) await mkdir(destination);
   const binary = join(destination, 'actql-native-client');
   await copyFile(built, binary); await chmod(binary, 0o755);
   const bytes = await readFile(binary);
@@ -243,11 +247,22 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
   } else httpRuntime = {library: '/usr/lib/libcurl.4.dylib', provider: 'OS dyld shared cache',
     osVersion: run('sw_vers', ['-productVersion']).trim(), osBuild: run('sw_vers', ['-buildVersion']).trim(),
     interpretation: 'The separately installed OS libcurl is validated by actual mTLS acceptance, not bundled.'};
-  const generatedCSha256 = hash(await readFile(c));
-  if (scopedReceipt) assert.equal(generatedCSha256, scopedReceipt.generated_c.sha256);
+  let generated;
+  if (direct) {
+    const object = join(built, '../__moonbit_link_core__/native_client.o');
+    const generatedObjectSha256 = hash(await readFile(object));
+    assert.equal(scopedReceipt?.generated_object?.path, object);
+    assert.equal(scopedReceipt?.generated_object?.sha256, generatedObjectSha256);
+    assert(bytes.length <= nativeExecutableMaximum, 'Native CLI exceeds the existing executable size limit');
+    generated = {compilerBackend: backend, generatedObjectSha256};
+  } else {
+    const generatedCSha256 = hash(await readFile(c));
+    if (scopedReceipt) assert.equal(generatedCSha256, scopedReceipt.generated_c?.sha256);
+    generated = {generatedCSha256};
+  }
   const record = {version: 'actql-native-cli-artifact/0.1', sourceSha: source.revision,
     platform, binarySha256: hash(bytes), binaryBytes: bytes.length,
-    generatedCSha256, toolchainPinSha256: hash(await readFile(join(repository, 'toolchain.json'))), notices,
+    ...generated, toolchainPinSha256: hash(await readFile(join(repository, 'toolchain.json'))), notices,
     toolchain: {moon, moonc, node: process.version, cc: run('cc', ['--version']).split('\n')[0]},
     abi, testedHost: {platform: process.platform, arch: process.arch, glibc: glibc ?? null, httpRuntime},
     generation: [buildCommand, ...selectedBuildArgs], ...(localMetadata ? {localRuntime: localMetadata} : {}),
@@ -258,20 +273,21 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [destination, ...options] = process.argv.slice(2);
-  let verbose = false, recipe, compileSeconds, completedLocalProvider = false, packageVersion;
+  let verbose = false, recipe, compileSeconds, completedLocalProvider = false, packageVersion, compilerBackend;
   while (options.length) {
     const option = options.shift();
     if (option === '--verbose' && !verbose) verbose = true;
     else if (option === '--complete-local-provider' && !completedLocalProvider) completedLocalProvider = true;
     else if (option === '--local-runtime-recipe' && recipe === undefined && options.length) recipe = options.shift();
     else if (option === '--package-version' && packageVersion === undefined && options.length) packageVersion = nativePackageVersion(options.shift());
+    else if (option === '--compiler-backend' && compilerBackend === undefined && options.length) compilerBackend = nativeCompilerBackend(options.shift());
     else if (option === '--compile-seconds' && compileSeconds === undefined && options.length) {
       const value = options.shift();
       assert.match(value!, /^[1-9][0-9]*$/u, 'compile-seconds must be a positive integer');
       compileSeconds = Number(value);
       nativeCliCompileBudget(compileSeconds);
     }
-    else assert.fail('usage: native-cli-artifact.mjs <artifact-directory> [--verbose] [--package-version <explicit-full-version>] [--local-runtime-recipe <selected-recipe>] [--compile-seconds <positive-integer> | --complete-local-provider]');
+    else assert.fail('usage: native-cli-artifact.mjs <artifact-directory> [--verbose] [--compiler-backend c|moonc-object] [--package-version <explicit-full-version>] [--local-runtime-recipe <selected-recipe>] [--compile-seconds <positive-integer> | --complete-local-provider]');
   }
   assert(destination);
   let wire;
@@ -292,7 +308,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       wire = bytes.subarray(0, offset);
     } finally {await descriptor.close();}
   }
-  const record = await buildNativeCliArtifact(destination, {verbose, compileSeconds, completedLocalProvider, packageVersion,
+  const record = await buildNativeCliArtifact(destination, {verbose, compileSeconds, completedLocalProvider, packageVersion, compilerBackend,
     ...(wire ? {localRuntime: JSON.parse(wire.toString('utf8')) as RuntimeRecipe} : {})});
   console.log(JSON.stringify({sourceSha: record.sourceSha, platform: record.platform,
     binarySha256: record.binarySha256, abi: record.abi.sharedLibraries}, null, 2));

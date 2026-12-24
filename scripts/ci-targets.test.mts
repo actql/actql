@@ -2060,39 +2060,34 @@ test('cross-client changes schedule the hosted Linux consumer and both SDK wheel
   assert.equal(gateJobRequired(selectTargets(['scripts/unrelated.mts'], {event: 'push'}), 'python-native-linux'), false);
 });
 
-test('PR cross-client acceptance consumes producer manifests and uses the ordinary SDK wheel', t => {
+test('PR cross-client acceptance packs Node from the admitted Native cohort and uses the ordinary SDK wheel', t => {
   const wheel = jobs['python-wheels'].steps.find(step => step.uses === './.github/actions/test-python-sdk-wheel');
   assert(wheel);
   assert.equal(wheel.with.version, undefined);
   const producer = jobs['native-cli-linux-local'];
-  const pack = producer.steps.find(step => step.id === 'python_native_node');
+  assert(!producer.steps.some(step => step.id === 'python_native_node'));
+  const consumer = jobs['python-native-linux'];
+  const pack = consumer.steps.find(step => step.id === 'python_native_node');
   assert(pack?.run);
-  const stage = producer.steps.find(step => step.id === 'local_cohort_node_runtime');
-  assert(stage?.run);
-  assert.equal(stage.if, pack.if);
-  assert.equal(stage.env.LOCAL_MANIFEST_SHA256, '${{ steps.local_cohort.outputs.manifest-sha256 }}');
-  assert(producer.steps.indexOf(stage) < producer.steps.indexOf(pack));
+  assert.equal(pack.env.LOCAL_MANIFEST_SHA256, '${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}');
   const fixture = workflowCommands(t, ['node', 'sha256sum']);
-  const staged = fixture.run(stage.run, {env: {LOCAL_MANIFEST_SHA256: 'b'.repeat(64)}});
-  assert.equal(staged.status, 0, staged.stderr);
-  assert.deepEqual(staged.calls[0].argv, ['scripts/stage-node-local-runtime.mjs',
-    join(fixture.root, 'native-cli-linux-local/release'), 'b'.repeat(64),
-    'linux-x64-gnu', 'packages/local-node/_build/local-runtime']);
   const out = join(fixture.root, 'outputs');
-  const parked = fixture.run(pack.run, {env: {GITHUB_OUTPUT: out}});
+  const parked = fixture.run(pack.run, {env: {LOCAL_MANIFEST_SHA256: 'b'.repeat(64), GITHUB_OUTPUT: out}});
   assert.equal(parked.status, 0, parked.stderr);
-  const [maker, digest] = parked.calls;
+  const [staged, maker, digest] = parked.calls;
+  assert.deepEqual(staged.argv, ['scripts/stage-node-local-runtime.mjs',
+    join(fixture.root, 'python-native/cohorts/release'), 'b'.repeat(64),
+    'linux-x64-gnu', 'packages/local-node/_build/local-runtime']);
   assert(maker.argv.includes('scripts/package-release.mjs') && maker.argv.includes('prepare'));
   const document = maker.argv[maker.argv.indexOf('prepare') + 1];
   assert.deepEqual(digest.argv, [join(document, 'release.json')]);
-  const consumer = jobs['python-native-linux'];
   const renderInputs = (value: string, inputs: Record<string, string>) => value.replace(/\$\{\{\s*(.*?)\s*\}\}/gu,
     (_, key: string) => {assert(Object.hasOwn(inputs, key), key); return inputs[key];});
   const source = 'a'.repeat(40), native = 'b'.repeat(64), node = 'c'.repeat(64);
   const prefix = 'needs.native-cli-linux-local.outputs.';
   const values = {[(prefix + 'artifact-id')]: '11', [(prefix + 'artifact-run-id')]: '21',
     [(prefix + 'artifact-run-attempt')]: '1', [(prefix + 'artifact-source-sha')]: source,
-    [(prefix + 'manifest-sha256')]: native, [(prefix + 'node-manifest-sha256')]: node,
+    [(prefix + 'manifest-sha256')]: native, 'steps.python_native_node.outputs.manifest-sha256': node,
     'github.sha': source, 'github.run_id': '21', 'github.run_attempt': '1', 'runner.temp': fixture.root};
   const owner = consumer.steps.find(step => stepCalls(step, 'scripts/native-cli-ci-artifact.mjs'))!;
   const env = Object.fromEntries(Object.entries(owner.env).map(([key, value]) => [key, renderInputs(value, values)]));

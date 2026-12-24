@@ -1,3 +1,4 @@
+import {nativeCompilerBackend} from './native-cli-completed-provider.mjs';
 // Ordinary Native CLI build/pack followed by an external, fresh installation.
 // This is a private CI cohort, never a registry release or Linux Local claim.
 import assert from 'node:assert/strict';
@@ -268,18 +269,20 @@ export async function acceptInstalledNativeCli(directory: string) {
   scratch.passed();
 }
 
-export async function runNativeCliInstalledCi(output: string) {
+export async function runNativeCliInstalledCi(output: string, compilerBackend = nativeCompilerBackend()) {
   requireNativeCliCiInputs(process.env, checkoutState(repository));
   const destination = resolve(output);
   await mkdir(destination);
   const artifact = join(destination, 'artifact'), release = join(destination, 'release');
   await buildNativeCliArtifact(artifact, {packageVersion: nativeCliTestCohort.packageVersion,
-    compileSeconds: 1440});
+    compileSeconds: 1440, compilerBackend});
   await prepareNativeCliRelease(release, [artifact], nativeCliTestCohort);
   await acceptInstalledNativeCli(release);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  assert.equal(process.argv.length, 3, 'usage: ci-native-cli-installed.mjs <new-output-directory>');
-  await runNativeCliInstalledCi(process.argv[2]);
+  const [output, option, backend, ...extra] = process.argv.slice(2);
+  assert(output && (option === undefined || (option === '--compiler-backend' && backend && !extra.length)),
+    'usage: ci-native-cli-installed.mjs <new-output-directory> [--compiler-backend c|moonc-object]');
+  await runNativeCliInstalledCi(output, nativeCompilerBackend(backend));
 }

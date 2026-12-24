@@ -9,7 +9,7 @@ import {basename, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {inventory, unpack} from './package-release.mjs';
 import {verifyNativeCliRelease, admitNativeReleaseManifest} from './native-cli-release.mjs';
-import {admitInstalledNativeArtifact, requireNativePackageVersion} from './native-cli-artifact-reader.mjs';
+import {admitInstalledNativeArtifact, requireNativeCohortPackageVersions, requireNativePackageVersion} from './native-cli-artifact-reader.mjs';
 import {admitReleaseRequest} from './release-policy.mjs';
 import {releaseVersion} from './release-version.mjs';
 import {nativeCliPlatforms} from './native-cli-package-inputs.mjs';
@@ -117,7 +117,7 @@ export async function prepareNativeStandalone({cohortDirectory, destination, req
     .targets.find(value => value.id === targetId);
   assert(target && target.ecosystem === 'native', 'Select the exact standalone Native target');
   const originPath = join(cohortDirectory, 'release.json'), original = await readFile(originPath);
-  const npm = await verifyNativeCliRelease(cohortDirectory);
+  const npm = requireNativeCohortPackageVersions(await verifyNativeCliRelease(cohortDirectory));
   assert.deepEqual(await readFile(originPath), original, 'Original Native cohort changed during verification');
   assert.equal(npm.sourceSha, (request as typeof selected.request).source.commit); assert.equal(npm.cohort.packageVersion, selected.version.version);
   assert.deepEqual(target.packages, [...target.platforms.map(value => `actql-${value}`), 'actql-checksums']);

@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {accessSync, constants, lstatSync, mkdirSync, realpathSync, symlinkSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {directNativeBackend, nativeCompilerBackend} from './native-cli-completed-provider.mjs';
 import {nativeCliCompileBudget} from './native-cli-artifact.mjs';
 import {admitNativeArtifact, requireNativePackageVersion} from './native-cli-artifact-reader.mjs';
 import {nativePackageVersion} from './native-cli-version.mjs';
@@ -13,7 +14,7 @@ import {original, requireNativeLocalHeader} from './native-cli-original-input.mj
 
 type Options = {sourceSha: string; packageVersion: string; outputDirectory: string; clang: string;
   sqliteArchive: string; opensslPackageArchives: string[]; systemHeaderRoots?: string[]; componentSeconds?: number; compileSeconds?: number;
-  remoteHttpPreparation?: string; modelHttpPreparation?: string};
+  remoteHttpPreparation?: string; modelHttpPreparation?: string; compilerBackend?: string};
 type Plan = ReturnType<typeof planNativeLinuxLocalProduction>;
 type Identity = ReturnType<typeof original>['identity'];
 type Artifact = Awaited<ReturnType<typeof admitNativeArtifact>>;
@@ -29,7 +30,7 @@ const platform = 'linux-x64-gnu', target = 'x86_64-unknown-linux-gnu';
 const usage = 'Required: --source SHA --package-version VERSION --output NEW_ABSOLUTE_DIRECTORY ' +
   '--clang REAL_ABSOLUTE_CLANG --sqlite-archive ORIGINAL_ZIP ' +
   '--openssl-package-archive DEV_DEB --openssl-package-archive COPYRIGHT_DEB ' +
-  '[--component-seconds 1..1800] [--compile-seconds 1..86400] ' +
+  '[--component-seconds 1..1800] [--compile-seconds 1..86400] [--compiler-backend c|moonc-object] ' +
   '[--system-header-root /usr/lib/linux/uapi] [--remote-http-preparation ORIGINAL_JSON] [--model-http-preparation ORIGINAL_JSON]';
 const absolute = (path: unknown, label: string) => {
   assert(typeof path === 'string' && isAbsolute(path) && resolve(path) === path &&
@@ -41,7 +42,7 @@ const inside = (path: string, parent: string) => parent === '/' || path === pare
 export function parseNativeLinuxLocalArguments(args: readonly string[]) {
   const flags = {'--source': 'sourceSha', '--package-version': 'packageVersion', '--output': 'outputDirectory',
     '--clang': 'clang', '--sqlite-archive': 'sqliteArchive', '--component-seconds': 'componentSeconds',
-    '--compile-seconds': 'compileSeconds', '--openssl-package-archive': 'opensslPackageArchives',
+    '--compile-seconds': 'compileSeconds', '--compiler-backend': 'compilerBackend', '--openssl-package-archive': 'opensslPackageArchives',
     '--system-header-root': 'systemHeaderRoots', '--remote-http-preparation': 'remoteHttpPreparation', '--model-http-preparation': 'modelHttpPreparation'};
   assert(Array.isArray(args) && args.length % 2 === 0, usage);
   const options: Record<string, string | number | string[]> = {};
@@ -65,7 +66,7 @@ export function parseNativeLinuxLocalArguments(args: readonly string[]) {
 export function planNativeLinuxLocalProduction(options: Options, {sourceRoot = resolve(repository), node = process.execPath} = {}) {
   assert(options && typeof options === 'object' && !Array.isArray(options));
   const allowed = ['sourceSha', 'packageVersion', 'outputDirectory', 'clang', 'sqliteArchive',
-    'opensslPackageArchives', 'systemHeaderRoots', 'componentSeconds', 'compileSeconds', 'remoteHttpPreparation', 'modelHttpPreparation'];
+    'opensslPackageArchives', 'systemHeaderRoots', 'componentSeconds', 'compileSeconds', 'compilerBackend', 'remoteHttpPreparation', 'modelHttpPreparation'];
   assert(Object.keys(options).every(key => allowed.includes(key)), 'Unknown Local production selection');
   const {sourceSha, clang, sqliteArchive, outputDirectory, opensslPackageArchives,
     componentSeconds = 600, compileSeconds = 900, systemHeaderRoots = [], remoteHttpPreparation, modelHttpPreparation} = options;
@@ -96,13 +97,14 @@ export function planNativeLinuxLocalProduction(options: Options, {sourceRoot = r
   'Only the explicit additional Linux UAPI header root is supported');
   assert(Number.isSafeInteger(componentSeconds) && componentSeconds > 0 && componentSeconds <= 1800,
     'componentSeconds must be an integer from 1 to 1800');
+  const compilerBackend = nativeCompilerBackend(options.compilerBackend);
   const compileBudget = nativeCliCompileBudget(compileSeconds, true);
   const directories = Object.fromEntries(['sqlite', 'crypto', 'recipe', 'artifact', 'compiler-bin', 'include']
     .map(name => [name, join(outputDirectory, name)] as const));
   const extraHeaders = systemHeaderRoots.flatMap(path => ['--system-header-root', path]);
   const command = (phase: string, executable: string, args: string[], timeoutMs: number) => ({phase, command: executable, args, timeoutMs});
   return {sourceSha, packageVersion, sourceRoot, outputDirectory, clang, sqliteArchive,
-    opensslPackageArchives: [...opensslPackageArchives], remoteHttpPreparation, modelHttpPreparation, directories,
+    compilerBackend, opensslPackageArchives: [...opensslPackageArchives], remoteHttpPreparation, modelHttpPreparation, directories,
     commands: [
       command('sqlite', 'python3', [join(sourceRoot, 'scripts/produce-python-sqlite-component.py'),
         '--source', sourceSha, '--archive', sqliteArchive, '--process-provider', '--process-target', platform,
@@ -120,7 +122,8 @@ export function planNativeLinuxLocalProduction(options: Options, {sourceRoot = r
       // version observation and ABI inspection outside its compilation timeout.
       command('artifact', node, [join(sourceRoot, 'scripts/native-cli-artifact.mjs'), directories.artifact,
         '--local-runtime-recipe', join(directories.recipe, 'local-runtime-recipe.json'),
-        '--package-version', packageVersion, '--compile-seconds', String(compileBudget.seconds)],
+        '--package-version', packageVersion, '--compile-seconds', String(compileBudget.seconds),
+        ...(compilerBackend === directNativeBackend ? ['--compiler-backend', compilerBackend] : [])],
       compileBudget.timeoutMs + 120000),
     ]};
 }
@@ -152,6 +155,7 @@ export function requireNativeLinuxLocalComponentSelection(plan: Plan, {sqlite, c
 export {requireNativeLocalHeader as requireNativeLinuxLocalHeader} from './native-cli-original-input.mjs';
 
 export function requireNativeLinuxLocalArtifact(record: Artifact, plan: Plan) {
+  assert.equal(record.compilerBackend ?? 'c', plan.compilerBackend);
   assert.equal(record.sourceSha, plan.sourceSha); assert.equal(record.platform, platform);
   assert(record.localRuntime && typeof record.localRuntime === 'object', 'Selected Linux production requires Local runtime metadata');
   return requireNativePackageVersion(record, plan.packageVersion);

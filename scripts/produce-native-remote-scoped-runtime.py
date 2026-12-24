@@ -29,6 +29,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ENTRY = 'src/cmd/native_remote_resident_site'
 LOCAL_ENTRY = 'src/cmd/native_client'
 BUNDLE_ENTRY = 'src/cmd/native_runtime_bundle'
+DIRECT_TARGET = 'x86_64-unknown-linux-gnu'
+C_BACKEND = 'pinned ordinary C (MOONBIT_NEW_NATIVE=0)'
+DIRECT_BACKEND = 'pinned moonc object (' + DIRECT_TARGET + ')'
 STOCK_RUNTIME_RECIPE = ROOT / 'scripts/native-command-runtime.json'
 STOCK_RUNTIME_BYTES = STOCK_RUNTIME_RECIPE.read_bytes()
 STOCK_RUNTIME = json.loads(STOCK_RUNTIME_BYTES)
@@ -373,12 +376,13 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                  target: str = 'darwin-arm64',
                  stock_file_control_bytes: int | None = None,
                  require_split_core: bool = False,
-                 pinned_sqlite_archive: Path | None = None) -> list[list[str]]:
+                 pinned_sqlite_archive: Path | None = None,
+                 scoped: bool = True) -> list[list[str]]:
     """Keep the actual pinned dry-run closure; reject other targets/entries."""
     entry_package = selected_entry(entry)
     if target not in ('darwin-arm64', 'linux-x64'):
         raise ValueError('No selected scoped command for this target/entry')
-    if target == 'linux-x64' and stock_file_control_bytes != 4096:
+    if scoped and target == 'linux-x64' and stock_file_control_bytes != 4096:
         raise ValueError('Exact bundle stock-File control page required')
     if package_version is not None:
         from python_release_cohort import select_release_version
@@ -395,7 +399,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                           and control_header is not None
                           and under(control_header, emission.parent)
                           and not any(c in str(control_header) for c in '\n\r"\\'))
-    if target == 'linux-x64' and entry == LOCAL_ENTRY and not valid_resident_pin:
+    if scoped and target == 'linux-x64' and entry == LOCAL_ENTRY and not valid_resident_pin:
         raise ValueError('Exact Local CLI source and owned stock-File control header required')
     build_directory = emission / 'native/release/build'
     core = build_directory / 'actql/actql' / entry_package / (Path(entry_package).name + '.c')
@@ -498,7 +502,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                     parts.append(str(pinned_sqlite_archive))
                 if any(p == '-rdynamic' or 'exported_symbol' in p or 'export-dynamic' in p for p in parts):
                     raise ValueError('Duplicate or foreign component exports')
-                if entry in (ENTRY, LOCAL_ENTRY, BUNDLE_ENTRY):
+                if scoped:
                     parts.extend(('-Wl,-exported_symbol,_' if target == 'darwin-arm64'
                                   else '-Wl,--export-dynamic-symbol=') + symbol
                                  for symbol in COMMAND_COMPONENT_EXPORTS)
@@ -529,20 +533,21 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 # headers separate from the original compiler/runtime headers.
                 if sqlite_binding:
                     provider_arguments = ['-I' + str(pinned_sqlite_archive.parent)]
-                else:
+                elif scoped:
                     provider_arguments = ['-I' + str(command_include),
                         '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_RUNTIME_MANAGED_VALUES=1']
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
-                    parts.append('-D' + LOCAL_MEMORY_DEFINE)
-                if resolved.resolve() in (
+                    if scoped:
+                        parts.append('-D' + LOCAL_MEMORY_DEFINE)
+                if scoped and resolved.resolve() in (
                     ROOT / 'src/platform_native/filesystem/filesystem_stub.c',
                     ROOT / 'src/platform_native/remote_journal/inspection_stub.c',
                 ):
                     parts.append('-D' + FILE_CUSTODY_DEFINE)
-                if resolved.resolve() == (ROOT / 'src/platform_native/sqlite/sqlite_stub.c').resolve():
+                if scoped and resolved.resolve() == (ROOT / 'src/platform_native/sqlite/sqlite_stub.c').resolve():
                     parts.append('-D' + SQLITE_CUSTODY_DEFINE)
-                if resolved.resolve() == (ROOT / 'src/platform_native/signature/signature_stub.c').resolve():
+                if scoped and resolved.resolve() == (ROOT / 'src/platform_native/signature/signature_stub.c').resolve():
                     parts.append('-D' + CRYPTO_CUSTODY_DEFINE)
                 if entry in (ENTRY, BUNDLE_ENTRY) and resolved.resolve() == (ROOT / entry / 'initial_control_stub.c').resolve():
                     if not valid_resident_pin:
@@ -551,7 +556,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                         raise ValueError('Duplicate ' + control_label + ' entry compiler selection')
                     resident_entries += 1
                     parts.append('-D' + control_macro + 'INITIAL_CONTROL_HEADER="' + str(control_header) + '"')
-                if entry == LOCAL_ENTRY and resolved.resolve() == (ROOT / 'src/cmd/native_client/stdout_stub.c').resolve():
+                if scoped and entry == LOCAL_ENTRY and resolved.resolve() == (ROOT / 'src/cmd/native_client/stdout_stub.c').resolve():
                     if any(p.startswith(('-DACTQL_NATIVE_CLIENT_SOURCE_SHA', '-DACTQL_NATIVE_COMMAND_OPERATIONAL_ENTRY', '-DACTQL_NATIVE_COMMAND_INITIAL_OS_RECIPE')) for p in parts):
                         raise ValueError('Duplicate Local CLI source pin')
                     source_pins += 1
@@ -563,7 +568,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                     parts.append('-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION="' + package_version + '"')
             parts[0] = str(clang)
             parts[1:1] = (["-isysroot", str(sdk), "-mmacosx-version-min=11.0"]
-                          if target == 'darwin-arm64' else [
+                          if target == 'darwin-arm64' else [] if not scoped else [
                               '-D_GNU_SOURCE', '-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY',
                               *(['-DACTQL_NATIVE_LINUX_X64_RESIDENT_ENTRY'] if entry == ENTRY else []),
                               '-include', str(control_header),
@@ -620,7 +625,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
         raise ValueError('Incomplete or mixed Moon archive and Core composition')
     if entry in (ENTRY, BUNDLE_ENTRY) and not valid_resident_pin:
         raise ValueError('Exact ' + control_label + ' source and owned initial-control header required')
-    if entry == LOCAL_ENTRY and source_pins != 1:
+    if scoped and entry == LOCAL_ENTRY and source_pins != 1:
         raise ValueError('Missing or duplicate Local CLI source pin entrance')
     if entry in (ENTRY, BUNDLE_ENTRY) and resident_entries != 1:
         raise ValueError('Missing or duplicate ' + control_label + ' initial-control entrance')
@@ -653,11 +658,58 @@ def canonical_c_arguments(arguments: list[str], emission: Path | None = None) ->
     return selected
 
 
+def direct_core_arguments(arguments: list[str], emission: Path) -> list[str]:
+    arguments = selected_path_arguments(arguments, emission)
+    result = []
+    for argument in arguments:
+        if argument.startswith('./'):
+            argument = str(ROOT / argument[2:])
+        elif ':./' in argument:
+            package, path = argument.split(':', 1)
+            argument = package + ':' + str(ROOT / path[2:])
+        result.append(argument)
+    return result
+
+
+def compile_direct_core(plan_path: Path, compiler: str, invocation: list[str]) -> None:
+    # Moon uses one argument per line for its large link-core response file.
+    arguments = invocation
+    if len(invocation) == 1 and invocation[0].startswith('@'):
+        arguments = Path(invocation[0][1:]).read_text().splitlines()
+    if not arguments or arguments[0] != 'link-core':
+        os.execv(compiler, [compiler, *invocation])
+    plan = json.loads(plan_path.read_text())
+    emission = Path(plan['emission'])
+    step = plan['direct_core']
+    original_args = direct_core_arguments(arguments, emission)
+    if original_args != direct_core_arguments(step['original'], emission):
+        raise ValueError('Unplanned direct Core compiler invocation')
+    selected = step['selected']
+    if selected[0] != compiler:
+        raise ValueError('Direct Core plan selected another compiler')
+    output = Path(selected[selected.index('-o') + 1])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(selected, check=False)
+    receipt = {'original': original_args, 'selected': selected, 'exit': result.returncode}
+    if result.returncode == 0:
+        receipt['output'] = original(output)
+    Path(step['receipt']).write_text(json.dumps(receipt, indent=2) + '\n')
+    if result.returncode:
+        raise SystemExit(result.returncode)
+
+
 def compile_selected_c(plan_path: Path, arguments: list[str]) -> None:
     """Private cc port: accept only an exact step from this Moon invocation."""
     plan = json.loads(plan_path.read_text())
     emission = Path(plan['emission']) if 'emission' in plan else None
     actual = canonical_c_arguments(arguments, emission)
+    direct = plan.get('direct_core')
+    if direct and actual == canonical_c_arguments(direct['omitted_c'], emission):
+        receipt = json.loads(Path(direct['receipt']).read_text())
+        output = Path(actual[actual.index('-o') + 1])
+        if receipt['exit'] != 0 or original(output) != receipt['output']:
+            raise ValueError('Direct Core output unavailable at the planned C handoff')
+        return
     matches = [step for step in plan['steps']
                if canonical_c_arguments(step['original'], emission) == actual]
     if len(matches) != 1:
@@ -684,10 +736,16 @@ def compile_selected_c(plan_path: Path, arguments: list[str]) -> None:
 def build(source: str, moon_home: Path, clang: Path, sdk: Path,
           destination: Path, seconds: int, *, plan_only: bool,
           entry: str = ENTRY, package_version: str | None = None,
-          target: str = 'darwin-arm64') -> dict[str, object]:
+          target: str = 'darwin-arm64', compiler_backend: str = 'c',
+          scoped: bool = True) -> dict[str, object]:
     entry_package = selected_entry(entry)
     if target not in ('darwin-arm64', 'linux-x64'):
         raise ValueError('No selected scoped command for this target/entry')
+    direct = compiler_backend == 'moonc-object'
+    if compiler_backend not in ('c', 'moonc-object') or (
+            direct and (target != 'linux-x64' or entry != LOCAL_ENTRY)) or (
+            not scoped and not direct):
+        raise ValueError('Direct Core compilation is limited to the Linux Native client')
     if package_version is not None:
         from python_release_cohort import select_release_version
         if entry != LOCAL_ENTRY:
@@ -699,6 +757,9 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     environment = {**os.environ, 'MOON_HOME': str(moon_home), 'MOONBIT_NEW_NATIVE': '0',
                    **({'SDKROOT': str(sdk), 'MACOSX_DEPLOYMENT_TARGET': '11.0'} if target == 'darwin-arm64' else {}),
                    'PATH': str(moon_home / 'bin') + ':/usr/bin:/bin:/usr/sbin:/sbin'}
+
+    if direct:
+        environment.pop('MOONC_OVERRIDE', None)
 
     def run(command: list[str], *, capture: bool = False) -> str:
         remaining = deadline - time.monotonic()
@@ -755,7 +816,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                         ('resident-initial-control.h' if entry == ENTRY else 'bundle-initial-control.h'), entry, target)
                         if entry in (ENTRY, BUNDLE_ENTRY) else
                         local_stock_file_control_header(source, destination / 'local-stock-file-control.h')
-                        if target == 'linux-x64' else None)
+                        if scoped and target == 'linux-x64' else None)
     emission = destination / 'emission'
     cc_driver = destination / 'bin/cc'
     cc_driver.parent.mkdir()
@@ -769,8 +830,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     ar_driver.write_text('#!/bin/sh\nexec ' + shlex.quote(str(original_ar)) + ' "$@"\n')
     ar_driver.chmod(0o755)
     cc_plan = destination / 'cc-plan.json'
-    # Only the C port is redirected. Ordinary Moon retains dependency/registry
-    # generation and all package compiler arguments, including -all-pkgs.
+    # Moon retains dependency/registry generation and the package compiler
+    # arguments, including -all-pkgs. The C port checks each planned step.
     python = Path(sys.executable).resolve()
     cc_driver.write_text('#!' + str(python) + '\n'
         + 'import importlib.util, sys, subprocess\nfrom pathlib import Path\n'
@@ -797,6 +858,12 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         if sqlite_head != sqlite_gitlink:
             raise ValueError('Pinned Local Journal requires the selected clean SQLite fork')
         source_archive = os.environ.get('ACTQL_NATIVE_CLI_SQLITE_ARCHIVE')
+        if not source_archive and not scoped:
+            upstream = json.loads((ROOT / 'packages/python-local-runtime/native/sqlite-component/source.json')
+                                  .read_text())['upstream']
+            source_archive = str(destination / 'sqlite-original.zip')
+            run(['curl', '--fail', '--silent', '--show-error', '--location',
+                 '--max-filesize', str(upstream['bytes']), '--output', source_archive, upstream['url']])
         if not source_archive:
             raise ValueError('Pinned Local Journal requires the original SQLite archive')
         pinned_sqlite, sqlite_inputs = sqlite_preparation['compile_pinned_journal_sqlite'](
@@ -811,9 +878,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                             local_control_header=(Path(resident_control['header']['path'])
                                                   if resident_control and entry == LOCAL_ENTRY else None), target=target,
                             stock_file_control_bytes=(resident_control['selected']['stockFileControlBytes']
-                                if target == 'linux-x64' else None), require_split_core=True,
-                            pinned_sqlite_archive=pinned_sqlite)
-    (destination / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+                                if resident_control and target == 'linux-x64' else None), require_split_core=True,
+                            pinned_sqlite_archive=pinned_sqlite, scoped=scoped)
     originals = [selected_path_arguments(
                     moon_command_arguments(line, moon_home),
                     emission, (cc_driver, ar_driver))
@@ -822,6 +888,35 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                 'receipt': str(destination / ('cc-' + str(index) + '.json'))}
                for index, (before, after) in enumerate(zip(originals, commands))
                if before[0] == str(cc_driver)]
+    direct_plan = {}
+    if direct:
+        core = emission / 'native/release/build/actql/actql/cmd/native_client/native_client.c'
+        core_link, = [command for command in commands if command[1] == 'link-core']
+        core_compile, = [step for step in c_steps if str(core) in step['selected']]
+        link_arguments = direct_core_arguments(core_link[1:], emission)
+        link_arguments[link_arguments.index('-target') + 1] = DIRECT_TARGET
+        link_arguments[link_arguments.index('-o') + 1] = core_compile['selected'][core_compile['selected'].index('-o') + 1]
+        direct_command = [core_link[0], *link_arguments]
+        direct_plan['direct_core'] = {'original': core_link[1:], 'selected': direct_command,
+            'receipt': str(destination / 'moonc-link-core.json'), 'omitted_c': core_compile['original']}
+        commands[commands.index(core_link)] = direct_command
+        commands.remove(core_compile['selected'])
+        c_steps.remove(core_compile)
+        final_link, = [step['selected'] for step in c_steps
+                       if str(core.with_suffix('.exe')) in step['selected']]
+        # Drop the direct back end's large static symbol table. The dynamic
+        # exports selected above still serve the in-process component ABI.
+        final_link.append('-Wl,--strip-all')
+        moonc_driver = cc_driver.parent / 'moonc'
+        moonc_driver.write_text('#!' + str(python) + '\n'
+            + 'import importlib.util, sys\nfrom pathlib import Path\n'
+            + 's=importlib.util.spec_from_file_location("remote_cc",' + repr(str(Path(__file__).resolve())) + ')\n'
+            + 'm=importlib.util.module_from_spec(s); s.loader.exec_module(m)\n'
+            + 'm.compile_direct_core(Path(' + repr(str(cc_plan)) + '),'
+            + repr(core_link[0]) + ',sys.argv[1:])\n')
+        moonc_driver.chmod(0o755)
+        environment['MOONC_OVERRIDE'] = str(moonc_driver)
+    (destination / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     command_include_paths = ([ROOT / ENTRY / name for name in
                               ('initial_control_stub.c', 'initial_control_capture.h')]
                              if entry == BUNDLE_ENTRY else
@@ -829,7 +924,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     if target == 'linux-x64' and entry in (ENTRY, BUNDLE_ENTRY):
         command_include_paths.append(ROOT / BUNDLE_ENTRY / 'initial_control_capture_linux_x64.h')
     command_include_inputs = [original(path) for path in command_include_paths]
-    cc_plan.write_text(json.dumps({'steps': c_steps, 'emission': str(emission),
+    cc_plan.write_text(json.dumps({'steps': c_steps, 'emission': str(emission), **direct_plan,
         'allocator_inputs': command_header_inputs
             + ([resident_control['recipe'], resident_control['header']] if resident_control else [])
             + command_include_inputs + [original(path) for path in sorted(sqlite_inputs)]}, indent=2) + '\n')
@@ -845,6 +940,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
              moon_home / 'lib/libmoonbitrun.o', moon_home / 'lib/libbacktrace.a'}
     if target == 'darwin-arm64':
         paths.update((Path('/Library/Developer/CommandLineTools/usr/bin/libtool'), sdk / 'SDKSettings.json'))
+    if direct:
+        paths.add(moonc_driver)
     paths.update(moon_home / 'lib' / name for name in RELEASE_UTF_OBJECTS)
     paths.update(moon_home / path for path in stock_inputs)
     paths.update(COMMAND_HEADERS.values())
@@ -892,7 +989,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     receipt: dict[str, object] = {
         'source': source, 'entry': entry, 'target': target,
-        'compiler_backend': 'pinned ordinary C (MOONBIT_NEW_NATIVE=0)',
+        'compiler_backend': DIRECT_BACKEND if direct else C_BACKEND,
         'package_registry': 'Generated by ordinary pinned Moon; no compiler arguments omitted',
         'compiler_profile': 'ordinary Moon --release' + (' --strip' if entry != LOCAL_ENTRY else ''),
         'selected_packages': packages, 'core_modules': 1, 'providers': 1,
@@ -929,7 +1026,15 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         receipt['commands_completed'] = len(commands)
         executable = emission / 'native/release/build/actql/actql' / entry_package / (Path(entry_package).name + '.exe')
         receipt['executable'] = original(executable)
-        receipt['generated_c'] = original(executable.with_suffix('.c'))
+        if direct:
+            step = direct_plan['direct_core']
+            observed = json.loads(Path(step['receipt']).read_text())
+            if (observed['exit'] != 0 or observed['selected'] != step['selected']
+                    or executable.with_suffix('.c').exists()):
+                raise ValueError('Unexpected direct Core build evidence')
+            receipt['generated_object'] = observed['output']
+        else:
+            receipt['generated_c'] = original(executable.with_suffix('.c'))
     for item in inputs:
         if original(Path(str(item['path']))) != item:
             raise ValueError('Original build input changed during preparation')
@@ -954,8 +1059,12 @@ if __name__ == '__main__':
     parser.add_argument('--plan-only', action='store_true')
     parser.add_argument('--entry', choices=(ENTRY, LOCAL_ENTRY, BUNDLE_ENTRY), default=ENTRY)
     parser.add_argument('--package-version')
+    parser.add_argument('--compiler-backend', choices=('c', 'moonc-object'), default='c')
+    parser.add_argument('--ordinary-local-entry', action='store_true')
     args = parser.parse_args()
     print(json.dumps(build(args.source, args.moon_home.resolve(), args.clang,
                            args.sdk, args.destination.resolve(), args.seconds,
                            plan_only=args.plan_only, entry=args.entry,
-                           package_version=args.package_version, target=args.target), sort_keys=True))
+                           package_version=args.package_version, target=args.target,
+                           compiler_backend=args.compiler_backend,
+                           scoped=not args.ordinary_local_entry), sort_keys=True))

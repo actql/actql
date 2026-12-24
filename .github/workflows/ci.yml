@@ -2879,7 +2879,10 @@ jobs:
       - name: Build normal CLI packages and exercise fresh installed consumers
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node scripts/ci-native-cli-installed.mjs "${{ runner.temp }}/native-cli-installed"
+          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'moonc-object' || 'c' }}
+        run: >-
+          node scripts/ci-native-cli-installed.mjs "${{ runner.temp }}/native-cli-installed"
+          --compiler-backend "$NATIVE_CLI_COMPILER_BACKEND"
       - name: Retain exact CLI artifact and installed acceptance receipts
         id: native_evidence
         if: always()
@@ -2888,6 +2891,13 @@ jobs:
           name: native-cli-installed-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/native-cli-installed/artifact/artifact.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/build.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/progress.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/commands.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/inputs.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/cc-plan.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/moonc-link-core.json
+            ${{ runner.temp }}/native-cli-installed/artifact/native-producer/moon-build.stderr
             ${{ runner.temp }}/native-cli-installed/release/release.json
             ${{ runner.temp }}/native-cli-installed/release/installed-ci.json
             ${{ runner.temp }}/native-cli-installed/release/actql-*.tgz
@@ -2908,7 +2918,6 @@ jobs:
       artifact-source-sha: ${{ github.sha }}
       manifest-sha256: ${{ steps.local_cohort.outputs.manifest-sha256 }}
       local-release-ready: ${{ steps.local_cohort.outcome == 'success' && steps.local_evidence.outcome == 'success' }}
-      node-manifest-sha256: ${{ steps.python_native_node.outputs.manifest-sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.native_shared_remote_linux && 90 || 75 }}
     steps:
@@ -3050,6 +3059,7 @@ jobs:
         id: native-cli-production
         env:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
+          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'moonc-object' || 'c' }}
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local"
           http_member=(--model-http-preparation "$output/model-http/preparation.json")
@@ -3063,7 +3073,8 @@ jobs:
             --sqlite-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/sqlite.zip" \
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl-dev.deb" \
             --openssl-package-archive "$RUNNER_TEMP/native-cli-linux-local/inputs/libssl3t64.deb" \
-            --component-seconds 300 --compile-seconds 2400 "${http_member[@]}"
+            --component-seconds 300 --compile-seconds 2400 \
+            --compiler-backend "$NATIVE_CLI_COMPILER_BACKEND" "${http_member[@]}"
       - name: Show selected Linux C cache statistics
         if: ${{ !cancelled() && steps.native-cli-ccache.outcome == 'success' }}
         run: ccache --show-stats
@@ -3097,22 +3108,15 @@ jobs:
             --source "$(git rev-parse HEAD)" --clang "$(realpath /usr/bin/clang-19)" \
             --crypto-producer "$RUNNER_TEMP/native-cli-linux-local/production/crypto/producer.json" \
             --output "$RUNNER_TEMP/native-cli-linux-local/crypto-allocator" --seconds 150
-      - name: Stage the original Local Runtime before packing the Node cohort
-        id: local_cohort_node_runtime
-        if: (github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux) || needs.select-targets.outputs.python_native_acceptance == 'true' || needs.select-targets.outputs.draft_python_native_cohorts == 'true'
+      - name: Pack the Node cohort for the shared Remote campaign
+        if: github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux
         env:
           LOCAL_MANIFEST_SHA256: ${{ steps.local_cohort.outputs.manifest-sha256 }}
-        run: >-
-          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/native-cli-linux-local/release"
-          "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
-      - name: Produce the matching Node cohort for installed acceptance
-        id: python_native_node
-        if: (github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux) || needs.select-targets.outputs.python_native_acceptance == 'true' || needs.select-targets.outputs.draft_python_native_cohorts == 'true'
         run: |
-          output="$RUNNER_TEMP/native-cli-linux-local/node-release"
-          node scripts/package-release.mjs prepare "$output" release/0.0.2/node-cohort.json
-          digest="$(sha256sum "$output/release.json")"
-          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
+          output="$RUNNER_TEMP/native-cli-linux-local"
+          node scripts/stage-node-local-runtime.mjs "$output/release" \
+            "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
+          node scripts/package-release.mjs prepare "$output/node-release" release/0.0.2/node-cohort.json
       - name: Exercise installed shared Remote clients with the matching ordinary packages
         if: github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux
         timeout-minutes: 20
@@ -3137,6 +3141,10 @@ jobs:
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build.stdout
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moon-build.stderr
             ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/cc-*.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/commands.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/inputs.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/cc-plan.json
+            ${{ runner.temp }}/native-cli-linux-local/production/artifact/native-producer/moonc-link-core.json
             ${{ runner.temp }}/native-cli-linux-local/release/release.json
             ${{ runner.temp }}/native-cli-linux-local/release/actql-0.0.2.tgz
             ${{ runner.temp }}/native-cli-linux-local/release/actql-cli-linux-x64-gnu-0.0.2.tgz
@@ -3883,7 +3891,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           python: 'true'
-      - name: Require the original same-source Native and Node cohorts
+      - name: Require the original same-source Native cohort
         env:
           ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
           ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
@@ -3893,12 +3901,23 @@ jobs:
           EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
           EXPECTED_SOURCE_SHA: ${{ github.sha }}
         run: node scripts/native-cli-ci-artifact.mjs
-      - name: Download the original Native and Node cohorts
+      - name: Download the original Native cohort
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
           path: ${{ runner.temp }}/python-native/cohorts
           merge-multiple: true
+      - name: Pack the matching Node cohort using the original Local Runtime
+        id: python_native_node
+        env:
+          LOCAL_MANIFEST_SHA256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+        run: |
+          output="$RUNNER_TEMP/python-native/cohorts"
+          node scripts/stage-node-local-runtime.mjs "$output/release" \
+            "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
+          node scripts/package-release.mjs prepare "$output/node-release" release/0.0.2/node-cohort.json
+          digest="$(sha256sum "$output/node-release/release.json")"
+          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Download the accepted Linux wheel
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -3919,7 +3938,7 @@ jobs:
       - name: Read the same original Runs through the installed Python SDK and Native CLI
         env:
           NATIVE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
-          NODE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.node-manifest-sha256 }}
+          NODE_MANIFEST: ${{ steps.python_native_node.outputs.manifest-sha256 }}
         run: |
           root="$RUNNER_TEMP/python-native"
           mkdir "$root/scratch"

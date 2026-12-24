@@ -69,6 +69,14 @@ test('manual shared Remote qualification selects only the existing Linux produce
 
   const prep = job.steps.find(step => step.run?.includes('prepare-native-resident-http-component.py'))!;
   const produce = job.steps.find(step => step.run?.includes('produce-native-cli-linux-local.mjs'))!;
+  const backendSelection = produce.env.NATIVE_CLI_COMPILER_BACKEND;
+  const installed = workflow.jobs['native-cli-installed'].steps.find(step => step.run?.includes('ci-native-cli-installed.mjs'))!;
+  assert(backendSelection);
+  assert.equal(installed.env.NATIVE_CLI_COMPILER_BACKEND, backendSelection);
+  for (const [event, backend] of [['pull_request', 'moonc-object'], ['push', 'moonc-object'],
+    ['schedule', 'c'], ['workflow_dispatch', 'c']]) {
+    assert.equal(evaluate(backendSelection, {event}), backend);
+  }
   const pack = job.steps.find(step => step.id === 'local_cohort')!;
   const consumer = job.steps.find(step => step.run?.includes('test-native-cli-release-install.mjs'))!;
   assert.equal(evaluate(consumer.if), true);
@@ -92,13 +100,15 @@ test('manual shared Remote qualification selects only the existing Linux produce
     verifiedRemoteHttp: true,
   });
   for (const selected of ['false', 'true']) {
-    const env = {...process.env, RUNNER_TEMP: temp, SHARED_REMOTE_LINUX: selected};
+    const backend = selected === 'true' ? 'c' : 'moonc-object';
+    const env = {...process.env, RUNNER_TEMP: temp, SHARED_REMOTE_LINUX: selected, NATIVE_CLI_COMPILER_BACKEND: backend};
     const child = spawnSync('bash', ['-eo', 'pipefail', '-c', port + produce.run], {
       encoding: 'utf8', timeout: 5000, env,
     });
     assert.equal(child.status, 0, child.stderr);
     const args = child.stdout.trimEnd().split('\n');
     assert.equal(args[0], 'scripts/produce-native-cli-linux-local.mjs');
+    assert.equal(args[args.indexOf('--compiler-backend') + 1], backend);
     const role = selected === 'true' ? 'remote' : 'model';
     const directory = temp + '/native-cli-linux-local/' + (role === 'model' ? 'model-http' : 'http');
     assert.deepEqual(args.filter(arg => arg.endsWith('-http-preparation')), [`--${role}-http-preparation`]);
