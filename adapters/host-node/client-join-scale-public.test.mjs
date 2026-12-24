@@ -175,7 +175,7 @@ for (const {retainedBytes, succeeds} of [
     assert.deepEqual(await restored.result('answer').all(), [{n: 90000}]);
    } else {
     assert.equal(status.control.physical_stop, 'confirmed');
-    assert.equal(status.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.equal(status.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
     const refusal = /dimension=retained_bytes; requested_delta=(\d+); remaining=(\d+); policy=(\d+);/u
      .exec(status.terminal_error.message);
     assert.ok(refusal, status.terminal_error.message);
