@@ -20,50 +20,41 @@ fn notion_read_fixture(wire : String) -> @decode.Cursor {
 ///|
 test "Notion admits bounded installed users and issues the original version and cursor" {
   let input = notion_read_fixture(notion_profile_fixture)
-  let original = admit_notion_source_definition({
-    profile: @local.installed_http_source_profile(input),
-    origin: "https://127.0.0.1:12345",
-    site_fields: Map([]),
-    files: Map([]),
-    fund: (_, _) => true,
-  }).unwrap()
+  let definition = notion_users_http_list()
+  let original = @local.admit_installed_declared_http_list(
+    {
+      profile: @local.installed_http_source_profile(input),
+      origin: "https://127.0.0.1:12345",
+      site_fields: Map([]),
+      files: Map([]),
+      fund: (_, _) => true,
+    },
+    definition,
+    (),
+  ).unwrap()
   assert_eq(original.operations.length(), 1)
   assert_eq(original.operations[0].name, "notion:users:list")
   assert_true(original.operations[0].route is FixedPath("/v1/users", ExactPath))
-  let profile = read_notion_source_profile(
-    @local.installed_http_source_profile(input),
-  ).unwrap()
-  let columns = ["id", "email"]
-  let codec = notion_user_list_codec(profile, columns)
-  let request = (codec.request)(Some("next e\u{0301}+東京"), 1L).unwrap()
-  assert_eq(
-    request.path,
-    "/v1/users?page_size=1&start_cursor=next%20e%CC%81%2B%E6%9D%B1%E4%BA%AC",
-  )
   assert_eq(original.operations[0].response_headers, [])
   assert_eq(original.operations[0].request_headers, [
     ("accept", "application/json"),
     ("notion-version", "2026-03-11"),
   ])
-  assert_true((codec.request)(None, 0L) is Err(InvalidResponse))
-  let body =
-    #| {"object":"list","type":"user","user":{},"results":[{"object":"user","id":"one","type":"person","person":{"email":"user@example.invalid"}}],"has_more":false,"next_cursor":null}
-  guard notion_user_list_page(@utf8.encode(body), profile, columns)
-    is Ok(Rows(page)) else {
-    fail("Notion users response was not projected")
-  }
-  assert_eq(page.row_keys, ["one"])
-  assert_eq(page.row_count, 1)
-  assert_true(page.position is Done)
-  let continued =
-    #| {"object":"list","type":"user","user":{},"results":[],"has_more":true,"next_cursor":"next é+東京"}
-  guard notion_user_list_page(@utf8.encode(continued), profile, columns)
-    is Ok(Rows(page)) else {
-    fail("Notion continuation was not projected")
-  }
-  assert_true(page.position is Cursor("next e\u{0301}+東京"))
-  assert_eq(page.row_count, 0)
-  assert_true(
-    notion_user_list_page(b"{}", profile, columns) is Err(InvalidResponse),
+  let excessive = notion_read_fixture(
+    notion_profile_fixture.replace(old="\"perPage\":2", new="\"perPage\":101"),
   )
+  guard @local.admit_installed_declared_http_list(
+      {
+        profile: @local.installed_http_source_profile(excessive),
+        origin: "https://127.0.0.1:12345",
+        site_fields: Map([]),
+        files: Map([]),
+        fund: (_, _) => true,
+      },
+      definition,
+      (),
+    )
+    is Err(Limits) else {
+    fail("The original provider page limit was not applied at admission")
+  }
 }

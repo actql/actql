@@ -2,13 +2,13 @@
 package "actql/actql/connectors/notion/host"
 
 import {
-  "actql/actql/client_local_host",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
 }
 
 // Values
-pub fn admit_notion_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
-
 pub let notion_source_profile_version : String
+
+pub fn notion_users_http_list() -> @declared_list.HttpListDefinition[Unit]
 
 // Errors
 

@@ -4,8 +4,8 @@ package "actql/actql/connectors/calendar/host"
 import {
   "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
   "actql/actql/connectors/calendar/catalog",
-  "actql/actql/connectors/read_sequence/declared_list",
   "actql/actql/execution_relation",
 }
 

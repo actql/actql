@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "actql/actql/connectors/read_sequence"
+package "actql/actql/connector_sdk/read_sequence"
 
 import {
   "moonbitlang/core/debug",

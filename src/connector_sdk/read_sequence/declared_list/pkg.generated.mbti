@@ -1,8 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "actql/actql/connectors/read_sequence/declared_list"
+package "actql/actql/connector_sdk/read_sequence/declared_list"
 
 import {
-  "actql/actql/connectors/read_sequence",
+  "actql/actql/connector_io",
+  "actql/actql/connector_sdk/read_sequence",
   "actql/actql/decode_core",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
@@ -12,7 +13,11 @@ import {
 // Values
 pub fn accept_page(@read_sequence.ReadSequence, Page) -> @read_sequence.Step
 
+pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue]
+
 pub fn admit_response(Bytes, Int32, Int32, Int32) -> Result[PageInput, ListIssue]
+
+pub fn checked_page_metadata(Page, Int32, Int32, Int32) -> Result[(Int32, String?), ListIssue]
 
 pub fn column(String, @value_contract.Primitive, Array[String], nullable? : Bool) -> Column
 
@@ -30,7 +35,9 @@ pub fn page_read_positive_limits(FixedArray[Double]) -> Array[Int32]?
 
 pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
+
+pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -71,6 +78,17 @@ pub(all) struct DecodeLimits {
   max_cursor_bytes : Int32
   max_value_nodes : Int32
   max_value_text_bytes : Int32
+}
+
+pub(all) struct HttpListDefinition[B] {
+  registration : String
+  revision : String
+  resource_kind : String
+  authentication : @connector_io.RestAuth
+  list : ListSpec[B]
+  max_page_size : Int32
+  request_headers : Array[(String, String)]
+  response_headers : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

@@ -36,6 +36,7 @@ import {
   "actql/actql/remote_credential" @credential,
   "actql/actql/connector_io" @http,
   "actql/actql/connector_read" @reader,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/remote_site_protocol" @remote_site,
   "actql/actql/remote_transfer" @transfer,
   "actql/actql/remote_site_completion" @remote_completion,

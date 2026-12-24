@@ -132,3 +132,37 @@ pub fn[B] public_failure(
     _ => (fallback, issue)
   }
 }
+
+///|
+pub fn checked_page_metadata(
+  page : Page,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, String?), ListIssue] {
+  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
+    return Err(InvalidLimits)
+  }
+  let writer = @encode.measuring_writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(BudgetExceeded)
+  }
+  let count = row_count(page)
+  try {
+    @encode.begin_ordered_object(writer)
+    @encode.ordered_key(writer, "nextCursor")
+    match page.next_cursor {
+      Some(cursor) => @encode.string_value(writer, cursor)
+      None => @encode.null_value(writer)
+    }
+    @encode.ordered_key(writer, "rowCount")
+    @encode.number_value(writer, count.to_double())
+    @encode.end_object(writer)
+    ignore(@encode.finish_measurement(writer))
+    Ok((count, page.next_cursor))
+  } catch {
+    _ => {
+      @encode.cancel_writer(writer)
+      Err(BudgetExceeded)
+    }
+  }
+}

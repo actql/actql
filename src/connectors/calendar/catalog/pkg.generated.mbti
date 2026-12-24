@@ -3,7 +3,7 @@ package "actql/actql/connectors/calendar/catalog"
 
 import {
   "actql/actql/calendar_profile",
-  "actql/actql/connectors/read_sequence/declared_list",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
   "moonbitlang/core/debug",
 }
 

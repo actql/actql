@@ -62,7 +62,13 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-notion-site/0.1",
         site_fields: [],
         selected_files: None,
-        admit: @notion.admit_notion_source_definition,
+        admit: adoption => {
+          @local.admit_installed_declared_http_list(
+            adoption,
+            @notion.notion_users_http_list(),
+            (),
+          )
+        },
       },
     ),
   ],

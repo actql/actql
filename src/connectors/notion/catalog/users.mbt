@@ -1,54 +1,10 @@
 ///|
-pub(all) struct NotionUserListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_bytes : Int32
-  max_identity_bytes : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-///|
-#derive(Eq, Debug)
-pub(all) enum NotionUserListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-  InvalidCursor
-  DuplicateUser
-  InvalidCell(String)
-  InvalidSelection(String)
-}
-
-///|
-fn notion_user_issue(issue : @list.ListIssue) -> NotionUserListIssue {
-  match issue {
-    InvalidLimits => InvalidLimits
-    BudgetExceeded => BudgetExceeded
-    InvalidCursor => InvalidCursor
-    DuplicateKey => DuplicateUser
-    InvalidCell(name) => InvalidCell(name)
-    InvalidSelection(name) => InvalidSelection(name)
-    InvalidResponse | ProviderError(_) => InvalidResponse
-  }
-}
-
-///|
-let notion_users : @list.ListSpec[Unit] = notion_users_list(
-  notion_user_email,
-  check_row=Some(check_notion_user),
-)
-
-///|
-pub fn notion_user_list_column_names() -> Array[String] {
-  @list.column_names(notion_users)
-}
-
-///|
-pub fn notion_user_list_request() -> @list.RequestSpec {
-  notion_users.request
+pub fn notion_user_list_definition() -> @list.ListSpec[Unit] {
+  let list = notion_users_list(
+    notion_user_email,
+    check_row=Some(check_notion_user),
+  )
+  { ..list, check_page: Some((_, root) => check_notion_users_envelope(root)), }
 }
 
 ///|
@@ -59,6 +15,19 @@ pub fn notion_user_list_version_header() -> (String, String) {
 ///|
 pub fn notion_user_list_page_size_limit() -> Int32 {
   notion_users_list_page_limit
+}
+
+///|
+fn check_notion_users_envelope(
+  root : @decode.ObjectView,
+) -> Result[Unit, @list.ListIssue] {
+  guard text_is(root, "object", "list") &&
+    text_is(root, "type", "user") &&
+    @decode.lookup(root, "user") is Some(details) &&
+    @decode.open_object(details) is Ok(_) else {
+    return Err(InvalidResponse)
+  }
+  Ok(())
 }
 
 ///|
@@ -105,122 +74,5 @@ fn notion_user_email(
   } else {
     None
   }
-  guard email is Some(email) else {
-    return Ok(@admitted.checked_null_value(contract).unwrap())
-  }
-  // The original token bounds this scalar. The shared page reader charges
-  // its decoded text against the cumulative value budget.
-  let span = @decode.cursor_span(email)
-  @admitted.admit(contract, email, {
-    max_nodes: 1,
-    max_depth: 1,
-    max_text_bytes: span.end_byte - span.start_byte,
-  }).map_err(_ => InvalidCell("email"))
-}
-
-///|
-pub fn project_notion_user_list(
-  bytes : Bytes,
-  limits : NotionUserListLimits,
-) -> Result[@list.Page, NotionUserListIssue] {
-  let input = match
-    @list.admit_response(
-      bytes,
-      limits.max_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    ) {
-    Ok(input) => input
-    Err(issue) => return Err(notion_user_issue(issue))
-  }
-  let root = input.root
-  // Envelope errors and the provider's hard page cap precede the reader's
-  // configured row limit. The cursor declaration checks the flag/token pair.
-  guard text_is(root, "object", "list") &&
-    text_is(root, "type", "user") &&
-    @decode.lookup(root, "user") is Some(details) &&
-    @decode.open_object(details) is Ok(_) &&
-    @decode.lookup(root, "results") is Some(results) &&
-    @decode.array_length(results) is Some(count) &&
-    count <= notion_users_list_page_limit else {
-    return Err(InvalidResponse)
-  }
-  @list.read_page(
-    notion_users,
-    (),
-    input,
-    {
-      max_bytes: limits.max_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-      max_rows: limits.max_rows,
-      max_cursor_bytes: limits.max_cursor_bytes,
-      max_value_nodes: limits.max_value_nodes,
-      max_value_text_bytes: limits.max_value_text_bytes,
-    },
-    max_key_text_bytes=Some(limits.max_identity_bytes),
-  ).map_err(notion_user_issue)
-}
-
-///|
-pub fn notion_user_list_checked_metadata(
-  page : @list.Page,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[(Int32, String?), NotionUserListIssue] {
-  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
-    return Err(InvalidLimits)
-  }
-  let writer = @encode.measuring_writer(max_bytes, max_nodes, max_depth) catch {
-    _ => return Err(BudgetExceeded)
-  }
-  let row_count = @list.row_count(page)
-  try {
-    @encode.begin_ordered_object(writer)
-    @encode.ordered_key(writer, "nextCursor")
-    match page.next_cursor {
-      Some(cursor) => @encode.string_value(writer, cursor)
-      None => @encode.null_value(writer)
-    }
-    @encode.ordered_key(writer, "rowCount")
-    @encode.number_value(writer, row_count.to_double())
-    @encode.end_object(writer)
-    ignore(@encode.finish_measurement(writer))
-    Ok((row_count, page.next_cursor))
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      Err(BudgetExceeded)
-    }
-  }
-}
-
-///|
-pub fn notion_user_list_rows_wire(
-  page : @list.Page,
-  names : Array[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, NotionUserListIssue] {
-  @list.rows_wire(page, names[:], max_bytes, max_nodes, max_depth).map_err(
-    notion_user_issue,
-  )
-}
-
-///|
-pub fn notion_user_list_schema_wire(
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, NotionUserListIssue] {
-  @list.schema_wire(notion_users, max_bytes, max_nodes, max_depth).map_err(
-    notion_user_issue,
-  )
-}
-
-///|
-pub fn notion_user_list_facts_wire() -> String {
-  @list.facts_wire(notion_users)
+  @list.admit_original_cell("email", email, contract)
 }

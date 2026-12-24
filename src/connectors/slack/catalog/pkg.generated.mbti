@@ -2,7 +2,7 @@
 package "actql/actql/connectors/slack/catalog"
 
 import {
-  "actql/actql/connectors/read_sequence/declared_list",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
   "actql/actql/value_admission",
   "moonbitlang/core/debug",
 }

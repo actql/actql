@@ -1,16 +1,14 @@
 supported_targets = "+js+wasm+native"
 
 import {
-  "actql/actql/client_local_host" @local,
-  "actql/actql/client_row_source_host" @rows,
   "actql/actql/connector_io" @http,
   "actql/actql/connectors/notion/catalog",
-  "actql/actql/connectors/read_sequence/declared_list" @list,
-  "actql/actql/decode_core" @decode,
-  "actql/actql/sha256" @sha,
-  "moonbitlang/core/encoding/utf8",
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
 }
 
 import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/decode_core" @decode,
   "actql/actql/source_value" @source,
+  "moonbitlang/core/encoding/utf8",
 } for "wbtest"

@@ -2,7 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/connector_io" @http,
-  "actql/actql/connectors/read_sequence/declared_list" @list,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/source_value" @source,
   "actql/actql/decode_scalar" @scalar,
   "moonbitlang/core/encoding/utf8",

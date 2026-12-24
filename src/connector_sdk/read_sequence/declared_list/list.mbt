@@ -74,6 +74,41 @@ pub(all) struct ListSpec[B] {
 }
 
 ///|
+/// Installation information declared alongside a bounded list codec.
+pub(all) struct HttpListDefinition[B] {
+  registration : String
+  revision : String
+  resource_kind : String
+  authentication : @http.RestAuth
+  list : ListSpec[B]
+  max_page_size : Int32
+  request_headers : Array[(String, String)]
+  response_headers : Array[String]
+}
+
+///|
+/// Project an optional original token chosen by a derived column. The
+/// shared list reader still validates it under the cumulative page budget.
+pub fn admit_original_cell(
+  column : String,
+  token : @decode.Cursor?,
+  contract : @contract.Contract,
+) -> Result[@admitted.CheckedValue, ListIssue] {
+  guard token is Some(token) else {
+    return match @admitted.checked_null_value(contract) {
+      Some(value) => Ok(value)
+      None => Err(InvalidCell(column))
+    }
+  }
+  let span = @decode.cursor_span(token)
+  @admitted.admit(contract, token, {
+    max_nodes: 1,
+    max_depth: 1,
+    max_text_bytes: span.end_byte - span.start_byte,
+  }).map_err(_ => InvalidCell(column))
+}
+
+///|
 pub(all) struct DecodeLimits {
   max_bytes : Int32
   max_nodes : Int32
@@ -300,6 +335,7 @@ pub fn[B] read_page(
   input : PageInput,
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
+  provider_page_limit~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -309,8 +345,14 @@ pub fn[B] read_page(
     (max_key_text_bytes is Some(limit) && limit <= 0) {
     return Err(InvalidLimits)
   }
+  if spec.check_page is Some(check) && check(binding, input.root) is Err(issue) {
+    return Err(issue)
+  }
   guard at_path(input.root, spec.rows_at[:]) is Ok(Some(members)) &&
     @decode.array_length(members) is Some(count) else {
+    return Err(InvalidResponse)
+  }
+  if provider_page_limit is Some(limit) && count > limit {
     return Err(InvalidResponse)
   }
   if count > limits.max_rows {
@@ -320,9 +362,6 @@ pub fn[B] read_page(
     read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
     Ok(cursor) => cursor
     Err(issue) => return Err(issue)
-  }
-  if spec.check_page is Some(check) && check(binding, input.root) is Err(issue) {
-    return Err(issue)
   }
   let rows = []
   let keys = []
@@ -377,6 +416,28 @@ pub fn[B] read_page(
     rows,
     keys,
   })
+}
+
+///|
+pub fn[B] read_response(
+  spec : ListSpec[B],
+  binding : B,
+  body : Bytes,
+  limits : DecodeLimits,
+  max_key_text_bytes~ : Int32? = None,
+  provider_page_limit~ : Int32? = None,
+) -> Result[Page, ListIssue] {
+  admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth).bind(page => {
+      read_page(
+        spec,
+        binding,
+        page,
+        limits,
+        max_key_text_bytes~,
+        provider_page_limit~,
+      )
+    },
+  )
 }
 
 ///|

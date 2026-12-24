@@ -1,20 +1,35 @@
 ///|
-fn limits() -> NotionUserListLimits {
+fn limits() -> @list.DecodeLimits {
   {
     max_bytes: 8192,
     max_nodes: 512,
     max_depth: 16,
     max_rows: 100,
     max_cursor_bytes: 64,
-    max_identity_bytes: 64,
     max_value_nodes: 400,
     max_value_text_bytes: 4096,
   }
 }
 
 ///|
-fn project(wire : String) -> Result[@list.Page, NotionUserListIssue] {
-  project_notion_user_list(@utf8.encode(wire), limits())
+fn read_users(
+  body : Bytes,
+  bound : @list.DecodeLimits,
+  key_bytes~ : Int32 = 64,
+) -> Result[@list.Page, @list.ListIssue] {
+  @list.read_response(
+    notion_user_list_definition(),
+    (),
+    body,
+    bound,
+    max_key_text_bytes=Some(key_bytes),
+    provider_page_limit=Some(notion_user_list_page_size_limit()),
+  )
+}
+
+///|
+fn project(wire : String) -> Result[@list.Page, @list.ListIssue] {
+  read_users(@utf8.encode(wire), limits())
 }
 
 ///|
@@ -28,9 +43,10 @@ fn refused(wire : String) -> Unit raise {
 ///|
 fn issue(
   wire : String,
-  bound : NotionUserListLimits,
-) -> NotionUserListIssue raise {
-  match project_notion_user_list(@utf8.encode(wire), bound) {
+  bound : @list.DecodeLimits,
+  key_bytes~ : Int32 = 64,
+) -> @list.ListIssue raise {
+  match read_users(@utf8.encode(wire), bound, key_bytes~) {
     Err(issue) => issue
     Ok(_) => fail("Expected exact Notion refusal")
   }
@@ -46,9 +62,9 @@ test "Notion original user variants Unicode and field order survive checked proj
   assert_eq(@list.row_count(page), 3)
   assert_eq(@list.page_keys(page).to_owned(), ["p1", "b1", "partial"])
   assert_eq(
-    notion_user_list_rows_wire(
+    @list.rows_wire(
       page,
-      notion_user_list_column_names(),
+      @list.column_names(notion_user_list_definition())[:],
       4096,
       100,
       8,
@@ -58,7 +74,7 @@ test "Notion original user variants Unicode and field order survive checked proj
     ),
   )
   assert_eq(
-    notion_user_list_rows_wire(page, ["email", "id"], 4096, 100, 8).unwrap(),
+    @list.rows_wire(page, ["email", "id"][:], 4096, 100, 8).unwrap(),
     (
       #|[{"email":"a@example.test","id":"p1"},{"email":null,"id":"b1"},{"email":null,"id":"partial"}]
     ),
@@ -73,9 +89,9 @@ test "Notion nullable absence preserves withheld email without manufacturing use
     ),
   ).unwrap()
   assert_eq(
-    notion_user_list_rows_wire(
+    @list.rows_wire(
       page,
-      notion_user_list_column_names(),
+      @list.column_names(notion_user_list_definition())[:],
       4096,
       100,
       8,
@@ -129,7 +145,7 @@ test "Notion API errors partial JSON duplicate keys and wrong list kinds refuse"
     ] {
     refused(body)
   }
-  assert_true(project_notion_user_list(b"\xff\x80", limits()) is Err(_))
+  assert_true(read_users(b"\xff\x80", limits()) is Err(_))
 }
 
 ///|
@@ -158,7 +174,7 @@ test "Notion duplicate identities and page bounds cannot become truncated succes
     "," +
     row +
     "]}"
-  assert_eq(issue(body, limits()), DuplicateUser)
+  assert_eq(issue(body, limits()), DuplicateKey)
   let body = "{\"object\":\"list\",\"type\":\"user\",\"user\":{},\"has_more\":false,\"next_cursor\":null,\"results\":[" +
     row +
     "]}"
@@ -182,7 +198,7 @@ test "Notion exact cell text node identity and response byte boundaries retain f
   let body =
     #|{"object":"list","type":"user","user":{},"results":[{"object":"user","id":"u","name":"N","type":"person","person":{"email":"a"}}],"has_more":false,"next_cursor":null}
   assert_true(
-    project_notion_user_list(@utf8.encode(body), {
+    read_users(@utf8.encode(body), {
       ..limits(),
       max_value_nodes: 4,
       max_value_text_bytes: 9,
@@ -202,26 +218,16 @@ test "Notion exact cell text node identity and response byte boundaries retain f
   let cursor =
     #|{"object":"list","type":"user","user":{},"results":[],"has_more":true,"next_cursor":"é"}
   assert_true(
-    project_notion_user_list(@utf8.encode(cursor), {
-      ..limits(),
-      max_cursor_bytes: 2,
-    })
+    read_users(@utf8.encode(cursor), { ..limits(), max_cursor_bytes: 2, })
     is Ok(_),
   )
   assert_eq(issue(cursor, { ..limits(), max_cursor_bytes: 1, }), BudgetExceeded)
   let identity =
     #|{"object":"list","type":"user","user":{},"results":[{"object":"user","id":"é","name":"longer name"}],"has_more":false,"next_cursor":null}
   assert_true(
-    project_notion_user_list(@utf8.encode(identity), {
-      ..limits(),
-      max_identity_bytes: 2,
-    })
-    is Ok(_),
+    read_users(@utf8.encode(identity), limits(), key_bytes=2) is Ok(_),
   )
-  assert_eq(
-    issue(identity, { ..limits(), max_identity_bytes: 1, }),
-    BudgetExceeded,
-  )
+  assert_eq(issue(identity, limits(), key_bytes=1), BudgetExceeded)
 }
 
 ///|
@@ -232,26 +238,26 @@ test "Notion schema and output budgets are owned contracts not caller-selected c
     ),
   ).unwrap()
   assert_eq(
-    notion_user_list_rows_wire(page, ["email", "id"], 1024, 20, 8).unwrap(),
+    @list.rows_wire(page, ["email", "id"][:], 1024, 20, 8).unwrap(),
     "[{\"email\":null,\"id\":\"p\"}]",
   )
   assert_eq(
-    notion_user_list_rows_wire(page, ["id", "id"], 1024, 20, 8),
+    @list.rows_wire(page, ["id", "id"][:], 1024, 20, 8),
     Err(InvalidSelection("id")),
   )
   assert_eq(
-    notion_user_list_rows_wire(page, ["grant"], 1024, 20, 8),
+    @list.rows_wire(page, ["grant"][:], 1024, 20, 8),
     Err(InvalidSelection("grant")),
   )
+  assert_eq(@list.rows_wire(page, ["id"][:], 1, 20, 8), Err(BudgetExceeded))
   assert_eq(
-    notion_user_list_rows_wire(page, ["id"], 1, 20, 8),
-    Err(BudgetExceeded),
-  )
-  assert_eq(
-    notion_user_list_schema_wire(2048, 100, 8).unwrap(),
+    @list.schema_wire(notion_user_list_definition(), 2048, 100, 8).unwrap(),
     "{\"email\":{\"nullable\":true,\"type\":\"string\"},\"id\":{\"nullable\":false,\"type\":\"string\"},\"name\":{\"nullable\":true,\"type\":\"string\"},\"type\":{\"nullable\":true,\"type\":\"string\"}}",
   )
-  assert_eq(notion_user_list_schema_wire(1, 100, 8), Err(BudgetExceeded))
+  assert_eq(
+    @list.schema_wire(notion_user_list_definition(), 1, 100, 8),
+    Err(BudgetExceeded),
+  )
 }
 
 ///|
@@ -264,26 +270,23 @@ test "Notion cursor metadata uses exact bounded writer output" {
   let expected = "{\"nextCursor\":\"é\",\"rowCount\":0}"
   let bytes = @utf8.encode(expected).length()
   assert_eq(
-    notion_user_list_checked_metadata(page, bytes, 3, 1).unwrap(),
+    @list.checked_page_metadata(page, bytes, 3, 1).unwrap(),
     (0, Some("é")),
   )
   for bound in [(bytes - 1, 3, 1), (bytes, 2, 1)] {
     let (max_bytes, max_nodes, max_depth) = bound
     assert_eq(
-      notion_user_list_checked_metadata(page, max_bytes, max_nodes, max_depth),
+      @list.checked_page_metadata(page, max_bytes, max_nodes, max_depth),
       Err(BudgetExceeded),
     )
   }
-  assert_eq(
-    notion_user_list_checked_metadata(page, bytes, 3, 0),
-    Err(InvalidLimits),
-  )
+  assert_eq(@list.checked_page_metadata(page, bytes, 3, 0), Err(InvalidLimits))
 }
 
 ///|
 test "Notion user key declaration matches the original checked id inventory" {
   assert_eq(
-    notion_user_list_facts_wire(),
+    @list.facts_wire(notion_user_list_definition()),
     "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
   )
 }

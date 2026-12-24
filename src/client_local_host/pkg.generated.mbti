@@ -9,6 +9,7 @@ import {
   "actql/actql/connector_io",
   "actql/actql/connector_read",
   "actql/actql/connector_sdk",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local",
@@ -94,6 +95,8 @@ pub fn admit_client_local_standard_saved_store(String, String, Bytes, Bytes, @ru
 pub fn admit_client_local_values_installation_data(@decode_core.Cursor) -> Result[ClientLocalValuesInstallationData, ClientLocalRunInstallationDataIssue]
 
 pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.LedgerContinuationState, @physical_resources.LedgerContinuationIssue]
+
+pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @declared_list.HttpListDefinition[B], B) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 

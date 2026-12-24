@@ -2,7 +2,7 @@
 package "actql/actql/connectors/notion/catalog"
 
 import {
-  "actql/actql/connectors/read_sequence/declared_list",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
   "actql/actql/decode_core",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
@@ -188,19 +188,9 @@ pub fn notion_read_source_selection_id(NotionReadSourceSelection) -> String
 
 pub fn notion_read_source_selection_matches(NotionReadSourceSelection, NotionDatabaseReadDeclaration, NotionDatabaseCatalog) -> Bool
 
-pub fn notion_user_list_checked_metadata(@declared_list.Page, Int32, Int32, Int32) -> Result[(Int32, String?), NotionUserListIssue]
-
-pub fn notion_user_list_column_names() -> Array[String]
-
-pub fn notion_user_list_facts_wire() -> String
+pub fn notion_user_list_definition() -> @declared_list.ListSpec[Unit]
 
 pub fn notion_user_list_page_size_limit() -> Int32
-
-pub fn notion_user_list_request() -> @declared_list.RequestSpec
-
-pub fn notion_user_list_rows_wire(@declared_list.Page, Array[String], Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
-
-pub fn notion_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
 
 pub fn notion_user_list_version_header() -> (String, String)
 
@@ -219,8 +209,6 @@ pub fn project_notion_property_item_page(NotionPropertyItemRequest, Bytes) -> Re
 pub fn project_notion_query_page(NotionDataSourceCatalog, Bytes, NotionQueryLimits) -> Result[OriginalNotionQueryPage, NotionQueryIssue]
 
 pub fn project_notion_selected_read_source(NotionReadSourceSelection, Bytes, NotionDatabaseLimits) -> Result[NotionDataSourceCatalog, NotionReadContractIssue]
-
-pub fn project_notion_user_list(Bytes, NotionUserListLimits) -> Result[@declared_list.Page, NotionUserListIssue]
 
 pub fn read_notion_database_read_declaration(Bytes, NotionReadContractLimits) -> Result[NotionDatabaseReadDeclaration, NotionReadContractIssue]
 
@@ -515,28 +503,6 @@ pub(all) struct NotionReadSnapshotLimits {
 
 pub struct NotionReadSourceSelection {
   // private fields
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NotionUserListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-  InvalidCursor
-  DuplicateUser
-  InvalidCell(String)
-  InvalidSelection(String)
-}
-
-pub(all) struct NotionUserListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_bytes : Int32
-  max_identity_bytes : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
 }
 
 pub struct OriginalNotionPage {

@@ -4,7 +4,7 @@ import {
   "actql/actql/connector_io" @http,
   "moonbitlang/core/cmp",
   "moonbitlang/core/encoding/utf8",
-  "actql/actql/connectors/read_sequence",
+  "actql/actql/connector_sdk/read_sequence",
   "actql/actql/decode_core" @decode,
   "actql/actql/encode_core" @encode,
   "actql/actql/sha256" @sha,

@@ -3,7 +3,7 @@ package "actql/actql/connector_read"
 
 import {
   "actql/actql/connector_io",
-  "actql/actql/connectors/read_sequence",
+  "actql/actql/connector_sdk/read_sequence",
 }
 
 // Values
