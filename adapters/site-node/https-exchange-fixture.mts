@@ -80,8 +80,11 @@ function send(response: ServerResponse, {status = 200, headers = {}, body = ''}:
 // answering, `{kind: 'reply', reply}` answers with a fixed reply such as a
 // 429 or 403 rate limit. A fault or route may also require `bodyIncludes`. `seen()` returns every request the
 // server observed, with credential headers reduced to `authorized`.
+// An expected credential enforces its exact header and value before faults or routes run.
 export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | undefined, {routes = [],
-  faults = [], additionalDnsName}: {routes?: readonly Route[]; faults?: readonly Fault[]; additionalDnsName?: string} = {}) {
+  faults = [], additionalDnsName, credential}: {routes?: readonly Route[]; faults?: readonly Fault[];
+    additionalDnsName?: string; credential?: {name: string; value: string}} = {}) {
+  assert(credential === undefined || credentialHeaders.has(credential.name));
   const preserveScratch = process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1';
   const root = await mkdtemp(join(tmpdir(), 'actql-https-exchange-'));
   const {ca, cert, key, caPath} = await fixtureCertificates(root, additionalDnsName);
@@ -102,13 +105,18 @@ export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | u
         method: request.method, path: request.url, pathname: url.pathname,
         query: Object.freeze(Object.fromEntries(url.searchParams)),
         headers: Object.freeze(headers),
-        authorized: ['authorization', 'x-cybozu-api-token',
-          'x-cybozu-authorization'].some(name =>
-          credentialHeaderNames.includes(name)),
+        authorized: credential === undefined
+          ? ['authorization', 'x-cybozu-api-token', 'x-cybozu-authorization'].some(name =>
+            credentialHeaderNames.includes(name))
+          : request.headers[credential.name] === credential.value,
         credentialHeaderNames: Object.freeze(credentialHeaderNames.sort()),
         body: Buffer.concat(chunks).toString('utf8'),
       });
       seen.push(exchange);
+      if (credential !== undefined && !exchange.authorized) {
+        send(response, {status: 401});
+        return;
+      }
       const fault = pending.find(entry => entry.times > 0 &&
         matches(entry, exchange));
       if (fault !== undefined) {

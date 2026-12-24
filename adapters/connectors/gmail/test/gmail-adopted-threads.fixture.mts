@@ -5,13 +5,15 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
+  from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 
@@ -69,7 +71,7 @@ async function sourceEnvironment() {
     JSON.parse(runtime.clientProgramRowSourceDeclarationJson(declaration))).wire;
 }
 
-test('Adopted Gmail dispatches list and dependent metadata reads once through each public launcher', async t => {
+async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe) {
   const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(binary);
   const runtime = dirname(dirname(binary));
@@ -80,12 +82,15 @@ test('Adopted Gmail dispatches list and dependent metadata reads once through ea
   assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
   assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-gmail-adopted-', label: 'Adopted Gmail threads'});
-  const provider = await openHttpsExchangeFixture(t, {routes: [
+  const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: [
     {method: 'GET', pathname: collection, handle(request) {
       assert(request.authorized);
-      if (request.path === continuation) return {body: {threads: []}};
-      assert.equal(request.path, list);
-      return {body: {threads: [{id: item}], nextPageToken: 'opaque/+ ='}};
+      const page = () => {
+        if (request.path === continuation) return {body: {threads: []}};
+        assert.equal(request.path, list);
+        return {body: {threads: [{id: item}], nextPageToken: 'opaque/+ ='}};
+      };
+      return probe ? probe.page('threads', page) : page();
     }},
     {method: 'GET', pathname: `${collection}/a%2F%2B`, handle(request) {
       assert(request.authorized);
@@ -113,7 +118,8 @@ test('Adopted Gmail dispatches list and dependent metadata reads once through ea
   assert(snapshot);
   const site = {
     version: 'actql-installed-gmail-site/0.1', apiOrigin: provider.origin,
-    credentialAuthorityId: 'gmail-fixture', credentialKeyId: 'key', credentialPrivateKeyPath, credentialSecretPath,
+    credentialAuthorityId: 'gmail-fixture', credentialKeyId: 'key', credentialPrivateKeyPath,
+    ...(probe?.siteCredential(credentialSecretPath) ?? {credentialSecretPath}),
     environment: 'test', namespaceId: 'gmail-fixture', siteGeneration: 1, siteKey: 'gmail-fixture',
     caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
   };
@@ -127,7 +133,7 @@ test('Adopted Gmail dispatches list and dependent metadata reads once through ea
         connection: {any_of: [connection]}, resource: {any_of: ['threads']},
         operation: {any_of: ['read']}, exclusions: []}]}),
     limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 16384, maxNodes: 512, maxDepth: 16,
-      perPage: 2, maxPages: 2, maxRows: 2, maxRequests: 4, maxMailboxBytes: 128, maxTargetBytes: 2048,
+      perPage: 2, maxPages: 2, maxRows: 2, maxRequests: probe?.maxRequests ?? 4, maxMailboxBytes: 128, maxTargetBytes: 2048,
       maxIdBytes: 128, maxTokenBytes: 128, maxMessages: 4, maxLabels: 8, maxHeaders: 8,
       maxHeaderUnits: 128, maxCommentDepth: 4, maxValueNodes: 32, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: 128, maxRowsWireDepth: 16,
@@ -135,6 +141,17 @@ test('Adopted Gmail dispatches list and dependent metadata reads once through ea
   };
   await adoptHttpsSiteForTest({directory, profile, site, siteFile, environment, artifactDirectory: runtime,
     realization: 'row-source-acquired', sourceConnection: connection, resources: ['threads'], results: ['main', resultName]});
+  return {nativeArtifact, scratch, provider, directory, configuration};
+}
+
+testAdoptedHttpSourceContract({
+  connector: 'Gmail', connect, program: JSON.stringify(threadProgram('gmail-contract')),
+  format: 'json', result: resultName, secret: 'gmail-fixture-secret', paths: [list, metadata, continuation],
+  firstPage: 0, secondPage: 2, assertRows: actual => assert.deepEqual(actual, rows), adopt: adoptGmail,
+});
+
+test('Adopted Gmail dispatches list and dependent metadata reads once through each public launcher', async t => {
+  const {nativeArtifact, scratch, provider, directory, configuration} = await adoptGmail(t);
   const requests = () => provider.seen().map(request => request.path);
   const oneScan = [list, metadata, continuation];
   assert.deepEqual(requests(), []);

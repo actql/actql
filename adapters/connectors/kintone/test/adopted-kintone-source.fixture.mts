@@ -12,6 +12,8 @@ import test, {type TestContext} from 'node:test';
 import {promisify} from 'node:util';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
+  from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
@@ -76,7 +78,8 @@ type ReadCase = 'exact' | 'form-denied' | 'records-denied' | 'form-drift' | 'dup
   'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'lost-page' |
   'provider-denied';
 
-async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdRecords?: () => Promise<void>) {
+async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdRecords?: () => Promise<void>,
+  probe?: AdoptedHttpSourceProbe) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-kintone-', label: 'Adopted Kintone Source'});
   const env = await environment();
@@ -89,6 +92,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
   const form = prefix + 'app/form/fields.json', records = prefix + 'records.json';
   let pageCount = 0, formCount = 0;
   const provider = await openHttpsExchangeFixture(t, {
+    credential: probe?.credential('x-cybozu-api-token', ''),
     faults: scenario === 'lost-page' ? [{kind: 'lose-reply', method: 'POST', pathname: records}]
       : scenario === 'provider-denied' ? [{kind: 'reply', method: 'POST', pathname: records,
         reply: {status: 403, body: {code: 'CB_NO02', message: 'Permission denied.'}}}] : [],
@@ -103,20 +107,23 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
       {method: 'POST', pathname: records, async handle(request) {
         assert.equal(request.authorized, true);
         assert.equal(request.headers['x-http-method-override'], 'GET');
-        const parameters = JSON.parse(request.body);
-        assert.equal(parameters.app, '12');
-        assert.deepEqual(parameters.fields, ['$id', '$revision', 'RecordNumber', 'Subject', 'Tags']);
-        pageCount++;
-        assert.equal(parameters.query, pageCount === 1 ? 'order by $id asc limit 2'
-          : (pageCount === 2 ? '$id > 9007199254740993' : '$id > 9007199254740995') + ' order by $id asc limit 2');
-        await holdRecords?.();
-        const raw = pageCount === 1
-          ? scenario === 'form-drift' ? [record(ids[0])] : [record(ids[0]), record(ids[1], 'APP-8')]
-          : pageCount === 2 ? scenario === 'duplicate-id' ? [record(ids[1])]
-            : scenario === 'row-limit-empty' ? []
-            : scenario === 'last-page-full' ? [record(ids[2]), extra] : [record(ids[2], 'APP-9')]
-          : [];
-        return {body: {records: raw, totalCount: '999999'}};
+        const page = async () => {
+          const parameters = JSON.parse(request.body);
+          assert.equal(parameters.app, '12');
+          assert.deepEqual(parameters.fields, ['$id', '$revision', 'RecordNumber', 'Subject', 'Tags']);
+          pageCount++;
+          assert.equal(parameters.query, pageCount === 1 ? 'order by $id asc limit 2'
+            : (pageCount === 2 ? '$id > 9007199254740993' : '$id > 9007199254740995') + ' order by $id asc limit 2');
+          await holdRecords?.();
+          const raw = pageCount === 1
+            ? scenario === 'form-drift' ? [record(ids[0])] : [record(ids[0]), record(ids[1], 'APP-8')]
+            : pageCount === 2 ? scenario === 'duplicate-id' ? [record(ids[1])]
+              : scenario === 'row-limit-empty' ? []
+              : scenario === 'last-page-full' ? [record(ids[2]), extra] : [record(ids[2], 'APP-9')]
+            : [];
+          return {body: {records: raw, totalCount: '999999'}};
+        };
+        return probe ? probe.page('records', page) : page();
       }},
     ],
   });
@@ -141,7 +148,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
     limits: {maxResponseBytes: 8192, maxTotalResponseBytes: 8192 * maxRequests, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
       maxColumns: 8, maxCells: 64, maxTableRows: 16, maxValueNodes: 1000, maxValueDepth: 16,
       maxValueTextBytes: 8192, maxContractPairs: 100, maxRequestBytes: 4096,
-      maxRequests, maxPages: 2,
+      maxRequests: probe?.maxRequests ?? maxRequests, maxPages: 2,
       perPage: 2, maxSecretBytes: 128,
       maxRows: scenario === 'row-limit-empty' || scenario === 'row-limit-extra' ? 2 : scenario === 'last-page-full' ? 4 : 3,
       maxDeclarationBytes: 200000, maxDeclarationNodes: 20000},
@@ -173,7 +180,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
     assert.deepEqual(request.credentialHeaderNames, ['x-cybozu-api-token']);
     return request.pathname;
   });
-  return {scratch, directory, configuration, account, observed, form, records};
+  return {scratch, directory, configuration, account, observed, form, records, provider};
 }
 
 async function openSdk(directory: string, resolveSourceSecret = async () => token) {
@@ -224,6 +231,14 @@ function native(configuration: string, ...args: string[]) {
     '--mode', 'local', '--config-root', configuration, '--config-file', 'config.json', ...args],
   {cwd: configuration, timeout: 30000, env: {...process.env, [tokenEnvironment]: token}});
 }
+
+testAdoptedHttpSourceContract({
+  connector: 'Kintone', connect, program: sql, format: 'sql', result: 'records', secret: token,
+  paths: ['/k/v1/app/form/fields.json', '/k/v1/records.json', '/k/v1/app/form/fields.json',
+    '/k/v1/records.json', '/k/v1/app/form/fields.json'], firstPage: 1, secondPage: 3,
+  assertRows: actual => assert.deepEqual(actual, expected),
+  adopt: (t, probe) => adopt(t, 'exact', false, undefined, probe),
+});
 
 for (const {scenario, transport} of [
   {scenario: 'exact', transport: 'Local'},

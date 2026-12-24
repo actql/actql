@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test, {type TestContext} from 'node:test';
+import type {Exchange} from '../../adapters/site-node/https-exchange-fixture.mjs';
+
+const scenarios = ['credential', 'http-status', 'duplicate', 'retry', 'retry-at-limit'] as const;
+type Scenario = typeof scenarios[number];
+type Reply = {status?: number; headers?: Record<string, string>; body: Record<string, unknown>};
+type Provider = Pick<Awaited<ReturnType<typeof import('../../adapters/site-node/https-exchange-fixture.mjs').openHttpsExchangeFixture>>, 'seen'>;
+
+function sourceProbe(scenario: Scenario, ordinaryRequests: number, secret: string) {
+  let dataRequests = 0;
+  let resolutions = 0;
+  let firstRow: unknown;
+  return {
+    // Gmail's duplicate list entry would require an extra detail request.
+    // Leave that slot available so the duplicate guard decides the result.
+    maxRequests: scenario === 'retry' || scenario === 'duplicate' ? ordinaryRequests + 1 : ordinaryRequests,
+    siteCredential: (credentialSecretPath: string) => scenario === 'credential'
+      ? {tokenEnvironment: 'ACTQL_HTTP_SOURCE_FIXTURE_SECRET'} : {credentialSecretPath},
+    credential: (name = 'authorization', prefix = 'Bearer ') =>
+      scenario === 'credential' ? {name, value: prefix + secret} : undefined,
+    async resolveSourceSecret() {
+      return ++resolutions === 1 ? secret : 'replacement-source-credential';
+    },
+    credentialResolutions: () => resolutions,
+    async page(rowsField: string, normal: () => Reply | PromiseLike<Reply>): Promise<Reply> {
+      const index = dataRequests++;
+      if (index === 0 && (scenario === 'retry' || scenario === 'retry-at-limit')) {
+        return {status: 429, headers: {'retry-after': '0'}, body: {rateLimited: true}};
+      }
+      const reply = await normal();
+      if (scenario === 'http-status' && index === 0) return {...reply, status: 403};
+      if (scenario === 'duplicate') {
+        const rows = reply.body[rowsField];
+        assert(Array.isArray(rows));
+        if (index === 0) {
+          assert(rows.length > 0);
+          firstRow = rows[0];
+        } else if (index === 1) {
+          assert(firstRow !== undefined);
+          return {...reply, body: {...reply.body, [rowsField]: [firstRow, ...rows.slice(1)]}};
+        }
+      }
+      return reply;
+    },
+  };
+}
+
+export type AdoptedHttpSourceProbe = ReturnType<typeof sourceProbe>;
+
+const requestIdentity = ({method, path, body, headers}: Exchange) =>
+  ({method, path, body, override: headers['x-http-method-override']});
+
+type Contract = {
+  connector: string;
+  connect: typeof import('@actql/node').connect;
+  program: string;
+  format: 'json' | 'sql';
+  result: string;
+  secret: string;
+  paths: readonly string[];
+  firstPage: number;
+  secondPage: number;
+  assertRows(rows: unknown): void;
+  adopt(t: TestContext, probe: AdoptedHttpSourceProbe): Promise<{
+    directory: string;
+    provider: Provider;
+    scratch: {passed(): void};
+  }>;
+};
+
+export function testAdoptedHttpSourceContract({
+  connector, connect, program, format, result, secret, paths, firstPage, secondPage, assertRows, adopt,
+}: Contract) {
+  for (const scenario of scenarios) {
+    test(`Adopted HTTP Source contract ${connector} ${scenario}`, async t => {
+      const probe = sourceProbe(scenario, paths.length, secret);
+      const {directory, provider, scratch} = await adopt(t, probe);
+      assert.deepEqual(provider.seen(), []);
+      {
+        await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+          installation: {directory, ...(scenario === 'credential'
+            ? {resolveSourceSecret: probe.resolveSourceSecret} : {})}});
+        const submissionRef = client.newSubmission({nonce: `shared-http-source-${scenario}`});
+        const run = await client.startSource(program, {format, submissionRef});
+        const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+        const observed = provider.seen();
+        const retried = [...paths.slice(0, firstPage), paths[firstPage], ...paths.slice(firstPage)];
+        const expected = scenario === 'http-status' ? paths.slice(0, firstPage + 1)
+          : scenario === 'duplicate' ? paths.slice(0, secondPage + 1)
+          : scenario === 'retry' ? retried
+          : scenario === 'retry-at-limit' ? retried.slice(0, paths.length) : paths;
+        assert.deepEqual(observed.map(request => request.path), expected);
+        assert(observed.every(request => request.authorized));
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        if (scenario === 'credential' || scenario === 'retry') {
+          assert.equal(state.status, 'succeeded', JSON.stringify(state));
+          assertRows(await run.result(result).all());
+        } else {
+          assert.equal(state.status, 'failed', JSON.stringify(state));
+          assert.equal(state.result_available, false);
+          const code = scenario === 'http-status' ? 'ACTQL_E_SOURCE_HTTP_REJECTED'
+            : scenario === 'duplicate' ? 'ACTQL_E_SOURCE_INVALID_RESPONSE' : 'ACTQL_E_EXECUTION_LIMIT';
+          assert.equal(state.terminal_error?.code, code);
+          if (scenario === 'http-status') {
+            assert.equal(state.terminal_error?.message, 'The Source provider rejected the request with HTTP 403');
+          }
+          if (scenario === 'retry-at-limit') {
+            assert.equal(state.terminal_error?.message, 'Source read exceeded its request limit');
+          }
+          await assert.rejects(run.result(result).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        }
+        if (scenario === 'retry' || scenario === 'retry-at-limit') {
+          assert.deepEqual(requestIdentity(observed[firstPage]), requestIdentity(observed[firstPage + 1]));
+        }
+        const replay = await client.startSource(program, {format, submissionRef});
+        assert.deepEqual(replay.ref, run.ref);
+        assert.deepEqual(await replay.status(), state);
+        assert.deepEqual(provider.seen(), observed);
+        assert.equal(probe.credentialResolutions(), scenario === 'credential' ? 1 : 0);
+        t.diagnostic(JSON.stringify({run: state.run_id, status: state.status,
+          requests: observed.length, maxRequests: probe.maxRequests, addedOnReplay: 0,
+          credentialResolutions: probe.credentialResolutions()}));
+      }
+      scratch.passed();
+    });
+  }
+}

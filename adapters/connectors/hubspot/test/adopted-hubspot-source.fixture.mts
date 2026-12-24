@@ -15,6 +15,8 @@ import type {RunReference, RunState} from '@actql/sdk';
 import {hubSpotCheckEnvironment, hubSpotSchemaWire as schema} from './hubspot-check-environment.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
+  from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
@@ -64,7 +66,7 @@ type ReadCase = 'allowed' | 'missing-account' | 'changed-properties' |
   'duplicate-key' | 'cursor-at-limit' | 'overfull-page' | 'lost-page' | 'wide' |
   'retry-account' | 'retry-account-at-limit';
 
-async function adopt(t: TestContext, outcome: ReadCase) {
+async function adopt(t: TestContext, outcome: ReadCase, probe?: AdoptedHttpSourceProbe) {
   const wide = outcome === 'wide';
   const extraNames = wide ? Array.from({length: 99}, (_, index) => 'text_' + String(index).padStart(2, '0')) : [];
   const selected = ['amount', 'tags', ...extraNames];
@@ -85,6 +87,7 @@ async function adopt(t: TestContext, outcome: ReadCase) {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-hubspot-adopted-', label: 'Adopted HubSpot read'});
   let propertiesReads = 0;
   const provider = await openHttpsExchangeFixture(t, {
+    credential: probe?.credential(),
     faults: outcome === 'lost-page'
       ? [{kind: 'lose-reply', method: 'GET', pathname: '/crm/v3/objects/companies'}]
       : outcome === 'retry-account' || outcome === 'retry-account-at-limit'
@@ -110,9 +113,10 @@ async function adopt(t: TestContext, outcome: ReadCase) {
       const results = outcome === 'overfull-page' ? ids.map(providerRow) :
         [providerRow(ids[last && outcome !== 'duplicate-key' ? 1 : 0])];
       const cursor = !last || outcome === 'cursor-at-limit';
-      return {body: {results, ...(cursor
+      const reply = {body: {results, ...(cursor
         ? {paging: {next: {after: last ? 'past-row-limit' : after, link: 'https://foreign.invalid/must-not-follow'}}}
         : {})}};
+      return probe ? probe.page('results', () => reply) : reply;
     }},
   ]});
   const directory = join(scratch.path, 'host');
@@ -148,7 +152,7 @@ async function adopt(t: TestContext, outcome: ReadCase) {
       sourceViewContractCid: snapshot.source_view_contract_cid, schemaContractCid: snapshot.carrier_schema_contract_cid}],
     limits: {maxResponseBytes, maxTotalResponseBytes: maxResponseBytes * maxRequests, maxNodes: 1000, maxDepth: 20, maxProperties: wide ? 128 : 10,
       maxNameUnits: wide ? 2048 : 100, maxPages: outcome === 'cursor-at-limit' ? 3 : 2,
-      maxRows: 2, maxRequests, perPage: 1,
+      maxRows: 2, maxRequests: probe?.maxRequests ?? maxRequests, perPage: 1,
       maxColumns: wide ? 128 : 3, maxCursorUnits: 64, maxValueNodes: wide ? 1000 : 100, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: wide ? 1000 : 100, maxRowsWireDepth: 10,
       maxObjects: 2, maxDeclarationBytes: wide ? 32768 : 4096, maxDeclarationNodes: wide ? 2000 : 1000, maxSecretBytes: 128},
@@ -157,7 +161,8 @@ async function adopt(t: TestContext, outcome: ReadCase) {
     realization: 'row-source-acquired', sourceConnection: connection, resources, results: ['records'],
     site: {version: 'actql-installed-hubspot-site/0.1', apiOrigin: provider.origin,
       credentialAuthorityId: 'hubspot-fixture-authority', credentialKeyId: 'key',
-      credentialPrivateKeyPath, credentialSecretPath, caPath: provider.caPath, environment: 'test',
+      credentialPrivateKeyPath, ...(probe?.siteCredential(credentialSecretPath) ?? {credentialSecretPath}),
+      caPath: provider.caPath, environment: 'test',
       journalRoot: join(scratch.path, 'credential-journal'), namespaceId: 'hubspot-fixture',
       siteGeneration: 1, siteKey: 'hubspot-read'},
     sourceInOperatorConfig: true,
@@ -174,7 +179,7 @@ async function adopt(t: TestContext, outcome: ReadCase) {
     }});
   const observed = () => provider.seen().map(({method, path, authorized}) => ({method, path, authorized}));
   assert.deepEqual(observed(), []);
-  return {scratch, account, directory, configuration, observed, extraNames, extras};
+  return {scratch, account, directory, configuration, observed, extraNames, extras, provider};
 }
 
 async function openSdk(
@@ -234,6 +239,13 @@ function assertSucceeded(state: RunState) {
 }
 
 const expectedRequests = paths.map(path => ({method: 'GET', path, authorized: true}));
+
+testAdoptedHttpSourceContract({
+  connector: 'HubSpot', connect, program: sql, format: 'sql', result: 'records',
+  secret: 'hubspot-fixture-secret', paths, firstPage: 2, secondPage: 3,
+  assertRows: actual => assert.deepEqual(actual, rows),
+  adopt: (t, probe) => adopt(t, 'allowed', probe),
+});
 
 for (const enoughRequests of [true, false]) {
   test(`Adopted HubSpot ${enoughRequests ? 'retries a rate-limited account lookup' : 'stops at the request limit after retrying'}`, async t => {

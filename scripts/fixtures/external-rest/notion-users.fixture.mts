@@ -38,6 +38,7 @@ export function notionUsersProgram(connectorId: string){
 export function notionUsersProvider(){
   const requests: Request[]=[];
   return Object.freeze({
+    targets: Object.freeze([...targets]),
     handle({method,target}: Request){
       assert.equal(method,'GET');assert.equal(target,targets[requests.length]);
       requests.push({method,target});const second=requests.length===2;
