@@ -339,7 +339,7 @@ for (const refusal of rejected) {
 test('Adopted Kintone refuses missing Records permission before Run admission', async t => {
   const {scratch, directory, configuration, observed} = await adopt(t, 'records-denied');
   const client = await openSdk(directory);
-  const problem = {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'};
+  const problem = {code: 'ACTQL_E_ACCOUNT_NO_MATCH', classification: 'operation_failed'};
   const submissionRef = client.newSubmission({nonce: 'kintone-records-denied'});
   try {
     const submit = () => client.startSource(sql, {format: 'sql', submissionRef});

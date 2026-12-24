@@ -152,7 +152,7 @@ for (const permitted of [true, false]) {
         await writeFile(join(configuration, 'sdk-run.json'), JSON.stringify(execution.ref), {flag: 'wx'});
         await writeFile(join(configuration, 'sdk-submission.json'), JSON.stringify(sdkSubmission), {flag: 'wx'});
       } else {
-        const problem = {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'};
+        const problem = {code: 'ACTQL_E_ACCOUNT_NO_MATCH', classification: 'operation_failed'};
         assert.deepEqual(lookup.problem, problem);
         assert.equal(lookup.ref, undefined);
         const rejected = client.startSource(program, {format: 'json', submissionRef: sdkSubmission});
