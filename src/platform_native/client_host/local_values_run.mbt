@@ -369,17 +369,25 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   if reopened is None &&
     managed is Some(owner) &&
     file.bind(original => original.prepared_sources()) is Some(sources) {
-    let source = match sources {
-      Query(inputs) =>
-        NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
-      WholeSet(inputs) => ManagedWholeRelationFiles(owner, inputs)
-    }
-    let access = self.original_source_read_refusal_before_admission(
-      policy, source,
-    )
-    if self.require_compiled_source_read(policy, selection, ports, access)
-      is Err(issue) {
-      return Err(issue)
+    // The resident decision already checked these Catalog reads, and the
+    // caller will consume any delegated answer before accepting the Run.
+    let delegates_catalog_queries = allow_source_delegation &&
+      sources is Query(inputs) &&
+      !inputs.is_empty() &&
+      inputs.all(input => input.physical is CatalogQuery(_))
+    if !delegates_catalog_queries {
+      let source = match sources {
+        Query(inputs) =>
+          NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
+        WholeSet(inputs) => ManagedWholeRelationFiles(owner, inputs)
+      }
+      let access = self.original_source_read_refusal_before_admission(
+        policy, source,
+      )
+      if self.require_compiled_source_read(policy, selection, ports, access)
+        is Err(issue) {
+        return Err(issue)
+      }
     }
   }
   Ok(Some({ run, managed, issued_at, reopened: reopened.map(pair => pair.1), }))
