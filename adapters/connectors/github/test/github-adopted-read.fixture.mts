@@ -325,8 +325,18 @@ for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => (
     assert.equal(cold.state.run_id, state.run_id);
     assert.equal(cold.state.status, state.status);
     assert.equal(cold.state.control?.physical_stop, 'confirmed');
-    assert.equal(cold.state.result_available, state.result_available);
+    assert.equal(cold.state.result_available, false);
     assert.deepEqual(cold.state.terminal_error, state.terminal_error);
+    if (expectedRows !== undefined) {
+      // Status by reference reads only the Journal. The ID form observes the
+      // Result store and can confirm current availability.
+      assert.equal(cold.state.result_availability.main?.reason, 'verification_pending');
+      const observed = JSON.parse((await native('status', state.run_id, '--json')).stdout);
+      assert.equal(observed.run_id, state.run_id);
+      assert.equal(observed.status, state.status);
+      assert.equal(observed.control?.physical_stop, 'confirmed');
+      assert.equal(observed.result_available, state.result_available);
+    }
     const delivery = native('read', ...input, '--result-name', 'main', '--attempt-id', 'github-sdk-cold-read',
       '--purpose', 'inspection', '--format', 'jsonl', '--max-output-bytes', '65536');
     if (expectedRows !== undefined) {
