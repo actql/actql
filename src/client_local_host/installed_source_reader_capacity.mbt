@@ -300,6 +300,7 @@ fn installed_source_reader_retained_inventory(
     return None
   }
   let response = limits.response_bytes.to_int64()
+  let pages = limits.quoted_responses.to_int64()
   let total = limits.total_response_bytes
   // JSON page decoding owns its id/cursor duplicate-tracking state. A native
   // managed sequence never constructs it; its selected codec owns and quotes
@@ -309,7 +310,6 @@ fn installed_source_reader_retained_inventory(
   } else {
     0L
   }
-  let pages = limits.quoted_responses.to_int64()
   let cursors = if track_row_identity {
     if cursor_progress {
       pages - 1L
@@ -322,7 +322,9 @@ fn installed_source_reader_retained_inventory(
   let cursor_set_entries = if cursor_progress { 0L } else { cursors }
   let identity_set_entries = if codec_identities { 0L } else { ids }
   let (total, originals) = match received {
-    None => (total, pages + 1L)
+    // The transfer ceiling can exceed the bytes that fit in the selected
+    // number of physical replies, each already bounded by response_bytes.
+    None => (Int64::min(total, pages * response), pages + 1L)
     Some((bytes, count)) => {
       if bytes < 0L ||
         count < 0 ||

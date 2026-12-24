@@ -103,3 +103,26 @@ test "installed HTTP Source plans reject wide limits before conversion" {
     { ..policy.limits, cursor_bytes: 4294967297L, }.within(policy.limits),
   )
 }
+
+
+///|
+test "fixed reader quotes only the reachable part of the transfer ceiling" {
+  let policy = installed_json_source_reader_policy(0, 0).unwrap()
+  let limits = {
+    ..policy.limits,
+    max_rows: 2,
+    page_rows: 1,
+    page_size: 1,
+    quoted_responses: 2,
+  }
+  let quote = limits => installed_json_source_reader_capacity_for_limits(
+    limits, 1, 0, installed_source_response_workspace,
+  ).unwrap()
+  let original = quote(limits)
+  let reachable = quote({
+    ..limits,
+    total_response_bytes: 2L * limits.response_bytes.to_int64(),
+  })
+  assert_eq(original.retained_bytes, reachable.retained_bytes)
+  assert_eq(original.execution_bytes, reachable.execution_bytes)
+}
