@@ -909,16 +909,22 @@ export function registerSalesforceApprovalTests() {
       });
       assert.equal((await source.wait()).status, 'succeeded');
       assert.deepEqual(await source.result('updates').all(), expectedUpdates);
+      assert.deepEqual(org.seen.slice(before).map(({method, path}) => [method, path?.split('?')[0]]), [
+        ['GET', `/services/data/v62.0/sobjects/${resource}/describe`],
+        ['GET', '/services/data/v62.0/query'],
+      ]);
+      const beforeRefusal = org.seen.length;
       const invalid = JSON.parse(readComputeEffectProgram(mapping.mappingRef));
       invalid.stages[1].effects.save.update.id = 'next_name';
       const invalidRef = first.client.newSubmission({nonce: 'invalid-acquired-effect-selectors'});
       const run = await first.client.startSource(JSON.stringify(invalid), {format: 'json', submissionRef: invalidRef});
-      assert.equal((await run.wait()).status, 'failed');
+      const failed = await run.wait();
+      assert.equal(failed.status, 'failed');
+      assert.equal(failed.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
       const found = await first.client.lookupSubmission(invalidRef);
       assert.equal(found.kind, 'ready');
       assert.deepEqual(found.admission.ref, run.ref);
-      assert.equal(org.seen.slice(before).filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 2);
-      assert.deepEqual(org.seen.slice(before).filter(item => item.method === 'PATCH'), []);
+      assert.equal(org.seen.length, beforeRefusal);
       await first.close();
     }
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-restored', {}, installed);
