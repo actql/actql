@@ -1,12 +1,12 @@
 // A fresh external consumer process, with neither source-tree resolution nor
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
-import type {EmbeddedLocalOptions, HostCapacityPolicy, SourceProfilePaths} from '@actql/node';
+import type {EmbeddedLocalOptions, HostCapacityPolicy, OpenOptions} from '@actql/node';
 import type {Client, RunReference, SubmissionReference} from '@actql/sdk';
 import type {InstallationFailure} from '@actql/local-node/connector-installation';
 
@@ -82,84 +82,16 @@ try {
     assert.deepEqual(repeated.ref, execution.ref);
   } finally { await reopened.close(); }
 } finally { await client.close(); await sibling?.close(); }
-// Three independently installed Sources remain inert for a source-free Run.
-// Keep their durable state separate from the original no-Source lifecycle.
-const sourceNames = ['unused-first', 'unused-second', 'unused-third'];
-// The map emits one profile path for each of the three authored Sources.
-const sourceProfilePaths = await Promise.all(sourceNames
-  .map(async name => {
-    const siteProfilePath = resolve(name + '-site.json'), privateKeyPath = resolve(name + '-credential.pem'), journalRoot = resolve(name + '-journal');
-    await writeFile(privateKeyPath, generateKeyPairSync('ed25519').privateKey.export({
-      type: 'pkcs8', format: 'pem',
-    }), {mode: 0o600});
-    await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-gcs-site/0.1',
-      credentialAuthorityId: name, credentialKeyId: 'fixture-key', credentialPrivateKeyPath: privateKeyPath,
-      environment: 'test', journalRoot, namespaceId: name, siteGeneration: 1,
-      siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN'}));
-    const path = resolve(name + '.json');
-    await writeFile(path, JSON.stringify({
-      version: 'actql-installed-gcs-source/0.1', connectorId: name,
-      project: 'fixture-project', bucket: 'actql-fixture', prefix: 'unused/', mediaType: 'application/pdf',
-      siteProfilePath, accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
-        account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
-          connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
-      limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-        maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
-        maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096},
-    }));
-    return path;
-  })) as string[] & SourceProfilePaths;
-let sourceSecretCalls = 0;
-const installation = {sourceProfilePaths, resolveSourceSecret() {
-  sourceSecretCalls++; throw new Error('UnexpectedSourceSecretOnValuesRun');
-}};
-const directory = resolve('inventory-state');
-const inventory = await open({stateDir: directory, durability: 'durable', installation});
-let inventoryRef: RunReference, inventorySubmissionRef: SubmissionReference;
-try {
-  assert.equal(inventory.info.stateDir, directory);
-  inventorySubmissionRef = mode === 'restart'
-    ? JSON.parse(await readFile('inventory-submission.json', 'utf8'))
-    : inventory.newSubmission({nonce: 'unused-source-inventory'});
-  if (mode !== 'restart') {
-    await writeFile('inventory-submission.json', JSON.stringify(inventorySubmissionRef));
-  }
-  const execution = mode === 'restart'
-    ? await inventory.attach(JSON.parse(await readFile('inventory-run.json', 'utf8')) as RunReference)
-    : await inventory.startSource(await readFile('values.json', 'utf8'),
-      {format: 'json', submissionRef: inventorySubmissionRef});
-  assert.equal((await execution.wait()).status, 'succeeded');
-  assert.deepEqual((await execution.result('answer').describe()).columns,
-    [{name: 'id', contract: {type: 'number', nullable: false}}]);
-  assert.deepEqual(await execution.result('answer').all(), [{id: 1}, {id: 2}]);
-  inventoryRef = execution.ref;
-  const lookup = await inventory.lookupSubmission(inventorySubmissionRef);
-  assert.equal(lookup.kind, 'ready');
-  assert.deepEqual(lookup.submissionRef, inventorySubmissionRef);
-  assert.deepEqual(lookup.admission.ref, inventoryRef);
-  if (mode !== 'restart') {
-    await writeFile('inventory-run.json', JSON.stringify(inventoryRef));
-  }
-} finally { await inventory.close(); }
-const reopenedInventory = await connect({mode: 'local', owner: 'local', durability: 'durable',
-  installation: {...installation, directory}});
-try {
-  const found = await reopenedInventory.lookupSubmission(inventorySubmissionRef);
-  assert.equal(found.kind, 'ready');
-  assert.deepEqual(found.submissionRef, inventorySubmissionRef);
-  assert.deepEqual(found.admission.ref, inventoryRef);
-  const attached = await reopenedInventory.attach(found.admission.ref);
-  assert.equal((await attached.status()).status, 'succeeded');
-  assert.deepEqual(await attached.result('answer').all(), [{id: 1}, {id: 2}]);
-} finally { await reopenedInventory.close(); }
-assert.equal(sourceSecretCalls, 0, 'unused Sources must not resolve secrets');
-for (const name of sourceNames) {
-  const journalRoot = resolve(name + '-journal');
-  // GCS opens its credential journal when installed. A source-free Run and
-  // its resumed read must leave no additional source artifacts behind.
-  assert.deepEqual(await readdir(journalRoot), ['credential-journal.sqlite3']);
-  assert((await stat(resolve(journalRoot, 'credential-journal.sqlite3'))).isFile());
-}
+// Local open selects Source originals through its adopted directory.
+const unsupportedSelection = {
+  resolveSourceSecret() {throw new Error('UnexpectedSourceSecretOnUnsupportedSelection');},
+  // @ts-expect-error Inline profile arrays are refused by the public Local Host.
+  sourceProfilePaths: ['unused-first.json', 'unused-second.json', 'unused-third.json'],
+} satisfies NonNullable<OpenOptions['installation']>;
+await assert.rejects(open({stateDir: resolve('state'), installation: unsupportedSelection}), {
+  code: 'ClientExecutionProfileUnsupported', cause: 'installation.sourceProfilePaths',
+});
+console.log('Packed standard Local: inline Source array refused');
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');
 hook.deregister();
@@ -221,7 +153,7 @@ try {
   await assert.rejects(stat(resolve('not-opened.duckdb')), {code: 'ENOENT'});
   assert.equal(networkCalls, 0, 'missing DuckDB must not use the network');
 } finally {failedDriver.deregister();}
-console.log('Packed standard Local: Values, Result, close, attach, inert Source inventory and missing-driver refusal passed');
+console.log('Packed standard Local: Values, Result, close, attach, inline Source selection refusal and missing-driver refusal passed');
 
 if (mode === 'initial') {
   const consumerRoot = process.cwd();

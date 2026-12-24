@@ -1,10 +1,10 @@
-import type {HostInstallation, SourceProfilePaths} from '@actql/local-node';
+import type {HostInstallation} from '@actql/local-node';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
-import {connect, openLocalHost} from '@actql/local-node';
+import {connect, openLocalHost, publishSource} from '@actql/local-node';
+import {open} from '@actql/node';
 
-const paths: SourceProfilePaths = ['/profiles/first.json', '/profiles/second.json',
-  '/profiles/third.json'];
-const installation = {directory: '/host', sourceProfilePaths: paths} satisfies HostInstallation;
+const paths = ['/profiles/first.json', '/profiles/second.json', '/profiles/third.json'] as const;
+const installation = {directory: '/host'} satisfies HostInstallation;
 const remote: InstalledRemoteHostOptions = {directory: installation.directory,
   authenticate: () => 'operator', authorization: {
     principal: 'operator', connection: 'cli', realization: 'source-free-values',
@@ -12,20 +12,17 @@ const remote: InstalledRemoteHostOptions = {directory: installation.directory,
   }};
 const acceptsInlineProfiles: Extract<keyof InstalledRemoteHostOptions, 'sourceProfilePath' |
   'sourceProfilePaths'> extends never ? false : true = false;
-const singular: HostInstallation = {sourceProfilePath: '/profiles/one.json'};
-const absent: HostInstallation = {};
+void connect({mode: 'local', owner: 'local', installation});
+void open({stateDir: installation.directory});
 // @ts-expect-error Local adopts the Source selection from its directory.
 void connect({mode: 'local', owner: 'local', installation: {sourceProfilePaths: paths}});
+// @ts-expect-error Node open uses the same adopted Source selection.
+void open({installation: {sourceProfilePaths: paths}});
 // A text reference identifies the Source already adopted by this Host.
 void openLocalHost({mode: 'local', installation: {sourceProfilePath: 'source-installation.json'}});
 // @ts-expect-error A supplied configuration cannot replace the adopted Source.
 void openLocalHost({mode: 'local', installation: {sourceProfilePath: {table: 'records'}}});
-// @ts-expect-error The plural entry does not replace the existing singular entry.
-const one: SourceProfilePaths = ['/profiles/one.json'];
-// @ts-expect-error Omit Source options to install no Source.
-const empty: SourceProfilePaths = [];
-// @ts-expect-error A selected profile path is text.
-const malformed: SourceProfilePaths = ['/profiles/first.json', 2];
-// @ts-expect-error The caller cannot mutate the readonly published selection.
-paths.push('/profiles/fourth.json');
-void [remote, acceptsInlineProfiles, singular, absent, one, empty, malformed];
+void publishSource({directory: '/host', sourceProfilePath: paths[0]});
+// @ts-expect-error Explicit publication selects one profile.
+void publishSource({sourceProfilePaths: paths});
+void [remote, acceptsInlineProfiles];

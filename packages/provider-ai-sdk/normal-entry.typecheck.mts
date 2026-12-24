@@ -1,7 +1,7 @@
 import {createRegisteredSdkProvider, createRegisteredSdkProviders,
   type RegisteredSdkProviderOptions,
   type ConfiguredModelProviderRegistration} from './index.js';
-import type {HostInstallation} from '../local-node/index.js';
+import type {HostInstallation, InferEvidenceCaptureScope} from '../local-node/index.js';
 
 declare const options: RegisteredSdkProviderOptions;
 const configured: ConfiguredModelProviderRegistration = createRegisteredSdkProvider(options);
@@ -26,14 +26,10 @@ createRegisteredSdkProvider({...options, taskCid: 'sha256:authored'});
 // @ts-expect-error Current observation returns typed DATA, not a void notification.
 createRegisteredSdkProvider({...options, observeEgress() {}});
 
-const usage: NonNullable<HostInstallation['inferEvidence']> = {
-  kind: 'usage', target: 'answer', destination: 'local:usage', maxBytes: 4096,
-  authorizeCapture: async () => true,
-  sink: {capture: async () => ({status: 'complete'}), record: async () => {}},
-};
-void usage;
+declare const capture: InferEvidenceCaptureScope;
+const usage: InferEvidenceCaptureScope = {...capture, kind: 'usage'};
 // @ts-expect-error Only the existing full, typed-input or usage disclosure is supported.
-const unknownEvidence: NonNullable<HostInstallation['inferEvidence']> = {...usage, kind: 'tokens-debug'};
+const unknownEvidence: InferEvidenceCaptureScope = {...usage, kind: 'tokens-debug'};
 void unknownEvidence;
 
 // @ts-expect-error Registered providers require the whole-call timeout.

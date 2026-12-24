@@ -355,8 +355,6 @@
   "packages/local-node/staged-adapters.d.ts": 396,
   "packages/native-cli/lib/project-template.mts": 40,
   "packages/native-cli/package.json": 1,
-  "packages/node/index.d.ts": 2,
-  "packages/node/infer-evidence.typecheck.mts": 1,
   "packages/otel-node/effect-public.test.mts": 1,
   "packages/otel-node/recovery.test.mts": 2,
   "packages/provider-ai-sdk/_internal/anthropic-messages.mts": 12,

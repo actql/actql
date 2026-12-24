@@ -1,4 +1,5 @@
 import {connect, open, type HostCapacityPolicy, type HostLookupExecutionPolicy} from '@actql/node';
+import {publishEffect} from '@actql/local-node';
 import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 
 // HTTPS selects these policies from the adopted Host configuration.
@@ -29,9 +30,8 @@ const policy: HostCapacityPolicy = {
   "version": "actql-capacity-host-policy/0.1"
 };
 void connect({mode: 'local', owner: 'local', installation: {hostCapacityPolicy: policy}});
+// @ts-expect-error The adopted Host establishes the Source namespace.
 void connect({mode: 'local', owner: 'local', installation: {sourceNamespace: 'queries'}});
-// @ts-expect-error Completeness is established by the Host, not a caller boolean.
-void connect({mode: 'local', owner: 'local', installation: {sourceNamespace: {name: 'queries', complete: true}}});
 // @ts-expect-error A partial map is not a complete capacity policy.
 void connect({mode: 'local', owner: 'local', installation: {hostCapacityPolicy: {max_effect_items: 1}}});
 // @ts-expect-error Capacity values are numeric contract fields.
@@ -39,9 +39,8 @@ void connect({mode: 'local', owner: 'local', installation: {hostCapacityPolicy: 
 // @ts-expect-error A caller cannot mutate the selected policy through its public type.
 policy.max_effect_items = 2;
 
+// @ts-expect-error The adopted Host establishes the selector namespace.
 void connect({mode: 'local', owner: 'local', installation: {sourceSelectorNamespace: 'registrations'}});
-// @ts-expect-error Namespace completeness is not a caller-supplied success flag.
-void connect({mode: 'local', owner: 'local', installation: {sourceSelectorNamespace: {name: 'registrations', complete: true}}});
 
 const lookup: HostLookupExecutionPolicy = {
   version: 'actql-lookup-execution-policy/0.1', max_network_attempts_per_request: 3,
@@ -49,30 +48,28 @@ const lookup: HostLookupExecutionPolicy = {
   max_total_response_bytes: 32768, max_total_decoded_response_bytes: 32768,
   max_total_duration_ms: 30000,
 };
+// @ts-expect-error Connections use the Host's adopted lookup policy.
 void connect({mode: 'local', owner: 'local', installation: {hostLookupExecutionPolicy: lookup}});
-// @ts-expect-error Lookup ceilings are a complete closed contract, not a partial map.
-void connect({mode: 'local', owner: 'local', installation: {hostLookupExecutionPolicy: {max_total_request_bytes: 1}}});
+void publishEffect({hostLookupExecutionPolicy: lookup});
+// @ts-expect-error Lookup ceilings are a complete closed contract.
+void publishEffect({hostLookupExecutionPolicy: {max_total_request_bytes: 1}});
 // @ts-expect-error A caller cannot mutate the captured policy through its public type.
 lookup.max_total_response_bytes = 1;
 
-// A Host supplies any admitted policy original; these compile-only values do
-// not establish a classification, source permission or execution admission.
-declare const admittedPolicyCid: string | undefined;
-void connect({mode: 'local', installation: {
-  async verifyRequestValuePolicy(subject, {signal}) {
-    signal?.throwIfAborted();
-    const sourceRef: string = subject.source_ref;
-    void sourceRef;
-    // @ts-expect-error Checked subjects cannot be replaced by the callback.
-    subject.request.selector = 'replacement';
-    return undefined;
-  },
-}});
-void open({installation: {verifyRequestValuePolicy: () => admittedPolicyCid}});
-// @ts-expect-error A classification object is not an admitted policy CID.
-void connect({mode: 'local', installation: {verifyRequestValuePolicy: () => ({classification: 'public'})}});
-// @ts-expect-error A boolean Promise cannot acknowledge policy verification.
-void open({installation: {verifyRequestValuePolicy: async () => true}});
+// @ts-expect-error A Local connection cannot supply its own value policy authority.
+void open({installation: {verifyRequestValuePolicy: () => undefined}});
+// @ts-expect-error An adopted Host selects its result policy.
+void open({installation: {resultDataPolicy: {}}});
+// @ts-expect-error Local uses the adopted Result publication contract.
+void open({installation: {retainedRelationOutput: true}});
+// @ts-expect-error Connector tables belong to explicit publication.
+void open({installation: {connectorTable: undefined}});
+void open({installation: {authorization: {observe() {}}}});
+void open({installation: {authorization: {decide() {}}}});
+// @ts-expect-error The Host only accepts an authorization record with an actual callback.
+void open({installation: {authorization: {}}});
+// @ts-expect-error Answering authorities are selected by the adopted Host.
+void open({installation: {authorization: {observe() {}, answeringAuthorities: ['app']}}});
 
 // Finite source-free runtime work is a Host installation selection, distinct
 // from the normative capacity contract and compiler/check work.

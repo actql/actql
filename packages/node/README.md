@@ -39,6 +39,11 @@ The SDK reads the Account and capacity policy from the adopted Local
 installation. Reopen that installation to observe an existing Run under its
 current authorization.
 
+Source, Effect and Model installation selections come from the adopted
+operator configuration. A Local authorization option may supply an `observe`
+callback, a `decide` callback, or both. The adopted Host selects the answering
+authorities and includes them in the decision view passed to `decide`.
+
 ## Query text and machine input
 
 `aql-text` accepts the implemented query language, including Pipe and admitted

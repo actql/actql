@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {loadExternalRestModules} from './installed-modules.mjs';
+import {loadExternalRestModules, type ExternalRestFixtureInstallation} from './installed-modules.mjs';
 import {resolveInstalledCompletionModules} from './timed-installed-context.fixture.mjs';
 import {createTimedLogicalObservation, assertTimedLogicalObservation} from './logical-observation.fixture.mjs';
 import {timedValuesProgram, timedSourceProgram, assertTimedRows, wallObservation,
@@ -15,12 +15,12 @@ import {timedValuesProgram, timedSourceProgram, assertTimedRows, wallObservation
 import * as installedFamilyRead from './fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs';
 import type {Client, DynamicRow, Execution, RunReference} from '@actql/sdk';
 import type {NodeConnectionOptions} from '@actql/node';
-import type {HostInstallation, InstalledConnectorTable} from '@actql/local-node';
+import type {InstalledConnectorTable} from '@actql/local-node';
 import type {HostObservationConnection, createHostObservationConnection as observationFactory} from '@actql/local-node/observation';
 
 type Configuration = {outputRoot: string; requestKind: 'values' | 'source'; consumerRoot: string;
   connectorId: string; connectorPackage: string; fixtureSecretPath: string; stateRoots: readonly string[];
-  installation: Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath' | 'sourceProfilePaths'>;
+  installation: ExternalRestFixtureInstallation;
   executionProfile?: 'debug'; logicalObservation?: true};
 type Status = Awaited<ReturnType<Execution['status']>>;
 type ReadState = Status & {status: 'succeeded'; result_available: true; run_id: string};
