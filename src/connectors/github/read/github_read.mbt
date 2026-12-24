@@ -9,7 +9,6 @@ pub(all) enum Resource {
 pub(all) enum Issue {
   Request(@catalog.GraphqlRequestIssue)
   Decode(@catalog.GraphqlResponseIssue)
-  Rejected(@catalog.ExchangeFailure)
 }
 
 ///|
@@ -21,14 +20,6 @@ priv struct Decoder {
 }
 
 ///|
-priv enum Lifecycle {
-  Unused
-  Running
-  Finished
-  Retired
-}
-
-///|
 pub struct GitHubRead {
   repository : @catalog.GraphqlRepository
   resource : Resource
@@ -36,7 +27,7 @@ pub struct GitHubRead {
   priv mut child : Decoder?
   mut pending : String?
   mut comments : @catalog.IssueCommentsRead?
-  priv mut lifecycle : Lifecycle
+  priv mut retired : Bool
 }
 
 ///|
@@ -52,7 +43,7 @@ pub fn GitHubRead::new(
     child: None,
     pending: None,
     comments: None,
-    lifecycle: Unused,
+    retired: false,
   }
 }
 
@@ -120,7 +111,7 @@ pub fn GitHubRead::request_body(
   self : Self,
   after : String?,
 ) -> Result[Bytes?, Issue] {
-  if self.lifecycle is Retired {
+  if self.retired {
     return Err(Decode(InvalidResponse))
   }
   let body = match self.pending {
@@ -131,27 +122,6 @@ pub fn GitHubRead::request_body(
     None => self.outer_request(after)
   }
   body.map(body => body.map(wire => @utf8.encode(wire)))
-}
-
-///|
-fn GitHubRead::request(
-  self : Self,
-  after : String?,
-) -> Result[@http.Request?, Issue] {
-  self
-  .request_body(after)
-  .map(body => {
-    body.map(body => {
-      operation: graphql_read_operation,
-      verb: Post,
-      path: graphql_read_target,
-      headers: @catalog.request_headers(),
-      response_headers: acquisition_response_headers,
-      body,
-      max_request_bytes: self.limits.max_request_bytes,
-      max_response_bytes: self.limits.max_bytes,
-    })
-  })
 }
 
 ///|
@@ -286,31 +256,9 @@ pub fn GitHubRead::accept(
 }
 
 ///|
-pub fn GitHubRead::declaration(
-  self : Self,
-) -> @progress.Declaration[Array[Json], Issue, @catalog.RateLimitBasis] {
-  {
-    next: after => self.request(after),
-    accept: (reply, remaining) => self.accept(reply, remaining),
-    inspect: response => {
-      let headers : @catalog.HeaderObservation = { entries: response.headers, }
-      if response.accepted && response.status == 200 {
-        Ok(@catalog.rate_limit_basis(headers))
-      } else {
-        Err(Rejected(@catalog.classify_failure(response.status, headers)))
-      }
-    },
-    exhausted: quota => quota.remaining is Some(0L),
-  }
-}
-
-///|
 /// Retire codec state separately from the Host's transport and RowRun owner.
 pub fn GitHubRead::retire(self : Self) -> Bool {
-  if self.lifecycle is Running {
-    return false
-  }
-  self.lifecycle = Retired
+  self.retired = true
   if self.child is Some(decoder) {
     (decoder.retire)()
   }
@@ -321,35 +269,4 @@ pub fn GitHubRead::retire(self : Self) -> Bool {
   self.pending = None
   self.comments = None
   true
-}
-
-///|
-pub async fn[Cause] GitHubRead::run(
-  self : Self,
-  http : @http.Http[Cause],
-  custody : @progress.Custody[Array[Json], Cause],
-) -> Result[
-  Array[@progress.AcceptedPage],
-  @progress.Stopped[Issue, @catalog.RateLimitBasis, Cause],
-] noraise {
-  guard self.lifecycle is Unused else {
-    return Err({
-      issue: Provider(Decode(InvalidResponse), None),
-      accepted: [],
-      unfetched: { after: None, page: 1, },
-    })
-  }
-  self.lifecycle = Running
-  defer {
-    self.lifecycle = Finished
-  }
-  @progress.read(
-    self.declaration(),
-    {
-      max_requests: self.limits.max_requests,
-      max_rows: self.limits.max_rows.to_int64(),
-    },
-    http,
-    custody,
-  )
 }

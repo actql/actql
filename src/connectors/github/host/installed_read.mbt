@@ -81,7 +81,7 @@ pub fn admit_github_source_definition(
           verb: JsonPost,
           metadata: false,
           request_headers: @catalog.request_headers(),
-          response_headers: @catalog.response_headers,
+          response_headers: @github.acquisition_response_headers,
         },
       ],
       max_page_size: 100,
@@ -126,9 +126,6 @@ fn github_installed_codec(
     quota_refusal: None,
     response_capacity: None,
     consume: (_, response, remaining) => {
-      guard response.receipt.response.status == 200 else {
-        return Err(InvalidResponse)
-      }
       reader
       .accept(response.receipt, response.remaining_requests)
       .map_err(github_codec_issue)

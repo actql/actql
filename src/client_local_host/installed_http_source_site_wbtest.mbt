@@ -2,18 +2,12 @@
 fn http_source_site_fixture(
   site_generation : String,
   extra_fields : String,
-  origin_field~ : String = "apiOrigin",
 ) -> @decode.Cursor {
   let prefix =
     #|{"version":"test-site/0.1","apiOrigin":"https://service.example","credentialAuthorityId":"authority","credentialKeyId":"key","credentialPrivateKeyPath":"/original/key","environment":"test","journalRoot":"/original/journal","namespaceId":"ns","siteKey":"site","siteGeneration":
   @decode.admit(
     @source.parse_json_bytes(
-      @utf8.encode(
-        prefix.replace(old="\"apiOrigin\"", new="\"\{origin_field}\"") +
-        site_generation +
-        extra_fields +
-        "}",
-      ),
+      @utf8.encode(prefix + site_generation + extra_fields + "}"),
       { max_input_bytes: 2048, max_nodes: 100, max_depth: 8, },
     ).unwrap(),
     {
@@ -81,64 +75,6 @@ test "installed HTTP Source Site only allows connector fields declared by the re
       http_source_site_fixture("2147483648", ",\"providerSetting\":\"value\""),
       "test-site/0.1",
       ["providerSetting"],
-    )
-    is Err(Site),
-  )
-}
-
-///|
-test "installed HTTP Source reads its declared connection identity from the Site" {
-  let version = "test-site/0.1"
-  let site = http_source_site_fixture("1", ",\"tenantId\":\"adopted-tenant\"")
-  assert_eq(
-    admit_installed_http_source_site_with_fields(site, version, ["tenantId"]).unwrap().connection_id,
-    None,
-  )
-  let admit = cursor => {
-    admit_installed_http_source_site_with_fields(
-      cursor,
-      version,
-      ["tenantId"],
-      connection_id_field=Some("tenantId"),
-    )
-  }
-  assert_eq(admit(site).unwrap().connection_id, Some("adopted-tenant"))
-  for fields in ["", ",\"tenantId\":42", ",\"tenantId\":\"\""] {
-    assert_true(admit(http_source_site_fixture("1", fields)) is Err(Site))
-  }
-}
-
-///|
-test "installed HTTP Source reads the origin from its declared Site field" {
-  let version = "test-site/0.1"
-  let selected = http_source_site_fixture(
-    "1",
-    ",\"tenantId\":\"adopted-tenant\"",
-    origin_field="instanceOrigin",
-  )
-  let admit = cursor => {
-    admit_installed_http_source_site_with_fields(
-      cursor,
-      version,
-      ["tenantId"],
-      origin_field="instanceOrigin",
-      connection_id_field=Some("tenantId"),
-    )
-  }
-  let site = admit(selected).unwrap()
-  assert_eq(site.origin, "https://service.example")
-  assert_eq(site.connection_id, Some("adopted-tenant"))
-  assert_true(
-    admit(http_source_site_fixture("1", ",\"tenantId\":\"adopted-tenant\""))
-    is Err(Site),
-  )
-  assert_true(
-    admit(
-      http_source_site_fixture(
-        "1",
-        ",\"tenantId\":\"adopted-tenant\",\"apiOrigin\":\"https://other.example\"",
-        origin_field="instanceOrigin",
-      ),
     )
     is Err(Site),
   )

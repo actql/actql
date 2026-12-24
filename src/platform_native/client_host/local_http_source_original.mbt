@@ -427,8 +427,6 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       site_cursor,
       registration.site_version,
       registration.site_fields,
-      origin_field=registration.site_origin_field,
-      connection_id_field=registration.site_connection_id_field,
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
@@ -534,9 +532,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     definition,
     credential_capacity,
     describe: {
-      connection: registration.name +
-      ":" +
-      site.connection_id.unwrap_or(definition.connector_id),
+      connection: registration.name + ":" + definition.connector_id,
       account: Some(account),
       declaration: definition.declaration,
       provider: Some(provider),

@@ -35,16 +35,13 @@ pub struct GitHubRead {
   // private fields
 }
 pub fn GitHubRead::accept(Self, @connector_io.Receipt, Int32) -> Result[@connector_read.Page[Array[@json.Json]], Issue]
-pub fn GitHubRead::declaration(Self) -> @connector_read.Declaration[Array[@json.Json], Issue, @catalog.RateLimitBasis]
 pub fn GitHubRead::new(@catalog.GraphqlRepository, Resource, @declared_list.ProjectedReadBounds) -> Self
 pub fn GitHubRead::request_body(Self, String?) -> Result[Bytes?, Issue]
 pub fn GitHubRead::retire(Self) -> Bool
-pub async fn[Cause] GitHubRead::run(Self, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, @connector_read.Custody[Array[@json.Json], Cause]) -> Result[Array[@connector_read.AcceptedPage], @connector_read.Stopped[Issue, @catalog.RateLimitBasis, Cause]] noraise
 
 pub(all) enum Issue {
   Request(@catalog.GraphqlRequestIssue)
   Decode(@catalog.GraphqlResponseIssue)
-  Rejected(@catalog.ExchangeFailure)
 }
 
 pub(all) enum Resource {
