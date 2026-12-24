@@ -2262,7 +2262,10 @@ pub fn client_program_prepare_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows=duckdb_source_ref.map(source_ref => {
+      source_ref,
+      max_rows: @duckdb_host.capture_receipt_row_bound(),
+    }),
   )
 }
 
@@ -2289,7 +2292,10 @@ pub fn client_program_effect_prepare_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows=duckdb_source_ref.map(source_ref => {
+      source_ref,
+      max_rows: @duckdb_host.capture_receipt_row_bound(),
+    }),
   )
 }
 
@@ -2320,7 +2326,10 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows=duckdb_source_ref.map(source_ref => {
+      source_ref,
+      max_rows: @duckdb_host.capture_receipt_row_bound(),
+    }),
   )
 }
 
@@ -2351,7 +2360,10 @@ pub fn client_program_effect_prepare_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
-    duckdb_source_ref~,
+    registered_rows=duckdb_source_ref.map(source_ref => {
+      source_ref,
+      max_rows: @duckdb_host.capture_receipt_row_bound(),
+    }),
   )
 }
 
@@ -2418,9 +2430,9 @@ pub fn client_program_prepare_duckdb_acquisition(
   evidence_contract_body : String,
 ) -> Result[
   @duckdb_host.NativeHostConfiguration,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
+  @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
-  @client_local_host.prepare_client_duckdb_acquisition(
+  @duckdb_host.prepare_client_duckdb_acquisition(
     requirement, database_schema, table, query_contract_body, evidence_contract_body,
   )
 }
@@ -2435,9 +2447,9 @@ pub fn client_program_prepare_duckdb_broad_acquisition(
   evidence_contract_body : String,
 ) -> Result[
   @duckdb_host.BroadHostConfiguration,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
+  @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
-  @client_local_host.prepare_client_duckdb_broad_acquisition(
+  @duckdb_host.prepare_client_duckdb_broad_acquisition(
     requirement, database_schema, table, query_contract_body, evidence_contract_body,
   )
 }
@@ -2452,12 +2464,12 @@ pub fn client_program_select_installed_duckdb_acquisition(
   source_ref : String,
   query_contract : String,
   evidence_contract : String,
-  policy : @client_local_host.InstalledDuckDBPlanning?,
+  policy : @duckdb_host.InstalledDuckDBPlanning?,
 ) -> Result[
-  @client_local_host.InstalledDuckDBAcquisition,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
+  @duckdb_host.InstalledDuckDBAcquisition,
+  @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
-  @client_local_host.select_installed_duckdb_acquisition(
+  @duckdb_host.select_installed_duckdb_acquisition(
     requirement, database, schema, table, source_ref, query_contract, evidence_contract,
     policy,
   )
@@ -2466,9 +2478,9 @@ pub fn client_program_select_installed_duckdb_acquisition(
 ///|
 #export_name("clientProgramInstalledDuckDBSelectionDocument")
 pub fn client_program_installed_duckdb_selection_document(
-  selected : @client_local_host.InstalledDuckDBAcquisition,
+  selected : @duckdb_host.InstalledDuckDBAcquisition,
 ) -> String {
-  @client_local_host.installed_duckdb_selection_document(selected)
+  @duckdb_host.installed_duckdb_selection_document(selected)
 }
 
 ///|
@@ -2493,9 +2505,9 @@ extern "js" fn installed_duckdb_dispatch_failure_value(
 ///|
 #export_name("clientProgramInstalledDuckDBDispatch")
 pub fn client_program_installed_duckdb_dispatch(
-  selected : @client_local_host.InstalledDuckDBAcquisition,
+  selected : @duckdb_host.InstalledDuckDBAcquisition,
 ) -> InstalledDuckDBDispatchValue {
-  match @client_local_host.installed_duckdb_dispatch(selected) {
+  match @duckdb_host.installed_duckdb_dispatch(selected) {
     Native(configuration) =>
       installed_duckdb_native_dispatch_value(configuration)
     Broad(configuration) => installed_duckdb_broad_dispatch_value(configuration)
@@ -2515,10 +2527,10 @@ pub fn client_program_installed_duckdb_dispatch(
 pub fn client_program_duckdb_native_candidate_unavailable(
   outcome : Result[
     @duckdb_host.NativeHostConfiguration,
-    @client_local_host.ClientDuckDBAcquisitionIssue,
+    @duckdb_host.ClientDuckDBAcquisitionIssue,
   ],
 ) -> Bool {
-  outcome is Err(@client_local_host.Candidate)
+  outcome is Err(@duckdb_host.Candidate)
 }
 
 ///|

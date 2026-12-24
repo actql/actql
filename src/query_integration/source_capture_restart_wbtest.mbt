@@ -306,7 +306,7 @@ test "durable source bridge keeps original observation binding and charged DAG c
     evidence_members=true,
   )
   let capacity = pending_capture_capacity(next_requirement)
-  let quantities = @client_local_host.client_duckdb_capture_capacity_values(
+  let quantities = @acquisition_host.client_duckdb_capture_capacity_values(
     capacity,
   )
   let ledger = @resources.create_ledger({
@@ -326,7 +326,7 @@ test "durable source bridge keeps original observation binding and charged DAG c
       @client_local_host.client_source_capture_export_descriptor(exported),
       @client_local_host.client_source_capture_export_rows(exported),
       ledger,
-      @client_local_host.installed_pending_duckdb_capture_capacity(capacity),
+      source_restart_installed_capacity(capacity),
       fn() { true },
     ),
   )
@@ -394,7 +394,7 @@ test "accounted source restore keeps configured Model quantities and original fa
   let binding = "run-a/task-0/input-0/attempt-1/native/table-a/generation-1"
   let (exported, _) = source_restart_export(@mock.NativeQuery, binding)
   let (requirement, _) = source_restart_requirement()
-  let capacity = @client_local_host.installed_pending_duckdb_capture_capacity(
+  let capacity = source_restart_installed_capacity(
     pending_capture_capacity(requirement),
   )
   let quantities = @client_local_host.installed_capture_capacity_values(
@@ -516,7 +516,7 @@ test "small accounted Source restoration funds receiving construction without ph
   let binding = "same-run/source-0/original-attempt/current-generation"
   let (exported, _) = source_restart_export(@mock.NativeQuery, binding)
   let (requirement, query) = source_restart_requirement()
-  let capacity = @client_local_host.installed_pending_duckdb_capture_capacity(
+  let capacity = source_restart_installed_capacity(
     pending_capture_capacity(requirement),
   )
   let physical = @client_local_host.installed_capture_capacity_values(capacity)
@@ -563,7 +563,7 @@ test "accounted Source reconstruction refuses overbudget and revoked originals b
   let binding = "same-run/source-0/original-attempt/current-generation"
   let (exported, _) = source_restart_export(@mock.NativeQuery, binding)
   let (requirement, _) = source_restart_requirement()
-  let capacity = @client_local_host.installed_pending_duckdb_capture_capacity(
+  let capacity = source_restart_installed_capacity(
     pending_capture_capacity(requirement),
   )
   let restore = fn(ledger : @resources.Ledger, available : () -> Bool) {
@@ -602,4 +602,16 @@ test "accounted Source reconstruction refuses overbudget and revoked originals b
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+}
+
+///|
+fn source_restart_installed_capacity(
+  pending : @acquisition_host.ClientDuckDBCaptureCapacity,
+) -> @client_local_host.ClientInstalledCaptureCapacity {
+  let (requirement, retained, execution) = @acquisition_host.client_duckdb_capture_capacity_parts(
+    pending,
+  )
+  @client_local_host.installed_pending_query_capture_capacity(
+    requirement, retained, execution,
+  ).unwrap()
 }

@@ -549,14 +549,13 @@ fn acquisition_runtime_case(
           @resident.Host(_) => "host"
           @resident.Compute(@resident.Source(@resident.Acquisition(issue))) =>
             match issue {
-              @local.InvalidSource => "compute-source-invalid-source"
-              @local.InvalidContracts => "compute-source-contracts"
-              @local.Preparation => "compute-source-sql-preparation"
-              @local.Registration => "compute-source-registration"
-              @local.Candidate => "compute-source-candidate"
-              @local.Selection | @local.NoCandidates =>
-                "compute-source-selection"
-              @local.Deferred => "compute-source-deferred"
+              InvalidSource => "compute-source-invalid-source"
+              InvalidContracts => "compute-source-contracts"
+              Preparation => "compute-source-sql-preparation"
+              Registration => "compute-source-registration"
+              Candidate => "compute-source-candidate"
+              Selection | NoCandidates => "compute-source-selection"
+              Deferred => "compute-source-deferred"
             }
           @resident.Compute(@resident.Source(@resident.Query(_))) =>
             "compute-source-query"

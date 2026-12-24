@@ -108,7 +108,7 @@ fn acquired_serialization_capture(
     3,
     run_limits().input_values,
   ).unwrap()
-  let residual = @client_local_host.prepare_client_query_residual(
+  let residual = @local_connector.prepare_client_query_residual(
     sequence,
     receipt,
     fn() { true },
@@ -118,7 +118,7 @@ fn acquired_serialization_capture(
     10000,
     max_name_bytes=10000,
   ).unwrap()
-  let active = @client_local_host.client_query_residual_execution(residual)
+  let active = @local_connector.client_query_residual_execution(residual)
   let mut complete = false
   for _ in 0..<10000 {
     match @local_connector.advance_managed_provider(active, 1).unwrap() {
@@ -137,7 +137,7 @@ fn acquired_serialization_capture(
     sequence,
     @planning.query_requirement_program(requirement),
     fn(_ : Unit) {
-      @client_local_host.client_query_residual_output(
+      @local_connector.client_query_residual_output(
         residual, sequence, receipt, 100, 10000,
       ).map(output => (output, 28))
     },

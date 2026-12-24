@@ -25,8 +25,8 @@ pub(all) enum ResidentSourceComputeIssue {
   EffectInput(@host.ClientEffectRetainedInputIssue)
   Acquisition(@duckdb_native.NativeReadOnlySourceIssue)
   CooperativeAcquisition(@duckdb_native.CooperativeSourceFailure)
-  BroadResidualPreparation(@local.ClientQueryResidualIssue)
-  BroadResidualExecution(@local.ClientBroadResidualAdvanceIssue)
+  BroadResidualPreparation(@duckdb_host.ClientBroadResidualPreparationIssue)
+  BroadResidualExecution(@duckdb_host.ClientBroadResidualAdvanceIssue)
   BroadAcquisition(@duckdb_host.BroadHostIssue)
   Execution(@duckdb_native.NativeAcquisitionFailure)
   Capture

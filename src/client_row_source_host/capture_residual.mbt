@@ -19,57 +19,6 @@ fn row_capture_input_live(run : RowRun, receipt : @query.QueryReceipt) -> Bool {
 }
 
 ///|
-pub(all) enum QueryResidualPreparationIssue {
-  Guard(@execution.FixedInputGuardIssue)
-  Input(@execution.ProducerReadIssue)
-  Local(@connector.FixedComputeIssue)
-}
-
-///|
-/// Prepare the existing guarded child from the caller's bound receipt.
-/// The acquisition owner retains admission, liveness, and cleanup.
-pub fn prepare_query_residual_execution(
-  query : @query.QuerySequence,
-  receipt : @query.QueryReceipt,
-  live : () -> Bool,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  max_output_rows : Int32,
-  max_value_bytes : Int32,
-  max_name_bytes~ : Int32,
-) -> Result[@local.GuardedRelationExecution, QueryResidualPreparationIssue] {
-  let (sequence, measured) = match
-    @execution.prepare_fixed_input_guard_roots(
-      @query.query_generated_sequence(query),
-      max_value_bytes,
-      true,
-      measurement,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Guard(issue))
-  }
-  let read = match
-    @execution.prepare_supplied_relation_read(
-      @query.query_sequence_owner(query),
-      @query.query_receipt_input_index(query),
-      @query.query_receipt_rows(receipt),
-      live,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Input(issue))
-  }
-  @local.prepare_guarded_supplied_relation(
-    sequence,
-    read,
-    execution,
-    measured,
-    max_output_rows,
-    max_value_bytes,
-    max_name_bytes~,
-  ).map_err(issue => Local(issue))
-}
-
-///|
 /// Prepare only the original checked acquisition prefix after physical stop.
 /// No downstream JOIN, Model or Effect can execute through this handle.
 pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
@@ -95,7 +44,7 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   let guards = @planning.query_requirement_guards(configuration.requirement)
   let configured = configuration.limits.guards
   let execution = match
-    prepare_query_residual_execution(
+    @local.prepare_query_residual_execution(
       query,
       receipt,
       fn() { row_capture_input_live(run, receipt) },

@@ -17,6 +17,7 @@ import {
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/connectors_builtin",
+  "actql/actql/connectors_builtin/native_engine",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/effect_program_binding",
@@ -764,7 +765,7 @@ pub fn client_program_check_environment_with_request_value_policies(@program_che
 
 pub fn client_program_check_environment_with_request_value_policies__js(@program_check.CheckEnvironment, FixedArray[@program_check.HostRequestValuePolicyEvidence]) -> @program_check.CheckEnvironment
 
-pub fn client_program_check_installed_duckdb_planning(NativeJsonValue) -> @client_local_host.InstalledDuckDBPlanning?
+pub fn client_program_check_installed_duckdb_planning(NativeJsonValue) -> @actql/actql/connectors/duckdb/host.InstalledDuckDBPlanning?
 
 pub fn client_program_check_plan_fact_manifest_identity(String, String) -> Result[String, @run_publication_host.PlanFactManifestIdentityIssue]
 
@@ -874,17 +875,17 @@ pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRe
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], (String) -> Bool, () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
-pub fn client_program_drain_duckdb_ordered_read(@client_local_host.ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
+pub fn client_program_drain_duckdb_ordered_read(@native_engine.ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
 
 pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
-pub fn client_program_duckdb_capture_capacity_accepts(@client_local_host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
+pub fn client_program_duckdb_capture_capacity_accepts(@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
 
-pub fn client_program_duckdb_capture_capacity_values(@client_local_host.ClientDuckDBCaptureCapacity) -> Array[Int64]
+pub fn client_program_duckdb_capture_capacity_values(@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity) -> Array[Int64]
 
-pub fn client_program_duckdb_capture_capacity_values__js(@client_local_host.ClientDuckDBCaptureCapacity) -> FixedArray[Int64]
+pub fn client_program_duckdb_capture_capacity_values__js(@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity) -> FixedArray[Int64]
 
-pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]) -> Bool
+pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]) -> Bool
 
 pub fn client_program_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
 
@@ -1334,7 +1335,7 @@ pub fn client_program_export_whole_source_capture__js(@execution_query.CapturedI
 
 pub fn client_program_finish_captured_source_identity_scan(@execution_query.CapturedSourceIdentityScan) -> Result[@execution_query.CapturedSourceRelationIdentity, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_finish_duckdb_ordered_read(@client_local_host.ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn client_program_finish_duckdb_ordered_read(@native_engine.ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_finish_program_json_preparation(@client_local_host.ClientProgramJsonPreparation[ClientLocalPreparationInputOriginal, Unit]) -> Result[Unit, @client_local_host.ClientProgramJsonPreparationIssue]
 
@@ -1424,9 +1425,9 @@ pub fn client_program_installed_duckdb_capture_capacity(@actql/actql/connectors/
 
 pub fn client_program_installed_duckdb_capture_capacity_accepts(@client_local_host.ClientInstalledCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
 
-pub fn client_program_installed_duckdb_dispatch(@client_local_host.InstalledDuckDBAcquisition) -> InstalledDuckDBDispatchValue
+pub fn client_program_installed_duckdb_dispatch(@actql/actql/connectors/duckdb/host.InstalledDuckDBAcquisition) -> InstalledDuckDBDispatchValue
 
-pub fn client_program_installed_duckdb_selection_document(@client_local_host.InstalledDuckDBAcquisition) -> String
+pub fn client_program_installed_duckdb_selection_document(@actql/actql/connectors/duckdb/host.InstalledDuckDBAcquisition) -> String
 
 pub fn client_program_installed_effect_capture_ports(String?, String, String) -> FixedArray[Bool]?
 
@@ -1526,7 +1527,7 @@ pub fn client_program_installed_node_model_sdk_v4_request_capacity(Int32, Int32,
 
 pub fn client_program_installed_original_source_read(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32, Int32, Int32, Int32) -> Result[@client_local_host.ClientInstalledOriginalSourceRead, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_pending_duckdb_capture_capacity(@client_local_host.ClientDuckDBCaptureCapacity) -> @client_local_host.ClientInstalledCaptureCapacity
+pub fn client_program_installed_pending_duckdb_capture_capacity(@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity) -> @client_local_host.ClientInstalledCaptureCapacity
 
 pub fn client_program_installed_preserving_json_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
@@ -2352,11 +2353,11 @@ pub fn client_program_preparation_ready(ClientProgramBridgeOutcome) -> @run_publ
 
 pub fn client_program_prepare_captured_source_identity_scan(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceIdentityScan, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_prepare_duckdb_source_evidence_context(@query_planning.QueryRequirement) -> Result[@actql/actql/connectors/duckdb/host.NativeSourceEvidenceContext, @actql/actql/connectors/duckdb/host.NativeSourceEvidenceIssue]
 
@@ -2392,37 +2393,13 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(@run_publica
 
 pub fn client_program_prepare_logical_observation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@client_local_host.ClientLogicalObservation, @client_local_host.ClientLogicalObservationIssue]
 
-pub fn client_program_prepare_multi_captured_effect_acquisition_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@actql/actql/connectors/duckdb/host.CaptureConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_acquisition_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@actql/actql/connectors/duckdb/host.CaptureConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_capacity_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@client_local_host.ClientDuckDBCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_capacity_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@client_local_host.ClientDuckDBCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
 pub fn client_program_prepare_multi_captured_effect_installed_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@client_local_host.ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn client_program_prepare_multi_captured_effect_installed_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@client_local_host.ClientInstalledCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
-pub fn client_program_prepare_multi_captured_effect_local_ledger(@run_publication_host.PreparedClientEffectComputation, Array[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_effect_local_ledger__js(@run_publication_host.PreparedClientEffectComputation, FixedArray[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_acquisition_ledger(@run_publication_host.PreparedClientProgram, Array[@actql/actql/connectors/duckdb/host.CaptureConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_acquisition_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@actql/actql/connectors/duckdb/host.CaptureConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_capacity_ledger(@run_publication_host.PreparedClientProgram, Array[@client_local_host.ClientDuckDBCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_capacity_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@client_local_host.ClientDuckDBCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
 pub fn client_program_prepare_multi_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, Array[@client_local_host.ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn client_program_prepare_multi_captured_local_installed_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@client_local_host.ClientInstalledCaptureCapacity], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_ledger(@run_publication_host.PreparedClientProgram, Array[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
-
-pub fn client_program_prepare_multi_captured_local_ledger__js(@run_publication_host.PreparedClientProgram, FixedArray[@actql/actql/connectors/duckdb/host.NativeHostConfiguration], FixedArray[Int64], FixedArray[Int64], @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn client_program_prepare_program_check_carriers(@client_local_host.ClientProgramCheckPreparation[ClientLocalPreparationInputOriginal, Unit]) -> ClientNodeReply[@program_check.ParsedCheckRegistry, @client_local_host.ClientProgramCheckPreparationIssue]
 
@@ -2696,7 +2673,7 @@ pub fn client_program_read_capture_input_inventory(@client_local_host.ClientCapt
 
 pub fn client_program_read_check_environment_wire(String, String) -> @check_environment.WireEnvironment?
 
-pub fn client_program_read_duckdb_whole_source(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, () -> @js_async.Promise[NodeDuckDBWholeGrant], (NodeDuckDBWholeGrant, ((String, (String, String, Int32) -> @js_async.Promise[NodeDuckDBWholeReadReply]) -> @js_async.Promise[NodeDuckDBWholeMeasurement]) -> @js_async.Promise[NodeDuckDBWholeReadReply], () -> Result[Unit, @client_row_source_host.RowHostIssue], (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]) -> @js_async.Promise[@client_local_host.ClientDuckDBOrderedRead?], () -> @js_async.Promise[Unit], () -> Bool) -> @js_async.Promise[NodeDuckDBWholeReadReply]
+pub fn client_program_read_duckdb_whole_source(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, () -> @js_async.Promise[NodeDuckDBWholeGrant], (NodeDuckDBWholeGrant, ((String, (String, String, Int32) -> @js_async.Promise[NodeDuckDBWholeReadReply]) -> @js_async.Promise[NodeDuckDBWholeMeasurement]) -> @js_async.Promise[NodeDuckDBWholeReadReply], () -> Result[Unit, @client_row_source_host.RowHostIssue], (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]) -> @js_async.Promise[@native_engine.ClientDuckDBOrderedRead?], () -> @js_async.Promise[Unit], () -> Bool) -> @js_async.Promise[NodeDuckDBWholeReadReply]
 
 pub fn client_program_read_installed_model_defaults(String, String, String, String, Int32, Int32, Int32, Int32, Int32) -> Result[@run_publication_host.ClientModelProviderDefaults, @run_publication_host.ClientModelProviderDefaultsIssue]
 
@@ -3228,7 +3205,7 @@ pub fn client_program_same_saved_run_plan_original(String, String?, String, Stri
 
 pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowSourceStreamIssue]
 
-pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, @actql/actql/connectors/duckdb/host.InstalledDuckDBPlanning?) -> Result[@actql/actql/connectors/duckdb/host.InstalledDuckDBAcquisition, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 

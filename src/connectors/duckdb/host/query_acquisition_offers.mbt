@@ -14,8 +14,8 @@ struct ClientDuckDBAcquisitionSelection {
   candidates : Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]]
   names : Array[String]
   outcome : @planning.AcquisitionSelection[@planning.QueryRequirement]
-  native : @duckdb_host.NativeHostConfiguration?
-  broad : @duckdb_host.BroadHostConfiguration?
+  native : NativeHostConfiguration?
+  broad : BroadHostConfiguration?
   native_supported : Bool
   broad_supported : Bool
   estimates : Json
@@ -42,6 +42,7 @@ struct ClientDuckDBAcquisitionOffers {
   ]?
   estimates : Json
   missing : Array[String]
+  receive : ClientDuckDBQueryReceiveLimits?
 }
 
 ///|
@@ -57,6 +58,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
   admitted? : @planning.QueryEvidenceContracts,
+  receive? : ClientDuckDBQueryReceiveLimits,
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
@@ -74,12 +76,11 @@ pub fn prepare_client_duckdb_acquisition_offers(
     validate_client_duckdb_estimate(broad_estimate, 8) else {
     return Err(Candidate)
   }
-  let context = match
-    @duckdb_host.prepare_native_source_evidence_context(requirement) {
+  let context = match prepare_native_source_evidence_context(requirement) {
     Ok(value) => value
     Err(_) => return Err(InvalidContracts)
   }
-  let native_candidate = if @duckdb_host.source_evidence_context_supports(
+  let native_candidate = if source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) {
@@ -98,7 +99,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
   } else {
     None
   }
-  let broad_candidate = if @duckdb_host.source_evidence_context_supports(
+  let broad_candidate = if source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) {
@@ -157,6 +158,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
     native: native_candidate,
     broad: broad_candidate,
     missing,
+    receive,
     estimates: {
       "nativeQuery": client_duckdb_estimate_json(native_estimate),
       "broadQuery": client_duckdb_estimate_json(broad_estimate),
@@ -199,6 +201,7 @@ pub fn bind_client_duckdb_acquisition_choice(
           offers.contracts,
           choice,
           candidate,
+          receive?=offers.receive,
         ),
       )
     } else if offers.broad is Some(candidate) &&
@@ -209,6 +212,7 @@ pub fn bind_client_duckdb_acquisition_choice(
           offers.contracts,
           choice,
           candidate,
+          receive?=offers.receive,
         ),
       )
     } else {

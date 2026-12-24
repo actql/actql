@@ -34,7 +34,7 @@ pub(all) enum ResidentSourceIssue {
   UnsupportedSource
   ForeignInput
   Query(@local.ClientLocalQueryIssue)
-  Acquisition(@local.ClientDuckDBAcquisitionIssue)
+  Acquisition(@duckdb_host.ClientDuckDBAcquisitionIssue)
   Binding(@duckdb_native.NativeReadOnlySourceIssue)
   Task(@host.ClientTaskDispatchIssue)
   Fragment(@host.ClientTaskFragmentIssue)
@@ -303,13 +303,16 @@ fn install_bound_resident_acquisition_task_executor(
       execution.values_body,
       Some(source.fragment_contract_body),
       None,
-      duckdb_source_ref=Some(source.source_ref),
+      registered_rows=Some({
+        source_ref: source.source_ref,
+        max_rows: @duckdb_host.capture_receipt_row_bound(),
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Query(issue))
   }
   let setup = match
-    @local.prepare_client_duckdb_acquisition(
+    @duckdb_host.prepare_client_duckdb_acquisition(
       requirement,
       source.database_schema,
       source.table,

@@ -1,5 +1,5 @@
 ///|
-test "resident DuckDB adoption retains an optional per-Source acquisition policy" {
+test "resident Source adoption retains an optional per-Source acquisition policy" {
   let configuration = (policy : String) => {
     let header =
       #|{"source_ref":"connector://fixture/main/records#v",
@@ -8,7 +8,8 @@ test "resident DuckDB adoption retains an optional per-Source acquisition policy
     let text = header + policy + "}"
     let cursor = native_local_operator_settings_cursor(None, text)
     let original = @decode.open_object(cursor).unwrap()
-    local_resident_source_binding(original, @utf8.encode(text), None)
+    let engine = @native_engine.installed_native_source_engine("duckdb").unwrap()
+    local_resident_source_binding(original, engine, @utf8.encode(text), None)
   }
   assert_true(configuration("").acquisition_planning is None)
   assert_true(

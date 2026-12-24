@@ -28,6 +28,7 @@ fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
       self.installed_contracts,
       ClientStop("LocalSourceLibraryUnavailable"),
       _ => ClientStop("LocalSourceWorkEntryUnavailable"),
+      catalog_sources=owner.file.prepared_catalog_queries(),
     ) {
     Ok(entry) => entry
     Err(issue) => raise issue

@@ -259,7 +259,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
   let limits = dispatch_test_limits()
   let foreign = @query.prepare_query_sequence(query, prefix, 10000).unwrap()
   assert_true(
-    @client_local_host.start_client_query_residual(
+    @local_connector.start_client_query_residual(
       max_name_bytes=10000,
       foreign,
       receipt,
@@ -272,7 +272,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
     is Err(ForeignReceipt),
   )
   assert_true(
-    @client_local_host.start_client_query_residual(
+    @local_connector.start_client_query_residual(
       admitted,
       receipt,
       fn() { false },
@@ -284,7 +284,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
     )
     is Err(InputUnavailable),
   )
-  let active = @client_local_host.start_client_query_residual(
+  let active = @local_connector.start_client_query_residual(
     max_name_bytes=10000,
     admitted,
     receipt,

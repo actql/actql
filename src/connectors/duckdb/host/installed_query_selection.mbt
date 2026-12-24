@@ -1,4 +1,15 @@
 ///|
+/// The checked installation inputs that selected one acquisition before a Run
+/// was started. Retaining them lets execution use that exact configuration.
+#derive(Eq)
+pub(all) struct ClientInstalledDuckDBProfile {
+  database_schema : String
+  table : String
+  query_contract_body : String
+  evidence_contract_body : String
+}
+
+///|
 priv enum InstalledDuckDBCandidate {
   NativeQuery
   BroadQuery
@@ -291,7 +302,8 @@ pub fn prepare_client_resident_duckdb_acquisition(
   profile : ClientInstalledDuckDBProfile,
   installed_planning? : (String, InstalledDuckDBPlanning),
   admitted? : @planning.QueryEvidenceContracts,
-) -> Result[@duckdb_host.CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
   if installed_planning is Some((database, planning)) {
     let (source_ref, _) = @planning.query_requirement_source(requirement)
     return select_installed_duckdb_acquisition(
@@ -304,6 +316,7 @@ pub fn prepare_client_resident_duckdb_acquisition(
       profile.evidence_contract_body,
       Some(planning),
       admitted?,
+      receive?,
     ).bind(acquisition => {
       configured_resident_duckdb_capture(acquisition.selection)
     })
@@ -318,6 +331,7 @@ pub fn prepare_client_resident_duckdb_acquisition(
     unknown,
     unknown,
     admitted?,
+    receive?,
   )
   .bind(offers => {
     select_installed_duckdb_offers(offers, Some(["nativeQuery", "broadQuery"]))
@@ -328,12 +342,10 @@ pub fn prepare_client_resident_duckdb_acquisition(
 ///|
 fn configured_resident_duckdb_capture(
   selected : ClientDuckDBAcquisitionSelection,
-) -> Result[@duckdb_host.CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
+) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
   match (selected.native, selected.broad, selected.outcome) {
-    (Some(native), None, _) =>
-      Ok(@duckdb_host.native_capture_configuration(native))
-    (None, Some(broad), _) =>
-      Ok(@duckdb_host.broad_capture_configuration(broad))
+    (Some(native), None, _) => Ok(native_capture_configuration(native))
+    (None, Some(broad), _) => Ok(broad_capture_configuration(broad))
     (None, None, @planning.Deferred) => Err(Deferred)
     (None, None, @planning.NoCandidates) => Err(NoCandidates)
     _ => Err(Selection)
@@ -353,6 +365,7 @@ pub fn select_installed_duckdb_acquisition(
   evidence_contract : String,
   planning : InstalledDuckDBPlanning?,
   admitted? : @planning.QueryEvidenceContracts,
+  receive? : ClientDuckDBQueryReceiveLimits,
 ) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue] {
   let priority = planning.bind(value => value.priority)
   let missing : Array[(String, String)] = []
@@ -391,6 +404,7 @@ pub fn select_installed_duckdb_acquisition(
       native,
       broad,
       admitted?,
+      receive?,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -417,8 +431,8 @@ pub fn select_installed_duckdb_acquisition(
 
 ///|
 pub(all) enum InstalledDuckDBDispatch {
-  Native(@duckdb_host.NativeHostConfiguration)
-  Broad(@duckdb_host.BroadHostConfiguration)
+  Native(NativeHostConfiguration)
+  Broad(BroadHostConfiguration)
   Deferred
   Unavailable
 }

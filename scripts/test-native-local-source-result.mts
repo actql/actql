@@ -35,7 +35,8 @@ type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resu
 type SourceBinding = {source_ref: string; source_contract_cid: string; database_file: string;
   memory_bytes: number; schema: string; table: string};
 type SourceRate = {fixed_ms: number; per_row_ms: number};
-type SourceFixture = {native: {source: SourceBinding & {engine: {registration: string; library: string}; contracts: Record<string, string>;
+type SourceFixture = {native: {source: SourceBinding & {engine: {registration: string; library: string};
+  contracts: {query: string; evidence: string};
   dispatch: JsonObject; imports: JsonObject; transfer_bytes: number; execution_bytes: number;
   estimates: {local_rates: SourceRate[]; native_rates: SourceRate[]; native_capacity: {execution_bytes: number}}[];
   search: {max_offers?: number | null; max_strategies?: number | null;
@@ -276,10 +277,7 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   const {evidence_bundle_cid: _, ...originalEnvironment} = installed;
   const query = asset('query'), evidence = asset('query-evidence');
   if (source) {
-    const sourceInstallation = source.native.source;
-    const {fragment, registry, values} = sourceInstallation.contracts;
-    assert(fragment && registry && values, 'The original Source installation supplies the remaining contract bodies');
-    sourceInstallation.contracts = {query, evidence, fragment, registry, values};
+    source.native.source.contracts = {query, evidence};
   }
   const evidenceCid = nativeFixtureContractCid(JSON.parse(evidence));
   const canonicalOrder = <Value,>(values: readonly Value[]) => values.toSorted((left, right) =>

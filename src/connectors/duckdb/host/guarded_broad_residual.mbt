@@ -2,21 +2,27 @@
 /// Keep the Local child and acquisition run together before and after capture.
 /// This is composition of existing owners, not a second execution state machine.
 struct ClientBroadResidual {
-  run : @duckdb_host.BroadHostRun
-  residual : ClientQueryResidual
+  run : BroadHostRun
+  residual : @local.ClientQueryResidual
+}
+
+///|
+pub(all) enum ClientBroadResidualPreparationIssue {
+  Acquisition(BroadHostIssue)
+  Local(@local.ClientQueryResidualIssue)
 }
 
 ///|
 pub fn prepare_client_broad_residual(
-  run : @duckdb_host.BroadHostRun,
+  run : BroadHostRun,
   max_name_bytes : Int32,
-) -> Result[ClientBroadResidual, ClientQueryResidualIssue] {
+) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue] {
   let (query, receipt, live, guards, limits) = match
-    @duckdb_host.prepare_broad_host_residual_input(run) {
+    prepare_broad_host_residual_input(run) {
     Ok(value) => value
     Err(issue) => return Err(Acquisition(issue))
   }
-  prepare_client_query_residual(
+  @local.prepare_client_query_residual(
     query,
     receipt,
     live,
@@ -30,14 +36,16 @@ pub fn prepare_client_broad_residual(
     guards.max_rows,
     guards.max_value_bytes,
     max_name_bytes~,
-  ).map(residual => { run, residual, })
+  )
+  .map(residual => { run, residual, })
+  .map_err(issue => Local(issue))
 }
 
 ///|
 pub fn client_broad_residual_execution(
   owner : ClientBroadResidual,
 ) -> @local.ManagedProviderExecution {
-  client_query_residual_execution(owner.residual)
+  @local.client_query_residual_execution(owner.residual)
 }
 
 ///|
@@ -68,10 +76,10 @@ pub fn advance_client_broad_residual(
 ///|
 pub fn complete_client_broad_residual(
   owner : ClientBroadResidual,
-) -> Result[@duckdb_query.DuckDBBroadObservation, @duckdb_host.BroadHostIssue] {
-  @duckdb_host.complete_broad_host_bounded_residual(
+) -> Result[@duckdb_query.DuckDBBroadObservation, BroadHostIssue] {
+  complete_broad_host_bounded_residual(
     owner.run,
-    owner.residual.receipt,
+    @local.client_query_residual_receipt(owner.residual),
     fn(query, receipt, guards, limits) {
       verified_client_query_residual(
         owner.residual,
@@ -97,8 +105,65 @@ pub fn cleanup_client_broad_residual(
   }
   // Revoke the acquisition only after stop. Cleanup also covers a failed Local
   // child that never reached adoption by the capture owner.
-  match @duckdb_host.cleanup_broad_host_residual(owner.run) {
+  match cleanup_broad_host_residual(owner.run) {
     Ok(true) => @local.cleanup_managed_provider(child)
     other => other
   }
+}
+
+///|
+/// The shared Host supplies the exact configured limits to both execution and
+/// capture. No adapter can substitute an unchecked output for this owner.
+pub fn complete_client_broad_query_residual(
+  residual : @local.ClientQueryResidual,
+  issuer : @duckdb_query.DuckDBQueryIssuer,
+  attempt : @duckdb_query.DuckDBBroadAttempt,
+  limits : @duckdb_query.DuckDBBroadCompletionLimits,
+) -> Result[
+  @duckdb_query.DuckDBBroadObservation,
+  @duckdb_query.DuckDBEvidenceIssue,
+] {
+  @duckdb_query.complete_duckdb_broad_bounded_capture(
+    issuer,
+    attempt,
+    @local.client_query_residual_receipt(residual),
+    fn(query, receipt, guards, admitted) {
+      verified_client_query_residual(residual, query, receipt, guards, admitted)
+    },
+    fn() {
+      @local.cleanup_managed_provider(
+        @local.client_query_residual_execution(residual),
+      )
+    },
+    limits,
+  )
+}
+
+///|
+fn verified_client_query_residual(
+  residual : @local.ClientQueryResidual,
+  query : @query.QuerySequence,
+  receipt : @query.QueryReceipt,
+  guards : @planning.QueryLogicalGuards,
+  admitted : @duckdb_query.DuckDBBroadCompletionLimits,
+) -> @execution.CompletedOutput? {
+  if !@local.client_query_residual_matches_limits(
+      residual,
+      admitted.execution,
+      {
+        max_work: admitted.guards.max_work,
+        max_bytes: admitted.guards.max_bytes,
+        max_nodes: admitted.guards.max_nodes,
+        max_depth: admitted.guards.max_depth,
+      },
+    ) {
+    return None
+  }
+  @local.client_query_residual_output(
+    residual,
+    query,
+    receipt,
+    guards.max_rows,
+    guards.max_value_bytes,
+  )
 }

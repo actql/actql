@@ -164,7 +164,13 @@ pub fn client_program_read_capture_input_inventory(
         query_time,
         contracts,
         adapter_for,
-        uses_native_query,
+        adapter => {
+          if uses_native_query(adapter) {
+            Some(@duckdb_host.capture_receipt_row_bound())
+          } else {
+            None
+          }
+        },
         (adapter, requirement) => {
           capture_input_projection(read_query(adapter, requirement), false)
         },

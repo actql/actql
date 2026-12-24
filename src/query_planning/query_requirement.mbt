@@ -382,3 +382,17 @@ pub fn query_requirement_contracts(
 pub fn query_requirement_site(value : QueryRequirement) -> (String, String) {
   (value.stage, value.input)
 }
+
+///|
+// Only the original checked Query requirement supplies receiving geometry.
+// Descriptor DATA and row contents cannot enlarge it.
+pub fn query_source_capture_schema_columns(
+  requirement : QueryRequirement,
+) -> Int32? {
+  let original = query_material_owner(query_requirement_material(requirement))
+  let query = @query.query_sequence_requirement(original)
+  @lower.preparation_schema_at(
+    @lower.bound_preparation(@query.query_sequence_owner(original)),
+    @acquisition.query_acquisition_capture(query),
+  ).map(schema => @schema.field_count(schema))
+}

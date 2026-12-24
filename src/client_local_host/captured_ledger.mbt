@@ -821,7 +821,7 @@ pub fn prepare_client_effect_family_capture_ledger(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      registered_rows=installed_capture_query_row_bound(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -852,106 +852,6 @@ pub fn prepare_client_effect_family_capture_ledger(
       capacity.execution_bytes + transport_execution_bytes,
     ),
   }).to_option()
-}
-
-///|
-/// Size the existing Run ledger before physical acquisition. Native capture
-/// capacities and all downstream retained outputs contribute to this one
-/// bounded inventory; no allocation is represented by a synthetic zero.
-pub fn prepare_multi_captured_local_ledger(
-  prepared : @publication_host.PreparedClientProgram,
-  acquisitions : Array[@duckdb_host.NativeHostConfiguration],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  prepare_multi_captured_local_ledger_owned(
-    Pure(prepared),
-    acquisitions.map(@duckdb_host.native_capture_configuration),
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-  )
-}
-
-///|
-/// Use the same capacity and ledger owner while retaining the checked Effect
-/// computation. Neither Source capture is copied or silently re-accounted.
-pub fn prepare_multi_captured_effect_local_ledger(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  acquisitions : Array[@duckdb_host.NativeHostConfiguration],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  prepare_multi_captured_local_ledger_owned(
-    Effect(prepared),
-    acquisitions.map(@duckdb_host.native_capture_configuration),
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-  )
-}
-
-///|
-fn prepare_multi_captured_local_ledger_owned(
-  owner : ClientLocalSequenceOwner,
-  acquisitions : Array[@duckdb_host.CaptureConfiguration],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  if acquisitions.is_empty() {
-    return None
-  }
-  let capacities = []
-  for acquisition in acquisitions {
-    guard @duckdb_host.configured_capture_capacity(acquisition)
-      is Some(capacity) else {
-      return None
-    }
-    capacities.push((capacity.retained_bytes, capacity.execution_bytes))
-  }
-  prepare_multi_captured_capacity_ledger_owned(
-    owner, capacities, transport_bytes, transport_execution_bytes, installed_contracts,
-    values_body, fragment_body, ordered_body,
-  )
-}
-
-///|
-fn prepare_multi_captured_capacity_ledger_owned(
-  owner : ClientLocalSequenceOwner,
-  capacities : Array[(Int64, Int64)],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  match
-    multi_captured_capacity_limits_owned(
-      owner, capacities, transport_bytes, transport_execution_bytes, installed_contracts,
-      values_body, fragment_body, ordered_body,
-    ) {
-    None => None
-    Some(limits) => @resources.create_ledger(limits).to_option()
-  }
 }
 
 ///|
@@ -1128,17 +1028,6 @@ fn multi_captured_capacity_limits_selected(
 }
 
 ///|
-/// The checked installation inputs that selected one acquisition before a Run
-/// was started. Retaining them lets execution use that exact configuration.
-#derive(Eq)
-pub(all) struct ClientInstalledDuckDBProfile {
-  database_schema : String
-  table : String
-  query_contract_body : String
-  evidence_contract_body : String
-}
-
-///|
 /// An installed capture budget retains the selected acquisition's checked
 /// requirement. The Host cannot supply unbound byte counts for a different
 /// source occurrence.
@@ -1149,41 +1038,127 @@ struct ClientInstalledCaptureCapacity {
   original_input : Bool
   acquisition : @row_source_host.RowAcquisition?
   provider : (@row_source_host.RowAcquisition, @execution.ExecutionCapacity)?
-  duckdb : (ClientInstalledDuckDBProfile, @duckdb_host.CaptureConfiguration)?
+  query_selected : Bool
 }
 
 ///|
-// Only the DuckDB capacity constructors produce a non-row-input capacity.
-// Requirement preparation independently checks the ref against the selected
-// Program occurrence. The caller still compares the complete requirement CID.
-fn installed_capture_duckdb_source_ref(
+// Rechecking the complete requirement keeps the selected reader's original
+// row bound and verifies the Source again against the checked occurrence.
+fn installed_capture_query_row_bound(
   capacity : ClientInstalledCaptureCapacity,
-) -> String? {
+) -> ClientQueryRowBound? {
   if capacity.original_input {
     None
   } else {
     let (source_ref, _) = @planning.query_requirement_source(
       capacity.requirement,
     )
-    Some(source_ref)
+    Some({
+      source_ref,
+      max_rows: @planning.query_requirement_guards(capacity.requirement).max_rows,
+    })
   }
+}
+
+///|
+/// A registered Query reader lends its selected row bound and the capacity of
+/// the original requirement. It cannot replace the requirement or grant a read.
+pub(all) struct ClientRegisteredQuerySource {
+  rows : ClientQueryRowBound
+  quote : (@planning.QueryRequirement) -> (Int64, Int64)?
+}
+
+///|
+fn installed_registered_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  source : ClientRegisteredQuerySource,
+) -> ClientInstalledCaptureCapacity? {
+  guard @planning.query_requirement_source(requirement).0 ==
+    source.rows.source_ref &&
+    (source.quote)(requirement) is Some((retained, execution)) else {
+    return None
+  }
+  installed_pending_query_capture_capacity(requirement, retained, execution)
 }
 
 ///|
 /// Retain the checked pending envelope without selecting a realization or
 /// granting a read. Restored Source custody uses this same installed budget.
-pub fn installed_pending_duckdb_capture_capacity(
-  pending : ClientDuckDBCaptureCapacity,
-) -> ClientInstalledCaptureCapacity {
-  {
-    requirement: pending.requirement,
-    retained_bytes: pending.retained_bytes,
-    execution_bytes: pending.execution_bytes,
+pub fn installed_pending_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> ClientInstalledCaptureCapacity? {
+  installed_query_capture_capacity(
+    requirement, retained_bytes, execution_bytes, false,
+  )
+}
+
+///|
+/// The Source registration retains the concrete physical selection. The common
+/// Plan keeps only the exact checked requirement and the capacity it will lend.
+pub fn installed_selected_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> ClientInstalledCaptureCapacity? {
+  installed_query_capture_capacity(
+    requirement, retained_bytes, execution_bytes, true,
+  )
+}
+
+///|
+fn installed_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+  query_selected : Bool,
+) -> ClientInstalledCaptureCapacity? {
+  if retained_bytes < 0L || execution_bytes < 0L {
+    return None
+  }
+  Some({
+    requirement,
+    retained_bytes,
+    execution_bytes,
     original_input: false,
     acquisition: None,
     provider: None,
-    duckdb: None,
+    query_selected,
+  })
+}
+
+///|
+pub fn installed_query_capture_capacity_parts(
+  envelope : ClientInstalledCaptureCapacity,
+) -> (@planning.QueryRequirement, Int64, Int64)? {
+  guard !envelope.original_input &&
+    envelope.acquisition is None &&
+    envelope.provider is None else {
+    return None
   }
+  Some(
+    (envelope.requirement, envelope.retained_bytes, envelope.execution_bytes),
+  )
+}
+
+///|
+pub fn installed_selected_query_requirement(
+  envelope : ClientInstalledCaptureCapacity,
+) -> @planning.QueryRequirement? {
+  if envelope.query_selected {
+    Some(envelope.requirement)
+  } else {
+    None
+  }
+}
+
+///|
+pub fn installed_selected_query_matches(
+  envelope : ClientInstalledCaptureCapacity,
+  requirement : @planning.QueryRequirement,
+) -> Bool {
+  envelope.query_selected && physical_equal(envelope.requirement, requirement)
 }
 
 ///|
@@ -1191,49 +1166,6 @@ pub fn installed_capture_capacity_values(
   capacity : ClientInstalledCaptureCapacity,
 ) -> Array[Int64] {
   [capacity.retained_bytes, capacity.execution_bytes]
-}
-
-///|
-/// Plan the single installed buffered Source and its retained Compute suffix
-/// before acquisition. The same checked graph, generated sequences and store
-/// inventory used by the Compute Host determine this allowance. It confers
-/// neither Source permission nor a reservation on an existing ledger.
-pub fn single_captured_local_ledger_limits(
-  prepared : @publication_host.PreparedClientProgram,
-  selected : @duckdb_host.NativeHostConfiguration,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.LedgerLimits? {
-  let graph = @publication_host.prepared_client_graph(prepared)
-  let count = @strategy.graph_task_count(graph)
-  if @strategy.graph_captured_prefix(graph) != 1 || count < 2 {
-    return None
-  }
-  guard prepare_local_query_requirement(
-      prepared, 0, 0, installed_contracts, values_body, fragment_body, ordered_body,
-    )
-    is Ok(requirement) &&
-    @planning.query_requirement_cid(requirement) ==
-    @planning.query_requirement_cid(
-      @duckdb_host.configured_capture_requirement(
-        @duckdb_host.native_capture_configuration(selected),
-      ),
-    ) &&
-    @duckdb_host.configured_native_capacity(selected) is Some(native) else {
-    return None
-  }
-  guard single_captured_compute_limits(
-      prepared, installed_contracts, values_body, fragment_body, ordered_body,
-    )
-    is Some(limits) else {
-    return None
-  }
-  single_captured_capacity_limits(
-    limits,
-    (native.retained_bytes, native.execution_bytes),
-  )
 }
 
 ///|
@@ -1304,43 +1236,6 @@ fn single_captured_capacity_limits(
 }
 
 ///|
-pub fn installed_duckdb_capture_capacity(
-  selected : @duckdb_host.CaptureConfiguration,
-  profile? : ClientInstalledDuckDBProfile,
-) -> ClientInstalledCaptureCapacity? {
-  guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
-    return None
-  }
-  Some({
-    requirement: @duckdb_host.configured_capture_requirement(selected),
-    retained_bytes: capacity.retained_bytes,
-    execution_bytes: capacity.execution_bytes,
-    original_input: false,
-    acquisition: None,
-    provider: None,
-    duckdb: profile.map(profile => (profile, selected)),
-  })
-}
-
-///|
-/// Read the original physical choice only for its exact installed profile.
-/// Pending budgets deliberately have no selected configuration yet.
-pub fn installed_duckdb_capture_selection(
-  capacity : ClientInstalledCaptureCapacity,
-  profile : ClientInstalledDuckDBProfile,
-) -> Result[@duckdb_host.CaptureConfiguration?, ClientInstalledManagedRunIssue] {
-  match capacity.duckdb {
-    None => Ok(None)
-    Some((original, selected)) =>
-      if original == profile {
-        Ok(Some(selected))
-      } else {
-        Err(ForeignOriginal)
-      }
-  }
-}
-
-///|
 pub fn installed_row_capture_capacity(
   selected : @row_source_host.RowAcquisition,
 ) -> ClientInstalledCaptureCapacity? {
@@ -1356,7 +1251,7 @@ pub fn installed_row_capture_capacity(
     original_input: true,
     acquisition: Some(selected),
     provider: None,
-    duckdb: None,
+    query_selected: false,
   })
 }
 
@@ -1386,7 +1281,7 @@ pub fn prepare_serialization_captured_ledger(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      registered_rows=installed_capture_query_row_bound(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1440,7 +1335,7 @@ pub fn prepare_single_captured_local_installed_ledger(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      registered_rows=installed_capture_query_row_bound(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1564,7 +1459,7 @@ fn multi_captured_installed_limits_owned(
       values_body,
       fragment_body,
       ordered_body,
-      duckdb_source_ref=installed_capture_duckdb_source_ref(capacities[index]),
+      registered_rows=installed_capture_query_row_bound(capacities[index]),
     )
     guard requirement is Ok(requirement) &&
       @planning.query_requirement_cid(requirement) ==
@@ -1574,134 +1469,6 @@ fn multi_captured_installed_limits_owned(
   }
   multi_captured_capacity_limits_owned(
     owner,
-    capacities.map(value => (value.retained_bytes, value.execution_bytes)),
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-  )
-}
-
-///|
-/// Admit capacities from the exact selected Native or Broad preparations.
-/// Broad's bounded residual remains under its original acquisition owner.
-pub fn prepare_multi_captured_local_acquisition_ledger(
-  prepared : @publication_host.PreparedClientProgram,
-  acquisitions : Array[@duckdb_host.CaptureConfiguration],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  prepare_multi_captured_local_ledger_owned(
-    Pure(prepared),
-    acquisitions,
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-  )
-}
-
-///|
-/// Effect computation uses the same selected-configuration capacity owner.
-pub fn prepare_multi_captured_effect_acquisition_ledger(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  acquisitions : Array[@duckdb_host.CaptureConfiguration],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  prepare_multi_captured_local_ledger_owned(
-    Effect(prepared),
-    acquisitions,
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-  )
-}
-
-///|
-/// Pending Sources contribute their checked candidate envelope before any
-/// physical read. Later selection must fit that same envelope; no ledger is
-/// replaced or reset when a read is approved.
-pub fn prepare_multi_captured_effect_capacity_ledger(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  capacities : Array[ClientDuckDBCaptureCapacity],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  if capacities.is_empty() {
-    return None
-  }
-  for index in 0..<capacities.length() {
-    guard prepare_effect_local_query_requirement(
-        prepared, index, 0, installed_contracts, values_body, fragment_body, ordered_body,
-      )
-      is Ok(requirement) &&
-      client_duckdb_capture_capacity_matches_requirement(
-        capacities[index],
-        requirement,
-      ) else {
-      return None
-    }
-  }
-  prepare_multi_captured_capacity_ledger_owned(
-    Effect(prepared),
-    capacities.map(value => (value.retained_bytes, value.execution_bytes)),
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-  )
-}
-
-///|
-pub fn prepare_multi_captured_local_capacity_ledger(
-  prepared : @publication_host.PreparedClientProgram,
-  capacities : Array[ClientDuckDBCaptureCapacity],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @resources.Ledger? {
-  if capacities.is_empty() {
-    return None
-  }
-  for index in 0..<capacities.length() {
-    guard prepare_local_query_requirement(
-        prepared, index, 0, installed_contracts, values_body, fragment_body, ordered_body,
-      )
-      is Ok(requirement) &&
-      client_duckdb_capture_capacity_matches_requirement(
-        capacities[index],
-        requirement,
-      ) else {
-      return None
-    }
-  }
-  prepare_multi_captured_capacity_ledger_owned(
-    Pure(prepared),
     capacities.map(value => (value.retained_bytes, value.execution_bytes)),
     transport_bytes,
     transport_execution_bytes,

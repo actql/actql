@@ -675,9 +675,7 @@ pub fn[I] prepare_request_model_capture_module(
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   providers~ : Array[@execution.ExecutionCapacity?]? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
-  native_source_ref~ : String? = None,
-  native_database_schema~ : String? = None,
-  native_table~ : String? = None,
+  registered_source~ : ClientRegisteredQuerySource? = None,
   require_keyed_row~ : Bool = false,
   component_factory~ : ((
     @execution.ExecutionCapacity,
@@ -691,28 +689,20 @@ pub fn[I] prepare_request_model_capture_module(
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
 ) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
-  let native = native_source_ref is Some(_)
+  let registered = registered_source is Some(_)
   let whole = !whole_sources.is_empty()
   let count = if whole {
     whole_sources.length()
-  } else if native {
+  } else if registered {
     1
   } else {
     declarations.length()
   }
-  if whole && (native || !declarations.is_empty() || providers is Some(_)) {
-    raise Installed(Unsupported)
-  }
-  if (
-      native &&
-      (
-        !declarations.is_empty() ||
-        providers is Some(_) ||
-        native_database_schema is None ||
-        native_table is None
-      )
-    ) ||
-    (!native && (native_database_schema is Some(_) || native_table is Some(_))) {
+  if (whole && registered) ||
+    (
+      (whole || registered) &&
+      (!declarations.is_empty() || providers is Some(_))
+    ) {
     raise Installed(Unsupported)
   }
   if (count != 1 && count != 2) ||
@@ -777,7 +767,7 @@ pub fn[I] prepare_request_model_capture_module(
       }
       let protocol_bytes = if whole {
         0L
-      } else if native {
+      } else if registered {
         request_native_model_protocol_construction_bytes(
           owner, input, prepared, query_contract_body, evidence_contract_body,
         ) catch {
@@ -932,7 +922,7 @@ pub fn[I] prepare_request_model_capture_module(
       // are backed before the first parse/Query call on this SAME Request.
       // Every acquisition borrows these SAME admitted protocol originals. Do
       // not parse/check the identical installation bodies for a second Source.
-      let protocols = if native || whole {
+      let protocols = if registered || whole {
         None
       } else {
         match
@@ -990,7 +980,7 @@ pub fn[I] prepare_request_model_capture_module(
                 contracts.original.values_body,
                 contracts.original.fragment_body,
                 contracts.original.ordered_body,
-                duckdb_source_ref=native_source_ref,
+                registered_rows=registered_source.map(source => source.rows),
               )
             None =>
               prepare_local_query_requirement(
@@ -1001,30 +991,22 @@ pub fn[I] prepare_request_model_capture_module(
                 contracts.original.values_body,
                 contracts.original.fragment_body,
                 contracts.original.ordered_body,
-                duckdb_source_ref=native_source_ref,
+                registered_rows=registered_source.map(source => source.rows),
               )
           }) {
           Err(issue) => return Err(ModelQuery(issue))
           Ok(value) => value
         }
-        if native_source_ref is Some(source_ref) {
-          if @planning.query_requirement_source(requirement).0 != source_ref {
+        if registered_source is Some(source) {
+          guard @planning.query_requirement_source(requirement).0 ==
+            source.rows.source_ref else {
             return Err(Installed(ForeignOriginal))
           }
-          // The same checked Query feeds its original native pending budget;
-          // no RowDeclaration, RowAcquisition or provider is manufactured.
-          let pending = match
-            prepare_client_duckdb_capture_capacity(
-              requirement,
-              native_database_schema.unwrap(),
-              native_table.unwrap(),
-              query_contract_body,
-              evidence_contract_body,
-            ) {
-            Err(_) => return Err(Installed(Unsupported))
-            Ok(value) => value
+          guard installed_registered_query_capture_capacity(requirement, source)
+            is Some(capacity) else {
+            return Err(Installed(Unsupported))
           }
-          captures.push(installed_pending_duckdb_capture_capacity(pending))
+          captures.push(capacity)
           continue
         }
         let source = match
@@ -1055,7 +1037,7 @@ pub fn[I] prepare_request_model_capture_module(
         }
         captures.push(capacity)
       }
-      if native {
+      if registered {
         guard request_local_query_finished_writer_bytes() is Some(writers) &&
           @execution.checked_preparation_add_product(
             protocol_bytes,

@@ -15,13 +15,12 @@ import {
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/duckdb/adapter",
   "actql/actql/connectors/duckdb/host",
-  "actql/actql/connectors/duckdb/host_native",
-  "actql/actql/connectors/duckdb/standard_host",
   "actql/actql/connectors/local",
   "actql/actql/connectors/local/driver",
   "actql/actql/connectors/mock/review",
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors_builtin",
+  "actql/actql/connectors_builtin/native_engine",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/encode_core",
@@ -126,8 +125,6 @@ pub fn[I] begin_native_host_initialization_preparation(@installed_arena_control.
 pub fn begin_native_local_host_adoption(String, String, String, String, String, @signature.Library, configuration_files? : Array[String], managed_root_path? : String?, existing_only? : Bool) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue]
 
 pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(String, String, String, String, String, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], configuration_files? : Array[String], managed_root_path? : String?, existing_only? : Bool) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
-
-pub fn bind_cooperative_resident_source_installation(NativeLocalRuntimeSourceOriginal, @remote_resident_host.ResidentSourceConfiguration) -> Result[NativeLocalCooperativeResidentSourceInstallation, NativeClientSourceWorkIssue]
 
 pub fn bind_native_local_effect_dependency_source(NativeLocalEffectProposals, NativeLocalEffectPreview, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], String, Int32, Int32, Int32, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise NativeLocalEffectPreviewIssue
 
@@ -2714,6 +2711,7 @@ pub fn NativeLocalFileRun::prepare_installed_declarations(Self, NativeLocalJourn
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, NativeLocalModelSource, @client_local_host.ClientInstalledSequenceContracts, Int32, ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, managed_root? : String?, cooperative? : (async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, NativeLocalFileModelPreparationIssue]
 pub fn NativeLocalFileRun::prepare_project_directory(Self, NativeLocalJournalCapture, @program_check.CheckEnvironment, String, String, (String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory, visibility? : ((String, String) -> Bool)?, physical_workspace? : Int64) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String)?, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalInstalledSources?, String, String, @program_check.CheckEnvironment, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+pub fn NativeLocalFileRun::prepared_catalog_queries(Self) -> Array[@remote_resident_host.ResidentPhysicalSourceInput]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::request_source_readers(Self, NativeLocalInstalledSources?, NativeLocalJournalCapture, NativeLocalSiteSources?, declarations~ : NativeLocalDeclaredFileSources?, cooperative? : ((String) -> (async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise))?, compute_engine? : @decode_core.Cursor?, cooperative_compute? : ((String) -> (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise))?) -> NativeLocalRequestSourceReaders
@@ -2861,12 +2859,12 @@ pub async fn NativeLocalHostConnection::open_original_values_work(Self, NativeLo
 pub fn NativeLocalHostConnection::open_submitted_effect_values_work(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String, () -> Double) -> Result[NativeClientSubmittedEffectValuesWork, NativeClientSubmittedEffectValuesWorkFailure]
 pub fn NativeLocalHostConnection::packaged_runtime_assets_for_submission(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32) -> Result[NativeLocalRuntimeSubmission, NativeClientRunJournalIssue]
 pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, NativeLocalPublisherBinding, NativeLocalManagedFileSources, NativeLocalFileRun, (() -> Result[Unit, @installed_arena_control.InstalledArenaRetainedExecutionIssue]) -> Result[Unit, Failure], (NativeLocalFileWorkPreparationIssue) -> Failure) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
-pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, @remote_resident_host.ResidentSourceComputeConfiguration, Array[NativeLocalCooperativeResidentSourceInstallation], https_write? : NativeLocalConfiguredHttpsWrite?, source_delegation? : @run_publication_host.ClientSourceDelegationOriginal?) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue]
+pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, @remote_resident_host.ResidentSourceComputeConfiguration, Array[NativeLocalCooperativeResidentSourceInstallation], https_write? : NativeLocalConfiguredHttpsWrite?, source_delegation? : @run_publication_host.ClientSourceDelegationOriginal?, catalog_sources? : Array[@remote_resident_host.ResidentPhysicalSourceInput]) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue]
 pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, Array[NativeRelationFileQuerySource], publisher? : NativeLocalPublisherBinding?) -> Result[NativeClientRelationFileWorkEntry, NativeClientRelationFileWorkFailure]?
 pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, Array[NativeRelationFileWholeSource], publisher? : NativeLocalPublisherBinding?) -> Result[NativeClientRelationFileWorkEntry, NativeClientRelationFileWorkFailure]?
-pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(Self, NativeLocalStoreOperation, (String, String), @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunDefinition, @client_local_host.ClientInstalledManagedRun, NativeLocalResidentSourceSettingsOriginal, String, @client_local_host.ClientInstalledSequenceContracts, E, (NativeClientSourceWorkIssue) -> E) -> Result[NativeLocalResidentSourceEntry, E]
+pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(Self, NativeLocalStoreOperation, (String, String), @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunDefinition, @client_local_host.ClientInstalledManagedRun, NativeLocalResidentSourceSettingsOriginal, String, @client_local_host.ClientInstalledSequenceContracts, E, (NativeClientSourceWorkIssue) -> E, catalog_sources? : Array[@remote_resident_host.ResidentPhysicalSourceInput]) -> Result[NativeLocalResidentSourceEntry, E]
 pub fn NativeLocalHostConnection::prepare_original_relation_file_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits) -> Result[NativeClientRelationFileWorkEntry, NativeClientRelationFileWorkFailure]?
-pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, () -> Result[(@remote_resident_host.ResidentSourceComputeConfiguration, Array[@remote_resident_host.ResidentSourceConfiguration]), E], (NativeClientSourceWorkIssue) -> E, https_write? : NativeLocalConfiguredHttpsWrite?, source_delegation? : @run_publication_host.ClientSourceDelegationOriginal?) -> Result[NativeLocalResidentSourceEntry, E]
+pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, () -> Result[(@remote_resident_host.ResidentSourceComputeConfiguration, Array[@remote_resident_host.ResidentSourceConfiguration]), E], (NativeClientSourceWorkIssue) -> E, https_write? : NativeLocalConfiguredHttpsWrite?, source_delegation? : @run_publication_host.ClientSourceDelegationOriginal?, catalog_sources? : Array[@remote_resident_host.ResidentPhysicalSourceInput]) -> Result[NativeLocalResidentSourceEntry, E]
 pub fn NativeLocalHostConnection::require_packaged_runtime_upgrade(Self) -> Result[Unit, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::resolve_or_bind_submitted_name(Self, @signature.Library, String, String, String, @run_publication_host.ClientSubmittedIntent, NativeClientSubmissionReference?, Double) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::restore_initial_host_signing_account(Self, NativeLocalInstalledEffectReviewer) -> Result[NativeLocalInitialHostSigningAccount, NativeLocalSigningAccountIssue]
@@ -3878,7 +3876,7 @@ pub(all) struct NativeLocalResidentSourceBinding {
   memory_bytes : Int64
   database_schema : String
   table : String
-  acquisition_planning : @client_local_host.InstalledDuckDBPlanning?
+  acquisition_planning : @native_engine.RegisteredNativeQueryPlanning?
 }
 pub fn NativeLocalResidentSourceBinding::physical_source(Self, NativeLocalResidentSourceSettings, @remote_resident_host.ResidentSourcePhysical, String, String) -> @remote_resident_host.ResidentSourceConfiguration
 
@@ -3893,19 +3891,12 @@ pub fn NativeLocalResidentSourceRun::new() -> Self
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
-  engine_registration : String
-  engine_library : String
+  source_engine : @native_engine.RegisteredNativeSourceEngine
   query_contract_body : String
   evidence_contract_body : String
   ledger : @physical_resources.LedgerLimits
-  dispatch : @standard_host.TaskDispatchLimits
-  estimates : Array[@standard_host.DispatchEstimateProfile]
-  search : @physical_strategy_host.SearchLimits
-  imports : @host_native.NativeComputeImportLimits
-  transfer_bytes : Int64
-  execution_bytes : Int64
+  compute : @native_engine.RegisteredNativeComputeSettings
 }
-pub fn NativeLocalResidentSourceSettings::physical_configuration(Self, @remote_resident_host.ResidentSourceConfiguration, @client_local_host.ClientInstalledSequenceContracts) -> @remote_resident_host.ResidentSourceComputeConfiguration
 
 pub(all) struct NativeLocalResidentSourceSettingsOriginal {
   binding : NativeLocalRuntimeSourceOriginal
@@ -3917,10 +3908,7 @@ pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(Self) -> S
 
 pub struct NativeLocalResidentWholeSource {
   source : @remote_resident_host.ResidentSourceConfiguration
-  frame : @adapter.TransportColumnLimits
-  bounds : @host.CooperativePhysicalBounds
-  execution_bytes : Int64
-  width : Int32
+  transport : @native_engine.InstalledNativeWholeTransport
 }
 
 pub(all) struct NativeLocalResidentWorkInputs[Failure] {

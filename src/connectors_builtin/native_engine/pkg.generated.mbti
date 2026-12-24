@@ -3,24 +3,44 @@ package "actql/actql/connectors_builtin/native_engine"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/adapter",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/duckdb/host_native",
-  "actql/actql/connectors/duckdb/standard_host",
   "actql/actql/connectors_builtin",
+  "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/remote_resident_host",
+  "actql/actql/query_planning",
   "actql/actql/run_publication_host",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
 }
 
 // Values
-pub fn bind_installed_compute_engine(String, String, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, @client_local_host.ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG, @standard_host.TaskDispatchLimits, Array[@standard_host.DispatchEstimateProfile], @physical_strategy_host.SearchLimits, @host_native.NativeComputeImportLimits, Int64, Int64) -> Result[InstalledNativeComputeRun, @host_native.NativeStandardStrategyRunIssue]
+pub fn accept_installed_duckdb_ordered_page(ClientDuckDBOrderedRead, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Unit, @client_row_source_host.RowHostIssue]
+
+pub fn accept_installed_duckdb_whole_source_page(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
+
+pub async fn drain_installed_duckdb_ordered_read(ClientDuckDBOrderedRead, async () -> Bool noraise) -> Result[Unit, @client_row_source_host.RowHostIssue] noraise
+
+pub fn finish_installed_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn installed_compute_engine_capability(String) -> @connector_sdk.CapabilityDescription?
 
-pub fn installed_native_source_engine(String) -> ((String) -> @remote_resident_host.ResidentSourcePhysical?)?
+pub fn installed_duckdb_order_shape(@run_publication_host.PreparedClientProgram) -> Bool
+
+pub fn installed_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
+
+pub fn installed_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
+
+pub fn installed_native_source_engine(String) -> RegisteredNativeSourceEngine?
+
+pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
+
+pub fn read_registered_native_compute_settings(@decode_core.ObjectView, String, String, Int32) -> RegisteredNativeComputeSettings raise @client_local_host.InstalledSourceSettingsIssue
 
 // Errors
 pub(all) suberror InstalledNativeComputeFailure {
@@ -29,6 +49,10 @@ pub(all) suberror InstalledNativeComputeFailure {
 }
 
 // Types and methods
+pub struct ClientDuckDBOrderedRead {
+  // private fields
+}
+
 pub struct InstalledNativeComputeRun {
   // private fields
 }
@@ -36,6 +60,61 @@ pub fn InstalledNativeComputeRun::close(Self) -> Bool
 pub fn InstalledNativeComputeRun::configured(Self) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 pub fn InstalledNativeComputeRun::read_result(Self, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[@execution_relation.CompletedOutput?, @client_local_host.LocalValuesResultExportIssue]
 pub fn InstalledNativeComputeRun::tasks(Self, () -> Bool) -> @client_local_host.LocalCapturedCompute
+
+pub struct InstalledNativeWholeInputLimits {
+  max_rows : Int32
+  page : @client_row_source_host.RowPageLimits
+  transfer_bytes : Int64
+}
+
+pub struct InstalledNativeWholeTransport {
+  // private fields
+}
+pub fn InstalledNativeWholeTransport::acquisition_label(Self, Int32) -> String
+pub fn InstalledNativeWholeTransport::limits(Self) -> InstalledNativeWholeTransportLimits
+pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool]) -> (Bool, @host_native.CooperativeSourceFailure?) noraise
+
+pub struct InstalledNativeWholeTransportLimits {
+  max_sql_bytes : Int32
+  max_rows : Int32
+  transfer_bytes : Int64
+}
+
+pub struct RegisteredNativeComputeSettings {
+  registration : String
+  library : String
+  // private fields
+}
+pub fn RegisteredNativeComputeSettings::bind_run(Self, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, @client_local_host.ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG) -> Result[InstalledNativeComputeRun, @host_native.NativeStandardStrategyRunIssue]
+pub fn RegisteredNativeComputeSettings::resident_configuration(Self, @remote_resident_host.ResidentSourceConfiguration, @client_local_host.ClientInstalledSequenceContracts) -> @remote_resident_host.ResidentSourceComputeConfiguration
+pub fn RegisteredNativeComputeSettings::whole_input_limits(Self, Int64) -> InstalledNativeWholeInputLimits
+pub fn RegisteredNativeComputeSettings::whole_transport(Self, Int32, Int64, Int32) -> InstalledNativeWholeTransport
+
+pub(all) enum RegisteredNativeQueryIssue {
+  Deferred
+  Unsupported
+  InvalidContracts
+  Selection
+}
+
+pub struct RegisteredNativeQueryPlanning {
+  original : @host.InstalledDuckDBPlanning
+}
+
+pub struct RegisteredNativeQueryReceive {
+  original : @host.ClientDuckDBQueryReceiveLimits
+}
+pub fn RegisteredNativeQueryReceive::max_rows(Self) -> Int32
+
+pub struct RegisteredNativeSourceEngine {
+  registration : String
+  connector_id : String
+  binding_cid : (@remote_resident_host.ResidentSourceConfiguration) -> String?
+  query_receive : (RegisteredNativeComputeSettings) -> RegisteredNativeQueryReceive
+  load : (String) -> @remote_resident_host.ResidentSourcePhysical?
+  admit_query_planning : (@json.Json) -> RegisteredNativeQueryPlanning?
+  select_query : (Int32, @remote_resident_host.ResidentSourceConfiguration, @query_planning.QueryRequirement, @query_planning.QueryEvidenceContracts, RegisteredNativeQueryPlanning?, RegisteredNativeQueryReceive) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
+}
 
 // Type aliases
 

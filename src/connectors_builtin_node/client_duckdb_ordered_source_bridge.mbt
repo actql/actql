@@ -2,7 +2,7 @@
 fn client_duckdb_order_shape(
   prepared : @publication_host.PreparedClientProgram,
 ) -> Bool {
-  @client_local_host.installed_duckdb_order_shape(prepared)
+  @native_engine.installed_duckdb_order_shape(prepared)
 }
 
 ///|
@@ -14,7 +14,7 @@ pub fn client_program_duckdb_static_source_order(
   sql_bytes : Int32,
   work : Int32,
 ) -> @publication_host.ClientStaticSourcePushdown? {
-  @client_local_host.installed_duckdb_static_source_order(
+  @native_engine.installed_duckdb_static_source_order(
     capacity, database_schema, table, sql_bytes, work,
   )
 }
@@ -51,11 +51,11 @@ pub type NodeDuckDBWholeMeasurement
 extern "js" fn duckdb_whole_measurement(
   measured : NodeDuckDBWholeMeasurement,
   consume : (Int32, Int64, Int64, Int64, Int64) -> Result[
-    @client_local_host.ClientDuckDBOrderedRead?,
+    @native_engine.ClientDuckDBOrderedRead?,
     @client_row_source_host.RowHostIssue,
   ],
 ) -> Result[
-  @client_local_host.ClientDuckDBOrderedRead?,
+  @native_engine.ClientDuckDBOrderedRead?,
   @client_row_source_host.RowHostIssue,
 ] =
   #|(usage, consume) => consume(usage.rows, usage.cells, usage.bytes, usage.headerBytes, usage.widestRowBytes)
@@ -76,7 +76,7 @@ type NodeDuckDBWholeRead = (
   (NodeDuckDBWholeCommand) -> @js_async.Promise[NodeDuckDBWholeReadReply],
   () -> Result[Unit, @client_row_source_host.RowHostIssue],
   (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue],
-) -> @js_async.Promise[@client_local_host.ClientDuckDBOrderedRead?]
+) -> @js_async.Promise[@native_engine.ClientDuckDBOrderedRead?]
 
 ///|
 fn duckdb_whole_receiver(
@@ -140,7 +140,7 @@ pub fn client_program_read_duckdb_whole_source(
       columns,
       rows,
     ) => {
-      @client_local_host.accept_installed_duckdb_whole_source_page(
+      @native_engine.accept_installed_duckdb_whole_source_page(
         run, acquisition, ticket, fields, columns, rows,
       ).map(_ => ())
     })
@@ -158,7 +158,7 @@ pub fn client_program_read_duckdb_whole_source(
           header_bytes,
           widest_row_bytes,
         ) => {
-          @client_local_host.prepare_installed_duckdb_ordered_read(
+          @native_engine.prepare_installed_duckdb_ordered_read(
             prepared, run, capacity, database_schema, table, sql_bytes, rows, cells,
             bytes, max_rows, max_cells, max_bytes, header_bytes, widest_row_bytes,
           )
@@ -173,11 +173,11 @@ pub fn client_program_read_duckdb_whole_source(
             columns,
             rows,
           ) => {
-            @client_local_host.accept_installed_duckdb_ordered_page(
+            @native_engine.accept_installed_duckdb_ordered_page(
               companion, ticket, fields, columns, rows,
             )
           })
-          let statement = @client_local_host.installed_duckdb_ordered_statement(
+          let statement = @native_engine.installed_duckdb_ordered_statement(
             companion,
           )
           if @publication_js.observe_js_operation(() => {
@@ -206,20 +206,20 @@ pub fn client_program_read_duckdb_whole_source(
 ///|
 #export_name("clientProgramFinishDuckDBOrderedRead")
 pub fn client_program_finish_duckdb_ordered_read(
-  read : @client_local_host.ClientDuckDBOrderedRead,
+  read : @native_engine.ClientDuckDBOrderedRead,
   captured : @client_row_source_host.RowSourceCapture,
 ) -> Result[Unit, @client_row_source_host.RowHostIssue] {
-  @client_local_host.finish_installed_duckdb_ordered_read(read, captured)
+  @native_engine.finish_installed_duckdb_ordered_read(read, captured)
 }
 
 ///|
 #export_name("clientProgramDrainDuckDBOrderedRead")
 pub fn client_program_drain_duckdb_ordered_read(
-  read : @client_local_host.ClientDuckDBOrderedRead,
+  read : @native_engine.ClientDuckDBOrderedRead,
   yield_turn : () -> @js_async.Promise[Unit],
 ) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]] {
   @js_async.Promise::from_async(() => {
-    @client_local_host.drain_installed_duckdb_ordered_read(read, async fn() noraise {
+    @native_engine.drain_installed_duckdb_ordered_read(read, async fn() noraise {
       try yield_turn().wait() catch {
         _ => false
       } noraise {

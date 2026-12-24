@@ -134,26 +134,35 @@ async fn check_resident_distinct_sources(
     )
   }
   let capture_execution_bytes : Array[Int64] = []
-  let capacities = selected.map(input => {
-    let (_, source, requirement) = input
-    let profile : @local.ClientInstalledDuckDBProfile = {
+  let bound = selected.map(input => {
+    let (task, source, requirement) = input
+    let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
       database_schema: source.database_schema,
       table: source.table,
       query_contract_body: source.query_contract_body,
       evidence_contract_body: source.evidence_contract_body,
     }
-    let choice = @local.prepare_client_resident_duckdb_acquisition(
+    let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
       requirement, profile,
     ).unwrap()
     assert_eq(
       @duckdb_host.configured_capture_owner(choice) is @duckdb_host.Broad(_),
       use_broad && source.source_ref == left.source_ref,
     )
-    capture_execution_bytes.push(
-      @duckdb_host.configured_capture_capacity(choice).unwrap().execution_bytes,
-    )
-    @local.installed_duckdb_capture_capacity(choice, profile~).unwrap()
+    let quote = @duckdb_host.configured_capture_capacity(choice).unwrap()
+    capture_execution_bytes.push(quote.execution_bytes)
+    let capacity = @local.installed_selected_query_capture_capacity(
+      requirement,
+      quote.retained_bytes,
+      quote.execution_bytes,
+    ).unwrap()
+    let physical = @resident.prepare_resident_catalog_query(
+      task, source, requirement, capacity, choice,
+    ).unwrap()
+    (capacity, physical)
   })
+  let capacities = bound.map(item => item.0)
+  let catalog_sources = bound.map(item => item.1)
   let short = make_plan(capacities, [left.memory_bytes, right.memory_bytes - 1L]).unwrap()
   assert_true(
     @resident.prepare_resident_source_inputs(
@@ -161,6 +170,7 @@ async fn check_resident_distinct_sources(
       configuration,
       [right, left],
       plan=short,
+      catalog_sources~,
     )
     is Err(Capacity(ExecutionLimit)),
   )
@@ -181,6 +191,7 @@ async fn check_resident_distinct_sources(
     configuration,
     [single_capture(right), single_capture(left)],
     plan~,
+    catalog_sources~,
   ).unwrap()
   resident_compute_database(
     library,

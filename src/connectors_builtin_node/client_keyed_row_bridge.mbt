@@ -1036,10 +1036,7 @@ pub fn client_program_keyed_lookup_join_capacity(
 #export_name("clientProgramKeyedLookupJoinStart")
 pub fn client_program_keyed_lookup_join_start(
   prepared : @client_local_host.ClientKeyedJoinPreparation,
-) -> Result[
-  @local.ManagedProviderExecution,
-  @client_local_host.ClientQueryResidualIssue,
-] {
+) -> Result[@local.ManagedProviderExecution, @local.ClientQueryResidualIssue] {
   @client_local_host.start_client_keyed_local_join(prepared)
 }
 
@@ -1048,10 +1045,7 @@ pub fn client_program_keyed_lookup_join_start(
 pub fn client_program_keyed_lookup_dag_join_start(
   prepared : @client_local_host.ClientKeyedJoinPreparation,
   run : @strategy.CapturedDAG,
-) -> Result[
-  @local.ManagedProviderExecution,
-  @client_local_host.ClientQueryResidualIssue,
-] {
+) -> Result[@local.ManagedProviderExecution, @local.ClientQueryResidualIssue] {
   @client_local_host.start_client_keyed_local_join(prepared, run=Some(run))
 }
 

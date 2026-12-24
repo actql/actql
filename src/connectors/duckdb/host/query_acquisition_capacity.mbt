@@ -1,4 +1,12 @@
 ///|
+pub let duckdb_source_compute_capability : @connector.CapabilityDescription = {
+  name: "duckdb",
+  acquisition: true,
+  fixed_compute: true,
+  effect: false,
+}
+
+///|
 pub(all) enum ClientDuckDBAcquisitionIssue {
   InvalidSource
   InvalidContracts
@@ -40,16 +48,11 @@ pub fn prepare_client_duckdb_capture_capacity(
     Err(issue) => return Err(issue)
   }
   let width = checked_query_transport_width(requirement)
-  guard @duckdb_host.prepared_native_capacity(
-      client_duckdb_native_limits(width),
-    )
+  guard prepared_native_capacity(client_duckdb_native_limits(width))
     is Some(native) else {
     return Err(Preparation)
   }
-  guard @duckdb_host.prepared_broad_capacity(
-      requirement,
-      client_duckdb_broad_limits(width),
-    )
+  guard prepared_broad_capacity(requirement, client_duckdb_broad_limits(width))
     is Some(broad) else {
     return Err(Preparation)
   }
@@ -67,10 +70,25 @@ pub fn prepare_client_duckdb_capture_capacity(
 }
 
 ///|
+pub fn client_duckdb_capture_capacity_parts(
+  capacity : ClientDuckDBCaptureCapacity,
+) -> (@planning.QueryRequirement, Int64, Int64) {
+  (capacity.requirement, capacity.retained_bytes, capacity.execution_bytes)
+}
+
+///|
+pub fn client_duckdb_capture_capacity_size(
+  capacity : ClientDuckDBCaptureCapacity,
+) -> (Int64, Int64) {
+  (capacity.retained_bytes, capacity.execution_bytes)
+}
+
+///|
 pub fn client_duckdb_capture_capacity_values(
   capacity : ClientDuckDBCaptureCapacity,
 ) -> Array[Int64] {
-  [capacity.retained_bytes, capacity.execution_bytes]
+  let (retained, execution) = client_duckdb_capture_capacity_size(capacity)
+  [retained, execution]
 }
 
 ///|
@@ -88,7 +106,7 @@ pub fn client_duckdb_capture_capacity_matches_requirement(
 /// against the pending budget already used by the shared Run ledger.
 pub fn client_duckdb_capture_capacity_accepts(
   envelope : ClientDuckDBCaptureCapacity,
-  selected : @duckdb_host.CaptureConfiguration,
+  selected : CaptureConfiguration,
 ) -> Bool {
   duckdb_capture_capacity_accepts(
     envelope.requirement,
@@ -99,37 +117,17 @@ pub fn client_duckdb_capture_capacity_accepts(
 }
 
 ///|
-/// The installed Plan retains this original envelope; borrowing it must not
-/// recalculate a pending quote or turn a Row capacity into a DuckDB capacity.
-pub fn installed_duckdb_capture_capacity_accepts(
-  envelope : ClientInstalledCaptureCapacity,
-  selected : @duckdb_host.CaptureConfiguration,
-) -> Bool {
-  !envelope.original_input &&
-  envelope.acquisition is None &&
-  envelope.provider is None &&
-  duckdb_capture_capacity_accepts(
-    envelope.requirement,
-    envelope.retained_bytes,
-    envelope.execution_bytes,
-    selected,
-  )
-}
-
-///|
-fn duckdb_capture_capacity_accepts(
+pub fn duckdb_capture_capacity_accepts(
   requirement : @planning.QueryRequirement,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  selected : @duckdb_host.CaptureConfiguration,
+  selected : CaptureConfiguration,
 ) -> Bool {
   if @planning.query_requirement_cid(requirement) !=
-    @planning.query_requirement_cid(
-      @duckdb_host.configured_capture_requirement(selected),
-    ) {
+    @planning.query_requirement_cid(configured_capture_requirement(selected)) {
     return false
   }
-  guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
+  guard configured_capture_capacity(selected) is Some(capacity) else {
     return false
   }
   capacity.retained_bytes >= 0L &&
@@ -214,9 +212,16 @@ fn prepare_client_duckdb_acquisition_parts(
     Ok(value) => value
     Err(_) => return Err(Preparation)
   }
-  let declared = @builtin.duckdb_source_compute_capability
-  guard @connector.prepare_capability_registry([declared], 1, 6) is Ok(registry) &&
-    @connector.capability_registration_for_key(registry, declared.name)
+  guard @connector.prepare_capability_registry(
+      [duckdb_source_compute_capability],
+      1,
+      6,
+    )
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(
+      registry,
+      duckdb_source_compute_capability.name,
+    )
     is Some(registration) else {
     return Err(Registration)
   }
@@ -233,8 +238,8 @@ pub fn prepare_client_duckdb_acquisition(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  limits? : @duckdb_host.NativeHostLimits,
-) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
+  limits? : NativeHostLimits,
+) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
@@ -242,9 +247,8 @@ pub fn prepare_client_duckdb_acquisition(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @duckdb_host.prepare_native_source_evidence_context(requirement)
-    is Ok(context) &&
-    @duckdb_host.source_evidence_context_supports(
+  guard prepare_native_source_evidence_context(requirement) is Ok(context) &&
+    source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) else {
@@ -291,14 +295,16 @@ fn configure_client_duckdb_native(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBNativePreparation,
   ],
-  limits? : @duckdb_host.NativeHostLimits,
-) -> @duckdb_host.NativeHostConfiguration {
+  limits? : NativeHostLimits,
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> NativeHostConfiguration {
   let limits = limits.unwrap_or_else(() => {
-    client_duckdb_native_limits(checked_query_transport_width(requirement))
+    client_duckdb_native_limits(
+      checked_query_transport_width(requirement),
+      receive?,
+    )
   })
-  @duckdb_host.configure_native_host(
-    contracts, requirement, choice, candidate, limits,
-  )
+  configure_native_host(contracts, requirement, choice, candidate, limits)
 }
 
 ///|
@@ -316,52 +322,89 @@ fn checked_query_transport_width(
     .unwrap_or(0)
   Int32::max(
     input,
-    query_source_capture_schema_columns(requirement).unwrap_or(0),
+    @planning.query_source_capture_schema_columns(requirement).unwrap_or(0),
   )
 }
 
 ///|
-fn client_duckdb_receipt_nodes() -> Int32 {
-  // Both physical receivers cumulatively charge nodes for every typed cell.
-  // Queries admit a nonempty result schema, so this also bounds row indexes.
+pub fn capture_receipt_row_bound() -> Int32 {
+  // Legacy callers without adopted dispatch settings use the original bound.
+  // Both receivers cumulatively charge nodes for every typed cell.
   1000
 }
 
 ///|
-fn client_duckdb_received_wire_bytes() -> Int32 {
-  100000
+/// The selected Source supplies the limits for both acquisition receivers.
+/// Transport bounds describe one frame; physical limits charge the whole receipt.
+pub(all) struct ClientDuckDBQueryReceiveLimits {
+  max_rows : Int32
+  physical : @duckdb.PhysicalResultLimits
+  transport : @duckdb.TransportFrameBudget
+  retention : @execution.ValueLimits
 }
 
 ///|
-fn client_duckdb_native_limits(width : Int32) -> @duckdb_host.NativeHostLimits {
-  let receipt_nodes = client_duckdb_receipt_nodes()
-  let received_wire_bytes = client_duckdb_received_wire_bytes()
+fn client_duckdb_query_receive_defaults() -> ClientDuckDBQueryReceiveLimits {
+  let rows = capture_receipt_row_bound()
+  {
+    max_rows: rows,
+    physical: {
+      max_rows: rows,
+      max_cells: 1000,
+      max_nodes: rows,
+      max_text_bytes: 10000,
+    },
+    transport: {
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_rows: rows,
+      max_text_bytes: 100000,
+    },
+    retention: {
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+      max_depth: 100,
+      max_work: 1000000,
+    },
+  }
+}
+
+///|
+fn ClientDuckDBQueryReceiveLimits::row_wire(
+  self : Self,
+  width : Int32,
+) -> @execution.RowWireLimits {
+  {
+    max_columns: width,
+    max_order_work: 10000,
+    max_bytes: self.transport.max_bytes,
+    max_nodes: self.transport.max_nodes,
+    max_depth: 100,
+  }
+}
+
+///|
+fn client_duckdb_native_limits(
+  width : Int32,
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> NativeHostLimits {
+  let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
+  let wire = receive.row_wire(width)
   let measurement : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
-    max_bytes: received_wire_bytes,
-    max_nodes: 10000,
+    max_bytes: wire.max_bytes,
+    max_nodes: wire.max_nodes,
     max_depth: 100,
   }
   {
-    physical: {
-      max_rows: receipt_nodes,
-      max_cells: 1000,
-      max_nodes: receipt_nodes,
-      max_text_bytes: 10000,
-    },
+    physical: receive.physical,
     metadata_work: 10000,
     measurement,
     completion: {
-      receipts: {
-        max_columns: width,
-        max_order_work: 10000,
-        max_bytes: 100000,
-        max_nodes: 10000,
-        max_depth: 100,
-      },
-      max_received_rows: receipt_nodes,
-      max_received_bytes: received_wire_bytes,
-      max_retained_wire_bytes: 100000,
+      receipts: wire,
+      max_received_rows: receive.physical.max_rows,
+      max_received_bytes: wire.max_bytes,
+      max_retained_wire_bytes: wire.max_bytes,
       records: {
         max_work: 1000000,
         max_fields: 100,
@@ -372,22 +415,11 @@ fn client_duckdb_native_limits(width : Int32) -> @duckdb_host.NativeHostLimits {
       },
       capture: { max_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
     },
-    retention: {
-      max_nodes: 10000,
-      max_text_bytes: 100000,
-      max_depth: 100,
-      max_work: 1000000,
-    },
-    output_rows: receipt_nodes,
+    retention: receive.retention,
+    output_rows: receive.max_rows,
     output_entries: 100,
     output_name_bytes: 10000,
-    transport: {
-      max_bytes: received_wire_bytes,
-      max_nodes: 10000,
-      max_columns: width,
-      max_rows: receipt_nodes,
-      max_text_bytes: 100000,
-    },
+    transport: receive.transport.for_width(width),
   }
 }
 
@@ -400,10 +432,9 @@ pub fn prepare_client_duckdb_broad_acquisition(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-) -> Result[@duckdb_host.BroadHostConfiguration, ClientDuckDBAcquisitionIssue] {
-  guard @duckdb_host.prepare_native_source_evidence_context(requirement)
-    is Ok(context) &&
-    @duckdb_host.source_evidence_context_supports(
+) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue] {
+  guard prepare_native_source_evidence_context(requirement) is Ok(context) &&
+    source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) else {
@@ -449,44 +480,42 @@ fn configure_client_duckdb_broad(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBQueryPreparation,
   ],
-) -> @duckdb_host.BroadHostConfiguration {
-  @duckdb_host.configure_broad_host(
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> BroadHostConfiguration {
+  configure_broad_host(
     contracts,
     requirement,
     choice,
     candidate,
-    client_duckdb_broad_limits(checked_query_transport_width(requirement)),
+    client_duckdb_broad_limits(
+      checked_query_transport_width(requirement),
+      receive?,
+    ),
   )
 }
 
 ///|
-fn client_duckdb_broad_limits(width : Int32) -> @duckdb_host.BroadHostLimits {
-  let values : @execution.ValueLimits = {
-    max_nodes: 10000,
-    max_text_bytes: 100000,
-    max_depth: 100,
-    max_work: 1000000,
-  }
-  let receipt_nodes = client_duckdb_receipt_nodes()
-  let received_wire_bytes = client_duckdb_received_wire_bytes()
+fn client_duckdb_broad_limits(
+  width : Int32,
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> BroadHostLimits {
+  let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
+  let wire = receive.row_wire(width)
   {
-    physical: {
-      max_rows: receipt_nodes,
-      max_cells: 1000,
-      max_nodes: receipt_nodes,
-      max_text_bytes: 10000,
-    },
+    physical: receive.physical,
     metadata_work: 10000,
-    retention: values,
+    retention: receive.retention,
     completion: {
       execution: {
         rows: {
-          max_rows: receipt_nodes,
+          // The residual imports the whole receipt before applying the checked
+          // QueryRequirement output guard.
+          max_rows: receive.physical.max_rows,
           metadata_entries: 10000,
           retained_entries: 10000,
           operation_entries: 10000,
-          input_values: values,
-          output_values: values,
+          input_values: receive.retention,
+          output_values: receive.retention,
         },
         max_work: 1000000,
         max_frames: 10000,
@@ -498,15 +527,9 @@ fn client_duckdb_broad_limits(width : Int32) -> @duckdb_host.BroadHostLimits {
         max_depth: 100,
       },
       retention: {
-        received_wire_bytes,
-        retained_wire_bytes: 100000,
-        measurement: {
-          max_columns: width,
-          max_order_work: 10000,
-          max_bytes: 100000,
-          max_nodes: 10000,
-          max_depth: 100,
-        },
+        received_wire_bytes: wire.max_bytes,
+        retained_wire_bytes: wire.max_bytes,
+        measurement: wire,
       },
       records: {
         max_work: 1000000,
@@ -518,12 +541,6 @@ fn client_duckdb_broad_limits(width : Int32) -> @duckdb_host.BroadHostLimits {
       },
       capture: { max_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
     },
-    transport: {
-      max_bytes: received_wire_bytes,
-      max_nodes: 10000,
-      max_columns: width,
-      max_rows: receipt_nodes,
-      max_text_bytes: 100000,
-    },
+    transport: receive.transport.for_width(width),
   }
 }

@@ -4,7 +4,7 @@
 priv struct ResidentBroadSourceWork {
   started : ResidentStartedSourceInput
   scan : @duckdb_native.BroadSourceScan
-  residual : @local.ClientBroadResidual
+  residual : @duckdb_host.ClientBroadResidual
 }
 
 ///|
@@ -30,7 +30,7 @@ fn prepare_resident_broad_source(
   }
   let limits = @duckdb_host.configured_broad_host_limits(setup)
   match
-    @local.prepare_client_broad_residual(
+    @duckdb_host.prepare_client_broad_residual(
       scan.run,
       limits.completion.records.max_bytes,
     ) {
@@ -50,7 +50,7 @@ fn ResidentBroadSourceWork::advance(
   if !current() {
     return Err((CooperativeAcquisition(SourceNotCurrent), () => self.close()))
   }
-  match @local.advance_client_broad_residual(self.residual, 128) {
+  match @duckdb_host.advance_client_broad_residual(self.residual, 128) {
     Ok(false) => return Ok(None)
     Ok(true) => ()
     Err(issue) =>
@@ -60,7 +60,8 @@ fn ResidentBroadSourceWork::advance(
   if !current() {
     return Err((CooperativeAcquisition(SourceNotCurrent), close))
   }
-  let observation = match @local.complete_client_broad_residual(self.residual) {
+  let observation = match
+    @duckdb_host.complete_client_broad_residual(self.residual) {
     Ok(value) => value
     Err(issue) => return Err((BroadAcquisition(issue), close))
   }
@@ -80,12 +81,12 @@ fn ResidentBroadSourceWork::advance(
 
 ///|
 fn ResidentBroadSourceWork::close(self : Self) -> Bool {
-  let execution = @local.client_broad_residual_execution(self.residual)
+  let execution = @duckdb_host.client_broad_residual_execution(self.residual)
   if !@compute_local.managed_provider_stopped(execution) {
     @compute_local.cancel_managed_provider(execution) |> ignore
-    @local.advance_client_broad_residual(self.residual, 128) |> ignore
+    @duckdb_host.advance_client_broad_residual(self.residual, 128) |> ignore
   }
-  @local.cleanup_client_broad_residual(self.residual) is Ok(true) &&
+  @duckdb_host.cleanup_client_broad_residual(self.residual) is Ok(true) &&
   (self.scan.close)() &&
   self.started.settle()
 }

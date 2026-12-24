@@ -26,20 +26,13 @@ pub fn installed_compute_engine_capability(
 }
 
 ///|
-pub fn bind_installed_compute_engine(
-  registration : String,
-  library : String,
+pub fn RegisteredNativeComputeSettings::bind_run(
+  self : Self,
   physical : @physical.CooperativeCompute?,
   plan : @local.ClientInstalledManagedCapturePlan,
   run : @strategy.CapturedDAG,
-  dispatch : @dispatch.TaskDispatchLimits,
-  profiles : Array[@dispatch.DispatchEstimateProfile],
-  search : @strategy.SearchLimits,
-  imports : @driver.NativeComputeImportLimits,
-  transfer_bytes : Int64,
-  execution_bytes : Int64,
 ) -> Result[InstalledNativeComputeRun, @driver.NativeStandardStrategyRunIssue] {
-  guard installed_compute_engine_capability(registration) is Some(_) &&
+  guard installed_compute_engine_capability(self.registration) is Some(_) &&
     @local.prepared_installed_local_dispatch(plan) is Some(local_original) else {
     return Err(InvalidSelection)
   }
@@ -50,8 +43,8 @@ pub fn bind_installed_compute_engine(
       graph,
       @strategy.captured_dag_ledger(run),
       @local.prepared_installed_capture_sequences(plan),
-      dispatch,
-      profiles,
+      self.dispatch,
+      self.estimates,
       local_original=Some(local_original),
     ) {
     Ok(value) => value
@@ -60,7 +53,7 @@ pub fn bind_installed_compute_engine(
   let native_operations = if physical is Some(_) {
     None
   } else {
-    guard @library.load_library(library) is Ok(opened) else {
+    guard @library.load_library(self.library) is Ok(opened) else {
       return Err(DuckDBUnavailable)
     }
     Some(@driver.native_source_operations(opened))
@@ -69,12 +62,12 @@ pub fn bind_installed_compute_engine(
     run,
     dispatch,
     estimates,
-    search,
-    imports,
-    transfer_bytes,
-    execution_bytes,
+    self.search,
+    self.imports,
+    self.transfer_bytes,
+    self.execution_bytes,
     native_operations~,
-    selected_registration=Some(registration),
+    selected_registration=Some(self.registration),
   ).map(driver => { driver, run, physical, })
 }
 

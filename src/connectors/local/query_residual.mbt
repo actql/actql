@@ -1,4 +1,55 @@
 ///|
+pub(all) enum QueryResidualPreparationIssue {
+  Guard(@execution.FixedInputGuardIssue)
+  Input(@execution.ProducerReadIssue)
+  Local(@connector.FixedComputeIssue)
+}
+
+///|
+/// Prepare the existing guarded child from the caller's bound receipt.
+/// The acquisition owner retains admission, liveness, and cleanup.
+pub fn prepare_query_residual_execution(
+  query : @query.QuerySequence,
+  receipt : @query.QueryReceipt,
+  live : () -> Bool,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  max_output_rows : Int32,
+  max_value_bytes : Int32,
+  max_name_bytes~ : Int32,
+) -> Result[GuardedRelationExecution, QueryResidualPreparationIssue] {
+  let (sequence, measured) = match
+    @execution.prepare_fixed_input_guard_roots(
+      @query.query_generated_sequence(query),
+      max_value_bytes,
+      true,
+      measurement,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Guard(issue))
+  }
+  let read = match
+    @execution.prepare_supplied_relation_read(
+      @query.query_sequence_owner(query),
+      @query.query_receipt_input_index(query),
+      @query.query_receipt_rows(receipt),
+      live,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Input(issue))
+  }
+  prepare_guarded_supplied_relation(
+    sequence,
+    read,
+    execution,
+    measured,
+    max_output_rows,
+    max_value_bytes,
+    max_name_bytes~,
+  ).map_err(issue => Local(issue))
+}
+
+///|
 pub(all) enum ClientQueryResidualIssue {
   InvalidLimits
   ForeignReceipt
@@ -7,14 +58,13 @@ pub(all) enum ClientQueryResidualIssue {
   Local(@connector.FixedComputeIssue)
   Input(@execution.ProducerReadIssue)
   Guard(@execution.FixedInputGuardIssue)
-  Acquisition(@duckdb_host.BroadHostIssue)
 }
 
 ///|
 struct ClientQueryResidual {
   query : @query.QuerySequence
   receipt : @query.QueryReceipt
-  owner : @local.GuardedRelationExecution
+  owner : GuardedRelationExecution
   max_rows : Int32
   max_value_bytes : Int32
   execution_limits : @execution.SequenceExecutionLimits
@@ -22,61 +72,10 @@ struct ClientQueryResidual {
 }
 
 ///|
-/// The shared Host supplies the exact configured limits to both execution and
-/// capture. No adapter can substitute an unchecked output for this owner.
-pub fn complete_client_broad_query_residual(
-  residual : ClientQueryResidual,
-  issuer : @duckdb_query.DuckDBQueryIssuer,
-  attempt : @duckdb_query.DuckDBBroadAttempt,
-  limits : @duckdb_query.DuckDBBroadCompletionLimits,
-) -> Result[
-  @duckdb_query.DuckDBBroadObservation,
-  @duckdb_query.DuckDBEvidenceIssue,
-] {
-  @duckdb_query.complete_duckdb_broad_bounded_capture(
-    issuer,
-    attempt,
-    residual.receipt,
-    fn(query, receipt, guards, admitted) {
-      verified_client_query_residual(residual, query, receipt, guards, admitted)
-    },
-    fn() {
-      @local.cleanup_managed_provider(client_query_residual_execution(residual))
-    },
-    limits,
-  )
-}
-
-///|
-fn verified_client_query_residual(
-  residual : ClientQueryResidual,
-  query : @query.QuerySequence,
-  receipt : @query.QueryReceipt,
-  guards : @planning.QueryLogicalGuards,
-  admitted : @duckdb_query.DuckDBBroadCompletionLimits,
-) -> @execution.CompletedOutput? {
-  let measured = residual.measurement_limits
-  if !physical_equal(residual.execution_limits, admitted.execution) ||
-    measured.max_work != admitted.guards.max_work ||
-    measured.max_bytes != admitted.guards.max_bytes ||
-    measured.max_nodes != admitted.guards.max_nodes ||
-    measured.max_depth != admitted.guards.max_depth {
-    return None
-  }
-  client_query_residual_output(
-    residual,
-    query,
-    receipt,
-    guards.max_rows,
-    guards.max_value_bytes,
-  )
-}
-
-///|
 pub fn client_query_residual_execution(
   residual : ClientQueryResidual,
-) -> @local.ManagedProviderExecution {
-  @local.guarded_relation_execution(residual.owner)
+) -> ManagedProviderExecution {
+  guarded_relation_execution(residual.owner)
 }
 
 ///|
@@ -95,7 +94,7 @@ pub fn client_query_residual_output(
     residual.max_value_bytes == max_value_bytes else {
     return None
   }
-  @local.guarded_relation_completed_output(residual.owner)
+  guarded_relation_completed_output(residual.owner)
 }
 
 ///|
@@ -108,7 +107,7 @@ pub fn start_client_query_residual(
   max_output_rows : Int32,
   max_value_bytes : Int32,
   max_name_bytes~ : Int32,
-) -> Result[@local.ManagedProviderExecution, ClientQueryResidualIssue] {
+) -> Result[ManagedProviderExecution, ClientQueryResidualIssue] {
   prepare_client_query_residual(
     query,
     receipt,
@@ -149,7 +148,7 @@ pub fn prepare_client_query_residual(
     return Err(InputUnavailable)
   }
   let owner = match
-    @row_source_host.prepare_query_residual_execution(
+    prepare_query_residual_execution(
       query,
       receipt,
       live,
@@ -173,4 +172,25 @@ pub fn prepare_client_query_residual(
     execution_limits: execution,
     measurement_limits: measurement,
   })
+}
+
+///|
+pub fn client_query_residual_receipt(
+  residual : ClientQueryResidual,
+) -> @query.QueryReceipt {
+  residual.receipt
+}
+
+///|
+pub fn client_query_residual_matches_limits(
+  residual : ClientQueryResidual,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> Bool {
+  let original = residual.measurement_limits
+  physical_equal(residual.execution_limits, execution) &&
+  original.max_work == measurement.max_work &&
+  original.max_bytes == measurement.max_bytes &&
+  original.max_nodes == measurement.max_nodes &&
+  original.max_depth == measurement.max_depth
 }

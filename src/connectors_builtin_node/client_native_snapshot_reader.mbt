@@ -124,8 +124,8 @@ fn read_duckdb_planning_data(
 #export_name("clientProgramCheckInstalledDuckDBPlanning")
 pub fn client_program_check_installed_duckdb_planning(
   value : NativeJsonValue,
-) -> @client_local_host.InstalledDuckDBPlanning? {
-  @client_local_host.check_installed_duckdb_planning(
+) -> @duckdb_host.InstalledDuckDBPlanning? {
+  @duckdb_host.check_installed_duckdb_planning(
     read_duckdb_planning_data(value, 0, { val: 400, }),
   ) catch {
     InvalidDuckDBPlanningData => None

@@ -68,7 +68,7 @@ priv struct NativeLocalCatalogReadPort {
 
 ///|
 pub struct NativeLocalFileCompute {
-  priv settings : NativeLocalRegisteredComputeSettings
+  priv settings : @native_engine.RegisteredNativeComputeSettings
   priv physical : @resident.ResidentCooperativeCompute?
 }
 
@@ -126,7 +126,7 @@ pub fn NativeLocalFileRun::request_source_readers(
           Some({
             settings,
             physical: cooperative_compute.map(lend => {
-              lend(settings.engine_registration)
+              lend(settings.registration)
             }),
           }),
         )
@@ -407,6 +407,13 @@ fn collect_native_query_capture_inputs(
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
     let (facts, selected) = readers.select_query_occurrence(direct, index)
+    let receive = match selected {
+      SelectedCatalog(port, _) => {
+        let settings = port.original.settings
+        Some((settings.source_engine.query_receive)(settings.compute))
+      }
+      _ => None
+    }
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
         prepared,
@@ -416,15 +423,14 @@ fn collect_native_query_capture_inputs(
         values,
         fragment,
         ordered,
-        duckdb_source_ref=if selected is SelectedCatalog(_, _) {
-          Some(facts.source_ref)
-        } else {
-          None
-        },
+        registered_rows=receive.map(limits => {
+          source_ref: facts.source_ref,
+          max_rows: limits.max_rows(),
+        }),
       ).map_err(issue => Requirement(issue)),
     )
     if selected is SelectedCatalog(port, binding) {
-      guard port.physical is Some(open) else {
+      guard receive is Some(receive) && port.physical is Some(open) else {
         raise FilePreparationStop(Selection)
       }
       guard fragment is Some(fragment) else {
@@ -442,35 +448,21 @@ fn collect_native_query_capture_inputs(
         query_contract_body: protocol_bodies.0,
         evidence_contract_body: protocol_bodies.1,
       }
-      let profile : @local.ClientInstalledDuckDBProfile = {
-        database_schema: source.database_schema,
-        table: source.table,
-        query_contract_body: source.query_contract_body,
-        evidence_contract_body: source.evidence_contract_body,
-      }
-      let chosen = match
-        @local.prepare_client_resident_duckdb_acquisition(
+      let (capacity, physical) = match
+        (port.original.settings.source_engine.select_query)(
+          index,
+          source,
           requirement,
-          profile,
-          installed_planning?=binding.acquisition_planning.map(plan => {
-            (source.database_path, plan)
-          }),
-          admitted=protocols,
+          protocols,
+          binding.acquisition_planning,
+          receive,
         ) {
-        Ok(chosen) => chosen
+        Ok(selection) => selection
         Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
-        Err(NoCandidates) => raise FilePreparationStop(AcquisitionUnsupported)
+        Err(Unsupported) => raise FilePreparationStop(AcquisitionUnsupported)
         Err(InvalidContracts) =>
           raise FilePreparationStop(MissingQueryContracts)
-        Err(_) => raise FilePreparationStop(Selection)
-      }
-      guard @local.installed_duckdb_capture_capacity(chosen, profile~)
-        is Some(capacity) &&
-        @resident.prepare_resident_catalog_query(
-          index, source, requirement, capacity,
-        )
-        is Ok(physical) else {
-        raise FilePreparationStop(Selection)
+        Err(Selection) => raise FilePreparationStop(Selection)
       }
       let amounts = @local.installed_capture_capacity_values(capacity)
       resident_demands.push({
@@ -684,7 +676,7 @@ fn NativeLocalRequestSourceReaders::compute_capability(
   .bind(value => value)
   .bind(compute => {
     @native_engine.installed_compute_engine_capability(
-      compute.settings.engine_registration,
+      compute.settings.registration,
     )
   })
 }

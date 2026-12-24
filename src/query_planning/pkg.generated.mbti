@@ -149,6 +149,8 @@ pub fn query_requirement_usage(QueryRequirement) -> (Int32, Int32, Int32)
 
 pub fn query_scan_scope(QueryRequirement, QueryMaterialBudget) -> String raise @encode_core.EncodeFailure
 
+pub fn query_source_capture_schema_columns(QueryRequirement) -> Int32?
+
 pub fn query_source_evidence_fact_values(QuerySourceEvidenceFacts) -> Array[String]
 
 pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> FixedArray[String]

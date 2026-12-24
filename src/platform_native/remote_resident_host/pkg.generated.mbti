@@ -89,7 +89,7 @@ pub fn plan_resident_retained_input_transfer(@remote_runtime.NativeRemoteRuntime
 
 pub fn prepare_resident_cancelled_receiver_cleanup(@remote_journal.Journal, @execution_site.ExecutionSite, @remote_resident_site.ResidentSiteDelegation, @run_publication_host.ClientRecordedSourceCleanup, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_transfer_journal.Journal, @filesystem.Root, @remote_standard_host.NativeRemoteStandardTransferBindingLimits, () -> Bool) -> Result[() -> Result[Unit, ResidentStoppedRetainedCleanupIssue], ResidentStoppedRetainedCleanupIssue]
 
-pub fn prepare_resident_catalog_query(Int32, ResidentSourceConfiguration, @query_planning.QueryRequirement, @client_local_host.ClientInstalledCaptureCapacity) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue]
+pub fn prepare_resident_catalog_query(Int32, ResidentSourceConfiguration, @query_planning.QueryRequirement, @client_local_host.ClientInstalledCaptureCapacity, @host.CaptureConfiguration) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue]
 
 pub fn prepare_resident_completed_attempt(@remote_journal.Journal, ResidentExecution, ResidentRunAdmission, @remote_resident_site.ResidentSiteDelegation, String, () -> String, () -> Bool, retained_cleanup? : (@remote_transfer_journal.Journal, @filesystem.Root?, Int64)?) -> Result[ResidentCompletedAttempt, ResidentExecutionFailure]
 
@@ -119,7 +119,7 @@ pub fn prepare_resident_saved_input_cleanup(@remote_journal.Journal, @remote_tra
 
 pub fn prepare_resident_saved_output(@remote_journal.Journal, @execution_site.ExecutionSite, ResidentRunAdmission, @remote_resident_site.ResidentSiteDelegation, String, String, () -> String, () -> Bool) -> Result[ResidentSavedOutput, ResidentHostIssue]
 
-pub fn prepare_resident_source_inputs(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, Array[ResidentSourceConfiguration], requirements? : Array[@query_planning.QueryRequirement], plan? : @client_local_host.ClientInstalledManagedCapturePlan) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue]
+pub fn prepare_resident_source_inputs(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, Array[ResidentSourceConfiguration], requirements? : Array[@query_planning.QueryRequirement], plan? : @client_local_host.ClientInstalledManagedCapturePlan, catalog_sources? : Array[ResidentPhysicalSourceInput]) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue]
 
 pub fn[T] prepare_resident_source_occurrences(@run_publication_host.PreparedClientProgram, Array[T], (T) -> (String, String), (T) -> String, @client_local_host.ClientInstalledSequenceContracts, String, requirements? : Array[@query_planning.QueryRequirement]) -> Result[Array[(Int32, T, @query_planning.QueryRequirement)], ResidentSourceComputeIssue]
 
@@ -923,8 +923,8 @@ pub(all) enum ResidentSourceComputeIssue {
   EffectInput(@run_publication_host.ClientEffectRetainedInputIssue)
   Acquisition(@host_native.NativeReadOnlySourceIssue)
   CooperativeAcquisition(@host_native.CooperativeSourceFailure)
-  BroadResidualPreparation(@client_local_host.ClientQueryResidualIssue)
-  BroadResidualExecution(@client_local_host.ClientBroadResidualAdvanceIssue)
+  BroadResidualPreparation(@host.ClientBroadResidualPreparationIssue)
+  BroadResidualExecution(@host.ClientBroadResidualAdvanceIssue)
   BroadAcquisition(@host.BroadHostIssue)
   Execution(@host_native.NativeAcquisitionFailure)
   Capture
@@ -966,7 +966,7 @@ pub(all) enum ResidentSourceIssue {
   UnsupportedSource
   ForeignInput
   Query(@client_local_host.ClientLocalQueryIssue)
-  Acquisition(@client_local_host.ClientDuckDBAcquisitionIssue)
+  Acquisition(@host.ClientDuckDBAcquisitionIssue)
   Binding(@host_native.NativeReadOnlySourceIssue)
   Task(@run_publication_host.ClientTaskDispatchIssue)
   Fragment(@run_publication_host.ClientTaskFragmentIssue)

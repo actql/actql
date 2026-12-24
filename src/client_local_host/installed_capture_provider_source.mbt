@@ -131,9 +131,9 @@ pub fn begin_installed_managed_capture_source_read(
 }
 
 ///|
-/// Borrow the SAME pending DuckDB capture retained by the checked Plan.
+/// Borrow the same pending Catalog Query capture retained by the checked Plan.
 /// No Row read token, new query, capacity quote or read permission is issued.
-pub fn installed_managed_duckdb_capture(
+pub fn installed_managed_pending_catalog_query(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
