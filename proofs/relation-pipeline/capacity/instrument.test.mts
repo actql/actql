@@ -122,7 +122,10 @@ test('the handoff observer refuses changed and duplicated complete return anchor
 
 const rowsPath = 'src/execution_relation/bounded_binding_rows.mbt';
 const rows = readFileSync(new URL('../../../' + rowsPath, import.meta.url), 'utf8');
-const workspace = '  let workspace = working_row_workspace(generated, max_entries)';
+const workspace = `  let workspace = {
+    ..working_row_workspace(generated, max_entries),
+    after_reservation,
+  }`;
 for (const offset of [-1, 0, 1]) {
   test(`workspace boundary ${offset} preserves the original Task growth attachment`, () => {
     const changed = workspaceOverlay(rows, offset);
@@ -140,7 +143,7 @@ for (const offset of [-1, 0, 1]) {
 }
 test('workspace boundaries refuse changed, missing and duplicate original constructors', () => {
   for (const changed of [rows.replace(workspace, ''), rows + '\n' + workspace,
-    rows.replace(workspace, '  let workspace = working_row_workspace(foreign, max_entries)')]) {
+    rows.replace(workspace, workspace.replace('generated', 'foreign'))]) {
     assert.throws(() => workspaceOverlay(changed, 0), /Ambiguous workspace boundary site/);
   }
 });

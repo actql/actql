@@ -226,7 +226,10 @@ export const mutations: CapacityMutation[] = [
 ];
 export function workspaceOverlay(original: string, offset: unknown): string {
   assert(([-1, 0, 1] as readonly unknown[]).includes(offset), 'Unknown workspace boundary offset');
-  const before = '  let workspace = working_row_workspace(generated, max_entries)';
+  const before = `  let workspace = {
+    ..working_row_workspace(generated, max_entries),
+    after_reservation,
+  }`;
   assert.equal(original.split(before).length, 2, 'Ambiguous workspace boundary site');
   // Keep the original growth attachment. Passing the diagnostic limit into
   // working_row_workspace would expand it again for an attached Task, hiding

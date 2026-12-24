@@ -314,9 +314,10 @@ test('Resident original process launch does not inherit the Python producer load
   const start=runInNewContext(source.declaration+'\n'+source.startSite+'\nstartSite;',{
     residentPhase: (phase: string) => assert.equal(phase,'site-start'),
     root:f.root,common:['--publication-root','original-publication','--journal','original-journal',
-      '--runtime-root','original-bundle-root','--site-key','original-site','--site-generation','1',
+      '--runtime-root','original-bundle-root','--engine-root','original-engine-root',
+      '--site-key','original-site','--site-generation','1',
       '--poll-url','original-poll','--observation-url','original-observation'],
-    runtimeRoot: 'original-bundle-root',
+    runtimeRoot: 'original-bundle-root', engineRoot: 'original-engine-root',
     executable:'original-Resident',receiver:{origin:'https://receiver.invalid'},
     gateway:{origin:'https://gateway.invalid'},siteKey:'original-site',join,once,running,
     spawn:(command: string, args: readonly string[], options: CommandOptions) =>{
@@ -339,6 +340,7 @@ test('Resident original process launch does not inherit the Python producer load
   assert.equal(running.size,0);
   assert.equal(calls[0].command,'original-Resident');
   assert.equal(calls[0].args[0],'run');
+  assert.equal(calls[0].args[calls[0].args.indexOf('--engine-root') + 1], 'original-engine-root');
   assertSelectedChildEnvironment(original.lines[0].value);
   const controls: CommandReceipt[] = [],common=['--journal','original-journal','--http-library','original-library'];
   const context={assert,executable:'original-Resident',common,

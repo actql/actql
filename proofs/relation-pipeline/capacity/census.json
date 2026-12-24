@@ -8,6 +8,8 @@
       "fields": [
         "input",
         "available",
+        "scoped_projection",
+        "retired_after_reservation",
         "bindings",
         "predicate",
         "assertion",
@@ -131,6 +133,8 @@
         "presence_usage_start"
       ],
       "fieldTypes": {
+        "scoped_projection": "Bool",
+        "retired_after_reservation": "Ref[Bool]",
         "snapshot": "Array[(String, Value)]",
         "row_sources": "Array[BindingRowSource]",
         "stepped_metadata": "Bool",
