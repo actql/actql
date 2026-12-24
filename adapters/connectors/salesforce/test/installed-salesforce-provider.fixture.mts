@@ -6,10 +6,6 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import type {TestContext} from 'node:test';
-import * as generatedCommon from
-  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as generatedSalesforce from
-  '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,
   publishInstalledSalesforceEffect} from
@@ -18,6 +14,7 @@ import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../host/installed-salesforce-site.mjs';
 import {checkInstalledSalesforceSourceProfile, loadInstalledSalesforceSource} from
   '../host/installed-salesforce-source.mjs';
+import {salesforceCommonRuntimeUrl, salesforceProviderRuntimeUrl} from './adopted-salesforce-source.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
@@ -43,10 +40,10 @@ type FixtureOptions = {
 };
 type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};
 type Schema = Readonly<Record<string, Column>>;
-const moon = generatedCommon as typeof generatedCommon & LoaderOptions['moon'] &
-  EffectLoadOptions['moon'] & SourceLoadOptions['moon'];
-const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & EffectLoadOptions['salesforceMoon'] &
-  SourceLoadOptions['providerMoon'];
+const moon: LoaderOptions['moon'] & EffectLoadOptions['moon'] & SourceLoadOptions['moon'] =
+  await import(salesforceCommonRuntimeUrl.href);
+const salesforceMoon: EffectLoadOptions['salesforceMoon'] & SourceLoadOptions['providerMoon'] =
+  await import(salesforceProviderRuntimeUrl.href);
 
 export {moon, salesforceMoon};
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;

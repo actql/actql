@@ -4,6 +4,9 @@ import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 export const salesforceLocalPackage = new URL('./', import.meta.resolve('@actql/local-node'));
+export const salesforceCommonRuntimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
+export const salesforceProviderRuntimeUrl = new URL(
+  '_build/js/release/build/connectors/salesforce/host_node/host_node.js', salesforceLocalPackage);
 export const salesforceSourceRealization = 'salesforce-acquired';
 
 type HostOptions = Parameters<typeof openInstalledRemoteHttpHost>[0];

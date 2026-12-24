@@ -104,9 +104,8 @@ test('Connector SDK exposes opaque author contracts rather than concrete executi
 test('Salesforce semantic catalog does not own acquisition custody', () => {
   noDependency('connectors/salesforce/catalog', /^(?:connector_sdk|physical_cost|query_planning|execution_query|execution_relation|lowering_relation)$/u);
   const host = api('connectors/salesforce/host');
-  publicFunction(host, 'prepare_installed_salesforce_row_acquisition');
-  noPublic('connectors/salesforce/host', /SalesforceBroad|salesforce_broad/u);
-  opaque('connectors/salesforce/host', ['ManagedQuery']);
+  publicFunction(host, 'admit_installed_salesforce_http_source');
+  noPublic('connectors/salesforce/host', /SalesforceBroad|salesforce_broad|\bManagedQuery\b/u);
   for (const name of ['accept_row_run_values', 'capture_row_run']) {
     publicFunction(api('client_row_source_host'), name);
   }

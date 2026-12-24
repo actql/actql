@@ -12,8 +12,6 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
 import {ClientError, type SignedCheckpointAnswer} from '@actql/sdk';
-import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
@@ -25,10 +23,15 @@ import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs
 import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
 import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource} from '../host/installed-salesforce-source.mjs';
-import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
+import {openAdoptedSalesforceHttps, salesforceCommonRuntimeUrl, salesforceLocalPackage,
+  salesforceProviderRuntimeUrl, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
 import {readComputeEffectProgram, storedRecords} from './read-compute-effect.program.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
+
+type ProviderFixture = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+const commonMoon: ProviderFixture['commonMoon'] = await import(salesforceCommonRuntimeUrl.href);
+const salesforceMoon: ProviderFixture['salesforceMoon'] = await import(salesforceProviderRuntimeUrl.href);
 
 const resource = 'Test_Record__c';
 const principal = 'operator';
@@ -104,9 +107,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', effectReviewReaders}: UpdateOptions) {
-  type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
+    salesforceMoon,
     runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
@@ -193,7 +195,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
         : {resource, kind: 'update', fields: effectFields}, ...(secondUpdateMapping
       ? [{resource: 'Other_Record__c', kind: 'update', fields: effectFields}] : [])],
   }));
-  const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
+  const runtimeUrl = salesforceCommonRuntimeUrl;
   const {publishInstalledEffectProfile}: typeof import('../../../host-node/installed-effect.mjs') =
     await import(new URL('./adapters/host-node/installed-effect.mjs', salesforceLocalPackage).href);
   const published = await publishInstalledEffectProfile(profile, {root: directory, principalId: principal,
@@ -213,7 +215,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
       resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
     const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
     const sourcePublication = await publishInstalledSalesforceSource(sourceProfile, {root: directory, principalId: principal,
-      moon: await import(runtimeUrl.href), providerMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
+      moon: await import(runtimeUrl.href), providerMoon: salesforceMoon,
       runtimeBundleCid: bundle, resolveSecret: secret});
     if (conflictingCatalog) {
       const {source: effectPublication} = JSON.parse(await readFile(join(source, publicationFile), 'utf8')) as
