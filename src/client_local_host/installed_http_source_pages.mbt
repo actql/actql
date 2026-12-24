@@ -24,7 +24,13 @@ pub(all) enum InstalledHttpSourceMethod {
 pub(all) enum InstalledHttpSourceRoute {
   FixedPath(String, @http.CredentialReadRoute)
   SelectedExactPath(Map[String, String])
-  SelectedMetadataPath(Map[String, String])
+}
+
+///|
+pub(all) enum InstalledHttpSourceMetadataAuthorization {
+  NoMetadataAuthorization
+  ConfiguredMetadataResource
+  SelectedMetadataResource
 }
 
 ///|
@@ -32,7 +38,7 @@ pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
   verb : InstalledHttpSourceMethod
-  metadata : Bool
+  metadata : InstalledHttpSourceMetadataAuthorization
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }

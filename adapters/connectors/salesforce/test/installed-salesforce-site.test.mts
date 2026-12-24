@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -18,7 +19,7 @@ import {openSqliteCredentialJournal} from
   '../../../site-node/sqlite-credential-journal.mjs';
 import {retainSalesforceSiteCleanup} from
   '../host/installed-salesforce-site.mjs';
-import {INSTALLED_SALESFORCE_SOURCE_VERSION,
+import {checkInstalledSalesforceSourceProfile, INSTALLED_SALESFORCE_SOURCE_VERSION,
   publishInstalledSalesforceSource} from
   '../host/installed-salesforce-source.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -128,6 +129,22 @@ async function installed(t: TestContext, {entries, profile = {}, secret,
   };
   return {org, root, path, document, scopes, load};
 }
+
+test('the public Salesforce Source uses one limits and metadataResources envelope', () => {
+  const original = {
+    accountConfigurationWire: '{}',
+    connectorId: 'crm-main',
+    publicationPath: '/fixture/publication.json',
+    resources: ['Test_Record__c'],
+    siteProfilePath: '/fixture/site.json',
+    version: INSTALLED_SALESFORCE_SOURCE_VERSION,
+  };
+  assert.throws(() => checkInstalledSalesforceSourceProfile(original), {code: 'InvalidInstalledSourceProfile'});
+  assert.throws(() => checkInstalledSalesforceSourceProfile({...original, ...salesforceReadProfile,
+    metadataResources: {'salesforce:catalog:describe': 'other-resource'}}), {code: 'InvalidInstalledSourceProfile'});
+  assert.deepEqual(checkInstalledSalesforceSourceProfile({...original, ...salesforceReadProfile}).resources,
+    original.resources);
+});
 
 test('the final grant refuses a closed original immediate-permit issuer after an await', async t => {
   const setup = await installed(t, {entries: [accountEntry('read', 'delegate', {
@@ -1134,7 +1151,7 @@ for (const closeFailures of [0, 1]) {
       };
       try {
         await assert.rejects(publishInstalledSalesforceSource({
-          version: INSTALLED_SALESFORCE_SOURCE_VERSION,
+          version: INSTALLED_SALESFORCE_SOURCE_VERSION, ...salesforceReadProfile,
           accountConfigurationWire: configuration([
             accountEntry('records-read', 'allow', {
               connection: `salesforce:${setup.org.orgId}`,

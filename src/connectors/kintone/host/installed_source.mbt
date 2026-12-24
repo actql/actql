@@ -70,7 +70,7 @@ fn kintone_source_declaration(
 ///|
 fn kintone_source_operation(
   target : KintoneHttpTarget,
-  metadata : Bool,
+  metadata : @local.InstalledHttpSourceMetadataAuthorization,
 ) -> @local.InstalledHttpSourceOperation {
   {
     name: target.operation,
@@ -128,8 +128,8 @@ pub fn admit_kintone_source_definition(
     declaration: record_declaration(original),
     capacity,
     operations: [
-      kintone_source_operation(form, true),
-      kintone_source_operation(records, false),
+      kintone_source_operation(form, ConfiguredMetadataResource),
+      kintone_source_operation(records, NoMetadataAuthorization),
     ],
     codec: selection => {
       kintone_source_codec(

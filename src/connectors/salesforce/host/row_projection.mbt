@@ -121,6 +121,57 @@ fn salesforce_provider_projection(
 }
 
 ///|
+fn projection_columns(
+  plan : @catalog.ReadProjection,
+  schema : @schema.Schema,
+) -> @catalog.ReadProjection? {
+  projection_selected_columns(plan, @schema.field_count(schema), index => {
+    @schema.field_at(schema, index).map(field => {
+      (@schema.field_reference_name(field), @schema.field_contract(field))
+    })
+  })
+}
+
+///|
+fn projection_selected_columns(
+  plan : @catalog.ReadProjection,
+  width : Int32,
+  field_at : (Int32) -> (String, @contract.Contract)?,
+) -> @catalog.ReadProjection? {
+  let names = @catalog.read_projection_fields(plan)
+  if width != names.length() {
+    return None
+  }
+  let indices : Map[String, Int32] = Map([])
+  for source_column in 0..<names.length() {
+    let name = names[source_column]
+    if indices.contains(name) {
+      return None
+    }
+    indices[name] = source_column
+  }
+  let contracts : Array[@contract.Contract?] = Array::make(names.length(), None)
+  for output_column in 0..<names.length() {
+    guard field_at(output_column) is Some((name, contract)) &&
+      indices.get(name) is Some(source_column) else {
+      return None
+    }
+    if contracts[source_column] is Some(_) {
+      return None
+    }
+    contracts[source_column] = Some(contract)
+  }
+  let exact = []
+  for contract in contracts {
+    match contract {
+      Some(value) => exact.push(value)
+      None => return None
+    }
+  }
+  @catalog.bind_read_projection_contracts(plan, exact)
+}
+
+///|
 fn bind_salesforce_checked_projection(
   plan : @catalog.ReadProjection,
   schema : @schema.Schema,
@@ -128,7 +179,7 @@ fn bind_salesforce_checked_projection(
   site_declaration : @catalog.StaticDeclaration,
   source_view_cid : String,
 ) -> Result[@catalog.ReadProjection, SalesforceReadPreparationIssue] {
-  guard projection_columns(plan, schema) is Some((_, bound)) else {
+  guard projection_columns(plan, schema) is Some(bound) else {
     return Err(InvalidInputSchema)
   }
   if connector_instance != site_declaration.connector_id {
@@ -327,7 +378,7 @@ fn prepare_salesforce_declared_page_projection(
       }
       contract.map(value => (provider_columns[index], value))
     })
-    is Some((_, bound)) else {
+    is Some(bound) else {
     return Err(Preparation(InvalidInputSchema))
   }
   check_salesforce_bound_projection(declaration, bound, source_view_cid).map_err(issue => {

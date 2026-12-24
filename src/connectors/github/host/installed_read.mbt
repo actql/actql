@@ -79,7 +79,7 @@ pub fn admit_github_source_definition(
           name: @github.graphql_read_operation,
           route: FixedPath(@github.graphql_read_target, ExactPath),
           verb: JsonPost,
-          metadata: false,
+          metadata: NoMetadataAuthorization,
           request_headers: @catalog.request_headers(),
           response_headers: @github.acquisition_response_headers,
         },

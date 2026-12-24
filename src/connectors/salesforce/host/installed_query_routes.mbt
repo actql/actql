@@ -28,9 +28,9 @@ pub fn installed_salesforce_query_routes(
     operations: [
       {
         name: salesforce_describe_operation,
-        route: SelectedMetadataPath(describe_paths),
+        route: SelectedExactPath(describe_paths),
         verb: Get,
-        metadata: true,
+        metadata: SelectedMetadataResource,
         request_headers: [],
         response_headers: [],
       },
@@ -38,7 +38,7 @@ pub fn installed_salesforce_query_routes(
         name: @catalog.salesforce_query_read_operation,
         route: FixedPath(query, ExactOrChildPath),
         verb: Get,
-        metadata: false,
+        metadata: NoMetadataAuthorization,
         request_headers: [],
         response_headers: [],
       },

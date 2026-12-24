@@ -16,8 +16,8 @@ import type {bindInstalledSourceConstruction} from '../../../host-node/installed
 import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest} from '../../../host-node/in-process-client.mjs';
 import type {SalesforceDeclarationConstruction, SalesforceSiteDeclaration} from './installed-salesforce-site.mjs';
 
-type ProfileInput = Readonly<{accountConfigurationWire?: unknown; connectorId?: unknown;
-  publicationPath?: unknown; resources?: unknown; siteProfilePath?: unknown; version?: unknown}>;
+type ProfileInput = Readonly<{accountConfigurationWire?: unknown; connectorId?: unknown; limits?: unknown;
+  metadataResources?: unknown; publicationPath?: unknown; resources?: unknown; siteProfilePath?: unknown; version?: unknown}>;
 type ConfigRead = (path: string, limits: Readonly<{maxBytes: number}>) => unknown;
 type ConfigText = NonNullable<Parameters<typeof readPublicationFile>[1]>;
 type ConfigReaders = Readonly<{readText: ConfigText; parseJsonText?: (wire: string) => unknown}>;
@@ -62,13 +62,10 @@ type PublicationSetup = SiteSetup & SignalOptions & Readonly<{root: string; prin
 type Install = SiteSetup & Readonly<{moon: Runtime; construction: Construction}>;
 export const INSTALLED_SALESFORCE_SOURCE_VERSION =
   'actql-installed-salesforce-source/0.1';
-const profileKeys = Object.freeze(['accountConfigurationWire', 'connectorId',
+const profileKeys = Object.freeze(['accountConfigurationWire', 'connectorId', 'limits', 'metadataResources',
   'publicationPath', 'resources', 'siteProfilePath', 'version']);
-const adoptedProfileKeys = Object.freeze([...profileKeys, 'limits', 'metadataResources'].sort());
-const validProfileKeys = (profile: object) => {
-  const keys = Object.keys(profile).sort().join('\0');
-  return keys === profileKeys.join('\0') || keys === adoptedProfileKeys.join('\0');
-};
+const record = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 const declarationLimits = Object.freeze({maxBytes: 4_000_000,
   maxNodes: 400_000, maxDepth: 64});
 
@@ -82,7 +79,9 @@ const names = /^[A-Za-z_][A-Za-z0-9_]{0,254}$/u;
 export function checkInstalledSalesforceSourceProfile(profile: ProfileInput) {
   if (profile === null || typeof profile !== 'object' ||
       Array.isArray(profile) ||
-      !validProfileKeys(profile) ||
+      Object.keys(profile).sort().join('\0') !== profileKeys.join('\0') ||
+      !record(profile.limits) || !record(profile.metadataResources) ||
+      Object.keys(profile.metadataResources).length !== 0 ||
       profile.version !== INSTALLED_SALESFORCE_SOURCE_VERSION ||
       !text(profile.siteProfilePath) || !isAbsolute(profile.siteProfilePath) ||
       !text(profile.publicationPath) || !isAbsolute(profile.publicationPath) ||

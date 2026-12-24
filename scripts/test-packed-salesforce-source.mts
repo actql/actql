@@ -1,4 +1,4 @@
-import {adoptSalesforceReadSiteForTest} from '../adapters/connectors/salesforce/test/adopted-salesforce-source-adoption.fixture.mjs';
+import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from '../adapters/connectors/salesforce/test/adopted-salesforce-source-adoption.fixture.mjs';
 // The packed Local Host reading an installed Salesforce source, installed
 // outside this checkout and run without MoonBit: publish, a restarted Host
 // that restores the publication without provider I/O, discovery, a Program's
@@ -259,7 +259,7 @@ acceptance: try {
     siteKey: 'packed-site', namespaceId: 'packed-namespace',
     caPath: join(root, 'org.crt')}));
   await writeFile(join(root, 'source.json'), JSON.stringify({
-    version: 'actql-installed-salesforce-source/0.1',
+    version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile,
     siteProfilePath: join(root, 'site.json'),
     publicationPath: join(root, 'publication.json'),
     connectorId: 'crm-main',

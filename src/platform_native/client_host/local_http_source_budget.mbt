@@ -12,9 +12,7 @@ fn native_local_http_source_metadata_resources(
 ) -> Map[String, String]? {
   let operations = definition.operations
     .iter()
-    .filter(operation => {
-      operation.metadata && !(operation.route is SelectedMetadataPath(_))
-    })
+    .filter(operation => operation.metadata is ConfiguredMetadataResource)
   let expected : Array[String] = operations
     .map(operation => operation.name)
     .collect()

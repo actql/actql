@@ -31,7 +31,6 @@ const providerNames = ['anthropic', 'gemini', 'openai'];
 // Dedicated fixture packages compile these imports as ordinary package inputs.
 const connectorFixtureManifests = new Set([
   'src/connectors/duckdb/conformance/moon.pkg',
-  'src/connectors/salesforce/site_test/moon.pkg',
 ]);
 const hostDependencies = new Set([
   'execution_relation', 'physical_resources', 'query_planning', 'client_row_source_host', 'source_value',

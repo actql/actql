@@ -395,13 +395,13 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
   assert_eq(definition.declaration.view_bodies, declared.view_bodies)
   assert_eq(definition.declaration.manifest_entry, declared.manifest_entry)
   assert_true(definition.declaration.views[0].fields.contains("Id"))
-  assert_true(routes.operations[0].metadata)
-  assert_true(routes.operations[0].route is SelectedMetadataPath(_))
+  assert_true(routes.operations[0].metadata is SelectedMetadataResource)
+  assert_true(routes.operations[0].route is SelectedExactPath(_))
   assert_eq(
     routes.describe_paths.get(resource),
     Some("/services/data/v62.0/sobjects/Account/describe"),
   )
-  assert_false(routes.operations[1].metadata)
+  assert_true(routes.operations[1].metadata is NoMetadataAuthorization)
   assert_true(
     routes.operations[1].route
     is FixedPath("/services/data/v62.0/query", ExactOrChildPath),

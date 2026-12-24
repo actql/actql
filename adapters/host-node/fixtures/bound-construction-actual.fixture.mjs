@@ -1,5 +1,6 @@
 // Real Common/Resource parent, generated installation selection and filesystem.
 // No scope, declaration, RowSource, registration or cleanup owner is replaced.
+import {salesforceReadProfile} from '../../connectors/salesforce/test/adopted-salesforce-source-adoption.fixture.mjs';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {existsSync, readdirSync, readlinkSync, realpathSync} from 'node:fs';
@@ -166,6 +167,7 @@ export async function boundConstructionActualFixture(t) {
       journalRoot, orgId: '00D000000000001EAA', siteGeneration: 1, siteKey: name,
       namespaceId: name, caPath: api.caPath}));
     const value = {version: `actql-installed-salesforce-${role}/0.1`, connectorId: name,
+      ...(role === 'source' ? salesforceReadProfile : {}),
       siteProfilePath, publicationPath: join(root, `${name}-publication.json`),
       accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
         account_id: name, entries: [{entry_id: 'records', outcome: 'allow', principal: {all: true},

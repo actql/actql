@@ -1,3 +1,4 @@
+import {salesforceReadProfile} from '../connectors/salesforce/test/adopted-salesforce-source-adoption.fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp, open, readFile, rm, writeFile} from 'node:fs/promises';
@@ -271,7 +272,7 @@ test('installed Source identity bounds each published metadata file', async t =>
   const path = join(root, 'profile.json');
   const siteProfilePath = join(root, 'site.json');
   const publicationPath = join(root, 'publication.json');
-  const input = {version: 'actql-installed-salesforce-source/0.1', siteProfilePath,
+  const input = {version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile, siteProfilePath,
     publicationPath, connectorId: 'crm-main',
     accountConfigurationWire: '{"account_id":"a"}', resources: ['Test_Record__c']};
   const site = {siteGeneration: 1}, publication = {generation: 'a'};

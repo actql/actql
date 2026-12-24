@@ -356,7 +356,9 @@ test "Salesforce registers the adopted publication without resolving the Site co
     "sha256:109c7784a472f9e9bdb77f347b4244fa7b8b0429a88a8151ee912a17ced433d8",
   )
   assert_eq(admitted.definition.operations.length(), 2)
-  assert_true(admitted.definition.operations[0].metadata)
+  assert_true(
+    admitted.definition.operations[0].metadata is SelectedMetadataResource,
+  )
   assert_true(admitted.command is Some(_))
   assert_true(
     admit_installed_salesforce_http_source(adoption, {

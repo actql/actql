@@ -5,7 +5,7 @@ import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 
 // Keep the installed Salesforce page, result and credential limits. Describe
 // has one request and the same adopted resource as the following query.
-export const salesforceReadLimits = Object.freeze({
+const salesforceReadLimits = Object.freeze({
   maxResponseBytes: 4_000_000, maxTotalResponseBytes: 48_000_000,
   maxNodes: 400_000, maxDepth: 32, maxRows: 100, maxPages: 10, maxRequests: 11,
   perPage: 2000, maxCursorBytes: 2048, maxIdentityBytes: 4_000_000, maxTargetBytes: 24_000_000,
@@ -14,6 +14,8 @@ export const salesforceReadLimits = Object.freeze({
   maxDeclarationBytes: 4_000_000, maxDeclarationNodes: 400_000,
   maxSecretBytes: 65_536,
 });
+
+export const salesforceReadProfile = Object.freeze({limits: salesforceReadLimits, metadataResources: Object.freeze({})});
 
 export async function adoptSalesforceReadSiteForTest(
   input: Parameters<typeof adoptHttpsSiteForTest>[0],
@@ -26,7 +28,7 @@ export async function adoptSalesforceReadSiteForTest(
     files.set(name, original);
     return {...profile,
       siteProfilePath: join(configRoot, siteFile),
-      publicationPath: join(configRoot, name), limits: salesforceReadLimits, metadataResources: {}};
+      publicationPath: join(configRoot, name)};
   };
   const siteFile = input.siteFile ?? 'installed-site.json';
   return adoptHttpsSiteForTest({...input, siteFile, sourceInOperatorConfig: true,

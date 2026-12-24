@@ -2760,7 +2760,6 @@ jobs:
       - name: Build private runtime prerequisites for recovery
         run: |
           node scripts/build-runtime-packages.mjs local-node sdk
-          node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Prepare Local adapters for adopted Salesforce tests
         if: matrix.scope != 'provider-recovery'

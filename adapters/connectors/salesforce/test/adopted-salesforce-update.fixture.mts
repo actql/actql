@@ -1,4 +1,4 @@
-import {salesforceReadLimits} from './adopted-salesforce-source-adoption.fixture.mjs';
+import {salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
@@ -208,7 +208,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   if (withSource) {
     const profilePath = join(source, 'salesforce-query.json');
     const sourceProfile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, connectorId: 'crm-main',
-      limits: salesforceReadLimits, metadataResources: {},
+      ...salesforceReadProfile,
       siteProfilePath: join(source, siteFile), publicationPath: join(source, 'salesforce-query-publication.json'),
       resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
     const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');

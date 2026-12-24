@@ -26,7 +26,7 @@ priv struct NativeLocalHttpSourceOperation {
   name : String
   request : (String) -> @credential_resource.NativeCredentialOperation
   route : @local.InstalledHttpSourceRoute
-  metadata_resource : String?
+  metadata : @local.InstalledHttpSourceMetadataAuthorization
 }
 
 ///|
@@ -93,7 +93,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         credential: credential_material,
       },
       route: declared.route,
-      metadata_resource: self.metadata_resources.get(declared.name),
+      metadata: declared.metadata,
     })
   }
   Ok(
@@ -114,20 +114,25 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         }
         let routes = []
         for operation in operations {
-          let (path, route, metadata_resource) = match operation.route {
-            FixedPath(path, route) => (path, route, operation.metadata_resource)
-            SelectedExactPath(paths) | SelectedMetadataPath(paths) => {
-              guard selection.target_resource() is Some(resource) &&
-                paths.get(resource) is Some(path) else {
+          let resource = selection.target_resource()
+          let (path, route) = match operation.route {
+            FixedPath(path, route) => (path, route)
+            SelectedExactPath(paths) => {
+              guard resource.bind(value => paths.get(value)) is Some(path) else {
                 return Err(Some(HttpInvalidResponse))
               }
-              let metadata = if operation.route is SelectedMetadataPath(_) {
-                Some(resource)
-              } else {
-                operation.metadata_resource
-              }
-              (path, @connector_io.CredentialReadRoute::ExactPath, metadata)
+              (path, @connector_io.CredentialReadRoute::ExactPath)
             }
+          }
+          let metadata_resource = match operation.metadata {
+            NoMetadataAuthorization => None
+            ConfiguredMetadataResource =>
+              self.metadata_resources.get(operation.name)
+            SelectedMetadataResource => resource
+          }
+          guard operation.metadata is NoMetadataAuthorization ||
+            metadata_resource is Some(_) else {
+            return Err(Some(HttpInvalidResponse))
           }
           routes.push((operation, path, route, metadata_resource))
         }
@@ -263,7 +268,7 @@ fn admissible_http_source_route(
   }
   match route {
     FixedPath(path, _) => exact(path)
-    SelectedExactPath(paths) | SelectedMetadataPath(paths) =>
+    SelectedExactPath(paths) =>
       !paths.is_empty() &&
       paths.iter().all(entry => !entry.0.is_empty() && exact(entry.1))
   }

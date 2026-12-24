@@ -1,4 +1,4 @@
-import {adoptSalesforceReadSiteForTest} from './adopted-salesforce-source-adoption.fixture.mjs';
+import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
@@ -95,7 +95,7 @@ async function discoveryHost(t: TestContext, orgOptions: Pick<SiteFixture, 'numb
     adopted = undefined;
     readableResources = readable;
     await writeFile(profilePath, JSON.stringify({...profile, ...changes}));
-    const source = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, siteProfilePath: profilePath,
+    const source = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, ...salesforceReadProfile, siteProfilePath: profilePath,
       publicationPath: generationPath, connectorId, resources,
       accountConfigurationWire: accountConfiguration(readable)};
     await writeFile(sourceProfilePath, JSON.stringify(source));

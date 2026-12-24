@@ -1,3 +1,4 @@
+import {salesforceReadProfile} from '../connectors/salesforce/test/adopted-salesforce-source-adoption.fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
@@ -106,7 +107,7 @@ test('installed source identity includes the published generation',
     await writeFile(siteProfilePath, '{"siteGeneration":1}');
     await writeFile(publicationPath, '{"generation":"a"}');
     await writeFile(profilePath, JSON.stringify({
-      version: 'actql-installed-salesforce-source/0.1', siteProfilePath,
+      version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile, siteProfilePath,
       publicationPath, connectorId: 'crm-main',
       accountConfigurationWire: '{"account_id":"a"}',
       resources: ['Test_Record__c'],

@@ -162,7 +162,7 @@ pub fn[B] admit_installed_declared_http_list(
     name,
     route: FixedPath(route.path, match_path),
     verb: Get,
-    metadata: false,
+    metadata: NoMetadataAuthorization,
     request_headers: definition.request_headers,
     response_headers: definition.response_headers,
   }

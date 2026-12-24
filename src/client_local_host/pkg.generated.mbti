@@ -3387,6 +3387,12 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   Exchange(ExchangeIssue)
 }
 
+pub(all) enum InstalledHttpSourceMetadataAuthorization {
+  NoMetadataAuthorization
+  ConfiguredMetadataResource
+  SelectedMetadataResource
+}
+
 pub(all) enum InstalledHttpSourceMethod {
   Get
   JsonPost
@@ -3403,7 +3409,7 @@ pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
   verb : InstalledHttpSourceMethod
-  metadata : Bool
+  metadata : InstalledHttpSourceMetadataAuthorization
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -3481,7 +3487,6 @@ pub(all) struct InstalledHttpSourceRequest {
 pub(all) enum InstalledHttpSourceRoute {
   FixedPath(String, @connector_io.CredentialReadRoute)
   SelectedExactPath(Map[String, String])
-  SelectedMetadataPath(Map[String, String])
 }
 
 pub(all) enum InstalledHttpSourceSecret {
