@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
-import type {Client, Execution, SubmissionReference} from '@actql/sdk';
+import type {Client, Execution, RunState, SubmissionReference} from '@actql/sdk';
 import type {Exchange} from '../../adapters/site-node/https-exchange-fixture.mjs';
 
 const scenarios = ['credential', 'http-status', 'duplicate', 'retry', 'retry-at-limit'] as const;
@@ -92,6 +92,21 @@ async function observeInterruptedCase(t: TestContext, client: Client,
   }
 }
 
+function assertReplayedRun(original: RunState, replayed: RunState) {
+  const {updated_at: originalTime, result_availability: originalResults, ...originalState} = original;
+  const {updated_at: replayedTime, result_availability: replayedResults, ...replayedState} = replayed;
+  assert.deepEqual(replayedState, originalState);
+  assert(Date.parse(replayedTime) >= Date.parse(originalTime));
+  assert.deepEqual(Object.keys(replayedResults ?? {}).sort(), Object.keys(originalResults ?? {}).sort());
+  for (const [name, {observed_at: observedAt, ...availability}] of Object.entries(originalResults ?? {})) {
+    const next = replayedResults?.[name];
+    assert(next);
+    const {observed_at: replayedAt, ...replayedAvailability} = next;
+    assert.deepEqual(replayedAvailability, availability);
+    assert(Date.parse(replayedAt) >= Date.parse(observedAt));
+  }
+}
+
 export function testAdoptedHttpSourceContract({
   connector, connect, program, format, result, secret, paths, firstPage, secondPage, assertRows, adopt,
 }: Contract) {
@@ -144,7 +159,7 @@ export function testAdoptedHttpSourceContract({
           }
           const replay = await client.startSource(program, {format, submissionRef});
           assert.deepEqual(replay.ref, run.ref);
-          assert.deepEqual(await replay.status(), state);
+          assertReplayedRun(state, await replay.status());
           assert.deepEqual(provider.seen(), observed);
           assert.equal(probe.credentialResolutions(), scenario === 'credential' ? 1 : 0);
           t.diagnostic(JSON.stringify({run: state.run_id, status: state.status,
