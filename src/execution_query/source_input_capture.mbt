@@ -124,9 +124,11 @@ pub fn[P] capture_verified_source_input(
   let live = fn() {
     match (port.verify)(proof) {
       Some((current, bytes)) =>
+        // The completion was made from this exact read. Recheck its liveness
+        // once after the verifier, which can retire the original input.
         physical_equal(current, read) &&
         bytes == wire_bytes &&
-        @execution.completed_source_input_matches_read(output, current)
+        @execution.supplied_relation_read_available(current)
       None => false
     }
   }

@@ -113,3 +113,42 @@ test "Source input capture rejects equal foreign Program and changed bound invoc
     is Err(Unavailable),
   )
 }
+
+///|
+test "Source capture rejects the original read retired by its verifier" {
+  let prepared = source_input_unfiltered_program()
+  let acquisition = prepare_client_source_acquisition(prepared, 0, 0).unwrap()
+  let owner = @strategy.graph_task_owner(prepared.graph, 0).unwrap()
+  let sequence = @lower.prepare_sequence(owner, run_materials_limits().sequence).unwrap()
+  let rows = @execution.capture_input(
+    owner,
+    0,
+    [scalar_profile_cursor("{\"amount\":8,\"id\":2}")],
+    max_rows=1,
+    string_try_number_execution_limits().rows.input_values,
+  ).unwrap()
+  let live = Ref(true)
+  let retire = Ref(false)
+  let original = @execution.prepare_supplied_relation_read(owner, 0, rows, () => {
+    live.val
+  }).unwrap()
+  let port = @query.prepare_trusted_source_input_capture_port(
+    whole_source_capture_contracts(),
+    sequence,
+    acquisition,
+    @checked.source_identity(@strategy.graph_program(prepared.graph)),
+    2,
+    8,
+    fn(_ : Unit) {
+      if retire.val {
+        live.val = false
+      }
+      Some((original, 41))
+    },
+  ).unwrap()
+  let source = @query.capture_verified_source_input(port, ()).unwrap()
+  assert_true(@query.captured_source_available(source))
+  retire.val = true
+  assert_false(@query.captured_source_available(source))
+  assert_false(live.val)
+}
