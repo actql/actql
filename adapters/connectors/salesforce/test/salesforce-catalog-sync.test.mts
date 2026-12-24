@@ -61,7 +61,7 @@ type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] &
   Parameters<typeof observeSalesforceTargetSet>[0]['moon'] & Readonly<{
     salesforceCatalogResourceState(sync: unknown, name: string): number;
     salesforceReadProjectionSoql(plan: unknown): string;
-    salesforceReadProjectionObservationCid(plan: unknown): string;
+    salesforceReadProjectionObservationCid(plan: unknown): unknown;
     salesforceSingleWriteRequestCid(request: unknown, origin: string, maxWireBytes: number): unknown;
     salesforceSingleWriteRequestTargetIdentity(request: unknown, maxIdentityBytes: number): unknown;
     salesforcePrepareWriteTargetIdentity(projection: unknown, code: number, text: string,
@@ -391,8 +391,8 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
       ['Id'], 22));
     assert.equal(salesforceMoon.salesforceReadProjectionSoql(projection),
       'SELECT Id FROM Account');
-    assert.equal(salesforceMoon.salesforceReadProjectionObservationCid(
-      projection), result.observationCid);
+    assert.equal(checked(salesforceMoon.salesforceReadProjectionObservationCid(
+      projection)), result.observationCid);
     assert.throws(() => checked(salesforceMoon.salesforcePrepareReadProjection(
       result.observation,
       (binding as typeof binding & {namespace_id: string}).namespace_id, binding.principal, binding.environment,
@@ -1703,7 +1703,7 @@ test('Site HTTPS query follows the exact locator with bounded page delivery',
       {index: 1, rows: 1}]);
     assert.equal(result.rowCount, 2n);
     assert.notEqual(result.currentCatalog.observationCid,
-      salesforceMoon.salesforceReadProjectionObservationCid(plan));
+      checked(salesforceMoon.salesforceReadProjectionObservationCid(plan)));
     assert.equal(result.pages.length, 2);
     assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
       '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
