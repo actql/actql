@@ -54,9 +54,9 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/resolved_control_profile sha256:6c2bb8de6b1f74fc37ecd43a3b3b667ff660e46e09c32846d34544dcace804f9 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/control_operation_query sha256:411c0a6ceb270757a5ded2334285827387b9a67257e2b62bcc29fb28c4bd32ca -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_selector sha256:345ec8f736c15213fc6c312f010cccf9146ec43c0033221d1f3b385a0f74f269 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:1605f4c416af3b51ea0d2b0c27117d93748d7f7ee8659c4bfb54cb7be22d32cc -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:572ab9cf34ec739a7ab0cf4e8e176dd08e510093c4dcae7569428a78d8fa8386 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_plan_view sha256:113e82a21de1061dfb8a59a8d97d45b7c8b9d35af9964b5ed1a7c974cdb902a5 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_type sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_schema sha256:83f1ada252d57d81b8f64b4b7522ab3dff14b489a89e0f3aae29e5610a388b4b -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_expression_node sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd -->
@@ -65,7 +65,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_step sha256:ada75fc915fb14351ec4f7406071864b728d9ef2233f0a32fbc77dfce9f5089a -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_facts sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:70eae45d3d7bc077be961119b12005a35b9d16e90f0d124e468585bdb1c03f5f -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/static_explanation_view sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_context_view sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_source_generation sha256:b5603e21c94f2aceacb6b2ca74783379e0cdbce58b3ae1ca36a62cd5c0e5dbb8 -->
@@ -1454,8 +1454,8 @@ plan, resolved target or executable Run.
 
 Actual target/value observations, current permission, gate and approval MUST
 remain unknown and sealed Preview unavailable until their existing Owners
-observe them; contract minimum none is not permission, required approval is
-not human-only, and a Command's not-represented minimum is not none.
+observe them. Static Effect declarations carry contract and input identities.
+The Host and Account determine approval for execution.
 
 The envelope is static with provider I/O zero. Its projection does not start a
 Run, acquire a Source, invoke a Model or dispatch a write. Existing readonly

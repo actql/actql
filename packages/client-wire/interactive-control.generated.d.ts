@@ -2009,12 +2009,6 @@ export type WireEffectfulStaticPlanView = Readonly<{
                 "kind": "none";
             }>;
             "failure_policy": "halt" | "continue";
-            "minimum_approval": Readonly<{
-                "kind": "contract_minimum";
-                "value": "none" | "required";
-            }> | Readonly<{
-                "kind": "not_represented";
-            }>;
         }>)[];
     }>;
     "observation": "static";
@@ -2843,12 +2837,6 @@ export type WireExplanationContext = Readonly<{
                     "kind": "none";
                 }>;
                 "failure_policy": "halt" | "continue";
-                "minimum_approval": Readonly<{
-                    "kind": "contract_minimum";
-                    "value": "none" | "required";
-                }> | Readonly<{
-                    "kind": "not_represented";
-                }>;
             }>;
             "write_fields": Readonly<{
                 "state": "declared";
@@ -3056,12 +3044,6 @@ export type WireStaticExplanationView = Readonly<{
                     "kind": "none";
                 }>;
                 "failure_policy": "halt" | "continue";
-                "minimum_approval": Readonly<{
-                    "kind": "contract_minimum";
-                    "value": "none" | "required";
-                }> | Readonly<{
-                    "kind": "not_represented";
-                }>;
             }>)[];
         }>;
         "observation": "static";
@@ -3319,12 +3301,6 @@ export type WireStaticExplanationView = Readonly<{
                         "kind": "none";
                     }>;
                     "failure_policy": "halt" | "continue";
-                    "minimum_approval": Readonly<{
-                        "kind": "contract_minimum";
-                        "value": "none" | "required";
-                    }> | Readonly<{
-                        "kind": "not_represented";
-                    }>;
                 }>;
                 "write_fields": Readonly<{
                     "state": "declared";
@@ -3674,12 +3650,6 @@ export type WireRunExplanationContextView = Readonly<{
                                 "kind": "none";
                             }>;
                             "failure_policy": "halt" | "continue";
-                            "minimum_approval": Readonly<{
-                                "kind": "contract_minimum";
-                                "value": "none" | "required";
-                            }> | Readonly<{
-                                "kind": "not_represented";
-                            }>;
                         }>;
                         "write_fields": Readonly<{
                             "state": "declared";

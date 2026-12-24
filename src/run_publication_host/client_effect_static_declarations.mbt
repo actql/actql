@@ -25,7 +25,6 @@ pub(all) struct ClientEffectStaticMemberDeclaration {
   contract : ClientEffectStaticContractDeclaration
   input : ClientEffectStaticInputDeclaration
   failure_policy : String
-  minimum_approval : ClientEffectStaticMinimumApproval
 }
 
 ///|
@@ -48,47 +47,6 @@ pub(all) enum ClientEffectStaticDeclarationIssue {
   WorkLimit
   IncompleteInventory
   Member(ClientEffectMemberDescriptorIssue)
-}
-
-///|
-/// The original Mapping's minimum, not current authorization or an observed
-/// approval. A Command is not a Mapping with minimum "none".
-#derive(Eq, Debug)
-pub(all) enum ClientEffectStaticMinimumApproval {
-  ContractMinimumNone
-  ContractMinimumRequired
-  ContractMinimumNotRepresented
-}
-
-///|
-fn client_effect_static_mapping_minimum(
-  shapes : @stage_results.EffectMappingShapes,
-  stage : Int32,
-  effect_id : String,
-) -> Result[
-  ClientEffectStaticMinimumApproval,
-  ClientEffectStaticDeclarationIssue,
-] {
-  // The caller precharges this finite scan of the checked Mapping shapes.
-  for index in 0..<@stage_results.effect_mapping_shape_count(shapes) {
-    guard @stage_results.effect_mapping_shape_at(shapes, index) is Some(shape) else {
-      return Err(IncompleteInventory)
-    }
-    let selected = @stage_results.effect_result_binding_header(
-      @stage_results.effect_mapping_shape_effect(shape),
-    )
-    if @syntax.effect_header_stage(selected) != stage ||
-      @syntax.effect_header_id(selected) != effect_id {
-      continue
-    }
-    let mapping = @stage_results.effect_mapping_shape_contract(shape)
-    return if @environment.mapping_shape_approval_required(mapping) {
-      Ok(ContractMinimumRequired)
-    } else {
-      Ok(ContractMinimumNone)
-    }
-  }
-  Err(IncompleteInventory)
 }
 
 ///|
@@ -131,13 +89,11 @@ pub fn client_effect_static_declarations(
     return Err(WorkLimit)
   }
   let descriptor_work = count + mapping_count + command_count
-  // One outer read, a complete original Mapping scan, and three reads of its
-  // admitted body. Check sums before bounded division to avoid overflow.
-  if mapping_count > max_work - descriptor_work ||
-    max_work - descriptor_work - mapping_count < 4 {
+  // Each member also has one outer read and three admitted contract fields.
+  if max_work - descriptor_work < 4 {
     return Err(WorkLimit)
   }
-  let per_member_work = descriptor_work + mapping_count + 4
+  let per_member_work = descriptor_work + 4
   if count > max_work / per_member_work {
     return Err(WorkLimit)
   }
@@ -172,19 +128,10 @@ pub fn client_effect_static_declarations(
       (None, None) => NoRowInputDeclaration
       (Some(_), Some(_)) => return Err(IncompleteInventory)
     }
-    let (contract, minimum_approval) = if kind == "command" {
-      // For Commands this third component is Resource kind, not a Mapping URI.
-      (
-        CommandDeclaration(reference, cid, target),
-        ContractMinimumNotRepresented,
-      )
+    let contract = if kind == "command" {
+      CommandDeclaration(reference, cid, target)
     } else {
-      let minimum = match
-        client_effect_static_mapping_minimum(shapes, stage, id) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      (MappingDeclaration(reference, cid, target), minimum)
+      MappingDeclaration(reference, cid, target)
     }
     members.push({
       member_ordinal: index,
@@ -194,7 +141,6 @@ pub fn client_effect_static_declarations(
       contract,
       input,
       failure_policy: failure,
-      minimum_approval,
     })
   }
   Ok({

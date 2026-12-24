@@ -143,7 +143,7 @@ test "Native Local explain keeps the existing bounded PlanView refusal" {
 }
 
 ///|
-test "Native Effect explain keeps declared approval separate from current permission" {
+test "Native Effect explain keeps current approval unobserved" {
   let original = @local_host.native_client_submitted_preparation(
     local_effect_prefix_fixture_preparation(),
   )
@@ -159,11 +159,7 @@ test "Native Effect explain keeps declared approval separate from current permis
       "sha256:1be9426a9b8809a531aae1c2cac2bfe7bef35b4fccff982c52da4a4de350190b",
     ),
   )
-  assert_true(
-    wire.contains(
-      "\"minimum_approval\":{\"kind\":\"contract_minimum\",\"value\":\"required\"}",
-    ),
-  )
+  assert_false(wire.contains("\"minimum_approval\""))
   assert_true(
     wire.contains(
       "\"permission\":{\"reason\":\"not_observed\",\"state\":\"unknown\"}",
@@ -235,11 +231,7 @@ test "Native update explain retains the original unit Program environment and de
   )
   assert_true(wire.contains("\"unit_id\":\"source\""))
   assert_true(wire.contains("\"declared_target\":\"connector://crm/account\""))
-  assert_true(
-    wire.contains(
-      "\"minimum_approval\":{\"kind\":\"contract_minimum\",\"value\":\"none\"}",
-    ),
-  )
+  assert_false(wire.contains("\"minimum_approval\""))
   assert_true(
     wire.contains(
       "\"permission\":{\"reason\":\"not_observed\",\"state\":\"unknown\"}",
@@ -337,14 +329,7 @@ test "Native human Effect explain preserves declared targets and unknown decisio
   assert_true(
     display.contains("\"declared_target\":\"connector://crm/account\""),
   )
-  assert_true(
-    display.contains("\"kind\":\"contract_minimum\",\"value\":\"none\""),
-  )
-  assert_true(
-    display.contains(
-      "A contract minimum is not current permission or an approval decision.",
-    ),
-  )
+  assert_false(display.contains("Minimum approval"))
   for
     label in [
       "Permission", "Gate", "Approval", "Resolved targets", "Changed values",
@@ -365,16 +350,14 @@ test "Native human Effect explain preserves declared targets and unknown decisio
 }
 
 ///|
-test "Native human Effect explain does not turn required approval into a human-only gate" {
+test "Native human Effect explain shows approval as unobserved" {
   let wire = local_static_plan_view(
     @local_host.native_client_submitted_preparation(
       local_effect_prefix_fixture_preparation(),
     ),
   )
   let display = local_explain_reply(wire, false, verbose=true)
-  assert_true(
-    display.contains("\"kind\":\"contract_minimum\",\"value\":\"required\""),
-  )
+  assert_false(display.contains("Minimum approval"))
   assert_true(
     display.contains(
       "Approval: {\"reason\":\"not_observed\",\"state\":\"unknown\"}",
@@ -498,7 +481,7 @@ test "Human explain summary keeps declared Effects separate from current decisio
   let display = local_explain_reply(wire, false)
   assert_true(display.contains("Declared Effects: 1"))
   assert_true(display.contains("Declared target: \"connector://crm/account\""))
-  assert_true(display.contains("Minimum approval: \"none\" (contract minimum)"))
+  assert_false(display.contains("Minimum approval"))
   assert_true(display.contains("Permission: \"unknown\" (\"not_observed\")"))
   assert_true(display.contains("Preview: \"unavailable\" (\"not_sealed\")"))
   assert_false(display.contains("sha256:"))

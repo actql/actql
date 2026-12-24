@@ -122,9 +122,9 @@ The package exports built CSS, so consumers do not scan its Tailwind source.
 
 An SDK-admitted `actql-effectful-static-plan-view/0.1` retains the original
 computation ports and renders checked Effect declarations in a separate table.
-It does not create graph edges from declaration order. The view labels contract
-minima independently from unknown current permission, gates, approval, resolved
-targets and changed values; sealed Preview remains unavailable. Unsupported
+Declaration order carries no graph edges. Current permission, gates, approval,
+resolved targets and changed values remain unknown. Sealed Preview remains
+unavailable. Unsupported
 installed profiles still refuse rather than exposing a computation-only Plan
 as a complete Effectful static view.
 

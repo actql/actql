@@ -21003,10 +21003,10 @@
     },
     {
       "requirement_id": "actql.protocol.run/effectful-static.unobserved",
-      "statement_sha256": "085291c0a71224a0e05fa83cfd60839fc84245c2eb503456710d3e968a8c8653",
+      "statement_sha256": "5d3a0eed0006997a8335aea16cebb22c740be407a14360d24cb7bb3e80abc087",
       "status": "pending",
       "reason": "implementation_evidence_required",
-      "next_action": "Verify the same-original readonly issuer and public installed boundary with independent positive and negative evidence.",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
       "source": {
         "anchor": "effectful-static-plan-view",
         "kind": "prose"

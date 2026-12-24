@@ -53,6 +53,9 @@ test('Explanation Context admits structural declarations and refuses leaked or i
   for (const members of [[], Array(65).fill(mapping),
     [{...command, write_fields: mapping.write_fields}],
     [{...mapping, write_fields: command.write_fields}],
+    [{...mapping, declaration: {...mapping.declaration,
+      minimum_approval: {kind: 'contract_minimum', value: 'required'}}}],
+    [{...command, declaration: {...command.declaration, minimum_approval: {kind: 'not_represented'}}}],
   ]) assert.equal(validWireExplanationContextShape(contextWithMembers(members)), false);
   for (const item of [
     {...source, link_state: 'not_projected'},
@@ -94,7 +97,7 @@ test('versioned static Explanation composes the existing closed schema families'
     explanation_context: contextPin, explanation_expression_node: expressionPin,
     source_pushdown_step: pushdownPin, ...originalPins} = publicPins;
   assert.equal(pushdownPin, 'sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6');
-  assert.equal(contextPin, 'sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb');
+  assert.equal(contextPin, 'sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f');
   assert.equal(expressionPin, 'sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd');
   assert.match(added, /^sha256:[0-9a-f]{64}$/u);
   assert.match(saved, /^sha256:[0-9a-f]{64}$/u);
@@ -107,7 +110,10 @@ test('versioned static Explanation composes the existing closed schema families'
   // Current write parks share the existing Run View and controlled-state contracts.
   assert.equal(originalPins.controlled_run_state, 'sha256:eae860a6f564f069bd1f3cebb06867d14cdb1f3b68488213585485ac66381361');
   assert.equal(originalPins.run_view, 'sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15');
+  assert.equal(originalPins.effectful_static_plan_view,
+    'sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54');
   const precedingPins = {...originalPins,
+    effectful_static_plan_view: 'sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645',
     run_explanation_view: originalRunExplanationSchemaCid,
     run_plan_view: originalRunPlanSchemaCid,
     plan_view: 'sha256:51856c457b3eae9724d9626319ad865f38baee748f341f179d3575b2558c5bf4',
@@ -148,13 +154,16 @@ test('Saved Explanation Context has its own closed original Run response', () =>
   ]) assert.equal(validWireRunExplanationContextViewShape(value), false);
 });
 
-test('declared minimum none/required and Command not-represented remain separate from permission', () => {
+test('static Mapping and Command declarations preserve unknown operational approval', () => {
   for (const value of positiveEffectfulPlans) {
     assert.equal(validWireEffectfulStaticPlanViewShape(value), true);
     assert.deepEqual(value.observations.permission, {state: 'unknown', reason: 'not_observed'});
+    assert.deepEqual(value.observations.approval, {state: 'unknown', reason: 'not_observed'});
+    for (const declaration of value.effect_set.members) {
+      assert.equal(Object.hasOwn(declaration, 'minimum_approval'), false);
+    }
     assert.deepEqual(value.observations.preview, {state: 'unavailable', reason: 'not_sealed'});
   }
-  assert.deepEqual(commandMember.minimum_approval, {kind: 'not_represented'});
 });
 
 test('independent closed negatives refuse physical, approval and input-namespace inventions', () => {
@@ -163,9 +172,9 @@ test('independent closed negatives refuse physical, approval and input-namespace
 
 test('independent envelope canonical bytes stay fixed and validation does not mutate them', () => {
   const value = structuredClone(effectfulStaticPlan), before = canonicalText(value);
-  assert.equal(Buffer.byteLength(before), 3344);
+  assert.equal(Buffer.byteLength(before), 3278);
   assert.equal(createHash('sha256').update(before).digest('hex'),
-    '3517c301ab1ade01b82ac5dcefbd2b00420e9a6b103a7fea7ee6ba94bda278e6');
+    'b19c5e5672da8d7310357415cc2597aff8136e10c9d0de752bdcd6c4123ce102');
   assert.equal(validWireEffectfulStaticPlanViewShape(value), true);
   assert.equal(canonicalText(value), before);
 });

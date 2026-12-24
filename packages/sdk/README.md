@@ -107,9 +107,9 @@ separate `actql-effectful-static-plan-view/0.1` alternative. Its
 `computation.plan_view` is the unchanged computation component, not a full
 physical Effect DAG. `effect_set` contains checked declared Mapping targets,
 Command Resource kinds and inputs. Current permission/gate/approval and actual
-target/value observations remain unknown; sealed Preview is unavailable. A
-contract minimum is not permission. This read neither installs an Effect
-executor nor enables Effect `run.plan()` recovery on an unsupported Host.
+target/value observations remain unknown. Sealed Preview is unavailable.
+Effect execution and Effect `run.plan()` recovery still require the respective
+installed Host capabilities.
 
 `await run.inspect()` reads the currently authorized original Run. It does not
 recompile or execute the Program, acquire inputs, dispatch a Model or Effect,

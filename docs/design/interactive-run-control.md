@@ -366,10 +366,9 @@ issue a replacement original. This preserves all existing PlanView/map bytes
 and makes no new execution, approval or recovery decision.
 
 The nested DAG is explicitly a computation component. Declared Mapping target
-references and Command Resource kinds remain authoring facts. Contract minimum
-none/required/not-represented stays separate from current permission, gates and
-approval; unknown physical targets/changed values and unavailable sealed Preview
-are not replaced with guessed values, synthetic Checkpoints or ordered edges.
+references and Command Resource kinds remain authoring facts. Current permission,
+gates, approval, physical targets and changed values remain unknown. A sealed
+Preview remains unavailable. The declaration order carries no execution edges.
 The same finite member/work and complete read/emit bounds apply. Host current
 readonly authorization and public installed acceptance remain independent
 requirements; a Core projection or schema registration alone installs no support.

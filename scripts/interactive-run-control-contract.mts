@@ -416,21 +416,14 @@ export function interactiveRunControlSchemas() {
     object({kind: {const: 'table'}, table_name: text}),
     object({kind: {const: 'none'}}),
   ]};
-  const minimumApproval = {oneOf: [
-    object({kind: {const: 'contract_minimum'}, value: choice('none', 'required')}),
-    object({kind: {const: 'not_represented'}}),
-  ]};
   const unobserved = object({state: {const: 'unknown'}, reason: {const: 'not_observed'}});
   const effectDeclaration = object({
     member_ordinal: integer, stage_ordinal: integer, effect_id: text,
     effect_kind: choice('create', 'update', 'upsert', 'delete', 'store', 'command'),
     contract: declaredContract, input: declaredInput, failure_policy: choice('halt', 'continue'),
-    minimum_approval: minimumApproval,
-  }, [], [when('effect_kind', 'command', {properties: {
-    contract: {properties: {kind: {const: 'command'}}},
-    minimum_approval: {properties: {kind: {const: 'not_represented'}}},
-  }}, {properties: {contract: {properties: {kind: {const: 'mapping'}}},
-    minimum_approval: {properties: {kind: {const: 'contract_minimum'}}}}})]);
+  }, [], [when('effect_kind', 'command',
+    {properties: {contract: {properties: {kind: {const: 'command'}}}}},
+    {properties: {contract: {properties: {kind: {const: 'mapping'}}}}})]);
   schemas.effectful_static_plan_view = envelope('effectful_static_plan_view', {
     program_definition_cid: cid, parameter_values_cid: cid, check_environment_cid: cid,
     computation: object({scope: {const: 'computation_component'}, plan_view: ref('plan_view')}),

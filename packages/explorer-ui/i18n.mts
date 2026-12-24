@@ -74,7 +74,6 @@ const text = {
   unavailable: ["Unavailable", "取得不可"],
   absent: ["Absent", "値なし"],
   advancedOriginalPlan: ["Advanced · original Plan", "詳細 · 元のプラン"],
-  approvalNote: ["Contract minimum is not current permission. Required approval does not imply a human-only reviewer. Not represented does not mean none.", "契約上の最低要件は現在の権限とは異なります。承認必須でも承認者が人間に限られるわけではありません。「未表現」は「要件なし」を意味しません。"],
   askModelKind: ["Ask model", "モデル"],
   back: ["Back", "戻る"],
   beforeRun: ["Before run", "実行前"],
@@ -111,7 +110,6 @@ const text = {
   connection: ["connection", "接続"],
   continue: ["Continue", "続行"],
   contract: ["Contract", "契約"],
-  contractMinimum: ["Contract minimum", "契約上の最低要件"],
   controlRevision: ["control revision", "制御 revision"],
   copy: ["Copy", "コピー"],
   currentHostReviews: ["Current Host Checkpoint reviews", "現在の Host のチェックポイントレビュー"],
@@ -199,7 +197,6 @@ const text = {
   noRunSelected: ["No Run selected", "Run 未選択"],
   noRunYet: ["No Run yet", "Run 未開始"],
   noWaitingCheckpoints: ["No waiting Checkpoints in this authorized page.", "閲覧できるこのページに待機中のチェックポイントはありません。"],
-  notRepresented: ["Not represented", "未表現"],
   nullable: [" · nullable", "（NULL 可）"],
   occurrence: ["Occurrence", "出現箇所"],
   openQueryFile: ["Open query file", "クエリファイルを開く"],
@@ -322,8 +319,7 @@ const text = {
   unreadCheckpointPage: [" A further page exists; it has not been read.", " 次のページは未読です。"],
   unresolvedStageInput: [" · unresolved Stage input locator", " · 未解決のステージ入力位置"],
   write: ["Write", "書き込み"],
-  writeDeclaredApprovalRequiredForAtLeastOneOperation: ["Write declared · approval required for at least one operation", "書き込み先を宣言 · 承認が必要な操作あり"],
-  writeDeclaredApprovalRequirementUnknown: ["Write declared · approval requirement unknown", "書き込み先を宣言 · 承認要否は未確認"],
+  writeDeclared: ["Write declared", "書き込み先を宣言"],
   writePreviewIsUnavailable: ["Write preview is unavailable.", "書き込み内容は現在取得できません。"],
 };
 

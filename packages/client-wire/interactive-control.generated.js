@@ -14549,8 +14549,7 @@ const schemas = {
                                 "effect_kind",
                                 "contract",
                                 "input",
-                                "failure_policy",
-                                "minimum_approval"
+                                "failure_policy"
                             ],
                             "properties": {
                                 "member_ordinal": {
@@ -14692,42 +14691,6 @@ const schemas = {
                                         "halt",
                                         "continue"
                                     ]
-                                },
-                                "minimum_approval": {
-                                    "oneOf": [
-                                        {
-                                            "type": "object",
-                                            "additionalProperties": false,
-                                            "required": [
-                                                "kind",
-                                                "value"
-                                            ],
-                                            "properties": {
-                                                "kind": {
-                                                    "const": "contract_minimum"
-                                                },
-                                                "value": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "none",
-                                                        "required"
-                                                    ]
-                                                }
-                                            }
-                                        },
-                                        {
-                                            "type": "object",
-                                            "additionalProperties": false,
-                                            "required": [
-                                                "kind"
-                                            ],
-                                            "properties": {
-                                                "kind": {
-                                                    "const": "not_represented"
-                                                }
-                                            }
-                                        }
-                                    ]
                                 }
                             },
                             "allOf": [
@@ -14750,13 +14713,6 @@ const schemas = {
                                                         "const": "command"
                                                     }
                                                 }
-                                            },
-                                            "minimum_approval": {
-                                                "properties": {
-                                                    "kind": {
-                                                        "const": "not_represented"
-                                                    }
-                                                }
                                             }
                                         }
                                     },
@@ -14766,13 +14722,6 @@ const schemas = {
                                                 "properties": {
                                                     "kind": {
                                                         "const": "mapping"
-                                                    }
-                                                }
-                                            },
-                                            "minimum_approval": {
-                                                "properties": {
-                                                    "kind": {
-                                                        "const": "contract_minimum"
                                                     }
                                                 }
                                             }
@@ -20227,8 +20176,7 @@ const schemas = {
                                                     "effect_kind",
                                                     "contract",
                                                     "input",
-                                                    "failure_policy",
-                                                    "minimum_approval"
+                                                    "failure_policy"
                                                 ],
                                                 "properties": {
                                                     "member_ordinal": {
@@ -20370,42 +20318,6 @@ const schemas = {
                                                             "halt",
                                                             "continue"
                                                         ]
-                                                    },
-                                                    "minimum_approval": {
-                                                        "oneOf": [
-                                                            {
-                                                                "type": "object",
-                                                                "additionalProperties": false,
-                                                                "required": [
-                                                                    "kind",
-                                                                    "value"
-                                                                ],
-                                                                "properties": {
-                                                                    "kind": {
-                                                                        "const": "contract_minimum"
-                                                                    },
-                                                                    "value": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "none",
-                                                                            "required"
-                                                                        ]
-                                                                    }
-                                                                }
-                                                            },
-                                                            {
-                                                                "type": "object",
-                                                                "additionalProperties": false,
-                                                                "required": [
-                                                                    "kind"
-                                                                ],
-                                                                "properties": {
-                                                                    "kind": {
-                                                                        "const": "not_represented"
-                                                                    }
-                                                                }
-                                                            }
-                                                        ]
                                                     }
                                                 },
                                                 "allOf": [
@@ -20428,13 +20340,6 @@ const schemas = {
                                                                             "const": "command"
                                                                         }
                                                                     }
-                                                                },
-                                                                "minimum_approval": {
-                                                                    "properties": {
-                                                                        "kind": {
-                                                                            "const": "not_represented"
-                                                                        }
-                                                                    }
                                                                 }
                                                             }
                                                         },
@@ -20444,13 +20349,6 @@ const schemas = {
                                                                     "properties": {
                                                                         "kind": {
                                                                             "const": "mapping"
-                                                                        }
-                                                                    }
-                                                                },
-                                                                "minimum_approval": {
-                                                                    "properties": {
-                                                                        "kind": {
-                                                                            "const": "contract_minimum"
                                                                         }
                                                                     }
                                                                 }
@@ -21785,8 +21683,7 @@ const schemas = {
                                                 "effect_kind",
                                                 "contract",
                                                 "input",
-                                                "failure_policy",
-                                                "minimum_approval"
+                                                "failure_policy"
                                             ],
                                             "properties": {
                                                 "member_ordinal": {
@@ -21928,42 +21825,6 @@ const schemas = {
                                                         "halt",
                                                         "continue"
                                                     ]
-                                                },
-                                                "minimum_approval": {
-                                                    "oneOf": [
-                                                        {
-                                                            "type": "object",
-                                                            "additionalProperties": false,
-                                                            "required": [
-                                                                "kind",
-                                                                "value"
-                                                            ],
-                                                            "properties": {
-                                                                "kind": {
-                                                                    "const": "contract_minimum"
-                                                                },
-                                                                "value": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "none",
-                                                                        "required"
-                                                                    ]
-                                                                }
-                                                            }
-                                                        },
-                                                        {
-                                                            "type": "object",
-                                                            "additionalProperties": false,
-                                                            "required": [
-                                                                "kind"
-                                                            ],
-                                                            "properties": {
-                                                                "kind": {
-                                                                    "const": "not_represented"
-                                                                }
-                                                            }
-                                                        }
-                                                    ]
                                                 }
                                             },
                                             "allOf": [
@@ -21986,13 +21847,6 @@ const schemas = {
                                                                         "const": "command"
                                                                     }
                                                                 }
-                                                            },
-                                                            "minimum_approval": {
-                                                                "properties": {
-                                                                    "kind": {
-                                                                        "const": "not_represented"
-                                                                    }
-                                                                }
                                                             }
                                                         }
                                                     },
@@ -22002,13 +21856,6 @@ const schemas = {
                                                                 "properties": {
                                                                     "kind": {
                                                                         "const": "mapping"
-                                                                    }
-                                                                }
-                                                            },
-                                                            "minimum_approval": {
-                                                                "properties": {
-                                                                    "kind": {
-                                                                        "const": "contract_minimum"
                                                                     }
                                                                 }
                                                             }
@@ -23528,8 +23375,7 @@ const schemas = {
                                                             "effect_kind",
                                                             "contract",
                                                             "input",
-                                                            "failure_policy",
-                                                            "minimum_approval"
+                                                            "failure_policy"
                                                         ],
                                                         "properties": {
                                                             "member_ordinal": {
@@ -23671,42 +23517,6 @@ const schemas = {
                                                                     "halt",
                                                                     "continue"
                                                                 ]
-                                                            },
-                                                            "minimum_approval": {
-                                                                "oneOf": [
-                                                                    {
-                                                                        "type": "object",
-                                                                        "additionalProperties": false,
-                                                                        "required": [
-                                                                            "kind",
-                                                                            "value"
-                                                                        ],
-                                                                        "properties": {
-                                                                            "kind": {
-                                                                                "const": "contract_minimum"
-                                                                            },
-                                                                            "value": {
-                                                                                "type": "string",
-                                                                                "enum": [
-                                                                                    "none",
-                                                                                    "required"
-                                                                                ]
-                                                                            }
-                                                                        }
-                                                                    },
-                                                                    {
-                                                                        "type": "object",
-                                                                        "additionalProperties": false,
-                                                                        "required": [
-                                                                            "kind"
-                                                                        ],
-                                                                        "properties": {
-                                                                            "kind": {
-                                                                                "const": "not_represented"
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                ]
                                                             }
                                                         },
                                                         "allOf": [
@@ -23729,13 +23539,6 @@ const schemas = {
                                                                                     "const": "command"
                                                                                 }
                                                                             }
-                                                                        },
-                                                                        "minimum_approval": {
-                                                                            "properties": {
-                                                                                "kind": {
-                                                                                    "const": "not_represented"
-                                                                                }
-                                                                            }
                                                                         }
                                                                     }
                                                                 },
@@ -23745,13 +23548,6 @@ const schemas = {
                                                                             "properties": {
                                                                                 "kind": {
                                                                                     "const": "mapping"
-                                                                                }
-                                                                            }
-                                                                        },
-                                                                        "minimum_approval": {
-                                                                            "properties": {
-                                                                                "kind": {
-                                                                                    "const": "contract_minimum"
                                                                                 }
                                                                             }
                                                                         }
@@ -26030,8 +25826,7 @@ const schemas = {
                                                                                     "effect_kind",
                                                                                     "contract",
                                                                                     "input",
-                                                                                    "failure_policy",
-                                                                                    "minimum_approval"
+                                                                                    "failure_policy"
                                                                                 ],
                                                                                 "properties": {
                                                                                     "member_ordinal": {
@@ -26173,42 +25968,6 @@ const schemas = {
                                                                                             "halt",
                                                                                             "continue"
                                                                                         ]
-                                                                                    },
-                                                                                    "minimum_approval": {
-                                                                                        "oneOf": [
-                                                                                            {
-                                                                                                "type": "object",
-                                                                                                "additionalProperties": false,
-                                                                                                "required": [
-                                                                                                    "kind",
-                                                                                                    "value"
-                                                                                                ],
-                                                                                                "properties": {
-                                                                                                    "kind": {
-                                                                                                        "const": "contract_minimum"
-                                                                                                    },
-                                                                                                    "value": {
-                                                                                                        "type": "string",
-                                                                                                        "enum": [
-                                                                                                            "none",
-                                                                                                            "required"
-                                                                                                        ]
-                                                                                                    }
-                                                                                                }
-                                                                                            },
-                                                                                            {
-                                                                                                "type": "object",
-                                                                                                "additionalProperties": false,
-                                                                                                "required": [
-                                                                                                    "kind"
-                                                                                                ],
-                                                                                                "properties": {
-                                                                                                    "kind": {
-                                                                                                        "const": "not_represented"
-                                                                                                    }
-                                                                                                }
-                                                                                            }
-                                                                                        ]
                                                                                     }
                                                                                 },
                                                                                 "allOf": [
@@ -26231,13 +25990,6 @@ const schemas = {
                                                                                                             "const": "command"
                                                                                                         }
                                                                                                     }
-                                                                                                },
-                                                                                                "minimum_approval": {
-                                                                                                    "properties": {
-                                                                                                        "kind": {
-                                                                                                            "const": "not_represented"
-                                                                                                        }
-                                                                                                    }
                                                                                                 }
                                                                                             }
                                                                                         },
@@ -26247,13 +25999,6 @@ const schemas = {
                                                                                                     "properties": {
                                                                                                         "kind": {
                                                                                                             "const": "mapping"
-                                                                                                        }
-                                                                                                    }
-                                                                                                },
-                                                                                                "minimum_approval": {
-                                                                                                    "properties": {
-                                                                                                        "kind": {
-                                                                                                            "const": "contract_minimum"
                                                                                                         }
                                                                                                     }
                                                                                                 }
@@ -26467,7 +26212,7 @@ const schemas = {
         }
     }
 };
-export const interactiveControlRegistryCid = "sha256:25c78755e728ff84cea720ce0573f7243fe0625e325fe35fa30479bea4f6925e";
+export const interactiveControlRegistryCid = "sha256:437eb864e8b13b97a15030c81cc02ed5394da7cd0cadd950738c558d1ae24232";
 export const interactiveControlErrors = Object.freeze(["RunControlCapabilityRequired", "RunStateVersionUnsupported", "RunNotPaused", "CheckpointPending", "ControlRevisionConflict", "ControlOperationConflict", "ControlRevisionExhausted", "BreakpointUnresolved", "BreakpointAmbiguous", "BreakpointPlanMismatch", "BreakpointUnsupported", "BoundaryUnsupported", "InitialPauseUnsupported", "InspectionRetentionUnsupported", "SampleCaptureRequiredFailed", "GuardExceeded", "GuardUnavailable", "InvalidCostAmount", "ExecutionProfileConflict", "CLIOptionConflict", "InteractiveTTYRequired"]);
 const valid = structuralWireValidator({ schemas, extended: true });
 export function validWireControlQuantityShape(value) {

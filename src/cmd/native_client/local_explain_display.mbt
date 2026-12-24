@@ -122,16 +122,11 @@ fn local_explain_effects_verbose(
       local_explain_literal(local_explain_field(entry, "contract")) +
       "\n  Input: " +
       local_explain_literal(local_explain_field(entry, "input")) +
-      "\n  Minimum approval: " +
-      local_explain_literal(local_explain_field(entry, "minimum_approval")) +
       "\n  Failure policy: " +
       local_explain_literal(local_explain_field(entry, "failure_policy")) +
       "\n",
     )
   }
-  output.append(
-    "\nA contract minimum is not current permission or an approval decision.\n",
-  )
   let observations = local_explain_field(envelope, "observations")
   for
     (label, field) in [
@@ -402,25 +397,12 @@ fn local_explain_effects_summary(
         " " + local_explain_literal(local_explain_field(input, "table_name")),
       )
     }
-    let minimum = local_explain_field(entry, "minimum_approval")
-    let approval = if local_explain_field(minimum, "kind") ==
-      Json::string("contract_minimum") {
-      local_explain_literal(local_explain_field(minimum, "value")) +
-      " (contract minimum)"
-    } else {
-      "not represented"
-    }
     output.append(
-      "\n  Minimum approval: " +
-      approval +
       "\n  Failure policy: " +
       local_explain_literal(local_explain_field(entry, "failure_policy")) +
       "\n",
     )
   }
-  output.append(
-    "\nA contract minimum is not current permission or an approval decision.\n",
-  )
   let observations = local_explain_field(envelope, "observations")
   for
     (label, field) in [

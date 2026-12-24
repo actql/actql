@@ -6315,14 +6315,6 @@ pub(all) struct ClientEffectStaticMemberDeclaration {
   contract : ClientEffectStaticContractDeclaration
   input : ClientEffectStaticInputDeclaration
   failure_policy : String
-  minimum_approval : ClientEffectStaticMinimumApproval
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ClientEffectStaticMinimumApproval {
-  ContractMinimumNone
-  ContractMinimumRequired
-  ContractMinimumNotRepresented
 }
 
 pub struct ClientEffectTargetInstallationData {

@@ -37,16 +37,12 @@ function StoryHeading({story, context}: {story: ExplanationStoryModel; context: 
   const sources = context.filter(({origin}) => origin.kind === 'source').length;
   const models = context.filter(({origin}) => origin.kind === 'model_task').length;
   const effects = context.flatMap(({origin}) => origin.kind === 'effect_set' ? origin.members : []);
-  const requiresApproval = effects.some(({declaration}) => declaration.minimum_approval.kind === 'contract_minimum' &&
-    declaration.minimum_approval.value === 'required');
   const ja = story.locale === 'ja';
   const words = explorerCopy(ja);
   return <>
     <h1><StoryText text={story.narrative.summary}/></h1>
     <div className="story-chips">
-      {effects.length > 0 && <span className="workspace-chip" data-tone="amber">{requiresApproval
-        ? words.writeDeclaredApprovalRequiredForAtLeastOneOperation
-        : words.writeDeclaredApprovalRequirementUnknown}</span>}
+      {effects.length > 0 && <span className="workspace-chip" data-tone="amber">{words.writeDeclared}</span>}
       {sources > 0 && <span className="workspace-chip" data-tone="teal">{words.declaredSources(sources)}</span>}
       {models > 0 && <span className="workspace-chip" data-tone="lilac">{words.modelTasks(models)}</span>}
     </div>

@@ -30,7 +30,7 @@ export const effectfulStaticPlan: EffectPlan = {
     contract: {kind: 'mapping', reference: 'mapping:crm.account.v1',
       contract_cid: cid('c'), declared_target: 'connector://crm/account'},
     input: {kind: 'result', result_name: 'out'},
-    minimum_approval: {kind: 'contract_minimum', value: 'required'}}]},
+  }]},
   observation: 'static', provider_io: 0,
   observations: {resolved_targets: unknown(), changed_values: unknown(),
     permission: unknown(), gate: unknown(), approval: unknown(),
@@ -39,7 +39,7 @@ export const effectfulStaticPlan: EffectPlan = {
 export const commandMember: EffectPlan['effect_set']['members'][number] = {member_ordinal: 0, stage_ordinal: 0,
   effect_id: 'refresh', effect_kind: 'command', failure_policy: 'continue',
   contract: {kind: 'command', reference: 'command:refresh', contract_cid: cid('d'), resource_kind: 'dataset'},
-  input: {kind: 'none'}, minimum_approval: {kind: 'not_represented'}};
+  input: {kind: 'none'}};
 
 // Independently authored projection for the Explorer consumer. This vector
 // exercises presentation correspondence, not a compiler issuance or grant.
@@ -88,8 +88,6 @@ export function effectfulStaticExplanationFixture(): Explanation {
   return JSON.parse(JSON.stringify(view));
 }
 export const positiveEffectfulPlans: readonly EffectPlan[] = [effectfulStaticPlan,
-  {...effectfulStaticPlan, effect_set: {unit_id: 'source', members: [{...effectfulStaticPlan.effect_set.members[0],
-    minimum_approval: {kind: 'contract_minimum', value: 'none'}}]}},
   {...effectfulStaticPlan, effect_set: {unit_id: 'source', members: [commandMember]}},
   {...effectfulStaticPlan, effect_set: {unit_id: 'source', members: [{...effectfulStaticPlan.effect_set.members[0],
     effect_kind: 'store', input: {kind: 'table', table_name: 'private_write_input'}}]}},
@@ -108,10 +106,11 @@ export const negativeEffectfulPlans: readonly unknown[] = [
     preview: {state: 'available', checkpoint_cid: cid('e')}}},
   {...effectfulStaticPlan, effect_set: {unit_id: 'source', members: []}},
   {...effectfulStaticPlan, effect_set: {unit_id: 'source', members: Array(65).fill(member)}},
-  ...[{...commandMember, minimum_approval: {kind: 'contract_minimum', value: 'none'}},
-    {...member, minimum_approval: {kind: 'not_represented'}},
+  ...[{...commandMember, minimum_approval: {kind: 'not_represented'}},
+    {...member, minimum_approval: {kind: 'contract_minimum', value: 'required'}},
+    {...member, approval: {state: 'approved'}},
     {...member, contract: commandMember.contract},
-    {...member, minimum_approval: {kind: 'contract_minimum', value: 'human_only'}},
+    {...commandMember, contract: member.contract},
     {...member, contract: {...member.contract, resolved_target: 'captured-value'}},
     {...member, input: {...member.input, table_name: 'another-namespace'}},
     {...member, failure_policy: 'stop'},

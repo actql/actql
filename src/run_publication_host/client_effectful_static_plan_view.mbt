@@ -78,26 +78,6 @@ fn emit_effectful_static_member(
   @encode.end_object(writer)
   @encode.key(writer, "member_ordinal")
   @encode.number_value(writer, entry.member_ordinal.to_double())
-  @encode.key(writer, "minimum_approval")
-  @encode.begin_object(writer)
-  @encode.key(writer, "kind")
-  match entry.minimum_approval {
-    ContractMinimumNone | ContractMinimumRequired => {
-      @encode.string_value(writer, "contract_minimum")
-      @encode.key(writer, "value")
-      @encode.string_value(
-        writer,
-        if entry.minimum_approval == ContractMinimumRequired {
-          "required"
-        } else {
-          "none"
-        },
-      )
-    }
-    ContractMinimumNotRepresented =>
-      @encode.string_value(writer, "not_represented")
-  }
-  @encode.end_object(writer)
   @encode.key(writer, "stage_ordinal")
   @encode.number_value(writer, entry.stage_ordinal.to_double())
   @encode.end_object(writer)
