@@ -183,6 +183,18 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
   id : String,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@host.ClientRequestIdentity?, NativeClientRunJournalIssue] {
+  self
+  .checkpoint_locator_by_id_locked(scope, id, reads~)
+  .map(value => value.map(location => location.request))
+}
+
+///|
+fn NativeClientRunJournal::checkpoint_locator_by_id_locked(
+  self : NativeClientRunJournal,
+  scope : String,
+  id : String,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[@host.ClientCheckpointLocator?, NativeClientRunJournalIssue] {
   if !self.transaction_active {
     return Err(CustodyLost)
   }
@@ -223,5 +235,5 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
     ) else {
     return Err(CustodyLost)
   }
-  Ok(Some(record.request))
+  Ok(Some(location))
 }

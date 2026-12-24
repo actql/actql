@@ -225,13 +225,13 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let request = match
+  let locator = match
     self.journal.transaction_with_reads(
       () => {
         if !current() {
           return Err(AuthorizationDenied)
         }
-        let selected = self.journal.checkpoint_request_by_id_locked(
+        let selected = self.journal.checkpoint_locator_by_id_locked(
           scope,
           id,
           reads~,
@@ -247,6 +247,7 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
   }
+  let request = locator.request
   let reference = match
     self.lookup_submission_reference_by_request_id_with_operations(
       crypto,
@@ -271,7 +272,7 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
       now,
       operations~,
       capture~,
-      resuming_only~,
+      resume_locator=if resuming_only { Some(locator) } else { None },
     ) {
     Ok(Some(value)) => value
     Ok(None) if resuming_only => return Ok(None)
@@ -307,27 +308,35 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
           checkpoint.artifact.checkpoint_cid == original.checkpoint_cid else {
           return Err(CustodyLost)
         }
+        if resuming_only &&
+          checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+          record.revision != original.revision {
+          // A claim committed since selection belongs to another Work.
+          return Ok(None)
+        }
         if !current() {
           return Err(AuthorizationDenied)
         }
-        Ok({
-          reference,
-          request,
-          run_definition_cid: original.run_definition_cid,
-          checkpoint_id: id,
-          checkpoint_cid: original.checkpoint_cid,
-          kind: checkpoint.artifact.checkpoint.kind,
-          recorded_effect_answer: checkpoint.artifact.checkpoint.kind ==
-          @checkpoint.EffectSet &&
-          checkpoint.verified_wire is Some(_),
-        })
+        Ok(
+          Some({
+            reference,
+            request,
+            run_definition_cid: original.run_definition_cid,
+            checkpoint_id: id,
+            checkpoint_cid: original.checkpoint_cid,
+            kind: checkpoint.artifact.checkpoint.kind,
+            recorded_effect_answer: checkpoint.artifact.checkpoint.kind ==
+            @checkpoint.EffectSet &&
+            checkpoint.verified_wire is Some(_),
+          }),
+        )
       },
       reads~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok(Some(selected))
+  Ok(selected)
 }
 
 ///|

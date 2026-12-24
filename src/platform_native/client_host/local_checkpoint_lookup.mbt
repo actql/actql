@@ -128,7 +128,7 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
-  resuming_only~ : Bool = false,
+  resume_locator~ : @host.ClientCheckpointLocator? = None,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
@@ -183,9 +183,12 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
     // itself for authenticated inspection and duplicate answers.
     match record.checkpoint {
       None => Ok(None)
-      Some(checkpoint) if resuming_only &&
+      Some(checkpoint) if resume_locator is Some(locator) &&
         checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-        original.run_state_original is Some(_) => Ok(None)
+        original.run_state_original is Some(_) &&
+        !pending_model_resume_after_producer_stop(
+          original, record, checkpoint, locator,
+        ) => Ok(None)
       Some(checkpoint) =>
         Ok(
           Some({
@@ -440,4 +443,25 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
       state: checkpoint.state,
     }),
   )
+}
+
+///|
+// A Run's waiting producer can have returned before an approved resume
+// starts. The selected locator owns that stop's admitted revision.
+fn pending_model_resume_after_producer_stop(
+  original : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  locator : @host.ClientCheckpointLocator,
+) -> Bool {
+  !run.cancellation_requested() &&
+  checkpoint.state.status == @publication.Resuming &&
+  checkpoint.artifact.checkpoint_cid == locator.checkpoint_cid &&
+  checkpoint.resolution_cid is Some(_) &&
+  checkpoint.resume_intent is Some({ state: @checkpoint.ResumePending, .. }) &&
+  locator.waiting_revision < run.revision &&
+  original.restored_state_original.bind(saved => {
+    saved.checkpoint_producer_stopped_revision(checkpoint)
+  }) ==
+  Some(locator.waiting_revision)
 }
