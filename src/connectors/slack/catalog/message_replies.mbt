@@ -123,26 +123,14 @@ fn replies_row_equal(
     return Ok(false)
   }
   for index in 0..<left.length() {
-    let equality = match
-      @admitted.start_complete_equality(
+    match
+      slack_checked_values_equal(
         left[index],
         right[index],
         replies.limits.comparison,
       ) {
-      Ok(value) => value
-      Err(_) => return Err(BudgetExceeded)
-    }
-    while true {
-      match @admitted.advance_complete_equality(equality, 1) {
-        EqualityContinue(work=_) => ()
-        EqualityComplete(equal~, work=_) => {
-          if !equal {
-            return Ok(false)
-          }
-          break
-        }
-        EqualityFailed(_, work=_) => return Err(BudgetExceeded)
-      }
+      Ok(true) => ()
+      result => return result
     }
   }
   Ok(true)

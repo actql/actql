@@ -2,7 +2,6 @@
 pub(all) struct SlackMessageProjectionLimits {
   max_rows : Int32
   max_occurrences : Int32
-  max_work : Int32
   comparison : @admitted.Limits
 }
 
@@ -20,57 +19,24 @@ pub struct SlackMessageProjection {
 }
 
 ///|
-priv struct SlackMessageProjectionWork {
-  limits : SlackMessageProjectionLimits
-  mut remaining : Int32
-}
-
-///|
 priv struct SlackMessageOccurrence {
   page : SlackMessagePage
   index : Int32
 }
 
 ///|
-fn projection_spend(work : SlackMessageProjectionWork, amount : Int32) -> Bool {
-  if amount < 0 || amount > work.remaining {
-    return false
-  }
-  work.remaining -= amount
-  true
-}
-
-///|
-fn projection_equal(
-  work : SlackMessageProjectionWork,
+fn slack_checked_values_equal(
   left : @admitted.CheckedValue,
   right : @admitted.CheckedValue,
+  limits : @admitted.Limits,
 ) -> Result[Bool, SlackMessagePageIssue] {
-  if !projection_spend(work, 1) {
+  guard @admitted.start_complete_equality(left, right, limits) is Ok(equality) else {
     return Err(BudgetExceeded)
   }
-  let equality = match
-    @admitted.start_complete_equality(left, right, work.limits.comparison) {
-    Ok(value) => value
-    Err(_) => return Err(BudgetExceeded)
-  }
   while true {
-    if work.remaining <= 0 {
-      @admitted.cancel_complete_equality(equality)
-      return Err(BudgetExceeded)
-    }
     match @admitted.advance_complete_equality(equality, 1) {
-      EqualityContinue(work=used) =>
-        if !projection_spend(work, used) {
-          @admitted.cancel_complete_equality(equality)
-          return Err(BudgetExceeded)
-        }
-      EqualityComplete(equal~, work=used) => {
-        if !projection_spend(work, used) {
-          return Err(BudgetExceeded)
-        }
-        return Ok(equal)
-      }
+      EqualityContinue(work=_) => ()
+      EqualityComplete(equal~, work=_) => return Ok(equal)
       EqualityFailed(_, work=_) => return Err(BudgetExceeded)
     }
   }
@@ -79,7 +45,7 @@ fn projection_equal(
 
 ///|
 fn projection_reaction_field(
-  work : SlackMessageProjectionWork,
+  comparison : @admitted.Limits,
   value : @admitted.Value,
   name : String,
 ) -> Result[@admitted.CheckedValue, SlackMessagePageIssue] {
@@ -87,9 +53,6 @@ fn projection_reaction_field(
     return Err(InconsistentThread)
   }
   for index in 0..<@admitted.element_count(fields) {
-    if !projection_spend(work, 1) {
-      return Err(BudgetExceeded)
-    }
     let (key, original) = @admitted.element_at(fields, index).unwrap()
     if key == name {
       let contract = match name {
@@ -101,17 +64,9 @@ fn projection_reaction_field(
             nullable=true,
           ).unwrap()
       }
-      // Recheck a subvalue of the original checked reaction. No row or JSON
-      // replacement is emitted, and the bounded traversal is charged as work.
-      guard @admitted.recheck_runtime_value_usage(
-          original,
-          contract,
-          work.limits.comparison,
-        )
-        is Some((checked, nodes, text)) else {
-        return Err(BudgetExceeded)
-      }
-      if !projection_spend(work, nodes) || !projection_spend(work, text) {
+      // Rebind the checked reaction member for the bounded value comparison.
+      guard @admitted.recheck_runtime_value(original, contract, comparison)
+        is Some(checked) else {
         return Err(BudgetExceeded)
       }
       return Ok(checked)
@@ -122,7 +77,7 @@ fn projection_reaction_field(
 
 ///|
 fn projection_reactions_equal(
-  work : SlackMessageProjectionWork,
+  comparison : @admitted.Limits,
   left : @admitted.CheckedValue,
   right : @admitted.CheckedValue,
   left_presence : Array[Bool],
@@ -135,24 +90,21 @@ fn projection_reactions_equal(
         return Ok(false)
       }
       for index in 0..<count {
-        if !projection_spend(work, 1) {
-          return Err(BudgetExceeded)
-        }
         let x = @admitted.element_at(a, index).unwrap()
         let y = @admitted.element_at(b, index).unwrap()
         for name in ["name", "count", "users"] {
           if name == "users" && !(left_presence[index] && right_presence[index]) {
             continue
           }
-          let first = match projection_reaction_field(work, x, name) {
+          let first = match projection_reaction_field(comparison, x, name) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          let second = match projection_reaction_field(work, y, name) {
+          let second = match projection_reaction_field(comparison, y, name) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          match projection_equal(work, first, second) {
+          match slack_checked_values_equal(first, second, comparison) {
             Ok(true) => ()
             result => return result
           }
@@ -160,13 +112,13 @@ fn projection_reactions_equal(
       }
       Ok(true)
     }
-    _ => projection_equal(work, left, right)
+    _ => slack_checked_values_equal(left, right, comparison)
   }
 }
 
 ///|
 fn projection_occurrences_equal(
-  work : SlackMessageProjectionWork,
+  comparison : @admitted.Limits,
   left : SlackMessageOccurrence,
   right : SlackMessageOccurrence,
 ) -> Result[Bool, SlackMessagePageIssue] {
@@ -175,22 +127,19 @@ fn projection_occurrences_equal(
   let af = left.page.facts[left.index]
   let bf = right.page.facts[right.index]
   for index in 0..<a.length() {
-    if !projection_spend(work, 1) {
-      return Err(BudgetExceeded)
-    }
     if !(af.established[index] && bf.established[index]) {
       continue
     }
     let result = if index == 7 {
       projection_reactions_equal(
-        work,
+        comparison,
         a[index],
         b[index],
         af.reaction_users,
         bf.reaction_users,
       )
     } else {
-      projection_equal(work, a[index], b[index])
+      slack_checked_values_equal(a[index], b[index], comparison)
     }
     match result {
       Ok(true) => ()
@@ -217,7 +166,6 @@ pub fn coalesce_slack_message_originals_view(
 ) -> Result[SlackMessageProjection, SlackMessagePageIssue] {
   if limits.max_rows <= 0 ||
     limits.max_occurrences <= 0 ||
-    limits.max_work <= 0 ||
     limits.comparison.max_nodes <= 0 ||
     limits.comparison.max_depth <= 0 ||
     limits.comparison.max_text_bytes <= 0 {
@@ -226,21 +174,17 @@ pub fn coalesce_slack_message_originals_view(
   if !history.completed {
     return Err(HistoryUnavailable)
   }
-  let work = { limits, remaining: limits.max_work, }
   let pages = []
   for page in history.pages {
-    if !projection_spend(work, 1) || pages.length() >= limits.max_occurrences {
+    if pages.length() >= limits.max_occurrences {
       return Err(BudgetExceeded)
     }
     pages.push(page)
   }
   for protocol in replies {
-    if !projection_spend(work, 1) {
-      return Err(BudgetExceeded)
-    }
     guard protocol.completed else { return Err(HistoryUnavailable) }
     for page in protocol.pages {
-      if !projection_spend(work, 1) || pages.length() >= limits.max_occurrences {
+      if pages.length() >= limits.max_occurrences {
         return Err(BudgetExceeded)
       }
       pages.push(page.original)
@@ -252,7 +196,7 @@ pub fn coalesce_slack_message_originals_view(
   let mut total = 0
   for page in pages {
     for index in 0..<page.rows.length() {
-      if !projection_spend(work, 1) || total >= limits.max_occurrences {
+      if total >= limits.max_occurrences {
         return Err(BudgetExceeded)
       }
       total += 1
@@ -261,17 +205,18 @@ pub fn coalesce_slack_message_originals_view(
         row[2].value is @admitted.Text(ts) else {
         return Err(InvalidCell("id"))
       }
-      if !projection_spend(work, id.length()) ||
-        !projection_spend(work, ts.length()) {
-        return Err(BudgetExceeded)
-      }
       let occurrence = { page, index, }
       match occurrences.get(id) {
         Some(previous) => {
           // Compare all established observations, including later facts absent
           // from the first row. Omission never erases a previous observation.
           for before in previous {
-            match projection_occurrences_equal(work, before, occurrence) {
+            match
+              projection_occurrences_equal(
+                limits.comparison,
+                before,
+                occurrence,
+              ) {
               Ok(true) => ()
               Ok(false) => return Err(InconsistentThread)
               Err(issue) => return Err(issue)
@@ -288,9 +233,6 @@ pub fn coalesce_slack_message_originals_view(
         }
       }
       if row[5].value is @admitted.Text(root) && root != ts {
-        if !projection_spend(work, root.length()) {
-          return Err(BudgetExceeded)
-        }
         let members = match children.get(root) {
           Some(value) => value
           None => {
@@ -308,9 +250,6 @@ pub fn coalesce_slack_message_originals_view(
   // children. This is consistency, not an atomic/latest snapshot assertion.
   for page in pages {
     for index in 0..<page.rows.length() {
-      if !projection_spend(work, 1) {
-        return Err(BudgetExceeded)
-      }
       let row = page.rows[index]
       if row[2].value is @admitted.Text(ts) &&
         children.get(ts) is Some(members) &&

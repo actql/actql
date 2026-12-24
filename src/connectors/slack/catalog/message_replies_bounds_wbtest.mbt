@@ -88,10 +88,11 @@ test "Slack replies accept a complete page with more bytes than the decode node 
   assert_true(
     next_slack_message_replies_request(replies, page).unwrap() is None,
   )
-  let result = coalesce_slack_message_originals(history, [replies], {
-    ..projection_limits(),
-    max_work: limits.page.max_nodes,
-  }).unwrap()
+  let result = coalesce_slack_message_originals(
+    history,
+    [replies],
+    projection_limits(),
+  ).unwrap()
   let (_, keys) = slack_message_projection_values(result)
   assert_eq(keys, ["C1:1.000001", "C1:2.000001"])
 }

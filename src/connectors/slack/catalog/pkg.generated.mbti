@@ -183,7 +183,6 @@ pub struct SlackMessageProjection {
 pub(all) struct SlackMessageProjectionLimits {
   max_rows : Int32
   max_occurrences : Int32
-  max_work : Int32
   comparison : @value_admission.Limits
 }
 

@@ -3,7 +3,6 @@ fn projection_limits() -> SlackMessageProjectionLimits {
   {
     max_rows: 16,
     max_occurrences: 64,
-    max_work: 100000,
     comparison: { max_nodes: 2048, max_depth: 16, max_text_bytes: 32768, },
   }
 }
@@ -260,7 +259,6 @@ test "Slack coalescence bounds every occurrence and comparison without changing 
   let replies = projection_replies(page, "[" + projection_parent("") + "]")
   for
     limits in [
-      { ..projection_limits(), max_work: 1, },
       { ..projection_limits(), max_occurrences: 1, },
       {
         ..projection_limits(),

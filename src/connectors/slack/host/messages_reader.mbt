@@ -75,7 +75,6 @@ fn slack_messages_codec(
     projection_limits: {
       max_rows: read.bounds.max_rows,
       max_occurrences: read.bounds.max_rows,
-      max_work: limits.max_nodes,
       comparison: reply_limits.comparison,
     },
     channels: [],
