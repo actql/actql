@@ -274,6 +274,7 @@ fn effect_operation_source_plan_fixture(
   source_request~ : String? = None,
   source_declaration~ : @row_source_host.RowDeclaration? = None,
   whole_policy~ : @row_source_host.RowInputLimits? = None,
+  whole_transfer_bytes~ : Int64? = None,
   host_listing_items~ : Int32? = None,
   host_artifact_bytes~ : Int32? = None,
   whole_policy_for~ : ((@publication_host.PreparedClientEffectComputation) -> @row_source_host.RowInputLimits)? = None,
@@ -561,6 +562,8 @@ fn effect_operation_source_plan_fixture(
       None =>
         whole_policy.unwrap_or(installed_row_input_policy(3, 2048, 1000, 20, 3))
     }
+    let page_bytes = policy.page.max_bytes.to_int64()
+    let transfer_bytes = whole_transfer_bytes.unwrap_or(page_bytes)
     let whole_plan = prepare_installed_effect_managed_source_plan(
       prepared,
       request,
@@ -578,8 +581,8 @@ fn effect_operation_source_plan_fixture(
       ],
       original_row_query_contract_fixture,
       original_row_evidence_contract_fixture,
-      [policy.page.max_bytes.to_int64(), policy.page.max_bytes.to_int64()],
-      [policy.page.max_bytes.to_int64(), policy.page.max_bytes.to_int64()],
+      [transfer_bytes, transfer_bytes],
+      [page_bytes, page_bytes],
       contracts,
       source_query_original_values,
       Some(source_query_original_fragment),
