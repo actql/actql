@@ -91,12 +91,6 @@ type CommonModelPreparationBindings = Readonly<{
     transportBytes: unknown, transportExecutionBytes: unknown, contracts: unknown,
     retainedOutput: boolean, queryTime: unknown,
     construct: (_arg0: unknown, _arg1: unknown, _arg2: (_arg0: unknown) => unknown) => unknown): unknown;
-  clientProgramPrepareRequestModelDuckDBComponentCaptureModule(parent: unknown, input: unknown,
-    request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
-    databaseSchema: string, table: string, queryContractBody: string, evidenceContractBody: string,
-    transportBytes: bigint, transportExecutionBytes: bigint,
-    contracts: unknown, retainedOutput: boolean, queryTime: unknown,
-    construct: (_arg0: unknown, _arg1: unknown, _arg2: (_arg0: unknown) => unknown) => unknown): unknown;
   clientProgramPrepareRequestModelProviderCaptureModule(parent: unknown, input: unknown,
     request: unknown, compiled: unknown, definition: unknown, compilation: unknown,
     declaration: unknown, provider: unknown, queryContractBody: string, evidenceContractBody: string,
@@ -141,12 +135,6 @@ type CommonModelPreparationBindings = Readonly<{
   clientProgramPrepareRequestModelsCapturePlan(parent: unknown, input: unknown, original: unknown,
     request: unknown, compiled: unknown, definition: unknown, occurrences: unknown, graphs: unknown,
     selected: unknown): unknown;
-  clientProgramPrepareRequestModelsDuckDBComponentCaptureModule(parent: unknown, input: unknown,
-    request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
-    databaseSchema: string, table: string, queryContractBody: string, evidenceContractBody: string,
-    transportBytes: bigint, transportExecutionBytes: bigint,
-    contracts: unknown, retainedOutput: boolean, queryTime: unknown,
-    construct: (_arg0: number, _arg1: unknown, _arg2: unknown, _arg3: (_arg0: unknown) => unknown) => unknown): unknown;
   clientProgramPrepareRequestModelsProviderComponentCaptureModule(parent: unknown, input: unknown,
     request: unknown, compiled: unknown, definition: unknown, compilation: unknown,
     declarations: unknown, providers: unknown, queryContractBody: string,
@@ -419,36 +407,6 @@ export function createModelPreparationControls(moon: CommonModelPreparationBindi
       if (typeof prepare !== 'function') throw new TypeError('Request Model module constructor unavailable');
       // Same existing private originals, never the wire/identity facade.
       return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, declaration, provider, query, evidence,
-        transport, scratch, contracts, retainedOutput, queryTime, bindOriginal] satisfies Parameters<typeof prepare>));
-    },
-    prepareCheckedClientRequestModelDuckDBComponentCaptureModule(parent: unknown, input: unknown,
-      request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
-      schema: string, table: string, query: string, evidence: string, transport: bigint,
-      scratch: bigint, contracts: unknown, retainedOutput: boolean, queryTime: unknown,
-      bindOriginal: ModelComponentConstructor) {
-      const value = compiledRunTokens.get(compiled as object);
-      if (value === undefined || (compiled as CompiledRunView).kind !== 'infer') {
-        throw new TypeError('Foreign Client compiled Infer preparation');
-      }
-      const prepare = moon.clientProgramPrepareRequestModelDuckDBComponentCaptureModule;
-      if (typeof prepare !== 'function') throw new TypeError('Request Model module constructor unavailable');
-      // Same existing private originals, never the wire/identity facade.
-      return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, sourceRef, schema, table, query, evidence,
-        transport, scratch, contracts, retainedOutput, queryTime, bindOriginal] satisfies Parameters<typeof prepare>));
-    },
-    prepareCheckedClientRequestModelsDuckDBComponentCaptureModule(parent: unknown, input: unknown,
-      request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
-      schema: string, table: string, query: string, evidence: string, transport: bigint,
-      scratch: bigint, contracts: unknown, retainedOutput: boolean, queryTime: unknown,
-      bindOriginal: ModelGroupConstructor) {
-      const value = compiledRunTokens.get(compiled as object);
-      if (value === undefined || (compiled as CompiledRunView).kind !== 'infer') {
-        throw new TypeError('Foreign Client compiled Infer preparation');
-      }
-      const prepare = moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule;
-      if (typeof prepare !== 'function') throw new TypeError('Request Model module constructor unavailable');
-      // Same existing private originals, never the wire/identity facade.
-      return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, sourceRef, schema, table, query, evidence,
         transport, scratch, contracts, retainedOutput, queryTime, bindOriginal] satisfies Parameters<typeof prepare>));
     },
     reserveCheckedClientRequestModelRecoveryMaterials(parent: unknown, input: unknown, request: unknown,
