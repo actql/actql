@@ -31,51 +31,6 @@ fn managed_quote_pages() -> @catalog.RecordPageLimits {
 }
 
 ///|
-test "managed Kintone base derives original selection and bounds request copies" {
-  let original = managed_quote_original(true)
-  let quote = fn(maximum) {
-    managed_record_construction_capacity(
-      original,
-      managed_quote_pages(),
-      read_quote_value_limits(),
-      100,
-      2,
-      maximum,
-    ).unwrap()
-  }
-  let small = @execution.execution_capacity_execution_bytes(quote(64))
-  let enough = @execution.execution_capacity_execution_bytes(quote(8192))
-  assert_true(small > 0L)
-  assert_true(enough > small)
-  assert_eq(
-    enough,
-    @execution.execution_capacity_execution_bytes(quote(2147483647)),
-  )
-  assert_true(
-    managed_record_construction_capacity(
-      original,
-      managed_quote_pages(),
-      read_quote_value_limits(),
-      100,
-      3,
-      8192,
-    )
-    is None,
-  )
-  assert_true(
-    managed_record_construction_capacity(
-      original,
-      managed_quote_pages(),
-      read_quote_value_limits(),
-      0,
-      2,
-      8192,
-    )
-    is None,
-  )
-}
-
-///|
 test "managed Kintone Form inventory keeps original copied paths independent of new body" {
   let flat = managed_quote_original(false)
   let nested = managed_quote_original(true)
@@ -149,9 +104,9 @@ test "managed Kintone page quote follows actual bytes and original empty table g
     ).unwrap()
   }
   let units = quote(body.length(), pages)
-  let capacity = managed_record_capacity(units).unwrap()
+  let bytes = @execution.preparation_representation_cost(units).unwrap()
   println(
-    "Kintone managed page body_bytes=\{body.length()} native_bytes=\{@execution.execution_capacity_execution_bytes(capacity)}",
+    "Kintone managed page body_bytes=\{body.length()} native_bytes=\{bytes}",
   )
   assert_true(units.record_headers > 0L)
   let large_ceiling = quote(body.length(), {
@@ -236,6 +191,6 @@ test "managed Kintone page inventory accompanies synthetic table id and timestam
   assert_true(wire.contains("9007199254740993"))
   assert_true(wire.contains("2026-11-03T01:02:03.000Z"))
   println(
-    "Kintone managed normalized body_bytes=\{body.length()} native_bytes=\{@execution.execution_capacity_execution_bytes(managed_record_capacity(units).unwrap())}",
+    "Kintone managed normalized body_bytes=\{body.length()} native_bytes=\{@execution.preparation_representation_cost(units).unwrap()}",
   )
 }

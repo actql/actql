@@ -239,6 +239,15 @@ pub fn record_timestamp_text(original : String) -> String? {
 }
 
 ///|
+pub fn record_date_text(text : String) -> String? {
+  if text.length() == 10 && text < "1000-01-01" {
+    None
+  } else {
+    Some(text)
+  }
+}
+
+///|
 fn record_value_node(
   field : OriginalRecordField,
   contract : @contract.Contract,
@@ -383,9 +392,7 @@ fn record_value_node(
           budget.text_bytes -= bytes
           @source.String(text)
         } else {
-          if contract.shape is @contract.Date &&
-            text.length() == 10 &&
-            text < "1000-01-01" {
+          if contract.shape is @contract.Date && record_date_text(text) is None {
             return Err(InvalidValue(code))
           }
           guard @scalar.admit_utf8_length(text, budget.text_bytes) is Ok(bytes) else {

@@ -48,9 +48,11 @@ fn installed_projected_column_source_extent(
     | SplitNonemptyText(path, ..)
     | ScalarText(path, _)
     | TimestampText(path, ..)
+    | DateText(path, ..)
     | ObjectFields(path, _)
     | ObjectProjection(path, _)
     | ArrayElements(path, _) => (path, 1L)
+    ObjectText(path, ..) => (path, 2L)
     Derived(_) => return None
   }
   guard @shape.reference_array_retained_extent(1L, path.capacity().to_int64())

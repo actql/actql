@@ -60,6 +60,54 @@ fn record_test_field(
 }
 
 ///|
+test "read verification retains native wrapper revision and subtable identity checks" {
+  let catalog = form_test_catalog(
+    body=(
+      #|{"revision":"7","properties":{"table":{"type":"SUBTABLE","code":"table","fields":{"when":{"type":"DATETIME","code":"when"}}}}}
+    ),
+  )
+  let limits = record_test_limits()
+  let verify = prepare_verify_read_records(catalog, ["table"], limits).unwrap()
+  let original =
+    #|{"records":[{"$id":{"type":"__ID__","value":"3"},"$revision":{"type":"__REVISION__","value":"9007199254740993"},"table":{"type":"SUBTABLE","value":[{"id":"82","value":{"when":{"type":"DATETIME","value":"2026-11-03T01:02:03Z"}}},{"id":"81","value":{"when":{"type":"DATETIME","value":"2026-11-03T01:02:03Z"}}}]}}],"totalCount":null}
+  let verify_wire = wire => {
+    let parsed = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+      max_input_bytes: limits.max_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    }).unwrap()
+    let cursor = @decode.admit(parsed, {
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+      max_string_bytes: limits.max_bytes,
+      max_total_string_bytes: limits.max_bytes,
+    }).unwrap()
+    verify(@decode.open_object(cursor).unwrap())
+  }
+  assert_eq(verify_wire(original), Ok(()))
+  assert_eq(
+    verify_wire(original.replace(old="9007199254740993", new="no")),
+    Err(InvalidField("$revision")),
+  )
+  assert_eq(
+    verify_wire(original.replace(old="\"81\"", new="\"82\"")),
+    Err(DuplicateTableRow("82")),
+  )
+  assert_eq(
+    verify_wire(original.replace(old="\"when\"", new="\"other\"")),
+    Err(MissingField("when")),
+  )
+  assert_eq(
+    verify_wire(original.replace(old="\"DATETIME\"", new="\"DATE\"")),
+    Err(InvalidField("when")),
+  )
+  assert_eq(
+    verify_wire(original.replace(old="\"2026-11-03T01:02:03Z\"", new="null")),
+    Err(InvalidField("when")),
+  )
+}
+
+///|
 test "record identity keeps original API ID separate from app-coded record number and exact revision" {
   let page = record_test_page().unwrap()
   assert_eq(page.app_id, "12")

@@ -238,6 +238,8 @@ fn original_column_path(source : ColumnSource) -> Array[String]? {
     | NumberTokenDecimal(path)
     | DecimalText(path)
     | TimestampText(path, ..)
+    | DateText(path, ..)
+    | ObjectText(path, ..)
     | ObjectFields(path, _)
     | ObjectProjection(path, _)
     | ArrayElements(path, _) => Some(path)
@@ -342,6 +344,8 @@ fn read_array_elements(
     }
     let converted = if source is At([]) || @decode.is_null(value) {
       read_admitted_cell(child, value, remaining)
+    } else if original_column_path(source) is Some([]) {
+      read_cell(child, { ..row, cursor: value, }, remaining)
     } else {
       guard @decode.open_object(value) is Ok(object) else {
         return Err(InvalidCell(column.name))

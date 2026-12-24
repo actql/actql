@@ -397,6 +397,29 @@ test "preserving read distinguishes original field keys and seeks from the exact
 }
 
 ///|
+test "the common array projection checks principal fields and preserves selected codes" {
+  let contract = @contract.array_contract(
+    @contract.primitive(StringType, nullable=false),
+    nullable=false,
+  ).unwrap()
+  let source = ArrayElements(["records"], ObjectText([], field="code", companion="name"))
+  let column : Column = { name: "members", contract, source, }
+  let valid =
+    #|{"items":[{"records":[{"code":"α","name":"A"},{"code":"α","name":""}]}]}
+  assert_eq(
+    column_conversion_fixture(@utf8.encode(valid), column, 3, 4),
+    Ok("[{\"members\":[\"α\",\"α\"]}]"),
+  )
+  for invalid in [
+    b"{\"items\":[{\"records\":[{\"code\":\"a\"}]}]}",
+    b"{\"items\":[{\"records\":[{\"code\":\"\",\"name\":\"A\"}]}]}",
+    b"{\"items\":[{\"records\":[{\"code\":\"a\",\"name\":false}]}]}",
+  ] {
+    assert_eq(column_conversion_fixture(invalid, column, 3, 4), Err(InvalidCell("members")))
+  }
+}
+
+///|
 test "a nested opaque token is admitted under its UTF-8 byte bound" {
   let position = RequiredNestedToken(
     parent_at=["paging", "next"],

@@ -296,12 +296,15 @@ fn record_project_fields(
       }
       Some(rows)
     } else {
-      if !record_scalar_shape_valid(value, metadata.native_type) {
+      if mode is CaptureRecords && !record_scalar_shape_valid(value, metadata.native_type) {
         return Err(InvalidField(metadata.code))
       }
-      if mode is VerifyFields && metadata.native_type == "DATE" &&
-        @decode.text(value) is Ok(text) && text.length() == 10 &&
-        text < "1000-01-01" {
+      // These wrappers carry text even when the output Timestamp is nullable.
+      if mode is VerifyFields &&
+        (metadata.native_type == "DATETIME" ||
+          metadata.native_type == "CREATED_TIME" ||
+          metadata.native_type == "UPDATED_TIME") &&
+        @decode.is_null(value) {
         return Err(InvalidField(metadata.code))
       }
       None
@@ -414,14 +417,13 @@ fn select_record_fields(
 ///|
 /// Check provider wrappers and physical cell and table-row limits on the
 /// common admitted response. The common reader owns the logical row output.
-pub fn verify_read_records(
+pub fn prepare_verify_read_records(
   catalog : FormFieldCatalog,
   names : Array[String],
   limits : RecordPageLimits,
-  object : @decode.ObjectView,
-) -> Result[Unit, RecordPageIssue] {
+) -> Result[(@decode.ObjectView) -> Result[Unit, RecordPageIssue], RecordPageIssue] {
   guard names.length() <= limits.max_columns else { return Err(BudgetExceeded) }
-  select_record_fields(catalog, names).bind(selected => {
+  select_record_fields(catalog, names).map(selected => object => {
     read_record_fields(object, catalog, selected, limits, VerifyFields).map(_ => ())
   })
 }

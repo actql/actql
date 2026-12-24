@@ -77,6 +77,8 @@ pub(all) enum ColumnSource {
   NumberTokenDecimal(Array[String])
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
+  DateText(Array[String], project~ : (String) -> String?)
+  ObjectText(Array[String], field~ : String, companion~ : String)
   ObjectFields(Array[String], Map[String, ColumnSource])
   ObjectProjection(Array[String], Map[String, ColumnSource])
   ArrayElements(Array[String], ColumnSource)

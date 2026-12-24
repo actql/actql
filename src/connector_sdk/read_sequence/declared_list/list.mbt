@@ -23,6 +23,8 @@ pub(all) enum ColumnSource {
   NumberTokenDecimal(Array[String])
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
+  DateText(Array[String], project~ : (String) -> String?)
+  ObjectText(Array[String], field~ : String, companion~ : String)
   ObjectFields(Array[String], Map[String, ColumnSource])
   ObjectProjection(Array[String], Map[String, ColumnSource])
   ArrayElements(Array[String], ColumnSource)
@@ -431,6 +433,25 @@ fn read_cell(
     TimestampText(path, project~) =>
       read_converted_cell(column, row, path, limits, cursor => {
         read_timestamp_text(column, cursor, project, limits)
+      })
+    DateText(path, project~) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        guard column.contract.shape is @contract.Date &&
+          @decode.text(cursor) is Ok(original) else {
+          return Err(InvalidCell(column.name))
+        }
+        read_temporal_text(column, original, project, limits)
+      })
+    ObjectText(path, field~, companion~) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        guard @decode.open_object(cursor) is Ok(object) &&
+          @decode.lookup(object, field) is Some(value) &&
+          @decode.text(value) is Ok(text) && !text.is_empty() &&
+          @decode.lookup(object, companion).bind(value => @decode.text(value).to_option())
+          is Some(_) else {
+          return Err(InvalidCell(column.name))
+        }
+        read_admitted_cell(column, value, limits)
       })
     ObjectFields(path, members) | ObjectProjection(path, members) =>
       read_converted_cell(column, row, path, limits, cursor => {

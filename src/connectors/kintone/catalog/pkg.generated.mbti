@@ -75,6 +75,8 @@ pub fn prepare_record_write_values(FormFieldCatalog, Array[(String, @value_admis
 
 pub fn prepare_record_write_values_json(FormFieldCatalog, Bytes, Int32, RecordWriteLimits) -> Result[RecordWriteValues, RecordWriteJsonIssue]
 
+pub fn prepare_verify_read_records(FormFieldCatalog, Array[String], RecordPageLimits) -> Result[(@decode_core.ObjectView) -> Result[Unit, RecordPageIssue], RecordPageIssue]
+
 pub fn project_checked_record_page(OriginalRecordPage, AppNumberSettings?, RecordValueLimits) -> Result[CheckedRecordPage, RecordValueIssue]
 
 pub fn project_form_fields(Bytes, String, FormFieldLimits) -> Result[FormFieldCatalog, FormFieldIssue]
@@ -138,6 +140,8 @@ pub fn record_create_request_values(RecordCreateRequest) -> Array[RecordWriteVal
 pub fn record_create_request_values_json(RecordCreateRequest, Int32, Int32, Int32) -> Result[String, RecordCreateJsonIssue]
 
 pub fn record_create_required_fields(FormFieldCatalog, Int32, Int32) -> Result[Array[String], RecordWriteIssue]
+
+pub fn record_date_text(String) -> String?
 
 pub fn record_delete_acknowledgement_is_original(RecordDeleteAcknowledgement) -> Bool
 
@@ -256,8 +260,6 @@ pub fn restore_record_create_request_proposal(FormFieldCatalog, Bytes, String, I
 pub fn selected_form_construction_geometry(FormFieldCatalog, Array[String]) -> SelectedFormConstructionGeometry?
 
 pub fn verify_read_form_fields(FormFieldCatalog, @decode_core.ObjectView, FormFieldLimits) -> Result[Unit, FormFieldIssue]
-
-pub fn verify_read_records(FormFieldCatalog, Array[String], RecordPageLimits, @decode_core.ObjectView) -> Result[Unit, RecordPageIssue]
 
 // Errors
 
