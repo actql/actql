@@ -997,6 +997,8 @@ pub fn installed_managed_whole_source_ledger(ClientInstalledManagedRun, @run_pub
 
 pub fn installed_managed_whole_sources_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64]) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
+pub fn installed_materialized_row_input_policy(@client_row_source_host.RowPageLimits) -> @client_row_source_host.RowInputLimits
+
 pub fn installed_mock_model_run_requirements(@run_publication_host.PreparedClientProgram, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
 pub fn installed_model_wasm_publication_limits(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> @run_publication_host.PublicationOutputExportLimits?

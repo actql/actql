@@ -244,8 +244,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         },
         values.max_work,
         slots,
-        if !model_source_binding &&
-          @rows.row_input_projected_document_limits(acquisition) is Some(_) {
+        if !model_source_binding {
           0
         } else {
           @local.installed_whole_source_dependency_body_limit(

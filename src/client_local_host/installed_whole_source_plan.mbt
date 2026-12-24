@@ -235,9 +235,9 @@ pub fn installed_row_input_policy(
 }
 
 ///|
-/// A declared relation document uses the ordinary work and memory budgets.
-/// Its RowRun funds the live syntax and actual admitted rows as they grow.
-pub fn installed_projected_file_input_policy(
+/// The original RowRun funds actual admitted values and the retained wire.
+/// The physical reader keeps its separately selected per-page bounds.
+pub fn installed_materialized_row_input_policy(
   window : @row_source_host.RowPageLimits,
 ) -> @row_source_host.RowInputLimits {
   let (values, _, _) = client_local_execution_limits()
@@ -247,20 +247,32 @@ pub fn installed_projected_file_input_policy(
   let bytes = client_local_retained_byte_ceiling().to_int()
   let original = installed_row_input_policy(
     rows,
-    bytes,
-    bytes,
+    window.max_bytes,
+    window.max_nodes,
     window.max_depth,
     window.max_rows,
   )
   {
     ..original,
-    retention: {
-      ..materialized_local_value_limits(values),
-      // Parsing and identity have their own existing work budget.
-      max_work: values.max_work,
-    },
+    retention: materialized_local_value_limits(values),
     wire: { ..original.wire, max_bytes: bytes, max_nodes: bytes, },
   }
+}
+
+///|
+/// A declared relation document funds its live syntax and keeps the selected
+/// work bound for parsing and identity.
+pub fn installed_projected_file_input_policy(
+  window : @row_source_host.RowPageLimits,
+) -> @row_source_host.RowInputLimits {
+  let bytes = client_local_retained_byte_ceiling().to_int()
+  let (values, _, _) = client_local_execution_limits()
+  let limits = installed_materialized_row_input_policy({
+    ..window,
+    max_bytes: bytes,
+    max_nodes: bytes,
+  })
+  { ..limits, retention: { ..limits.retention, max_work: values.max_work, }, }
 }
 
 ///|
@@ -541,18 +553,15 @@ pub fn installed_whole_source_acquisition(
 }
 
 ///|
-/// Borrow the existing dependency-body policy from this Whole acquisition.
-/// Projected File widens the input scan, while Model retains its original
-/// complete dependency-body ceiling.
+/// The Model dependency body has its own publication ceiling. A larger
+/// acquisition may still select a narrower dependency body.
 pub fn installed_whole_source_dependency_body_limit(
   value : ClientInstalledWholeSourceCapacity,
 ) -> Int32 {
-  if @row_source_host.row_input_projected_document_limits(value.acquisition)
-    is Some(_) {
-    INSTALLED_ROW_WIRE_BYTES
-  } else {
-    @row_source_host.row_input_acquisition_limits(value.acquisition).wire.max_bytes
-  }
+  Int32::min(
+    INSTALLED_ROW_WIRE_BYTES,
+    @row_source_host.row_input_acquisition_limits(value.acquisition).wire.max_bytes,
+  )
 }
 
 ///|

@@ -12,6 +12,16 @@ test "HTTP Source has one adopted budget independent of the protocol" {
   assert_eq(budget.bounds.transfer_bytes, 2457600000L)
   assert_eq(budget.bounds.execution_bytes, 8192L)
   assert_eq(budget.input.wire.max_columns, 102)
+  assert_eq(budget.input.page.max_bytes, 8192)
+  assert_eq(budget.input.page.max_nodes, 2000)
+  assert_eq(budget.input.page.max_depth, 20)
+  assert_eq(budget.input.page.max_rows, 3)
+  let policy = @local.client_local_resource_policy()
+  let memory = @local.client_local_preparation_initial_limits(policy).unwrap().retained_bytes
+  assert_eq(budget.input.wire.max_bytes.to_int64(), memory)
+  assert_eq(budget.input.wire.max_nodes.to_int64(), memory)
+  assert_true(budget.input.retention.max_nodes > 100000)
+  assert_true(budget.input.retention.max_text_bytes > 500000)
   assert_eq(budget.max_request_bytes, 4096)
   let fields = profile.limits([]).unwrap()
   for name in ["maxPages", "maxRows", "maxRequests", "maxTotalResponseBytes"] {

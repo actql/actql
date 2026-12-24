@@ -43,23 +43,30 @@ fn native_local_http_source_budget(
   dimensions : @local.InstalledHttpSourceDimensions,
   columns : Int32,
 ) -> NativeLocalHttpSourceBudget {
-  let input = @local.installed_row_input_policy(
-    dimensions.rows,
-    dimensions.response_bytes,
-    dimensions.response_nodes,
-    dimensions.response_depth,
-    Int32::min(dimensions.rows, dimensions.page_size),
-  )
+  let page : @rows.RowPageLimits = {
+    max_bytes: dimensions.response_bytes,
+    max_nodes: dimensions.response_nodes,
+    max_depth: dimensions.response_depth,
+    max_rows: Int32::min(dimensions.rows, dimensions.page_size),
+  }
+  let input = @local.installed_materialized_row_input_policy(page)
+  let rows = Int32::min(dimensions.rows, input.max_rows)
+  let page = { ..page, max_rows: Int32::min(page.max_rows, rows), }
   {
     bounds: {
-      page: input.page,
-      max_rows: dimensions.rows,
+      page,
+      max_rows: rows,
       max_pages: dimensions.pages,
       max_responses: dimensions.requests,
       transfer_bytes: dimensions.total_response_bytes,
       execution_bytes: dimensions.response_bytes.to_int64(),
     },
-    input: { ..input, wire: { ..input.wire, max_columns: columns, }, },
+    input: {
+      ..input,
+      max_rows: rows,
+      page,
+      wire: { ..input.wire, max_columns: columns, },
+    },
     max_request_bytes: dimensions.request_bytes,
   }
 }
