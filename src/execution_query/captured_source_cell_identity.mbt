@@ -84,7 +84,7 @@ pub fn start_captured_source_cell_identity(
   max_workspace_slots : Int32,
   body_limit : Int32,
 ) -> Result[CapturedSourceCellIdentityScan, CapturedSourceIssue] {
-  if body_limit < 0 || body_limit > 16777216 {
+  if body_limit < 0 || body_limit > CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES {
     return Err(DependencyBodyLimit)
   }
   // The original Core scan observes the restricted output's current before

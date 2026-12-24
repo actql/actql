@@ -304,6 +304,9 @@ pub fn captured_source_relation_dependency_usage(
 }
 
 ///|
+pub const CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES : Int32 = 16_777_216
+
+///|
 /// Complete the bounded Result identity export. Effect callers can explicitly
 /// retain canonical dependency bodies during that same traversal; ordinary
 /// callers retain no row frames. The byte limit covers both retained bodies.
@@ -317,7 +320,8 @@ pub fn identify_captured_source_relation(
   max_batch_bytes : Int32,
   retain_body_bytes~ : Int32 = 0,
 ) -> Result[CapturedSourceRelationIdentity, CapturedSourceIssue] {
-  if retain_body_bytes < 0 || retain_body_bytes > 16777216 {
+  if retain_body_bytes < 0 ||
+    retain_body_bytes > CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES {
     return Err(DependencyBodyLimit)
   }
   let stream = match
