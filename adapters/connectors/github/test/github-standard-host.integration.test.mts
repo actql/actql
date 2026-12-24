@@ -3,7 +3,7 @@
 // as the GitHub REST API (2026-03-10). Expected rows are written by hand
 // from the fixture's stored Issues; nothing is derived from product output.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {copyFile, mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -14,6 +14,7 @@ import test, {after, type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import type {AddressInfo} from 'node:net';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -23,7 +24,8 @@ import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@act
 import {adoptHttpsSiteForTest} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
-import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from
+  '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
 import {publishInstalledSourceProfile} from
   '../../../host-node/installed-source.mjs';
@@ -57,6 +59,7 @@ type AdoptedMode = typeof adoptedModes[number];
 type ParametersAtInstall = {
   secondSource?: boolean; mixedSource?: boolean;
   issueComments?: boolean;
+  adoptedCommentRead?: boolean;
   beforeIssueReply?: () => Promise<void>;
   requestMemory?: InstalledRemoteHostOptions['requestMemory'];
 };
@@ -140,7 +143,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {secondSource = false, mixedSource = false, issueComments = false,
-  beforeIssueReply, requestMemory}: ParametersAtInstall = {}) {
+  beforeIssueReply, requestMemory, adoptedCommentRead = false}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
   const state: FixtureWorld = {
@@ -166,7 +169,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   t.after(() => cleanUpGitHubSourceFixture(closers, root));
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}));
+    type: 'pkcs8', format: 'pem'}), {mode: adoptedCommentRead ? 0o600 : undefined});
   const site = {version: INSTALLED_GITHUB_SITE_VERSION, apiOrigin: api.origin,
     owner: 'octocat', repo: 'hello', namespaceId: 'namespace-a',
     environment: 'test', siteKey: 'github-site', siteGeneration: 1,
@@ -243,6 +246,14 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   const hostRoot = join(root, 'state');
   const sourceRoot = join(hostRoot, 'source');
   const adoptedProfile = (input: typeof profile, directory: string) => ({...input,
+    ...(adoptedCommentRead && {
+      accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
+        account_id: 'github-source-account', entries: [{
+          entry_id: 'read-original', outcome: 'allow', exclusions: [],
+          principal: {any_of: [owner]}, connection: {any_of: [connection]},
+          resource: {any_of: ['issue_comments']}, operation: {any_of: ['read']},
+        }]}),
+    }),
     siteProfilePath: join(directory, basename(input.siteProfilePath)),
     publicationPath: join(directory, basename(input.publicationPath)),
     limits: {maxResponseBytes: 4_000_000, maxTotalResponseBytes: 40_000_000, maxNodes: 400_000,
@@ -394,7 +405,8 @@ function testAdopted(name: string, run: (t: TestContext, mode: AdoptedMode) => P
 
 for (const withComment of [false, true]) {
   test(`GitHub comment Source reads nine issues with ${withComment ? 'one comment in three requests' : 'no comments in two requests'}`, async t => {
-    const setup = await installation(t, {issueComments: true});
+    const setup = await installation(t, {issueComments: true,
+      adoptedCommentRead: !withComment});
     const repository = setup.state.repositories.get('R_hello');
     assert.ok(repository);
     repository.issues = Array.from({length: 9}, (_, index) => ({number: index + 1,
@@ -403,7 +415,7 @@ for (const withComment of [false, true]) {
         updatedAt: '2026-10-02T00:00:00Z'}]})}));
     setup.state.pageSize = 100;
     await setup.publish();
-    const {client} = await setup.openAdopted();
+    const {client, close} = await setup.openAdopted();
     const before = setup.api.seen().length;
     const fields = ['id', 'subject_number', 'body'];
     const source = JSON.stringify({version: 'actql/0.1', id: 'github-issue-comments',
@@ -428,6 +440,44 @@ for (const withComment of [false, true]) {
       return ['comments', variables.id];
     }), withComment ? [['issues', 'R_hello'], ['comments', 'I_5'], ['pullRequests', 'R_hello']]
       : [['issues', 'R_hello'], ['pullRequests', 'R_hello']]);
+    if (withComment) return;
+
+    assert.equal(before, 1);
+    assert.equal(state.result_available, true);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    await client.close();
+    await close();
+
+    const configuration = join(setup.root, 'state', 'source');
+    const submission = 'sdk-submission.json';
+    const reference = 'sdk-run.json';
+    await Promise.all([
+      writeFile(join(configuration, submission), JSON.stringify(submissionRef), {flag: 'wx'}),
+      writeFile(join(configuration, reference), JSON.stringify(run.ref), {flag: 'wx'}),
+    ]);
+    const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(cli);
+    const runtime = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+    const env = {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
+    const invoke = promisify(execFile);
+    const native = async (...args: string[]) => (await invoke(cli, ['--mode', 'local',
+      '--config-root', configuration, '--config-file', 'config.json', ...args],
+    {cwd: configuration, env, timeout: 30_000, encoding: 'utf8'})).stdout;
+    const lookup = JSON.parse(await native('lookup-submission', '--submission-ref-file', submission));
+    assert.equal(lookup.phase, 'ready');
+    assert.deepEqual(lookup.ref, run.ref);
+    const input = ['--ref-file', reference, '--submission-ref-file', submission];
+    const cold = JSON.parse(await native('status', ...input, '--json'));
+    assert.deepEqual(cold.ref, run.ref);
+    assert.equal(cold.state.run_id, state.run_id);
+    assert.equal(cold.state.status, 'succeeded');
+    assert.equal(cold.state.control?.physical_stop, 'confirmed');
+    assert.equal(await native('read', ...input, '--result-name', 'issues', '--attempt-id', 'github-sdk-cold-read',
+      '--purpose', 'inspection', '--format', 'jsonl', '--max-output-bytes', '65536'), '');
+    const coldSends = setup.api.seen().length - before - requests.length;
+    assert.equal(coldSends, 0);
+    t.diagnostic(JSON.stringify({runId: state.run_id, physicalStop: cold.state.control.physical_stop,
+      sends: requests.length, coldSends}));
   });
 }
 
