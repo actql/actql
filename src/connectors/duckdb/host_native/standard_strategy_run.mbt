@@ -238,6 +238,44 @@ pub fn prepare_native_standard_compute_dispatch(
 }
 
 ///|
+/// Install the checked strategy on its original Run. The physical library is
+/// optional because a cooperative Engine can lend operations at task entry.
+pub fn bind_native_standard_compute_dispatch(
+  run : @strategy.CapturedDAG,
+  prepared : @duckdb_standard_host.StrategyDispatchPreparation,
+  estimates : Array[@duckdb_standard_host.DispatchEstimateProfile],
+  search : @strategy.SearchLimits,
+  import_limits : NativeComputeImportLimits,
+  transfer_bytes : Int64,
+  execution_bytes : Int64,
+  native_operations~ : NativeSourceOperations? = None,
+  retained_profile~ : NativeStrategyRetainedOutputProfile? = None,
+  selected_registration~ : String? = None,
+) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue] {
+  @duckdb_standard_host.bind_strategy_dispatch(run, prepared)
+  .map_err(issue => NativeStandardStrategyRunIssue::Dispatch(issue))
+  .bind(dispatch => {
+    @duckdb_standard_host.configure_dispatch_estimates(
+      dispatch,
+      estimates,
+      search,
+      selected_registration~,
+    )
+    .map_err(issue => NativeStandardStrategyRunIssue::Dispatch(issue))
+    .bind(_ => {
+      open_native_standard_strategy_run(
+        dispatch,
+        import_limits,
+        transfer_bytes,
+        execution_bytes,
+        library=native_operations.map(operations => operations.library),
+        retained_profile?,
+      )
+    })
+  })
+}
+
+///|
 pub fn open_native_standard_strategy_run(
   dispatch : @duckdb_standard_host.StrategyHostDispatch,
   import_limits : NativeComputeImportLimits,

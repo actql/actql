@@ -87,25 +87,6 @@ pub fn NativeSourceOperations::scan_broad(
 }
 
 ///|
-pub fn NativeSourceOperations::open_strategy_run(
-  self : NativeSourceOperations,
-  dispatch : @duckdb_standard_host.StrategyHostDispatch,
-  import_limits : NativeComputeImportLimits,
-  transfer_bytes : Int64,
-  execution_bytes : Int64,
-  retained_profile : NativeStrategyRetainedOutputProfile?,
-) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue] {
-  open_native_standard_strategy_run(
-    dispatch,
-    import_limits,
-    transfer_bytes,
-    execution_bytes,
-    library=Some(self.library),
-    retained_profile?,
-  )
-}
-
-///|
 /// Lend the same read-only database, statement decoder and transaction to a
 /// Common Source owner that supplies the statement and accepts its frames.
 pub fn NativeSourceOperations::cooperative_read(

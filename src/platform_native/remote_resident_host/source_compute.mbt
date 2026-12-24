@@ -1125,41 +1125,24 @@ fn open_resident_captured_compute(
     @strategy.refresh_captured_retention(run)
     resident_source_compute_cleanup_complete(run, effect_run)
   }
-  let dispatch = match
-    @standard.bind_strategy_dispatch(run, dispatch_preparation) {
-    Ok(value) => value
-    Err(issue) => return reject(Dispatch(issue), close_run)
-  }
-  match
-    @standard.configure_dispatch_estimates(
-      dispatch,
+  let compute = match
+    @duckdb_native.bind_native_standard_compute_dispatch(
+      run,
+      dispatch_preparation,
       estimates,
       configuration.search,
+      configuration.imports,
+      configuration.transfer_bytes,
+      configuration.execution_bytes,
+      native_operations=match source.physical {
+        Native(physical) => Some(physical)
+        Cooperative(_) => None
+      },
+      retained_profile=configuration.retained,
       selected_registration~,
     ) {
-    Ok(_) => ()
-    Err(issue) => return reject(Dispatch(issue), close_run)
-  }
-  let strategy = match source.physical {
-    Native(physical) =>
-      physical.open_strategy_run(
-        dispatch,
-        configuration.imports,
-        configuration.transfer_bytes,
-        configuration.execution_bytes,
-        configuration.retained,
-      )
-    Cooperative(_) =>
-      @duckdb_native.open_native_standard_strategy_run(
-        dispatch,
-        configuration.imports,
-        configuration.transfer_bytes,
-        configuration.execution_bytes,
-        retained_profile?=configuration.retained,
-      )
-  }
-  let compute = match strategy {
     Ok(value) => value
+    Err(Dispatch(issue)) => return reject(Dispatch(issue), close_run)
     Err(issue) => return reject(Compute(issue), close_run)
   }
   let owner : ResidentSourceCompute = {
