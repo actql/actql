@@ -104,7 +104,7 @@ pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[I
 
 pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String]) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue], original_route? : InstalledHttpListOriginalRoute?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue], metadata_limit_fields? : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
@@ -889,8 +889,6 @@ pub fn installed_effect_response_buffer_construction_capacity(Int32, response_re
 pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
-
-pub fn installed_http_list_original_route(String, String, Array[(String, Array[String])], Array[String], row_key~ : String) -> Result[InstalledHttpListOriginalRoute, InstalledHttpSourceInstallationIssue]
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
@@ -3282,15 +3280,9 @@ pub(all) struct InstalledHttpListObservation {
   observe : (@declared_list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue]
 }
 
-pub struct InstalledHttpListOriginalRoute {
-  // private fields
-}
-pub fn InstalledHttpListOriginalRoute::encode_segment(Self, String) -> String?
-
 pub(all) struct InstalledHttpListPreparation {
   observations : Array[InstalledHttpListObservation]
   verification : InstalledHttpListVerification?
-  page_query : ((Int32, String?) -> Array[(String, String)])?
   request : InstalledHttpSourceRequest
   binding : InstalledHttpListBinding
 }
@@ -3459,6 +3451,7 @@ pub struct InstalledHttpSourceProfile {
 }
 pub fn InstalledHttpSourceProfile::fields(Self, Array[String]) -> Result[@decode_core.ObjectView, @decode_core.Issue]
 pub fn InstalledHttpSourceProfile::limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
+pub fn InstalledHttpSourceProfile::list_limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation
@@ -3620,7 +3613,7 @@ pub(all) struct InstalledProjectedHttpSource {
   authentication : @connector_io.RestAuth
   operations : FixedArray[InstalledHttpSourceOperation]
   quota_refusal : InstalledHttpQuotaRefusal?
-  max_page_size : Int32
+  max_page_size : Int32?
 }
 
 pub struct InstalledRelationSampleAdoptionInput {

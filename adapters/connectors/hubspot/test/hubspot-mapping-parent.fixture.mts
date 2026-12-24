@@ -225,7 +225,8 @@ export function registerHubSpotMappingParentTests(common: Common, native: Native
       siteProfilePath: '/site.json', metadataResources: {'hubspot:account:details': 'account', 'hubspot:properties:read': 'properties'},
       accountConfigurationWire: '{}', limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 20480, maxNodes: 1000, maxDepth: 20,
         maxProperties: 10, maxNameUnits: 100, maxPages: 2, maxRows: 2, maxRequests: 5, perPage: 1,
-        maxColumns: 3, maxCursorUnits: 64, maxValueNodes: 100, maxValueTextBytes: 4096,
+        maxColumns: 3, maxCursorBytes: 192, maxIdentityBytes: 4096, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
+        maxValueNodes: 100, maxValueTextBytes: 4096,
         maxRowsWireBytes: 4096, maxRowsWireNodes: 100, maxRowsWireDepth: 10,
         maxObjects: 2, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128}};
     const metadata = {version: 'actql-hubspot-read-metadata/0.1', connectorId: 'hubspot', portalId: '7',

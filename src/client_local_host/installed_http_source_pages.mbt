@@ -283,6 +283,20 @@ pub fn InstalledHttpSourceProfile::limits(
 }
 
 ///|
+pub fn InstalledHttpSourceProfile::list_limits(
+  self : Self,
+  metadata_fields : Array[String],
+) -> Result[@decode.ObjectView, InstalledHttpSourceInstallationIssue] {
+  self.limits(
+    [
+      "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRouteComponentBytes",
+      "maxRowsWireBytes", "maxRowsWireNodes", "maxRowsWireDepth",
+    ] +
+    metadata_fields,
+  )
+}
+
+///|
 pub(all) enum InstalledHttpSourceSecret {
   File(String)
   Environment(String)

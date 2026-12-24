@@ -61,10 +61,6 @@ pub fn object_batch_read_http_read_path(String) -> String
 
 pub fn object_initialization_construction_capacity(Int32, Int32, Int32, PropertyLimits, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn object_list_http_read(String, String, String, String?) -> (@connector_io.Method, String, Array[(String, String)])
-
-pub fn object_list_http_read_path(String) -> String
-
 pub fn object_page_columns(ObjectPage) -> Array[String]
 
 pub fn object_page_rows(ObjectPage) -> Array[ObjectRow]

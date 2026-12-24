@@ -33,30 +33,6 @@ pub fn object_properties_http_read(
 }
 
 ///|
-pub fn object_list_http_read_path(id : String) -> String {
-  let prefix = "/crm/v3/objects/"
-  let suffix = ""
-  prefix + id + suffix
-}
-
-///|
-pub fn object_list_http_read(
-  id : String,
-  parameter_0 : String,
-  parameter_1 : String,
-  parameter_2 : String?,
-) -> (@http.Method, String, Array[(String, String)]) {
-  let value_0 = "false"
-  let query = [("archived", value_0)]
-  query.push(("limit", parameter_0))
-  query.push(("properties", parameter_1))
-  if parameter_2 is Some(value) {
-    query.push(("after", value))
-  }
-  (Get, object_list_http_read_path(id), query)
-}
-
-///|
 pub fn object_batch_read_http_read_path(id : String) -> String {
   let prefix = "/crm/v3/objects/"
   let suffix = "/batch/read"

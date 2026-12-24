@@ -33,7 +33,6 @@ pub struct HubSpotInstalledProfile {
   resources : Map[String, String]
   metadata_limits : @catalog.PropertyLimits
   max_columns : Int32
-  page_size : Int32
   declaration_bytes : Int32
   declaration_nodes : Int32
 }

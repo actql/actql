@@ -81,7 +81,7 @@ pub fn admit_salesforce_source_definition(
       authentication: @http.rest_bearer_auth(),
       operations: routes.operations,
       quota_refusal: None,
-      max_page_size: 2000,
+      max_page_size: Some(2000),
     },
     selection => {
       installed_salesforce_query_preparation(

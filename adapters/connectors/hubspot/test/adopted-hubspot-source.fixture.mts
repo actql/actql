@@ -45,7 +45,7 @@ const columns = [
 const after = 'opaque /+é';
 const ids = ['9007199254740993', '9007199254740994'];
 const rows = ids.map(id => ({id, amount: '9007199254740993.0100000000', tags: ['a', 'b']}));
-const target = '/crm/v3/objects/companies?archived=false&limit=1&properties=amount%2Ctags';
+const target = '/crm/v3/objects/companies?archived=false&properties=amount%2Ctags&limit=1';
 const paths = [
   '/account-info/v3/details', '/crm/v3/properties/companies', target,
   target + '&after=opaque%20%2F%2B%C3%A9', '/crm/v3/properties/companies',
@@ -153,7 +153,8 @@ async function adopt(t: TestContext, outcome: ReadCase, probe?: AdoptedHttpSourc
     limits: {maxResponseBytes, maxTotalResponseBytes: maxResponseBytes * maxRequests, maxNodes: 1000, maxDepth: 20, maxProperties: wide ? 128 : 10,
       maxNameUnits: wide ? 2048 : 100, maxPages: outcome === 'cursor-at-limit' ? 3 : 2,
       maxRows: 2, maxRequests: probe?.maxRequests ?? maxRequests, perPage: 1,
-      maxColumns: wide ? 128 : 3, maxCursorUnits: 64, maxValueNodes: wide ? 1000 : 100, maxValueTextBytes: 4096,
+      maxColumns: wide ? 128 : 3, maxCursorBytes: 192, maxIdentityBytes: 4096, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
+      maxValueNodes: wide ? 1000 : 100, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: wide ? 1000 : 100, maxRowsWireDepth: 10,
       maxObjects: 2, maxDeclarationBytes: wide ? 32768 : 4096, maxDeclarationNodes: wide ? 2000 : 1000, maxSecretBytes: 128},
   };
@@ -397,7 +398,16 @@ test('Adopted HubSpot keeps a 102-column declared Source and its complete result
     const result = run.result('records');
     assert.equal((await result.describe()).columns?.length, 102);
     assert.deepEqual(await result.all(), expected);
-    assert.equal(observed().length, 5);
+    assert.deepEqual(observed().map(({method, path, authorized}) => {
+      const url = new URL(path, 'https://fixture.invalid');
+      return {method, path: url.pathname, continuation: url.searchParams.has('after'), authorized};
+    }), [
+      {method: 'GET', path: '/account-info/v3/details', continuation: false, authorized: true},
+      {method: 'GET', path: '/crm/v3/properties/companies', continuation: false, authorized: true},
+      {method: 'GET', path: '/crm/v3/objects/companies', continuation: false, authorized: true},
+      {method: 'GET', path: '/crm/v3/objects/companies', continuation: true, authorized: true},
+      {method: 'GET', path: '/crm/v3/properties/companies', continuation: false, authorized: true},
+    ]);
     await Promise.all([
       writeFile(join(configuration, 'wide-run.json'), JSON.stringify(ref), {flag: 'wx'}),
       writeFile(join(configuration, 'wide-submission.json'), JSON.stringify(submission), {flag: 'wx'}),

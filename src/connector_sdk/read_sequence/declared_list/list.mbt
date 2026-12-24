@@ -304,14 +304,11 @@ fn read_cursor(
   root : @decode.ObjectView,
   spec : CursorSpec,
   max_bytes : Int32,
-  max_utf16_units : Int32?,
 ) -> Result[String?, ListIssue] {
   let (token, flag, form) = match spec {
     Single => return Ok(None)
     RequiredNestedToken(parent_at~, field_name~) =>
-      return read_required_nested_cursor(
-        root, parent_at, field_name, max_bytes, max_utf16_units,
-      )
+      return read_required_nested_cursor(root, parent_at, field_name, max_bytes)
     TokenAt(path) => (path, None, @http.Nullable)
     PresentTokenAt(path, empty_ends~) =>
       (path, None, @http.PresentText(empty_ends~))
@@ -339,7 +336,6 @@ fn read_required_nested_cursor(
   parents : Array[String],
   field_name : String,
   max_bytes : Int32,
-  max_utf16_units : Int32?,
 ) -> Result[String?, ListIssue] {
   let mut parent = root
   for name in parents {
@@ -353,9 +349,6 @@ fn read_required_nested_cursor(
     }
   }
   guard @decode.nonempty_text_field(parent, field_name) is Some(value) else {
-    return Err(InvalidCursor)
-  }
-  if max_utf16_units is Some(units) && value.length() > units {
     return Err(InvalidCursor)
   }
   guard @scalar.admit_utf8_length(value, max_bytes) is Ok(_) else {
@@ -460,7 +453,6 @@ pub fn[B] read_page(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
-  max_cursor_utf16_units~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -493,12 +485,7 @@ pub fn[B] read_page(
     return Err(BudgetExceeded)
   }
   let next_cursor = match
-    read_cursor(
-      input.root,
-      spec.cursor,
-      limits.max_cursor_bytes,
-      max_cursor_utf16_units,
-    ) {
+    read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
     Ok(cursor) => cursor
     Err(issue) => return Err(issue)
   }
@@ -565,7 +552,6 @@ pub fn[B] read_response(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
-  max_cursor_utf16_units~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
   admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth).bind(page => {
       read_page(
@@ -575,7 +561,6 @@ pub fn[B] read_response(
         limits,
         max_key_text_bytes~,
         provider_page_limit~,
-        max_cursor_utf16_units~,
       )
     },
   )

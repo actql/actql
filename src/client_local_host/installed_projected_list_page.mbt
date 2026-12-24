@@ -29,8 +29,6 @@ pub(all) enum InstalledHttpListBinding {
 pub(all) struct InstalledHttpListPreparation {
   observations : Array[InstalledHttpListObservation]
   verification : InstalledHttpListVerification?
-  /// Supplying query arguments keeps the cursor opaque on the original path.
-  page_query : ((Int32, String?) -> Array[(String, String)])?
   request : InstalledHttpSourceRequest
   binding : InstalledHttpListBinding
 }
@@ -45,12 +43,12 @@ pub fn admit_installed_prepared_http_list(
     InstalledHttpListPreparation,
     InstalledHttpSourceCodecIssue,
   ],
-  original_route~ : InstalledHttpListOriginalRoute? = None,
+  metadata_limit_fields~ : Array[String] = [],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   admit_installed_projected_http_source_with_layout(
     adoption,
     definition,
-    (selection, read, max_cursor_utf16_units) => {
+    (selection, read) => {
       setup(selection).bind(preparation => {
         let layout = match preparation.binding {
           ProjectResponse(_) => None
@@ -60,15 +58,10 @@ pub fn admit_installed_prepared_http_list(
               None => return Err(ResponseCapacity)
             }
         }
-        Ok(
-          (
-            prepared_http_list_codec(read, preparation, max_cursor_utf16_units~),
-            layout,
-          ),
-        )
+        Ok((prepared_http_list_codec(read, preparation), layout))
       })
     },
-    original_route~,
+    metadata_limit_fields~,
   )
 }
 
@@ -85,7 +78,6 @@ priv enum PreparedHttpListState {
 fn prepared_http_list_codec(
   read : InstalledProjectedHttpRead,
   preparation : InstalledHttpListPreparation,
-  max_cursor_utf16_units~ : Int32? = None,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
   let state : Ref[PreparedHttpListState] = Ref(
     if preparation.observations.is_empty() {
@@ -106,12 +98,7 @@ fn prepared_http_list_codec(
         Preparing => Ok(Some(preparation.request))
         Reading(original) =>
           read
-          .declared_query_request(
-            original.request,
-            locator,
-            page_query=preparation.page_query,
-            remaining,
-          )
+          .declared_query_request(original.request, locator, remaining)
           .map(request => Some(request))
         Verifying(_) | Retired => Err(InvalidResponse)
       }
@@ -148,8 +135,7 @@ fn prepared_http_list_codec(
           .declared_query_page(
             original,
             reply,
-            max_cursor_utf16_units~,
-            remaining=if preparation.page_query is Some(_) {
+            remaining=if original.request.size_arg is Some(_) {
               Some(remaining)
             } else {
               None
@@ -242,15 +228,13 @@ fn InstalledProjectedHttpRead::declared_query_request(
   request : @list.RequestSpec,
   locator : String?,
   remaining : Int64,
-  page_query~ : ((Int32, String?) -> Array[(String, String)])?,
 ) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue] {
-  if page_query is Some(arguments) {
+  if request.size_arg is Some(_) || request.cursor_arg is Some(_) {
     return installed_declared_http_list_query_target(
       request,
       self.limits,
       locator,
       remaining,
-      arguments,
     )
   }
   match locator {
@@ -276,7 +260,6 @@ fn InstalledProjectedHttpRead::declared_query_page(
   self : Self,
   list : @list.ListSpec[Unit],
   reply : InstalledHttpSourceAcceptedReply,
-  max_cursor_utf16_units~ : Int32?,
   remaining~ : Int64?,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
   let limits = if remaining is Some(rows) {
@@ -296,6 +279,5 @@ fn InstalledProjectedHttpRead::declared_query_page(
     limits,
     self.columns,
     reply.body(),
-    max_cursor_utf16_units~,
   )
 }

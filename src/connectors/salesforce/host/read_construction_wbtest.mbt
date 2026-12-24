@@ -381,7 +381,7 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
       authentication: @http.rest_bearer_auth(),
       operations: routes.operations,
       quota_refusal: None,
-      max_page_size: 2,
+      max_page_size: Some(2),
     },
     selection => {
       installed_salesforce_query_preparation(

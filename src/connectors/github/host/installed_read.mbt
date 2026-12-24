@@ -84,7 +84,7 @@ pub fn admit_github_source_definition(
           response_headers: @github.acquisition_response_headers,
         },
       ],
-      max_page_size: 100,
+      max_page_size: Some(100),
     },
     (selection, projection) => {
       github_installed_codec(repository, selection, projection)

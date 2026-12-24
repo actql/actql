@@ -11,17 +11,6 @@
     "query": [],
     "queryInPath": false
   },
-  "object_list": {
-    "method": "GET",
-    "path": "/crm/v3/objects/{id}",
-    "query": [["archived", "false"]],
-    "queryInPath": false,
-    "parameters": [
-      {"name": "limit", "optional": false},
-      {"name": "properties", "optional": false},
-      {"name": "after", "optional": true}
-    ]
-  },
   "object_batch_read": {
     "method": "POST",
     "path": "/crm/v3/objects/{id}/batch/read",

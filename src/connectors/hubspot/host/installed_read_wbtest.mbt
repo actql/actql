@@ -1,6 +1,6 @@
 ///|
 let profile_wire : String =
-  #| {"version":"actql-installed-hubspot-source/0.1","connectorId":"workspace","portalId":"7","siteProfilePath":"/adopted/hubspot-site.json","metadataPath":"/adopted/hubspot-original.json","resources":[{"resource":"company_records","objectType":"company+records"},{"resource":"contact_records","objectType":"contacts"}],"metadataResources":{"hubspot:account:details":"account-details","hubspot:properties:read":"object-properties"},"accountConfigurationWire":"{}","queryAliases":[],"limits":{"maxResponseBytes":4096,"maxTotalResponseBytes":20480,"maxNodes":1000,"maxDepth":20,"maxProperties":10,"maxNameUnits":100,"maxPages":2,"maxRows":2,"maxRequests":5,"perPage":2,"maxColumns":3,"maxCursorUnits":64,"maxValueNodes":100,"maxValueTextBytes":4096,"maxRowsWireBytes":4096,"maxRowsWireNodes":100,"maxRowsWireDepth":10,"maxObjects":2,"maxDeclarationBytes":4096,"maxDeclarationNodes":1000,"maxSecretBytes":128}}
+  #| {"version":"actql-installed-hubspot-source/0.1","connectorId":"workspace","portalId":"7","siteProfilePath":"/adopted/hubspot-site.json","metadataPath":"/adopted/hubspot-original.json","resources":[{"resource":"company_records","objectType":"company+records"},{"resource":"contact_records","objectType":"contacts"}],"metadataResources":{"hubspot:account:details":"account-details","hubspot:properties:read":"object-properties"},"accountConfigurationWire":"{}","queryAliases":[],"limits":{"maxResponseBytes":4096,"maxTotalResponseBytes":20480,"maxNodes":1000,"maxDepth":20,"maxProperties":10,"maxNameUnits":100,"maxPages":2,"maxRows":2,"maxRequests":5,"perPage":2,"maxColumns":3,"maxCursorBytes":192,"maxIdentityBytes":4096,"maxTargetBytes":4096,"maxRouteComponentBytes":256,"maxValueNodes":100,"maxValueTextBytes":4096,"maxRowsWireBytes":4096,"maxRowsWireNodes":100,"maxRowsWireDepth":10,"maxObjects":2,"maxDeclarationBytes":4096,"maxDeclarationNodes":1000,"maxSecretBytes":128}}
 
 ///|
 let company_properties : Bytes = @utf8.encode(
@@ -126,15 +126,14 @@ test "HubSpot declares exact fields and preserves the original text conversions"
   assert_eq(prepared.observations[0].request.path, "/account-info/v3/details")
   assert_eq(prepared.request.path, "/crm/v3/properties/company%2Brecords")
   guard prepared.binding is AdoptedColumns(list, _) &&
-    prepared.page_query is Some(query) &&
     prepared.verification is Some(AfterFinalPage(verify)) else {
     fail("expected the original declared list and verification")
   }
   assert_eq(verify.request.path, prepared.request.path)
-  assert_eq(query(1, Some("opaque /+é")), [
+  assert_eq(@list.request_query(list.request, 1, Some("opaque /+é")), [
     ("archived", "false"),
-    ("limit", "1"),
     ("properties", "tags,amount,active"),
+    ("limit", "1"),
     ("after", "opaque /+é"),
   ])
   let limits : @list.DecodeLimits = {
@@ -230,8 +229,7 @@ test "HubSpot declares only the selected exact route and the original metadata r
   let originals = load_hubspot_source_original(
     profile, adoption, "https://hubspot.invalid",
   ).unwrap()
-  let route = installed_hubspot_original_route(adoption, profile, originals).unwrap()
-  let routes = prepare_hubspot_read_routes(route, originals).unwrap()
+  let routes = prepare_hubspot_read_routes(adoption.profile, originals).unwrap()
   assert_eq(routes.views.map(view => view.resource), [
     "company_records", "contact_records",
   ])
@@ -258,6 +256,22 @@ test "HubSpot declares only the selected exact route and the original metadata r
     Some("/crm/v3/objects/company%2Brecords"),
   )
   assert_eq(object_paths.get("companies"), None)
+}
+
+///|
+test "HubSpot refuses the retired cursor limit at Source admission" {
+  let adoption = hubspot_fixture_adoption(
+    hubspot_fixture_metadata(@base64.encode(b"{\"portalId\":7}".exact_view())),
+    (_, _) => true,
+  )
+  let legacy = profile_wire.replace(old="maxCursorBytes", new="maxCursorUnits")
+  let adoption = {
+    ..adoption,
+    profile: @local.installed_http_source_profile(
+      hubspot_fixture_cursor(legacy),
+    ),
+  }
+  assert_true(admit_hubspot_source_definition(adoption) is Err(Limits))
 }
 
 ///|

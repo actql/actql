@@ -14,7 +14,6 @@ pub struct HubSpotInstalledProfile {
   resources : Map[String, String]
   metadata_limits : @catalog.PropertyLimits
   max_columns : Int32
-  page_size : Int32
   declaration_bytes : Int32
   declaration_nodes : Int32
 }
@@ -50,13 +49,7 @@ pub fn read_hubspot_source_profile(
     return Err(Profile)
   }
   guard original.dimensions is Some(size) &&
-    original.limits(
-      hubspot_metadata_limit_fields +
-      [
-        "maxCursorUnits", "maxRowsWireBytes", "maxRowsWireNodes", "maxRowsWireDepth",
-      ],
-    )
-    is Ok(limits) else {
+    original.list_limits(hubspot_metadata_limit_fields) is Ok(limits) else {
     return Err(Limits)
   }
   let positive = (fields, name) => {
@@ -90,7 +83,6 @@ pub fn read_hubspot_source_profile(
     metadata_path,
     resources,
     max_columns,
-    page_size: size.page_size,
     declaration_bytes: size.declaration_bytes,
     declaration_nodes: size.declaration_nodes,
     metadata_limits: {

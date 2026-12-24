@@ -3,7 +3,12 @@ test "a projected query retains the original child path and selected rows" {
   let fixed = fixture_declared_http_list().list
   let list = {
     ..fixed,
-    request: { ..fixed.request, fixed: [("q", "find title")], },
+    request: {
+      ..fixed.request,
+      fixed: [("q", "find title")],
+      size_arg: None,
+      cursor_arg: None,
+    },
     columns: fixed.columns + [@list.column("title", StringType, ["title"])],
   }
   let limits = {
@@ -22,7 +27,6 @@ test "a projected query retains the original child path and selected rows" {
   let codec = prepared_http_list_codec(read, {
     observations: [],
     verification: None,
-    page_query: None,
     request: describe,
     binding: ProjectResponse((response, bounds) => {
       if response.body() != b"original description" {
@@ -74,12 +78,7 @@ test "a projected query retains the original child path and selected rows" {
     limits: { ..read.limits, target_bytes: next.path.length() - 1, },
   }
   assert_true(
-    short.declared_query_request(
-      list.request,
-      Some(locator),
-      1L,
-      page_query=None,
-    )
+    short.declared_query_request(list.request, Some(locator), 1L)
     is Err(InvalidResponse),
   )
   let empty = accepted_list_fixture(
@@ -94,7 +93,11 @@ test "a projected query retains the original child path and selected rows" {
 
 ///|
 test "projected lists observe preparation before rows and verify at the declared boundary" {
-  let list = fixture_declared_http_list().list
+  let fixture = fixture_declared_http_list().list
+  let list = {
+    ..fixture,
+    request: { ..fixture.request, size_arg: None, cursor_arg: None, },
+  }
   let limits = installed_json_source_reader_policy(0, 0).unwrap().limits
   let read : InstalledProjectedHttpRead = {
     columns: ["id"],
@@ -128,7 +131,6 @@ test "projected lists observe preparation before rows and verify at the declared
     let verify = observation("verify", "schema")
     let codec = prepared_http_list_codec(read, {
       observations: [observation("account", "account")],
-      page_query: None,
       request: { operation: "schema", path: "/v1/schema", body: b"", },
       verification: Some(
         if every_page {
@@ -216,7 +218,16 @@ test "projected lists observe preparation before rows and verify at the declared
 
 ///|
 test "prepared list keeps an ordered query and an opaque cursor on the original route" {
-  let list = fixture_declared_http_list().list
+  let fixture = fixture_declared_http_list().list
+  let list = {
+    ..fixture,
+    request: {
+      ..fixture.request,
+      fixed: [("filter", "first"), ("fields", "name,id")],
+      size_arg: Some("limit"),
+      cursor_arg: Some("after"),
+    },
+  }
   let limits = {
     ..installed_json_source_reader_policy(0, 0).unwrap().limits,
     page_size: 3,
@@ -234,17 +245,6 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
     verification: None,
     request: metadata,
     binding: ProjectResponse((_, _) => Ok(list)),
-    page_query: Some((size, cursor) => {
-      let arguments = [
-        ("filter", "first"),
-        ("limit", size.to_string()),
-        ("fields", "name,id"),
-      ]
-      if cursor is Some(token) {
-        arguments.push(("after", token))
-      }
-      arguments
-    }),
   })
   let initial = (codec.request)(None, 7L).unwrap().unwrap()
   assert_eq(initial.path, metadata.path)
@@ -253,11 +253,11 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
     is Ok(Observation),
   )
   let first = (codec.request)(None, 7L).unwrap().unwrap()
-  assert_eq(first.path, "/v1/entries?filter=first&limit=3&fields=name%2Cid")
+  assert_eq(first.path, "/v1/entries?filter=first&fields=name%2Cid&limit=3")
   let next = (codec.request)(Some("/opaque +é"), 1L).unwrap().unwrap()
   assert_eq(
     next.path,
-    "/v1/entries?filter=first&limit=1&fields=name%2Cid&after=%2Fopaque%20%2B%C3%A9",
+    "/v1/entries?filter=first&fields=name%2Cid&limit=1&after=%2Fopaque%20%2B%C3%A9",
   )
   assert_eq(next.operation, first.operation)
   assert_true((codec.request)(Some("/opaque +é"), 0L) is Err(InvalidResponse))

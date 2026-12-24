@@ -35,7 +35,8 @@ function fixture(native: Provider) {
     siteGeneration: 1, siteKey: 'fixture', tokenEnvironment: 'ACTQL_HUBSPOT_FIXTURE'};
   const limits = {maxResponseBytes: 8192, maxTotalResponseBytes: 65536, maxNodes: 2000, maxDepth: 24, maxProperties: 20,
     maxNameUnits: 256, maxPages: 2, maxRows: 10, maxRequests: 8, perPage: 2, maxColumns: 10,
-    maxCursorUnits: 256, maxValueNodes: 2000, maxValueTextBytes: 8192,
+    maxCursorBytes: 768, maxIdentityBytes: 8192, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
+    maxValueNodes: 2000, maxValueTextBytes: 8192,
     maxRowsWireBytes: 8192, maxRowsWireNodes: 2000, maxRowsWireDepth: 24,
     maxObjects: 2, maxDeclarationBytes: 8192, maxDeclarationNodes: 2000, maxSecretBytes: 128};
   const profile = {version: 'actql-installed-hubspot-source/0.1', connectorId: 'fixture', portalId: '7',

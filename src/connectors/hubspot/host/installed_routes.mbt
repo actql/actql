@@ -8,6 +8,11 @@ const PROPERTIES_OPERATION = "hubspot:properties:read"
 const OBJECTS_OPERATION = "hubspot:objects:list"
 
 ///|
+fn hubspot_objects_path(segment : String) -> String {
+  "/crm/v3/objects/" + segment
+}
+
+///|
 fn hubspot_read_headers() -> Array[(String, String)] {
   [("accept", "application/json")]
 }
@@ -21,7 +26,7 @@ priv struct HubSpotInstalledReadRoutes {
 
 ///|
 fn prepare_hubspot_read_routes(
-  route : @local.InstalledHttpListOriginalRoute,
+  profile : @local.InstalledHttpSourceProfile,
   originals : Array[HubSpotInstalledObject],
 ) -> Result[
   HubSpotInstalledReadRoutes,
@@ -41,16 +46,19 @@ fn prepare_hubspot_read_routes(
   let objects_paths = Map([])
   let segments = Map([])
   for original in originals {
-    guard route.encode_segment(original.catalog.object_type) is Some(segment) else {
-      return Err(Profile)
+    let segment = match
+      @local.installed_http_source_route_component(
+        profile,
+        original.catalog.object_type,
+      ) {
+      Ok(segment) => segment
+      Err(issue) => return Err(issue)
     }
     segments[original.resource] = segment
     properties_paths[original.resource] = @catalog.object_properties_http_read_path(
       segment,
     )
-    objects_paths[original.resource] = @catalog.object_list_http_read_path(
-      segment,
-    )
+    objects_paths[original.resource] = hubspot_objects_path(segment)
   }
   let operation = (name, route, metadata) => @local.InstalledHttpSourceOperation::{
     name,

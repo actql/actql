@@ -5,6 +5,7 @@ fn installed_declared_http_list_limits(
   max_page_size : Int32?,
   single : Bool,
   followups : Bool,
+  metadata_limit_fields~ : Array[String] = [],
 ) -> Result[
   InstalledJsonSourceReaderLimits,
   InstalledHttpSourceInstallationIssue,
@@ -12,11 +13,7 @@ fn installed_declared_http_list_limits(
   if max_page_size is Some(maximum) && size.page_size > maximum {
     return Err(Limits)
   }
-  guard profile.limits([
-      "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRowsWireBytes",
-      "maxRowsWireNodes", "maxRowsWireDepth", "maxRouteComponentBytes",
-    ])
-    is Ok(fields) else {
+  guard profile.list_limits(metadata_limit_fields) is Ok(fields) else {
     return Err(Limits)
   }
   let positive = installed_http_source_positive_int
@@ -231,11 +228,7 @@ fn[B] installed_declared_http_list_codec(
         remaining
       }
       installed_declared_http_list_query_target(
-        route,
-        limits,
-        cursor,
-        page_rows,
-        (size, position) => @list.request_query(route, size, position),
+        route, limits, cursor, page_rows,
       ).map(request => Some(request))
     },
     retire: None,
@@ -267,11 +260,10 @@ fn installed_declared_http_list_query_target(
   limits : InstalledJsonSourceReaderLimits,
   cursor : String?,
   remaining : Int64,
-  arguments : (Int32, String?) -> Array[(String, String)],
 ) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue] {
   guard remaining > 0L else { return Err(InvalidResponse) }
   let size = Int64::min(remaining, limits.page_size.to_int64()).to_int()
-  let query = arguments(size, cursor)
+  let query = @list.request_query(route, size, cursor)
   installed_declared_http_list_target(
     route.operation,
     route.path,
@@ -301,7 +293,6 @@ fn[B] installed_declared_http_list_page(
   columns : Array[String],
   body : Bytes,
   provider_page_limit~ : Int32? = None,
-  max_cursor_utf16_units~ : Int32? = None,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
@@ -310,7 +301,6 @@ fn[B] installed_declared_http_list_page(
     installed_declared_http_decode_limits(limits),
     max_key_text_bytes=Some(limits.identity_bytes),
     provider_page_limit~,
-    max_cursor_utf16_units~,
   )
   .bind(page => {
     @list.rows_wire(

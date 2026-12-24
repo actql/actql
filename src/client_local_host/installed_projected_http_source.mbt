@@ -17,7 +17,7 @@ pub(all) struct InstalledProjectedHttpSource {
   authentication : @http.RestAuth
   operations : FixedArray[InstalledHttpSourceOperation]
   quota_refusal : InstalledHttpQuotaRefusal?
-  max_page_size : Int32
+  max_page_size : Int32?
 }
 
 ///|
@@ -56,7 +56,6 @@ pub fn admit_installed_projected_http_source(
   admit_installed_projected_http_source_with_layout(adoption, definition, (
     selection,
     read,
-    _,
   ) => codec(selection, read).map(original => (original, None)))
 }
 
@@ -64,31 +63,25 @@ pub fn admit_installed_projected_http_source(
 fn admit_installed_projected_http_source_with_layout(
   adoption : InstalledHttpSourceAdoption,
   definition : InstalledProjectedHttpSource,
-  codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead, Int32?) -> Result[
+  codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[
     (
       InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
       @execution.ExecutionCapacity?,
     ),
     InstalledHttpSourceCodecIssue,
   ],
-  original_route~ : InstalledHttpListOriginalRoute? = None,
+  metadata_limit_fields~ : Array[String] = [],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
-  let resolved = match original_route {
-    None =>
-      installed_declared_http_list_limits(
-        adoption.profile,
-        size,
-        Some(definition.max_page_size),
-        false,
-        false,
-      ).map(limits => (limits, None))
-    Some(route) =>
-      installed_http_list_original_route_limits(adoption, size, route).map(pair => {
-        (pair.0, Some(pair.1))
-      })
-  }
-  let (limits, legacy) = match resolved {
+  let limits = match
+    installed_declared_http_list_limits(
+      adoption.profile,
+      size,
+      definition.max_page_size,
+      false,
+      false,
+      metadata_limit_fields~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -149,10 +142,6 @@ fn admit_installed_projected_http_source_with_layout(
         is Some(view) else {
         return Err(InvalidResponse)
       }
-      if legacy is Some(legacy) && !legacy.accept_columns(columns) {
-        return Err(InvalidResponse)
-      }
-      let max_cursor_utf16_units = legacy.map(bounds => bounds.cursor_units)
       // Acquisition projection may omit keys that the checked physical
       // view still decodes. Reserve that view's width alongside key storage.
       let physical_columns = view.fields.length()
@@ -162,7 +151,7 @@ fn admit_installed_projected_http_source_with_layout(
         limits,
         bounds: installed_projected_read_bounds(limits, size.request_bytes),
       }
-      codec(selection, projection, max_cursor_utf16_units).map(prepared => {
+      codec(selection, projection).map(prepared => {
         let (codec, layout) = prepared
         {
           ..codec,

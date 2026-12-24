@@ -86,11 +86,11 @@ fn installed_hubspot_read_preparation(
   let list : @list.ListSpec[Unit] = {
     resource: original.object_type,
     request: {
-      path: @catalog.object_list_http_read_path(segment),
+      path: hubspot_objects_path(segment),
       operation: OBJECTS_OPERATION,
-      fixed: [],
-      size_arg: None,
-      cursor_arg: None,
+      fixed: [("archived", "false"), ("properties", properties.join(","))],
+      size_arg: Some("limit"),
+      cursor_arg: Some("after"),
     },
     rows_at: Required(["results"]),
     cursor: RequiredNestedToken(
@@ -117,22 +117,12 @@ fn installed_hubspot_read_preparation(
       Ok(())
     }),
   }
-  let property_argument = properties.join(",")
   Ok({
     observations: [account],
     request: property_request,
     verification: Some(
       AfterFinalPage({ request: property_request, observe: observe_properties, }),
     ),
-    page_query: Some((page_size, cursor) => {
-      let (_, _, query) = @catalog.object_list_http_read(
-        segment,
-        page_size.to_string(),
-        property_argument,
-        cursor,
-      )
-      query
-    }),
     binding: AdoptedColumns(list, observe_properties),
   })
 }

@@ -66,7 +66,8 @@ const siteKeys = ['version', 'apiOrigin', 'credentialAuthorityId', 'credentialKe
   'siteGeneration', 'siteKey', 'tokenEnvironment'] as const;
 const limitKeys = ['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxProperties',
   'maxNameUnits', 'maxPages', 'maxRows', 'maxRequests', 'perPage', 'maxColumns',
-  'maxCursorUnits', 'maxValueNodes', 'maxValueTextBytes', 'maxRowsWireBytes',
+  'maxCursorBytes', 'maxIdentityBytes', 'maxTargetBytes', 'maxRouteComponentBytes',
+  'maxValueNodes', 'maxValueTextBytes', 'maxRowsWireBytes',
   'maxRowsWireNodes', 'maxRowsWireDepth', 'maxObjects', 'maxDeclarationBytes',
   'maxDeclarationNodes', 'maxSecretBytes'] as const;
 const metadataOperations = ['hubspot:account:details', 'hubspot:properties:read'] as const;

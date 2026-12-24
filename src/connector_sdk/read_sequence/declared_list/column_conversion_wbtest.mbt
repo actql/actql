@@ -307,7 +307,7 @@ test "declared Object conversion checks the complete original member set before 
 }
 
 ///|
-test "a nested opaque token preserves UTF-16 and UTF-8 bounds independently" {
+test "a nested opaque token is admitted under its UTF-8 byte bound" {
   let position = RequiredNestedToken(
     parent_at=["paging", "next"],
     field_name="after",
@@ -320,18 +320,13 @@ test "a nested opaque token preserves UTF-16 and UTF-8 bounds independently" {
       8,
     ).unwrap().root
   }
-  let supplementary = "😀".repeat(32)
+  let boundary = "界".repeat(64)
+  assert_eq(read_cursor(root(boundary), position, 192), Ok(Some(boundary)))
+  assert_eq(read_cursor(root(boundary), position, 191), Err(BudgetExceeded))
+  let supplementary = "😀".repeat(32) + "a"
   assert_eq(
-    read_cursor(root(supplementary), position, 192, Some(64)),
+    read_cursor(root(supplementary), position, 192),
     Ok(Some(supplementary)),
-  )
-  assert_eq(
-    read_cursor(root(supplementary + "a"), position, 192, Some(64)),
-    Err(InvalidCursor),
-  )
-  assert_eq(
-    read_cursor(root("界".repeat(64)), position, 191, Some(64)),
-    Err(BudgetExceeded),
   )
   for
     (body, expected) in [
@@ -341,7 +336,7 @@ test "a nested opaque token preserves UTF-16 and UTF-8 bounds independently" {
       (b"{\"paging\":{\"next\":{\"after\":\"\"}}}", Err(InvalidCursor)),
     ] {
     let input = admit_response(body, 1024, 30, 8).unwrap()
-    assert_eq(read_cursor(input.root, position, 192, Some(64)), expected)
+    assert_eq(read_cursor(input.root, position, 192), expected)
   }
 }
 

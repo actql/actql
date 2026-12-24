@@ -136,7 +136,7 @@ function nativeLimits(limits: InstalledMaterials['installed']['limits']) {
     // The actual decoder must match the one-row constructor quantity even
     // when a provider returns unexpected additional records.
     maxNameUnits: limits.maxNameUnits, maxRows: 1, maxColumns: limits.maxColumns,
-    maxCursorUnits: limits.maxCursorUnits, maxValueNodes: limits.maxValueNodes,
+    maxCursorUnits: limits.maxCursorBytes, maxValueNodes: limits.maxValueNodes,
     maxValueTextBytes: limits.maxValueTextBytes, maxOutputBytes: limits.maxRowsWireBytes,
     maxOutputNodes: limits.maxRowsWireNodes, maxOutputDepth: limits.maxRowsWireDepth,
     maxRequestNodes: 3000, maxRequestDepth: 24});
