@@ -189,7 +189,7 @@ pub fn[I] compile_original_computation_request(@client_local_host.ClientRequestP
 
 pub fn complete_original_model_values_work(Result[NativeClientValuesWork, NativeClientValuesWorkFailure], String) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure]
 
-pub fn confirm_native_model_waiting_reply(@run_publication_host.ClientModelWaitingReply[(String, String, @checkpoint_runtime.RunStateView), NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue], @publication_store.Store) -> Result[((String, String, @checkpoint_runtime.RunStateView), NativeLocalAdoptionIssue?), NativeLocalAdoptionIssue]
+pub fn confirm_native_model_waiting_reply(@run_publication_host.ClientModelWaitingReply[NativeConfirmedModelWaiting, NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue], @publication_store.Store) -> Result[(NativeConfirmedModelWaiting, NativeLocalAdoptionIssue?), NativeLocalAdoptionIssue]
 
 pub fn current_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
@@ -1634,6 +1634,10 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
+}
+
+pub struct NativeConfirmedModelWaiting {
+  // private fields
 }
 
 pub(all) enum NativeFileEffectEvidenceIssue {
@@ -4754,7 +4758,7 @@ pub enum NativeModelWaitingSaveIssue {
 pub struct NativeModelWaitingWriteAttempt {
   // private fields
 }
-pub fn NativeModelWaitingWriteAttempt::confirm(Self, @publication_store.Store) -> Result[(String, String, @checkpoint_runtime.RunStateView)?, NativeClientMockModelIssue]
+pub fn NativeModelWaitingWriteAttempt::confirm(Self, @publication_store.Store) -> Result[NativeConfirmedModelWaiting?, NativeClientMockModelIssue]
 
 pub(all) enum NativeObservationCharge {
   ObservationCharged(String?)
@@ -5367,7 +5371,7 @@ pub type NativeLocalSourceHostAnswer = async (@execution_authorization.DecisionR
 
 pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise
 
-pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingReply[(String, String, @checkpoint_runtime.RunStateView), NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue]
+pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingReply[NativeConfirmedModelWaiting, NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue]
 
 pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])]
 

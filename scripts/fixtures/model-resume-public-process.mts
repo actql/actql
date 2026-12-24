@@ -44,6 +44,7 @@ type FixtureArguments = {
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
+  attachOriginal?: boolean;
   withdrawAccountAfterSave?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
@@ -1097,7 +1098,7 @@ const execute = async () => { try {
     output({status: state.status, cancellation: result.cancellation.kind});
     return;
   }
-  const lookupOnly = phase === 'lookup-cancel-commit-loss' ||
+  const lookupOnly = options.attachOriginal === true || phase === 'lookup-cancel-commit-loss' ||
     phase === 'resume-cancelled-contended';
   if (!existsSync(path('submission-ref.json'))) {
     assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
@@ -1311,6 +1312,7 @@ const execute = async () => { try {
         ? await run!.result('other').all() : undefined;
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
         ...(options.adopted ? {checkpoint: terminal.checkpoint ?? null, resultAvailable: terminal.result_available} : {}),
+        ...(options.attachOriginal ? {control: terminal.control} : {}),
       });
     }
   }

@@ -233,7 +233,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
         let publication = if run.publication_binding is None &&
           !run.dispatch_reserved &&
           !run.physical_start_claimed {
-          { binding: None, observe: (_, _) => Ok(false), }
+          { binding: None, reference: None, observe: (_, _) => Ok(false), }
         } else {
           match
             publisher(native_submission_reference_record(record.reference)) {

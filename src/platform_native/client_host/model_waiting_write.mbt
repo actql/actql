@@ -1,8 +1,14 @@
 ///|
 /// The retained successors of one waiting Write. The borrowed Store already
 /// staged its rows; the complete plan is for lost COMMIT confirmation.
+pub struct NativeConfirmedModelWaiting {
+  priv projection : @host.ClientCheckpointWaitingProjection
+  priv revision : Int64
+}
+
+///|
 priv struct NativeStagedModelWaiting {
-  projection : @host.ClientCheckpointWaitingProjection
+  waiting : NativeConfirmedModelWaiting
   exact_successors : @host.ClientJournalPhysicalWritePlan
 }
 
@@ -14,7 +20,7 @@ pub struct NativeModelWaitingWriteAttempt {
 
 ///|
 pub type NativeModelWaitingCommit = @host.ClientModelWaitingReply[
-  @host.ClientCheckpointWaitingProjection,
+  NativeConfirmedModelWaiting,
   NativeModelWaitingWriteAttempt,
   NativeLocalAdoptionIssue,
 ]
@@ -39,7 +45,7 @@ fn NativeClientMockModelWork::save_original_model_waiting(
   source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
   previous~ : NativeClaimedModelResume? = None,
 ) -> Result[
-  (@host.ClientCheckpointWaitingProjection, NativeLocalAdoptionIssue?),
+  (NativeConfirmedModelWaiting, NativeLocalAdoptionIssue?),
   NativeModelWaitingSaveIssue,
 ] {
   self
@@ -154,7 +160,7 @@ fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
           )
           .map(staged => {
             attempted = Some({ database: host.database, staged, })
-            staged.projection
+            staged.waiting
           })
         }) {
         Ok(projection) => {
@@ -184,7 +190,7 @@ pub fn confirm_native_model_waiting_reply(
   original : NativeModelWaitingCommit,
   store : @publication_store.Store,
 ) -> Result[
-  (@host.ClientCheckpointWaitingProjection, NativeLocalAdoptionIssue?),
+  (NativeConfirmedModelWaiting, NativeLocalAdoptionIssue?),
   NativeLocalAdoptionIssue,
 ] {
   original
@@ -221,14 +227,11 @@ fn NativeLocalJournalCapture::fund_model_captured_input_store(
 pub fn NativeModelWaitingWriteAttempt::confirm(
   self : Self,
   store : @publication_store.Store,
-) -> Result[
-  @host.ClientCheckpointWaitingProjection?,
-  NativeClientMockModelIssue,
-] {
+) -> Result[NativeConfirmedModelWaiting?, NativeClientMockModelIssue] {
   store
   .observe_journal_plan_commit(self.database, self.staged.exact_successors)
   .map_err(issue => NativeClientMockModelIssue::Store(issue))
-  .map(confirmed => if confirmed { Some(self.staged.projection) } else { None })
+  .map(confirmed => if confirmed { Some(self.staged.waiting) } else { None })
 }
 
 ///|
@@ -302,6 +305,15 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
     )
     (waiting.projection(), [run_guard], successors)
   }
+  guard successors
+    .iter()
+    .find_first(mutation => {
+      mutation.target.namespace_name == "client_runs" &&
+      mutation.target.key == run_key
+    })
+    is Some(run_successor) else {
+    return Err(CustodyLost)
+  }
   if queries.match_journal_plan_guards(guards) is Err(issue) {
     return Err(native_model_waiting_stage_issue(issue))
   }
@@ -368,7 +380,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       successors.push(holding)
     }
     {
-      projection,
+      waiting: { projection, revision: run_successor.successor_revision(), },
       exact_successors: {
         guards,
         mutations: FixedArray::from_array(successors),

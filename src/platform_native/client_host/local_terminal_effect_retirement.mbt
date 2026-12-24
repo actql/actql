@@ -363,7 +363,7 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       }
       guard run.revision == selected.revision else { return Ok(None) }
       let stopped_revision = submitted.restored_state_original.bind(saved => {
-        saved.effect_checkpoint_stopped_revision(checkpoint)
+        saved.checkpoint_producer_stopped_revision(checkpoint)
       })
       if stopped_refusal is None &&
         checkpoint.state.status is @publication.Succeeded {

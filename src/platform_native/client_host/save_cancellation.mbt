@@ -305,7 +305,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
                     run,
                     submitted.restored_state_original.bind(saved => {
                       run.checkpoint.bind(checkpoint => {
-                        saved.effect_checkpoint_stopped_revision(checkpoint)
+                        saved.checkpoint_producer_stopped_revision(checkpoint)
                       })
                     }),
                     namespace_id,

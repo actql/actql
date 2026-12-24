@@ -18,6 +18,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   direct_publisher~ : NativeLocalPublisherBinding? = None,
   direct_file~ : Bool = false,
   host_decision~ : NativeLocalSourceDecision? = None,
+  retain_waiting_stop~ : ((NativeConfirmedModelWaiting) -> Unit)? = None,
 ) -> @local.LocalScheduledModelDriver {
   let mut deferred = false
   let wait = () => {
@@ -46,11 +47,11 @@ fn NativeClientMockModelWork::original_model_wait_driver(
             source_captures,
             previous~,
           ) {
-          Ok((projection, returned)) => {
+          Ok((waiting, returned)) => {
             if returned is Some(issue) {
               confirmation_issue(issue) |> ignore
             }
-            Ok(projection.2.wire)
+            Ok(waiting)
           }
           Err(WaitingWrite(issue)) => Err(model_issue(issue))
           Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
@@ -58,7 +59,12 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       },
       operation_issue,
     )
-    .bind(wire => Err(@local.ModelApprovalPending(wire)))
+    .bind(waiting => {
+      if retain_waiting_stop is Some(retain) {
+        retain(waiting)
+      }
+      Err(@local.ModelApprovalPending(waiting.projection.2.wire))
+    })
   }
   self.original_model_execution_driver(
     operation,
@@ -150,6 +156,28 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       self,
       direct_publisher~,
       direct_file~,
+      retain_waiting_stop=Some(waiting => {
+        operation.receiver.run_stop_after_return = Some(() => {
+          work.capture.retain_waiting_checkpoint_stop_after_return(
+            accepted.reference,
+            {
+              request: work.request,
+              definition_cid: @publication.publication_contract_identity(
+                publisher.definition,
+              ),
+              store_binding: publisher.store_binding,
+              revision: waiting.revision,
+              checkpoint_cid: waiting.projection.0,
+              state_wire: waiting.projection.2.wire,
+              kind: @checkpoint.ModelInvocation,
+            },
+            (work.principal, connection),
+            policy.bind(value => {
+              value.configured_https_write().map(pair => pair.1)
+            }),
+          )
+        })
+      }),
       host_decision=policy.bind(policy => {
         policy.source_decision(work.capture, work.request)
       }),

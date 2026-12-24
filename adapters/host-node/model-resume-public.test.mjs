@@ -819,15 +819,21 @@ test('public Model https: a synchronous provider exception closes once and expos
   });
 
   test(`public Model ${transport}: cancellation of a waiting Run fences all sends across restart`, async t => {
-    const f = await fixture(t, {transport});
+    const f = await fixture(t, {transport, adopted: true, permitCancellation: true});
     const waiting = f.phase('wait');
-    const cancelled = f.phase('cancel');
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assertSends(f, []);
+    const cancelled = f.phase('cancel', {attachOriginal: true});
     assertSameRun(waiting, cancelled);
     assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.control.physical_stop, 'confirmed');
+    assert.equal(cancelled.resultAvailable, false);
     assertSends(f, []);
-    const replay = f.phase('resume');
+    const replay = f.phase('resume', {attachOriginal: true});
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'cancelled');
+    assert.deepEqual(replay.control, cancelled.control);
+    assert.equal(replay.resultAvailable, false);
     assertSends(f, []);
     const closed = combinedWaitingClosure(f, waiting.ref);
     assert.equal(closed.status, 'cancelled');
@@ -835,6 +841,7 @@ test('public Model https: a synchronous provider exception closes once and expos
     assert.equal(closed.cancellations, 1);
     assert.equal(closed.pending, 0);
     assert.equal(closed.entries, 0);
+    assert.equal(closed.resolutionCid, null);
     assert.equal(closed.resumeIntent, null);
   });
 

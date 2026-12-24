@@ -16,7 +16,11 @@ fn NativeClientRunJournal::cancellation_test_operation(
     cancel_id,
     expected_revision,
     current,
-    { binding: None, observe: (_, _) => Ok(terminal_observed()), },
+    {
+      binding: None,
+      reference: None,
+      observe: (_, _) => Ok(terminal_observed()),
+    },
   )
 }
 
@@ -1050,7 +1054,7 @@ test "Native cancellation routes the same original through its actual Journal op
       "cancel-original",
       1,
       () => true,
-      { binding: None, observe: (_, _) => Ok(false), },
+      { binding: None, reference: None, observe: (_, _) => Ok(false), },
       operations,
       return_refused_write=false,
     )
@@ -1104,7 +1108,7 @@ test "Native cancellation routes the same original through its actual Journal op
       "cancel-foreign",
       2,
       () => true,
-      { binding: None, observe: (_, _) => Ok(false), },
+      { binding: None, reference: None, observe: (_, _) => Ok(false), },
       foreign_operations,
       return_refused_write=false,
     )

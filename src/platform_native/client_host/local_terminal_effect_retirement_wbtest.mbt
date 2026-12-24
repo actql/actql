@@ -90,7 +90,11 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
         "cancel-waiting-review",
         waiting.revision.to_int(),
         () => true,
-        { binding: Some(binding), observe: (_, _) => Ok(false), },
+        {
+          binding: Some(binding),
+          reference: None,
+          observe: (_, _) => Ok(false),
+        },
         operations,
         return_refused_write=false,
         retirement=selected,

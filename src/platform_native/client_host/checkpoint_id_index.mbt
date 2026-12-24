@@ -19,12 +19,22 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
   if before.checkpoint is Some(waiting) &&
     waiting.state.status == @publication.WaitingCheckpoint &&
     !before.cancellation_requested() &&
-    waiting.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     (
-      previous != next ||
-      after.cancellation_requested() ||
-      after.checkpoint.map(value => value.state.status) !=
-      Some(@publication.WaitingCheckpoint)
+      (
+        waiting.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        (
+          previous != next ||
+          after.cancellation_requested() ||
+          after.checkpoint.map(value => value.state.status) !=
+          Some(@publication.WaitingCheckpoint)
+        )
+      ) ||
+      (
+        waiting.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        after.cancellation_requested() &&
+        after.checkpoint
+        is Some({ state: { status: @publication.Cancelled, .. }, .. })
+      )
     ) {
     let (_, pending) = match
       @host.client_waiting_checkpoint_indexes(

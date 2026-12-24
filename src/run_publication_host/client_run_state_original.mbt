@@ -322,12 +322,13 @@ fn restore_checkpoint_saved_run_state(
 }
 
 ///|
-/// The stopped Effect producer does not own the Checkpoint's lifecycle.
-pub fn ClientRetainedRunStateOriginal::effect_checkpoint_stopped_revision(
+/// The stopped producer does not own the Checkpoint's lifecycle.
+pub fn ClientRetainedRunStateOriginal::checkpoint_producer_stopped_revision(
   self : Self,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> Int64? {
-  guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  guard checkpoint.artifact.checkpoint.kind
+    is (@checkpoint.EffectSet | @checkpoint.ModelInvocation) &&
     self.original.status == @publication.Running &&
     self.control is Some((revision, true)) else {
     return None
@@ -376,10 +377,10 @@ pub fn[E] restore_client_saved_run_state(
     selected.matches(definition, wire, revision, key) else {
     return Err(InvalidSavedState)
   }
-  // The Effect's stopped producer or application has a separate Running
-  // observation. The checkpoint owns lifecycle, availability and next action.
+  // A stopped producer has a separate Running observation. The Checkpoint
+  // owns lifecycle, availability and next action.
   if checkpoint is Some(current) &&
-    selected.effect_checkpoint_stopped_revision(current)
+    selected.checkpoint_producer_stopped_revision(current)
     is Some(stopped_revision) {
     guard stopped_revision <= control_revision else {
       return Err(InvalidSavedState)
@@ -387,8 +388,13 @@ pub fn[E] restore_client_saved_run_state(
     let stopped = match current.state.status {
       @publication.WaitingCheckpoint => current.resolution_cid is None
       @publication.Cancelled =>
-        current.resolution_cid is None && current.is_unsent_cancelled_effect()
+        current.resolution_cid is None &&
+        (
+          current.artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+          current.is_unsent_cancelled_effect()
+        )
       @publication.Failed | @publication.NeedsReconciliation =>
+        current.artifact.checkpoint.kind == @checkpoint.EffectSet &&
         current.resume_intent
         is Some({ state: @checkpoint.ResumeCompleted, .. })
       _ => false

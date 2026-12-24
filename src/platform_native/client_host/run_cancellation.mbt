@@ -198,6 +198,7 @@ fn cancellation_custody(
 /// No process-local terminal Bool or foreign publication can enter cancellation.
 struct NativeClientCancellationPublication {
   binding : String?
+  reference : NativeClientSubmissionReference?
   observe : (NativeClientRunRecord, NativeClientJournalOperationAccess) -> Result[
     Bool,
     NativeClientRunJournalIssue,
@@ -226,6 +227,7 @@ pub fn install_native_client_cancellation_publication(
   }
   Ok({
     binding: Some(binding),
+    reference: None,
     observe: (run, operations) => {
       let lookup = (read : @publication_store.NativePublicationRead) => {
         read.inspect_committed_publication(
@@ -284,6 +286,7 @@ pub fn NativeLocalJournalCapture::combined_cancellation_publication(
   }
   Ok({
     binding: Some(binding),
+    reference: Some(reference),
     observe: (run, operations) => {
       let reads = operations.reads
       guard physical_equal(reads.database, host.database) &&
@@ -590,11 +593,23 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
       let run = @host.client_cancellation_append_original(plan)
       let record = @host.client_cancellation_append_record(plan)
       if record.action == @host.AcceptCancellation {
+        let model_producer_stop = match
+          (publication.reference, run.checkpoint) {
+          (Some(reference), Some(checkpoint)) if checkpoint.artifact.checkpoint.kind ==
+            @checkpoint.ModelInvocation &&
+            checkpoint.state.status == @publication.WaitingCheckpoint =>
+            match self.saved_run_state_locked(reference, request, reads~) {
+              Ok((submitted, _)) => submitted.restored_state_original
+              Err(issue) => return Err(issue)
+            }
+          _ => None
+        }
         let saved = match
           self.save_with_operations(
             run,
             operations~,
             accepted_cancellation=Some(plan),
+            model_producer_stop~,
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)

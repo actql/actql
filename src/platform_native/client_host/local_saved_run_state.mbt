@@ -420,7 +420,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
       (
         revision != prior_revision &&
         original.restored_state_original.bind(saved => {
-          saved.effect_checkpoint_stopped_revision(checkpoint)
+          saved.checkpoint_producer_stopped_revision(checkpoint)
         })
         is Some(_)
       )

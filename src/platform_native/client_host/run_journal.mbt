@@ -1426,11 +1426,18 @@ fn NativeClientRunJournal::save_with_operations(
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
+  model_producer_stop~ : @host.ClientRetainedRunStateOriginal? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   match self.read_run_before_save(record, reads) {
     Ok(before) =>
-      self.save_observed_run(record, before, operations, accepted_cancellation~)
+      self.save_observed_run(
+        record,
+        before,
+        operations,
+        accepted_cancellation~,
+        model_producer_stop~,
+      )
     Err(issue) => Err(issue)
   }
 }
@@ -1475,6 +1482,7 @@ fn NativeClientRunJournal::save_observed_run(
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
+  model_producer_stop~ : @host.ClientRetainedRunStateOriginal? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   native_timing_count(20)
   if !self.transaction_active ||
@@ -1496,9 +1504,21 @@ fn NativeClientRunJournal::save_observed_run(
         return Err(CustodyLost)
       }
       let checkpoint = match record.checkpoint {
-        Some(paused) if paused.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-          record.effect_material_originals is Some(_) => {
+        Some(paused) if (
+            paused.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+            record.effect_material_originals is Some(_)
+          ) ||
+          (
+            paused.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+            model_producer_stop is Some(_)
+          ) => {
           let cancellation = @host.client_cancellation_append_record(plan)
+          let model_stop_confirmed = () => {
+            model_producer_stop.bind(original => {
+              original.checkpoint_producer_stopped_revision(paused)
+            }) ==
+            Some(before.revision)
+          }
           guard @values.epoch_milliseconds_timestamp(
               @env.now().reinterpret_as_int64(),
             )
@@ -1510,8 +1530,7 @@ fn NativeClientRunJournal::save_observed_run(
               paused,
               () => @host.client_cancellation_intent_cid(cancellation.identity),
               () => at,
-              // This Journal operation has no original physical Model stop.
-              () => false,
+              model_stop_confirmed,
             ) {
             Ok(Some(exited)) => Some(exited)
             Ok(None) => Some(paused)

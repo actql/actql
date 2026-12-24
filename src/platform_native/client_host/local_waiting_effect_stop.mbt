@@ -1,12 +1,56 @@
 ///|
-/// The request and its transient Work have returned. Save the producer's
-/// stop against the same committed checkpoint without advancing its locator.
+priv struct NativeWaitingCheckpointProducer {
+  request : @host.ClientRequestIdentity
+  definition_cid : String
+  store_binding : String
+  revision : Int64
+  checkpoint_cid : String
+  state_wire : String
+  kind : @checkpoint.CheckpointKind
+}
+
+///|
 fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   self : Self,
   reference : NativeClientSubmissionReference,
   start : NativeClientWorkFirstStart,
   waiting : NativeClientRunRecord,
   policy : NativeLocalRunPolicyBinding,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    physical_equal(host.journal, start.journal) &&
+    waiting.checkpoint is Some(checkpoint) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    checkpoint.resolution_cid is None &&
+    waiting.publication_binding is Some(binding) else {
+    return Err(Journal(CustodyLost))
+  }
+  self.retain_waiting_checkpoint_stop_after_return(
+    reference,
+    {
+      request: start.request,
+      definition_cid: start.definition_cid,
+      store_binding: binding,
+      revision: waiting.revision,
+      checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+      state_wire: checkpoint.state.wire,
+      kind: @checkpoint.EffectSet,
+    },
+    policy.subjects(),
+    policy.configured_https_write().map(pair => pair.1),
+  )
+}
+
+///|
+/// The same Business returns its Work and Request before this callback can
+/// retain the producer stop. The waiting Checkpoint keeps its own lifecycle.
+fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  waiting : NativeWaitingCheckpointProducer,
+  subjects : (String, String),
+  https_write : NativeLocalConfiguredHttpsWrite?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
@@ -18,9 +62,9 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
         material,
         operations,
       ) => {
-        let (principal, connection) = policy.subjects()
-        let authority = match policy.configured_https_write() {
-          Some((_, write)) => {
+        let (principal, connection) = subjects
+        let authority = match https_write {
+          Some(write) => {
             let authority = write.authority
             // The previous Account memo ended with its Read. Keep the original
             // authenticated principal and reobserve its Account in current_for.
@@ -39,7 +83,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
                 host,
                 principal,
                 connection,
-                start.request,
+                waiting.request,
                 None,
               ) {
               Ok(value) => { ..value, material: Some(material), }
@@ -47,11 +91,10 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
             }
         }
         host.journal
-        .retain_waiting_effect_stop(
+        .retain_waiting_checkpoint_stop(
           reference,
-          start,
           waiting,
-          () => authority.current_for(host.journal, start.request),
+          () => authority.current_for(host.journal, waiting.request),
           operations,
         )
         .map_err(issue => Journal(issue))
@@ -62,35 +105,26 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
 }
 
 ///|
-fn NativeClientRunJournal::retain_waiting_effect_stop(
+fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
   self : Self,
   reference : NativeClientSubmissionReference,
-  start : NativeClientWorkFirstStart,
-  waiting : NativeClientRunRecord,
+  waiting : NativeWaitingCheckpointProducer,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  guard physical_equal(self, start.journal) &&
-    waiting.checkpoint is Some(expected) &&
-    expected.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-    expected.state.status == @publication.WaitingCheckpoint &&
-    expected.resolution_cid is None &&
-    waiting.publication_binding is Some(binding) else {
-    return Err(CustodyLost)
-  }
   let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       guard current() else { return Err(AuthorizationDenied) }
       self.invalidate_operation_record()
       let (submitted, run) = match
-        self.saved_run_state_locked(reference, start.request, reads~) {
+        self.saved_run_state_locked(reference, waiting.request, reads~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
       guard @publication.publication_contract_identity(run.definition) ==
-        start.definition_cid &&
-        run.publication_binding == Some(binding) &&
+        waiting.definition_cid &&
+        run.publication_binding == Some(waiting.store_binding) &&
         run.dispatch_reserved &&
         run.physical_start_claimed &&
         run.revision >= waiting.revision else {
@@ -102,8 +136,9 @@ fn NativeClientRunJournal::retain_waiting_effect_stop(
       }
       guard !run.cancellation_requested() &&
         run.checkpoint is Some(checkpoint) &&
-        checkpoint.artifact.checkpoint_cid == expected.artifact.checkpoint_cid &&
-        checkpoint.state.wire == expected.state.wire &&
+        checkpoint.artifact.checkpoint.kind == waiting.kind &&
+        checkpoint.artifact.checkpoint_cid == waiting.checkpoint_cid &&
+        checkpoint.state.wire == waiting.state_wire &&
         checkpoint.resolution_cid is None &&
         checkpoint.resume_intent is None else {
         return Err(CustodyLost)
@@ -118,7 +153,7 @@ fn NativeClientRunJournal::retain_waiting_effect_stop(
         is Some(at) else {
         return Err(CustodyLost)
       }
-      self.retain_effect_checkpoint_stop_locked(
+      self.retain_checkpoint_producer_stop_locked(
         submitted, run, checkpoint, at, current, operations,
       )
     },
@@ -364,7 +399,7 @@ fn NativeClientRunJournal::retain_registered_effect_stop(
         Err(issue) => return Err(issue)
       }
       self
-      .retain_effect_checkpoint_stop_locked(
+      .retain_checkpoint_producer_stop_locked(
         submitted,
         acknowledged,
         checkpoint,
@@ -389,7 +424,7 @@ fn NativeClientRunJournal::retain_registered_effect_stop(
 }
 
 ///|
-fn NativeClientRunJournal::retain_effect_checkpoint_stop_locked(
+fn NativeClientRunJournal::retain_checkpoint_producer_stop_locked(
   self : Self,
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
