@@ -307,6 +307,167 @@ test "declared Object conversion checks the complete original member set before 
 }
 
 ///|
+test "declared array composes original object paths under one expanded value budget" {
+  let text = @contract.primitive(StringType, nullable=false)
+  let item = @contract.object_contract(
+    [("id", text), ("one", text), ("two", text)],
+    nullable=false,
+    max_fields=3,
+    max_name_bytes=8,
+  ).unwrap()
+  let column : Column = {
+    name: "rows",
+    contract: @contract.array_contract(item, nullable=false, max_items=Some(2L)).unwrap(),
+    source: ArrayElements(
+      ["entries"],
+      ObjectFields(
+        [],
+        Map([
+          ("id", At(["id"])),
+          ("one", At(["body", "a"])),
+          ("two", At(["body", "b"])),
+        ]),
+      ),
+    ),
+  }
+  let original = b"{\"items\":[{\"entries\":[{\"id\":\"A\",\"body\":{\"a\":\"1\",\"b\":\"2\"}},{\"id\":\"B\",\"body\":{\"a\":\"3\",\"b\":\"4\"}}]}]}"
+  assert_eq(
+    column_conversion_fixture(original, column, 9, 22),
+    Ok(
+      "[{\"rows\":[{\"id\":\"A\",\"one\":\"1\",\"two\":\"2\"},{\"id\":\"B\",\"one\":\"3\",\"two\":\"4\"}]}]",
+    ),
+  )
+  assert_eq(
+    column_conversion_fixture(original, column, 8, 22),
+    Err(BudgetExceeded),
+  )
+  assert_eq(
+    column_conversion_fixture(original, column, 9, 21),
+    Err(BudgetExceeded),
+  )
+  assert_eq(
+    column_conversion_fixture(b"{\"items\":[{\"entries\":[]}]}", column, 1, 1),
+    Ok("[{\"rows\":[]}]"),
+  )
+  assert_eq(
+    column_conversion_fixture(
+      b"{\"items\":[{\"entries\":[{\"id\":\"A\",\"body\":{\"a\":\"1\"}}]}]}", column,
+      9, 22,
+    ),
+    Err(InvalidCell("rows")),
+  )
+}
+
+///|
+test "preserving read distinguishes original field keys and seeks from the exact final key" {
+  let list : ListSpec[Unit] = {
+    resource: "items",
+    request: {
+      path: "/rows",
+      operation: "read",
+      fixed: [],
+      size_arg: None,
+      cursor_arg: None,
+    },
+    rows_at: Required(["items"]),
+    cursor: Single,
+    columns: [
+      column("id", StringType, ["id"], nullable=false),
+      column("original", StringType, ["e\u0301"], nullable=false),
+      column("other", StringType, ["é"], nullable=false),
+    ],
+    unique_key: Some("id"),
+    errors: Map([]),
+    envelope_fields: None,
+    check_page: None,
+    check_row: None,
+  }
+  let limits : DecodeLimits = {
+    max_bytes: 2048,
+    max_nodes: 32,
+    max_depth: 8,
+    max_rows: 2,
+    max_cursor_bytes: 32,
+    max_value_nodes: 12,
+    max_value_text_bytes: 256,
+  }
+  let seek : OrderedSeek = {
+    page_size: 2,
+    prior: None,
+    key_path: ["id"],
+    strictly_after: (value, prior) => value > prior,
+  }
+  let original =
+    #|{"items":[{"id":"9007199254740992","e\u0301":"decomposed","é":"composed"},{"id":"9007199254740993","e\u0301":"second","é":"other"}]}
+  let full = read_response(
+    list,
+    (),
+    @utf8.encode(original),
+    limits,
+    keys=PreserveKeys,
+    seek=Some(seek),
+  ).unwrap()
+  assert_eq(full.next_cursor, Some("9007199254740993"))
+  assert_eq(
+    rows_wire(full, ["original", "other"][:], 256, 32, 8).unwrap(),
+    "[{\"original\":\"decomposed\",\"other\":\"composed\"},{\"original\":\"second\",\"other\":\"other\"}]",
+  )
+  assert_true(read_response(list, (), @utf8.encode(original), limits) is Err(_))
+  let continued = { ..seek, prior: full.next_cursor, }
+  assert_eq(
+    read_response(
+      list,
+      (),
+      b"{\"items\":[]}",
+      limits,
+      keys=PreserveKeys,
+      seek=Some(continued),
+    ).unwrap().next_cursor,
+    None,
+  )
+  assert_true(
+    read_response(
+      list,
+      (),
+      @utf8.encode(original),
+      limits,
+      keys=PreserveKeys,
+      seek=Some(continued),
+    )
+    is Err(InvalidCursor),
+  )
+}
+
+///|
+test "the common array projection checks principal fields and preserves selected codes" {
+  let contract = @contract.array_contract(
+    @contract.primitive(StringType, nullable=false),
+    nullable=false,
+  ).unwrap()
+  let source = ArrayElements(
+    ["records"],
+    ObjectText([], field="code", companion="name"),
+  )
+  let column : Column = { name: "members", contract, source, }
+  let valid =
+    #|{"items":[{"records":[{"code":"α","name":"A"},{"code":"α","name":""}]}]}
+  assert_eq(
+    column_conversion_fixture(@utf8.encode(valid), column, 3, 4),
+    Ok("[{\"members\":[\"α\",\"α\"]}]"),
+  )
+  for
+    invalid in [
+      b"{\"items\":[{\"records\":[{\"code\":\"a\"}]}]}", b"{\"items\":[{\"records\":[{\"code\":\"\",\"name\":\"A\"}]}]}",
+      b"{\"items\":[{\"records\":[{\"code\":\"a\",\"name\":false}]}]}",
+    ] {
+    assert_eq(
+      column_conversion_fixture(invalid, column, 3, 4),
+      Err(InvalidCell("members")),
+    )
+  }
+}
+
+///|
 test "a nested opaque token is admitted under its UTF-8 byte bound" {
   let position = RequiredNestedToken(
     parent_at=["paging", "next"],

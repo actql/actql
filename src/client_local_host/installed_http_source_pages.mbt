@@ -787,7 +787,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       .map_err(issue => Codec(issue))
       .bind(projected => {
         let keys = match projected {
-          TypedRows(page) => Some(page.row_keys)
+          TypedRows(page) if codec.response_capacity is Some(_) =>
+            Some(page.row_keys)
           Rows(page) if codec.response_capacity is Some(_) =>
             Some(page.row_keys)
           _ => None

@@ -23,7 +23,13 @@ pub(all) enum ColumnSource {
   NumberTokenDecimal(Array[String])
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
+  DateText(Array[String], project~ : (String) -> String?)
+  ObjectText(Array[String], field~ : String, companion~ : String)
   ObjectFields(Array[String], Map[String, ColumnSource])
+  ObjectProjection(Array[String], Map[String, ColumnSource])
+  ArrayElements(Array[String], ColumnSource)
+  TaggedValue(TaggedListValue, ColumnSource)
+  KeyedArrayElements(Array[String], ColumnSource, ListArrayKey)
   Derived((RowInput) -> Result[@admitted.CheckedValue, ListIssue])
 }
 
@@ -221,11 +227,26 @@ pub struct Page {
 }
 
 ///|
+pub(all) enum ResponseKeys {
+  NormalizeKeys
+  PreserveKeys
+}
+
+///|
+pub(all) struct OrderedSeek {
+  prior : String?
+  page_size : Int32
+  key_path : Array[String]
+  strictly_after : (String, String) -> Bool
+}
+
+///|
 pub fn admit_response(
   bytes : Bytes,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  keys~ : ResponseKeys = NormalizeKeys,
 ) -> Result[PageInput, ListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -233,12 +254,16 @@ pub fn admit_response(
   if bytes.length() > max_bytes {
     return Err(BudgetExceeded)
   }
-  let node = match
-    @source.parse_json_bytes(bytes, {
-      max_input_bytes: max_bytes,
-      max_nodes,
-      max_depth,
-    }) {
+  let bounds : @source.ParseLimits = {
+    max_input_bytes: max_bytes,
+    max_nodes,
+    max_depth,
+  }
+  let parsed = match keys {
+    NormalizeKeys => @source.parse_json_bytes(bytes, bounds)
+    PreserveKeys => @source.parse_json_bytes_preserving(bytes, bounds)
+  }
+  let node = match parsed {
     Ok(node) => node
     Err(issue) =>
       return Err(
@@ -362,87 +387,141 @@ fn read_cell(
   column : Column,
   row : RowInput,
   limits : @admitted.Limits,
+  wire : ListWireProjectionBudget,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  if column.source is Derived(derive_value) {
+    return read_derived_cell(column, row, derive_value, limits)
+  }
+  let path = original_column_path(column.source).unwrap()
+  let original = if path.is_empty() && !(column.source is At(_)) {
+    Ok(Some(row.cursor))
+  } else {
+    at_path(row.object, path[:])
+  }
+  match original {
+    Err(InvalidParent(name)) => Err(InvalidCell(name))
+    Ok(None) | Err(NullParent) =>
+      if column.source is TaggedValue(_, _) {
+        Err(InvalidCell(column.name))
+      } else {
+        missing_column_cell(column, limits)
+      }
+    Ok(Some(cursor)) => read_cell_at(column, row, cursor, limits, wire)
+  }
+}
+
+///|
+fn read_cell_at(
+  column : Column,
+  row : RowInput,
+  cursor : @decode.Cursor,
+  limits : @admitted.Limits,
+  wire : ListWireProjectionBudget,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  if column.source is TaggedValue(tag, source) {
+    return read_tagged_list_value(column, cursor, tag, wire).bind(value => {
+      read_relative_cell({ ..column, source, }, row, value, limits, wire)
+    })
+  }
+  if @decode.is_null(cursor) {
+    return read_admitted_cell(column, cursor, limits)
+  }
   match column.source {
-    At(path) => {
-      let cell = at_path(row.object, path[:])
-      match cell {
-        Err(InvalidParent(name)) => Err(InvalidCell(name))
-        Ok(Some(cursor)) =>
-          @admitted.admit_usage(column.contract, cursor, limits).map_err(issue => {
-            match issue {
-              @admitted.ValueIssue(@admitted.BudgetExceeded, ..) =>
-                BudgetExceeded
-              _ => InvalidCell(column.name)
-            }
-          })
-        Ok(None) | Err(NullParent) => missing_column_cell(column, limits)
+    At(_) => read_admitted_cell(column, cursor, limits)
+    SplitText(_, separator~) | SplitNonemptyText(_, separator~) =>
+      split_text_cell(
+        column,
+        cursor,
+        separator,
+        row.bytes.length(),
+        limits,
+        allow_empty=column.source is SplitText(_, ..),
+      )
+    ScalarText(_, projection) =>
+      read_scalar_text(column, cursor, projection, limits)
+    NumberTokenDecimal(_) =>
+      read_number_token_decimal(column, row, cursor, limits)
+    DecimalText(_) => {
+      guard @decode.text(cursor) is Ok(lexeme) else {
+        return Err(InvalidCell(column.name))
+      }
+      if lexeme.is_empty() {
+        missing_column_cell(column, limits)
+      } else {
+        read_decimal_lexeme(column, limits, () => {
+          Ok((lexeme, row.bytes.length()))
+        })
       }
     }
-    SplitText(path, separator~) | SplitNonemptyText(path, separator~) =>
-      read_converted_cell(column, row, path, limits, cursor => {
-        split_text_cell(
-          column,
-          cursor,
-          separator,
-          row.bytes.length(),
-          limits,
-          allow_empty=column.source is SplitText(_, ..),
-        )
-      })
-    ScalarText(path, projection) =>
-      read_converted_cell(column, row, path, limits, cursor => {
-        read_scalar_text(column, cursor, projection, limits)
-      })
-    NumberTokenDecimal(path) =>
-      read_converted_cell(column, row, path, limits, cursor => {
-        read_number_token_decimal(column, row, cursor, limits)
-      })
-    DecimalText(path) =>
-      read_converted_cell(column, row, path, limits, cursor => {
-        guard @decode.text(cursor) is Ok(lexeme) else {
-          return Err(InvalidCell(column.name))
-        }
-        if lexeme.is_empty() {
-          missing_column_cell(column, limits)
-        } else {
-          read_decimal_lexeme(column, limits, () => {
-            Ok((lexeme, row.bytes.length()))
-          })
-        }
-      })
-    TimestampText(path, project~) =>
-      read_converted_cell(column, row, path, limits, cursor => {
-        read_timestamp_text(column, cursor, project, limits)
-      })
-    ObjectFields(path, members) =>
-      read_converted_cell(column, row, path, limits, cursor => {
-        read_object_fields(column, row, cursor, members, limits)
-      })
+    TimestampText(_, project~) =>
+      read_timestamp_text(column, cursor, project, limits)
+    DateText(_, project~) => {
+      guard column.contract.shape is @contract.Date &&
+        @decode.text(cursor) is Ok(original) else {
+        return Err(InvalidCell(column.name))
+      }
+      read_temporal_text(column, original, project, limits)
+    }
+    ObjectText(_, field~, companion~) => {
+      guard @decode.open_object(cursor) is Ok(object) &&
+        @decode.lookup(object, field) is Some(value) &&
+        @decode.text(value) is Ok(text) &&
+        !text.is_empty() &&
+        @decode.lookup(object, companion).bind(value => {
+          @decode.text(value).to_option()
+        })
+        is Some(_) else {
+        return Err(InvalidCell(column.name))
+      }
+      read_admitted_cell(column, value, limits)
+    }
+    ObjectFields(_, members) | ObjectProjection(_, members) =>
+      read_object_fields(
+        column,
+        row,
+        cursor,
+        members,
+        limits,
+        wire,
+        closed=column.source is ObjectFields(_, _),
+      )
+    ArrayElements(_, item) | KeyedArrayElements(_, item, _) =>
+      read_array_elements(column, row, cursor, item, limits, wire)
+    TaggedValue(_, _) => Err(InvalidCell(column.name))
     Derived(derive_value) =>
-      derive_value(row).bind(value => {
-        // Checked enumeration labels are declaration text. The row wire
-        // budgets the label; charging it here would refuse existing pages.
-        let label_bytes = match (value.value, value.contract.shape) {
-          (@admitted.Text(text), @contract.Text({ enumeration: Some(_), .. })) =>
-            @utf8.encode(text).length()
-          _ => 0
-        }
-        let value_limits = {
-          ..limits,
-          max_text_bytes: @cmp.maximum(limits.max_text_bytes, label_bytes),
-        }
-        match
-          @admitted.recheck_runtime_value_usage(
-            value.value,
-            column.contract,
-            value_limits,
-          ) {
-          Some((_, nodes, text)) => Ok((value, nodes, text - label_bytes))
-          None => Err(BudgetExceeded)
-        }
-      })
+      read_derived_cell(column, row, derive_value, limits)
   }
+}
+
+///|
+fn read_derived_cell(
+  column : Column,
+  row : RowInput,
+  derive_value : (RowInput) -> Result[@admitted.CheckedValue, ListIssue],
+  limits : @admitted.Limits,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  derive_value(row).bind(value => {
+    // Checked enumeration labels are declaration text. The row wire
+    // budgets the label; charging it here would refuse existing pages.
+    let label_bytes = match (value.value, value.contract.shape) {
+      (@admitted.Text(text), @contract.Text({ enumeration: Some(_), .. })) =>
+        @utf8.encode(text).length()
+      _ => 0
+    }
+    let value_limits = {
+      ..limits,
+      max_text_bytes: @cmp.maximum(limits.max_text_bytes, label_bytes),
+    }
+    match
+      @admitted.recheck_runtime_value_usage(
+        value.value,
+        column.contract,
+        value_limits,
+      ) {
+      Some((checked, nodes, text)) => Ok((checked, nodes, text - label_bytes))
+      None => Err(BudgetExceeded)
+    }
+  })
 }
 
 ///|
@@ -453,6 +532,9 @@ pub fn[B] read_page(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
+  seek~ : OrderedSeek? = None,
+  value_depth~ : Int32? = None,
+  wire_limits~ : ListWireProjectionLimits? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -484,16 +566,24 @@ pub fn[B] read_page(
   if count > limits.max_rows {
     return Err(BudgetExceeded)
   }
-  let next_cursor = match
-    read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
-    Ok(cursor) => cursor
-    Err(issue) => return Err(issue)
+  let envelope_cursor = match seek {
+    Some(_) => None
+    None =>
+      match read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
+        Ok(cursor) => cursor
+        Err(issue) => return Err(issue)
+      }
   }
   let rows = []
   let keys = []
   let seen : Map[String, Bool] = Map([])
+  let mut previous = seek.bind(original => original.prior)
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
+  let wire : ListWireProjectionBudget = {
+    tagged_cells: wire_limits.map(limit => limit.tagged_cells),
+    keyed_array_items: wire_limits.map(limit => limit.keyed_array_items),
+  }
   for index in 0..<count {
     let cursor = @decode.element_at(members.unwrap(), index).unwrap()
     guard @decode.open_object(cursor) is Ok(row) else {
@@ -502,20 +592,47 @@ pub fn[B] read_page(
     if spec.check_row is Some(check) && check(row) is Err(issue) {
       return Err(issue)
     }
+    if seek is Some(original) {
+      guard at_path(row, original.key_path[:]) is Ok(Some(key)) &&
+        @decode.text(key) is Ok(id) &&
+        !id.is_empty() else {
+        return Err(InvalidCursor)
+      }
+      if max_key_text_bytes is Some(limit) &&
+        @scalar.admit_utf8_length(id, limit) is Err(_) {
+        return Err(BudgetExceeded)
+      }
+      if seen.contains(id) {
+        return Err(DuplicateKey(id))
+      }
+      if previous is Some(prior) && !(original.strictly_after)(id, prior) {
+        return Err(InvalidCursor)
+      }
+      previous = Some(id)
+      seen[id] = true
+      keys.push(id)
+    }
     let input_row = { object: row, cursor, bytes: input.bytes, }
     let values = []
     for column in spec.columns {
-      let is_key = spec.unique_key is Some(key) && column.name == key
+      let is_key = seek is None &&
+        spec.unique_key is Some(key) &&
+        column.name == key
       let cell_text_bytes = match max_key_text_bytes {
         Some(limit) if is_key => text_bytes.min(limit)
         _ => text_bytes
       }
       let (value, used_nodes, used_text) = match
-        read_cell(column, input_row, {
-          max_nodes: nodes,
-          max_depth: limits.max_depth,
-          max_text_bytes: cell_text_bytes,
-        }) {
+        read_cell(
+          column,
+          input_row,
+          {
+            max_nodes: nodes,
+            max_depth: value_depth.unwrap_or(limits.max_depth),
+            max_text_bytes: cell_text_bytes,
+          },
+          wire,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -535,6 +652,22 @@ pub fn[B] read_page(
     }
     rows.push(values)
   }
+  let next_cursor = match seek {
+    None => envelope_cursor
+    Some(original) => {
+      guard keys.length() == count && count <= original.page_size else {
+        return Err(InvalidCursor)
+      }
+      if count == original.page_size && previous is Some(last) {
+        guard @scalar.admit_utf8_length(last, limits.max_cursor_bytes) is Ok(_) else {
+          return Err(BudgetExceeded)
+        }
+        Some(last)
+      } else {
+        None
+      }
+    }
+  }
   Ok({
     response_sha256: @sha.hex(input.bytes),
     next_cursor,
@@ -552,18 +685,30 @@ pub fn[B] read_response(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
+  keys~ : ResponseKeys = NormalizeKeys,
+  seek~ : OrderedSeek? = None,
+  value_depth~ : Int32? = None,
+  wire_limits~ : ListWireProjectionLimits? = None,
 ) -> Result[Page, ListIssue] {
-  admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth).bind(page => {
-      read_page(
-        spec,
-        binding,
-        page,
-        limits,
-        max_key_text_bytes~,
-        provider_page_limit~,
-      )
-    },
-  )
+  admit_response(
+    body,
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    keys~,
+  ).bind(page => {
+    read_page(
+      spec,
+      binding,
+      page,
+      limits,
+      max_key_text_bytes~,
+      provider_page_limit~,
+      seek~,
+      value_depth~,
+      wire_limits~,
+    )
+  })
 }
 
 ///|
@@ -574,6 +719,16 @@ pub fn[B] column_names(spec : ListSpec[B]) -> Array[String] {
 ///|
 pub fn page_keys(page : Page) -> ArrayView[String] {
   page.keys[:]
+}
+
+///|
+pub fn project_page_values(
+  page : Page,
+  names : ArrayView[String],
+) -> Result[Array[Array[@admitted.CheckedValue]], ListIssue] {
+  select_columns(page.columns[:], names).map(selected => {
+    page.rows.map(row => selected.map(column => row[column.1]))
+  })
 }
 
 ///|

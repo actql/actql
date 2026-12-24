@@ -198,15 +198,25 @@ pub fn[B] admit_installed_declared_http_list(
         @list.select_columns(columns[:], names[:]) is Ok(_) else {
         return Err(InvalidResponse)
       }
-      Ok(
+      let selected = if followup is None {
+        bind_installed_declared_http_list(
+          list,
+          names[:],
+          index => selection.column_contract(index),
+          limits.value_nodes,
+        )
+      } else {
+        Ok(list)
+      }
+      selected.map(list => {
         installed_declared_http_list_codec(
-          definition,
+          { ..definition, list, },
           binding,
           limits,
           names,
           followup~,
-        ),
-      )
+        )
+      })
     },
   })
 }
@@ -244,7 +254,7 @@ fn[B] installed_declared_http_list_codec(
             columns,
             reply.body(),
             provider_page_limit=definition.max_page_size,
-          )
+          ).map(page => TypedRows(page))
         Some(detail) =>
           installed_declared_http_followup_page(
             definition, binding, detail, limits, columns, reply, remaining,
@@ -286,6 +296,31 @@ fn installed_declared_http_list_target(
 }
 
 ///|
+/// Use the contracts of this original acquisition when constructing typed
+/// cells. The definition still owns the projection and unselected columns.
+fn[B] bind_installed_declared_http_list(
+  list : @list.ListSpec[B],
+  names : ArrayView[String],
+  contract : (Int32) -> @contract.Contract?,
+  max_pairs : Int32,
+) -> Result[@list.ListSpec[B], InstalledHttpSourceCodecIssue] {
+  let columns = list.columns.copy()
+  guard @list.select_columns(@list.column_names(list)[:], names) is Ok(selected) else {
+    return Err(InvalidResponse)
+  }
+  for index, entry in selected {
+    let column = columns[entry.1]
+    guard contract(index) is Some(original) else { return Err(InvalidResponse) }
+    let matches = @contract.type_equal(column.contract, original, max_pairs) catch {
+      _ => return Err(ResponseCapacity)
+    }
+    guard matches else { return Err(InvalidResponse) }
+    columns[entry.1] = { ..column, contract: original, }
+  }
+  Ok({ ..list, columns, })
+}
+
+///|
 fn[B] installed_declared_http_list_page(
   list : @list.ListSpec[B],
   binding : B,
@@ -293,7 +328,11 @@ fn[B] installed_declared_http_list_page(
   columns : Array[String],
   body : Bytes,
   provider_page_limit~ : Int32? = None,
-) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  keys~ : @list.ResponseKeys = NormalizeKeys,
+  seek~ : @list.OrderedSeek? = None,
+  value_depth~ : Int32? = None,
+  wire_limits~ : @list.ListWireProjectionLimits? = None,
+) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
     binding,
@@ -301,21 +340,20 @@ fn[B] installed_declared_http_list_page(
     installed_declared_http_decode_limits(limits),
     max_key_text_bytes=Some(limits.identity_bytes),
     provider_page_limit~,
+    keys~,
+    seek~,
+    value_depth~,
+    wire_limits~,
   )
   .bind(page => {
-    @list.rows_wire(
-      page,
-      columns[:],
-      limits.wire_bytes,
-      limits.wire_nodes,
-      limits.wire_depth,
-    ).map(rows_wire => {
-      InstalledHttpSourceProjection::Rows({
-        rows_wire,
-        row_count: @list.row_count(page),
-        row_keys: @list.page_keys(page).to_owned(),
-        position: page.next_cursor.map_or(Done, cursor => Cursor(cursor)),
-      })
+    let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => {
+      Cursor(cursor)
+    })
+    @list.project_page_values(page, columns[:]).map(rows => InstalledHttpSourceTypedPage::{
+      columns,
+      rows,
+      row_keys: @list.page_keys(page).to_owned(),
+      position,
     })
   })
   .map_err(declared_http_list_issue)

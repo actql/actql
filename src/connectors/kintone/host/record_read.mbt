@@ -258,18 +258,7 @@ pub fn recheck_record_read_form(
     Err(issue) => return refuse_record_read(read, Form(issue))
   }
   read.observed_form = Some(observed)
-  let paths = @catalog.form_field_paths(original)
-  if paths.length() != @catalog.form_field_paths(observed).length() {
-    return refuse_record_read(read, ForeignDeclaration)
-  }
-  for path in paths {
-    if !@catalog.form_field_definition_matches(original, observed, path) {
-      return refuse_record_read(read, ForeignDeclaration)
-    }
-  }
-  // Empty Forms also retain the exact observed App/revision correspondence.
-  if original.app_id != observed.app_id ||
-    original.revision != observed.revision {
+  if !@catalog.form_field_catalog_matches(original, observed) {
     return refuse_record_read(read, ForeignDeclaration)
   }
   match @rows.consume_row_run_observation_charge(read.run, charge) {

@@ -72,20 +72,8 @@ fn record_form_body(
   if max_bytes <= 0 {
     return Err(InvalidLimits)
   }
-  let writer = @encode.writer(max_bytes, 4, 2) catch {
-    issue => return Err(RequestEncoding(issue))
-  }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "app")
-    @encode.string_value(writer, app)
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    issue => {
-      @encode.cancel_writer(writer)
-      Err(RequestEncoding(issue))
-    }
+  Ok(@local.installed_http_list_json_body([("app", Text(app))], max_bytes)) catch {
+    issue => Err(RequestEncoding(issue))
   }
 }
 
@@ -110,6 +98,23 @@ pub fn record_page_request_body(
 }
 
 ///|
+fn record_page_query(
+  cursor : String?,
+  per_page : Int32,
+) -> Result[String, RecordReadIssue] {
+  let prefix = match cursor {
+    None => ""
+    Some(value) => {
+      if !record_request_id(value) {
+        return Err(InvalidRequest)
+      }
+      "$id > " + value + " "
+    }
+  }
+  Ok(prefix + "order by $id asc limit " + per_page.to_string())
+}
+
+///|
 fn record_page_body(
   app : String,
   names : Array[String],
@@ -120,44 +125,33 @@ fn record_page_body(
   if max_bytes <= 0 {
     return Err(InvalidLimits)
   }
+  if cursor is Some(value) && value.length() > max_bytes {
+    return Err(InvalidRequest)
+  }
+  record_page_fields(app, names, cursor, per_page).bind(fields => {
+    Ok(@local.installed_http_list_json_body(fields, max_bytes)) catch {
+      issue => Err(RequestEncoding(issue))
+    }
+  })
+}
+
+///|
+fn record_page_fields(
+  app : String,
+  names : Array[String],
+  cursor : String?,
+  per_page : Int32,
+) -> Result[Array[(String, @local.InstalledHttpListJsonField)], RecordReadIssue] {
   if per_page <= 0 || per_page > 500 || names.length() > 998 {
     return Err(InvalidRequest)
   }
-  let prefix = match cursor {
-    None => ""
-    Some(value) => {
-      if value.length() > max_bytes || !record_request_id(value) {
-        return Err(InvalidRequest)
-      }
-      "$id > " + value + " "
-    }
-  }
-  let query = prefix + "order by $id asc limit " + per_page.to_string()
-  let writer = @encode.writer(max_bytes, names.length() + 12, 3) catch {
-    issue => return Err(RequestEncoding(issue))
-  }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "app")
-    @encode.string_value(writer, app)
-    @encode.key(writer, "fields")
-    @encode.begin_array(writer)
-    @encode.string_value(writer, "$id")
-    @encode.string_value(writer, "$revision")
-    for field in names {
-      @encode.string_value(writer, field)
-    }
-    @encode.end_array(writer)
-    @encode.key(writer, "query")
-    @encode.string_value(writer, query)
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    issue => {
-      @encode.cancel_writer(writer)
-      Err(RequestEncoding(issue))
-    }
-  }
+  record_page_query(cursor, per_page).map(query => {
+    [
+      ("app", Text(app)),
+      ("fields", Texts(["$id", "$revision"] + names)),
+      ("query", Text(query)),
+    ]
+  })
 }
 
 ///|
@@ -178,22 +172,33 @@ pub fn record_page_next_cursor(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if ids.length() > per_page {
-    return refuse_record_read(read, InvalidPageOrder)
+  match record_seek_after_page(ids[:], prior, per_page, id => id) {
+    Ok((_, true)) => Ok(None)
+    Ok((cursor, false)) => Ok(cursor)
+    Err(issue) => refuse_record_read(read, issue)
+  }
+}
+
+///|
+fn[T] record_seek_after_page(
+  records : ArrayView[T],
+  prior : String?,
+  per_page : Int32,
+  record_id : (T) -> String,
+) -> Result[(String?, Bool), RecordReadIssue] {
+  if records.length() > per_page {
+    return Err(InvalidPageOrder)
   }
   let mut cursor = prior
-  for id in ids {
+  for record in records {
+    let id = record_id(record)
     if !record_request_id(id) {
-      return refuse_record_read(read, InvalidPageOrder)
+      return Err(InvalidPageOrder)
     }
     if cursor is Some(previous) && !record_id_after(id, previous) {
-      return refuse_record_read(read, InvalidPageOrder)
+      return Err(InvalidPageOrder)
     }
     cursor = Some(id)
   }
-  if ids.length() < per_page {
-    Ok(None)
-  } else {
-    Ok(cursor)
-  }
+  Ok((cursor, records.length() < per_page))
 }

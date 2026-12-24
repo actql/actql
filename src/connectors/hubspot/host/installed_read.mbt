@@ -117,12 +117,17 @@ fn installed_hubspot_read_preparation(
       Ok(())
     }),
   }
-  Ok({
-    observations: [account],
-    request: property_request,
-    verification: Some(
-      AfterFinalPage({ request: property_request, observe: observe_properties, }),
+  Ok(
+    @local.prepare_installed_http_list(
+      property_request,
+      AdoptedColumns(list, observe_properties),
+      observations=[account],
+      verification=Some(
+        AfterFinalPage({
+          request: property_request,
+          observe: observe_properties,
+        }),
+      ),
     ),
-    binding: AdoptedColumns(list, observe_properties),
-  })
+  )
 }

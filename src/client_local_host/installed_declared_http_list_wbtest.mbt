@@ -64,20 +64,21 @@ test "a declared HTTP list caps each request and projects the original rows and 
   let body =
     #| {"entries":[{"id":"one"}],"more":true,"cursor":"next"}
   guard (codec.consume)(request, accepted_list_fixture(@utf8.encode(body)), 1L)
-    is Ok(Rows(page)) else {
+    is Ok(TypedRows(page)) else {
     fail("The original response was not projected")
   }
-  assert_eq(page.rows_wire, "[{\"id\":\"one\"}]")
+  assert_eq(page.columns, ["id"])
   assert_eq(page.row_keys, ["one"])
-  assert_eq(page.row_count, 1)
+  assert_eq(page.rows.length(), 1)
+  assert_true(page.rows[0][0].value is @admitted.Text("one"))
   assert_true(page.position is Cursor("next"))
   let end = b"{\"entries\":[],\"more\":false,\"cursor\":null}"
   guard (codec.consume)(request, accepted_list_fixture(end), 1L)
-    is Ok(Rows(last)) else {
+    is Ok(TypedRows(last)) else {
     fail("The terminal empty page was not accepted")
   }
   assert_true(last.position is Done)
-  assert_eq(last.row_count, 0)
+  assert_true(last.rows.is_empty())
   assert_true(
     (codec.consume)(request, accepted_list_fixture(b"{}"), 1L)
     is Err(InvalidResponse),
@@ -204,7 +205,7 @@ test "declared provider page sizes and duplicate identities apply to both cursor
         ["id"],
         two,
       )
-      is Ok(Rows(_)),
+      is Ok(_),
     )
     assert_true(
       installed_declared_http_list_page(

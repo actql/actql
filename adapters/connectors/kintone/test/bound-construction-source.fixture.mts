@@ -12,7 +12,9 @@ export function boundConstructionSourceOriginal({name, site, metadataPath, siteP
     metadataPath, siteProfilePath, accountConfigurationWire,
     limits: {maxResponseBytes: 8192, maxTotalResponseBytes: 49152, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
       maxColumns: 8, maxCells: 64, maxTableRows: 16, maxValueNodes: 1000, maxValueDepth: 16,
-      maxValueTextBytes: 8192, maxContractPairs: 100, maxRequestBytes: 4096, maxRequests: 6,
+      maxValueTextBytes: 8192, maxContractPairs: 100,
+      maxCursorBytes: 4096, maxIdentityBytes: 8192, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
+      maxRowsWireBytes: 65536, maxRowsWireNodes: 2048, maxRowsWireDepth: 20, maxRequestBytes: 4096, maxRequests: 6,
       maxPages: 2, perPage: 2, maxSecretBytes: 128, maxRows: 4,
       maxDeclarationBytes: 200000, maxDeclarationNodes: 20000}};
   return {metadata, value};

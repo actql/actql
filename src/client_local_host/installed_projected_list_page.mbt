@@ -25,12 +25,56 @@ pub(all) enum InstalledHttpListBinding {
 }
 
 ///|
+pub(all) enum InstalledHttpListJsonField {
+  Text(String)
+  Texts(Array[String])
+}
+
+///|
+pub(all) enum InstalledHttpListPagination {
+  DeclaredTarget
+  OrderedJsonBody(
+    (String?, Int32) -> Result[
+      Array[(String, InstalledHttpListJsonField)],
+      InstalledHttpSourceCodecIssue,
+    ],
+    (String, String) -> Bool,
+    key_path~ : Array[String],
+    value_depth~ : Int32,
+  )
+}
+
+///|
 /// The same Reader binds the list after accepting its preparation reply.
 pub(all) struct InstalledHttpListPreparation {
   observations : Array[InstalledHttpListObservation]
   verification : InstalledHttpListVerification?
   request : InstalledHttpSourceRequest
   binding : InstalledHttpListBinding
+  pagination : InstalledHttpListPagination
+  keys : @list.ResponseKeys
+  wire_limits : @list.ListWireProjectionLimits?
+}
+
+///|
+pub fn prepare_installed_http_list(
+  request : InstalledHttpSourceRequest,
+  binding : InstalledHttpListBinding,
+  observations~ : Array[InstalledHttpListObservation] = [],
+  verification~ : InstalledHttpListVerification? = None,
+  pagination~ : InstalledHttpListPagination = DeclaredTarget,
+  keys~ : @list.ResponseKeys = NormalizeKeys,
+  wire_limits~ : @list.ListWireProjectionLimits? = None,
+) -> InstalledHttpListPreparation {
+  {
+    request,
+    binding,
+    observations,
+    verification,
+    pagination,
+    keys,
+    wire_limits,
+  }
 }
 
 ///|
@@ -67,10 +111,10 @@ pub fn admit_installed_prepared_http_list(
 
 ///|
 priv enum PreparedHttpListState {
-  Observing(Int32)
-  Preparing
-  Reading(@list.ListSpec[Unit])
-  Verifying(@list.ListSpec[Unit], InstalledHttpListObservation)
+  Observing(Int32, InstalledHttpListBinding)
+  Preparing(InstalledHttpListBinding)
+  Reading(@list.ListSpec[Unit], String?)
+  Verifying(@list.ListSpec[Unit], String?, InstalledHttpListObservation)
   Retired
 }
 
@@ -79,11 +123,20 @@ fn prepared_http_list_codec(
   read : InstalledProjectedHttpRead,
   preparation : InstalledHttpListPreparation,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
+  let {
+    observations,
+    verification,
+    request,
+    binding,
+    pagination,
+    keys,
+    wire_limits,
+  } = preparation
   let state : Ref[PreparedHttpListState] = Ref(
-    if preparation.observations.is_empty() {
-      Preparing
+    if observations.is_empty() {
+      Preparing(binding)
     } else {
-      Observing(0)
+      Observing(0, binding)
     },
   )
   let bounds : @source.ParseLimits = {
@@ -94,11 +147,16 @@ fn prepared_http_list_codec(
   {
     request: (locator, remaining) => {
       match state.val {
-        Observing(index) => Ok(Some(preparation.observations[index].request))
-        Preparing => Ok(Some(preparation.request))
-        Reading(original) =>
+        Observing(index, _) => Ok(Some(observations[index].request))
+        Preparing(_) => Ok(Some(request))
+        Reading(original, _) =>
           read
-          .declared_query_request(original.request, locator, remaining)
+          .prepared_list_request(
+            original.request,
+            pagination,
+            locator,
+            remaining,
+          )
           .map(request => Some(request))
         Verifying(_) | Retired => Err(InvalidResponse)
       }
@@ -111,69 +169,91 @@ fn prepared_http_list_codec(
     response_capacity: None,
     consume: (_, reply, remaining) => {
       match state.val {
-        Observing(index) =>
-          preparation.observations[index]
-          .accept(reply, bounds)
+        Observing(index, binding) =>
+          observations[index]
+          .accept(reply, bounds, keys)
           .map(_ => {
             let next = index + 1
-            state.val = if next == preparation.observations.length() {
-              Preparing
+            state.val = if next == observations.length() {
+              Preparing(binding)
             } else {
-              Observing(next)
+              Observing(next, binding)
             }
             Observation
           })
-        Preparing =>
-          preparation.binding
-          .admit(reply, bounds)
+        Preparing(binding) =>
+          binding
+          .admit(reply, bounds, keys)
+          .bind(list => {
+            bind_installed_declared_http_list(
+              list,
+              read.columns[:],
+              read.column_contract,
+              read.limits.value_nodes,
+            )
+          })
           .map(original => {
-            state.val = Reading(original)
+            state.val = Reading(original, None)
             Observation
           })
-        Reading(original) =>
+        Reading(original, prior) => {
+          let (seek, value_depth) : (@list.OrderedSeek?, Int32?) = match
+            pagination {
+            DeclaredTarget => (None, None)
+            OrderedJsonBody(_, strictly_after, key_path~, value_depth~) =>
+              (
+                Some({
+                  prior,
+                  strictly_after,
+                  key_path,
+                  page_size: read.limits.page_rows,
+                }),
+                Some(value_depth),
+              )
+          }
           read
           .declared_query_page(
             original,
             reply,
-            remaining=if original.request.size_arg is Some(_) {
+            remaining=if seek is None && original.request.size_arg is Some(_) {
               Some(remaining)
             } else {
               None
             },
+            keys~,
+            seek~,
+            value_depth~,
+            wire_limits~,
           )
-          .map(projection => {
-            match (projection, preparation.verification) {
+          .map(page => {
+            let next = match page.position {
+              Cursor(cursor) if seek is Some(_) => Some(cursor)
+              _ => prior
+            }
+            match (page.position, verification) {
               (
-                Rows({ position: Done, .. } as rows),
+                Done as position,
                 Some(AfterFinalPage(observation) | AfterEveryPage(observation)),
-              ) => {
-                state.val = Verifying(original, observation)
-                Rows({
-                  ..rows,
-                  position: Verify(observation.request, FinishAfterVerification),
+              )
+              | (Cursor(_) as position, Some(AfterEveryPage(observation))) => {
+                state.val = Verifying(original, next, observation)
+                TypedRows({
+                  ..page,
+                  position: position.verify_after_page(observation.request),
                 })
               }
-              (
-                Rows({ position: Cursor(cursor), .. } as rows),
-                Some(AfterEveryPage(observation)),
-              ) => {
-                state.val = Verifying(original, observation)
-                Rows({
-                  ..rows,
-                  position: Verify(
-                    observation.request,
-                    NextAfterVerification(Some(cursor)),
-                  ),
-                })
+              _ => {
+                state.val = Reading(original, next)
+                TypedRows(page)
               }
-              _ => projection
             }
           })
-        Verifying(original, observation) =>
+        }
+        Verifying(original, prior, observation) =>
           observation
-          .accept(reply, bounds)
+          .accept(reply, bounds, keys)
           .map(_ => {
-            state.val = Reading(original)
+            state.val = Reading(original, prior)
             Verified
           })
         Retired => Err(InvalidResponse)
@@ -187,11 +267,13 @@ fn InstalledHttpListBinding::admit(
   self : Self,
   reply : InstalledHttpSourceAcceptedReply,
   bounds : @source.ParseLimits,
+  keys : @list.ResponseKeys,
 ) -> Result[@list.ListSpec[Unit], InstalledHttpSourceCodecIssue] {
   match self {
     ProjectResponse(project) => project(reply, bounds)
     AdoptedColumns(list, observe) =>
-      admit_prepared_http_list_observation(reply, bounds, observe).map(_ => list)
+      admit_prepared_http_list_observation(reply, bounds, keys, observe).map(_ =>
+        list)
   }
 }
 
@@ -200,14 +282,16 @@ fn InstalledHttpListObservation::accept(
   self : Self,
   reply : InstalledHttpSourceAcceptedReply,
   bounds : @source.ParseLimits,
+  keys : @list.ResponseKeys,
 ) -> Result[Unit, InstalledHttpSourceCodecIssue] {
-  admit_prepared_http_list_observation(reply, bounds, self.observe)
+  admit_prepared_http_list_observation(reply, bounds, keys, self.observe)
 }
 
 ///|
 fn admit_prepared_http_list_observation(
   reply : InstalledHttpSourceAcceptedReply,
   bounds : @source.ParseLimits,
+  keys : @list.ResponseKeys,
   observe : (@list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue],
 ) -> Result[Unit, InstalledHttpSourceCodecIssue] {
   @list.admit_response(
@@ -215,6 +299,7 @@ fn admit_prepared_http_list_observation(
     bounds.max_input_bytes,
     bounds.max_nodes,
     bounds.max_depth,
+    keys~,
   )
   .map_err(declared_http_list_issue)
   .bind(observe)
@@ -261,7 +346,11 @@ fn InstalledProjectedHttpRead::declared_query_page(
   list : @list.ListSpec[Unit],
   reply : InstalledHttpSourceAcceptedReply,
   remaining~ : Int64?,
-) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  keys~ : @list.ResponseKeys,
+  seek~ : @list.OrderedSeek?,
+  value_depth~ : Int32?,
+  wire_limits~ : @list.ListWireProjectionLimits?,
+) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   let limits = if remaining is Some(rows) {
     // The previous page accepted the row count; cap the remaining page before decoding.
     {
@@ -279,5 +368,10 @@ fn InstalledProjectedHttpRead::declared_query_page(
     limits,
     self.columns,
     reply.body(),
+    keys~,
+    seek~,
+    value_depth~,
+    wire_limits~,
+    provider_page_limit=seek.map(original => original.page_size),
   )
 }
