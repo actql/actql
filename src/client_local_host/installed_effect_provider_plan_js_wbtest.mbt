@@ -41,6 +41,31 @@ test "base Source handoff retains the same Plan acquisition and checked input se
   assert_true(
     read.requirement is Some(original) && physical_equal(original, requirement),
   )
+  let identity = @planning.query_requirement_source(requirement)
+  let selected = installed_http_source_read_selection(
+    OriginalQueryRead(read, requirement, acquisition, capacity),
+    identity.0,
+    "fixture-invocation",
+  )
+  assert_eq(selected.source_identity(), Some(identity))
+  let sequence = @planning.query_material_owner(
+    @planning.query_requirement_material(requirement),
+  )
+  let generated = @query.query_generated_sequence(sequence)
+  guard selected.leading_row_filter() is Some(filter) &&
+    @execution.generated_sequence_step_at(generated, 0)
+    is Some(@lower.RowStep(kernel)) &&
+    @lower.kernel_body(kernel) is @lower.Filter(expression) &&
+    physical_equal(filter.expression, expression) else {
+    fail("expected the original leading Filter expression")
+  }
+  let mismatched = installed_http_source_read_selection(
+    SourceOccurrenceMismatch,
+    identity.0,
+    "fixture-invocation",
+  )
+  assert_true(mismatched.leading_row_filter() is None)
+  assert_true(mismatched.source_identity() is None)
   assert_true(
     begin_installed_effect_managed_source_read(owner, plan.declarations[0], 0)
     is Err(AlreadyBound),

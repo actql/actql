@@ -88,6 +88,55 @@ pub fn InstalledHttpSourceReadSelection::column_contract(
 }
 
 ///|
+pub struct InstalledHttpSourceQueryFilter {
+  expression : @lower.Expression
+  declaration : @environment.SourcePushdown?
+}
+
+///|
+/// Lend the checked Filter only when it leads this original acquisition's
+/// generated sequence. The original Filter remains part of local evaluation.
+pub fn InstalledHttpSourceReadSelection::leading_row_filter(
+  self : Self,
+) -> InstalledHttpSourceQueryFilter? {
+  guard self.selected is OriginalQueryRead(_, requirement, _, _) else {
+    return None
+  }
+  let sequence = @planning.query_material_owner(
+    @planning.query_requirement_material(requirement),
+  )
+  let query = @query.query_sequence_requirement(sequence)
+  let generated = @query.query_generated_sequence(sequence)
+  let original_filter = @sourceviews.query_acquisition_filter_index(query)
+  guard @execution.generated_sequence_step_index_at(generated, 0) ==
+    Some(original_filter) &&
+    @execution.generated_sequence_step_at(generated, 0)
+    is Some(@lower.RowStep(kernel)) &&
+    @lower.kernel_body(kernel) is @lower.Filter(expression) else {
+    return None
+  }
+  Some({
+    expression,
+    declaration: @planning.query_requirement_source_pushdown(requirement),
+  })
+}
+
+///|
+pub fn InstalledHttpSourceReadSelection::source_identity(
+  self : Self,
+) -> (String, String)? {
+  match self.selected {
+    OriginalQueryRead(_, requirement, _, _) =>
+      Some(@planning.query_requirement_source(requirement))
+    OriginalWholeRead(_, acquisition, _, _) =>
+      @planning.source_acquisition_evidence_facts(acquisition).map(facts => {
+        (facts.source_ref, facts.source_contract_cid)
+      })
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
 pub(all) struct InstalledHttpSourceSelectedFile {
   wire : String
   cursor : @decode.Cursor
