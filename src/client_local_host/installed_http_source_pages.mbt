@@ -1,5 +1,6 @@
 ///|
 pub(all) enum InstalledHttpSourceCodecIssue {
+  ProviderQuotaExhausted
   ResponseCapacity
   InvalidResponse
   DuplicateIdentity
@@ -393,6 +394,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   ForeignResponse
   HttpStatus(Int32)
   RequestLimit
+  ProviderQuotaExhausted
   RowLimit
   PageLimit
   DuplicateKey
@@ -864,8 +866,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: DuplicateKey, .. }) => Err(DuplicateKey)
     Err({ issue: NestedFollowups | VerificationMismatch, .. }) =>
       Err(ForeignResponse)
-    Err({ issue: Allowance(RequestLimit) | RateLimited(_), .. }) =>
-      Err(RequestLimit)
+    Err({ issue: Allowance(RequestLimit), .. }) => Err(RequestLimit)
+    Err({ issue: RateLimited(_), .. }) => Err(ProviderQuotaExhausted)
   }
 }
 

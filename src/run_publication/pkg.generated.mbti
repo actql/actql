@@ -1726,6 +1726,8 @@ pub fn stored_generated_content_reference_wire(StoredGeneratedContentReference) 
 
 pub fn trusted_clock_not_before(String?, String) -> Bool
 
+pub fn unpublished_run_diagnostic() -> (String, String)
+
 pub fn valid_contract_cid(String) -> Bool
 
 pub fn valid_digest(String) -> Bool

@@ -6,6 +6,7 @@ pub enum NativeLocalSourceReadFailure {
   DuckDB(@source_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
+  HttpProviderQuotaExhausted
   HttpPageLimit
   HttpResponseLimit
   HttpCursorRepeated
@@ -47,6 +48,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_SOURCE_HTTP_REJECTED",
         "The Source provider rejected the request with HTTP \{status}",
       )
+    HttpProviderQuotaExhausted => @publication.unpublished_run_diagnostic()
     HttpRequestLimit =>
       ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its request limit")
     HttpPageLimit =>

@@ -12,6 +12,7 @@ priv enum HttpSourceStopFixture {
   RetryAfterStatus
   DuplicateTypedKey
   ExhaustedQuotaAfterChild
+  ExhaustedAllowanceAfterChild
 }
 
 ///|
@@ -215,6 +216,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       RetryAfterStatus,
       DuplicateTypedKey,
       ExhaustedQuotaAfterChild,
+      ExhaustedAllowanceAfterChild,
     ] {
     let plan = effect_operation_source_plan_fixture(
       whole_inputs=true,
@@ -292,8 +294,9 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             AfterObservation | AfterFundedObservation => Ok(Observation)
             AfterDelayedObservation => Ok(ObservationAfter(12L))
             ExpiredObservation => Ok(ObservationAfter(98L))
-            ExhaustedQuotaAfterChild if decoded.val == 1 => Ok(ContinuePage)
-            ExhaustedQuotaAfterChild =>
+            ExhaustedQuotaAfterChild | ExhaustedAllowanceAfterChild if decoded.val ==
+              1 => Ok(ContinuePage)
+            ExhaustedQuotaAfterChild | ExhaustedAllowanceAfterChild =>
               Ok(
                 Rows({
                   rows_wire: "[{\"id\":1}]",
@@ -342,7 +345,10 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         if scenario is BeforeReceipt ||
           (
             ordinal > 0 &&
-            !(scenario is (DuplicateTypedKey | ExhaustedQuotaAfterChild))
+            !(scenario
+            is (DuplicateTypedKey
+            | ExhaustedQuotaAfterChild
+            | ExhaustedAllowanceAfterChild))
           ) {
           return Err("physical failure")
         }
@@ -411,7 +417,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         is CapacityRefused => ()
       Err(HttpStatus(401)) if scenario is RefusedStatus => ()
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
-      Err(RequestLimit) if scenario is ExhaustedQuotaAfterChild => ()
+      Err(ProviderQuotaExhausted) if scenario is ExhaustedQuotaAfterChild => ()
+      Err(RequestLimit) if scenario is ExhaustedAllowanceAfterChild => ()
       Err(SourceNotCurrent) if scenario is (AfterReceipt | ExpiredObservation) =>
         ()
       Err(Exchange("physical failure")) if !(scenario
@@ -436,13 +443,16 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       | AfterDelayedObservation
       | RetryAfterStatus
       | DuplicateTypedKey
-      | ExhaustedQuotaAfterChild) {
+      | ExhaustedQuotaAfterChild
+      | ExhaustedAllowanceAfterChild) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
       assert_eq(
         decoded.val,
         match scenario {
           RetryAfterStatus => 0
-          DuplicateTypedKey | ExhaustedQuotaAfterChild => 2
+          DuplicateTypedKey
+          | ExhaustedQuotaAfterChild
+          | ExhaustedAllowanceAfterChild => 2
           _ => 1
         },
       )
@@ -465,7 +475,9 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       spent.transferred_bytes - before.transferred_bytes,
       match scenario {
         BeforeReceipt => 0L
-        DuplicateTypedKey | ExhaustedQuotaAfterChild => 8L
+        DuplicateTypedKey
+        | ExhaustedQuotaAfterChild
+        | ExhaustedAllowanceAfterChild => 8L
         _ => 4L
       },
     )

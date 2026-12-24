@@ -60,7 +60,7 @@ async function githubEnvironment() {
     catalogCid: original.catalog_cid};
 }
 
-const scenarios = ['success', 'quota-on-first-reply', 'quota-on-child'] as const;
+const scenarios = ['success', 'quota-on-first-reply', 'quota-on-child', 'host-request-limit'] as const;
 type Scenario = typeof scenarios[number];
 const exhaustedQuota = {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790000000'};
 async function adopt(t: TestContext, scenario: Scenario) {
@@ -114,9 +114,12 @@ async function adopt(t: TestContext, scenario: Scenario) {
     // Leave room for the second listing and for an additional physical request.
     // The negative cases must stop because of quota, not these capacities.
     limits: {maxResponseBytes: 65_536, maxTotalResponseBytes: 262_144,
-      maxNodes: 4_096, maxDepth: 32, maxRows: 3, maxPages: 3, maxRequests: 4,
+      maxNodes: 4_096, maxDepth: 32, maxRows: 3, maxPages: 3,
+      maxRequests: scenario === 'host-request-limit' ? 2 : 4,
       perPage: 1, maxRequestBytes: 16_384, maxSubjects: 3,
+      maxCursorBytes: 3_072, maxIdentityBytes: 65_536, maxTargetBytes: 1_024,
       maxValueNodes: 4_096, maxValueTextBytes: 65_536,
+      maxRowsWireBytes: 65_536, maxRowsWireNodes: 4_096, maxRowsWireDepth: 32,
       maxDeclarationBytes: 12_288, maxDeclarationNodes: 16_384, maxSecretBytes: 128, maxCaBytes: 16_384},
   };
   const publication = {version: 'actql-github-publication/0.1', connectorId, catalogCid, apiOrigin: provider.origin,
@@ -160,13 +163,21 @@ for (const scenario of scenarios) {
         assert.deepEqual(await run.result('main').all(), rows);
       } else {
         assert.equal(state.status, 'failed', JSON.stringify(state));
-        assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+        if (scenario === 'host-request-limit') {
+          assert.deepEqual(state.terminal_error, {
+            code: 'ACTQL_E_EXECUTION_LIMIT', message: 'Source read exceeded its request limit',
+          });
+        } else {
+          assert.deepEqual(state.terminal_error, {
+            code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication',
+          });
+        }
         assert.equal(state.result_available, false);
         await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       }
     } finally {await client.close();}
     const expected = scenario === 'success' ? ['ActqlIssues', 'ActqlIssueLabels', 'ActqlIssues']
-      : scenario === 'quota-on-child' ? ['ActqlIssues', 'ActqlIssueLabels'] : ['ActqlIssues'];
+      : scenario === 'quota-on-first-reply' ? ['ActqlIssues'] : ['ActqlIssues', 'ActqlIssueLabels'];
     const readRequests = () => provider.seen().map(({body, method, path, authorized}) => {
       assert(authorized);
       assert.equal(method, 'POST');

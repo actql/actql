@@ -3284,6 +3284,7 @@ pub(all) struct InstalledHttpSourceCodec[Issue] {
 }
 
 pub(all) enum InstalledHttpSourceCodecIssue {
+  ProviderQuotaExhausted
   ResponseCapacity
   InvalidResponse
   DuplicateIdentity
@@ -3336,6 +3337,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   ForeignResponse
   HttpStatus(Int32)
   RequestLimit
+  ProviderQuotaExhausted
   RowLimit
   PageLimit
   DuplicateKey

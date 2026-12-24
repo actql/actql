@@ -1,0 +1,33 @@
+///|
+test "installed HTTP Source retains separate public provider quota and Host allowance failures" {
+  let codec = installed_http_source_codec_failure
+  let exchange = (_ : Unit) => HttpUnavailable
+  let quota : @local.InstalledHttpSourceIssue[
+    @local.InstalledHttpSourceCodecIssue,
+    Unit,
+  ] = ProviderQuotaExhausted
+  let refused : @local.InstalledHttpSourceIssue[
+    @local.InstalledHttpSourceCodecIssue,
+    Unit,
+  ] = Codec(ProviderQuotaExhausted)
+  let allowance : @local.InstalledHttpSourceIssue[
+    @local.InstalledHttpSourceCodecIssue,
+    Unit,
+  ] = RequestLimit
+  for issue in [quota, refused] {
+    guard installed_http_source_failure(issue, codec, exchange)
+      is Some(HttpProviderQuotaExhausted) else {
+      fail("Expected a provider quota refusal")
+    }
+  }
+  let provider = installed_http_source_failure(quota, codec, exchange).unwrap()
+  let host = installed_http_source_failure(allowance, codec, exchange).unwrap()
+  assert_eq(
+    provider.diagnostic(),
+    ("ACTQL_E_UNPUBLISHED_RUN", "Run ended before publication"),
+  )
+  assert_eq(
+    host.diagnostic(),
+    ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its request limit"),
+  )
+}

@@ -144,6 +144,7 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
     RowLimit => Some(RowLimit("Source read exceeded its row limit"))
     HttpStatus(status) => Some(HttpStatus(status))
     RequestLimit => Some(HttpRequestLimit)
+    ProviderQuotaExhausted => Some(HttpProviderQuotaExhausted)
     PageLimit => Some(HttpPageLimit)
     RepeatedCursor => Some(HttpCursorRepeated)
     DuplicateKey => Some(HttpDuplicateKey)

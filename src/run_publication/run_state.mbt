@@ -1,4 +1,10 @@
 ///|
+/// Public diagnostic when a Run stops before it can publish a Result.
+pub fn unpublished_run_diagnostic() -> (String, String) {
+  ("ACTQL_E_UNPUBLISHED_RUN", "Run ended before publication")
+}
+
+///|
 /// Immutable Run outcome. Current Result availability is validated separately
 /// and never changes a terminal outcome.
 #derive(Eq, Debug)
@@ -888,11 +894,10 @@ fn issue_determined_unpublished_run_state_wire(
     if status is RunOutcomeStatus::Failed {
       let (code, message) = match model_failure {
         Some(original) => original.diagnostic
-        None =>
-          (
-            failure_code.unwrap_or("ACTQL_E_UNPUBLISHED_RUN"),
-            failure_message.unwrap_or("Run ended before publication"),
-          )
+        None => {
+          let (code, message) = unpublished_run_diagnostic()
+          (failure_code.unwrap_or(code), failure_message.unwrap_or(message))
+        }
       }
       @encode.key(writer, "terminal_error")
       @encode.begin_object(writer)

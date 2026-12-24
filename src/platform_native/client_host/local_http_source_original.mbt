@@ -546,6 +546,7 @@ fn installed_http_source_codec_failure(
   issue : @local.InstalledHttpSourceCodecIssue,
 ) -> NativeLocalSourceReadFailure {
   match issue {
+    ProviderQuotaExhausted => HttpProviderQuotaExhausted
     ResponseCapacity => HttpResponseLimit
     InvalidResponse => HttpInvalidResponse
     DuplicateIdentity => HttpDuplicateKey

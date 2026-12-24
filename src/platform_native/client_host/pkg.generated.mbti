@@ -4386,6 +4386,7 @@ pub enum NativeLocalSourceReadFailure {
   DuckDB(@host_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
+  HttpProviderQuotaExhausted
   HttpPageLimit
   HttpResponseLimit
   HttpCursorRepeated
