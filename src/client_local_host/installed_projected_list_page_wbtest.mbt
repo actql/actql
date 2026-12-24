@@ -82,7 +82,7 @@ test "a projected query retains the original child path and selected rows" {
   }
   assert_true(title.value is @admitted.Text("visible"))
   assert_true(physical_equal(title.contract, original_title))
-  assert_eq(row_keys, ["one"])
+  assert_eq(row_keys, Some(["one"]))
   let next = (codec.request)(Some(locator), 1L).unwrap().unwrap()
   assert_eq(next.path, "/v1/entries/child%2B?x=%2b")
   assert_eq(next.operation, initial.operation)
@@ -102,7 +102,7 @@ test "a projected query retains the original child path and selected rows" {
     is Ok(TypedRows({ rows: [], row_keys, position: Done, .. })) else {
     fail("the terminal empty page must retain an empty result")
   }
-  assert_eq(row_keys, [])
+  assert_eq(row_keys, Some([]))
 }
 
 ///|
@@ -195,7 +195,7 @@ test "projected lists observe preparation before rows and verify at the declared
     guard (codec.consume)(initial, first_page, 1L).map(result => {
         result.projection
       })
-      is Ok(TypedRows({ rows: [[_]], row_keys: ["one"], position, .. })) else {
+      is Ok(TypedRows({ rows: [[_]], row_keys: Some(["one"]), position, .. })) else {
       fail("expected the first original row")
     }
     let locator = match position {

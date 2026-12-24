@@ -4,8 +4,6 @@ struct SheetsSourcePage {
   schema : String
   range : @catalog.GridRange
   response_limits : @catalog.Limits
-  max_rows : Int32
-  request_body : String?
 }
 
 ///|
@@ -52,12 +50,11 @@ pub fn sheets_open_source_page(
   coordinates : FixedArray[Double],
   names : FixedArray[String],
   values : FixedArray[Double],
-  target : Bool,
 ) -> Result[SheetsSourcePage, SheetsPageFailure] {
   let invalid = ("InvalidSheetsGridPages", None)
   guard @catalog.valid_spreadsheet_id(spreadsheet_id) &&
     grid_range_at(coordinates) is Some(range) &&
-    values is [request, response, nodes, depth, cells, rows] &&
+    values is [_, response, nodes, depth, cells, rows] &&
     values.all(valid_page_bound) &&
     rows <= 100.0 &&
     range.end_row - range.start_row <= rows.to_int() else {
@@ -69,36 +66,10 @@ pub fn sheets_open_source_page(
     max_depth: depth.to_int(),
     max_cells: cells.to_int(),
   }
-  let request_body = if target {
-    guard names is [] || names is ["target"] else {
-      return Err(("InvalidSheetsRangeTargetPages", None))
-    }
-    None
-  } else {
-    let request_limits = { ..response_limits, max_bytes: request.to_int(), }
-    guard columns_of(schema, request_limits) is Some(columns) else {
-      return Err(sheets_contract_failure(InvalidSchema))
-    }
-    let seen = Set([])
-    for name in names {
-      guard columns.any(column => column.name == name) && !seen.contains(name) else {
-        return Err(invalid)
-      }
-      seen.insert(name)
-    }
-    match @catalog.read_request(range, columns, request_limits) {
-      Ok(body) => Some(body)
-      Err(issue) => return Err(sheets_contract_failure(issue))
-    }
+  guard names is [] || names is ["target"] else {
+    return Err(("InvalidSheetsRangeTargetPages", None))
   }
-  Ok({
-    spreadsheet_id,
-    schema,
-    range,
-    response_limits,
-    max_rows: rows.to_int(),
-    request_body,
-  })
+  Ok({ spreadsheet_id, schema, range, response_limits, })
 }
 
 ///|
@@ -121,49 +92,8 @@ pub fn sheets_source_page_request(
   row_count : Double,
 ) -> Result[SheetsReadRequestWire, SheetsPageFailure] {
   sheets_original_page_frame(page_index, row_count).map(_ => {
-    match read.request_body {
-      Some(body) => sheets_grid_http_request(read.spreadsheet_id, body)
-      None => {
-        let (verb, path, _) = range_target_http_read(read.spreadsheet_id)
-        source_target_request_wire(verb.name(), path)
-      }
-    }
-  })
-}
-
-///|
-#export_name("sheetsSourceGridResponse")
-pub fn sheets_source_grid_response(
-  read : SheetsSourcePage,
-  page_index : Double,
-  row_count : Double,
-  accepted : () -> Bool,
-  status : () -> Double,
-  body : () -> Bytes,
-) -> Result[(String, Int32), SheetsPageFailure] {
-  sheets_original_page_frame(page_index, row_count).bind(_ => {
-    guard @http.accepted_credential_http_status(accepted(), status, false) else {
-      return Err(("SheetsReadRejected", None))
-    }
-    let limits = read.response_limits
-    guard columns_of(read.schema, limits) is Some(columns) else {
-      return Err(sheets_contract_failure(InvalidSchema))
-    }
-    @catalog.project_grid(
-      body(),
-      read.spreadsheet_id,
-      read.range,
-      columns,
-      limits,
-    )
-    .map_err(sheets_contract_failure)
-    .bind(page => {
-      let rows = @catalog.page_rows(page)
-      guard rows.length() <= read.max_rows else {
-        return Err(("SheetsReadRowLimit", None))
-      }
-      Ok((Json::array(rows).stringify(), rows.length()))
-    })
+    let (verb, path, _) = @catalog.range_target_http_read(read.spreadsheet_id)
+    source_target_request_wire(verb.name(), path)
   })
 }
 

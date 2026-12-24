@@ -60,7 +60,7 @@ pub fn sheets_grid_read_construction_capacity(Int32, Int32, Int32, Int32, Int32,
 
 pub fn sheets_grid_request(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, (String, String?)]
 
-pub fn sheets_open_source_page(String, String, FixedArray[Double], FixedArray[String], FixedArray[Double], Bool) -> Result[SheetsSourcePage, (String, String?)]
+pub fn sheets_open_source_page(String, String, FixedArray[Double], FixedArray[String], FixedArray[Double]) -> Result[SheetsSourcePage, (String, String?)]
 
 pub fn sheets_project_tabs(Bytes, String, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SheetTabsPage, @catalog.SheetTabsIssue]
 
@@ -107,8 +107,6 @@ pub fn sheets_range_request_json(@catalog.RangeBinding, @catalog.RangeRequest) -
 pub fn sheets_range_target_http_request(String) -> SheetsReadRequestWire
 
 pub fn sheets_range_target_matches(@catalog.RangeBinding, String) -> Bool
-
-pub fn sheets_source_grid_response(SheetsSourcePage, Double, Double, () -> Bool, () -> Double, () -> Bytes) -> Result[(String, Int32), (String, String?)]
 
 pub fn sheets_source_page_request(SheetsSourcePage, Double, Double) -> Result[SheetsReadRequestWire, (String, String?)]
 

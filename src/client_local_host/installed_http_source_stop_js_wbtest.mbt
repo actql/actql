@@ -130,7 +130,9 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
             Rows({
               rows_wire: wire,
               row_count: rows_per_page,
-              row_keys: Array::makei(rows_per_page, i => (first + i).to_string()),
+              row_keys: Some(
+                Array::makei(rows_per_page, i => (first + i).to_string()),
+              ),
               position: if pages_seen.val == pages {
                 Done
               } else {
@@ -344,7 +346,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 Rows({
                   rows_wire: "[{\"id\":1}]",
                   row_count: 1,
-                  row_keys: ["first-row"],
+                  row_keys: Some(["first-row"]),
                   position: Cursor("unfetched"),
                 }),
               )
@@ -353,7 +355,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 Rows({
                   rows_wire: "[{\"id\":1}]",
                   row_count: 1,
-                  row_keys: ["same-key"],
+                  row_keys: Some(["same-key"]),
                   position: Cursor("second-page"),
                 }),
               )
@@ -362,7 +364,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 TypedRows({
                   columns: ["id"],
                   rows: [[]],
-                  row_keys: ["same-key"],
+                  row_keys: Some(["same-key"]),
                   position: Done,
                 }),
               )
@@ -564,7 +566,7 @@ async test "original RowRun settles sequential continuations before sending sibl
     InstalledHttpSourceProjection::Rows({
       rows_wire: "[{\"id\":\{id}}]",
       row_count: 1,
-      row_keys: [id.to_string()],
+      row_keys: Some([id.to_string()]),
       position,
     })
   }

@@ -2,6 +2,8 @@
 package "actql/actql/connectors/sheets/catalog"
 
 import {
+  "actql/actql/connector_io",
+  "actql/actql/decode_core",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -53,6 +55,10 @@ pub fn clear_request_identity(String, String, String, String) -> Result[String, 
 
 pub fn excluded_blank_rows(Page) -> Int32
 
+pub fn grid_http_read(String) -> (@connector_io.Method, String, Array[(String, String)])
+
+pub fn grid_http_read_path(String) -> String
+
 pub fn literal_cell_document(CellType, @json.Json) -> @json.Json?
 
 pub fn page_rows(Page) -> Array[@json.Json]
@@ -93,6 +99,10 @@ pub fn range_request_json(RangeBinding, RangeRequest) -> Result[String, RangeFai
 
 pub fn range_saved_recovery_wire_byte_limit() -> Int32
 
+pub fn range_target_http_read(String) -> (@connector_io.Method, String, Array[(String, String)])
+
+pub fn range_target_http_read_path(String) -> String
+
 pub fn range_target_matches(RangeBinding, String) -> Bool
 
 pub fn range_write_construction_bounds(RangeConstructionMetadata, Int32, Bool) -> RangeWriteConstructionBounds?
@@ -100,6 +110,8 @@ pub fn range_write_construction_bounds(RangeConstructionMetadata, Int32, Bool) -
 pub fn read_request(GridRange, Array[Column], Limits) -> Result[String, Issue]
 
 pub fn read_request_document(GridRange) -> @json.Json
+
+pub fn read_sheets_source_publication(String, String, String, Map[String, @decode_core.Cursor], Limits) -> SheetsSourcePublication?
 
 pub fn recover_clear_range_requests(ClearRangeBinding, String, String, Limits) -> Result[Array[Array[ClearRangeRequest]], RangeFailure]
 
@@ -277,6 +289,14 @@ pub struct SheetTabsPage {
   response_sha256 : String
   // private fields
 }
+
+pub struct SheetsSourcePublication {
+  spreadsheet_id : String
+  range : GridRange
+  columns : Array[Column]
+  catalog_cid : String
+}
+pub fn SheetsSourcePublication::views(Self, Bool) -> @json.Json
 
 // Type aliases
 

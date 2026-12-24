@@ -136,7 +136,7 @@ pub fn admit_installed_salesforce_http_source(
     _ => return Err(Site)
   }
   admit_salesforce_source_definition(adoption, binding, api_version).map(definition => {
-    definition,
+    ..@local.installed_http_source_admission(definition),
     command,
   })
 }

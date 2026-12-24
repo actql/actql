@@ -30,10 +30,11 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
   bounds : @local.InstalledHttpSourceReadBounds,
   prepare : NativeLocalHttpSourceReaderPrepare[CodecIssue, ExchangeIssue],
   yield_turn : async () -> Bool noraise,
+  describe_source? : (String) -> NativeLocalSiteProfile?,
 ) -> NativeLocalSiteSources {
-  let describe = source => {
+  let describe = describe_source.unwrap_or(source => {
     @rows.row_declaration_view(profile.declaration, source).map(_ => profile)
-  }
+  })
   {
     describe,
     read: async fn(input) noraise {

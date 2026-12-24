@@ -381,7 +381,7 @@ fn[B] installed_declared_http_list_page(
     @list.project_page_values(page, columns[:]).map(rows => InstalledHttpSourceTypedPage::{
       columns,
       rows,
-      row_keys: @list.page_keys(page).to_owned(),
+      row_keys: Some(@list.page_keys(page).to_owned()),
       position,
     })
   })
@@ -439,7 +439,7 @@ fn[B] installed_declared_http_followup_page(
         InstalledHttpSourceProjection::Rows({
           rows_wire,
           row_count: 1,
-          row_keys: [key],
+          row_keys: Some([key]),
           position: Done,
         })
       })

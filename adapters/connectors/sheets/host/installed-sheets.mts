@@ -14,7 +14,7 @@ import {createInstalledRowSource, installRowSourceAuthorization,
   from '../../../host-node/installed-row-source.mjs';
 import {createInstalledRowEffect} from '../../../host-node/installed-row-effect.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
-import {prepareSheetsGridPages, prepareSheetsRangeTargetPages} from '../site/sheets-grid-pages.mjs';
+import {prepareSheetsRangeTargetPages} from '../site/sheets-grid-pages.mjs';
 import {checkSheetsGridConfiguration, checkSheetsTarget, prepareSheetsAppend,
   projectSheetsAppend, prepareSheetsTargetRequest, projectSheetsTarget, SHEETS_APPEND_OPERATION,
   SHEETS_READ_OPERATION, SHEETS_LIMITS} from '../site/sheets-exchange.mjs';
@@ -25,7 +25,6 @@ import {sheetsOwnedResult} from '../site/sheets-owned-request.mjs';
 import type {SheetsCommandDeclaration} from './sheets-range-command.mjs';
 import type {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 
-type Grid = Parameters<typeof prepareSheetsGridPages>[0];
 type Target = Parameters<typeof prepareSheetsRangeTargetPages>[0];
 type RowSource = Parameters<typeof createInstalledRowSource>[0];
 type RowEffect = Parameters<typeof createInstalledRowEffect>[0];
@@ -45,7 +44,7 @@ type Common = RowSource['moon'] & Parameters<typeof rowSourceMapping>[0] & Reado
   clientProgramRowSourceDeclarationJson(declaration: unknown): string;
   clientProgramResourceReferenceIssuer(admits: (kind: string, wire: string) => boolean, current: () => boolean): unknown;
 }>;
-type Provider = Grid['moon'] & Target['moon'] & Parameters<typeof checkSheetsGridConfiguration>[0] &
+type Provider = Target['moon'] & Parameters<typeof checkSheetsGridConfiguration>[0] &
   Parameters<typeof checkSheetsTarget>[0]['moon'] & Parameters<typeof prepareSheetsAppend>[0]['moon'] &
   Parameters<typeof projectSheetsAppend>[0]['moon'] & Parameters<typeof sheetsRangeCommand>[2] &
   Parameters<typeof sheetsClearCommand>[2] & Parameters<typeof withSheetsRangeCommand>[2];
@@ -53,12 +52,12 @@ type SourceMapping = Readonly<{target: string; field: string; null_behavior: 're
 type Profile = Readonly<{
   version: typeof SHEETS_SOURCE_VERSION | typeof SHEETS_EFFECT_VERSION;
   siteProfilePath: string; publicationPath: string; connectorId: string; accountConfigurationWire: string;
-  rangeCommand?: true | 'clear'; sources?: readonly SourceMapping[];
+  rangeCommand?: true | 'clear'; sources?: readonly SourceMapping[]; limits?: object;
 }>;
 type SiteInput = Readonly<{
   version: typeof SHEETS_SITE_VERSION; caPath?: string;
-  apiOrigin: string; spreadsheetId: string; gridRange: Grid['range']; appendSheetId: number;
-  columns: Grid['columns']; namespaceId: string; environment: string; siteKey: string; siteGeneration: number;
+  apiOrigin: string; spreadsheetId: string; gridRange: Target['range']; appendSheetId: number;
+  columns: Target['columns']; namespaceId: string; environment: string; siteKey: string; siteGeneration: number;
   credentialAuthorityId: string; credentialKeyId: string; credentialPrivateKeyPath: string;
   journalRoot: string; tokenEnvironment: string;
 }>;
@@ -85,7 +84,7 @@ type Restored = Pick<Prepared, 'declaration' | 'declared' | 'rangeCommand'>;
 type Mapping = ReturnType<typeof rowSourceMapping>;
 type ManagedMapping = Readonly<{environment: Prepared['environment']; mappings: RowEffect['mappings']}>;
 type Reader = ReturnType<typeof createInstalledCredentialSourceReader>;
-type PageProjection = Parameters<typeof prepareSheetsGridPages>[1];
+type PageProjection = Parameters<typeof prepareSheetsRangeTargetPages>[1];
 type ReaderImplementation = Readonly<{capacity: unknown; runAcquisitionLimits: unknown}>;
 type ServiceInputs = Readonly<Record<string, unknown>>;
 type SourceServices = {
@@ -126,8 +125,9 @@ const siteKeys = ['apiOrigin', 'spreadsheetId', 'gridRange', 'appendSheetId',
 function checkProfile(profile: unknown, effect: boolean): Profile {
   const rangeCommand = (profile as Partial<Profile> | null | undefined)?.rangeCommand === true ||
     (profile as Partial<Profile> | null | undefined)?.rangeCommand === 'clear';
-  if (!exact(profile, rangeCommand ? [...sourceKeys, 'rangeCommand']
-    : effect ? [...sourceKeys, 'sources'] : sourceKeys) ||
+  const keys = !effect && Object.hasOwn(profile ?? {}, 'limits') ? [...sourceKeys, 'limits'] : sourceKeys;
+  if (!exact(profile, rangeCommand ? [...keys, 'rangeCommand']
+    : effect ? [...keys, 'sources'] : keys) ||
       profile.version !== (effect ? SHEETS_EFFECT_VERSION : SHEETS_SOURCE_VERSION) ||
       !absolute(profile.siteProfilePath) || !absolute(profile.publicationPath) ||
       !text(profile.connectorId) || !text(profile.accountConfigurationWire)) {
@@ -413,7 +413,7 @@ export const publishInstalledSheetsEffect = (profile: unknown, options: Options)
 // Bind the existing native constructor once to the SAME validated private
 // installation metadata. The original Plan supplies its existing input bound;
 // the complete returned Option/tuple stays opaque until Core consumes it.
-function bindSheetsAppendConstructionProfile(providerMoon: Provider, columns: Grid['columns']) {
+function bindSheetsAppendConstructionProfile(providerMoon: Provider, columns: Target['columns']) {
   if (providerMoon === null || !['object', 'function'].includes(typeof providerMoon) ||
       nodeTypes.isProxy(providerMoon)) fail('InstalledStandardCreateRuntimeUnavailable');
   const native = Object.getOwnPropertyDescriptor(providerMoon, 'sheetsAppendRequestConstructionProfile');
@@ -432,11 +432,11 @@ function bindSheetsAppendConstructionProfile(providerMoon: Provider, columns: Gr
 
 // Preserve this implementation's existing response/cell limits. These are
 // rejection/representation bounds, not user resource knobs or an admission.
-function sheetsGridReaderLimits(site: Site, publication: Publication, secretBytes: number, rangeCommand = false) {
+function sheetsRangeTargetReaderLimits(site: Site, publication: Publication, secretBytes: number) {
   const rows = SHEETS_LIMITS.maxRows, columns = site.columns.length;
   const names = site.columns.map(column => column.name);
   const target = {version: targetVersion, catalog_cid: publication.catalogCid,
-    binding: bindingFacts(site), fields: names, ...(rangeCommand ? {resource:'range_target'} : {})};
+    binding: bindingFacts(site), fields: names, resource:'range_target'};
   const nameUnits = names.reduce((sum, name) => sum + name.length, 0);
   return Object.freeze({maxResponseBytes:SHEETS_LIMITS.maxResponseBytes,
     maxTotalResponseBytes:SHEETS_LIMITS.maxResponseBytes,
@@ -449,7 +449,7 @@ function sheetsGridReaderLimits(site: Site, publication: Publication, secretByte
     // The other declared relation has a single field named "target". Its
     // name may be longer than this grid's complete projected name vector.
     maxTargetBytes:Buffer.byteLength(JSON.stringify(target))+
-      (rangeCommand?Buffer.byteLength(JSON.stringify(['target'])):0),
+      Buffer.byteLength(JSON.stringify(['target'])),
     maxValueNodes:1,maxValueTextBytes:SHEETS_LIMITS.maxResponseBytes,
     // The scalar values borrow at most the original response text. Each
     // original UTF16 unit may escape to six ASCII units; repeated column keys
@@ -512,7 +512,7 @@ function prepareInitializedSheetsEffectDriver(sourceInitialization: object, prov
   })]) as Readonly<{target: ReturnType<typeof sheetsRangeReference>; driver: EffectDriver}>;
 }
 
-async function loadManagedSheetsGridSource(profile: Profile, options: ManagedOptions, site: Site,
+async function loadManagedSheetsRangeTarget(profile: Profile, options: ManagedOptions, site: Site,
   publication: Publication, prepared: Prepared) {
   const {moon,providerMoon,sourceInitialization,installation,installationServices}=options;
   const services=captureInstalledSourceServices(installationServices,()=>Object.assign(
@@ -522,13 +522,13 @@ async function loadManagedSheetsGridSource(profile: Profile, options: ManagedOpt
   if(!Array.isArray(selected)||selected.length!==3||selected.some(n=>!Number.isSafeInteger(n)||n<1)) {
     fail('InstalledSheetsSourcePolicyUnavailable');
   }
-  const rangeCommand=profile.rangeCommand===true||profile.rangeCommand==='clear';
-  const quote=checkedSourceMethod(providerMoon,rangeCommand?'sheetsRangeReadConstructionCapacity':'sheetsGridReadConstructionCapacity');
+  if (!profile.rangeCommand) fail('UndeclaredSheetsResource');
+  const quote=checkedSourceMethod(providerMoon,'sheetsRangeReadConstructionCapacity');
   const requestCapacity=Reflect.apply(quote,providerMoon,[Buffer.byteLength(JSON.stringify(site.columns)),
     site.columns.length,...[site.gridRange.sheetId,site.gridRange.startRow,site.gridRange.endRow,
       site.gridRange.startColumn,site.gridRange.endColumn],
-    ...(rangeCommand?[SHEETS_LIMITS.maxNodes,SHEETS_LIMITS.maxDepth]:[])]);
-  const limits=sheetsGridReaderLimits(site,publication,selected[0],rangeCommand);
+    SHEETS_LIMITS.maxNodes,SHEETS_LIMITS.maxDepth]);
+  const limits=sheetsRangeTargetReaderLimits(site,publication,selected[0]);
   const requestConstruction=Object.freeze({capacity:requestCapacity,maxRequestBytes:SHEETS_LIMITS.maxRequestBytes});
   const implementation=services('sourceReaderImplementation',{installation,sourceInitialization,limits,
     columnCount:site.columns.length,preservingRequestConstruction:requestConstruction});
@@ -536,21 +536,18 @@ async function loadManagedSheetsGridSource(profile: Profile, options: ManagedOpt
   try {
     opened=await openSite(profile,site,{...options,runAcquisitionLimits:implementation.runAcquisitionLimits},
       publication,installationServices);
-    const target=rangeCommand?prepareInitializedSheetsReadTarget(sourceInitialization,providerMoon,site,
-      prepared.declared.catalog_cid,opened.bindingCid):undefined;
-    const targetWire=target===undefined?undefined:canonicalJson(target);
+    const target=prepareInitializedSheetsReadTarget(sourceInitialization,providerMoon,site,
+      prepared.declared.catalog_cid,opened.bindingCid);
+    const targetWire=canonicalJson(target);
     const targetSite=opened.site;
-    const referenceCurrent=target===undefined?undefined:checkedSourceMethod(targetSite,'referenceCurrent');
-    const targetCurrent=()=>!closed&&Reflect.apply(referenceCurrent!,targetSite,[])===true;
+    const referenceCurrent=checkedSourceMethod(targetSite,'referenceCurrent');
+    const targetCurrent=()=>!closed&&Reflect.apply(referenceCurrent,targetSite,[])===true;
     providerReader=services('createSourceReader',{installation,sourceInitialization,implementation,site:opened.site,
       operation:SHEETS_READ_OPERATION,preparePageReader({resource,columns}: Readonly<{resource: string; columns: readonly string[]}>,
         applySynchronousProjection: PageProjection){
-        if(rangeCommand&&resource==='range_target')return prepareSheetsRangeTargetPages({moon:providerMoon,
-          spreadsheetId:site.spreadsheetId,columns:site.columns,range:site.gridRange,names:columns,
-          limits:SHEETS_LIMITS,target: target!},applySynchronousProjection);
-        if(resource!=='rows')fail('UndeclaredSheetsResource');
-        return prepareSheetsGridPages({moon:providerMoon,spreadsheetId:site.spreadsheetId,
-          columns:site.columns,range:site.gridRange,names:columns,limits:SHEETS_LIMITS},applySynchronousProjection);
+        if (resource !== 'range_target') fail('UndeclaredSheetsResource');
+        return prepareSheetsRangeTargetPages({moon:providerMoon,spreadsheetId:site.spreadsheetId,
+          columns:site.columns,range:site.gridRange,names:columns,limits:SHEETS_LIMITS,target},applySynchronousProjection);
       }});
     if(providerReader.capacity!==implementation.capacity)fail('InstalledSheetsReaderImplementationMismatch');
     const {declaration,declared,environment}=prepared;
@@ -558,11 +555,12 @@ async function loadManagedSheetsGridSource(profile: Profile, options: ManagedOpt
       ...(prepared.commands===undefined?{}:{commands:prepared.commands}),
       sourceInitialization,connectorId:profile.connectorId,connectorRegistration:registration,connectorRevision:revision,
       site:opened.site,authorization:opened.authorization,readOperation:SHEETS_READ_OPERATION,bindingCid:opened.bindingCid,
-      physicalTarget(resource,fields){if(resource!=='rows'&&!(rangeCommand&&resource==='range_target'))fail('UndeclaredSheetsResource');
+      readResources: ['range_target'],
+      physicalTarget(resource,fields){if(resource!=='range_target')fail('UndeclaredSheetsResource');
         return Object.freeze({version:targetVersion,catalog_cid:publication.catalogCid,
-          binding:bindingFacts(site),fields:Object.freeze([...fields]),...(rangeCommand?{resource}:{})});},
-      ...(target===undefined?{}:{referenceIssuer:moon.clientProgramResourceReferenceIssuer(
-        (kind,wire)=>kind==='sheet_range'&&wire===targetWire&&targetCurrent(),targetCurrent)}),
+          binding:bindingFacts(site),fields:Object.freeze([...fields]),resource});},
+      referenceIssuer:moon.clientProgramResourceReferenceIssuer(
+        (kind,wire)=>kind==='sheet_range'&&wire===targetWire&&targetCurrent(),targetCurrent),
       limits:{maxPages:1,maxPageBytes:SHEETS_LIMITS.maxResponseBytes,maxPageRows:SHEETS_LIMITS.maxRows,
         maxCaptureRows:SHEETS_LIMITS.maxRows},providerReader});
     // Keep the exact adapter retained by the Source initializer. Reference
@@ -599,7 +597,7 @@ async function load(profile: Profile, options: Options, effect: boolean) {
     ? mappingOf(moon, profile, site, declaration, sourceInitialization) : undefined;
   const mappings = prepared?.mappings;
   const environment = effect && rangeCommand === undefined ? prepared!.environment : restored.environment;
-  if (!effect) return loadManagedSheetsGridSource(profile, options as ManagedOptions, site, publication, restored);
+  if (!effect) return loadManagedSheetsRangeTarget(profile, options as ManagedOptions, site, publication, restored);
   const opened = await openSite(profile, site, options, publication,
     options.installationServices);
   let closed = false;
@@ -665,7 +663,7 @@ async function load(profile: Profile, options: Options, effect: boolean) {
     throw await retainInstalledHostInitializationFailure(cause, {installedEffect: opened.site});
   }
 }
-export const loadInstalledSheetsSource = (profile: unknown, options: Options) =>
+export const loadInstalledSheetsRangeTargetSource = (profile: unknown, options: Options) =>
   load(checkInstalledSheetsSourceProfile(profile), options, false);
 export const loadInstalledSheetsEffect = (profile: unknown, options: Options) =>
   load(checkInstalledSheetsEffectProfile(profile), options, true);

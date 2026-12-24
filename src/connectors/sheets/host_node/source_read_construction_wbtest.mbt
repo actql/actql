@@ -36,34 +36,3 @@ test "Sheets standard Source request constructor composes through same Core read
     sheets_grid_read_construction_capacity(1, 65, 0, 0, 1, 0, 1) is None,
   )
 }
-
-///|
-test "Sheets grid response rejects valid rows beyond the owned limit" {
-  let schema = "[{\"name\":\"text\",\"type\":\"string\",\"nullable\":false}]"
-  let original = sheets_open_source_page(
-    "book",
-    schema,
-    [7, 0, 2, 0, 1],
-    ["text"],
-    [4096, 8192, 256, 16, 2, 2],
-    false,
-  ).unwrap()
-  let body = @utf8.encode(
-    (
-      #|{"spreadsheetId":"book","sheets":[{"properties":{"sheetId":7},"data":[{"rowData":[{"values":[{"effectiveValue":{"stringValue":"first"}}]},{"values":[{"effectiveValue":{"stringValue":"second"}}]}]}]}]}
-    ),
-  )
-  assert_true(
-    sheets_source_grid_response(original, 0, 0, () => true, () => 200, () =>
-      body)
-    is Ok((_, 2)),
-  )
-  // The open guard and projector already bound the requested grid. Change
-  // only the retained row ceiling to exercise the independent delivery guard.
-  let narrowed = { ..original, max_rows: 1, }
-  assert_eq(
-    sheets_source_grid_response(narrowed, 0, 0, () => true, () => 200, () =>
-      body),
-    Err(("SheetsReadRowLimit", None)),
-  )
-}

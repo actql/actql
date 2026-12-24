@@ -40,7 +40,7 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
   guard projection.project_page(original, "number", 1L).unwrap() is Rows(page) else {
     abort("expected the selected row page")
   }
-  assert_eq(page.row_keys, ["9007199254740993"])
+  assert_eq(page.row_keys, Some(["9007199254740993"]))
   assert_eq(
     page.rows_wire,
     "[{\"title\":\"first\",\"labels\":[\"first\",\"second\"]}]",
@@ -52,16 +52,30 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
       Some(@contract.primitive(Signed64Type, nullable=false))
     },
   }
-  guard visible_number.rows(rows, "number", Done, 1L).unwrap() is Rows(number) else {
+  guard visible_number.rows(rows, Some("number"), Done, 1L).unwrap()
+    is Rows(number) else {
     abort("expected the signed integer in the selected row")
   }
   assert_eq(number.rows_wire, "[{\"number\":\"9007199254740993\"}]")
-  assert_true(projection.rows(rows, "number", Done, 0L) is Err(RowBound))
+  let equal_rows : Array[Json] = [{ "number": "7" }, { "number": "7" }]
+  guard visible_number.project_keyless_rows(equal_rows, 2L).unwrap()
+    is Rows(keyless) else {
+    abort("expected an ordered keyless page")
+  }
+  assert_eq(keyless.row_keys, None)
+  assert_eq(keyless.row_count, 2)
+  assert_eq(keyless.rows_wire, "[{\"number\":\"7\"},{\"number\":\"7\"}]")
+  assert_true(
+    visible_number.project_keyless_rows(equal_rows, 1L) is Err(RowBound),
+  )
+  assert_true(projection.rows(rows, Some("number"), Done, 0L) is Err(RowBound))
   let short = {
     ..projection,
     limits: { ..projection.limits, wire_bytes: page.rows_wire.length() - 1, },
   }
-  assert_true(short.rows(rows, "number", Done, 1L) is Err(ResponseCapacity))
+  assert_true(
+    short.rows(rows, Some("number"), Done, 1L) is Err(ResponseCapacity),
+  )
 }
 
 ///|

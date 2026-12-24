@@ -71,7 +71,7 @@ test "a declared HTTP list caps each request and projects the original rows and 
     fail("The original response was not projected")
   }
   assert_eq(page.columns, ["id"])
-  assert_eq(page.row_keys, ["one"])
+  assert_eq(page.row_keys, Some(["one"]))
   assert_eq(page.rows.length(), 1)
   assert_true(page.rows[0][0].value is @admitted.Text("one"))
   assert_true(page.position is Cursor("next"))
@@ -174,7 +174,7 @@ test "a declared HTTP list names exact child requests and binds each body to its
     is Ok(Rows(page)) else {
     fail("Expected the selected child row")
   }
-  assert_eq(page.row_keys, ["a/+"])
+  assert_eq(page.row_keys, Some(["a/+"]))
   assert_eq(page.rows_wire, "[{\"id\":\"a/+\",\"subject\":\"Original é\"}]")
   assert_true(
     (codec.consume)(

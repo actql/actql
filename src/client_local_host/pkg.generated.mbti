@@ -1992,6 +1992,8 @@ pub fn restore_client_source_capture(@query_planning.QueryRequirement, String, S
 
 pub fn restore_installed_effect_debug_map(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @run_publication.RunEvidenceValue, String, String, String, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn restore_installed_http_companion_relation(InstalledHttpSourceAdoption, String, String, String, @json.Json) -> Result[InstalledProjectedHttpCatalog, InstalledHttpSourceInstallationIssue]
+
 pub fn[I] restore_request_program_query_time_invocation(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)? raise ClientRequestProgramPlanIssue
 
 pub fn result_read_frame_cost(Int32, Int32) -> Int64?
@@ -3218,6 +3220,8 @@ pub fn InstalledHttpSourceAcceptedReply::body(Self) -> Bytes
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
+  connection_subject : String?
+  companion : InstalledHttpSourceCompanion?
 }
 
 pub(all) struct InstalledHttpSourceAdoption {
@@ -3261,6 +3265,11 @@ pub(all) struct InstalledHttpSourceCommandCredential {
   read_token : (@decode_core.Cursor) -> String?
 }
 pub async fn InstalledHttpSourceCommandCredential::refresh(Self, async (String, ArrayView[String], Map[String, String]) -> Bytes? noraise, (Bytes) -> Unit) -> String? noraise
+
+pub(all) struct InstalledHttpSourceCompanion {
+  catalog_cid : String
+  shared_resources : Array[String]
+}
 
 pub(all) struct InstalledHttpSourceConsumed {
   projection : InstalledHttpSourceProjection
@@ -3355,7 +3364,7 @@ pub(all) struct InstalledHttpSourceOperation {
 pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
-  row_keys : Array[String]
+  row_keys : Array[String]?
   position : InstalledHttpSourcePosition
 }
 
@@ -3464,7 +3473,7 @@ pub(all) struct InstalledHttpSourceSiteRead {
 pub(all) struct InstalledHttpSourceTypedPage {
   columns : Array[String]
   rows : Array[Array[@value_admission.CheckedValue]]
-  row_keys : Array[String]
+  row_keys : Array[String]?
   position : InstalledHttpSourcePosition
 }
 
@@ -3528,6 +3537,7 @@ pub(all) struct InstalledPlacedValuesTask {
 }
 
 pub(all) enum InstalledProjectedHttpCatalog {
+  RestoredPrimitive(connector_id~ : String, registration~ : String, revision~ : String, wire~ : String, original_catalog_cid~ : String)
   RestoredRelation(connector_id~ : String, registration~ : String, revision~ : String, wire~ : String, original_catalog_cid~ : String)
   AdoptedDeclaration(@client_row_source_host.RowDeclaration)
 }
@@ -3540,6 +3550,7 @@ pub fn InstalledProjectedHttpRead::check_identity(Self, InstalledHttpSourceAccep
 pub fn InstalledProjectedHttpRead::checked_rows(Self, Array[String], Array[Array[@value_admission.CheckedValue]], Array[String]) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
 pub fn InstalledProjectedHttpRead::decode_limits(Self) -> @declared_list.DecodeLimits
 pub fn InstalledProjectedHttpRead::list_request(Self, @declared_list.RequestSpec, String?, Int64) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue]
+pub fn InstalledProjectedHttpRead::project_keyless_rows(Self, Array[@json.Json], Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
 pub fn InstalledProjectedHttpRead::project_page(Self, @connector_read.Page[Array[@json.Json]], String, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
 pub fn InstalledProjectedHttpRead::selected_column_contract(Self, String) -> @value_contract.Contract?
 pub fn InstalledProjectedHttpRead::target_bytes(Self) -> Int32

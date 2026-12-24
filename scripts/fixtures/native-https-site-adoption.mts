@@ -13,11 +13,13 @@ type SiteSelection = Readonly<{
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
   sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [],
   siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false, prepareOperator,
+  selectedConfiguration = {},
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number; cancellation?: boolean;
   siteFile?: string; additionalSources?: readonly SiteSelection[]; sourceInOperatorConfig?: boolean;
   principal?: string; prepareOperator?: (configurationDirectory: string) => Promise<void>;
+  selectedConfiguration?: Readonly<Record<string, string>>;
   artifactDirectory?: string;
 }) {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
@@ -45,6 +47,12 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   }
   config.native.local.installation_files.push(...siteDocuments.keys());
   if (sourceFile !== configFile) config.native.local.installation_files.push(sourceFile);
+  for (const [name, body] of Object.entries(selectedConfiguration)) {
+    assert(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(name) &&
+      !config.native.local.installation_files.includes(name), 'Conflicting adopted fixture file');
+    await writeFile(join(source, name), body, {flag: 'wx', mode: 0o600});
+    config.native.local.installation_files.push(name);
+  }
   config.native.local.installation_files.sort();
   const permission = residentSourceFixturePermission;
   const account = await read('account.json');

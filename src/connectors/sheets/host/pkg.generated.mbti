@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/sheets/host"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/connectors/sheets/catalog",
+}
+
+// Values
+pub fn admit_sheets_source(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn sheets_grid_read_codec(String, @catalog.GridRange, Array[@catalog.Column], @client_local_host.InstalledProjectedHttpRead) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
+
+pub fn sheets_grid_read_operation(String) -> @client_local_host.InstalledHttpSourceOperation
+
+pub let sheets_source_profile_version : String
+
+pub fn sheets_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

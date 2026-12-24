@@ -117,6 +117,7 @@ type SourceOptions<Publication extends object, Surface extends readonly string[]
   grantBeforeBegin?: boolean;
   originalSourceAccess?: Readonly<{authorization: SourceAuthority; connection: string}>;
   providerReader?: object;
+  readResources?: readonly string[];
   prepareSourceRead?: Preparation['prepareSourceRead'];
   closeSourceRead?: Acquisition['closeSourceRead'];
   prepareKeyedSourceRead?: KeyedRead['prepareKeyedSourceRead'];
@@ -183,7 +184,7 @@ export async function createInstalledRowSource<Publication extends object = obje
   readPages: compatibilityReadPages, bindingCid, publicationBindingCid, tableReadTargets, publication,
   publicationSurface, realizationKey = 'row-source-acquired' as Realization, limits, referenceIssuer, listingPolicy, captureContent,
   listingReportCapacity: compatibilityListingCapacity, listingReader, prepareAcquisition, directReadIdentity,
-  prepareRead, grantBeforeBegin = false, originalSourceAccess, providerReader,
+  prepareRead, grantBeforeBegin = false, originalSourceAccess, providerReader, readResources,
   prepareSourceRead, closeSourceRead, prepareKeyedSourceRead, closeKeyedSourceRead,
   originalKeyedTransport, originalReadTransports, readAsset, originalPageLimits}: SourceOptions<Publication, Surface, Realization>) {
   if (typeof realizationKey !== 'string' || realizationKey.length === 0) fail('InvalidInstalledSourcePublication');
@@ -381,7 +382,8 @@ export async function createInstalledRowSource<Publication extends object = obje
     ? prepareInstalledSourceAcquisitionContracts(sourceInitialization!, queryContract, evidenceContract) : undefined;
   const constructReadMetadata = () => {
     const sourceRefs = new Set<string>();
-    const sourceReadAccesses = Object.freeze(declared.views.map(view => {
+    const sourceReadAccesses = Object.freeze(declared.views.filter(view =>
+      readResources === undefined || readResources.includes(view.resource)).map(view => {
       sourceRefs.add(view.source_ref);
       return Object.freeze({authorization, connection: site.connection,
         sourceRef: view.source_ref, resource: view.resource});

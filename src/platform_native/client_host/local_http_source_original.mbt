@@ -19,6 +19,7 @@ pub struct NativeLocalHttpSourceOriginal {
   credential_capacity : @execution.ExecutionCapacity
   command : @local.InstalledHttpSourceCommandCredential?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
+  companion : @local.InstalledHttpSourceCompanion?
 }
 
 ///|
@@ -254,6 +255,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         })
       },
       yield_turn,
+      describe_source=source => self.describe_source(source),
     ),
   )
 }
@@ -498,9 +500,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       ) => return Err(ConfigurationLimit)
       _ => return Err(HttpSourceConfiguration(Profile))
     }
-    if registration.node_discovery {
-      discovery_files.push({ path, bytes, })
-    }
+    discovery_files.push({ path, bytes, })
     selected_files[path] = @local.InstalledHttpSourceSelectedFile::{
       wire,
       cursor,
@@ -521,9 +521,12 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
   let definition = admitted.definition
-  let connection_subject = match registration.connection_subject_field {
-    None => definition.connector_id
-    Some(name) => {
+  let connection_subject = match
+    (admitted.connection_subject, registration.connection_subject_field) {
+    (Some(subject), None) if !subject.is_empty() => subject
+    (Some(_), _) => return Err(HttpSourceConfiguration(Site))
+    (None, None) => definition.connector_id
+    (None, Some(name)) => {
       guard site_fields.get(name) is Some(field) &&
         @decode.text(field) is Ok(subject) &&
         !subject.is_empty() else {
@@ -576,6 +579,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     credential_capacity,
     command,
     discovery_files: FixedArray::from_array(discovery_files),
+    companion: admitted.companion,
     describe: {
       connection: registration.name + ":" + connection_subject,
       account: Some(account),
@@ -635,7 +639,30 @@ pub fn NativeLocalHttpSourceOriginal::matches_catalog(
     }
     false
   }
-  has_entry(ConnectorCatalogs, declaration.catalog) &&
+  let catalog_matches = match self.companion {
+    None => has_entry(ConnectorCatalogs, declaration.catalog)
+    Some(companion) => {
+      let section = @environment.ConnectorCatalogs
+      let mut found = false
+      for position in 0..<@environment.member_count(wire, section) {
+        if @environment.member_at(wire, section, position) is Some(entry) {
+          let body = @environment.member_body(entry)
+          let text = name => {
+            @decode.lookup_original_field(body, name).bind(value => {
+              @decode.text(value).to_option()
+            })
+          }
+          if text("connector_id") == Some(declaration.connector_id) &&
+            text("catalog_cid") == Some(companion.catalog_cid) {
+            found = true
+            break
+          }
+        }
+      }
+      found
+    }
+  }
+  catalog_matches &&
   declaration.view_bodies.all(body => has_entry(SourceViews, body))
 }
 
@@ -777,7 +804,11 @@ pub fn NativeLocalHttpSourceOriginal::describe_source(
   self : Self,
   reference : String,
 ) -> NativeLocalSiteProfile? {
-  @rows.row_declaration_view(self.describe.declaration, reference).map(_ => {
-    self.describe
+  @rows.row_declaration_view(self.describe.declaration, reference)
+  .filter(view => {
+    self.companion.map_or(true, companion => {
+      companion.shared_resources.contains(view.resource)
+    })
   })
+  .map(_ => self.describe)
 }

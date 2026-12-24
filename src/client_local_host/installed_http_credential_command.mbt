@@ -67,14 +67,24 @@ pub(all) struct InstalledHttpSourceSiteRead {
 }
 
 ///|
+/// The existing Node role contributes this published Catalog and serves the
+/// remaining views. The shared reader owns only the specified resources.
+pub(all) struct InstalledHttpSourceCompanion {
+  catalog_cid : String
+  shared_resources : Array[String]
+}
+
+///|
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
+  connection_subject : String?
+  companion : InstalledHttpSourceCompanion?
 }
 
 ///|
 pub fn installed_http_source_admission(
   definition : InstalledHttpSourceDefinition,
 ) -> InstalledHttpSourceAdmission {
-  { definition, command: None, }
+  { definition, command: None, connection_subject: None, companion: None, }
 }

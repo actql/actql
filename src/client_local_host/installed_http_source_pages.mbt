@@ -364,7 +364,7 @@ pub(all) struct InstalledHttpSourceFollowup {
 pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
-  row_keys : Array[String]
+  row_keys : Array[String]?
   position : InstalledHttpSourcePosition
 }
 
@@ -372,7 +372,7 @@ pub(all) struct InstalledHttpSourcePage {
 pub(all) struct InstalledHttpSourceTypedPage {
   columns : Array[String]
   rows : Array[Array[@admitted.CheckedValue]]
-  row_keys : Array[String]
+  row_keys : Array[String]?
   position : InstalledHttpSourcePosition
 }
 
@@ -754,8 +754,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     exhausted: remaining => remaining is Some(0L),
     keys: page => {
       match page {
-        JsonRows(page) => Some(page.row_keys)
-        ValueRows(page) => Some(page.row_keys)
+        JsonRows(page) => page.row_keys
+        ValueRows(page) => page.row_keys
       }
     },
     accept: (receipt, evidence, position, remaining) => {
@@ -823,10 +823,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         remaining_observed_rows -= count
         let projected = consumed.projection
         let keys = match projected {
-          TypedRows(page) if codec.response_capacity is Some(_) =>
-            Some(page.row_keys)
-          Rows(page) if codec.response_capacity is Some(_) =>
-            Some(page.row_keys)
+          TypedRows(page) if codec.response_capacity is Some(_) => page.row_keys
+          Rows(page) if codec.response_capacity is Some(_) => page.row_keys
           _ => None
         }
         if keys is Some(keys) && !keys.is_empty() {

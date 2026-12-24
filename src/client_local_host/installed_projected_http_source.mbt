@@ -1,5 +1,12 @@
 ///|
 pub(all) enum InstalledProjectedHttpCatalog {
+  RestoredPrimitive(
+    connector_id~ : String,
+    registration~ : String,
+    revision~ : String,
+    wire~ : String,
+    original_catalog_cid~ : String,
+  )
   RestoredRelation(
     connector_id~ : String,
     registration~ : String,
@@ -60,6 +67,65 @@ pub fn admit_installed_projected_http_source(
 }
 
 ///|
+/// Restore the Source views of a Catalog whose Command role is retained by
+/// an existing companion. The Host matches the final published Catalog.
+pub fn restore_installed_http_companion_relation(
+  adoption : InstalledHttpSourceAdoption,
+  connector_id : String,
+  registration : String,
+  revision : String,
+  views : Json,
+) -> Result[InstalledProjectedHttpCatalog, InstalledHttpSourceInstallationIssue] {
+  guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
+  guard @row_source_host.project_relation_declaration_input(
+      views,
+      size.declaration_bytes,
+      size.declaration_nodes,
+      size.response_depth,
+    )
+    is Ok(wire) else {
+    return Err(Profile)
+  }
+  restore_installed_http_relation(
+    adoption,
+    connector_id,
+    registration,
+    revision,
+    wire,
+    None,
+  ).map(declaration => AdoptedDeclaration(declaration))
+}
+
+///|
+fn restore_installed_http_relation(
+  adoption : InstalledHttpSourceAdoption,
+  connector_id : String,
+  registration : String,
+  revision : String,
+  wire : String,
+  catalog_cid : String?,
+) -> Result[
+  @row_source_host.RowDeclaration,
+  InstalledHttpSourceInstallationIssue,
+] {
+  @row_source_host.restore_funded_relation_row_declaration(
+    connector_id,
+    registration,
+    revision,
+    wire,
+    catalog_cid,
+    units => {
+      guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+        (adoption.fund)(bytes, bytes) else {
+        return Err(Limits)
+      }
+      Ok(())
+    },
+    _ => Profile,
+  )
+}
+
+///|
 fn admit_installed_projected_http_source_with_layout(
   adoption : InstalledHttpSourceAdoption,
   definition : InstalledProjectedHttpSource,
@@ -87,6 +153,43 @@ fn admit_installed_projected_http_source_with_layout(
   }
   let declaration = match definition.catalog {
     AdoptedDeclaration(original) => original
+    RestoredPrimitive(
+      connector_id~,
+      registration~,
+      revision~,
+      wire~,
+      original_catalog_cid~,
+    ) => {
+      // Admit the existing authored-field restore before constructing its
+      // declaration. This is the same bound used by the original Source
+      // initialization, without its separate Environment construction.
+      let basis = 6L *
+        (connector_id.length().to_int64() + wire.length().to_int64()) +
+        64L
+      guard installed_source_construction_capacity(
+          4L * basis,
+          8L * basis,
+          8L * basis,
+          0L,
+          0L,
+          0L,
+        )
+        is Some(capacity) &&
+        (adoption.fund)(capacity.retained_bytes, capacity.execution_bytes) else {
+        return Err(Limits)
+      }
+      match
+        @row_source_host.restore_row_declaration(
+          connector_id,
+          registration,
+          revision,
+          wire,
+          Some(original_catalog_cid),
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(Profile)
+      }
+    }
     RestoredRelation(
       connector_id~,
       registration~,
@@ -95,21 +198,13 @@ fn admit_installed_projected_http_source_with_layout(
       original_catalog_cid~,
     ) =>
       match
-        @row_source_host.restore_funded_relation_row_declaration(
+        restore_installed_http_relation(
+          adoption,
           connector_id,
           registration,
           revision,
           wire,
           Some(original_catalog_cid),
-          units => {
-            guard @execution.preparation_representation_cost(units)
-              is Some(bytes) &&
-              (adoption.fund)(bytes, bytes) else {
-              return Err(InstalledHttpSourceInstallationIssue::Limits)
-            }
-            Ok(())
-          },
-          _ => Profile,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -371,10 +466,20 @@ pub fn InstalledProjectedHttpRead::project_page(
         Cursor(value) => InstalledHttpSourcePosition::Cursor(value)
         Verify(_, _) => return Err(InvalidResponse)
       }
-      self.rows(rows, identity, position, remaining_rows)
+      self.rows(rows, Some(identity), position, remaining_rows)
     }
     _ => Err(InvalidResponse)
   }
+}
+
+///|
+/// Complete one ordered, keyless response from the original acquisition.
+pub fn InstalledProjectedHttpRead::project_keyless_rows(
+  self : Self,
+  rows : Array[Json],
+  remaining_rows : Int64,
+) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  self.rows(rows, None, Done, remaining_rows)
 }
 
 ///|
@@ -382,7 +487,7 @@ pub fn InstalledProjectedHttpRead::project_page(
 fn InstalledProjectedHttpRead::rows(
   self : Self,
   rows : Array[Json],
-  key : String,
+  key : String?,
   position : InstalledHttpSourcePosition,
   remaining_rows : Int64,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
@@ -395,17 +500,24 @@ fn InstalledProjectedHttpRead::rows(
     @scalar.admit_utf8_length64(cursor, limits.cursor_bytes) is Err(_) {
     return Err(ResponseCapacity)
   }
-  let keys = Array(capacity=rows.length())
-  for row in rows {
-    guard row is Object(cells) &&
-      cells.get(key) is Some(String(identity)) &&
-      !identity.is_empty() else {
-      return Err(InvalidResponse)
+  let keys = match key {
+    None => None
+    Some(key) => {
+      let keys = Array(capacity=rows.length())
+      for row in rows {
+        guard row is Object(cells) &&
+          cells.get(key) is Some(String(identity)) &&
+          !identity.is_empty() else {
+          return Err(InvalidResponse)
+        }
+        guard @scalar.utf8_length_within(identity, limits.identity_bytes)
+          is Some(_) else {
+          return Err(ResponseCapacity)
+        }
+        keys.push(identity)
+      }
+      Some(keys)
     }
-    guard @scalar.utf8_length_within(identity, limits.identity_bytes) is Some(_) else {
-      return Err(ResponseCapacity)
-    }
-    keys.push(identity)
   }
   @list.projected_json_rows_wire(
     rows,
@@ -521,7 +633,7 @@ pub fn InstalledProjectedHttpRead::checked_rows(
     TypedRows({
       columns: self.columns,
       rows: projected,
-      row_keys: keys,
+      row_keys: Some(keys),
       position: Done,
     }),
   )

@@ -1,7 +1,7 @@
 // Physical Sheets I/O only. The provider MoonBit projects typed cells and
 // acknowledgements; the common Effect owner decides approval and settlement.
 import {checkedSheetsSourcePage, prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
-import type {prepareSheetsGridPages} from './sheets-grid-pages.mjs';
+import type {prepareSheetsRangeTargetPages} from './sheets-grid-pages.mjs';
 import type {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 export {prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
 import {invokeScopedCredentialOperation} from
@@ -13,7 +13,7 @@ import {prepareOwnedSheetsRequest, ownedSheetsRequestCid, sheetsOwnedResult} fro
 import {prepareOwnedSheetsClearRequest, ownedSheetsClearRequestCid,
   ownedSheetsClearOutcome} from './sheets-clear-request.mjs';
 
-type GridInput = Parameters<typeof prepareSheetsGridPages>[0];
+type GridInput = Parameters<typeof prepareSheetsRangeTargetPages>[0];
 type Range = GridInput['range'];
 type Columns = GridInput['columns'];
 type CodecLimits = readonly [bytes: number, nodes: number, depth: number, cells: number];

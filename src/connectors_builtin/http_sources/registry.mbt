@@ -135,6 +135,18 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       },
     ),
     (
+      @sheets.sheets_source_profile_version,
+      {
+        name: "sheets",
+        site_version: "actql-installed-sheets-site/0.1",
+        site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
+        connection_subject_field: None,
+        node_discovery: false,
+        selected_files: Some(@sheets.sheets_source_selected_files),
+        admit: (adoption, _) => @sheets.admit_sheets_source(adoption),
+      },
+    ),
+    (
       @slack.slack_source_profile_version,
       {
         name: "slack",

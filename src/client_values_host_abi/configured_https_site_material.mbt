@@ -448,7 +448,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
       if source.uses_shared_http_source() {
         let original = shared[shared_index]
         shared_index += 1
-        if source.keeps_http_source_discovery() {
+        if source.keeps_http_source_discovery() || original.companion is Some(_) {
           node_sources.push(source)
           node_selected_files.push(original.discovery_files)
         }

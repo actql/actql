@@ -12,26 +12,22 @@ type Response = Readonly<{accepted: boolean; statusCode: number | undefined; bod
 type Projection = (method: (...args: never[]) => unknown, receiver: unknown, args: unknown[]) => unknown;
 type Request = Readonly<{method: 'GET' | 'POST'; path: string; query: string[][]; headers: string[][];
   responseHeaders: string[]; body?: string}>;
-type GridRequest = Request & Readonly<{method: 'POST'; body: string}>;
 type TargetRequestCodec = Readonly<{
   sheetsRangeTargetHttpRequest(spreadsheetId: string): Readonly<{method: 'GET'; path: string}>;
 }>;
 type PageCodec = Readonly<{
   sheetsOpenSourcePage(spreadsheetId: string, schema: string, coordinates: readonly number[],
-    names: readonly string[], limits: readonly number[], target: boolean): unknown;
+    names: readonly string[], limits: readonly number[]): unknown;
   sheetsSourcePageRequest(read: unknown, pageIndex: number, rowCount: number): unknown;
 }>;
 type ResponseCodec = (read: unknown, pageIndex: number, rowCount: number, accepted: () => boolean,
   status: () => number | undefined, body: () => ArrayBufferView) => unknown;
-type GridCodec = PageCodec & Readonly<{sheetsSourceGridResponse: ResponseCodec}>;
 type TargetCodec = PageCodec & Readonly<{sheetsSourceTargetResponse: ResponseCodec}>;
 type Options = Readonly<{spreadsheetId: string; columns: readonly Column[]; range: Range; names: readonly string[]; limits: Limits}>;
 
 const rangeFields = ['sheetId', 'startRow', 'endRow', 'startColumn', 'endColumn'] as const;
 const limitFields = ['maxRequestBytes', 'maxResponseBytes', 'maxNodes', 'maxDepth', 'maxCells', 'maxRows'] as const;
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-
-export const SHEETS_GRID_PAGES_OPERATION = 'sheets:grid:read';
 
 export class SheetsGridPagesFailure extends Error {
   declare readonly code: 'SheetsGridPagesFailed';
@@ -65,8 +61,8 @@ function sourcePageConfiguration({columns, range, limits}: Options) {
 }
 
 function prepareSourcePage(options: Options & {moon: PageCodec},
-  project: Projection, response: ResponseCodec, target: boolean) {
-  const invalid = target ? 'InvalidSheetsRangeTargetPages' : 'InvalidSheetsGridPages';
+  project: Projection, response: ResponseCodec) {
+  const invalid = 'InvalidSheetsRangeTargetPages';
   const {moon, names, spreadsheetId} = options;
   if (!Array.isArray(names) || typeof project !== 'function' || typeof spreadsheetId !== 'string' ||
       typeof response !== 'function') fail(invalid);
@@ -74,7 +70,7 @@ function prepareSourcePage(options: Options & {moon: PageCodec},
   const request = moon?.sheetsSourcePageRequest;
   if (typeof open !== 'function' || typeof request !== 'function') fail(invalid);
   const [schema, coordinates, limits] = sourcePageConfiguration(options);
-  const read = checkedSheetsSourcePage(project(open, moon, [spreadsheetId, schema, coordinates, names, limits, target]));
+  const read = checkedSheetsSourcePage(project(open, moon, [spreadsheetId, schema, coordinates, names, limits]));
   return {
     fetchPage(frame: Frame) {
       return checkedSheetsSourcePage(project(request, moon, [read, frame?.pageIndex, frame?.rowCount]));
@@ -92,25 +88,12 @@ export function prepareSheetsTargetRequest(moon: TargetRequestCodec, spreadsheet
   return moon.sheetsRangeTargetHttpRequest(spreadsheetId);
 }
 
-export function prepareSheetsGridPages(options: Options & {moon: GridCodec}, project: Projection) {
-  const page = prepareSourcePage(options, project, options.moon?.sheetsSourceGridResponse, false);
-  return Object.freeze({
-    ...page,
-    fetchPage(frame: Frame) {return page.fetchPage(frame) as GridRequest;},
-    decodePage(response: Response, frame: Frame) {
-      const projected = page.decodePage(response, frame);
-      return {rowsWire: runtimeField(projected, 0) as string, rowCount: runtimeField(projected, 1) as number,
-        done: true};
-    },
-  });
-}
-
 // The nominal ResourceRef remains the one supplied by the installed Source.
 export function prepareSheetsRangeTargetPages(options: Options & {moon: TargetCodec; target: object},
   project: Projection) {
   const {target} = options;
   if (!target || typeof target !== 'object') fail('InvalidSheetsRangeTargetPages');
-  const page = prepareSourcePage(options, project, options.moon?.sheetsSourceTargetResponse, true);
+  const page = prepareSourcePage(options, project, options.moon?.sheetsSourceTargetResponse);
   return Object.freeze({
     ...page,
     fetchPage(frame: Frame) {return page.fetchPage(frame) as Request;},

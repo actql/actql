@@ -201,7 +201,7 @@ export const installedConnectors = Object.freeze([
       profileVersion: "actql-installed-sheets-source/0.1",
       effectCapture: "row",
       load: () => import("../connectors/sheets/host/installed-sheets.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledSheetsSourceProfile, identityParts: module.installedSheetsSourceIdentityParts, publish: module.publishInstalledSheetsSource, load: module.loadInstalledSheetsSource})),
+        .then(module => Object.freeze({check: module.checkInstalledSheetsSourceProfile, identityParts: module.installedSheetsSourceIdentityParts, publish: module.publishInstalledSheetsSource, load: module.loadInstalledSheetsRangeTargetSource})),
     }),
     effect: Object.freeze({
       profileVersion: "actql-installed-sheets-effect/0.1",
