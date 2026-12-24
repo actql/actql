@@ -26,7 +26,7 @@ type InputRuntime = CoordinatesRuntime & Readonly<{
 type PlanRuntime = InputRuntime & Readonly<{
   clientProgramInstalledEffectRowSourceInputPrepare?(declaration: unknown, provider: unknown, inputLimits?: unknown): CoreResult;
   clientProgramInstalledEffectDuckDBSourceInputPrepare?(sourceRef: string, schema: string, table: string,
-    queryContract: string, evidenceContract: string): CoreResult;
+    queryContract: string, evidenceContract: string, receive: object): CoreResult;
 }>;
 type AcquiredRuntime = InputRuntime & QueryPreparation['moon'] & Readonly<{
   clientProgramInstalledEffectManagedPlanSource(plan: unknown, task: number): CoreResult;
@@ -59,6 +59,7 @@ export type NativePlanSource = Readonly<{
   schema: string;
   table: string;
   contracts: readonly [query: string, evidence: string];
+  receive: object;
 }>;
 type PlanInput = Readonly<{
   nativeSource?: NativePlanSource;
@@ -157,6 +158,7 @@ export function selectAcquiredEffectPlanInputs<Member extends Adapter>({moon, pr
       throw new TypeError('InstalledSourceCapacityUnavailable');
     }
     if (native !== undefined && (native === null || !Object.isFrozen(native) ||
+        native.receive === null || typeof native.receive !== 'object' ||
         native.sourceRef !== sourceRef || ![native.sourceRef, native.schema, native.table].every(
           value => typeof value === 'string' && value.length > 0) ||
         !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 2 ||
@@ -178,7 +180,7 @@ export function selectAcquiredEffectPlanInputs<Member extends Adapter>({moon, pr
       return checked(Reflect.apply(construct as Function, moon, native === undefined
         ? [original.declaration, original.provider,
           ...(original.inputLimits === undefined ? [] : [original.inputLimits])]
-        : [native.sourceRef, native.schema, native.table, ...native.contracts]));
+        : [native.sourceRef, native.schema, native.table, ...native.contracts, native.receive]));
     });
   } else if (providers.some(value => value === undefined) && providers.some(value => value !== undefined)) {
     throw new TypeError('InstalledSourceCapacityUnavailable');

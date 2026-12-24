@@ -8,6 +8,7 @@ import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
+import {installedDuckDBQueryReceiveLimits} from './installed-duckdb-planning.mjs';
 import {INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-profile.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
@@ -293,7 +294,8 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       // replaces the original Account gate with a row-backed declaration.
       const physical = computePhysicalCapacity(profile.transportLimits, moon);
       return Object.freeze({nativeSource: Object.freeze({sourceRef: profile.sourceRef,
-        schema: profile.schema, table: profile.table, contracts: capacityContracts}),
+        schema: profile.schema, table: profile.table, contracts: capacityContracts,
+        receive: installedDuckDBQueryReceiveLimits(moon, profile.transportLimits)}),
       transferBytes: physical.transferBytes, executionBytes: physical.executionBytes});
     },
     managedWholeSourceCapacity(facts: Parameters<typeof wholeSourceCapacity>[0]) {
@@ -320,7 +322,8 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         throw new TypeError('InstalledSourceProgramMismatch');
       }
       const pending = checked(moon.clientProgramPrepareDuckDBCaptureCapacity(
-        requirement, profile.schema, profile.table, ...capacityContracts));
+        requirement, profile.schema, profile.table, ...capacityContracts,
+        installedDuckDBQueryReceiveLimits(moon, profile.transportLimits)));
       const capacity = moon.clientProgramInstalledPendingDuckDBCaptureCapacity(pending);
       if (capacity === undefined) throw new TypeError('InstalledSourceCapacityUnavailable');
       const physical = computePhysicalCapacity(profile.transportLimits, moon);

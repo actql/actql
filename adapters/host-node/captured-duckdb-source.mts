@@ -3,7 +3,7 @@
 import {readFile} from 'node:fs/promises';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validateLimits} from '../connectors/duckdb/node/configuration.mjs';
-import {checkDuckDBAcquisitionPlanning, selectInstalledDuckDBAcquisition} from './installed-duckdb-planning.mjs';
+import {checkDuckDBAcquisitionPlanning, installedDuckDBQueryReceiveLimits, selectInstalledDuckDBAcquisition} from './installed-duckdb-planning.mjs';
 import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareOriginalSourceQuery} from './original-query-preparation.mjs';
@@ -34,7 +34,7 @@ type Runtime = DuckDBCapacityRuntime & QueryOptions['moon'] & SelectionInputs['m
   clientProgramQueryRequirementOutputContractCid(requirement: unknown): string;
   clientProgramPrepareDuckDBSourceEvidenceContext(requirement: unknown): unknown;
   clientProgramPrepareDuckDBCaptureCapacity?(requirement: unknown, schema: string, table: string,
-    ...contracts: SelectionInputs['contracts']): unknown;
+    query: string, evidence: string, receive: object): unknown;
   clientProgramCapturedBroadConfiguration(acquisition: unknown): unknown;
   clientProgramCapturedNativeConfiguration(acquisition: unknown): unknown;
 }>;
@@ -80,7 +80,7 @@ const contractFiles = [
 const preparations = new WeakMap<object, Preparation | RetainedPreparation>();
 const transportLimitKeys = Object.freeze(['maxRows', 'maxCells', 'maxTransportBytes',
   'maxSqlBytes', 'maxParameters', 'maxColumns', 'memoryBytes', 'threads',
-  'cancelWaitMs', 'maxChunkRows', 'maxChunkBytes', 'maxContainerBytes']);
+  'cancelWaitMs', 'maxChunkRows', 'maxChunkBytes', 'maxSingleRowBytes', 'maxContainerBytes']);
 function admittedTransportPolicy(limits: TransportLimits, moon: Runtime) {
   const validated = validateLimits(limits);
   computePhysicalCapacity(validated, moon);
@@ -203,14 +203,15 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
     readFile(new URL(name, contractRoot), 'utf8'))) as [...SelectionInputs['contracts']];
   const planning = acquisitionPlanning === undefined ? undefined
     : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
-  const selectionInputs = {moon, requirement, contracts,
+  const receive = installedDuckDBQueryReceiveLimits(moon, admittedLimits);
+  const selectionInputs = {moon, requirement, contracts, receive,
     source: {database, schema, table, sourceRef}, policy: planning?.policy};
   // A bounded capacity envelope is preparation, not a selected acquisition
   // or a read grant. It lets the existing pair ledger retain a completed
   // first input while the second input still awaits its own authorization.
   const capacityEnvelope = originalCapture?.capacity ?? (typeof moon.clientProgramPrepareDuckDBCaptureCapacity === 'function'
     ? checked(moon.clientProgramPrepareDuckDBCaptureCapacity(requirement,
-      schema, table, ...contracts)) : undefined);
+      schema, table, ...contracts, receive)) : undefined);
   let acquisition: unknown, broad = false, selection: Selection | undefined;
   const decision = await currentReadDecision(database, sourceAccess);
   if (decision.action === 'dispatch') {

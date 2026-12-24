@@ -77,7 +77,7 @@ fn installed_native_source_requirement(
     None,
     registered_rows=Some({
       source_ref: "connector://crm/main/r#v",
-      max_rows: @acquisition_host.capture_receipt_row_bound(),
+      max_rows: query_capture_receive_fixture().max_rows,
     }),
   ).unwrap()
 }
@@ -96,6 +96,7 @@ fn installed_native_source_candidate(
     "records",
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
+    receive=query_capture_receive_fixture(),
   )
 }
 

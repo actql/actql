@@ -2419,13 +2419,14 @@ pub fn client_program_select_installed_duckdb_acquisition(
   query_contract : String,
   evidence_contract : String,
   policy : @duckdb_host.InstalledDuckDBPlanning?,
+  receive : @duckdb_host.ClientQueryReceiveLimits,
 ) -> Result[
   @duckdb_host.InstalledDuckDBAcquisition,
   @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
   @duckdb_host.select_installed_duckdb_acquisition(
     requirement, database, schema, table, source_ref, query_contract, evidence_contract,
-    policy,
+    policy, receive~,
   )
 }
 

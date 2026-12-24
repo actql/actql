@@ -1,4 +1,14 @@
 ///|
+fn capture_parent_receive_limits() -> @duckdb_host.ClientQueryReceiveLimits {
+  @duckdb_host.ClientQueryReceiveLimits::from_source(
+    1000,
+    { max_rows: 1000, max_cells: 1000, max_nodes: 1000, max_text_bytes: 10000, },
+    { max_rows: 1000, max_bytes: 100000, max_nodes: 10000, max_text_bytes: 100000, },
+    { max_nodes: 10000, max_text_bytes: 100000, max_depth: 100, max_work: 1000000, },
+  )
+}
+
+///|
 // Actual ordinary Root import with no physical Source opened. This tests the
 // existing admission/Ledger consumer, not native backing or a database read.
 // Preserve the original Array FFI/input boundary under this declaration only.
@@ -39,7 +49,7 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     None,
     registered_rows=Some({
       source_ref,
-      max_rows: @duckdb_host.capture_receipt_row_bound(),
+      max_rows: capture_parent_receive_limits().max_rows,
     }),
   ).unwrap()
   let loader = publication_test_loader(publication_test_url())
@@ -49,6 +59,7 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     "records",
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    receive=capture_parent_receive_limits(),
   ).unwrap()
   let capacity = installed_pending_query_fixture(pending)
   let quote = installed_managed_capture_run_requirements(
@@ -231,6 +242,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     "records",
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    receive=capture_parent_receive_limits(),
   ).unwrap()
   let capacity = installed_pending_query_fixture(pending)
   let request = @publication_host.prepare_source_free_client_request_identity(
@@ -379,6 +391,7 @@ test "installed DuckDB priority selects either eligible provider for the same ch
       query,
       evidence,
       Some(planning),
+      receive=capture_parent_receive_limits(),
     ).unwrap()
     guard @json.parse(@duckdb_host.installed_duckdb_selection_document(chosen))
       is Object(fields) else {
@@ -396,6 +409,7 @@ test "installed DuckDB priority selects either eligible provider for the same ch
       requirement,
       profile,
       installed_planning=("records.duckdb", planning),
+      receive=capture_parent_receive_limits(),
     ).unwrap()
     match @duckdb_host.configured_capture_owner(installed) {
       Native(_) => assert_eq(first, "nativeQuery")
@@ -481,6 +495,7 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       query,
       evidence,
       Some(policy),
+      receive=capture_parent_receive_limits(),
     ).unwrap()
     guard @json.parse(
         @duckdb_host.installed_duckdb_selection_document(selected),
@@ -563,6 +578,7 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       query,
       evidence,
       Some(policy),
+      receive=capture_parent_receive_limits(),
     ).unwrap()
     assert_true(@duckdb_host.installed_duckdb_dispatch(selected) is Deferred)
     guard @json.parse(
@@ -594,10 +610,12 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
   )
   let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
     requirement, "main", "records", query, evidence,
+    receive=capture_parent_receive_limits(),
   ).unwrap()
   let selected = @duckdb_host.native_capture_configuration(
     @duckdb_host.prepare_client_duckdb_acquisition(
       requirement, "main", "records", query, evidence,
+      receive=capture_parent_receive_limits(),
     ).unwrap(),
   )
   let original = installed_pending_query_fixture(pending)
@@ -662,6 +680,7 @@ test "installed DuckDB selects the only eligible Broad provider without estimate
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
     Some(planning),
+    receive=capture_parent_receive_limits(),
   ).unwrap()
   guard @json.parse(@duckdb_host.installed_duckdb_selection_document(selected))
     is Object(fields) else {

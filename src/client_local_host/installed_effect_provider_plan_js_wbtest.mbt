@@ -843,10 +843,11 @@ fn registered_query_source_fixture(
   evidence : String,
 ) -> ClientRegisteredQuerySource {
   {
-    rows: { source_ref, max_rows: @duckdb_host.capture_receipt_row_bound(), },
+    rows: { source_ref, max_rows: capture_parent_receive_limits().max_rows, },
     quote: requirement => {
       @duckdb_host.prepare_client_duckdb_capture_capacity(
         requirement, "main", "records", query, evidence,
+        receive=capture_parent_receive_limits(),
       )
       .to_option()
       .map(@duckdb_host.client_duckdb_capture_capacity_size)

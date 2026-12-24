@@ -61,8 +61,6 @@ pub fn capture_broad_host_source(BroadHostRun, @acquisition.DuckDBBroadObservati
 
 pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Bool, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[NativeHostSourceCapture, @execution_query.CapturedSourceIssue]
 
-pub fn capture_receipt_row_bound() -> Int32
-
 pub fn check_installed_duckdb_planning(@json.Json) -> InstalledDuckDBPlanning?
 
 pub fn cleanup_broad_host_residual(BroadHostRun) -> Result[Bool, @connector_sdk.FixedComputeIssue]
@@ -161,13 +159,13 @@ pub fn native_host_source_statement(NativeHostRun, NativeSourceStatementKind, Na
 
 pub fn prepare_broad_host_residual_input(BroadHostRun) -> Result[(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @query_planning.QueryLogicalGuards, @acquisition.DuckDBBroadCompletionLimits), BroadHostIssue]
 
-pub fn prepare_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, limits? : NativeHostLimits, receive? : ClientQueryReceiveLimits) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, limits? : NativeHostLimits, receive~ : ClientQueryReceiveLimits) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts, receive? : ClientQueryReceiveLimits) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts, receive~ : ClientQueryReceiveLimits) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String, receive~ : ClientQueryReceiveLimits) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts, receive? : ClientQueryReceiveLimits) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts, receive~ : ClientQueryReceiveLimits) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue]
 
 pub fn prepare_native_source_evidence_context(@query_planning.QueryRequirement) -> Result[NativeSourceEvidenceContext, NativeSourceEvidenceIssue]
 
@@ -175,7 +173,7 @@ pub fn prepared_broad_capacity(@query_planning.QueryRequirement, BroadHostLimits
 
 pub fn prepared_native_capacity(NativeHostLimits) -> NativeCapacity?
 
-pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?, admitted? : @query_planning.QueryEvidenceContracts, receive? : ClientQueryReceiveLimits) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
+pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?, admitted? : @query_planning.QueryEvidenceContracts, receive~ : ClientQueryReceiveLimits) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
 pub fn source_evidence_context_supports(NativeSourceEvidenceContext, String) -> Bool
 
@@ -253,8 +251,11 @@ pub(all) struct ClientQueryReceiveLimits {
   max_rows : Int32
   physical : @adapter.PhysicalResultLimits
   transport : @adapter.TransportFrameBudget
+  received_bytes : Int32
+  receipt_nodes : Int32
   retention : @execution_relation.ValueLimits
 }
+pub fn ClientQueryReceiveLimits::from_node_source(Int32, Int32, Int32, Int32, Int32, Int32) -> Self
 pub fn ClientQueryReceiveLimits::from_source(Int32, @adapter.PhysicalResultLimits, @adapter.TransportFrameBudget, @execution_relation.ValueLimits) -> Self
 pub fn ClientQueryReceiveLimits::native_acquisition_limits(Self, @query_planning.QueryRequirement) -> NativeHostLimits
 

@@ -939,6 +939,7 @@ pub fn client_program_installed_effect_duckdb_source_input_prepare(
   table : String,
   query_contract : String,
   evidence_contract : String,
+  receive : @duckdb_host.ClientQueryReceiveLimits,
 ) -> Result[
   @client_local_host.ClientInstalledEffectSourceInput,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -948,7 +949,7 @@ pub fn client_program_installed_effect_duckdb_source_input_prepare(
   }
   @client_local_host.prepare_installed_effect_registered_query_source_input(
     installed_duckdb_query_source(
-      source_ref, database_schema, table, query_contract, evidence_contract,
+      source_ref, database_schema, table, query_contract, evidence_contract, receive,
     ),
   )
 }
@@ -2093,12 +2094,13 @@ fn installed_duckdb_query_source(
   table : String,
   query_contract : String,
   evidence_contract : String,
+  receive : @duckdb_host.ClientQueryReceiveLimits,
 ) -> @client_local_host.ClientRegisteredQuerySource {
   {
-    rows: { source_ref, max_rows: @duckdb_host.capture_receipt_row_bound(), },
+    rows: { source_ref, max_rows: receive.max_rows, },
     quote: requirement => {
       @duckdb_host.prepare_client_duckdb_capture_capacity(
-        requirement, database_schema, table, query_contract, evidence_contract,
+        requirement, database_schema, table, query_contract, evidence_contract, receive~,
       )
       .to_option()
       .map(@duckdb_host.client_duckdb_capture_capacity_size)

@@ -39,6 +39,7 @@ pub fn prepare_client_duckdb_capture_capacity(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
+  receive~ : ClientQueryReceiveLimits,
 ) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue] {
   match
     prepare_client_duckdb_acquisition_parts(
@@ -48,11 +49,11 @@ pub fn prepare_client_duckdb_capture_capacity(
     Err(issue) => return Err(issue)
   }
   let width = checked_query_transport_width(requirement)
-  guard prepared_native_capacity(client_duckdb_native_limits(width))
+  guard prepared_native_capacity(client_duckdb_native_limits(width, receive~))
     is Some(native) else {
     return Err(Preparation)
   }
-  guard prepared_broad_capacity(requirement, client_duckdb_broad_limits(width))
+  guard prepared_broad_capacity(requirement, client_duckdb_broad_limits(width, receive~))
     is Some(broad) else {
     return Err(Preparation)
   }
@@ -239,7 +240,7 @@ pub fn prepare_client_duckdb_acquisition(
   query_contract_body : String,
   evidence_contract_body : String,
   limits? : NativeHostLimits,
-  receive? : ClientQueryReceiveLimits,
+  receive~ : ClientQueryReceiveLimits,
 ) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
@@ -283,7 +284,7 @@ pub fn prepare_client_duckdb_acquisition(
       choice,
       candidate,
       limits?,
-      receive?,
+      receive~,
     ),
   )
 }
@@ -298,12 +299,12 @@ fn configure_client_duckdb_native(
     @duckdb_query.DuckDBNativePreparation,
   ],
   limits? : NativeHostLimits,
-  receive? : ClientQueryReceiveLimits,
+  receive~ : ClientQueryReceiveLimits,
 ) -> NativeHostConfiguration {
   let limits = limits.unwrap_or_else(() => {
     client_duckdb_native_limits(
       checked_query_transport_width(requirement),
-      receive?,
+      receive~,
     )
   })
   configure_native_host(contracts, requirement, choice, candidate, limits)
@@ -342,19 +343,14 @@ fn checked_query_transport_width(
 }
 
 ///|
-pub fn capture_receipt_row_bound() -> Int32 {
-  // Legacy callers without adopted dispatch settings use the original bound.
-  // Both receivers cumulatively charge nodes for every typed cell.
-  1000
-}
-
-///|
 /// The selected Source supplies the limits for both acquisition receivers.
 /// Transport bounds describe one frame; physical limits charge the whole receipt.
 pub(all) struct ClientQueryReceiveLimits {
   max_rows : Int32
   physical : @duckdb.PhysicalResultLimits
   transport : @duckdb.TransportFrameBudget
+  received_bytes : Int32
+  receipt_nodes : Int32
   retention : @execution.ValueLimits
 }
 
@@ -371,30 +367,44 @@ pub fn ClientQueryReceiveLimits::from_source(
     max_rows: Int32::min(output_rows, physical.max_rows),
     physical,
     transport,
+    received_bytes: transport.max_bytes,
+    receipt_nodes: transport.max_nodes,
     retention,
   }
 }
 
 ///|
-fn client_duckdb_query_receive_defaults() -> ClientQueryReceiveLimits {
-  let rows = capture_receipt_row_bound()
+/// Carry the installed Node driver's cumulative and batched limits through
+/// the same receipt owner. A frame's node bound follows its column arrays
+/// and scalar cells. The receipt counts the complete row representation.
+pub fn ClientQueryReceiveLimits::from_node_source(
+  rows : Int32,
+  cells : Int32,
+  bytes : Int32,
+  columns : Int32,
+  frame_rows : Int32,
+  frame_bytes : Int32,
+) -> Self {
+  let node_count = value => Int64::min(value, 2147483647L).to_int()
+  let frame_rows = Int32::min(rows, frame_rows)
+  let frame_bytes = Int32::min(bytes, frame_bytes)
+  let frame_cells = Int64::min(cells.to_int64(), frame_rows.to_int64() * columns.to_int64())
   {
     max_rows: rows,
     physical: {
-      max_rows: rows,
-      max_cells: 1000,
-      max_nodes: rows,
-      max_text_bytes: 10000,
+      max_rows: rows, max_cells: cells, max_nodes: cells, max_text_bytes: bytes,
     },
     transport: {
-      max_bytes: 100000,
-      max_nodes: 10000,
-      max_rows: rows,
-      max_text_bytes: 100000,
+      max_bytes: frame_bytes,
+      max_nodes: node_count(1L + columns.to_int64() + frame_cells),
+      max_rows: frame_rows,
+      max_text_bytes: frame_bytes,
     },
+    received_bytes: bytes,
+    receipt_nodes: node_count(1L + rows.to_int64() + cells.to_int64()),
     retention: {
-      max_nodes: 10000,
-      max_text_bytes: 100000,
+      max_nodes: cells,
+      max_text_bytes: bytes,
       max_depth: 100,
       max_work: 1000000,
     },
@@ -409,8 +419,8 @@ fn ClientQueryReceiveLimits::row_wire(
   {
     max_columns: width,
     max_order_work: 10000,
-    max_bytes: self.transport.max_bytes,
-    max_nodes: self.transport.max_nodes,
+    max_bytes: self.received_bytes,
+    max_nodes: self.receipt_nodes,
     max_depth: 100,
   }
 }
@@ -418,9 +428,8 @@ fn ClientQueryReceiveLimits::row_wire(
 ///|
 fn client_duckdb_native_limits(
   width : Int32,
-  receive? : ClientQueryReceiveLimits,
+  receive~ : ClientQueryReceiveLimits,
 ) -> NativeHostLimits {
-  let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
   let wire = receive.row_wire(width)
   let measurement : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
@@ -464,7 +473,7 @@ fn configure_client_duckdb_broad(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBQueryPreparation,
   ],
-  receive? : ClientQueryReceiveLimits,
+  receive~ : ClientQueryReceiveLimits,
 ) -> BroadHostConfiguration {
   configure_broad_host(
     contracts,
@@ -473,7 +482,7 @@ fn configure_client_duckdb_broad(
     candidate,
     client_duckdb_broad_limits(
       checked_query_transport_width(requirement),
-      receive?,
+      receive~,
     ),
   )
 }
@@ -481,9 +490,8 @@ fn configure_client_duckdb_broad(
 ///|
 fn client_duckdb_broad_limits(
   width : Int32,
-  receive? : ClientQueryReceiveLimits,
+  receive~ : ClientQueryReceiveLimits,
 ) -> BroadHostLimits {
-  let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
   let wire = receive.row_wire(width)
   {
     physical: receive.physical,

@@ -34,7 +34,8 @@ test "adopted Query uses the same Native and Broad receipt and frame limits" {
   let tighter = {
     ..receive,
     physical: { ..receive.physical, max_cells: 7, },
-    transport: { ..receive.transport, max_bytes: 31, },
+    received_bytes: 31,
+    transport: { ..receive.transport, max_bytes: 19, },
   }
   let native = client_duckdb_native_limits(2, receive=tighter)
   let broad = client_duckdb_broad_limits(2, receive=tighter)
@@ -42,4 +43,18 @@ test "adopted Query uses the same Native and Broad receipt and frame limits" {
   assert_eq(broad.physical.max_cells, 7)
   assert_eq(native.completion.max_received_bytes, 31)
   assert_eq(broad.completion.retention.received_wire_bytes, 31)
+}
+
+///|
+test "Node Query receipts use adopted cumulative limits independently of the frame" {
+  let receive = ClientQueryReceiveLimits::from_node_source(1100, 2200, 100000, 2, 64, 4096)
+  let native = client_duckdb_native_limits(2, receive~)
+  let broad = client_duckdb_broad_limits(2, receive~)
+  assert_eq(native.physical.max_rows, 1100)
+  assert_eq(broad.physical.max_cells, 2200)
+  assert_eq(native.completion.max_received_bytes, 100000)
+  assert_eq(broad.completion.retention.received_wire_bytes, 100000)
+  assert_eq(native.transport.max_rows, 64)
+  assert_eq(broad.transport.max_bytes, 4096)
+  assert_eq(native.transport.max_nodes, 131)
 }

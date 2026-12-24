@@ -2888,6 +2888,7 @@ test "the common Query collector returns workspace for the selected catalog slot
   }
   let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
     requirement, profile,
+    receive=capture_parent_receive_limits(),
   ).unwrap()
   let quote = @duckdb_host.configured_capture_capacity(choice).unwrap()
   let resident = installed_selected_query_capture_capacity(

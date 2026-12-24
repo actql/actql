@@ -1,12 +1,15 @@
 // The compiler admits the owned installation data and selects a typed
 // acquisition. The Node adapter carries its diagnostic and execution handle.
+import type {validateLimits} from '../connectors/duckdb/node/configuration.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 
 export type DuckDBPlanningRuntime = Readonly<{
   clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
+  clientProgramDuckDBQueryReceiveLimits(rows: number, cells: number, bytes: number,
+    columns: number, frameRows: number, frameBytes: number): object;
   clientProgramSelectInstalledDuckDBAcquisition(requirement: unknown,
     database: string, schema: string, table: string, sourceRef: string,
-    query: string, evidence: string, policy: unknown): unknown;
+    query: string, evidence: string, policy: unknown, receive: object): unknown;
   clientProgramInstalledDuckDBSelectionDocument(result: unknown): string;
   clientProgramInstalledDuckDBDispatch(result: unknown): Readonly<
     {code: string} | {acquisition: unknown; broad: boolean}>;
@@ -39,15 +42,25 @@ export function checkDuckDBAcquisitionPlanning(value: unknown, runtime: unknown)
   return {data, policy};
 }
 
-export function selectInstalledDuckDBAcquisition({moon, requirement, source, contracts, policy}: {
+export function installedDuckDBQueryReceiveLimits(
+  moon: DuckDBPlanningRuntime, limits: Parameters<typeof validateLimits>[0],
+) {
+  const int = (value: number) => Math.min(value, 2_147_483_647);
+  return moon.clientProgramDuckDBQueryReceiveLimits(int(limits.maxRows!), int(limits.maxCells!),
+    int(limits.maxTransportBytes!), int(limits.maxColumns!), int(limits.maxChunkRows ?? limits.maxRows!),
+    int(limits.maxSingleRowBytes ?? limits.maxChunkBytes ?? limits.maxTransportBytes!));
+}
+
+export function selectInstalledDuckDBAcquisition({moon, requirement, source, contracts, policy, receive}: {
   moon: DuckDBPlanningRuntime;
   requirement: unknown;
   source: Readonly<{database: string; schema: string; table: string; sourceRef: string}>;
   contracts: readonly [string, string];
   policy?: unknown;
+  receive: object;
 }) {
   const result = checked(moon.clientProgramSelectInstalledDuckDBAcquisition(requirement,
-    source.database, source.schema, source.table, source.sourceRef, ...contracts, policy));
+    source.database, source.schema, source.table, source.sourceRef, ...contracts, policy, receive));
   const selection = freezeAcquisitionDiagnostic(JSON.parse(
     moon.clientProgramInstalledDuckDBSelectionDocument(result)) as DuckDBSelectionDocument);
   const dispatch = moon.clientProgramInstalledDuckDBDispatch(result);

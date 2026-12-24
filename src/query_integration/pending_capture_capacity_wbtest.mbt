@@ -1,4 +1,14 @@
 ///|
+fn query_capture_receive_fixture() -> @acquisition_host.ClientQueryReceiveLimits {
+  @acquisition_host.ClientQueryReceiveLimits::from_source(
+    1000,
+    { max_rows: 1000, max_cells: 1000, max_nodes: 1000, max_text_bytes: 10000, },
+    { max_rows: 1000, max_bytes: 100000, max_nodes: 10000, max_text_bytes: 100000, },
+    { max_nodes: 10000, max_text_bytes: 100000, max_depth: 100, max_work: 1000000, },
+  )
+}
+
+///|
 fn pending_capture_capacity(
   requirement : @planning.QueryRequirement,
 ) -> @acquisition_host.ClientDuckDBCaptureCapacity raise {
@@ -9,6 +19,7 @@ fn pending_capture_capacity(
     "records",
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
+    receive=query_capture_receive_fixture(),
   ).unwrap()
 }
 
