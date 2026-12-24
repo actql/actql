@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -6,11 +6,15 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
 
+const root=fileURLToPath(new URL('../../',import.meta.url));
+let coherence: Awaited<ReturnType<typeof verifyLocalSourceRuntime>>;
+before(async()=>{
+ coherence=await verifyLocalSourceRuntime(root);
+});
+
 // Node runs this file in its own process. No earlier query or compilation test
 // can warm the module's interpreted compiler manifests for this installation.
 test('cold ordinary installation prepares the original Values compilation before its first query', {timeout:30000}, async()=>{
- const root=fileURLToPath(new URL('../../',import.meta.url));
- const coherence=await verifyLocalSourceRuntime(root);
  const {open}=await import('../../packages/node/index.mjs');
  const stateDir=await mkdtemp(join(tmpdir(),'actql-compilation-cold-'));
  let db,success=false;
