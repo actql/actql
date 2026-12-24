@@ -21,7 +21,6 @@ async fn capture_workspace_list_fixture(
     3,
   ).unwrap()
   let identity_path = "/identity"
-  let number = @contract.primitive(NumberType, nullable=false)
   let base = fixture_declared_http_list().list
   let list = {
     ..base,
@@ -64,7 +63,9 @@ async fn capture_workspace_list_fixture(
   }
   let projected : InstalledProjectedHttpRead = {
     columns: ["id"],
-    column_contract: _ => Some(number),
+    column_contract: index => {
+      @row_source_host.row_input_acquisition_column_contract(acquisition, index)
+    },
     limits,
     bounds: installed_projected_read_bounds(limits, 2),
   }
