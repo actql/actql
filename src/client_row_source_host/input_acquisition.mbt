@@ -227,9 +227,16 @@ fn prepare_row_input_acquisition_original(
   }
   let width = @schema.field_count(schema)
   if width == 0 ||
-    (declared_view is Some(view) && width != view.fields.length()) ||
-    width > limits.wire.max_columns {
+    (
+      declared_view is Some(view) &&
+      (width != view.fields.length() || width > limits.wire.max_columns)
+    ) {
     return Err(Source(InvalidInputSchema))
+  }
+  let limits = if declared_view is None {
+    { ..limits, wire: { ..limits.wire, max_columns: width, }, }
+  } else {
+    limits
   }
   let columns = []
   for index in 0..<width {
