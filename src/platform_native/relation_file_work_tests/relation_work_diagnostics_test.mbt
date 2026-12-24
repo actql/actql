@@ -224,6 +224,7 @@ fn relation_work_issue(issue : @client.NativeClientSourceWorkIssue) -> String {
         FinalizationLimit => "FinalizationLimit"
         MissingOutput => "MissingOutput"
         ModelActivationRefused => "ModelActivationRefused"
+        ModelDispatchRefused(_) => "ModelDispatchRefused (original retained)"
         ModelApprovalPending(_) => "ModelApprovalPending (original retained)"
       })
     LocalExport(_) => "LocalExport (original retained)"
