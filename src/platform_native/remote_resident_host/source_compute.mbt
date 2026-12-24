@@ -4,6 +4,7 @@
 /// selects and executes the checked computation.
 pub(all) struct ResidentSourceComputeConfiguration {
   source : ResidentSourceConfiguration
+  query_receive : ResidentQueryReceiveLimits
   installed_contracts : @local.ClientInstalledSequenceContracts
   values_body : String
   dispatch : @standard.TaskDispatchLimits
@@ -166,7 +167,6 @@ fn resident_source_owner_requirement(
   owner : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
   coordinate : (Int32, Int32),
-  max_rows? : Int32,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   let source = configuration.source
   match owner {
@@ -179,6 +179,10 @@ fn resident_source_owner_requirement(
         configuration.values_body,
         Some(source.fragment_contract_body),
         None,
+        registered_rows=Some({
+          source_ref: source.source_ref,
+          max_rows: configuration.query_receive.max_rows,
+        }),
       ).map_err(issue => Query(issue))
     Effect(run) =>
       prepare_resident_effect_source_requirement(
@@ -190,7 +194,7 @@ fn resident_source_owner_requirement(
         Some(source.fragment_contract_body),
         source.source_ref,
         source.source_contract_cid,
-        max_rows?,
+        max_rows=configuration.query_receive.max_rows,
       )
   }
 }
@@ -252,7 +256,6 @@ pub fn open_resident_source_compute(
     occurrence,
     observe,
     None,
-    None,
     inputs~,
     authorize_source~,
     pending_acquisitions~,
@@ -272,8 +275,6 @@ pub fn open_resident_effect_source_compute(
   configuration : ResidentSourceComputeConfiguration,
   occurrence : String,
   observe? : (ResidentSourceComputeEvent) -> Bool,
-  acquisition_limits? : @duckdb_host.NativeHostLimits,
-  receive? : ResidentQueryReceiveLimits,
   materials? : @host.ClientEffectRunMaterials,
   selected_registration? : String,
 ) -> Result[
@@ -285,10 +286,8 @@ pub fn open_resident_effect_source_compute(
     configuration,
     occurrence,
     observe,
-    acquisition_limits,
     materials.map(value => (value, run)),
     selected_registration~,
-    receive?,
   )
 }
 
@@ -322,7 +321,6 @@ fn[T] reject_resident_source_compute(
 fn prepare_resident_source_acquisition(
   prepared : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
-  acquisition_limits : @duckdb_host.NativeHostLimits?,
   effect_materials : (
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
@@ -330,7 +328,6 @@ fn prepare_resident_source_acquisition(
   inputs : ResidentPreparedSourceInputs?,
   authorize_multiple : Bool,
   local_compute : ResidentLocalComputeMode,
-  receive? : ResidentQueryReceiveLimits,
 ) -> Result[ResidentSourceAcquisition, ResidentSourceComputeIssue] {
   let graph = resident_source_owner_graph(prepared)
   if effect_materials is Some((materials, bound)) {
@@ -365,20 +362,18 @@ fn prepare_resident_source_acquisition(
       }
     (Effect(_), None) => {
       let requirement = match
-        resident_source_owner_requirement(
-          prepared,
-          configuration,
-          (0, 0),
-          max_rows?=receive.map(value => value.max_rows),
-        ) {
+        resident_source_owner_requirement(prepared, configuration, (0, 0)) {
         Ok(value) => value
         Err(issue) => return Err(Source(issue))
       }
       match
-        prepare_resident_physical_source_input(
+        prepare_resident_native_source_input(
           { task: 0, requirement, source: configuration.source, },
-          acquisition_limits,
-          receive?,
+          configuration.query_receive,
+          limits=resident_effect_query_acquisition_limits(
+            configuration.query_receive,
+            requirement,
+          ),
         ) {
         Ok(value) => [value]
         Err(issue) => return Err(issue)
@@ -435,7 +430,6 @@ fn open_resident_source_compute_owned(
   configuration : ResidentSourceComputeConfiguration,
   occurrence : String,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
-  acquisition_limits : @duckdb_host.NativeHostLimits?,
   effect_materials : (
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
@@ -445,7 +439,6 @@ fn open_resident_source_compute_owned(
   authorize_source~ : ((String) -> Bool)? = None,
   pending_acquisitions~ : Bool = false,
   local_compute~ : ResidentLocalComputeMode = Fixed,
-  receive? : ResidentQueryReceiveLimits,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -454,12 +447,10 @@ fn open_resident_source_compute_owned(
     prepare_resident_source_acquisition(
       prepared,
       configuration,
-      acquisition_limits,
       effect_materials,
       inputs,
       authorize_source is Some(_),
       local_compute,
-      receive?,
     ) {
     Ok(value) => value
     Err(issue) => return reject_resident_source_compute(issue, () => true)

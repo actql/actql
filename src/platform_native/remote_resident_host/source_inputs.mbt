@@ -87,6 +87,14 @@ priv struct ResidentStartedSourceInput {
 }
 
 ///|
+/// Direct selection borrows the installed row bound. Catalog and retained
+/// callers can supply the requirements already checked for this Program.
+pub(all) enum ResidentSourceRequirements {
+  AdoptedRows(Int32)
+  OriginalRequirements(Array[@planning.QueryRequirement])
+}
+
+///|
 /// Match the checked acquisitions to installed Sources in captured-task order.
 /// The installation can still be configuration data. This step opens nothing.
 pub fn[T] prepare_resident_source_occurrences(
@@ -96,7 +104,7 @@ pub fn[T] prepare_resident_source_occurrences(
   fragment_body_of : (T) -> String,
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
-  requirements? : Array[@planning.QueryRequirement],
+  selected : ResidentSourceRequirements,
 ) -> Result[
   Array[(Int32, T, @planning.QueryRequirement)],
   ResidentSourceComputeIssue,
@@ -110,8 +118,11 @@ pub fn[T] prepare_resident_source_occurrences(
     @host.client_direct_acquisition_occurrence_count(occurrences) == count else {
     return Err(UnsupportedGraph)
   }
-  if requirements is Some(supplied) && supplied.length() != count {
-    return Err(Source(ForeignInput))
+  match selected {
+    OriginalRequirements(supplied) if supplied.length() != count =>
+      return Err(Source(ForeignInput))
+    AdoptedRows(max_rows) if max_rows < 0 => return Err(Source(ForeignInput))
+    _ => ()
   }
   let installed : Map[(String, String), T] = Map([])
   for source in sources {
@@ -128,7 +139,10 @@ pub fn[T] prepare_resident_source_occurrences(
       task == index else {
       return Err(UnsupportedGraph)
     }
-    let supplied = requirements.map(items => items[index])
+    let supplied = match selected {
+      OriginalRequirements(items) => Some(items[index])
+      AdoptedRows(_) => None
+    }
     let identity = match supplied {
       Some(requirement) => {
         if !@host.client_query_requirement_matches_program(
@@ -153,9 +167,9 @@ pub fn[T] prepare_resident_source_occurrences(
     guard installed.get(identity) is Some(source) else {
       return Err(Source(ForeignInput))
     }
-    let requirement = match supplied {
-      Some(value) => value
-      None =>
+    let requirement = match selected {
+      OriginalRequirements(items) => items[index]
+      AdoptedRows(max_rows) =>
         match
           @local.prepare_local_query_occurrence_requirement(
             prepared,
@@ -165,10 +179,7 @@ pub fn[T] prepare_resident_source_occurrences(
             values_body,
             Some(fragment_body_of(source)),
             None,
-            registered_rows=Some({
-              source_ref: identity.0,
-              max_rows: @duckdb_host.capture_receipt_row_bound(),
-            }),
+            registered_rows=Some({ source_ref: identity.0, max_rows, }),
           ) {
           Ok(value) => value
           Err(issue) => return Err(Source(Query(issue)))
@@ -214,9 +225,10 @@ pub fn prepare_resident_source_inputs(
   ) else {
     return Err(UnsupportedGraph)
   }
-  let requirements = match original {
-    Some((items, _)) => Some(items.map(item => item.0))
-    None => requirements
+  let selected = match (original, requirements) {
+    (Some((items, _)), _) => OriginalRequirements(items.map(item => item.0))
+    (None, Some(items)) => OriginalRequirements(items)
+    (None, None) => AdoptedRows(configuration.query_receive.max_rows)
   }
   let matched = match
     prepare_resident_source_occurrences(
@@ -226,7 +238,7 @@ pub fn prepare_resident_source_inputs(
       source => source.fragment_contract_body,
       configuration.installed_contracts,
       configuration.values_body,
-      requirements?,
+      selected,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -252,7 +264,11 @@ pub fn prepare_resident_source_inputs(
       }
       _ => {
         let bound : ResidentBoundSourceInput = { task, requirement, source, }
-        match prepare_resident_physical_source_input(bound, None) {
+        match
+          prepare_resident_native_source_input(
+            bound,
+            configuration.query_receive,
+          ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
@@ -398,39 +414,34 @@ fn resident_effect_query_acquisition_limits(
 }
 
 ///|
-fn prepare_resident_physical_source_input(
+fn prepare_resident_native_source_input(
   input : ResidentBoundSourceInput,
-  limits : ResidentNativeAcquisitionLimits?,
-  receive? : ResidentQueryReceiveLimits,
-  selected? : @duckdb_host.CaptureConfiguration,
-  selected_capacity? : @duckdb_host.NativeCapacity,
+  receive : ResidentQueryReceiveLimits,
+  limits? : ResidentNativeAcquisitionLimits,
 ) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
   let source = input.source
-  let setup = match selected {
-    Some(configuration) => configuration
-    None => {
-      let limits = match receive {
-        Some(receive) =>
-          Some(
-            resident_effect_query_acquisition_limits(receive, input.requirement),
-          )
-        None => limits
-      }
-      match
-        @duckdb_host.prepare_client_duckdb_acquisition(
-          input.requirement,
-          source.database_schema,
-          source.table,
-          source.query_contract_body,
-          source.evidence_contract_body,
-          limits?,
-          receive?,
-        ) {
-        Ok(value) => @duckdb_host.native_capture_configuration(value)
-        Err(issue) => return Err(Source(Acquisition(issue)))
-      }
-    }
+  let setup = match
+    @duckdb_host.prepare_client_duckdb_acquisition(
+      input.requirement,
+      source.database_schema,
+      source.table,
+      source.query_contract_body,
+      source.evidence_contract_body,
+      limits?,
+      receive~,
+    ) {
+    Ok(value) => @duckdb_host.native_capture_configuration(value)
+    Err(issue) => return Err(Source(Acquisition(issue)))
   }
+  prepare_resident_physical_source_input(input, setup)
+}
+
+///|
+fn prepare_resident_physical_source_input(
+  input : ResidentBoundSourceInput,
+  setup : @duckdb_host.CaptureConfiguration,
+) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
+  let source = input.source
   let binding = match
     @duckdb_native.prepare_configured_read_only_source_binding(
       setup,
@@ -440,11 +451,9 @@ fn prepare_resident_physical_source_input(
     Ok(value) => value
     Err(issue) => return Err(Source(Binding(issue)))
   }
-  let capacity = match selected_capacity {
-    Some(value) => Some(value)
-    None => @duckdb_host.configured_capture_capacity(setup)
+  guard @duckdb_host.configured_capture_capacity(setup) is Some(capacity) else {
+    return Err(UnsupportedGraph)
   }
-  guard capacity is Some(capacity) else { return Err(UnsupportedGraph) }
   if source.memory_bytes > 9223372036854775807L - capacity.execution_bytes {
     return Err(Capacity(InvalidCharge))
   }
@@ -878,8 +887,7 @@ pub fn prepare_resident_catalog_query(
   }
   prepare_resident_physical_source_input(
     { task, source, requirement, },
-    None,
-    selected~,
+    selected,
   ).map(input => { ..input, selected_capacity: Some(capacity), })
 }
 

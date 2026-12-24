@@ -102,6 +102,7 @@ fn acquisition_runtime_transfer_consumer(
         configuration.installed_contracts,
         configuration.values_body,
         configuration.source.fragment_contract_body,
+        max_rows=configuration.query_receive.max_rows,
       ).unwrap()
     None =>
       @resident.prepare_resident_retained_producer_context(
@@ -122,6 +123,7 @@ fn acquisition_runtime_transfer_consumer(
         configuration.installed_contracts,
         configuration.values_body,
         configuration.source.fragment_contract_body,
+        max_rows=configuration.query_receive.max_rows,
       )
       is Err(_),
     )
@@ -140,6 +142,7 @@ fn acquisition_runtime_transfer_consumer(
         configuration.installed_contracts,
         configuration.values_body,
         configuration.source.fragment_contract_body,
+        max_rows=configuration.query_receive.max_rows,
       )
       is Err(_),
     )
@@ -155,6 +158,7 @@ fn acquisition_runtime_transfer_consumer(
         configuration.installed_contracts,
         configuration.values_body,
         configuration.source.fragment_contract_body,
+        max_rows=configuration.query_receive.max_rows,
       )
       is Err(_),
     )

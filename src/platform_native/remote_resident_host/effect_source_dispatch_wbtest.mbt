@@ -129,6 +129,7 @@ fn effect_source_dispatch_admit(
     resident_effect_installed_contracts(),
     resident_effect_source_values,
     resident_effect_source_fragment,
+    max_rows=100,
   )
 }
 

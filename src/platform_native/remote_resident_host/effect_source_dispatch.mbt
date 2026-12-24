@@ -23,10 +23,21 @@ pub fn admit_resident_effect_source_dispatch(
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_contract_body : String,
+  max_rows~ : Int32,
 ) -> Result[@host.PreparedClientEffectRun, ResidentEffectSourceDispatchIssue] {
   admit_resident_effect_source_dispatch_owned(
-    admission, effect_limits, delegation, site_generation, request, wire, binding,
-    now, installed_contracts, values_body, fragment_contract_body,
+    admission,
+    effect_limits,
+    delegation,
+    site_generation,
+    request,
+    wire,
+    binding,
+    now,
+    installed_contracts,
+    values_body,
+    fragment_contract_body,
+    max_rows~,
   ).map(pair => pair.1)
 }
 
@@ -44,7 +55,7 @@ fn admit_resident_effect_source_dispatch_owned(
   values_body : String,
   fragment_contract_body : String,
   require_current~ : Bool = true,
-  max_rows? : Int32,
+  max_rows~ : Int32,
 ) -> Result[
   (@host.ClientEffectRunMaterials, @host.PreparedClientEffectRun),
   ResidentEffectSourceDispatchIssue,
@@ -101,7 +112,7 @@ fn admit_resident_effect_source_dispatch_owned(
       Some(fragment_contract_body),
       source_ref,
       source_contract_cid,
-      max_rows?,
+      max_rows~,
     ) {
     Ok(_) => Ok((materials, bound))
     Err(issue) => Err(Source(issue))

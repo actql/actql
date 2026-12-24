@@ -61,6 +61,17 @@ fn resident_compute_configuration(
     max_depth: 100,
     max_work: 100000,
   }
+  let query_receive = @resident.ResidentQueryReceiveLimits::from_source(
+    100,
+    { max_rows: 100, max_cells: 1000, max_nodes: 1000, max_text_bytes: 10000, },
+    {
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_rows: 100,
+      max_text_bytes: 100000,
+    },
+    values,
+  )
   {
     source: {
       source_ref: "connector://crm/main/r#v",
@@ -83,6 +94,7 @@ fn resident_compute_configuration(
         execution_bytes: 1073741824L,
       },
     },
+    query_receive,
     installed_contracts: resident_compute_installed_contracts(),
     values_body: resident_effect_source_values,
     dispatch: {
@@ -138,23 +150,13 @@ fn resident_compute_configuration(
           max_nodes: 1000,
           max_depth: 20,
         },
-        physical: {
-          max_rows: 100,
-          max_cells: 1000,
-          max_nodes: 1000,
-          max_text_bytes: 10000,
-        },
-        retention: values,
+        physical: query_receive.physical,
+        retention: query_receive.retention,
         metadata_work: 1000,
         completion_entries: 100,
         completion_name_bytes: 1000,
       },
-      transport: {
-        max_bytes: 100000,
-        max_nodes: 10000,
-        max_rows: 100,
-        max_text_bytes: 100000,
-      },
+      transport: query_receive.transport,
     },
     estimates: [
       {
@@ -208,16 +210,7 @@ fn resident_compute_configuration(
 fn resident_query_source(
   configuration : @resident.ResidentSourceComputeConfiguration,
 ) -> @resident.ResidentQuerySource {
-  let dispatch = configuration.dispatch
-  {
-    configuration: configuration.source,
-    receive: @resident.ResidentQueryReceiveLimits::from_source(
-      dispatch.capacity.max_rows,
-      dispatch.native.physical,
-      dispatch.transport,
-      dispatch.native.retention,
-    ),
-  }
+  { configuration: configuration.source, receive: configuration.query_receive, }
 }
 
 ///|
@@ -381,15 +374,19 @@ test "resident joins two checked captures of one installed Source" {
     value => value.fragment_contract_body,
     configuration.installed_contracts,
     configuration.values_body,
+    AdoptedRows(configuration.query_receive.max_rows),
   ).unwrap()
   let quotes = selected.map(input => {
-    @duckdb_host.prepare_client_duckdb_capture_capacity(
-      input.2,
+    let requirement = input.2
+    let setup = @duckdb_host.prepare_client_duckdb_acquisition(
+      requirement,
       source.database_schema,
       source.table,
       source.query_contract_body,
       source.evidence_contract_body,
+      receive=configuration.query_receive,
     ).unwrap()
+    (requirement, @duckdb_host.configured_native_capacity(setup).unwrap())
   })
   let request = @host.prepare_source_free_client_request_identity(
     prepared,
@@ -400,11 +397,11 @@ test "resident joins two checked captures of one installed Source" {
     prepared,
     request,
     quotes.map(quote => {
-      let (requirement, retained, execution) = @duckdb_host.client_duckdb_capture_capacity_parts(
-        quote,
-      )
+      let (requirement, capacity) = quote
       @local.installed_pending_query_capture_capacity(
-        requirement, retained, execution,
+        requirement,
+        capacity.retained_bytes,
+        capacity.execution_bytes,
       ).unwrap()
     }),
     [0L, 0L],
@@ -426,16 +423,7 @@ test "resident joins two checked captures of one installed Source" {
     )
     is Err(Capacity(AttemptLimit)),
   )
-  let retained_bytes = selected.map(input => {
-    let setup = @duckdb_host.prepare_client_duckdb_acquisition(
-      input.2,
-      source.database_schema,
-      source.table,
-      source.query_contract_body,
-      source.evidence_contract_body,
-    ).unwrap()
-    @duckdb_host.configured_native_capacity(setup).unwrap().retained_bytes
-  })
+  let retained_bytes = quotes.map(quote => quote.1.retained_bytes)
   let left_bytes = retained_bytes[0]
   let right_bytes = retained_bytes[1]
   assert_true(left_bytes > 0L && right_bytes > 0L)

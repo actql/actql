@@ -234,6 +234,7 @@ fn retained_consumer_checked_edge(
           Some(configuration.source.fragment_contract_body),
           source_ref,
           source_contract_cid,
+          max_rows=configuration.query_receive.max_rows,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(Compute(Source(issue)))

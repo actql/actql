@@ -70,6 +70,16 @@ pub fn cooperative_join_sources_fixture(
     }
     let graph = @publication_host.prepared_client_graph(prepared)
     let count = @strategy.graph_task_count(graph)
+    let dispatch = {
+      ..fixture_example_dispatch_limits(),
+      join_validation: { max_rows: 100, max_work: 1000, max_entries: 1000, },
+    }
+    let query_receive = @acquisition_host.ClientQueryReceiveLimits::from_source(
+      dispatch.capacity.max_rows,
+      dispatch.native.physical,
+      dispatch.transport,
+      dispatch.native.retention,
+    )
     let installation : @resident_host.ResidentSourceComputeConfiguration = {
       source,
       installed_contracts: @local_host.prepare_installed_sequence_contracts(
@@ -79,10 +89,8 @@ pub fn cooperative_join_sources_fixture(
         None,
       ).unwrap(),
       values_body: values_wire,
-      dispatch: {
-        ..fixture_example_dispatch_limits(),
-        join_validation: { max_rows: 100, max_work: 1000, max_entries: 1000, },
-      },
+      dispatch,
+      query_receive,
       estimates: fixture_costed_profiles(count - 2, native_ms),
       search: {
         max_offers: 100,
@@ -108,6 +116,7 @@ pub fn cooperative_join_sources_fixture(
       value => value.fragment_contract_body,
       installation.installed_contracts,
       values_wire,
+      AdoptedRows(query_receive.max_rows),
     ).unwrap()
     let bound = selected.map(selection => {
       let (task, source, requirement) = selection
@@ -134,6 +143,7 @@ pub fn cooperative_join_sources_fixture(
         requirement,
         profile,
         installed_planning?=planning,
+        receive=query_receive,
       ).unwrap()
       let quote = @acquisition_host.configured_capture_capacity(chosen).unwrap()
       let capacity = @local_host.installed_selected_query_capture_capacity(

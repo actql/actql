@@ -73,6 +73,10 @@ pub fn NativeLocalHostConnection::open_effect_source_work(
       configuration.values_body,
       Some(source.fragment_contract_body),
       None,
+      registered_rows=Some({
+        source_ref: source.source_ref,
+        max_rows: configuration.query_receive.max_rows,
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Work(Source(Query(issue))))

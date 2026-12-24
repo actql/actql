@@ -174,6 +174,7 @@ fn resident_native_effect_bound_run() -> @host.PreparedClientEffectRun {
     resident_compute_installed_contracts(),
     resident_effect_source_values,
     resident_effect_source_fragment,
+    max_rows=100,
   ).unwrap()
 }
 

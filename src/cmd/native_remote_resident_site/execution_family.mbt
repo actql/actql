@@ -259,6 +259,7 @@ fn prepare_holder_producer_context(
         configuration.installed_contracts,
         configuration.values_body,
         configuration.source.fragment_contract_body,
+        max_rows=configuration.query_receive.max_rows,
       ).map_err(issue => Effect(issue))
     }
   }

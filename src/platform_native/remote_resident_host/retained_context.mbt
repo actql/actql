@@ -220,6 +220,7 @@ pub fn prepare_resident_effect_retained_producer_context(
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_contract_body : String,
+  max_rows~ : Int32,
 ) -> Result[
   ResidentRetainedProducerContext,
   ResidentEffectProducerExecutionIssue,
@@ -262,6 +263,7 @@ pub fn prepare_resident_effect_retained_producer_context(
       installed_contracts,
       values_body,
       fragment_contract_body,
+      max_rows~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Dispatch(issue))

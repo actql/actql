@@ -68,7 +68,7 @@ pub fn prepare_resident_effect_source_requirement(
   fragment_body : String?,
   source_ref : String,
   source_contract_cid : String,
-  max_rows? : Int32,
+  max_rows~ : Int32,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   let requirement = match
     @local.prepare_effect_local_query_requirement(
@@ -79,9 +79,17 @@ pub fn prepare_resident_effect_source_requirement(
       values_body,
       fragment_body,
       None,
-      registered_rows=max_rows.map(max_rows => { source_ref, max_rows, }),
+      registered_rows=Some({ source_ref, max_rows, }),
     ) {
     Ok(value) => value
+    // The registered bound rejects a foreign ref before a requirement exists.
+    // Check the original occurrence to preserve the dispatch refusal type.
+    Err(@local.Sequences) if @host.prepare_client_effect_query_acquisition(
+        prepared, task, source_index,
+      )
+      is Ok(query) &&
+      @planning.query_acquisition_source_evidence_facts(query) is Some(facts) &&
+      facts.source_ref != source_ref => return Err(ForeignInput)
     Err(issue) => return Err(Query(issue))
   }
   match

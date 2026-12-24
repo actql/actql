@@ -1672,7 +1672,7 @@ fn run_control(
     let maximum = required_int64(matches, "max-file-bytes")
     match environment.source_installation {
       Ok(original) if source_configuration(matches, original)
-        is Ok({ configuration: source, .. }) => {
+        is Ok({ configuration: source, receive, }) => {
         let registry_body = load_text(root, "registry.json", maximum)
         let values_body = load_text(root, "values.json", maximum)
         match
@@ -1685,6 +1685,7 @@ fn run_control(
           Ok(installed_contracts) =>
             retained_consumer_configuration(
               source,
+              receive,
               installed_contracts,
               values_body,
               required_int64(matches, "retained-consumer-engine-bytes"),
@@ -4541,9 +4542,9 @@ fn run_holder(
     None => None
     Some(_) => {
       let configured = match execution.source {
-        Some({ configuration: source, .. }) =>
+        Some({ configuration: source, receive, }) =>
           retained_consumer_configuration(
-            source, installed_contracts, values_body, retained_engine_bytes,
+            source, receive, installed_contracts, values_body, retained_engine_bytes,
           )
         None => None
       }

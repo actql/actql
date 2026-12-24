@@ -171,7 +171,6 @@ pub fn execute_resident_effect_source_attempt(
   current_time : () -> String,
   executor_entry : ((String) -> Bool)?,
   source_observe? : (ResidentSourceComputeEvent) -> Bool,
-  acquisition_limits? : @duckdb_host.NativeHostLimits,
 ) -> Result[
   ResidentEffectProducerExecuted,
   ResidentEffectProducerExecutionFailure,
@@ -201,7 +200,6 @@ pub fn execute_resident_effect_source_attempt(
   if state != @remote.Accepted {
     return effect_producer_failed(NotStartable(record))
   }
-  let receive = execution.source.map(value => value.receive)
   let accepted_at = current_time()
   let (materials, bound) = match
     admit_resident_effect_source_dispatch_owned(
@@ -217,7 +215,7 @@ pub fn execute_resident_effect_source_attempt(
       configuration.values_body,
       configuration.source.fragment_contract_body,
       require_current=false,
-      max_rows?=receive.map(value => value.max_rows),
+      max_rows=configuration.query_receive.max_rows,
     ) {
     Ok(value) => value
     Err(issue) => return effect_producer_failed(Dispatch(issue))
@@ -241,8 +239,6 @@ pub fn execute_resident_effect_source_attempt(
             bound,
             configuration,
             @remote.dispatch_request_identity(request),
-            acquisition_limits?,
-            receive?,
             selected_registration=@remote.dispatch_request_connector_registration(
               request,
             ),

@@ -111,6 +111,7 @@ async fn check_resident_distinct_sources(
     source => source.fragment_contract_body,
     configuration.installed_contracts,
     configuration.values_body,
+    AdoptedRows(configuration.query_receive.max_rows),
   ).unwrap()
   let request = @host.prepare_source_free_client_request_identity(
     prepared,
@@ -143,7 +144,9 @@ async fn check_resident_distinct_sources(
       evidence_contract_body: source.evidence_contract_body,
     }
     let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
-      requirement, profile,
+      requirement,
+      profile,
+      receive=configuration.query_receive,
     ).unwrap()
     assert_eq(
       @duckdb_host.configured_capture_owner(choice) is @duckdb_host.Broad(_),

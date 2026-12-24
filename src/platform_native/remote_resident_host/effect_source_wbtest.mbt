@@ -40,7 +40,7 @@ fn resident_effect_source_requirement(
   contract~ : String = "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
   task~ : Int32 = 0,
   source_index~ : Int32 = 0,
-  max_rows? : Int32,
+  max_rows~ : Int32 = 100,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   prepare_resident_effect_source_requirement(
     resident_effect_source_prepared(),
@@ -51,7 +51,7 @@ fn resident_effect_source_requirement(
     Some(resident_effect_source_fragment),
     source_ref,
     contract,
-    max_rows?,
+    max_rows~,
   )
 }
 

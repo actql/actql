@@ -338,6 +338,7 @@ pub fn RegisteredNativeComputeSettings::resident_configuration(
   let (values_body, _, _) = @local.installed_sequence_bodies(contracts)
   {
     source,
+    query_receive: registered_native_query_receive(self).limits(),
     installed_contracts: contracts,
     values_body,
     dispatch: self.dispatch,

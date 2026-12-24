@@ -244,7 +244,7 @@ pub fn accept_resident_effect_source_dispatch(
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String,
-  max_rows? : Int32,
+  max_rows~ : Int32,
 ) -> Result[ResidentAcceptance, ResidentEffectProducerExecutionIssue] {
   let request = @remote.remote_poll_dispatch_request(dispatch)
   let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
@@ -264,7 +264,7 @@ pub fn accept_resident_effect_source_dispatch(
       installed_contracts,
       values_body,
       fragment_body,
-      max_rows?,
+      max_rows~,
     ) {
     Ok(_) => ()
     Err(Refused(issue)) => return Ok(Refused(issue))

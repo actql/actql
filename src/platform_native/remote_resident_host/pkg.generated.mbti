@@ -44,9 +44,9 @@ import {
 // Values
 pub fn accept_resident_dispatch(@remote_journal.Journal, @http_client.Client, String, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_resident_site.ResidentAcceptedQueue, ResidentRunAdmission, @remote_site_protocol.RemotePollDispatch, String, placed_input_installed? : Bool, source_installation_issue? : ResidentSourceIssue) -> Result[ResidentAcceptance, ResidentHostIssue]
 
-pub fn accept_resident_effect_source_dispatch(@remote_journal.Journal, @http_client.Client, String, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_resident_site.ResidentAcceptedQueue, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, @remote_site_protocol.RemotePollDispatch, String, @client_local_host.ClientInstalledSequenceContracts, String, String, max_rows? : Int32) -> Result[ResidentAcceptance, ResidentEffectProducerExecutionIssue]
+pub fn accept_resident_effect_source_dispatch(@remote_journal.Journal, @http_client.Client, String, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_resident_site.ResidentAcceptedQueue, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, @remote_site_protocol.RemotePollDispatch, String, @client_local_host.ClientInstalledSequenceContracts, String, String, max_rows~ : Int32) -> Result[ResidentAcceptance, ResidentEffectProducerExecutionIssue]
 
-pub fn admit_resident_effect_source_dispatch(ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_site_protocol.DispatchRequest, String, @remote_site_protocol.RemoteInputBinding, String, @client_local_host.ClientInstalledSequenceContracts, String, String) -> Result[@run_publication_host.PreparedClientEffectRun, ResidentEffectSourceDispatchIssue]
+pub fn admit_resident_effect_source_dispatch(ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_site_protocol.DispatchRequest, String, @remote_site_protocol.RemoteInputBinding, String, @client_local_host.ClientInstalledSequenceContracts, String, String, max_rows~ : Int32) -> Result[@run_publication_host.PreparedClientEffectRun, ResidentEffectSourceDispatchIssue]
 
 pub fn begin_resident_output_release(@remote_journal.Journal, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_site_protocol.DispatchRequest) -> Result[Unit, ResidentOutputIssue]
 
@@ -62,7 +62,7 @@ pub fn execute_resident_attempt(@remote_journal.Journal, ResidentExecution, Resi
 
 pub fn execute_resident_effect_retained_attempt(@remote_journal.Journal, ResidentExecution, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, ResidentSourceComputeConfiguration, (@run_publication_host.ClientEffectRunMaterials, @remote_site_protocol.RemoteInputBinding) -> Result[@remote_standard_host.NativeRemoteRetainedTaskInput, @remote_standard_host.NativeRemoteRetainedTaskInputIssue], @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, String, String, () -> String, ((String) -> Bool)?, retain_computation? : (ResidentSourceCompute) -> Unit, producer_context? : (@remote_journal.Journal, @remote_site_protocol.DispatchRequest)?) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure]
 
-pub fn execute_resident_effect_source_attempt(@remote_journal.Journal, ResidentExecution, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, ResidentSourceComputeConfiguration, () -> @remote_resident_site.ResidentSiteDelegation, String, String, () -> String, ((String) -> Bool)?, source_observe? : (ResidentSourceComputeEvent) -> Bool, acquisition_limits? : @host.NativeHostLimits) -> Result[ResidentEffectProducerExecuted, ResidentEffectProducerExecutionFailure]
+pub fn execute_resident_effect_source_attempt(@remote_journal.Journal, ResidentExecution, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, ResidentSourceComputeConfiguration, () -> @remote_resident_site.ResidentSiteDelegation, String, String, () -> String, ((String) -> Bool)?, source_observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentEffectProducerExecuted, ResidentEffectProducerExecutionFailure]
 
 pub fn execute_resident_retained_attempt(@remote_journal.Journal, ResidentExecution, ResidentRunAdmission, ResidentSourceComputeConfiguration, (@run_publication_host.ClientRunMaterials, @remote_site_protocol.RemoteInputBinding) -> Result[@remote_standard_host.NativeRemoteRetainedTaskInput, @remote_standard_host.NativeRemoteRetainedTaskInputIssue], @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, String, String, () -> String, ((String) -> Bool)?, release_retired_input? : (() -> Bool)?) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure]
 
@@ -78,7 +78,7 @@ pub fn native_resident_source_physical(@native.Library) -> ResidentSourcePhysica
 
 pub fn open_resident_effect_retained_compute(@run_publication_host.ClientEffectRunMaterials, ResidentSourceComputeConfiguration, @remote_standard_host.NativeRemoteRetainedTaskInput, @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_site_protocol.DispatchRequest, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
-pub fn open_resident_effect_source_compute(@run_publication_host.PreparedClientEffectRun, ResidentSourceComputeConfiguration, String, observe? : (ResidentSourceComputeEvent) -> Bool, acquisition_limits? : @host.NativeHostLimits, receive? : @host.ClientQueryReceiveLimits, materials? : @run_publication_host.ClientEffectRunMaterials, selected_registration? : String) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
+pub fn open_resident_effect_source_compute(@run_publication_host.PreparedClientEffectRun, ResidentSourceComputeConfiguration, String, observe? : (ResidentSourceComputeEvent) -> Bool, materials? : @run_publication_host.ClientEffectRunMaterials, selected_registration? : String) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
 pub fn open_resident_retained_compute(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, @remote_standard_host.NativeRemoteRetainedTaskInput, @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_site_protocol.DispatchRequest, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
@@ -96,9 +96,9 @@ pub fn prepare_resident_completed_attempt(@remote_journal.Journal, ResidentExecu
 
 pub fn prepare_resident_effect_retained_consumer(ResidentRetainedTransfer, @remote_journal.Journal, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, ResidentSourceComputeConfiguration, @remote_site_protocol.RemotePollDispatch, String, @remote_standard_host.NativeRemoteStandardTransferBindingLimits) -> Result[ResidentRetainedConsumer, ResidentRetainedExecutionFailure]
 
-pub fn prepare_resident_effect_retained_producer_context(@remote_journal.Journal, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_site_protocol.RemoteRetainedInputIntent, String, @client_local_host.ClientInstalledSequenceContracts, String, String) -> Result[ResidentRetainedProducerContext, ResidentEffectProducerExecutionIssue]
+pub fn prepare_resident_effect_retained_producer_context(@remote_journal.Journal, ResidentRunAdmission, @run_publication_host.ClientEffectComputationLimits, @remote_resident_site.ResidentSiteDelegation, Int32, @remote_site_protocol.RemoteRetainedInputIntent, String, @client_local_host.ClientInstalledSequenceContracts, String, String, max_rows~ : Int32) -> Result[ResidentRetainedProducerContext, ResidentEffectProducerExecutionIssue]
 
-pub fn prepare_resident_effect_source_requirement(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String, String, max_rows? : Int32) -> Result[@query_planning.QueryRequirement, ResidentSourceIssue]
+pub fn prepare_resident_effect_source_requirement(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String, String, max_rows~ : Int32) -> Result[@query_planning.QueryRequirement, ResidentSourceIssue]
 
 pub fn prepare_resident_placed_consumer_from_attempt(String, ResidentRunAdmission, @execution_site.ExecutionSite, @remote_journal.Journal, @remote_transfer_journal.Journal, @filesystem.Root, @http_client.Client, String, () -> String, () -> Int64, () -> String?, @remote_standard_host.NativeRemoteStandardTransferBindingLimits) -> Result[ResidentRetainedConsumer?, ResidentRetainedExecutionFailure]
 
@@ -122,7 +122,7 @@ pub fn prepare_resident_saved_output(@remote_journal.Journal, @execution_site.Ex
 
 pub fn prepare_resident_source_inputs(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, Array[ResidentSourceConfiguration], requirements? : Array[@query_planning.QueryRequirement], plan? : @client_local_host.ClientInstalledManagedCapturePlan, catalog_sources? : Array[ResidentPhysicalSourceInput]) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue]
 
-pub fn[T] prepare_resident_source_occurrences(@run_publication_host.PreparedClientProgram, Array[T], (T) -> (String, String), (T) -> String, @client_local_host.ClientInstalledSequenceContracts, String, requirements? : Array[@query_planning.QueryRequirement]) -> Result[Array[(Int32, T, @query_planning.QueryRequirement)], ResidentSourceComputeIssue]
+pub fn[T] prepare_resident_source_occurrences(@run_publication_host.PreparedClientProgram, Array[T], (T) -> (String, String), (T) -> String, @client_local_host.ClientInstalledSequenceContracts, String, ResidentSourceRequirements) -> Result[Array[(Int32, T, @query_planning.QueryRequirement)], ResidentSourceComputeIssue]
 
 pub fn read_resident_retained_consumer_current(@http_client.Client, String, @run_publication_host.ClientRetainedTaskRoute, String, @remote_standard_host.NativeRemoteStandardTransferBindingLimits) -> Result[@run_publication_host.ClientRetainedConsumerCurrent, @remote_standard_host.NativeRemoteRetainedTaskInputIssue]
 
@@ -902,6 +902,7 @@ pub fn ResidentSourceCompute::verify_effect_preview_plan(Self, @physical_strateg
 
 pub(all) struct ResidentSourceComputeConfiguration {
   source : ResidentSourceConfiguration
+  query_receive : @host.ClientQueryReceiveLimits
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts
   values_body : String
   dispatch : @standard_host.TaskDispatchLimits
@@ -996,6 +997,11 @@ pub(all) enum ResidentSourcePublicationObservationIssue {
   Identity(@execution_query.CapturedSourceIssue)
   Logical(@run_publication_host.ClientCapturedSourceLogicalIssue)
   Evidence(@host.NativeSourceEvidenceIssue)
+}
+
+pub(all) enum ResidentSourceRequirements {
+  AdoptedRows(Int32)
+  OriginalRequirements(Array[@query_planning.QueryRequirement])
 }
 
 pub(all) enum ResidentSourceResultPublicationIssue {

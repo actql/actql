@@ -266,6 +266,7 @@ pub fn execute_resident_effect_retained_attempt(
           Some(configuration.source.fragment_contract_body),
           source_ref,
           source_contract_cid,
+          max_rows=configuration.query_receive.max_rows,
         ) {
         Ok(_) => ()
         Err(issue) =>

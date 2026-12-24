@@ -327,6 +327,7 @@ fn acquisition_runtime_case(
           configuration.installed_contracts,
           configuration.values_body,
           configuration.source.fragment_contract_body,
+          max_rows=configuration.query_receive.max_rows,
         )
       }
       assert_true(offer(2) is Ok(@resident.Refused(_)))

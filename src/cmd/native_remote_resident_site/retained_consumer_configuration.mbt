@@ -4,6 +4,7 @@
 /// the Site operator; no dispatch can expand it or replace the Source mapping.
 fn retained_consumer_configuration(
   source : @resident_host.ResidentSourceConfiguration,
+  receive : @resident_host.ResidentQueryReceiveLimits,
   installed_contracts : @local_values.ClientInstalledSequenceContracts,
   values_body : String,
   engine_bytes : Int64,
@@ -40,6 +41,7 @@ fn retained_consumer_configuration(
         holdings: Int32::min(2, source.ledger.holdings),
       },
     },
+    query_receive: receive,
     installed_contracts,
     values_body,
     dispatch: {
