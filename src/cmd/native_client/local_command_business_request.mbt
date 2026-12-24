@@ -321,6 +321,11 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
   } else {
     None
   }
+  let readers = business.file.request_source_readers(
+    Some(self.configuration.sources),
+    self.capture,
+    self.site,
+  )
   self.original.with_business_request(self.capture, () => {
     let captured = if self.file_source is Some(_) || self.site is Some(_) {
       guard @local_host.native_client_submitted_preparation(self.preparation)
@@ -336,8 +341,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           self.installed_contracts,
           self.assets,
           query_contracts,
-          declarations=self.file_source,
-          site=self.site,
+          readers,
         ) {
         Ok(_) => ()
         Err(issue) =>

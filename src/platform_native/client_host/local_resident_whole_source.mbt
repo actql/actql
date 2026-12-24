@@ -322,14 +322,6 @@ fn[Issue] prepare_resident_whole_inputs(
   let transfer = []
   let scratch = []
   let demands : Array[@resident.ResidentSourceInstallationDemand] = []
-  let frame = settings.dispatch.transport
-  let physical_limits = settings.dispatch.native.physical
-  // Use the installed physical limits. The standard accepted Row codec applies
-  // its own prepared retention and schema bounds after each measured frame.
-  let read_bytes = Int64::min(
-    settings.transfer_bytes,
-    settings.ledger.transfer_bytes,
-  )
   for original in originals {
     guard @planning.source_acquisition_evidence_facts(original) is Some(facts) &&
       settings.sources
@@ -341,69 +333,117 @@ fn[Issue] prepare_resident_whole_inputs(
       is Some(source) else {
       return Err(refuse(Selection))
     }
-    let capacity = match
-      @local.prepare_installed_duckdb_whole_source_capacity(
+    let (selected, bytes, demand) = match
+      prepare_resident_whole_input(
         prepared,
-        @sourceviews.WholeInputRoute(original),
+        settings,
+        source,
+        physical,
+        original,
         contracts,
-        "duckdb",
-        physical_limits.max_rows,
-        frame.max_bytes,
-        frame.max_nodes,
-        @duckdb_adapter.transport_column_frame_depth(),
-        frame.max_rows,
         input_only~,
         serialization~,
       ) {
-      Err(issue) => return Err(refuse(WholeCapacity(issue)))
-      Ok(capacity) => capacity
+      Ok(selection) => selection
+      Err(issue) => return Err(refuse(issue))
     }
-    let acquisition = @local.installed_whole_source_acquisition(capacity)
-    let width = @schema.field_count(
-      @rows.row_input_acquisition_schema(acquisition),
-    )
-    guard width > 0 else { return Err(refuse(Capacity)) }
-    let limits = {
-      ..physical_limits,
-      max_rows: Int32::min(
-        physical_limits.max_rows,
-        physical_limits.max_cells / width,
-      ),
-    }
-    let port = match physical {
-      Some((physical, root)) =>
-        CatalogInput({
-          source: source.physical_source(settings, physical, root),
-          frame: frame.for_width(width),
-          bounds: {
-            result: limits,
-            max_parameters: 0,
-            max_sql_bytes: settings.imports.max_sql_bytes,
-            transfer_bytes: read_bytes,
-          },
-          execution_bytes: source.memory_bytes,
-          width,
-        })
-      None =>
-        CapturedCatalogInput(source.source_ref, source.source_contract_cid)
-    }
-    sources.push({ declaration: None, capacity, physical: port, })
-    capacities.push(capacity)
-    transfer.push(read_bytes)
-    scratch.push(source.memory_bytes)
-    let (retained_bytes, execution_bytes) = @local.installed_whole_source_capacity_bytes(
-      capacity,
-    )
-    demands.push({
-      source_ref: source.source_ref,
-      source_contract_cid: source.source_contract_cid,
-      limits: settings.ledger,
-      retained_bytes,
-      execution_bytes,
-      scratch_bytes: source.memory_bytes,
-    })
+    sources.push(selected)
+    capacities.push(selected.capacity)
+    transfer.push(bytes)
+    scratch.push(demand.scratch_bytes)
+    demands.push(demand)
   }
   @resident.check_resident_source_installation_limits(demands)
   .map_err(refuse_capacity)
   .map(_ => (sources, capacities, transfer, scratch))
+}
+
+///|
+fn prepare_resident_whole_input(
+  prepared : @host.PreparedClientProgram,
+  settings : NativeLocalResidentSourceSettings,
+  source : NativeLocalResidentSourceBinding,
+  physical : (@resident.ResidentSourcePhysical, String)?,
+  original : @sourceviews.SourceAcquisition,
+  contracts : @local.ClientInstalledSequenceContracts,
+  input_only~ : Bool = false,
+  serialization~ : @host.ClientSerializationPlanGraph? = None,
+) -> Result[
+  (
+    NativeRelationFileWholeSource,
+    Int64,
+    @resident.ResidentSourceInstallationDemand,
+  ),
+  NativeLocalFilePreparationIssue,
+] {
+  let frame = settings.dispatch.transport
+  let physical_limits = settings.dispatch.native.physical
+  // Use the installed physical limits. The standard accepted Row codec applies
+  // its own prepared retention and schema bounds after each measured frame.
+  let read_bytes = Int64::min(
+    settings.transfer_bytes,
+    settings.ledger.transfer_bytes,
+  )
+  let capacity = match
+    @local.prepare_installed_duckdb_whole_source_capacity(
+      prepared,
+      @sourceviews.WholeInputRoute(original),
+      contracts,
+      "duckdb",
+      physical_limits.max_rows,
+      frame.max_bytes,
+      frame.max_nodes,
+      @duckdb_adapter.transport_column_frame_depth(),
+      frame.max_rows,
+      input_only~,
+      serialization~,
+    ) {
+    Err(issue) => return Err(WholeCapacity(issue))
+    Ok(capacity) => capacity
+  }
+  let acquisition = @local.installed_whole_source_acquisition(capacity)
+  let width = @schema.field_count(
+    @rows.row_input_acquisition_schema(acquisition),
+  )
+  guard width > 0 else { return Err(Capacity) }
+  let limits = {
+    ..physical_limits,
+    max_rows: Int32::min(
+      physical_limits.max_rows,
+      physical_limits.max_cells / width,
+    ),
+  }
+  let port = match physical {
+    Some((physical, root)) =>
+      CatalogInput({
+        source: source.physical_source(settings, physical, root),
+        frame: frame.for_width(width),
+        bounds: {
+          result: limits,
+          max_parameters: 0,
+          max_sql_bytes: settings.imports.max_sql_bytes,
+          transfer_bytes: read_bytes,
+        },
+        execution_bytes: source.memory_bytes,
+        width,
+      })
+    None => CapturedCatalogInput(source.source_ref, source.source_contract_cid)
+  }
+  let (retained_bytes, execution_bytes) = @local.installed_whole_source_capacity_bytes(
+    capacity,
+  )
+  Ok(
+    (
+      { declaration: None, capacity, physical: port, },
+      read_bytes,
+      {
+        source_ref: source.source_ref,
+        source_contract_cid: source.source_contract_cid,
+        limits: settings.ledger,
+        retained_bytes,
+        execution_bytes,
+        scratch_bytes: source.memory_bytes,
+      },
+    ),
+  )
 }

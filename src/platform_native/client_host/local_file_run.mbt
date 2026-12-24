@@ -270,7 +270,7 @@ pub fn NativeLocalFileRun::source_site_ports(
   installed : NativeLocalSiteSources?,
   stop : (() -> Unit)?,
 ) -> (NativeLocalSiteSources?, (() -> Unit)?) {
-  guard selected is Some(Site(_)) else { return (None, None) }
+  guard selected is Some(Site(_) | File(_, _)) else { return (None, None) }
   match self.project_site {
     Some(_) as original => (original, None)
     None => (installed, if installed is Some(_) { stop } else { None })
@@ -373,16 +373,10 @@ pub fn[I] NativeLocalFileRun::prepare_request(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   query_contracts : (String, String)?,
-  declarations~ : NativeLocalDeclaredFileSources? = None,
-  site~ : NativeLocalSiteSources? = None,
-  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation] = [],
+  readers : NativeLocalRequestSourceReaders,
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   if self.sources is Some(_) {
     return Err(InputOriginalUnavailable)
-  }
-  let declarations = match declarations {
-    Some(_) => declarations
-    None => self.declarations
   }
   let dispatch_materials = match self.dispatch {
     Some(Request(compiled, definition, placement)) =>
@@ -400,13 +394,11 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     input,
     prepared,
     request,
-    declarations,
+    readers,
     contracts,
     assets,
     query_contracts,
-    site~,
     dispatch_materials~,
-    resident~,
   ).map(sources => self.sources = Some(sources))
 }
 

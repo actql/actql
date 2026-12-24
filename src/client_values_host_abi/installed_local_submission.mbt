@@ -1023,7 +1023,7 @@ async fn InstalledLocalSubmission::run_computation(
   scope : String,
   now : Double,
   input_problem~ : (String, String)? = None,
-  mixed_resident~ : @installed_host.NativeLocalResidentSourceSettingsOriginal? = None,
+  adopted_sources~ : @installed_host.NativeLocalInstalledSources? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard @values.epoch_milliseconds_timestamp(now.to_int64())
     is Some(observed_at) else {
@@ -1312,6 +1312,12 @@ async fn InstalledLocalSubmission::run_computation(
         let read = @duckdb_node.node_installed_cooperative_source_read(
           physical.read,
         )
+        let readers = self.file.request_source_readers(
+          adopted_sources,
+          journal,
+          None,
+          cooperative=Some(read),
+        )
         let (configuration, installations) = require_installed_local_submission(
           source
           .cooperative_bindings(root, read)
@@ -1354,13 +1360,7 @@ async fn InstalledLocalSubmission::run_computation(
               is Some(component) {
               return self.file
                 .prepare_terminal_source_request(
-                  parent,
-                  input,
-                  prepared,
-                  request,
-                  component,
-                  contracts,
-                  resident=Some((source, root, Some(read))),
+                  parent, input, prepared, request, component, contracts, readers,
                 )
                 .map(value => Some(value))
                 .map_err(issue => FilePreparation(issue))
@@ -1406,22 +1406,14 @@ async fn InstalledLocalSubmission::run_computation(
           physical.site_stop,
         )
         let (assets, contracts) = runtime_assets
-        let resident = if mixed_resident is Some(source) {
-          guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
-            return Err(Environment)
-          }
-          let read = @duckdb_node.node_installed_cooperative_source_read(
-            physical.read,
-          )
-          let (_, bindings) = require_installed_local_submission(
-            source
-            .cooperative_bindings(root, read)
-            .map_err(issue => SourceWork(issue)),
-          )
-          bindings
-        } else {
-          []
-        }
+        let readers = self.file.request_source_readers(
+          adopted_sources,
+          journal,
+          site,
+          cooperative=Some(
+            @duckdb_node.node_installed_cooperative_source_read(physical.read),
+          ),
+        )
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),
         )
@@ -1432,22 +1424,15 @@ async fn InstalledLocalSubmission::run_computation(
               is Some(component) {
               return self.file
                 .prepare_terminal_source_request(
-                  parent, input, prepared, request, component, contracts,
+                  parent, input, prepared, request, component, contracts, readers,
                 )
                 .map(value => Some(value))
                 .map_err(issue => FilePreparation(issue))
             }
             self.file
             .prepare_request(
-              parent,
-              input,
-              prepared,
-              request,
-              contracts,
-              assets,
-              query_contracts,
-              site~,
-              resident~,
+              parent, input, prepared, request, contracts, assets, query_contracts,
+              readers,
             )
             .map(_ => None)
             .map_err(issue => {
@@ -2334,10 +2319,7 @@ async fn run_installed_local_submission(
             scope,
             now,
             input_problem~,
-            mixed_resident=context.source.bind(original => {
-              guard original.https_site() is Some(_) else { return None }
-              original.resident()
-            }),
+            adopted_sources=context.source,
           ) {
           Err(Journal(Journal(RequestCancelled))) =>
             installed_local_preparation_problem_reply(

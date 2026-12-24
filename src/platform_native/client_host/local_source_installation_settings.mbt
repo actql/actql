@@ -1274,7 +1274,6 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
           source_contract_cid: source_settings.source_contract_cid,
         },
         source,
-        planning?=source_settings.acquisition_planning,
       ) {
       Ok(binding) => bindings.push(binding)
       Err(issue) => return Err(issue)
