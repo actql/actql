@@ -85,6 +85,8 @@ struct NativeLocalAdoptionCapture {
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
   effect_http : Array[NativeLocalHttpEffectFiles]?
   model_authorization : NativeLocalModelAuthorizationOriginal?
+  source_originals : NativeLocalInstalledSources?
+  source_documents : Array[String]
   crypto : @crypto.Library
   root_opening : NativeLocalAdoptionRootOpening
   existing_only : Bool
@@ -111,20 +113,56 @@ fn prepare_local_existing_adoption_capture(
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
+  source_originals~ : NativeLocalInstalledSources? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
-  // Reuse the existing configuration limit before copying caller-owned DATA.
-  // Selection, ordering and all physical validation remain in Adoption itself.
+  let source_documents : Array[String] = []
+  if (source_originals, construction) is (Some(sources), Some(prepare)) {
+    let fund = (retained, execution) => {
+      prepare({
+        retained: {
+          ..local_account_construction_zero,
+          owned_wire_bytes: retained,
+        },
+        execution: {
+          ..local_account_construction_zero,
+          owned_wire_bytes: execution,
+        },
+      })
+    }
+    for original in sources.originals {
+      if original is HttpsSite(site) {
+        match
+          site.additional_configuration_names(
+            input.source_path,
+            input.configuration_files,
+            fund,
+          ) {
+          Ok(files) =>
+            for name in files {
+              if !source_documents.contains(name) {
+                source_documents.push(name)
+              }
+            }
+          Err(issue) => return Err(issue)
+        }
+      }
+    }
+  }
+  // Bound the ordinary inventory before copying it. A registered Source's
+  // selected extra originals share the same funded manifest and file reads.
   if !local_adoption_configuration_count_supported(
       input.configuration_files,
       model_configurations,
       effect_http~,
       model_authorization~,
       file_site_placement=None,
+      source_files=source_documents.length(),
     ) {
     return Err(ConfigurationLimit)
   }
-  if model_configurations is Some(_) ||
+  if !source_documents.is_empty() ||
+    model_configurations is Some(_) ||
     effect_http is Some(_) ||
     input.configuration_files.length() >
     @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT {
@@ -157,6 +195,8 @@ fn prepare_local_existing_adoption_capture(
     model_configurations: model_configurations.map(models => models.copy()),
     effect_http: effect_http.map(effects => effects.copy()),
     model_authorization,
+    source_originals,
+    source_documents,
     crypto,
     root_opening,
     existing_only,
@@ -189,6 +229,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
+  source_originals~ : NativeLocalInstalledSources? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -198,6 +239,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
     model_configurations~,
     effect_http~,
     model_authorization~,
+    source_originals~,
     construction~,
   )
 }
@@ -214,6 +256,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
+  source_originals~ : NativeLocalInstalledSources? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -223,6 +266,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
     model_configurations~,
     effect_http~,
     model_authorization~,
+    source_originals~,
     construction~,
     existing_only=false,
   )
@@ -248,7 +292,6 @@ pub fn NativeLocalAdoptionCapture::open(
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal~ : Bool = false,
   journal_open~ : NativeLocalJournalOpen? = None,
-  source_originals~ : NativeLocalInstalledSources? = None,
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
@@ -298,7 +341,8 @@ pub fn NativeLocalAdoptionCapture::open(
         construction~,
         canonical_journal~,
         journal_open~,
-        source_originals~,
+        source_originals=self.source_originals,
+        source_documents=self.source_documents,
         retained_sdk_read~,
         read_effective_account?,
         retained_product~,

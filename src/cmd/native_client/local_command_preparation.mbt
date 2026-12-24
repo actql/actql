@@ -1411,6 +1411,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         model_configurations~,
         effect_http~,
         model_authorization~,
+        source_originals~,
         construction~,
       )
     } else {
@@ -1421,6 +1422,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         model_configurations~,
         effect_http~,
         model_authorization~,
+        source_originals~,
         construction~,
       )
     }
@@ -1444,7 +1446,6 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         construction~,
         canonical_journal=true,
         journal_open=Some(@local_journal.open_host_journal),
-        source_originals~,
         retained_sdk_read~,
         read_effective_account=@effective_account.read_native_effective_account,
         retained_product=self.retained_product,

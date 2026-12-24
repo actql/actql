@@ -5,7 +5,7 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
       namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
       key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY,
     },
-    max_body_bytes: 8192L,
+    max_body_bytes: CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES.to_int64(),
   }
 }
 
@@ -37,17 +37,11 @@ pub(all) enum ClientLocalRetainedProductSettings {
 pub fn client_local_retained_product_manifest_files(
   body : Bytes,
 ) -> Result[Array[(String, String)], ClientLocalOriginalCodecIssue] {
-  let bindings = client_local_model_configuration_limit()
-  let model_files = client_local_model_configuration_file_limit(bindings)
-  guard client_local_configuration_selection_limits(
-      model_files,
-      bindings,
-      http_effect=true,
-      model_signing_files=CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT,
-    )
-    is Some((bytes, nodes, depth)) else {
-    return Err(ConfigurationLimit)
-  }
+  let bytes = CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES
+  // The fixed physical body already bounds each parsed node. The adopted role
+  // rechecks the exact inventory against its selected originals on open.
+  let nodes = Int32::min(bytes, body.length())
+  let depth = 4
   let syntax = match
     @source.parse_json_bytes_preserving(body, {
       max_input_bytes: bytes,
@@ -71,7 +65,6 @@ pub fn client_local_retained_product_manifest_files(
   }
   guard @decode.lookup(object, "files") is Some(files) &&
     @decode.elements(files) is Ok(files) &&
-    files.length() <= 14 + model_files + CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT &&
     @decode.lookup(object, "version") is Some(version) &&
     @decode.text(version) is Ok(version) &&
     version == CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION else {

@@ -22,6 +22,7 @@ fn begin_native_local_host_adoption_original(
   canonical_journal~ : Bool = false,
   journal_open~ : NativeLocalJournalOpen? = None,
   source_originals~ : NativeLocalInstalledSources? = None,
+  source_documents~ : Array[String] = [],
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
@@ -189,7 +190,7 @@ fn begin_native_local_host_adoption_original(
       model_authorization~,
       construction~,
       selected_calendar~,
-      selected_sources=source_originals.map(sources => (sources, source_path)),
+      source_documents~,
     )
   }
   // Fresh legacy adoption can select settings and open any supplied managed
