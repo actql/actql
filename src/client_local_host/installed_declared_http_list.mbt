@@ -205,20 +205,17 @@ fn[B] installed_declared_http_list_codec(
   let route = definition.list.request
   {
     request: (cursor, remaining) => {
-      guard remaining > 0L || followup is Some(_) else {
-        return Err(InvalidResponse)
-      }
-      let size = if followup is Some(_) {
-        limits.page_size
+      let page_rows = if followup is Some(_) {
+        limits.page_size.to_int64()
       } else {
-        Int64::min(remaining, limits.page_size.to_int64()).to_int()
+        remaining
       }
-      let query = @list.request_query(route, size, cursor)
-      installed_declared_http_list_target(
-        route.operation,
-        route.path,
-        query[:],
-        limits.target_bytes,
+      installed_declared_http_list_query_target(
+        route,
+        limits,
+        cursor,
+        page_rows,
+        (size, position) => @list.request_query(route, size, position),
       ).map(request => Some(request))
     },
     retire: None,
@@ -242,6 +239,25 @@ fn[B] installed_declared_http_list_codec(
       }
     },
   }
+}
+
+///|
+fn installed_declared_http_list_query_target(
+  route : @list.RequestSpec,
+  limits : InstalledJsonSourceReaderLimits,
+  cursor : String?,
+  remaining : Int64,
+  arguments : (Int32, String?) -> Array[(String, String)],
+) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue] {
+  guard remaining > 0L else { return Err(InvalidResponse) }
+  let size = Int64::min(remaining, limits.page_size.to_int64()).to_int()
+  let query = arguments(size, cursor)
+  installed_declared_http_list_target(
+    route.operation,
+    route.path,
+    query[:],
+    limits.target_bytes,
+  )
 }
 
 ///|

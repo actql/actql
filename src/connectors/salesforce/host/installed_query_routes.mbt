@@ -80,6 +80,7 @@ pub fn installed_salesforce_query_preparation(
   Ok({
     observations: [],
     verification: None,
+    page_query: None,
     request,
     prepare: (reply, bounds) => {
       let describe_limits = {

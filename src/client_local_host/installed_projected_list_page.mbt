@@ -19,6 +19,8 @@ pub(all) enum InstalledHttpListVerification {
 pub(all) struct InstalledHttpListPreparation {
   observations : Array[InstalledHttpListObservation]
   verification : InstalledHttpListVerification?
+  /// Supplying query arguments keeps the cursor opaque on the original path.
+  page_query : ((Int32, String?) -> Array[(String, String)])?
   request : InstalledHttpSourceRequest
   prepare : (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
     @list.ListSpec[Unit],
@@ -71,13 +73,18 @@ fn prepared_http_list_codec(
     max_depth: read.bounds.max_depth,
   }
   {
-    request: (locator, _) => {
+    request: (locator, remaining) => {
       match state.val {
         Observing(index) => Ok(Some(preparation.observations[index].request))
         Preparing => Ok(Some(preparation.request))
         Reading(original) =>
           read
-          .declared_query_request(original.request, locator)
+          .declared_query_request(
+            original.request,
+            locator,
+            page_query=preparation.page_query,
+            remaining,
+          )
           .map(request => Some(request))
         Verifying(_) | Retired => Err(InvalidResponse)
       }
@@ -154,7 +161,18 @@ fn InstalledProjectedHttpRead::declared_query_request(
   self : Self,
   request : @list.RequestSpec,
   locator : String?,
+  remaining : Int64,
+  page_query~ : ((Int32, String?) -> Array[(String, String)])?,
 ) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue] {
+  if page_query is Some(arguments) {
+    return installed_declared_http_list_query_target(
+      request,
+      self.limits,
+      locator,
+      remaining,
+      arguments,
+    )
+  }
   match locator {
     None =>
       installed_declared_http_list_target(

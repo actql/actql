@@ -3278,6 +3278,7 @@ pub(all) struct InstalledHttpListObservation {
 pub(all) struct InstalledHttpListPreparation {
   observations : Array[InstalledHttpListObservation]
   verification : InstalledHttpListVerification?
+  page_query : ((Int32, String?) -> Array[(String, String)])?
   request : InstalledHttpSourceRequest
   prepare : (InstalledHttpSourceAcceptedReply, @source_value.ParseLimits) -> Result[@declared_list.ListSpec[Unit], InstalledHttpSourceCodecIssue]
 }

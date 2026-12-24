@@ -22,6 +22,7 @@ test "a projected query retains the original child path and selected rows" {
   let codec = prepared_http_list_codec(read, {
     observations: [],
     verification: None,
+    page_query: None,
     request: describe,
     prepare: (response, bounds) => {
       if response.body() != b"original description" {
@@ -73,7 +74,12 @@ test "a projected query retains the original child path and selected rows" {
     limits: { ..read.limits, target_bytes: next.path.length() - 1, },
   }
   assert_true(
-    short.declared_query_request(list.request, Some(locator))
+    short.declared_query_request(
+      list.request,
+      Some(locator),
+      1L,
+      page_query=None,
+    )
     is Err(InvalidResponse),
   )
   let empty = accepted_list_fixture(
@@ -118,6 +124,7 @@ test "projected lists observe preparation before rows and verify at the declared
     let verify = observation("verify", b"original schema")
     let codec = prepared_http_list_codec(read, {
       observations: [observation("account", b"original account")],
+      page_query: None,
       request: { operation: "schema", path: "/v1/schema", body: b"", },
       verification: Some(
         if every_page {
@@ -192,4 +199,53 @@ test "projected lists observe preparation before rows and verify at the declared
       },
     )
   }
+}
+
+///|
+test "prepared list keeps an ordered query and an opaque cursor on the original route" {
+  let list = fixture_declared_http_list().list
+  let limits = {
+    ..installed_json_source_reader_policy(0, 0).unwrap().limits,
+    page_size: 3,
+    target_bytes: 128,
+  }
+  let read : InstalledProjectedHttpRead = {
+    columns: ["id"],
+    column_contract: _ => None,
+    limits,
+    bounds: installed_projected_read_bounds(limits, 0),
+  }
+  let metadata = { operation: "describe", path: "/v1/describe", body: b"", }
+  let codec = prepared_http_list_codec(read, {
+    observations: [],
+    verification: None,
+    request: metadata,
+    prepare: (_, _) => Ok(list),
+    page_query: Some((size, cursor) => {
+      let arguments = [
+        ("filter", "first"),
+        ("limit", size.to_string()),
+        ("fields", "name,id"),
+      ]
+      if cursor is Some(token) {
+        arguments.push(("after", token))
+      }
+      arguments
+    }),
+  })
+  let initial = (codec.request)(None, 7L).unwrap().unwrap()
+  assert_eq(initial.path, metadata.path)
+  assert_true(
+    (codec.consume)(initial, accepted_list_fixture(b"metadata"), 7L)
+    is Ok(Observation),
+  )
+  let first = (codec.request)(None, 7L).unwrap().unwrap()
+  assert_eq(first.path, "/v1/entries?filter=first&limit=3&fields=name%2Cid")
+  let next = (codec.request)(Some("/opaque +é"), 1L).unwrap().unwrap()
+  assert_eq(
+    next.path,
+    "/v1/entries?filter=first&limit=1&fields=name%2Cid&after=%2Fopaque%20%2B%C3%A9",
+  )
+  assert_eq(next.operation, first.operation)
+  assert_true((codec.request)(Some("/opaque +é"), 0L) is Err(InvalidResponse))
 }
