@@ -380,7 +380,6 @@ fn prepare_resident_physical_source_input(
     None =>
       match
         @duckdb_host.prepare_client_duckdb_acquisition(
-          @builtin.duckdb_source_compute_capability,
           input.requirement,
           source.database_schema,
           source.table,

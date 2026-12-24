@@ -132,6 +132,8 @@ pub fn duckdb_capture_capacity_accepts(@query_planning.QueryRequirement, Int64, 
 
 pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
 
+pub let duckdb_source_compute_capability : @connector_sdk.CapabilityDescription
+
 pub fn finish_broad_host_receipt(BroadHostRun) -> Result[Unit, BroadHostIssue]
 
 pub fn finish_native_host_receipt(NativeHostRun) -> Result[Unit, NativeHostIssue]
@@ -172,15 +174,15 @@ pub fn prepare_broad_host_residual_input(BroadHostRun) -> Result[(@execution_que
 
 pub fn prepare_client_broad_residual(BroadHostRun, Int32) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue]
 
-pub fn prepare_client_duckdb_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String, limits? : NativeHostLimits) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, limits? : NativeHostLimits) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_acquisition_offers(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_broad_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_capture_capacity(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_resident_duckdb_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue]
+pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue]
 
 pub fn prepare_native_source_evidence_context(@query_planning.QueryRequirement) -> Result[NativeSourceEvidenceContext, NativeSourceEvidenceIssue]
 
@@ -188,7 +190,7 @@ pub fn prepared_broad_capacity(@query_planning.QueryRequirement, BroadHostLimits
 
 pub fn prepared_native_capacity(NativeHostLimits) -> NativeCapacity?
 
-pub fn select_installed_duckdb_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?, admitted? : @query_planning.QueryEvidenceContracts) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
+pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?, admitted? : @query_planning.QueryEvidenceContracts) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
 pub fn source_evidence_context_supports(NativeSourceEvidenceContext, String) -> Bool
 

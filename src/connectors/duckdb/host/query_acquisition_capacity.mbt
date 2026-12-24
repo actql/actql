@@ -1,4 +1,12 @@
 ///|
+pub let duckdb_source_compute_capability : @connector.CapabilityDescription = {
+  name: "duckdb",
+  acquisition: true,
+  fixed_compute: true,
+  effect: false,
+}
+
+///|
 pub(all) enum ClientDuckDBAcquisitionIssue {
   InvalidSource
   InvalidContracts
@@ -26,7 +34,6 @@ struct ClientDuckDBCaptureCapacity {
 /// the later selector may exclude. No estimate, preference, candidate choice,
 /// permit or read is manufactured, and eligibility remains the selector's job.
 pub fn prepare_client_duckdb_capture_capacity(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -35,7 +42,7 @@ pub fn prepare_client_duckdb_capture_capacity(
 ) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue] {
   match
     prepare_client_duckdb_acquisition_parts(
-      declared, requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      requirement, database_schema, table, query_contract_body, evidence_contract_body,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -136,7 +143,6 @@ pub fn duckdb_capture_capacity_accepts(
 /// The trusted Host supplies the physical table and file grant separately;
 /// Program text cannot select a local file or replace evidence contracts.
 fn prepare_client_duckdb_acquisition_parts(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -206,8 +212,16 @@ fn prepare_client_duckdb_acquisition_parts(
     Ok(value) => value
     Err(_) => return Err(Preparation)
   }
-  guard @connector.prepare_capability_registry([declared], 1, 6) is Ok(registry) &&
-    @connector.capability_registration_for_key(registry, declared.name)
+  guard @connector.prepare_capability_registry(
+      [duckdb_source_compute_capability],
+      1,
+      6,
+    )
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(
+      registry,
+      duckdb_source_compute_capability.name,
+    )
     is Some(registration) else {
     return Err(Registration)
   }
@@ -219,7 +233,6 @@ fn prepare_client_duckdb_acquisition_parts(
 /// capacity. They grant no Source authority and are enforced on actual evidence;
 /// callers must reserve the selected configuration before physical acquisition.
 pub fn prepare_client_duckdb_acquisition(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -229,7 +242,7 @@ pub fn prepare_client_duckdb_acquisition(
 ) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
-      declared, requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      requirement, database_schema, table, query_contract_body, evidence_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -384,7 +397,6 @@ fn client_duckdb_native_limits(width : Int32) -> NativeHostLimits {
 /// Prepare the existing bounded broad-receipt realization before any I/O.
 /// This is selection material, not an execution-time retry or read grant.
 pub fn prepare_client_duckdb_broad_acquisition(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -400,7 +412,7 @@ pub fn prepare_client_duckdb_broad_acquisition(
   }
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
-      declared, requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      requirement, database_schema, table, query_contract_body, evidence_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

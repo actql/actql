@@ -1,7 +1,6 @@
 supported_targets = "native"
 
 import {
-  "actql/actql/connectors_builtin" @builtin,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/value_admission" @values,
   "actql/actql/execution_authorization" @authorization,

@@ -310,7 +310,6 @@ fn install_bound_resident_acquisition_task_executor(
   }
   let setup = match
     @duckdb_host.prepare_client_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability,
       requirement,
       source.database_schema,
       source.table,

@@ -49,7 +49,6 @@ struct ClientDuckDBAcquisitionOffers {
 /// excluded before comparison; malformed estimates fail instead of silently
 /// becoming capability absence. No I/O or execution-time fallback occurs here.
 pub fn prepare_client_duckdb_acquisition_offers(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -61,7 +60,6 @@ pub fn prepare_client_duckdb_acquisition_offers(
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
-      declared,
       requirement,
       database_schema,
       table,

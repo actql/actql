@@ -14,8 +14,7 @@ pub fn client_program_prepare_duckdb_capture_capacity(
   @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
   @duckdb_host.prepare_client_duckdb_capture_capacity(
-    @builtin.duckdb_source_compute_capability, requirement, database_schema, table,
-    query_contract_body, evidence_contract_body,
+    requirement, database_schema, table, query_contract_body, evidence_contract_body,
   )
 }
 

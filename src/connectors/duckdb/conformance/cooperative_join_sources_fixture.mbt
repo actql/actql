@@ -131,7 +131,6 @@ pub fn cooperative_join_sources_fixture(
         None
       }
       let chosen = @acquisition_host.prepare_client_resident_duckdb_acquisition(
-        @builtin.duckdb_source_compute_capability,
         requirement,
         profile,
         installed_planning?=planning,

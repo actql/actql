@@ -41,7 +41,6 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
   ).unwrap()
   let loader = publication_test_loader(publication_test_url())
   let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
-    @builtin.duckdb_source_compute_capability,
     requirement,
     "main",
     "records",
@@ -224,7 +223,6 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   ).unwrap()
   let loader = publication_test_loader(publication_test_url())
   let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
-    @builtin.duckdb_source_compute_capability,
     requirement,
     "main",
     "records",
@@ -373,7 +371,6 @@ test "installed DuckDB priority selects either eligible provider for the same ch
     let policy : Json = { "policy": "priority", "priority": [first, second] }
     let planning = @duckdb_host.check_installed_duckdb_planning(policy).unwrap()
     let chosen = @duckdb_host.select_installed_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability,
       requirement,
       "records.duckdb",
       "main",
@@ -396,7 +393,6 @@ test "installed DuckDB priority selects either eligible provider for the same ch
     assert_eq(fields.get("nativeSupported"), Some(Json::boolean(true)))
     assert_eq(fields.get("broadSupported"), Some(Json::boolean(true)))
     let installed = @duckdb_host.prepare_client_resident_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability,
       requirement,
       profile,
       installed_planning=("records.duckdb", planning),
@@ -477,7 +473,6 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       "candidates": candidates,
     }).unwrap()
     let selected = @duckdb_host.select_installed_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability,
       requirement,
       "records.duckdb",
       "main",
@@ -560,7 +555,6 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       "candidates": candidates,
     }).unwrap()
     let selected = @duckdb_host.select_installed_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability,
       requirement,
       "records.duckdb",
       "main",
@@ -599,13 +593,11 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
     loader, "actql-query-process-evidence.json",
   )
   let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
-    @builtin.duckdb_source_compute_capability, requirement, "main", "records", query,
-    evidence,
+    requirement, "main", "records", query, evidence,
   ).unwrap()
   let selected = @duckdb_host.native_capture_configuration(
     @duckdb_host.prepare_client_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability, requirement, "main", "records",
-      query, evidence,
+      requirement, "main", "records", query, evidence,
     ).unwrap(),
   )
   let original = installed_pending_duckdb_capture_capacity(pending)
@@ -664,7 +656,6 @@ test "installed DuckDB selects the only eligible Broad provider without estimate
     "candidates": Json::empty_object(),
   }).unwrap()
   let selected = @duckdb_host.select_installed_duckdb_acquisition(
-    @builtin.duckdb_source_compute_capability,
     requirement,
     "records.duckdb",
     "main",

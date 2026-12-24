@@ -2885,7 +2885,7 @@ test "the common Query collector returns workspace for the selected catalog slot
     evidence_contract_body: original_row_evidence_contract_fixture,
   }
   let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
-    @builtin.duckdb_source_compute_capability, requirement, profile,
+    requirement, profile,
   ).unwrap()
   let resident = installed_duckdb_capture_capacity(choice, profile~).unwrap()
   let mixed = [plan.captures[0], resident]

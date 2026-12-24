@@ -2423,8 +2423,7 @@ pub fn client_program_prepare_duckdb_acquisition(
   @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
   @duckdb_host.prepare_client_duckdb_acquisition(
-    @builtin.duckdb_source_compute_capability, requirement, database_schema, table,
-    query_contract_body, evidence_contract_body,
+    requirement, database_schema, table, query_contract_body, evidence_contract_body,
   )
 }
 
@@ -2441,8 +2440,7 @@ pub fn client_program_prepare_duckdb_broad_acquisition(
   @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
   @duckdb_host.prepare_client_duckdb_broad_acquisition(
-    @builtin.duckdb_source_compute_capability, requirement, database_schema, table,
-    query_contract_body, evidence_contract_body,
+    requirement, database_schema, table, query_contract_body, evidence_contract_body,
   )
 }
 
@@ -2462,8 +2460,8 @@ pub fn client_program_select_installed_duckdb_acquisition(
   @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
   @duckdb_host.select_installed_duckdb_acquisition(
-    @builtin.duckdb_source_compute_capability, requirement, database, schema, table,
-    source_ref, query_contract, evidence_contract, policy,
+    requirement, database, schema, table, source_ref, query_contract, evidence_contract,
+    policy,
   )
 }
 

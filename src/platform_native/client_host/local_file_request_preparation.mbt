@@ -439,7 +439,6 @@ fn collect_native_query_capture_inputs(
       }
       let chosen = match
         @duckdb_host.prepare_client_resident_duckdb_acquisition(
-          @builtin.duckdb_source_compute_capability,
           requirement,
           profile,
           installed_planning?=binding.acquisition_planning.map(plan => {

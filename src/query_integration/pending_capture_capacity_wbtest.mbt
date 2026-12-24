@@ -4,7 +4,6 @@ fn pending_capture_capacity(
 ) -> @acquisition_host.ClientDuckDBCaptureCapacity raise {
   let (query, evidence) = query_evidence_test_bodies()
   @acquisition_host.prepare_client_duckdb_capture_capacity(
-    @builtin.duckdb_source_compute_capability,
     requirement,
     "main",
     "records",

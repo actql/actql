@@ -87,7 +87,6 @@ fn installed_native_source_candidate(
 ] raise {
   let (query, evidence) = query_evidence_test_bodies()
   @acquisition_host.prepare_client_duckdb_acquisition(
-    @builtin.duckdb_source_compute_capability,
     installed_native_source_requirement(prepared),
     "main",
     "records",

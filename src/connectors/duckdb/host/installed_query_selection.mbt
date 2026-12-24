@@ -298,7 +298,6 @@ fn select_installed_duckdb_offers(
 /// Keep the resident exact-first preference, with the same installed planner
 /// excluding an unsupported candidate before binding a physical choice.
 pub fn prepare_client_resident_duckdb_acquisition(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   profile : ClientInstalledDuckDBProfile,
   installed_planning? : (String, InstalledDuckDBPlanning),
@@ -307,7 +306,6 @@ pub fn prepare_client_resident_duckdb_acquisition(
   if installed_planning is Some((database, planning)) {
     let (source_ref, _) = @planning.query_requirement_source(requirement)
     return select_installed_duckdb_acquisition(
-      declared,
       requirement,
       database,
       profile.database_schema,
@@ -323,7 +321,6 @@ pub fn prepare_client_resident_duckdb_acquisition(
   }
   let unknown = installed_duckdb_unknown_estimate()
   prepare_client_duckdb_acquisition_offers(
-    declared,
     requirement,
     profile.database_schema,
     profile.table,
@@ -356,7 +353,6 @@ fn configured_resident_duckdb_capture(
 /// Resolve the exact Source against its Site-owned planning policy. Missing
 /// evidence remains unknown and cannot make an unsupported acquisition eligible.
 pub fn select_installed_duckdb_acquisition(
-  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database : String,
   schema : String,
@@ -396,7 +392,6 @@ pub fn select_installed_duckdb_acquisition(
   }
   let offers = match
     prepare_client_duckdb_acquisition_offers(
-      declared,
       requirement,
       schema,
       table,

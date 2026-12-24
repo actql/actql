@@ -4,7 +4,7 @@
 pub fn installed_native_source_engine(
   registration : String,
 ) -> ((String) -> @source.ResidentSourcePhysical?)? {
-  if registration != @builtin.duckdb_source_compute_capability.name {
+  if registration != @physical.duckdb_source_compute_capability.name {
     return None
   }
   Some(path => {

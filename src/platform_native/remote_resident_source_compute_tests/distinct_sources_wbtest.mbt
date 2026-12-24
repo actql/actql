@@ -143,7 +143,7 @@ async fn check_resident_distinct_sources(
       evidence_contract_body: source.evidence_contract_body,
     }
     let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
-      @builtin.duckdb_source_compute_capability, requirement, profile,
+      requirement, profile,
     ).unwrap()
     assert_eq(
       @duckdb_host.configured_capture_owner(choice) is @duckdb_host.Broad(_),
