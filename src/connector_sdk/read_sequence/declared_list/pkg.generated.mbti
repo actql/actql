@@ -76,6 +76,7 @@ pub(all) enum ColumnSource {
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
   ObjectFields(Array[String], Map[String, ColumnSource])
+  ArrayElements(Array[String], ColumnSource)
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
 }
 

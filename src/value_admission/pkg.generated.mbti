@@ -102,6 +102,8 @@ pub fn canonical_scalar_text(CheckedValue, Int32) -> String?
 
 pub fn checked_boolean_value(Bool, @value_contract.Contract) -> CheckedValue?
 
+pub fn checked_contract_array_value(@value_contract.Contract, ArrayView[CheckedValue]) -> CheckedValue?
+
 pub fn checked_contract_object_value(@value_contract.Contract, Array[CheckedValue]) -> CheckedValue?
 
 pub fn checked_date_conversion(String, @value_contract.Contract) -> CheckedValue?

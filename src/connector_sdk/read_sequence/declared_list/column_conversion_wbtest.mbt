@@ -307,6 +307,49 @@ test "declared Object conversion checks the complete original member set before 
 }
 
 ///|
+test "declared array composes original object paths under one expanded value budget" {
+  let text = @contract.primitive(StringType, nullable=false)
+  let item = @contract.object_contract(
+    [("id", text), ("one", text), ("two", text)],
+    nullable=false,
+    max_fields=3,
+    max_name_bytes=8,
+  ).unwrap()
+  let column : Column = {
+    name: "rows",
+    contract: @contract.array_contract(item, nullable=false, max_items=Some(2L)).unwrap(),
+    source: ArrayElements(
+      ["entries"],
+      ObjectFields([], Map([
+        ("id", At(["id"])),
+        ("one", At(["body", "a"])),
+        ("two", At(["body", "b"])),
+      ])),
+    ),
+  }
+  let original = b"{\"items\":[{\"entries\":[{\"id\":\"A\",\"body\":{\"a\":\"1\",\"b\":\"2\"}},{\"id\":\"B\",\"body\":{\"a\":\"3\",\"b\":\"4\"}}]}]}"
+  assert_eq(
+    column_conversion_fixture(original, column, 9, 22),
+    Ok("[{\"rows\":[{\"id\":\"A\",\"one\":\"1\",\"two\":\"2\"},{\"id\":\"B\",\"one\":\"3\",\"two\":\"4\"}]}]"),
+  )
+  assert_eq(column_conversion_fixture(original, column, 8, 22), Err(BudgetExceeded))
+  assert_eq(column_conversion_fixture(original, column, 9, 21), Err(BudgetExceeded))
+  assert_eq(
+    column_conversion_fixture(b"{\"items\":[{\"entries\":[]}]}", column, 1, 1),
+    Ok("[{\"rows\":[]}]"),
+  )
+  assert_eq(
+    column_conversion_fixture(
+      b"{\"items\":[{\"entries\":[{\"id\":\"A\",\"body\":{\"a\":\"1\"}}]}]}",
+      column,
+      9,
+      22,
+    ),
+    Err(InvalidCell("rows")),
+  )
+}
+
+///|
 test "a nested opaque token is admitted under its UTF-8 byte bound" {
   let position = RequiredNestedToken(
     parent_at=["paging", "next"],

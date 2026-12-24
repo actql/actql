@@ -48,7 +48,8 @@ fn installed_projected_column_source_extent(
     | SplitNonemptyText(path, ..)
     | ScalarText(path, _)
     | TimestampText(path, ..)
-    | ObjectFields(path, _) => (path, 1L)
+    | ObjectFields(path, _)
+    | ArrayElements(path, _) => (path, 1L)
     Derived(_) => return None
   }
   guard @shape.reference_array_retained_extent(1L, path.capacity().to_int64())
@@ -78,6 +79,13 @@ fn installed_projected_column_source_extent(
       }
       extent = next
     }
+  }
+  if source is ArrayElements(_, item) {
+    guard installed_projected_column_source_extent(item) is Some(child) &&
+      @shape.add_collection_construction_extents(extent, child) is Some(next) else {
+      return None
+    }
+    extent = next
   }
   Some(extent)
 }

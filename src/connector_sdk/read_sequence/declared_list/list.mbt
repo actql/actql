@@ -24,6 +24,7 @@ pub(all) enum ColumnSource {
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
   ObjectFields(Array[String], Map[String, ColumnSource])
+  ArrayElements(Array[String], ColumnSource)
   Derived((RowInput) -> Result[@admitted.CheckedValue, ListIssue])
 }
 
@@ -418,6 +419,10 @@ fn read_cell(
     ObjectFields(path, members) =>
       read_converted_cell(column, row, path, limits, cursor => {
         read_object_fields(column, row, cursor, members, limits)
+      })
+    ArrayElements(path, item) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        read_array_elements(column, row, cursor, item, limits)
       })
     Derived(derive_value) =>
       derive_value(row).bind(value => {

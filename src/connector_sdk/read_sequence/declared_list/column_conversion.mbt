@@ -74,7 +74,12 @@ fn read_converted_cell(
     ListIssue,
   ],
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
-  match at_path(row.object, path[:]) {
+  let original = if path.is_empty() {
+    Ok(Some(row.cursor))
+  } else {
+    at_path(row.object, path[:])
+  }
+  match original {
     Err(InvalidParent(name)) => Err(InvalidCell(name))
     Ok(None) | Err(NullParent) => missing_column_cell(column, limits)
     Ok(Some(cursor)) if @decode.is_null(cursor) =>
@@ -224,17 +229,18 @@ fn read_timestamp_text(
 }
 
 ///|
-fn original_object_member(source : ColumnSource) -> String? {
+fn original_column_path(source : ColumnSource) -> Array[String]? {
   match source {
-    At([name])
-    | SplitText([name], ..)
-    | SplitNonemptyText([name], ..)
-    | ScalarText([name], _)
-    | NumberTokenDecimal([name])
-    | DecimalText([name])
-    | TimestampText([name], ..)
-    | ObjectFields([name], _) => Some(name)
-    _ => None
+    At(path)
+    | SplitText(path, ..)
+    | SplitNonemptyText(path, ..)
+    | ScalarText(path, _)
+    | NumberTokenDecimal(path)
+    | DecimalText(path)
+    | TimestampText(path, ..)
+    | ObjectFields(path, _)
+    | ArrayElements(path, _) => Some(path)
+    Derived(_) => None
   }
 }
 
@@ -259,17 +265,20 @@ fn read_object_fields(
   }
   guard sources.length() == count else { return Err(InvalidCell(column.name)) }
   let names : Array[String] = []
-  let selected : Array[Column] = []
+  let selected : Array[(Column, Array[String])] = []
   for index in 0..<count {
     let field = @contract.field_at(fields, index).unwrap()
     guard sources.get(field.name) is Some(source) &&
-      original_object_member(source) is Some(original) &&
-      @decode.lookup(object, original) is Some(_) &&
-      !names.contains(original) else {
+      original_column_path(source) is Some(path) &&
+      !path.is_empty() &&
+      !selected.iter().any(entry => entry.1 == path) &&
+      at_path(object, path[:]) is Ok(Some(_)) else {
       return Err(InvalidCell(column.name))
     }
-    names.push(original)
-    selected.push({ name: field.name, contract: field.contract, source, })
+    if !names.contains(path[0]) {
+      names.push(path[0])
+    }
+    selected.push(({ name: field.name, contract: field.contract, source, }, path))
   }
   guard @decode.object_has_only_fields(object, names) else {
     return Err(InvalidCell(column.name))
@@ -278,7 +287,7 @@ fn read_object_fields(
   let children = []
   let mut nodes = 1
   let mut text = name_bytes
-  for field in selected {
+  for (field, _) in selected {
     match
       read_cell(field, original, {
         max_nodes: limits.max_nodes - nodes,
@@ -294,6 +303,59 @@ fn read_object_fields(
     }
   }
   guard @admitted.checked_contract_object_value(column.contract, children)
+    is Some(value) else {
+    return Err(InvalidCell(column.name))
+  }
+  Ok((value, nodes, text))
+}
+
+///|
+fn read_array_elements(
+  column : Column,
+  row : RowInput,
+  cursor : @decode.Cursor,
+  source : ColumnSource,
+  limits : @admitted.Limits,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
+  guard column.contract.shape is @contract.Array(item, max_items~) &&
+    @decode.array_length(cursor) is Some(count) else {
+    return Err(InvalidCell(column.name))
+  }
+  if max_items is Some(limit) && count.to_int64() > limit {
+    return Err(InvalidCell(column.name))
+  }
+  if limits.max_nodes <= count || (count > 0 && limits.max_depth < 1) {
+    return Err(BudgetExceeded)
+  }
+  let child : Column = { name: column.name, contract: item, source, }
+  let children = []
+  let mut nodes = 1
+  let mut text = 0
+  for index in 0..<count {
+    let value = @decode.element_at(cursor, index).unwrap()
+    let remaining : @admitted.Limits = {
+      max_nodes: limits.max_nodes - nodes,
+      max_depth: limits.max_depth - 1,
+      max_text_bytes: limits.max_text_bytes - text,
+    }
+    let converted = if source is At([]) || @decode.is_null(value) {
+      read_admitted_cell(child, value, remaining)
+    } else {
+      guard @decode.open_object(value) is Ok(object) else {
+        return Err(InvalidCell(column.name))
+      }
+      read_cell(child, { ..row, cursor: value, object, }, remaining)
+    }
+    match converted {
+      Ok((checked, used_nodes, used_text)) => {
+        children.push(checked)
+        nodes += used_nodes
+        text += used_text
+      }
+      Err(issue) => return Err(issue)
+    }
+  }
+  guard @admitted.checked_contract_array_value(column.contract, children[:])
     is Some(value) else {
     return Err(InvalidCell(column.name))
   }

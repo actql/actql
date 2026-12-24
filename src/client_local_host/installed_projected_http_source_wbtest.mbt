@@ -106,6 +106,22 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
     @list.column("id", StringType, ["id"], nullable=false),
     @list.column("title", StringType, ["fields", "title"]),
   ]).unwrap()
+  let text = @contract.primitive(StringType, nullable=false)
+  let nested : @list.Column = {
+    name: "nested",
+    contract: @contract.array_contract(text, nullable=false).unwrap(),
+    source: ArrayElements(["items"], At([])),
+  }
+  let nested_layout = installed_projected_list_column_capacity([nested]).unwrap()
+  let raw_array_layout = installed_projected_list_column_capacity([
+    { ..nested, source: At(["items"]), },
+  ]).unwrap()
+  assert_true(nested_layout.retained_bytes > raw_array_layout.retained_bytes)
+  let nested_prefix = installed_projected_http_response_capacity(
+    limits, 2, 256, two, layout=Some(nested_layout),
+  ).unwrap()
+  assert_eq(nested_prefix.retained_bytes, prefix.retained_bytes + nested_layout.retained_bytes)
+  assert_eq(nested_prefix.execution_bytes, prefix.execution_bytes + nested_layout.execution_bytes)
   assert_true(layout.retained_bytes > 0L)
   let with_layout = installed_projected_http_response_capacity(
     limits,
