@@ -201,7 +201,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     onConfigured?.({entrance, directory});
     client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory, resolveSourceSecret: value.resolveSecret,
-        ...(observe === undefined ? {} : {authorization: observation})}})
+        ...(observe === undefined ? {} : {authorization: {observe}})}})
       .catch(error => installationFailure(t, error));
   } else {
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
