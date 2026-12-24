@@ -1,0 +1,11 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/connector_sdk" @connector,
+  "actql/actql/connectors/duckdb/acquisition" @duckdb_query,
+  "actql/actql/connectors/duckdb/host" @acquisition_host,
+  "actql/actql/connectors/local",
+  "actql/actql/execution_query" @query,
+  "actql/actql/execution_relation" @execution,
+  "actql/actql/query_planning" @planning,
+}

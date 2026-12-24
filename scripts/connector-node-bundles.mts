@@ -471,6 +471,9 @@ if (existsSync(join(sourceRoot, bridgePackage, 'client_model_mock_answers_bridge
 if (existsSync(join(sourceRoot, bridgePackage, 'client_preparation_root_bridge.mbt'))) {
   dependencies.set('actql/actql/model_execution', 'model');
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_broad_residual.mbt'))) {
+  dependencies.set('actql/actql/connectors_builtin/broad_source', 'broad_source');
+}
 if (existsSync(join(sourceRoot, bridgePackage, 'client_duckdb_ordered_source_bridge.mbt'))) {
   dependencies.set('actql/actql/connectors_builtin/native_engine', 'native_engine');
 }

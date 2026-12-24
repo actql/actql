@@ -2085,3 +2085,23 @@ pub fn client_program_installed_update_text_recipe_profiles__js(
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
+
+///|
+fn installed_duckdb_query_source(
+  source_ref : String,
+  database_schema : String,
+  table : String,
+  query_contract : String,
+  evidence_contract : String,
+) -> @client_local_host.ClientRegisteredQuerySource {
+  {
+    rows: { source_ref, max_rows: @duckdb_host.capture_receipt_row_bound(), },
+    quote: requirement => {
+      @duckdb_host.prepare_client_duckdb_capture_capacity(
+        requirement, database_schema, table, query_contract, evidence_contract,
+      )
+      .to_option()
+      .map(@duckdb_host.client_duckdb_capture_capacity_size)
+    },
+  }
+}

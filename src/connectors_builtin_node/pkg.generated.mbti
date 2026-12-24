@@ -22,6 +22,7 @@ import {
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/connectors_builtin",
+  "actql/actql/connectors_builtin/broad_source",
   "actql/actql/connectors_builtin/native_engine",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -180,17 +181,17 @@ pub fn client_borrow_node_publication_evidence(NodePublicationEvidence, () -> @j
 
 pub fn client_borrow_registered_catalog_effect_reads(@effect_recipe.AdmittedEffectRecipe, String, String?, String?, String?) -> @effect_recipe.JsEffectRecipeValue
 
-pub fn client_broad_residual_advance(@actql/actql/connectors/duckdb/host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_advance(@broad_source.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_cancel(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> Bool
+pub fn client_broad_residual_cancel(@broad_source.ClientBroadResidual) -> Bool
 
-pub fn client_broad_residual_cleanup(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> Bool raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_cleanup(@broad_source.ClientBroadResidual) -> Bool raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_complete(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> @acquisition.DuckDBBroadObservation raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_complete(@broad_source.ClientBroadResidual) -> @acquisition.DuckDBBroadObservation raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_prepare(@actql/actql/connectors/duckdb/host.BroadHostRun, Int32) -> @actql/actql/connectors/duckdb/host.ClientBroadResidual raise ClientBroadResidualNodeIssue
+pub fn client_broad_residual_prepare(@actql/actql/connectors/duckdb/host.BroadHostRun, Int32) -> @broad_source.ClientBroadResidual raise ClientBroadResidualNodeIssue
 
-pub fn client_broad_residual_stopped(@actql/actql/connectors/duckdb/host.ClientBroadResidual) -> Bool
+pub fn client_broad_residual_stopped(@broad_source.ClientBroadResidual) -> Bool
 
 pub fn client_calendar_events_column_names() -> FixedArray[String]
 
@@ -8988,7 +8989,7 @@ pub fn strategy_trusted_clock_not_before(String?, String) -> Bool
 
 // Errors
 pub(all) suberror ClientBroadResidualNodeIssue {
-  Preparation(@actql/actql/connectors/duckdb/host.ClientBroadResidualPreparationIssue)
+  Preparation(@broad_source.ClientBroadResidualPreparationIssue)
   Local(@connector_sdk.FixedComputeIssue)
   Acquisition(@actql/actql/connectors/duckdb/host.BroadHostIssue)
   Stopped

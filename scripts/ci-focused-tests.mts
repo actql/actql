@@ -34,6 +34,8 @@ export const stableFocusedFiles = Object.freeze([
 // default parameter labels and formatting without changing their boundaries.
 // DuckDB prefix coverage adds an in-memory Filter and Projection declaration
 // and passes the checked Source to SQL preparation without opening a database.
+// Residual tests borrow the same in-memory execution from Local and the
+// registered acquisition assembly. The fixed tests retain their old inputs.
 // These pins are source classification, NOT
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
@@ -42,20 +44,20 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/duckdb_native_query_wbtest.mbt': 'b32cbe013055b19be26c3db899181a95c0ea487e',
   'src/query_integration/engine_fixtures_wbtest.mbt': '1e78886d09eddd47ecbddc552ace3ed6297fdf8d',
   'src/query_integration/managed_zero_input_request_wbtest.mbt': 'd34b2433e06929baa87f38d47c195b0432ab198b',
-  'src/query_integration/moon.pkg': '43ce53ef2de07760970e63aa31c077f52da712c6',
+  'src/query_integration/moon.pkg': '70fe74b70933cfa8da7468ff25ab77bc70b2a0d8',
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
   'src/query_integration/query_catalog_fixture_wbtest.mbt': 'fc2bcc85671af50bef2b8d226f55d6b245854e8b',
   // The query and common process-evidence bodies describe one received result.
   'src/query_integration/query_evidence_bodies_wbtest.mbt': '2ec7e89cd3e0ab075471dc12bbc5bb5596e06870',
-  'src/query_integration/query_guards_wbtest.mbt': 'c992de9d26f2063ca889dee98fe4c856f436b7a7',
+  'src/query_integration/query_guards_wbtest.mbt': '8ce58ea0f30621296ddd5047b8f56f21a7e53166',
   'src/query_integration/query_issuer_wbtest.mbt': '556be0502b1643899d5bfa9839c4327f9ba1cad5',
   'src/query_integration/query_material_wbtest.mbt': '06b9f70be63a31efcaf50a1c80303c155cd62a85',
   // The additional Boolean field contract is also an in-memory catalog.
   'src/query_integration/query_program_catalog_wbtest.mbt': '48a3e9a582f20eb543b5799d35e73ddf0d98aef2',
   'src/query_integration/query_program_wbtest.mbt': 'ff3dee242156c116bcbe6ed4061f0297af031ded',
   'src/query_integration/query_retention_wbtest.mbt': '928c05e1908af98b98adcdc684f6b127aa712220',
-  'src/query_integration/query_sequence_wbtest.mbt': 'bb9e6e8fd10e388d50241abb467f6c2575ae1ca0',
+  'src/query_integration/query_sequence_wbtest.mbt': '0601a8f5ba741a2419230debc26b8ee71589e436',
   'src/query_integration/query_strategy_wbtest.mbt': 'd39877a0082a262cd989e86e81d938feb0fab731',
 });
 const allowedAliases = new Set(['connector', 'cost', 'duckdb', 'duckdb_compute',

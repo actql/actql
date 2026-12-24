@@ -18,6 +18,7 @@ import {
   "actql/actql/connectors/duckdb/host_native" @native_host,
   "actql/actql/connectors/duckdb/adapters/native" @native_duckdb,
   "actql/actql/connectors_builtin" @builtin,
+  "actql/actql/connectors_builtin/broad_source",
   "actql/actql/connectors/duckdb/acquisition" @duckdb_query,
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/connectors/salesforce/catalog" @salesforce_catalog,

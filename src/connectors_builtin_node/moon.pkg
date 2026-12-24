@@ -35,6 +35,7 @@ import {
   "actql/actql/value_admission" @admitted,
   "actql/actql/initial_control_bootstrap" @startup,
   "actql/actql/connectors/mock/model" @mock_model,
+  "actql/actql/connectors_builtin/broad_source",
   "actql/actql/connectors_builtin/native_engine",
   "actql/actql/client_local_host",
   "actql/actql/canonical_json" @identity,

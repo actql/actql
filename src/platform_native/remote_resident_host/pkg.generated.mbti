@@ -10,6 +10,7 @@ import {
   "actql/actql/connectors/duckdb/host_native",
   "actql/actql/connectors/duckdb/standard_host",
   "actql/actql/connectors_builtin",
+  "actql/actql/connectors_builtin/broad_source",
   "actql/actql/effect_application",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
@@ -923,8 +924,8 @@ pub(all) enum ResidentSourceComputeIssue {
   EffectInput(@run_publication_host.ClientEffectRetainedInputIssue)
   Acquisition(@host_native.NativeReadOnlySourceIssue)
   CooperativeAcquisition(@host_native.CooperativeSourceFailure)
-  BroadResidualPreparation(@host.ClientBroadResidualPreparationIssue)
-  BroadResidualExecution(@host.ClientBroadResidualAdvanceIssue)
+  BroadResidualPreparation(@broad_source.ClientBroadResidualPreparationIssue)
+  BroadResidualExecution(@broad_source.ClientBroadResidualAdvanceIssue)
   BroadAcquisition(@host.BroadHostIssue)
   Execution(@host_native.NativeAcquisitionFailure)
   Capture

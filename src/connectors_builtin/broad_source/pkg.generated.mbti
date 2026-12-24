@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors_builtin/broad_source"
+
+import {
+  "actql/actql/connector_sdk",
+  "actql/actql/connectors/duckdb/acquisition",
+  "actql/actql/connectors/duckdb/host",
+  "actql/actql/connectors/local",
+}
+
+// Values
+pub fn advance_client_broad_residual(ClientBroadResidual, Int32) -> Result[Bool, ClientBroadResidualAdvanceIssue]
+
+pub fn cleanup_client_broad_residual(ClientBroadResidual) -> Result[Bool, @connector_sdk.FixedComputeIssue]
+
+pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
+
+pub fn complete_client_broad_query_residual(@local.ClientQueryResidual, @acquisition.DuckDBQueryIssuer, @acquisition.DuckDBBroadAttempt, @acquisition.DuckDBBroadCompletionLimits) -> Result[@acquisition.DuckDBBroadObservation, @acquisition.DuckDBEvidenceIssue]
+
+pub fn complete_client_broad_residual(ClientBroadResidual) -> Result[@acquisition.DuckDBBroadObservation, @host.BroadHostIssue]
+
+pub fn prepare_client_broad_residual(@host.BroadHostRun, Int32) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue]
+
+// Errors
+
+// Types and methods
+type ClientBroadResidual
+
+pub(all) enum ClientBroadResidualAdvanceIssue {
+  Local(@connector_sdk.FixedComputeIssue)
+  Stopped
+}
+
+pub(all) enum ClientBroadResidualPreparationIssue {
+  Acquisition(@host.BroadHostIssue)
+  Local(@local.ClientQueryResidualIssue)
+}
+
+// Type aliases
+
+// Traits

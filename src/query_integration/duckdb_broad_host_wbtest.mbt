@@ -323,7 +323,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
     ).unwrap()
     let active = @local_connector.client_query_residual_execution(residual)
     assert_true(
-      @acquisition_host.complete_client_broad_query_residual(
+      @broad_source.complete_client_broad_query_residual(
         residual,
         f.issuer,
         attempt,
@@ -345,7 +345,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
     assert_true(done)
     let work = @local_connector.managed_provider_cumulative_work(active).unwrap()
     assert_true(
-      @acquisition_host.complete_client_broad_query_residual(
+      @broad_source.complete_client_broad_query_residual(
         residual,
         f.issuer,
         attempt,
@@ -382,7 +382,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
         limits,
       )
     } else {
-      @acquisition_host.complete_client_broad_query_residual(
+      @broad_source.complete_client_broad_query_residual(
         residual,
         f.issuer,
         attempt,

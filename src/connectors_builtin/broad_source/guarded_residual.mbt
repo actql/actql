@@ -2,23 +2,23 @@
 /// Keep the Local child and acquisition run together before and after capture.
 /// This is composition of existing owners, not a second execution state machine.
 struct ClientBroadResidual {
-  run : BroadHostRun
+  run : @acquisition_host.BroadHostRun
   residual : @local.ClientQueryResidual
 }
 
 ///|
 pub(all) enum ClientBroadResidualPreparationIssue {
-  Acquisition(BroadHostIssue)
+  Acquisition(@acquisition_host.BroadHostIssue)
   Local(@local.ClientQueryResidualIssue)
 }
 
 ///|
 pub fn prepare_client_broad_residual(
-  run : BroadHostRun,
+  run : @acquisition_host.BroadHostRun,
   max_name_bytes : Int32,
 ) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue] {
   let (query, receipt, live, guards, limits) = match
-    prepare_broad_host_residual_input(run) {
+    @acquisition_host.prepare_broad_host_residual_input(run) {
     Ok(value) => value
     Err(issue) => return Err(Acquisition(issue))
   }
@@ -76,8 +76,11 @@ pub fn advance_client_broad_residual(
 ///|
 pub fn complete_client_broad_residual(
   owner : ClientBroadResidual,
-) -> Result[@duckdb_query.DuckDBBroadObservation, BroadHostIssue] {
-  complete_broad_host_bounded_residual(
+) -> Result[
+  @duckdb_query.DuckDBBroadObservation,
+  @acquisition_host.BroadHostIssue,
+] {
+  @acquisition_host.complete_broad_host_bounded_residual(
     owner.run,
     @local.client_query_residual_receipt(owner.residual),
     fn(query, receipt, guards, limits) {
@@ -105,7 +108,7 @@ pub fn cleanup_client_broad_residual(
   }
   // Revoke the acquisition only after stop. Cleanup also covers a failed Local
   // child that never reached adoption by the capture owner.
-  match cleanup_broad_host_residual(owner.run) {
+  match @acquisition_host.cleanup_broad_host_residual(owner.run) {
     Ok(true) => @local.cleanup_managed_provider(child)
     other => other
   }
