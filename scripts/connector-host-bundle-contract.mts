@@ -15,12 +15,13 @@ type SectionInput = {profileVersion?: unknown; module?: unknown; exports?: unkno
   compiled?: unknown; effectCapture?: unknown};
 type ManifestInput = {installation?: {registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; source?: SectionInput | null;
-  effect?: SectionInput | null; commonSourceProfile?: unknown; assets?: unknown} | null};
+  effect?: SectionInput | null; commonSourceProfile?: unknown; engineModule?: unknown; assets?: unknown} | null};
 export type HostSection = {profileVersion: string; module: string; exports: Record<string, string>;
   modulePath?: string; identityProfile?: IdentityProfile; compiled?: true; effectCapture?: EffectCapture};
 export type HostEntry = {name: string; registration: string; revision: string; providerBundle?: string;
   responseHeaders: string[]; assets: string[]; root?: string; source?: HostSection; effect?: HostSection;
   commonSourceProfile?: string;
+  engine?: {module: string; modulePath?: string};
   assetSources?: {path: string; sourcePath: string}[]};
 type HostOptions = {manifest?: unknown; resolveProviderPackage?: (path: string) => string;
   resolveFile?: (path: string) => string};
@@ -33,7 +34,7 @@ type HostOptions = {manifest?: unknown; resolveProviderPackage?: (path: string) 
 // installed profile's version; it never branches on a provider name.
 const hostBundleKeys = ['installation'];
 const installationKeys = ['registration', 'responseHeaders', 'revision'];
-const optionalInstallationKeys = ['assets', 'commonSourceProfile', 'effect', 'providerBundle', 'source'];
+const optionalInstallationKeys = ['assets', 'commonSourceProfile', 'effect', 'engineModule', 'providerBundle', 'source'];
 const sourceKeys = ['exports', 'module', 'profileVersion'];
 const sourceExports = ['check', 'identityParts', 'load', 'publish'];
 const requiredSourceExports = ['check', 'identityParts', 'load'];
@@ -81,8 +82,9 @@ export function checkHostBundle(root: string, name: string, path: string, option
       declaredKeys.some(key => !installationKeys.includes(key) && !optionalInstallationKeys.includes(key))) {
     throw invalid('keys');
   }
-  const {registration, revision, providerBundle, responseHeaders, source, effect, commonSourceProfile, assets = []} = manifest!.installation!;
-  if (source === undefined && effect === undefined && commonSourceProfile === undefined) throw invalid('Host roles');
+  const {registration, revision, providerBundle, responseHeaders, source, effect, commonSourceProfile, engineModule, assets = []} = manifest!.installation!;
+  if (source === undefined && effect === undefined && commonSourceProfile === undefined &&
+      engineModule === undefined) throw invalid('Host roles');
   if (commonSourceProfile !== undefined &&
       (typeof commonSourceProfile !== 'string' ||
         !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(commonSourceProfile))) {
@@ -186,12 +188,26 @@ export function checkHostBundle(root: string, name: string, path: string, option
   const assetSources = (assets as string[]).map(asset => ({path: asset, sourcePath:
     options.resolveFile === undefined
       ? ownedFile(root, asset, () => invalid('assets')) : options.resolveFile(asset)}));
+  let engine: HostEntry['engine'];
+  if (engineModule !== undefined) {
+    if (typeof engineModule !== 'string' || !safeRelativePath(engineModule) ||
+        !engineModule.startsWith(`adapters/connectors/${name}/node/`) ||
+        !engineModule.endsWith('.mjs')) throw invalid('engine module');
+    const modulePath = options.resolveFile === undefined
+      ? ownedFile(root, engineModule, () => invalid('engine module'))
+      : options.resolveFile(engineModule);
+    if (!/^export (?:async )?function loadInstalledEngine\b/m.test(readFileSync(modulePath, 'utf8'))) {
+      throw invalid('engine export');
+    }
+    engine = {module: engineModule, modulePath};
+  }
   const checkedSource = source === undefined ? undefined : checkSection(source, 'source');
   const checkedEffect = effect === undefined ? undefined : checkSection(effect, 'effect');
   if (checkedEffect !== undefined && checkedEffect.profileVersion === (checkedSource?.profileVersion ?? commonSourceProfile)) throw invalid('effect profileVersion');
   return {name, registration, revision, providerBundle, responseHeaders: [...responseHeaders as string[]], assets: [...assets as string[]],
     ...(options.resolveFile === undefined ? {} : {assetSources}),
     ...(checkedSource === undefined ? {} : {source: checkedSource}),
+    ...(engine === undefined ? {} : {engine}),
     ...(commonSourceProfile === undefined ? {} : {commonSourceProfile}),
     ...(checkedEffect === undefined ? {} : {effect: checkedEffect})};
 }
@@ -211,7 +227,7 @@ export function checkHostProfiles(installations: readonly HostEntry[]) {
 // each checked entry into its packaged owner without changing declarations.
 type RenderOptions = Readonly<{
   implementationModules(entry: HostEntry, ownerRoot: string): readonly string[];
-  resolveModule?(entry: HostEntry, section: HostSection, label: 'source' | 'effect'): string;
+  resolveModule?(entry: HostEntry, role: Pick<HostSection, 'module' | 'modulePath'>, label: 'source' | 'effect' | 'engine'): string;
   resolveImplementationFile?(entry: HostEntry, path: string): string;
 }>;
 
@@ -247,6 +263,14 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
       load +
       `    }),\n`;
   };
+  const loadEngine = (entry: HostEntry) => {
+    if (entry.engine === undefined) return '';
+    const path = resolveModule === undefined
+      ? entry.engine.modulePath ?? join(root, entry.engine.module) : resolveModule(entry, entry.engine, 'engine');
+    const module = moduleSpecifier(output, path);
+    return `    loadEngine: signal => import(${JSON.stringify(module)})\n` +
+      `      .then(module => module.loadInstalledEngine(signal)),\n`;
+  };
   const literal = (value: unknown) => JSON.stringify(value);
   const implementation = (entry: HostEntry) => {
     const ownerRoot = entry.root ?? root;
@@ -263,16 +287,17 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
     '// manifests. The common Host selects one entry by the installed profile\'s\n' +
     '// version and loads only that connector\'s module and provider bundle.\n' +
     'export const installedConnectors = Object.freeze([\n' +
-    installations.filter(entry => entry.source !== undefined || entry.effect !== undefined)
+    installations.filter(entry => entry.source !== undefined || entry.effect !== undefined || entry.engine !== undefined)
       .map(entry => `  Object.freeze({\n` +
         `    name: ${literal(entry.name)}, registration: ${literal(entry.registration)},\n` +
         `    revision: ${literal(entry.revision)},\n` +
-        implementation(entry) +
+        (entry.source === undefined && entry.effect === undefined ? '' : implementation(entry)) +
         (entry.providerBundle === undefined ? '' :
           `    providerBundle: ${literal(entry.providerBundle)},\n`) +
         `    responseHeaders: Object.freeze(${literal(entry.responseHeaders)}),\n` +
         (entry.source === undefined ? '' : section(entry, entry.source, 'source')) +
         (entry.effect === undefined ? '' : section(entry, entry.effect, 'effect')) +
+        loadEngine(entry) +
         `  }),\n`).join('') +
     ']);\n';
 }

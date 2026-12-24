@@ -169,7 +169,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   for (const entry of readHostBundles(root)) {
     for (const path of [`src/connectors/${entry.name}/connector-bundle.json`,
       ...(entry.providerBundle === undefined ? [] : [`src/${entry.providerBundle}/moon.pkg`]),
-      ...[entry.source, entry.effect].filter(Boolean).map(role => role!.module), ...entry.assets]) {
+      ...[entry.source, entry.effect, entry.engine].filter(Boolean).map(role => role!.module), ...entry.assets]) {
       copyInput(path);
     }
   }
@@ -178,7 +178,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   // not only the installation entry file. No provider code is executed here;
   // the independently authored compiled payloads below still test each builder.
   const fixtureGraph = buildSync({
-    entryPoints: readHostBundles(root).flatMap(entry => [entry.source, entry.effect]
+    entryPoints: readHostBundles(root).flatMap(entry => [entry.source, entry.effect, entry.engine]
       .filter(Boolean).map(role => role!.module)),
     bundle: true, packages: 'external', platform: 'node', format: 'esm',
     metafile: true, write: false, absWorkingDir: root,

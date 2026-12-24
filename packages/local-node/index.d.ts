@@ -18,6 +18,7 @@ export type InstalledConnectorEntry = Readonly<{
   responseHeaders?: readonly string[];
   /** Finite Connector-owned files consumed by implementation binding. */
   implementationFiles?: readonly Readonly<{path: string; href: string}>[];
+  loadEngine?: (signal?: AbortSignal) => Promise<unknown>;
   /** The selected loader's returned module is checked before use. */
   source?: Readonly<{
     profileVersion: string;

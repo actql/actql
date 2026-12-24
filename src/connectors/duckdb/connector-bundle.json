@@ -50,6 +50,7 @@
   "installation": {
     "registration": "duckdb",
     "revision": "duckdb/0.1",
+    "engineModule": "adapters/connectors/duckdb/node/native-runtime.mjs",
     "responseHeaders": []
   },
   "acquisition": {

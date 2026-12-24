@@ -18,10 +18,11 @@ export function localModuleGraphInputs(root: string, entries: readonly string[],
 // Packaging and Connector binding intentionally own only adapter inputs.
 // The SDK package owns its separately compiled runtime. Its package graph and
 // builder qualify that artifact independently of the Connector adapter sources.
-export function adapterModuleGraph(root: string, entries: readonly string[]) {
+export function adapterModuleGraph(root: string, entries: readonly string[],
+  {external = []}: {external?: string[]} = {}) {
   entries = [...new Set(entries)];
   const paths = localModuleGraphInputs(root, entries, {
-    external: sdkRuntimePackage.files.map(file => resolve(root, file)),
+    external: [...sdkRuntimePackage.files.map(file => resolve(root, file)), ...external],
   })
     .filter(path => path.startsWith('adapters/'));
   if (paths.length < entries.length || entries.some(path => !paths.includes(path))) {

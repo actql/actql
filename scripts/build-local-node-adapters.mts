@@ -101,7 +101,7 @@ export async function inspectExternalLocalNodeAdapterGraph(inputs: ExternalInput
         const path = fileURLToPath(url);
         const targetOwner = resolved.modules.find(module => inside(module.root, path));
         const tableEdge = args.importer === inputs.installationTable.source &&
-          inputs.installations.some(entry => [entry.source, entry.effect]
+          inputs.installations.some(entry => [entry.source, entry.effect, entry.engine]
             .some(role => role?.modulePath === path));
         if (!importerOwner || !targetOwner || importerOwner.root !== targetOwner.root && !tableEdge) {
           throw new Error(`CrossOwnerLocalNodeAdapterImport:${args.path}`);

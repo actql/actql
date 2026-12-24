@@ -33,8 +33,6 @@ const hostAdapters = [
   'adapters/host-node/installed-effect-http-transport.mjs',
   'adapters/host-node/installed-source-http-transport.mjs',
   'adapters/host-node/verified-model-sdk.mjs',
-  // Local and HTTPS borrow this physical port through their installed entry URLs.
-  'adapters/connectors/duckdb/node/native-runtime.mjs',
   'adapters/host-node/captured-duckdb-source.mjs',
   'adapters/host-node/installed-source.mjs',
   'adapters/host-node/installed-effect.mjs',
@@ -120,7 +118,7 @@ function stockInputs(root: string) {
     runtimeFiles: Object.freeze(runtimePackages.map(path =>
       `${path}/${basename(path)}.js`)),
     adapterEntries: unique([...hostAdapters, ...installations.flatMap(entry =>
-      [entry.source, entry.effect].filter(Boolean).map(role => role!.module))]),
+      [entry.source, entry.effect, entry.engine].filter(Boolean).map(role => role!.module))]),
     dataFiles: unique([...hostContracts, ...installations.flatMap(entry => entry.assets)]),
     providerBundles: Object.freeze(installations.filter(entry => entry.providerBundle !== undefined)
       .map(entry => Object.freeze({
@@ -160,7 +158,7 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
   const coreFile = (path: string) => ({source: buildInputs.resolveFile(core.namespace, path),
     destination: path, ownerRoot: core.root});
   const adapterInputs = descriptors([...hostAdapters.map(coreFile),
-    ...installations.flatMap(entry => [entry.source, entry.effect].filter(Boolean)
+    ...installations.flatMap(entry => [entry.source, entry.effect, entry.engine].filter(Boolean)
       .map(role => ({source: role!.modulePath!, destination: role!.module, ownerRoot: entry.root!}))),
     {source: table, destination: tablePath, ownerRoot: buildInputs.host.root}]);
   const dataInputs = descriptors([...hostContracts.map(coreFile),

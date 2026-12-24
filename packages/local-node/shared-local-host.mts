@@ -111,9 +111,12 @@ export async function loadInstalledNodeHostAbi<Host>() {
 
 export function loadInstalledNodeEngine(signal?: AbortSignal): InstalledEngineLoader {
   return async registration => {
-    const url = new URL(`./adapters/connectors/${registration}/node/native-runtime.mjs`, import.meta.url);
-    const runtime: {loadInstalledEngine(signal?: AbortSignal): Promise<unknown>} = await import(url.href);
-    return runtime.loadInstalledEngine(signal);
+    const url = new URL('./adapters/connectors-builtin/installations.generated.mjs', import.meta.url);
+    const {installedConnectors}: typeof import('../../adapters/connectors-builtin/installations.generated.mjs') =
+      await import(url.href);
+    const load = installedConnectors.find(entry => entry.registration === registration)?.loadEngine;
+    if (load === undefined) throw new Error('InstalledEngineUnavailable');
+    return load(signal);
   };
 }
 

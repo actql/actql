@@ -35,6 +35,8 @@ export const installedConnectors = Object.freeze([
       load: () => import("../connectors/duckdb/host/installed-source.mjs")
         .then(module => Object.freeze({check: module.checkProfile, identityParts: module.identityParts, load: module.load, publishedEnvironment: module.publishedEnvironment})),
     }),
+    loadEngine: signal => import("../connectors/duckdb/node/native-runtime.mjs")
+      .then(module => module.loadInstalledEngine(signal)),
   }),
   Object.freeze({
     name: "gcs", registration: "gcs",

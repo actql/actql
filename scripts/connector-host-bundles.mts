@@ -26,11 +26,15 @@ export function readHostBundles(root: string, {names, selection, buildInputs}: {
 
 export function generateInstallations(installations: readonly HostEntry[], output: string,
   root: string, options: Omit<Parameters<typeof renderHostInstallations>[3], 'implementationModules'> = {}) {
+  const engines = installations.flatMap(entry => entry.engine === undefined ? [] :
+    [entry.engine.modulePath ?? join(entry.root ?? root, entry.engine.module)]);
   return renderHostInstallations(installations, output, root, {
     ...options,
     implementationModules(entry, ownerRoot) {
+      // Keep Source/Effect identity bound to their existing implementation.
+      // Physical engine artifacts are selected independently for delivery.
       const modules = [entry.source, entry.effect].filter(Boolean).map(role => role!.module);
-      return adapterModuleGraph(ownerRoot, modules)
+      return adapterModuleGraph(ownerRoot, modules, {external: engines})
         .filter(path => path.startsWith(`adapters/connectors/${entry.name}/`));
     },
   });
