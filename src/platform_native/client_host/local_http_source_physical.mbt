@@ -186,6 +186,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(self : Self) -> Bool {
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @local.InstalledHttpSourceSecret
+  command : @local.InstalledHttpSourceCommandCredential?
   authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
@@ -231,6 +232,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   prepare({
     origin: original.site.origin,
     secret: original.site.secret,
+    command: original.command,
     authentication: original.definition.authentication,
     ca,
     max_response_bytes: original.budget.bounds.page.max_bytes,
@@ -273,7 +275,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
       original.site.secret {
       File(path) => SecretFile(path)
       Environment(_) => HostResolver
-      Resolver if host_resolver => HostResolver
+      Resolver if host_resolver || original.command is Some(_) => HostResolver
       Resolver => return Err(InvalidInput)
     }
     match

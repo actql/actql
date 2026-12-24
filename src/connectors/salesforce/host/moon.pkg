@@ -1,9 +1,12 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/client_local_host" @local,
   "actql/actql/client_row_source_host" @rows,
+  "actql/actql/connector_io" @http,
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connector_sdk/installed_effect",
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/effect_application" @effect,
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/check_environment" @environment,
@@ -29,3 +32,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/base64",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"

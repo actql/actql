@@ -95,7 +95,7 @@ type Preparation = SequenceOptions['preparedRead'] & Readonly<{prepared: Prepare
   decision: Parameters<Site['admitCheckpointReadApproval']>[0];
   granted?: ReturnType<Site['admitCheckpointReadApproval']>}>;
 type CurrentCapacity = Parameters<NonNullable<SequenceOptions['currentResponseCapacity']>>[0];
-type RuntimeNames = 'namespaceId' | 'principal' | 'environment' | 'connectionRevision' | 'orgId' | 'siteKey' | 'instanceOrigin';
+type RuntimeNames = 'namespaceId' | 'principal' | 'environment' | 'connectionRevision' | 'orgId' | 'siteKey' | 'apiOrigin';
 type CatalogLimitName = keyof typeof DEFAULT_SALESFORCE_CATALOG_LIMITS.describe;
 
 export const INSTALLED_SALESFORCE_SOURCE_VERSION =
@@ -307,7 +307,7 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
     project() {
       siteHandle = checked(moon.clientProgramSalesforceSite(
         site.namespaceId, site.principal, site.environment, site.connectionRevision,
-        site.orgId, site.siteKey, site.siteGeneration, site.instanceOrigin));
+        site.orgId, site.siteKey, site.siteGeneration, site.apiOrigin));
       recover = (evidence, expectedRun) => checked(
         moon.clientProgramSalesforceRecoverObservation(siteHandle,
           ...recoveryArguments(evidence as Evidence), expectedRun as string | undefined));
@@ -378,7 +378,7 @@ async function installedSalesforceAdapter({moon, queryMoon, site, authorization,
   // All twelve responses (two independent Describe + ten query pages) remain
   // with the SAME Reader through completion or failed-child retirement.
   const bindingUnits = ['namespaceId', 'principal', 'environment', 'connectionRevision', 'orgId',
-    'siteKey', 'instanceOrigin'].reduce((units, name) => units + site[name as RuntimeNames].length, 0) +
+    'siteKey', 'apiOrigin'].reduce((units, name) => units + site[name as RuntimeNames].length, 0) +
     'salesforce'.length + 'salesforce/0.1'.length + 2 * 71 + 36 + '-recheck'.length;
   const resourceUnits = Math.max(...resources.map(name => name.length));
   // The original bounded declaration contains all possible selected API names.
@@ -444,7 +444,7 @@ async function installedSalesforceAdapter({moon, queryMoon, site, authorization,
     readOperation: 'salesforce:query:read',
     physicalTarget: (resource: string, fields: readonly string[]) => Object.freeze({
       version: 'actql-installed-salesforce-target/0.1',
-      org_id: site.orgId, instance_origin: site.instanceOrigin,
+      org_id: site.orgId, instance_origin: site.apiOrigin,
       site_key: site.siteKey, site_generation: site.siteGeneration,
       connection_revision: site.connectionRevision, catalog_cid: catalogCid,
       resource, fields: Object.freeze([...fields])}),

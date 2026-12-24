@@ -649,7 +649,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     credentialAuthorityId: 'credential-authority-a',
     credentialKeyId: 'credential-key-a',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', instanceOrigin: origin,
+    environment: 'test', apiOrigin: origin,
     journalRoot: join(root, 'journal'), orgId, siteGeneration: 4,
     siteKey: 'site-a', namespaceId: 'namespace-a', caPath: join(root, 'org-ca.crt'),
   }));

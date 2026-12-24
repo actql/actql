@@ -202,6 +202,7 @@ pub(all) struct CredentialObservedHeader {
 pub(all) enum CredentialReadRoute {
   ExactPath
   ChildPath
+  ExactOrChildPath
 }
 
 pub(all) struct CredentialReadTarget {

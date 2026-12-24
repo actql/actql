@@ -31,6 +31,9 @@ extern "js" fn js_return_failed_source_credential(
 extern "js" fn js_clear_source_credential(bytes : Bytes) -> Unit = "(bytes) => { bytes.fill(0) }"
 
 ///|
+extern "js" fn js_source_credential_refused() -> Error = "() => Object.assign(new Error('SourceCredentialUnavailable'), {code: 'SourceCredentialUnavailable'})"
+
+///|
 extern "js" fn js_source_credential_unavailable(error : Error) -> Bool = "(error) => error?.code === 'SourceCredentialUnavailable'"
 
 ///|
@@ -60,6 +63,16 @@ pub type JsPrepareInstalledHttpSource = (
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
 ///|
+pub type JsRunSourceCredentialCommand = (
+  String,
+  FixedArray[String],
+  FixedArray[String],
+  FixedArray[String],
+  Int32,
+  Int32,
+) -> @js_async.Promise[Bytes?]
+
+///|
 fn InstalledLocalRuntime::bind_configured_http_sources(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -67,6 +80,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   prepare : JsPrepareInstalledHttpSource,
   resolve : JsResolveInstalledHttpSource,
+  run_command : JsRunSourceCredentialCommand?,
 ) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] {
   self.http_source_cleanup.assemble_sources(
     journal,
@@ -74,7 +88,13 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
     originals,
     self.crypto,
     self.diagnostic_ceiling,
-    physical => Ok(configured_http_source_transport(physical, prepare, resolve)),
+    physical => {
+      Ok(
+        configured_http_source_transport(
+          physical, prepare, resolve, run_command,
+        ),
+      )
+    },
     sources=self.http_sources,
     host_resolver=true,
     primitives=self.root_primitives,
@@ -86,9 +106,40 @@ fn configured_http_source_transport(
   physical : @installed_host.NativeLocalHttpSourcePhysical,
   prepare : JsPrepareInstalledHttpSource,
   resolve : JsResolveInstalledHttpSource,
+  run_command : JsRunSourceCredentialCommand?,
 ) -> () -> @installed_host.NativeLocalHttpSourceTransport[
   @js_http.JsOriginalHttpIssue,
 ] {
+  let command = match (physical.command, run_command) {
+    (Some(plan), Some(run)) =>
+      Some(
+        @installed_host.native_local_http_source_command_credential(
+          plan,
+          physical.max_secret_bytes,
+          installed_check_monotonic_time,
+          async fn(executable, arguments, environment) noraise {
+            let names = []
+            let values = []
+            for name, value in environment {
+              names.push(name)
+              values.push(value)
+            }
+            run(
+              executable,
+              FixedArray::from_array(arguments.to_owned()),
+              FixedArray::from_array(names),
+              FixedArray::from_array(values),
+              @installed_host.SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES,
+              @installed_host.SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS,
+            ).wait() catch {
+              _ => None
+            }
+          },
+          js_clear_source_credential,
+        ),
+      )
+    _ => None
+  }
   let max_response = physical.max_response_bytes
   let quantum = Int32::min(4096, max_response)
   let reads = (max_response - 1) / quantum + 2
@@ -117,6 +168,14 @@ fn configured_http_source_transport(
     })
     @installed_host.NativeLocalHttpSourceTransport::{
       resolve: async fn(scope, _, request) noraise {
+        if command is Some(resolve) {
+          guard resolve() is Some(token) else {
+            return Err(
+              @js_http.OriginalHttpTransport(js_source_credential_refused()),
+            )
+          }
+          return Ok(token)
+        }
         let acquired = resolve(
           physical.secret,
           physical.max_secret_bytes,
@@ -135,6 +194,7 @@ fn configured_http_source_transport(
         Ok(@installed_host.NativeLocalHttpSourceToken::{
           bytes,
           clear: () => js_clear_source_credential(bytes),
+          authentication_refused: () => (),
         })
       },
       exchange: (_, source) => {

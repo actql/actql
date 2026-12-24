@@ -7,7 +7,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
-import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles} from './installed-source-http-transport.mjs';
+import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles,
+  runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
 
 test('an adopted JSON Source POST sends its exact target and body within the borrowed bounds', async t => {
   const server = await openHttpsExchangeFixture(t, {routes: [{method: 'POST', pathname: '/query',
@@ -131,4 +132,19 @@ test('an adopted Source resolves its named environment only when no Host resolve
   await send(fromFile.bytes);
   fromFile.bytes.fill(0);
   assert.deepEqual(authorized, [true, true, true, true]);
+});
+
+test('an installed Source credential command returns only bounded stdout', async () => {
+  const executable = process.execPath;
+  const script = 'process.stderr.write("diagnostic"); process.stdout.write(process.argv[1] + process.env.CREDENTIAL_TEST);';
+  const arguments_ = ['-e', script, 'one two;'];
+  const names = ['CREDENTIAL_TEST'];
+  const values = ['three'];
+  assert.deepEqual(await runInstalledSourceCredentialCommand(
+    executable, arguments_, names, values, 13, 2000), Buffer.from('one two;three'));
+  assert.equal(await runInstalledSourceCredentialCommand(
+    executable, arguments_, names, values, 12, 2000), undefined);
+  assert.equal(await runInstalledSourceCredentialCommand(
+    executable, ['-e', 'process.exitCode = 1; process.stdout.write("discard");'],
+    [], [], 256, 2000), undefined);
 });

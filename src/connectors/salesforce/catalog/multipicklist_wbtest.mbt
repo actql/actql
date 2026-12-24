@@ -112,6 +112,33 @@ test "multi-select reads preserve original order duplicates Unicode and whitespa
 }
 
 ///|
+test "declared Salesforce multipicklist matches the installed value with Id kept as the row key" {
+  let (observed, binding) = declared_observation(choices_describe())
+  let plan = prepare_read_projection(
+    observed,
+    binding,
+    "Record__c",
+    ["Choices__c", "Id"],
+    256,
+  ).unwrap()
+  let cell = "\";東京;東京;\""
+  let legacy = choices_wire(choices_page(choices_read(), cell).unwrap())
+  let page = read_salesforce_declared_test_page(
+    plan,
+    "{\"totalSize\":2,\"done\":true,\"records\":[{\"Id\":\"a00000000000001\",\"Choices__c\":" +
+    cell +
+    "},{\"Id\":\"a00000000000002\"}]}",
+  ).unwrap()
+  assert_eq(@list.page_keys(page).to_owned(), [
+    "a00000000000001", "a00000000000002",
+  ])
+  assert_eq(
+    @list.rows_wire(page, ["Choices__c"], 4096, 128, 8),
+    Ok("[{\"Choices__c\":" + legacy + "},{\"Choices__c\":null}]"),
+  )
+}
+
+///|
 test "multi-select provider non-text is a typed array refusal" {
   let plan = choices_read()
   for value in ["1", "true", "[]", "{}"] {

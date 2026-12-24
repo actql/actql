@@ -337,12 +337,13 @@ pub fn client_initialize_installed_local_ports(
   initialize_file_site : () -> @js_async.Promise[Bool],
   prepare_http_source : JsPrepareInstalledHttpSource,
   resolve_http_source : JsResolveInstalledHttpSource,
+  run_source_credential_command : JsRunSourceCredentialCommand?,
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(() => {
     let site = match
       original.initialize_site_material(
         runtime_window, borrow_source_catalog, observe_runtime, construct, close,
-        prepare_http_source, resolve_http_source,
+        prepare_http_source, resolve_http_source, run_source_credential_command,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -378,6 +379,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
   close : () -> @js_async.Promise[Bool],
   prepare_http_source : JsPrepareInstalledHttpSource,
   resolve_http_source : JsResolveInstalledHttpSource,
+  run_source_credential_command : JsRunSourceCredentialCommand?,
 ) -> Result[Bool, String] noraise {
   guard original.runtime is Some(runtime) &&
     original.journal is Some(journal) &&
@@ -430,7 +432,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
       original.site_close = Some(close)
     }
     if original.bind_configured_http_sources(
-        journal, shared, runtime, prepare_http_source, resolve_http_source,
+        journal, shared, runtime, prepare_http_source, resolve_http_source, run_source_credential_command,
       )
       is Err(_) {
       return Err("InstalledSourceInitializationUnavailable")

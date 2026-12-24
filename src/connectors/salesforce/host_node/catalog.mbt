@@ -507,8 +507,11 @@ pub fn salesforce_query_page_rows_json(
 #export_name("salesforceReadProjectionObservationCid")
 pub fn salesforce_read_projection_observation_cid(
   plan : @catalog.ReadProjection,
-) -> String {
-  @catalog.read_projection_observation(plan)
+) -> String raise SalesforceCatalogBridgeIssue {
+  guard @catalog.read_projection_observation(plan) is Some(cid) else {
+    raise InvalidResource
+  }
+  cid
 }
 
 ///|

@@ -26,8 +26,21 @@ fn projection_columns(
   plan : @catalog.ReadProjection,
   schema : @schema.Schema,
 ) -> (Array[Int32], @catalog.ReadProjection)? {
+  projection_selected_columns(plan, @schema.field_count(schema), index => {
+    @schema.field_at(schema, index).map(field => {
+      (@schema.field_reference_name(field), @schema.field_contract(field))
+    })
+  })
+}
+
+///|
+fn projection_selected_columns(
+  plan : @catalog.ReadProjection,
+  width : Int32,
+  field_at : (Int32) -> (String, @contract.Contract)?,
+) -> (Array[Int32], @catalog.ReadProjection)? {
   let names = @catalog.read_projection_fields(plan)
-  if @schema.field_count(schema) != names.length() {
+  if width != names.length() {
     return None
   }
   let indices : Map[String, Int32] = Map([])
@@ -41,13 +54,14 @@ fn projection_columns(
   let columns = []
   let contracts : Array[@contract.Contract?] = Array::make(names.length(), None)
   for output_column in 0..<names.length() {
-    let field = @schema.field_at(schema, output_column).unwrap()
-    let name = @schema.field_reference_name(field)
-    guard indices.get(name) is Some(source_column) else { return None }
+    guard field_at(output_column) is Some((name, contract)) &&
+      indices.get(name) is Some(source_column) else {
+      return None
+    }
     if contracts[source_column] is Some(_) {
       return None
     }
-    contracts[source_column] = Some(@schema.field_contract(field))
+    contracts[source_column] = Some(contract)
     columns.push(source_column)
   }
   let exact = []

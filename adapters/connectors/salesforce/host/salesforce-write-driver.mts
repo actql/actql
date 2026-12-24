@@ -76,7 +76,7 @@ type Dispatch = Readonly<{runInvocationCid: string; dispatchRequestCid: string}>
 type Grant = Dispatch & Readonly<{operation: string; decision: unknown; resource: string; subjectCid?: string}>;
 type Current = Readonly<{observation: unknown}>;
 type InstalledSite = Awaited<ReturnType<typeof loadInstalledSalesforceSite>>;
-type Site = Pick<InstalledSite, 'apiVersion' | 'cliAlias' | 'instanceOrigin' | 'credential' | 'describeEffectCatalog' |
+type Site = Pick<InstalledSite, 'apiVersion' | 'cliAlias' | 'apiOrigin' | 'credential' | 'describeEffectCatalog' |
   'admitCheckpointEffectTargetRead' | 'attestEffectCapability' | 'issueGrant'>;
 type CurrentEvidence = Awaited<ReturnType<Site['describeEffectCatalog']>>;
 type DescribeSite = NonNullable<Parameters<Site['describeEffectCatalog']>[0]>;
@@ -181,7 +181,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
   };
   const requestCid = (request: unknown) => checked(
     salesforceMoon.salesforceSingleWriteRequestCid(request,
-      site.instanceOrigin, limits.maxIdentityBytes));
+      site.apiOrigin, limits.maxIdentityBytes));
 
   const recoverRequests = ({durable, recorded, previewWire, body, memberIndexes, reserveRecoveryInput}: Recovery) => {
     const rebuilt = recoverCapturedSalesforceSingleRequests({
@@ -396,7 +396,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
         wire: JSON.stringify({evidence: current.evidence,
           apiVersion: site.apiVersion, resourceName: member.resource,
           operation: member.kind, externalTargetField: keyOf(member),
-          fieldNames: fieldsOf(member), resourceOrigin: site.instanceOrigin,
+          fieldNames: fieldsOf(member), resourceOrigin: site.apiOrigin,
           ...(requestBindings === undefined ? {} : {requestBindings})})};
     },
 

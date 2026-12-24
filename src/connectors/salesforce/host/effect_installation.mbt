@@ -46,7 +46,7 @@ pub fn decode_salesforce_effect_site(
 ) -> (InstalledSalesforceSite, String, String)? {
   guard @decode.closed_object(cursor, [
       "apiVersion", "caPath", "cliAlias", "cliUsername", "connectionRevision", "credentialAuthorityId",
-      "credentialKeyId", "credentialPrivateKeyPath", "environment", "instanceOrigin",
+      "credentialKeyId", "credentialPrivateKeyPath", "environment", "apiOrigin",
       "journalRoot", "namespaceId", "orgId", "siteGeneration", "siteKey", "version",
     ])
     is Ok(fields) else {
@@ -63,7 +63,7 @@ pub fn decode_salesforce_effect_site(
     text("apiVersion") is Some(api_version) &&
     text("connectionRevision") is Some(revision) &&
     text("orgId") is Some(org) &&
-    text("instanceOrigin") is Some(origin) &&
+    text("apiOrigin") is Some(origin) &&
     @credential.valid_origin(origin) else {
     return None
   }

@@ -18,12 +18,14 @@ test "a projected query retains the original child path and selected rows" {
   }
   let describe = { operation: "describe", path: "/v1/describe", body: b"", }
   let descriptions = Ref(0)
+  let metadata_bounds : Ref[@source.ParseLimits?] = Ref(None)
   let codec = prepared_http_list_codec(read, {
     request: describe,
-    prepare: response => {
+    prepare: (response, bounds) => {
       if response.body() != b"original description" {
         return Err(InvalidResponse)
       }
+      metadata_bounds.val = Some(bounds)
       descriptions.val += 1
       Ok(list)
     },
@@ -37,6 +39,14 @@ test "a projected query retains the original child path and selected rows" {
       2L,
     )
     is Ok(Observation),
+  )
+  assert_eq(
+    metadata_bounds.val,
+    Some({
+      max_input_bytes: limits.response_bytes,
+      max_nodes: limits.response_nodes,
+      max_depth: limits.response_depth,
+    }),
   )
   let initial = (codec.request)(None, 2L).unwrap().unwrap()
   assert_eq(initial.path, "/v1/entries?q=find%20title")

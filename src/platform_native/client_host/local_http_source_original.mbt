@@ -11,6 +11,7 @@ pub struct NativeLocalHttpSourceOriginal {
   definition : @local.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
+  command : @local.InstalledHttpSourceCommandCredential?
 }
 
 ///|
@@ -207,7 +208,11 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             guard exchanges.get(request.operation) is Some((_, exchange)) else {
               return Err(InvalidSourceRequest)
             }
-            (exchange.exchange)(request, ordinal, enter, charge)
+            let returned = (exchange.exchange)(request, ordinal, enter, charge)
+            if returned is Err(issue) {
+              invalidate_confirmed_http_source_token(issue, credential.val)
+            }
+            returned
           },
           close: () => {
             guard (physical.close)() &&
@@ -482,17 +487,33 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       cursor,
     }
   }
-  let definition = match
-    (registration.admit)({
-      profile,
-      origin: site.origin,
-      site_fields,
-      files: selected_files,
-      fund,
-    }) {
+  let admitted = match
+    (registration.admit)(
+      {
+        profile,
+        origin: site.origin,
+        site_fields,
+        files: selected_files,
+        fund,
+      },
+      { principal: document.principal, site, },
+    ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
+  let definition = admitted.definition
+  let connection_subject = match registration.connection_subject_field {
+    None => definition.connector_id
+    Some(name) => {
+      guard site_fields.get(name) is Some(field) &&
+        @decode.text(field) is Ok(subject) &&
+        !subject.is_empty() else {
+        return Err(HttpSourceConfiguration(Site))
+      }
+      subject
+    }
+  }
+  let command = if site.secret is Resolver { admitted.command } else { None }
   guard native_local_http_source_metadata_resources(profile_cursor, definition)
     is Some(metadata_resources) else {
     return Err(HttpSourceConfiguration(Profile))
@@ -507,7 +528,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Some(Err(issue)) => return Err(Configuration(issue))
     None => return Err(ConfigurationLimit)
   }
-  guard native_local_http_source_credential_capacity(max_secret_bytes)
+  guard native_local_http_source_credential_capacity(
+      max_secret_bytes,
+      command=command is Some(_),
+    )
     is Some(credential_capacity) &&
     add_http_source_credential_capacity(
       definition.capacity,
@@ -531,8 +555,9 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     metadata_resources,
     definition,
     credential_capacity,
+    command,
     describe: {
-      connection: registration.name + ":" + definition.connector_id,
+      connection: registration.name + ":" + connection_subject,
       account: Some(account),
       declaration: definition.declaration,
       provider: Some(provider),

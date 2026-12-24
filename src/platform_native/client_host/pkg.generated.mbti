@@ -79,6 +79,10 @@ import {
 }
 
 // Values
+pub const SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES : Int32 = 65536
+
+pub const SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS : Int32 = 30000
+
 pub fn admit_native_client_submission_epoch(String) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue]
 
 pub fn admit_native_client_submission_reference(String) -> Result[NativeClientSubmissionReference, NativeClientRunJournalIssue]
@@ -410,6 +414,8 @@ pub fn native_local_file_publication(@program_check.CheckEnvironment, Array[@jso
 pub fn native_local_file_source_lookup_policy(Array[LocalProjectMockFileSource]) -> @json.Json?
 
 pub fn native_local_file_source_publication(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockWriteInstallation], visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+
+pub fn native_local_http_source_command_credential(@client_local_host.InstalledHttpSourceCommandCredential, Int32, () -> Double, async (String, ArrayView[String], Map[String, String]) -> Bytes? noraise, (Bytes) -> Unit) -> async () -> NativeLocalHttpSourceToken? noraise
 
 pub fn native_local_input_file_location(String, String, ordinary_file? : Bool) -> (String, String)?
 
@@ -2906,6 +2912,7 @@ pub struct NativeLocalHttpSourceOriginal {
   definition : @client_local_host.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
   credential_capacity : @execution_relation.ExecutionCapacity
+  command : @client_local_host.InstalledHttpSourceCommandCredential?
   // private fields
 }
 pub fn NativeLocalHttpSourceOriginal::describe_source(Self, String) -> NativeLocalSiteProfile?
@@ -2915,6 +2922,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLoc
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @client_local_host.InstalledHttpSourceSecret
+  command : @client_local_host.InstalledHttpSourceCommandCredential?
   authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
@@ -2935,6 +2943,7 @@ pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
 pub(all) struct NativeLocalHttpSourceToken {
   bytes : Bytes
   clear : () -> Unit
+  authentication_refused : () -> Unit
 }
 
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {

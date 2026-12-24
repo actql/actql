@@ -162,7 +162,7 @@ export async function boundConstructionActualFixture(t) {
     await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-salesforce-site/0.1',
       apiVersion: 'v62.0', cliAlias: 'unused-loopback', cliUsername: 'fixture@example.test',
       connectionRevision: 'original-connection', credentialAuthorityId: name, credentialKeyId: 'key',
-      credentialPrivateKeyPath: keyPath, environment: 'test', instanceOrigin: api.origin,
+      credentialPrivateKeyPath: keyPath, environment: 'test', apiOrigin: api.origin,
       journalRoot, orgId: '00D000000000001EAA', siteGeneration: 1, siteKey: name,
       namespaceId: name, caPath: api.caPath}));
     const value = {version: `actql-installed-salesforce-${role}/0.1`, connectorId: name,

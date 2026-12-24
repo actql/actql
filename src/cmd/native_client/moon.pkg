@@ -32,6 +32,7 @@ import {
   "actql/actql/platform_native/client_host" @local_host,
   "actql/actql/platform_local/journal_sqlite" @local_journal,
   "actql/actql/platform_native/credential_resource" @raw_resource,
+  "actql/actql/platform_native/credential_command",
   "actql/actql/platform_native/signature" @local_crypto,
   "actql/actql/platform_native/installed_arena_control" @initial_arena,
   "actql/actql/platform_native/host_bootstrap" @initial_bootstrap,

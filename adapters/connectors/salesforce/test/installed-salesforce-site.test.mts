@@ -96,7 +96,7 @@ async function installed(t: TestContext, {entries, profile = {}, secret,
     credentialAuthorityId: 'host-credential-authority',
     credentialKeyId: 'host-credential-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', instanceOrigin: org.origin,
+    environment: 'test', apiOrigin: org.origin,
     journalRoot: join(root, 'credential-journal'), orgId: org.orgId,
     siteGeneration: 1, siteKey: 'salesforce-site', namespaceId: 'namespace-a',
     caPath: join(root, 'org-ca.crt'), ...profile,
@@ -478,7 +478,8 @@ test('installed Salesforce profile refuses incomplete or foreign settings',
     await assert.rejects(loadInstalledSalesforceSite('relative.json', {} as SiteOptions),
       {code: 'InvalidInstalledSalesforceSiteProfilePath'});
     for (const change of [
-      {instanceOrigin: 'http://127.0.0.1:1'},
+      {apiOrigin: 'http://127.0.0.1:1'},
+      {instanceOrigin: setup.document.apiOrigin},
       {orgId: 'not-an-org'},
       {journalRoot: 'relative-journal'},
       {extra: true},
@@ -489,6 +490,9 @@ test('installed Salesforce profile refuses incomplete or foreign settings',
       await assert.rejects(setup.load(),
         {code: 'InvalidInstalledSalesforceSiteProfile'}, JSON.stringify(change));
     }
+    const {apiOrigin, ...legacy} = setup.document;
+    await writeFile(setup.path, JSON.stringify({...legacy, instanceOrigin: apiOrigin}));
+    await assert.rejects(setup.load(), {code: 'InvalidInstalledSalesforceSiteProfile'});
     const {credentialKeyId: _omitted, ...missing} = setup.document;
     await writeFile(setup.path, JSON.stringify(missing));
     await assert.rejects(setup.load(),
@@ -862,7 +866,7 @@ test('a Checkpoint read approval is admitted only for this installation',
     const tuple = Object.freeze({connection: site.connection,
       resource: 'Test_Record__c', operation: 'read'});
     const binding = {version: 'actql-installed-salesforce-target/0.1',
-      org_id: site.orgId, instance_origin: site.instanceOrigin,
+      org_id: site.orgId, instance_origin: site.apiOrigin,
       site_key: site.siteKey, site_generation: site.siteGeneration,
       connection_revision: site.connectionRevision, catalog_cid: cid('c'),
       resource: 'Test_Record__c', fields: ['Id', 'Name']};
@@ -920,7 +924,7 @@ test('a scoped Source approval preserves its original currency and entry fences'
   }});
   const tuple = Object.freeze({connection: site.connection, resource: 'Test_Record__c', operation: 'read'});
   const binding = {version: 'actql-installed-salesforce-target/0.1',
-    org_id: site.orgId, instance_origin: site.instanceOrigin,
+    org_id: site.orgId, instance_origin: site.apiOrigin,
     site_key: site.siteKey, site_generation: site.siteGeneration,
     connection_revision: site.connectionRevision, catalog_cid: cid('c'),
     resource: 'Test_Record__c', fields: ['Id', 'Name']};
@@ -976,7 +980,7 @@ test('the credential Site independently refuses a foreign target binding before 
     resource: 'Test_Record__c', site_binding_cid:
       installedSalesforceSiteBinding(actual, 'fixture').bindingCid});
   for (const change of [{siteGeneration: site.siteGeneration + 1},
-    {instanceOrigin: 'https://other.invalid'}, {connectionRevision: 'another-revision'}]) {
+    {apiOrigin: 'https://other.invalid'}, {connectionRevision: 'another-revision'}]) {
     const binding = bindingFor({...site, ...change});
     assert.throws(() => site.admitCheckpointEffectTargetRead(decisionFor(binding), binding),
       {code: 'SalesforceEffectTargetReadApprovalNotAdmitted'});

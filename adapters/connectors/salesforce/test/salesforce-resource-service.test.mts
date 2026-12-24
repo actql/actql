@@ -70,7 +70,7 @@ async function discoveryHost(t: TestContext, orgOptions: Pick<SiteFixture, 'numb
     connectionRevision: 'connection-revision-a',
     credentialAuthorityId: 'host-authority', credentialKeyId: 'host-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', instanceOrigin: org.origin,
+    environment: 'test', apiOrigin: org.origin,
     journalRoot: join(root, 'journal'), orgId: org.orgId, siteGeneration: 1,
     siteKey: 'salesforce-site', namespaceId: 'namespace-a',
     caPath: join(root, 'org-ca.crt')};
@@ -275,7 +275,7 @@ test('a generation of another Site installation never becomes current discovery'
   for (const changes of [
     {namespaceId: 'namespace-other'}, {environment: 'staging'}, {siteKey: 'other-site'},
     {siteGeneration: 99}, {connectionRevision: 'connection-revision-b'},
-    {instanceOrigin: 'https://127.0.0.1:1'}, {orgId: '00D000000000009EAA'},
+    {apiOrigin: 'https://127.0.0.1:1'}, {orgId: '00D000000000009EAA'},
   ]) {
     await rejectsStartup(host.open({changes}), 'ForeignSalesforceDeclaration');
   }

@@ -10,6 +10,10 @@ pub(all) struct RequestSpec {
 ///|
 pub(all) enum ColumnSource {
   At(Array[String])
+  SplitText(Array[String], separator~ : String)
+  NumberTokenDecimal(Array[String])
+  TimestampText(Array[String], project~ : (String) -> String?)
+  ObjectFields(Array[String], Map[String, ColumnSource])
   Derived((RowInput) -> Result[@admitted.CheckedValue, ListIssue])
 }
 
@@ -150,6 +154,8 @@ pub(all) enum ListIssue {
   InvalidSelection(String)
   DuplicateKey(String)
   InvalidCell(String)
+  DecimalOutOfRange(String)
+  DecimalBeyondScale(String)
   ProviderError(String)
 }
 
@@ -319,15 +325,25 @@ fn read_cell(
               _ => InvalidCell(column.name)
             }
           })
-        Ok(None) | Err(NullParent) => {
-          guard @admitted.checked_null_value(column.contract) is Some(value) else {
-            return Err(InvalidCell(column.name))
-          }
-          guard limits.max_nodes >= 1 else { return Err(BudgetExceeded) }
-          Ok((value, 1, 0))
-        }
+        Ok(None) | Err(NullParent) => missing_column_cell(column, limits)
       }
     }
+    SplitText(path, separator~) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        split_text_cell(column, cursor, separator, row.bytes.length(), limits)
+      })
+    NumberTokenDecimal(path) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        read_number_token_decimal(column, row, cursor, limits)
+      })
+    TimestampText(path, project~) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        read_timestamp_text(column, cursor, project, limits)
+      })
+    ObjectFields(path, members) =>
+      read_converted_cell(column, row, path, limits, cursor => {
+        read_object_fields(column, row, cursor, members, limits)
+      })
     Derived(derive_value) =>
       derive_value(row).bind(value => {
         // Checked enumeration labels are declaration text. The row wire

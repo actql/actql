@@ -78,7 +78,7 @@ test('actual Salesforce caller selects the same complete native Reader before pu
   const events: string[] = [], capacity = Object.freeze({}), providerReader = Object.freeze({});
   const site = Object.freeze({namespaceId: 'namespace', principal: 'principal', environment: 'environment',
     connectionRevision: 'revision', orgId: 'org', siteKey: 'site', siteGeneration: 1,
-    instanceOrigin: 'https://salesforce.invalid', apiVersion: 'v62.0', connection: 'original-connection',
+    apiOrigin: 'https://salesforce.invalid', apiVersion: 'v62.0', connection: 'original-connection',
     referenceCurrent() {return true;},
     async describeForAcquisition() {assert.fail('No Describe before original Reader invocation');}});
   const limits = Object.freeze({maxBytes: 4_000_000, maxNodes: 400_000, maxDepth: 32,

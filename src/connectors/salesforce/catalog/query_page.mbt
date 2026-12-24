@@ -336,8 +336,8 @@ fn query_api_version_valid(version : String) -> Bool {
 }
 
 ///|
-fn query_page_locator_valid(locator : String, api_version : String) -> Bool {
-  let prefix = "/services/data/" + api_version + "/query/"
+fn query_page_locator_valid(locator : String, query_path : String) -> Bool {
+  let prefix = query_path + "/"
   if locator.length() <= prefix.length() || !locator.has_prefix(prefix) {
     return false
   }
@@ -352,6 +352,36 @@ fn query_page_locator_valid(locator : String, api_version : String) -> Bool {
     }
   }
   true
+}
+
+///|
+fn salesforce_query_page_header(
+  object : @decode.ObjectView,
+) -> Result[(Bool, Int64), QueryPageIssue] {
+  guard @decode.lookup(object, "done") is Some(done_cursor) &&
+    @decode.boolean(done_cursor) is Ok(done) &&
+    @decode.lookup(object, "totalSize") is Some(total_cursor) &&
+    @decode.safe_integer(total_cursor) is Ok(total_size) &&
+    total_size >= 0L else {
+    return Err(InvalidResponse)
+  }
+  Ok((done, total_size))
+}
+
+///|
+fn salesforce_query_page_locator(
+  object : @decode.ObjectView,
+  done : Bool,
+) -> Result[String?, QueryPageIssue] {
+  match @decode.field(object, "nextRecordsUrl") {
+    Missing | ExplicitNull if done => Ok(None)
+    Present(cursor) if !done =>
+      match @decode.text(cursor) {
+        Ok(locator) => Ok(Some(locator))
+        _ => Err(InvalidLocator)
+      }
+    _ => Err(InvalidLocator)
+  }
 }
 
 ///|
@@ -382,8 +412,10 @@ fn project_query_page_with_original_parser(
     limits.max_nodes < 0 ||
     limits.max_depth < 0 ||
     limits.max_rows < 0 ||
-    limits.max_locator_units < 0 ||
-    !query_api_version_valid(api_version) {
+    limits.max_locator_units < 0 {
+    return Err(InvalidLimits)
+  }
+  guard salesforce_query_path(api_version) is Some(query_path) else {
     return Err(InvalidLimits)
   }
   if bytes.length() > limits.max_bytes {
@@ -422,11 +454,7 @@ fn project_query_page_with_original_parser(
     Err(_) => return Err(BudgetExceeded)
   }
   guard @decode.open_object(root) is Ok(object) &&
-    @decode.lookup(object, "done") is Some(done_cursor) &&
-    @decode.boolean(done_cursor) is Ok(done) &&
-    @decode.lookup(object, "totalSize") is Some(total_cursor) &&
-    @decode.safe_integer(total_cursor) is Ok(total_size) &&
-    total_size >= 0L &&
+    salesforce_query_page_header(object) is Ok((done, total_size)) &&
     @decode.lookup(object, "records") is Some(records_cursor) &&
     @decode.array_length(records_cursor) is Some(count) else {
     return Err(InvalidResponse)
@@ -434,24 +462,12 @@ fn project_query_page_with_original_parser(
   if count > limits.max_rows {
     return Err(BudgetExceeded)
   }
-  let next_url = match @decode.field(object, "nextRecordsUrl") {
-    Missing | ExplicitNull => None
-    Present(cursor) =>
-      match @decode.text(cursor) {
-        Ok(value) => Some(value)
-        Err(_) => return Err(InvalidLocator)
-      }
-  }
-  if done {
-    if next_url is Some(_) {
+  let next_url = match salesforce_query_page_locator(object, done) {
+    Ok(Some(locator)) if locator.length() > limits.max_locator_units ||
+      !query_page_locator_valid(locator, query_path) =>
       return Err(InvalidLocator)
-    }
-  } else {
-    guard next_url is Some(locator) &&
-      locator.length() <= limits.max_locator_units &&
-      query_page_locator_valid(locator, api_version) else {
-      return Err(InvalidLocator)
-    }
+    Ok(next_url) => next_url
+    Err(issue) => return Err(issue)
   }
   let rows = []
   let budget : QueryValueBudget = {

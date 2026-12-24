@@ -253,7 +253,7 @@ acceptance: try {
     connectionRevision: 'packed-connection-a',
     credentialAuthorityId: 'packed-authority', credentialKeyId: 'packed-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'packed', instanceOrigin: server.origin,
+    environment: 'packed', apiOrigin: server.origin,
     journalRoot: join(root, 'credential-journal'), orgId, siteGeneration: 1,
     siteKey: 'packed-site', namespaceId: 'packed-namespace',
     caPath: join(root, 'org.crt')}));

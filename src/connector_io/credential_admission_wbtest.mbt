@@ -157,4 +157,13 @@ test "declared read targets admit exact paths and one original encoded child" {
   assert_false(
     { ..child(encoded_target), route: ExactPath, }.matches_path(configured),
   )
+  let parent_or_child = path => { ..child(path), route: ExactOrChildPath, }
+  for path in ["/records", "/records?q=a%20b", encoded_target] {
+    let target = parent_or_child(path)
+    assert_true(target.matches_path(configured))
+    assert_eq(target.target.text(), path)
+  }
+  for path in ["/records/", "/records-other/t", "/records/a/b", "/records/%2e."] {
+    assert_false(parent_or_child(path).matches_path(configured))
+  }
 }

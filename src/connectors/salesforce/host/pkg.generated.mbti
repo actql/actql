@@ -3,6 +3,7 @@ package "actql/actql/connectors/salesforce/host"
 
 import {
   "actql/actql/check_environment",
+  "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk",
   "actql/actql/connector_sdk/installed_effect",
@@ -20,6 +21,10 @@ import {
 pub fn accept_managed_query_page(ManagedQuery, String, Bytes) -> Result[@catalog.QueryPage, ManagedQueryIssue]
 
 pub fn admit_installed_salesforce_effect_target(@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[@installed_effect.InstalledHttpEffectMissingTarget?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
+pub fn admit_installed_salesforce_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn admit_salesforce_source_definition(@client_local_host.InstalledHttpSourceAdoption, InstalledSalesforceSite, String) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn cancel_managed_query(ManagedQuery) -> Bool
 
@@ -56,6 +61,10 @@ pub fn initialization_observation_construction_capacity(Array[String?], Int32, A
 pub fn initialization_original_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_catalog_connection(@catalog.CatalogObservationBinding) -> String?
+
+pub fn installed_salesforce_query_preparation(InstalledSalesforceDeclaration, InstalledSalesforceQueryRoutes, @client_local_host.InstalledHttpSourceReadSelection, String, @catalog.DescribeLimits, Int32) -> Result[@client_local_host.InstalledHttpListPreparation, @client_local_host.InstalledHttpSourceCodecIssue]
+
+pub fn installed_salesforce_query_routes(InstalledSalesforceDeclaration, String) -> Result[InstalledSalesforceQueryRoutes, InstalledSalesforceIssue]
 
 pub fn installed_salesforce_row_declaration(InstalledSalesforceDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
@@ -101,9 +110,13 @@ pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @c
 
 pub fn restore_salesforce_effect_publication(InstalledSalesforceSite, @decode_core.Cursor, @decode_core.Cursor, String, @catalog.DeclarationLimits, @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue
 
+pub fn restore_selected_salesforce_source_publication(InstalledSalesforceSite, @decode_core.Cursor, String, Array[String], @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> (InstalledSalesforceDeclaration, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue
+
 pub fn salesforce_catalog_effect_profile(@decode_core.Cursor) -> Bool
 
 pub fn salesforce_effect_profile_references(@decode_core.Cursor, Bytes) -> (String, String)?
+
+pub fn salesforce_query_command_credential(InstalledSalesforceSite, String, String) -> @client_local_host.InstalledHttpSourceCommandCredential?
 
 pub fn salesforce_read_plan(SalesforceReadPreparation) -> @catalog.ReadProjection
 
@@ -116,6 +129,10 @@ pub fn salesforce_resource_peek_subject(String, String, String, FixedArray[Strin
 pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
+
+pub let salesforce_source_profile_version : String
+
+pub fn salesforce_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, Int32) -> Bool raise SalesforceEffectRequestRecoveryIssue
 
@@ -157,6 +174,12 @@ pub(all) enum InstalledSalesforceIssue {
   Row(@client_row_source_host.RowHostIssue)
   Source(@client_row_source_host.RowSourceIssue)
 }
+
+pub struct InstalledSalesforceQueryRoutes {
+  operations : FixedArray[@client_local_host.InstalledHttpSourceOperation]
+  // private fields
+}
+pub fn InstalledSalesforceQueryRoutes::describe_request(Self, @client_local_host.InstalledHttpSourceReadSelection) -> Result[@client_local_host.InstalledHttpSourceRequest, InstalledSalesforceIssue]
 
 pub struct InstalledSalesforceResourceCatalog {
   // private fields
