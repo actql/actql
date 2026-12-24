@@ -291,10 +291,16 @@ test "HubSpot admits both selected views into the common Source definition" {
   assert_true(definition.capacity.retained_bytes > 0L)
   let before_limits = profile_wire.rev_find(",\"limits\":").unwrap()
   let defaults = profile_wire[:before_limits].to_owned() + "}"
-  let adopted_defaults = { ..adoption, profile: @local.installed_http_source_profile(
-    hubspot_fixture_cursor(defaults),
-    origin_units=adoption.origin.length(),
-  ), }
+  let adopted_defaults = {
+    ..adoption,
+    profile: @local.installed_http_source_profile(
+      hubspot_fixture_cursor(defaults),
+      origin_units=adoption.origin.length(),
+    ),
+  }
   let selected = admit_hubspot_source_definition(adopted_defaults).unwrap()
-  assert_eq(selected.declaration.catalog_cid, definition.declaration.catalog_cid)
+  assert_eq(
+    selected.declaration.catalog_cid,
+    definition.declaration.catalog_cid,
+  )
 }

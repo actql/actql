@@ -75,21 +75,32 @@ fn kintone_source_read_profile(
     cursor.dimensions is Some(size) else {
     return Err(Profile)
   }
-  let (max_fields, max_name_units, max_columns, max_cells, max_table_rows, max_value_depth, max_contract_pairs) = match cursor.reader_defaults() {
-    Some(policy) => (
-      policy.catalog_fields,
-      policy.name_bytes,
-      policy.columns,
-      policy.catalog_fields,
-      policy.limits.response_nodes,
-      policy.limits.wire_depth,
-      policy.limits.response_nodes,
-    )
+  let (
+    max_fields,
+    max_name_units,
+    max_columns,
+    max_cells,
+    max_table_rows,
+    max_value_depth,
+    max_contract_pairs,
+  ) = match cursor.reader_defaults() {
+    Some(policy) =>
+      (
+        policy.catalog_fields,
+        policy.name_bytes,
+        policy.columns,
+        policy.catalog_fields,
+        policy.limits.response_nodes,
+        policy.limits.wire_depth,
+        policy.limits.response_nodes,
+      )
     None => {
       guard cursor.list_limits(kintone_source_metadata_limits) is Ok(limits) else {
         return Err(Profile)
       }
-      let positive = name => @local.installed_http_source_positive_int(limits, name)
+      let positive = name => {
+        @local.installed_http_source_positive_int(limits, name)
+      }
       guard positive("maxFields") is Some(max_fields) &&
         positive("maxNameUnits") is Some(max_name_units) &&
         positive("maxColumns") is Some(max_columns) &&
@@ -99,10 +110,15 @@ fn kintone_source_read_profile(
         positive("maxContractPairs") is Some(max_contract_pairs) else {
         return Err(Limits)
       }
-      (max_fields, max_name_units, max_columns, max_cells, max_table_rows, max_value_depth, max_contract_pairs)
+      (
+        max_fields, max_name_units, max_columns, max_cells, max_table_rows, max_value_depth,
+        max_contract_pairs,
+      )
     }
   }
-  guard size.page_size <= 500 && size.request_bytes > 0 else { return Err(Limits) }
+  guard size.page_size <= 500 && size.request_bytes > 0 else {
+    return Err(Limits)
+  }
   Ok({
     connector_id,
     app_id,

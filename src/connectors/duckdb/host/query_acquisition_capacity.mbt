@@ -53,7 +53,10 @@ pub fn prepare_client_duckdb_capture_capacity(
     is Some(native) else {
     return Err(Preparation)
   }
-  guard prepared_broad_capacity(requirement, client_duckdb_broad_limits(width, receive~))
+  guard prepared_broad_capacity(
+      requirement,
+      client_duckdb_broad_limits(width, receive~),
+    )
     is Some(broad) else {
     return Err(Preparation)
   }
@@ -388,11 +391,17 @@ pub fn ClientQueryReceiveLimits::from_node_source(
   let node_count = value => Int64::min(value, 2147483647L).to_int()
   let frame_rows = Int32::min(rows, frame_rows)
   let frame_bytes = Int32::min(bytes, frame_bytes)
-  let frame_cells = Int64::min(cells.to_int64(), frame_rows.to_int64() * columns.to_int64())
+  let frame_cells = Int64::min(
+    cells.to_int64(),
+    frame_rows.to_int64() * columns.to_int64(),
+  )
   {
     max_rows: rows,
     physical: {
-      max_rows: rows, max_cells: cells, max_nodes: cells, max_text_bytes: bytes,
+      max_rows: rows,
+      max_cells: cells,
+      max_nodes: cells,
+      max_text_bytes: bytes,
     },
     transport: {
       max_bytes: frame_bytes,

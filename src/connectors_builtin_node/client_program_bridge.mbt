@@ -2425,8 +2425,15 @@ pub fn client_program_select_installed_duckdb_acquisition(
   @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
   @duckdb_host.select_installed_duckdb_acquisition(
-    requirement, database, schema, table, source_ref, query_contract, evidence_contract,
-    policy, receive~,
+    requirement,
+    database,
+    schema,
+    table,
+    source_ref,
+    query_contract,
+    evidence_contract,
+    policy,
+    receive~,
   )
 }
 

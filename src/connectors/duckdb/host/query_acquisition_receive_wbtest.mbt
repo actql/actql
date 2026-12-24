@@ -47,7 +47,9 @@ test "adopted Query uses the same Native and Broad receipt and frame limits" {
 
 ///|
 test "Node Query receipts use adopted cumulative limits independently of the frame" {
-  let receive = ClientQueryReceiveLimits::from_node_source(1100, 2200, 100000, 2, 64, 4096)
+  let receive = ClientQueryReceiveLimits::from_node_source(
+    1100, 2200, 100000, 2, 64, 4096,
+  )
   let native = client_duckdb_native_limits(2, receive~)
   let broad = client_duckdb_broad_limits(2, receive~)
   assert_eq(native.physical.max_rows, 1100)

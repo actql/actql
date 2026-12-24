@@ -3,8 +3,18 @@ fn query_capture_receive_fixture() -> @acquisition_host.ClientQueryReceiveLimits
   @acquisition_host.ClientQueryReceiveLimits::from_source(
     1000,
     { max_rows: 1000, max_cells: 1000, max_nodes: 1000, max_text_bytes: 10000, },
-    { max_rows: 1000, max_bytes: 100000, max_nodes: 10000, max_text_bytes: 100000, },
-    { max_nodes: 10000, max_text_bytes: 100000, max_depth: 100, max_work: 1000000, },
+    {
+      max_rows: 1000,
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+    },
+    {
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+      max_depth: 100,
+      max_work: 1000000,
+    },
   )
 }
 

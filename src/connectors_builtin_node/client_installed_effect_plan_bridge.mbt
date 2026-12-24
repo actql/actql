@@ -2100,7 +2100,12 @@ fn installed_duckdb_query_source(
     rows: { source_ref, max_rows: receive.max_rows, },
     quote: requirement => {
       @duckdb_host.prepare_client_duckdb_capture_capacity(
-        requirement, database_schema, table, query_contract, evidence_contract, receive~,
+        requirement,
+        database_schema,
+        table,
+        query_contract,
+        evidence_contract,
+        receive~,
       )
       .to_option()
       .map(@duckdb_host.client_duckdb_capture_capacity_size)

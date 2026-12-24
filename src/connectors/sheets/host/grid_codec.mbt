@@ -84,20 +84,18 @@ pub fn sheets_source_grid_limits(
   original : @decode.Cursor,
   origin : String,
 ) -> (Int32, @catalog.Limits)? {
-  @local.installed_http_source_profile(
-    original,
-    origin_units=origin.length(),
-  ).dimensions.map(size => {
-    (
-      Int32::min(size.rows, size.page_size),
-      {
-        max_bytes: size.declaration_bytes,
-        max_nodes: size.declaration_nodes,
-        max_depth: size.response_depth,
-        max_cells: 2147483647,
-      },
-    )
-  })
+  @local.installed_http_source_profile(original, origin_units=origin.length()).dimensions.map(size => {
+      (
+        Int32::min(size.rows, size.page_size),
+        {
+          max_bytes: size.declaration_bytes,
+          max_nodes: size.declaration_nodes,
+          max_depth: size.response_depth,
+          max_cells: 2147483647,
+        },
+      )
+    },
+  )
 }
 
 ///|

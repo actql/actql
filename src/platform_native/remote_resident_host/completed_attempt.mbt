@@ -113,7 +113,7 @@ pub fn resident_completed_holder_selection(
     Err(issue) => return Err(Journal(issue))
   }
   if @remote.dispatch_record_state_codes(record)[0] != 3 {
-    return Ok({ admission, claimant: None })
+    return Ok({ admission, claimant: None, })
   }
   let admission = match
     resident_saved_dispatch_source_admission(admission, dispatch, record) {
@@ -148,7 +148,7 @@ pub fn resident_completed_holder_selection(
     Err(issue) => return Err(Protocol(issue))
   }
   match journal.start_claimant(request) {
-    Ok(Some(value)) => Ok({ admission, claimant: Some(value) })
+    Ok(Some(value)) => Ok({ admission, claimant: Some(value), })
     Ok(None) => Err(Runtime(@runtime.CompletedRestorationPending))
     Err(issue) => Err(Journal(issue))
   }

@@ -49,8 +49,10 @@ pub fn read_hubspot_source_profile(
     return Err(Profile)
   }
   guard original.dimensions is Some(size) else { return Err(Limits) }
-  let (max_properties, max_name_units, max_columns, max_objects) = match original.reader_defaults() {
-    Some(policy) => (policy.catalog_fields, policy.name_bytes, policy.columns, policy.members)
+  let (max_properties, max_name_units, max_columns, max_objects) = match
+    original.reader_defaults() {
+    Some(policy) =>
+      (policy.catalog_fields, policy.name_bytes, policy.columns, policy.members)
     None => {
       guard original.list_limits(hubspot_metadata_limit_fields) is Ok(limits) else {
         return Err(Limits)

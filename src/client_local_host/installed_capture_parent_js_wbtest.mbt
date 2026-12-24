@@ -3,8 +3,18 @@ fn capture_parent_receive_limits() -> @duckdb_host.ClientQueryReceiveLimits {
   @duckdb_host.ClientQueryReceiveLimits::from_source(
     1000,
     { max_rows: 1000, max_cells: 1000, max_nodes: 1000, max_text_bytes: 10000, },
-    { max_rows: 1000, max_bytes: 100000, max_nodes: 10000, max_text_bytes: 100000, },
-    { max_nodes: 10000, max_text_bytes: 100000, max_depth: 100, max_work: 1000000, },
+    {
+      max_rows: 1000,
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+    },
+    {
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+      max_depth: 100,
+      max_work: 1000000,
+    },
   )
 }
 
@@ -609,12 +619,20 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
     loader, "actql-query-process-evidence.json",
   )
   let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
-    requirement, "main", "records", query, evidence,
+    requirement,
+    "main",
+    "records",
+    query,
+    evidence,
     receive=capture_parent_receive_limits(),
   ).unwrap()
   let selected = @duckdb_host.native_capture_configuration(
     @duckdb_host.prepare_client_duckdb_acquisition(
-      requirement, "main", "records", query, evidence,
+      requirement,
+      "main",
+      "records",
+      query,
+      evidence,
       receive=capture_parent_receive_limits(),
     ).unwrap(),
   )

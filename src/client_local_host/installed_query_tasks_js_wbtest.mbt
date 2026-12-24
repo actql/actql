@@ -2887,7 +2887,8 @@ test "the common Query collector returns workspace for the selected catalog slot
     evidence_contract_body: original_row_evidence_contract_fixture,
   }
   let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
-    requirement, profile,
+    requirement,
+    profile,
     receive=capture_parent_receive_limits(),
   ).unwrap()
   let quote = @duckdb_host.configured_capture_capacity(choice).unwrap()

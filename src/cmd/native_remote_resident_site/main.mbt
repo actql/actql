@@ -1686,13 +1686,15 @@ fn run_control(
             None,
           ) {
           Ok(installed_contracts) =>
-            Ok(retained_consumer_configuration(
-              source,
-              receive,
-              installed_contracts,
-              values_body,
-              required_int64(matches, "retained-consumer-engine-bytes"),
-            ))
+            Ok(
+              retained_consumer_configuration(
+                source,
+                receive,
+                installed_contracts,
+                values_body,
+                required_int64(matches, "retained-consumer-engine-bytes"),
+              ),
+            )
           Err(_) => Err(@resident_host.SourceInstallationInvalid)
         }
       }
@@ -4409,7 +4411,10 @@ fn run_holder(
     let identity = match selected.claimant {
       Some(value) =>
         @resident_host.resident_holder_process_hold_identity(
-          inspection, selected.admission, attempt, value,
+          inspection,
+          selected.admission,
+          attempt,
+          value,
         )
       None => Ok("runtime-process:resident-holder:" + claimant)
     }

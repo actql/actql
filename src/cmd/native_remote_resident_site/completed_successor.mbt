@@ -73,7 +73,7 @@ fn restore_completed_holder_successor(
         attempt,
         current_time(),
       )
-      is Ok({ admission: saved_admission, claimant: Some(claimant) }) &&
+      is Ok({ admission: saved_admission, claimant: Some(claimant), }) &&
       @resident_host.resident_holder_process_hold_identity(
         environment.journal,
         saved_admission,

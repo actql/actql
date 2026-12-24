@@ -212,13 +212,20 @@ test "installed Kintone adopts the same Form, guest routes, and independent read
   }
   assert_eq(funded.length(), 1)
   assert_true(funded[0].0 > 0L && funded[0].1 > 0L)
-  guard @json.parse(installed_kintone_profile) is Object(defaults) else { fail("profile object") }
+  guard @json.parse(installed_kintone_profile) is Object(defaults) else {
+    fail("profile object")
+  }
   defaults.remove("limits")
   let adopted_defaults = installed_kintone_adoption(
-    "12", (_, _) => true, profile=Json::object(defaults).stringify(),
+    "12",
+    (_, _) => true,
+    profile=Json::object(defaults).stringify(),
   )
   let selected = admit_kintone_source_definition(adopted_defaults).unwrap()
-  assert_eq(selected.declaration.catalog_cid, definition.declaration.catalog_cid)
+  assert_eq(
+    selected.declaration.catalog_cid,
+    definition.declaration.catalog_cid,
+  )
 }
 
 ///|

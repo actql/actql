@@ -127,14 +127,19 @@ test "a declared HTTP list names exact child requests and binds each body to its
     followup=Some(followup),
   )
   let codec = account_installed_declared_http_list(
-    unaccounted, definition, limits, 2, 0, Some(followup),
+    unaccounted,
+    definition,
+    limits,
+    2,
+    0,
+    Some(followup),
   ).unwrap()
   let request = (codec.request)(None, 2L).unwrap().unwrap()
   assert_eq(request.operation, "directory:entries:list")
   let body =
     #|{"entries":[{"id":"a/+"},{"id":"b"}],"more":true,"cursor":"next/+ ="}
   let reply = accepted_list_fixture(@utf8.encode(body))
-  let quoted = (codec.response_capacity.unwrap())(request, reply).unwrap()
+  let quoted = codec.response_capacity.unwrap()(request, reply).unwrap()
   assert_true(quoted.retained_bytes > 0L)
   guard (codec.consume)(request, reply, 2L).map(result => result.projection)
     is Ok(Followups(children, Cursor(cursor))) else {

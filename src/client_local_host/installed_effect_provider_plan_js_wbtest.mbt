@@ -846,7 +846,11 @@ fn registered_query_source_fixture(
     rows: { source_ref, max_rows: capture_parent_receive_limits().max_rows, },
     quote: requirement => {
       @duckdb_host.prepare_client_duckdb_capture_capacity(
-        requirement, "main", "records", query, evidence,
+        requirement,
+        "main",
+        "records",
+        query,
+        evidence,
         receive=capture_parent_receive_limits(),
       )
       .to_option()

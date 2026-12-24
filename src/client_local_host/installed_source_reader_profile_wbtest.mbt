@@ -95,7 +95,9 @@ test "installed HTTP Source plans reject wide limits before conversion" {
   let policy = installed_json_source_reader_policy(3, 20).unwrap()
   assert_true(policy.limits.within(policy.limits))
   assert_false(
-    { ..policy.limits, total_response_bytes: 4294967297L, }.within(policy.limits),
+    { ..policy.limits, total_response_bytes: 4294967297L, }.within(
+      policy.limits,
+    ),
   )
   assert_false(
     { ..policy.limits, cursor_bytes: 4294967297L, }.within(policy.limits),

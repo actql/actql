@@ -370,10 +370,13 @@ pub fn installed_http_source_route_component(
   let (max_bytes, target_bytes) = match profile.reader_defaults() {
     Some(policy) => (policy.name_bytes, policy.limits.target_bytes)
     None => {
-      guard @decode.lookup_original_field(profile.original, "limits") is Some(raw) &&
+      guard @decode.lookup_original_field(profile.original, "limits")
+        is Some(raw) &&
         @decode.open_object(raw) is Ok(limits) &&
-        installed_http_source_positive_int(limits, "maxRouteComponentBytes") is Some(max_bytes) &&
-        installed_http_source_positive_int(limits, "maxTargetBytes") is Some(target_bytes) else {
+        installed_http_source_positive_int(limits, "maxRouteComponentBytes")
+        is Some(max_bytes) &&
+        installed_http_source_positive_int(limits, "maxTargetBytes")
+        is Some(target_bytes) else {
         return Err(Limits)
       }
       (max_bytes, target_bytes)

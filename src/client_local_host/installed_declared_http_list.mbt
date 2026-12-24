@@ -157,9 +157,15 @@ pub fn[B] admit_installed_declared_http_list(
     size.declaration_bytes <= policy.declaration_bytes &&
     size.declaration_nodes <= policy.declaration_nodes &&
     installed_projected_http_capacity(
-      sized_limits, columns.length(), size.request_bytes, 0L, 0, 0,
+      sized_limits,
+      columns.length(),
+      size.request_bytes,
+      0L,
+      0,
+      0,
       empty_projected_response_structure,
-    ) is Some(capacity) else {
+    )
+    is Some(capacity) else {
     return Err(Limits)
   }
   guard installed_declared_http_list_view(
@@ -228,8 +234,12 @@ pub fn[B] admit_installed_declared_http_list(
           followup~,
         )
         account_installed_declared_http_list(
-          codec, definition, sized_limits, columns.length(),
-          size.request_bytes, followup,
+          codec,
+          definition,
+          sized_limits,
+          columns.length(),
+          size.request_bytes,
+          followup,
         )
       })
     },
@@ -255,34 +265,41 @@ fn[B] account_installed_declared_http_list(
           definition.list.request.path + "/",
           detail.request_query[:],
           limits.target_bytes,
-        ) is Some(target) else {
+        )
+        is Some(target) else {
         return Err(InvalidResponse)
       }
       Some(target.text().length().to_int64())
     }
   }
-  Ok(installed_with_projected_response_accounting(
-    codec,
-    limits,
-    columns,
-    request_bytes,
-    (reply, structure) => {
-      guard fixed_target is Some(fixed_target) else { return Ok(None) }
-      let children = Int64::min(limits.max_rows.to_int64(), structure.prefix_nodes)
-      let batch = Int64::min(limits.page_size.to_int64(), children)
-      // A child key is decoded from an original parent body. One batch's
-      // escaped path segments use at most three bytes per original byte.
-      let child_text = reply.received_bytes
-      let target_text = batch * fixed_target +
-        3L * reply.largest_received_body.to_int64()
-      match installed_followup_inventory_capacity(
-        children, child_text, batch, target_text, 0L,
-      ) {
-        Some(extra) => Ok(Some(extra))
-        None => Err(ResponseCapacity)
-      }
-    },
-  ))
+  Ok(
+    installed_with_projected_response_accounting(
+      codec,
+      limits,
+      columns,
+      request_bytes,
+      (reply, structure) => {
+        guard fixed_target is Some(fixed_target) else { return Ok(None) }
+        let children = Int64::min(
+          limits.max_rows.to_int64(),
+          structure.prefix_nodes,
+        )
+        let batch = Int64::min(limits.page_size.to_int64(), children)
+        // A child key is decoded from an original parent body. One batch's
+        // escaped path segments use at most three bytes per original byte.
+        let child_text = reply.received_bytes
+        let target_text = batch * fixed_target +
+          3L * reply.largest_received_body.to_int64()
+        match
+          installed_followup_inventory_capacity(
+            children, child_text, batch, target_text, 0L,
+          ) {
+          Some(extra) => Ok(Some(extra))
+          None => Err(ResponseCapacity)
+        }
+      },
+    ),
+  )
 }
 
 ///|
