@@ -934,7 +934,10 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
   assert.equal(job.strategy?.['fail-fast'], false);
   assert.deepEqual(job.strategy?.matrix?.scope, ['adopted-approval', 'adopted-recovery', 'provider-recovery']);
   const prepare = job.steps.find(step => step.name === 'Prepare Local adapters for adopted Salesforce tests');
-  assert.equal(prepare?.run, 'node scripts/build-local-node-adapters.mjs');
+  assert(prepare?.run);
+  assert.equal(prepare.run.split('\n')[0], 'node scripts/build-local-node-adapters.mjs');
+  assert.match(prepare.run, /stageNodeRuntime\('connectors_builtin_node', fileURLToPath\(import.meta.resolve\('@actql\/local-node\/runtime'\)\)\)/u);
+  assert.match(prepare.run, /stageNodeRuntime\('platform_node\/sqlite_scope',\s+fileURLToPath\(new URL\('platform_node\/sqlite_scope\/sqlite_scope.js', build\)\)\)/u);
   for (const [scope, steps] of Object.entries({
     'adopted-approval': ['Prepare Local adapters for adopted Salesforce tests',
       'Test Run budget diagnostic observation', 'Test adopted Salesforce authorization and approval'],
