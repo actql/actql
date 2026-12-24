@@ -1351,8 +1351,6 @@ pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.Pre
 
 pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
-pub fn prepare_installed_duckdb_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, ClientInstalledSequenceContracts, String, Int32, Int32, Int32, Int32, Int32, input_only? : Bool, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
-
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_recipe_extent(String, Array[@execution_relation.ExecutionCapacity]) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
@@ -1438,6 +1436,8 @@ pub fn prepare_installed_managed_whole_serialization_sources_plan(@run_publicati
 pub fn prepare_installed_managed_whole_source_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledWholeSourceCapacity, Int64, Int64, ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_managed_whole_sources_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
+
+pub fn prepare_installed_materialized_catalog_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, Int32, @client_row_source_host.RowPageLimits, input_only? : Bool, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_mock_model_capture_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientTaskCompilation, Array[ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], direct_occurrences? : @run_publication_host.ClientDirectAcquisitionOccurrences?, query_time? : @run_publication_host.ClientQueryTimePreparation?, runtime_admission? : Bool, whole_sources? : Array[ClientInstalledWholeSourceCapacity]) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 

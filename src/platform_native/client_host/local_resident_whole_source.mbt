@@ -260,16 +260,18 @@ fn prepare_resident_whole_input(
     settings.ledger.transfer_bytes,
   )
   let capacity = match
-    @local.prepare_installed_duckdb_whole_source_capacity(
+    @local.prepare_installed_materialized_catalog_capacity(
       prepared,
-      @sourceviews.WholeInputRoute(original),
+      original,
       contracts,
       "duckdb",
       physical_limits.max_rows,
-      frame.max_bytes,
-      frame.max_nodes,
-      @duckdb_adapter.transport_column_frame_depth(),
-      frame.max_rows,
+      {
+        max_bytes: frame.max_bytes,
+        max_nodes: frame.max_nodes,
+        max_depth: @duckdb_adapter.transport_column_frame_depth(),
+        max_rows: frame.max_rows,
+      },
       input_only~,
       serialization~,
     ) {
@@ -284,7 +286,7 @@ fn prepare_resident_whole_input(
   let limits = {
     ..physical_limits,
     max_rows: Int32::min(
-      physical_limits.max_rows,
+      @rows.row_input_acquisition_limits(acquisition).max_rows,
       physical_limits.max_cells / width,
     ),
   }

@@ -18,6 +18,16 @@ pub(all) struct TransportFrameBudget {
 }
 
 ///|
+pub fn TransportColumnLimits::frame_budget(self : Self) -> TransportFrameBudget {
+  {
+    max_bytes: self.max_bytes,
+    max_nodes: self.max_nodes,
+    max_rows: self.max_rows,
+    max_text_bytes: self.max_text_bytes,
+  }
+}
+
+///|
 pub fn TransportFrameBudget::for_width(
   self : Self,
   width : Int32,

@@ -906,9 +906,22 @@ pub fn client_program_prepare_duckdb_whole_source_capacity(
   @client_local_host.ClientInstalledWholeSourceCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.prepare_installed_duckdb_whole_source_capacity(
-    prepared, selection, contracts, registration, max_rows, max_page_bytes, max_page_nodes,
-    max_page_depth, max_page_rows,
+  guard selection is @acquisition.WholeInputRoute(original) &&
+    max_page_depth == @duckdb_input.transport_column_frame_depth() else {
+    return Err(@client_local_host.Unsupported)
+  }
+  @client_local_host.prepare_installed_materialized_catalog_capacity(
+    prepared,
+    original,
+    contracts,
+    registration,
+    max_rows,
+    {
+      max_bytes: max_page_bytes,
+      max_nodes: max_page_nodes,
+      max_depth: max_page_depth,
+      max_rows: max_page_rows,
+    },
   )
 }
 

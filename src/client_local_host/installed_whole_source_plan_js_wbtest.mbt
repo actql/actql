@@ -73,25 +73,18 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     },
     Some(provider),
   ).unwrap()
+  let registration = "duckdb"
   let catalog_source = prepare_installed_catalog_whole_source_capacity(
     prepared,
     original,
     contracts,
-    "duckdb",
+    registration,
     @row_source_host.row_input_acquisition_limits(source.acquisition),
   ).unwrap()
   assert_true(physical_equal(catalog_source.original, source.original))
   let frame = @row_source_host.row_input_acquisition_limits(source.acquisition).page
-  let materialized_catalog = prepare_installed_duckdb_whole_source_capacity(
-    prepared,
-    selected,
-    contracts,
-    "duckdb",
-    150000,
-    frame.max_bytes,
-    frame.max_nodes,
-    @duckdb_input.transport_column_frame_depth(),
-    frame.max_rows,
+  let materialized_catalog = prepare_installed_materialized_catalog_capacity(
+    prepared, original, contracts, registration, 150000, frame,
   ).unwrap()
   let limits = @row_source_host.row_input_acquisition_limits(
     materialized_catalog.acquisition,

@@ -112,18 +112,6 @@ fn acquisition_limits(
 }
 
 ///|
-fn transport_budget(
-  frame : @duckdb.TransportColumnLimits,
-) -> @duckdb.TransportFrameBudget {
-  {
-    max_bytes: frame.max_bytes,
-    max_nodes: frame.max_nodes,
-    max_rows: frame.max_rows,
-    max_text_bytes: frame.max_text_bytes,
-  }
-}
-
-///|
 fn dispatch_limits(data~ : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
   let values : @execution.ValueLimits = {
     max_nodes: 10000,
@@ -175,7 +163,7 @@ fn dispatch_limits(data~ : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
       completion_entries: 100,
       completion_name_bytes: 10000,
     },
-    transport: transport_budget(transport()),
+    transport: transport().frame_budget(),
   }
   match data {
     None => base
@@ -219,7 +207,7 @@ fn dispatch_limits(data~ : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
           retention: profile_values(data),
           completion_entries: profile_completion_entries(data),
         },
-        transport: transport_budget(profile_transport(data, data.task_rows)),
+        transport: profile_transport(data, data.task_rows).frame_budget(),
       }
   }
 }

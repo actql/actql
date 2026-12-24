@@ -39,7 +39,7 @@ pub fn prepare_client_duckdb_capture_capacity(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let width = client_duckdb_query_width(requirement)
+  let width = checked_query_transport_width(requirement)
   guard @duckdb_host.prepared_native_capacity(
       client_duckdb_native_limits(width),
     )
@@ -198,7 +198,7 @@ fn prepare_client_duckdb_acquisition_parts(
       requirement,
       database_schema,
       table,
-      client_duckdb_query_width(requirement),
+      checked_query_transport_width(requirement),
       {
         max_entries: 100,
         max_sql_bytes: 10000,
@@ -294,7 +294,7 @@ fn configure_client_duckdb_native(
   limits? : @duckdb_host.NativeHostLimits,
 ) -> @duckdb_host.NativeHostConfiguration {
   let limits = limits.unwrap_or_else(() => {
-    client_duckdb_native_limits(client_duckdb_query_width(requirement))
+    client_duckdb_native_limits(checked_query_transport_width(requirement))
   })
   @duckdb_host.configure_native_host(
     contracts, requirement, choice, candidate, limits,
@@ -302,7 +302,9 @@ fn configure_client_duckdb_native(
 }
 
 ///|
-fn client_duckdb_query_width(requirement : @planning.QueryRequirement) -> Int32 {
+fn checked_query_transport_width(
+  requirement : @planning.QueryRequirement,
+) -> Int32 {
   let sequence = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
   )
@@ -453,7 +455,7 @@ fn configure_client_duckdb_broad(
     requirement,
     choice,
     candidate,
-    client_duckdb_broad_limits(client_duckdb_query_width(requirement)),
+    client_duckdb_broad_limits(checked_query_transport_width(requirement)),
   )
 }
 
