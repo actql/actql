@@ -3388,6 +3388,11 @@ pub(all) enum InstalledHttpSourceProjection {
   TypedRows(InstalledHttpSourceTypedPage)
 }
 
+pub struct InstalledHttpSourceQueryFilter {
+  expression : @lowering_relation.Expression
+  declaration : @check_environment.SourcePushdown?
+}
+
 pub(all) struct InstalledHttpSourceReadBounds {
   page : @client_row_source_host.RowPageLimits
   max_rows : Int32
@@ -3404,6 +3409,8 @@ pub struct InstalledHttpSourceReadSelection {
 }
 pub fn InstalledHttpSourceReadSelection::column_contract(Self, Int32) -> @value_contract.Contract?
 pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
+pub fn InstalledHttpSourceReadSelection::leading_row_filter(Self) -> InstalledHttpSourceQueryFilter?
+pub fn InstalledHttpSourceReadSelection::source_identity(Self) -> (String, String)?
 pub fn InstalledHttpSourceReadSelection::target_resource(Self) -> String?
 
 pub(all) struct InstalledHttpSourceReaderSizing {
