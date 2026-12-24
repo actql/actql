@@ -11,15 +11,12 @@ import {installProjectDirectory, type InstalledProjectDirectoryAbi} from './inst
 
 import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
-import type {bindCooperativeDuckDBCompute} from '../connectors/duckdb/node/cooperative-compute.mjs';
-import type {bindCooperativeDuckDBRead} from '../connectors/duckdb/node/cooperative-source.mjs';
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type CurrentAccount = () => Uint8Array | undefined;
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string) => Reply<string, string>;
-type Read = (limits: string) => ReturnType<typeof bindCooperativeDuckDBRead>;
-type Compute = (limits: string) => ReturnType<typeof bindCooperativeDuckDBCompute>;
+export type InstalledEngineLoader = (registration: string) => Promise<unknown>;
 type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
 type FinishBytes = () => Promise<boolean>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
@@ -54,7 +51,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
     explanation: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
-    account: CurrentAccount, wire: string, now: () => number, signal: AbortSignal, read: Read, compute: Compute,
+    account: CurrentAccount, wire: string, now: () => number, signal: AbortSignal, loadEngine: InstalledEngineLoader,
     yieldTurn: () => Promise<boolean>,
     site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
     body: unknown, decide?: ReturnType<typeof bindHostDecision>): Promise<Reply<string, OperationIssue>>;
@@ -170,7 +167,7 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
 // Installation, Account and Request admission remain with their existing owners.
 // This binder lends them to the fixed Host and adapts the Node wire/sink.
 export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
-  realization, duckdb, prepareModelHttp, sitePorts, observeAuthorization, observation, decide, now = Date.now}: Readonly<{
+  realization, loadEngine, prepareModelHttp, sitePorts, observeAuthorization, observation, decide, now = Date.now}: Readonly<{
   abi: ConfiguredHttpsAbi;
   runtime: RemoteHostRequestRuntime & ConfiguredHttpsSiteRuntime;
   startup: Startup;
@@ -181,7 +178,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   observeAuthorization?: unknown;
   observation?: Parameters<typeof initializeInstalledSite>[6];
   decide?: Parameters<typeof bindHostDecision>[0];
-  duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
+  loadEngine(signal: AbortSignal | undefined): InstalledEngineLoader;
   prepareModelHttp: ModelHttp;
   now?: () => number;
 }>) {
@@ -222,9 +219,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     };
     async function submitIntent(request: Request) {
       const {principalId, signal} = request;
-      const {read, compute} = duckdb(signal);
       const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
-        observedAccount(principalId), requestWire(request), now, signal ?? uncancelledRequest, read, compute,
+        observedAccount(principalId), requestWire(request), now, signal ?? uncancelledRequest, loadEngine(signal),
         () => sleep(0, true, {signal}).catch(() => false), site?.request(signal),
         request[configuredRequestBody],
         decide === undefined ? undefined : bindHostDecision(decide, signal ?? uncancelledRequest));

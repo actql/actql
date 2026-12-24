@@ -447,7 +447,7 @@ fn local_sdk_product_host_settings(
     snapshot_bytes: roles.journal_snapshot_bytes,
     installation_files: roles.file_names(),
     source_file: None,
-    inline_https_with_resident: false,
+    source_configurations: [],
     run_file: Some(roles.compute),
     read_file: Some(roles.sdk_read),
     run_policy_profile_file: Some(roles.profile),

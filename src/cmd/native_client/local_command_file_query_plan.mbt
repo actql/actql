@@ -93,6 +93,8 @@ fn[T] local_command_file_preparation_failure(
     Authority(issue) => stop(local_host_issue(issue))
     Selection => stop("LocalSourceInputSelectionUnavailable")
     MissingQueryContracts => stop("LocalQueryContractsNotInstalled")
+    AcquisitionDeferred | AcquisitionUnsupported =>
+      stop("LocalSourceAcquisitionUnavailable")
     Capacity | ResidentInstallationCapacity(_) =>
       stop("LocalSourceCapacityUnavailable")
     Requirement(issue) => {

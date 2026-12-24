@@ -160,7 +160,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           ) catch {
             ClientStop(message) => return Err(CommandApplication(message))
           }
-          match configuration.declared_file_source {
+          match configuration.sources.declared_file() {
             Some(source) =>
               capture.declared_file_model_approval_in_original_read(
                 settings, authorization, environment, source,
@@ -215,7 +215,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           },
           retain_reads,
           retain_managed,
-          declared_source=configuration.declared_file_source,
+          declared_source=configuration.sources.declared_file(),
         )
         .map_err(local_whole_model_resume_issue)
       }),

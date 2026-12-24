@@ -37,6 +37,155 @@ pub(all) struct NativeLocalSiteSources {
 }
 
 ///|
+priv enum NativeLocalRequestReadPort {
+  DeclaredRows(NativeLocalDeclaredFileSources)
+  SiteRows(NativeLocalSiteSources)
+  CatalogRows(NativeLocalCatalogReadPort)
+}
+
+///|
+priv struct NativeLocalCatalogReadPort {
+  original : NativeLocalResidentSourceSettingsOriginal
+  physical : (() -> Result[
+    (@resident.ResidentSourcePhysical, String),
+    NativeLocalFilePreparationIssue,
+  ])?
+}
+
+///|
+pub struct NativeLocalRequestSourceReaders {
+  priv ports : Array[NativeLocalRequestReadPort]
+}
+
+///|
+pub fn NativeLocalDeclaredFileSources::request_source_readers(
+  self : Self,
+) -> NativeLocalRequestSourceReaders {
+  native_local_declared_request_readers(Some(self), None)
+}
+
+///|
+fn native_local_declared_request_readers(
+  file_sources : NativeLocalDeclaredFileSources?,
+  site : NativeLocalSiteSources?,
+) -> NativeLocalRequestSourceReaders {
+  let ports = []
+  if file_sources is Some(original) {
+    ports.push(DeclaredRows(original))
+  }
+  if site is Some(original) {
+    ports.push(SiteRows(original))
+  }
+  { ports, }
+}
+
+///|
+pub fn NativeLocalFileRun::request_source_readers(
+  self : Self,
+  adopted : NativeLocalInstalledSources?,
+  journal : NativeLocalJournalCapture,
+  site : NativeLocalSiteSources?,
+  cooperative~ : @resident.ResidentCooperativeSourceRead? = None,
+) -> NativeLocalRequestSourceReaders {
+  let readers = native_local_declared_request_readers(
+    self.declared_sources(),
+    self.project_site,
+  )
+  if site is Some(adopted_site) {
+    readers.ports.push(SiteRows(adopted_site))
+  }
+  if adopted is Some(adopted) &&
+    adopted.originals.any(source => source is Resident(_)) {
+    // Request preparation suspends the original Journal Read. Lend the
+    // checked root now and leave the physical opening to the selected reader.
+    let root = journal.managed_root_path_in_original_read()
+    for source in adopted.originals {
+      if source is Resident(original) {
+        let physical = Ref(None)
+        readers.ports.push(
+          CatalogRows({
+            original,
+            physical: Some(() => {
+              if physical.val is Some(ready) {
+                return Ok(ready)
+              }
+              let path = match root {
+                Ok(Some(path)) => path
+                Ok(None) => return Err(Installation)
+                Err(issue) => return Err(Authority(issue))
+              }
+              resident_whole_source_physical(original.settings, cooperative).map(port => {
+                  let ready = (port, path)
+                  physical.val = Some(ready)
+                  ready
+                },
+              )
+            }),
+          }),
+        )
+      }
+    }
+  }
+  readers
+}
+
+///|
+priv enum NativeLocalSelectedReader {
+  SelectedDeclared(NativeLocalDeclaredFileSources)
+  SelectedSite(NativeLocalSiteSources, NativeLocalSiteProfile)
+  SelectedCatalog(NativeLocalCatalogReadPort, NativeLocalResidentSourceBinding)
+}
+
+///|
+fn NativeLocalRequestSourceReaders::select(
+  self : Self,
+  source_ref : String,
+  contract_cid : String,
+) -> NativeLocalSelectedReader raise LocalFilePreparationStop {
+  for port in self.ports {
+    match port {
+      DeclaredRows(files) =>
+        if files.declarations.any(file => {
+            @rows.row_declaration_view(file._retained_declaration, source_ref)
+            is Some(view) &&
+            view.view_cid == contract_cid
+          }) ||
+          (
+            files.listings is Some(listings) &&
+            listings.any(listing => {
+              @rows.row_declaration_view(
+                listing._retained_original._retained_declaration,
+                source_ref,
+              )
+              is Some(view) &&
+              view.view_cid == contract_cid
+            })
+          ) {
+          return SelectedDeclared(files)
+        }
+      SiteRows(site) =>
+        if (site.describe)(source_ref) is Some(profile) &&
+          @rows.row_declaration_view(profile.declaration, source_ref)
+          is Some(view) &&
+          view.view_cid == contract_cid {
+          return SelectedSite(site, profile)
+        }
+      CatalogRows(catalog) =>
+        if catalog.original.settings.sources
+          .iter()
+          .find_first(source => {
+            source.source_ref == source_ref &&
+            source.source_contract_cid == contract_cid
+          })
+          is Some(source) {
+          return SelectedCatalog(catalog, source)
+        }
+    }
+  }
+  raise FilePreparationStop(Selection)
+}
+
+///|
 // Locate an exact checked target in the caller's current declarations. The
 // caller retains the original installation and the backed Query scope.
 fn local_command_file_row(
@@ -81,13 +230,10 @@ pub fn[I] prepare_native_local_file_request_module(
   input : I,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
-  sources : NativeLocalDeclaredFileSources?,
+  readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   bodies : (String, String)?,
-  site~ : NativeLocalSiteSources? = None,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
-  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation] = [],
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
     let selected = match
@@ -107,18 +253,27 @@ pub fn[I] prepare_native_local_file_request_module(
           input,
           prepared,
           request,
-          sources,
+          readers,
           contracts,
-          assets,
           direct,
           originals,
-          site~,
           dispatch_materials~,
         )
       @local.MissingQueryContracts(direct) => direct
       @local.QuerySourceInputs(_, _) => raise FilePreparationStop(Selection)
     }
-    guard bodies is Some((query, evidence)) else {
+    let first = readers.select_query_occurrence(direct, 0)
+    let original_contracts = match first.1 {
+      SelectedCatalog(port, _) =>
+        Some(
+          (
+            port.original.settings.query_contract_body,
+            port.original.settings.evidence_contract_body,
+          ),
+        )
+      _ => bodies
+    }
+    guard original_contracts is Some((query, evidence)) else {
       raise FilePreparationStop(MissingQueryContracts)
     }
     let (sources, capacities, transport, executing) = native_local_file_preparation_result(
@@ -132,14 +287,12 @@ pub fn[I] prepare_native_local_file_request_module(
         protocols => {
           let collected = collect_native_query_capture_inputs(
             prepared,
-            sources,
+            readers,
             direct,
+            first,
             protocols,
             (query, evidence),
             contracts,
-            assets,
-            site,
-            resident,
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
@@ -157,7 +310,6 @@ pub fn[I] prepare_native_local_file_request_module(
       transport,
       executing,
       contracts,
-      assets,
       false,
       dispatch_materials~,
     )
@@ -182,16 +334,28 @@ fn[T] native_capture_inputs_result(
 }
 
 ///|
+fn NativeLocalRequestSourceReaders::select_query_occurrence(
+  self : Self,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  occurrence : Int32,
+) -> (@planning.QuerySourceEvidenceFacts, NativeLocalSelectedReader) raise LocalFilePreparationStop {
+  guard @host.client_direct_acquisition_occurrence_subject(direct, occurrence)
+    is Some(subject) &&
+    @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+    raise FilePreparationStop(Selection)
+  }
+  (facts, self.select(facts.source_ref, facts.source_contract_cid))
+}
+
+///|
 fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
-  declarations : NativeLocalDeclaredFileSources?,
+  readers : NativeLocalRequestSourceReaders,
   direct : @host.ClientDirectAcquisitionOccurrences,
+  first : (@planning.QuerySourceEvidenceFacts, NativeLocalSelectedReader),
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  site : NativeLocalSiteSources?,
-  resident : Array[NativeLocalCooperativeResidentSourceInstallation],
 ) -> (
   Array[NativeRelationFileQuerySource],
   Array[@local.ClientInstalledCaptureCapacity],
@@ -203,30 +367,13 @@ fn collect_native_query_capture_inputs(
   let capacities : Array[@local.ClientInstalledCaptureCapacity] = []
   let transport : Array[Int64] = []
   let executing : Array[Int64] = []
-  let keyed = if site is Some(ports) {
-    match native_local_site_keyed_plan(prepared, ports, count) {
-      Ok(value) => value
-      Err(_) => raise FilePreparationStop(Selection)
-    }
-  } else {
-    None
-  }
   let resident_demands : Array[@resident.ResidentSourceInstallationDemand] = []
+  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
-    let installed = if resident.is_empty() {
-      None
+    let (facts, selected) = if index == 0 {
+      first
     } else {
-      guard @host.client_direct_acquisition_occurrence_subject(direct, index)
-        is Some(subject) &&
-        @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
-        raise FilePreparationStop(Selection)
-      }
-      resident
-      .iter()
-      .find_first(binding => {
-        binding.original.source_ref == facts.source_ref &&
-        binding.original.source_contract_cid == facts.source_contract_cid
-      })
+      readers.select_query_occurrence(direct, index)
     }
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
@@ -234,14 +381,26 @@ fn collect_native_query_capture_inputs(
         direct,
         index,
         contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-        duckdb_source_ref=installed.map(binding => binding.original.source_ref),
+        values,
+        fragment,
+        ordered,
+        duckdb_source_ref=if selected is SelectedCatalog(_, _) {
+          Some(facts.source_ref)
+        } else {
+          None
+        },
       ).map_err(issue => Requirement(issue)),
     )
-    if installed is Some(binding) {
-      let source = binding.source
+    if selected is SelectedCatalog(port, binding) {
+      guard port.physical is Some(open) else {
+        raise FilePreparationStop(Selection)
+      }
+      let (physical, root) = native_local_file_preparation_result(open())
+      let source = binding.physical_source(
+        port.original.settings,
+        physical,
+        root,
+      )
       let profile : @local.ClientInstalledDuckDBProfile = {
         database_schema: source.database_schema,
         table: source.table,
@@ -252,16 +411,23 @@ fn collect_native_query_capture_inputs(
         protocol_bodies else {
         raise FilePreparationStop(MissingQueryContracts)
       }
-      guard @local.prepare_client_resident_duckdb_acquisition(
+      let chosen = match
+        @local.prepare_client_resident_duckdb_acquisition(
           requirement,
           profile,
-          installed_planning?=binding.planning.map(plan => {
+          installed_planning?=binding.acquisition_planning.map(plan => {
             (source.database_path, plan)
           }),
           admitted=protocols,
-        )
-        is Ok(chosen) &&
-        @local.installed_duckdb_capture_capacity(chosen, profile~)
+        ) {
+        Ok(chosen) => chosen
+        Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
+        Err(NoCandidates) => raise FilePreparationStop(AcquisitionUnsupported)
+        Err(InvalidContracts) =>
+          raise FilePreparationStop(MissingQueryContracts)
+        Err(_) => raise FilePreparationStop(Selection)
+      }
+      guard @local.installed_duckdb_capture_capacity(chosen, profile~)
         is Some(capacity) &&
         @resident.prepare_resident_catalog_query(
           index, source, requirement, capacity,
@@ -291,10 +457,12 @@ fn collect_native_query_capture_inputs(
       listing_report,
       transfer_bytes,
       execution_bytes,
-    ) = if site is Some(site) {
-      let (source_ref, _) = @planning.query_requirement_source(requirement)
-      guard (site.describe)(source_ref) is Some(profile) else {
-        raise FilePreparationStop(Selection)
+    ) = if selected is SelectedSite(site, profile) {
+      let source_ref = facts.source_ref
+      let keyed = match
+        native_local_site_keyed_plan(prepared, site, count, source_ref, profile) {
+        Ok(value) => value
+        Err(_) => raise FilePreparationStop(Selection)
       }
       (
         profile.declaration,
@@ -305,7 +473,7 @@ fn collect_native_query_capture_inputs(
         profile.execution_bytes,
       )
     } else {
-      guard declarations is Some(files) else {
+      guard selected is SelectedDeclared(files) else {
         raise FilePreparationStop(Selection)
       }
       let (declaration, row) = local_native_query_file_row(
@@ -373,19 +541,19 @@ fn[I] prepare_native_installed_capture_module(
   transport : Array[Int64],
   scratch : Array[Int64],
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   whole : Bool,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise LocalFilePreparationStop {
+  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   @local.prepare_request_installed_capture_inventory(
     parent,
     input,
     prepared,
     request,
     contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
+    values,
+    fragment,
+    ordered,
     () => Ok((sources, transport, scratch)),
     manifests=native_local_request_compilation_manifests(),
     retained_output=false,
@@ -432,12 +600,10 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   input : I,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
-  sources : NativeLocalDeclaredFileSources?,
+  readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
-  site~ : NativeLocalSiteSources? = None,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
@@ -445,7 +611,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
         Ok(
           native_local_whole_file_inputs(
-            prepared, sources, contracts, direct, originals, site,
+            prepared, readers, contracts, direct, originals,
           ),
         ) catch {
           FilePreparationStop(issue) => Err(issue)
@@ -461,7 +627,6 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       transport,
       executing,
       contracts,
-      assets,
       true,
       dispatch_materials~,
     )
@@ -476,12 +641,12 @@ pub fn[I] prepare_native_local_whole_files_request_module(
 // same Project locators. The caller owns their one later Plan constructor.
 fn native_local_whole_file_inputs(
   prepared : @host.PreparedClientProgram,
-  declared_files : NativeLocalDeclaredFileSources?,
+  readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
-  site : NativeLocalSiteSources?,
   serialization~ : @host.ClientSerializationPlanGraph? = None,
+  input_only~ : Bool = false,
 ) -> (
   Array[NativeRelationFileWholeSource],
   Array[@local.ClientInstalledWholeSourceCapacity],
@@ -492,14 +657,40 @@ fn native_local_whole_file_inputs(
   let capacities : Array[@local.ClientInstalledWholeSourceCapacity] = []
   let transport : Array[Int64] = []
   let executing : Array[Int64] = []
+  let demands = []
   for index in 0..<originals.length() {
     let source = originals[index]
     guard @host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((stage, source_index, _)) &&
       @host.client_source_acquisition_matches_program(
         prepared, stage, source_index, source,
-      ) else {
+      ) &&
+      @planning.source_acquisition_evidence_facts(source) is Some(facts) else {
       raise FilePreparationStop(Selection)
+    }
+    let selected = readers.select(facts.source_ref, facts.source_contract_cid)
+    if selected is SelectedCatalog(port, original) {
+      let physical = port.physical.map(open => {
+        native_local_file_preparation_result(open())
+      })
+      let (input, bytes, demand) = native_local_file_preparation_result(
+        prepare_resident_whole_input(
+          prepared,
+          port.original.settings,
+          original,
+          physical,
+          source,
+          contracts,
+          serialization~,
+          input_only~,
+        ),
+      )
+      sources.push(input)
+      capacities.push(input.capacity)
+      transport.push(bytes)
+      executing.push(demand.scratch_bytes)
+      demands.push(demand)
+      continue
     }
     let (
       declaration,
@@ -510,11 +701,7 @@ fn native_local_whole_file_inputs(
       transfer_bytes,
       execution_bytes,
       projected_document,
-    ) = if site is Some(site) {
-      guard @planning.source_acquisition_evidence_facts(source) is Some(facts) &&
-        (site.describe)(facts.source_ref) is Some(profile) else {
-        raise FilePreparationStop(Selection)
-      }
+    ) = if selected is SelectedSite(site, profile) {
       let source_input = @sourceviews.mode_input(
         @sourceviews.source_acquisition_mode(source),
       )
@@ -544,7 +731,7 @@ fn native_local_whole_file_inputs(
         false,
       )
     } else {
-      guard declared_files is Some(file_sources) else {
+      guard selected is SelectedDeclared(file_sources) else {
         raise FilePreparationStop(Selection)
       }
       let source_input = @sourceviews.mode_input(
@@ -640,13 +827,35 @@ fn native_local_whole_file_inputs(
     transport.push(transfer_bytes)
     executing.push(execution_bytes)
   }
+  if !demands.is_empty() {
+    native_local_file_preparation_result(
+      @resident.check_resident_source_installation_limits(demands).map_err(issue => {
+        ResidentInstallationCapacity(issue)
+      }),
+    )
+  }
   (sources, capacities, transport, executing)
 }
 
 ///|
-pub fn collect_native_local_whole_file_inputs(
+fn NativeLocalModelSource::request_readers(
+  self : Self,
+  physical : (() -> Result[
+    (@resident.ResidentSourcePhysical, String),
+    NativeLocalFilePreparationIssue,
+  ])?,
+) -> NativeLocalRequestSourceReaders {
+  match self {
+    DeclaredModelSource(files) => files.request_source_readers()
+    ResidentModelSource(original) =>
+      { ports: [CatalogRows({ original, physical, })], }
+  }
+}
+
+///|
+fn collect_native_local_whole_model_inputs(
   prepared : @host.PreparedClientProgram,
-  file_sources : NativeLocalDeclaredFileSources,
+  readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
@@ -662,11 +871,11 @@ pub fn collect_native_local_whole_file_inputs(
   Ok(
     native_local_whole_file_inputs(
       prepared,
-      Some(file_sources),
+      readers,
       contracts,
       direct,
       originals,
-      None,
+      input_only=true,
     ),
   ) catch {
     FilePreparationStop(issue) => Err(issue)
@@ -728,31 +937,30 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   if originals.is_empty() {
     return Err(ModelFileSourceMissing)
   }
-  let material = match source {
-    DeclaredModelSource(files) =>
-      collect_native_local_whole_file_inputs(
-        prepared, files, contracts, occurrences, originals,
-      ).map_err(issue => ModelFileSource(issue))
-    ResidentModelSource(original) => {
-      guard managed_root is Some(root) else {
-        return Err(ModelFileSourceMissing)
-      }
-      resident_whole_source_physical(original.settings, cooperative)
-      .map_err(issue => ModelFileSource(issue))
-      .bind(physical => {
-        prepare_resident_whole_inputs(
-          prepared,
-          original.settings,
-          Some((physical, root)),
-          originals,
-          contracts,
-          issue => ModelFileSource(issue),
-          issue => ModelFileInstallationCapacity(issue),
-          input_only=true,
-        )
-      })
+  let physical = if source is ResidentModelSource(original) {
+    guard managed_root is Some(root) else { return Err(ModelFileSourceMissing) }
+    let selected = match
+      resident_whole_source_physical(original.settings, cooperative) {
+      Ok(value) => value
+      Err(issue) => return Err(ModelFileSource(issue))
     }
+    Some(() => Ok((selected, root)))
+  } else {
+    None
   }
+  let material = collect_native_local_whole_model_inputs(
+    prepared,
+    source.request_readers(physical),
+    contracts,
+    occurrences,
+    originals,
+  ).map_err(issue => {
+    match issue {
+      ResidentInstallationCapacity(cause) =>
+        ModelFileInstallationCapacity(cause)
+      _ => ModelFileSource(issue)
+    }
+  })
   material.bind(material => {
     let (sources, capacities, transport, executing) = material
     try {
@@ -787,7 +995,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
 ///|
 /// Select the same Whole inputs and physical port as ordinary acquisition.
 /// The retained serialization component owns the suffix and its output demand.
-pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(
+fn[I] NativeLocalFileRun::prepare_terminal_source_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,
@@ -795,11 +1003,7 @@ pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(
   request : @host.ClientRequestIdentity,
   component : @host.ClientSerializationPlanGraph,
   contracts : @local.ClientInstalledSequenceContracts,
-  resident~ : (
-    NativeLocalResidentSourceSettingsOriginal,
-    String,
-    @resident.ResidentCooperativeSourceRead?,
-  )? = None,
+  readers : NativeLocalRequestSourceReaders,
 ) -> Result[
   @local.ClientInstalledManagedCapturePlan,
   NativeLocalFilePreparationIssue,
@@ -822,36 +1026,17 @@ pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(
   try {
     let (sources, capacities, transport, executing) = native_capture_inputs_result(
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
-        match resident {
-          Some((installed, root, cooperative)) => {
-            let settings = installed.settings
-            resident_whole_source_physical(settings, cooperative).bind(physical => {
-              prepare_resident_whole_inputs(
-                prepared,
-                settings,
-                Some((physical, root)),
-                originals,
-                contracts,
-                issue => issue,
-                _ => Capacity,
-                serialization=Some(component),
-              )
-            })
-          }
-          None =>
-            Ok(
-              native_local_whole_file_inputs(
-                prepared,
-                self.declarations,
-                contracts,
-                direct,
-                originals,
-                None,
-                serialization=Some(component),
-              ),
-            ) catch {
-              FilePreparationStop(issue) => Err(issue)
-            }
+        Ok(
+          native_local_whole_file_inputs(
+            prepared,
+            readers,
+            contracts,
+            direct,
+            originals,
+            serialization=Some(component),
+          ),
+        ) catch {
+          FilePreparationStop(issue) => Err(issue)
         }
       }),
     )

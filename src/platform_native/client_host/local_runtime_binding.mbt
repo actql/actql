@@ -632,18 +632,26 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         let source_originals = []
         let sources = []
         let site_connectors = []
-        if self.session.resident_source is Some(source) {
-          source_originals.push((source.name, source.body))
-          sources.push((source.source_ref, source.source_contract_cid))
-          sources.append(self.session.additional_resident_sources)
-        }
-        if self.session.https_source is Some(site) {
-          source_originals.push((site.name, site.body))
-          for selection in site.sites {
-            guard selection.connector_id is Some(connector) else {
-              return Err(RuntimeBinding(EnvironmentMismatch))
+        if self.session.source_originals is Some(originals) {
+          for original in originals.originals {
+            match original {
+              DeclaredFile(_) => ()
+              Resident(catalog) => {
+                source_originals.push(original.original_configuration())
+                let source = catalog.binding
+                sources.push((source.source_ref, source.source_contract_cid))
+                sources.append(catalog.additional)
+              }
+              HttpsSite(site) => {
+                source_originals.push(original.original_configuration())
+                for selection in site.sites {
+                  guard selection.connector_id is Some(connector) else {
+                    return Err(RuntimeBinding(EnvironmentMismatch))
+                  }
+                  site_connectors.push(connector)
+                }
+              }
             }
-            site_connectors.push(connector)
           }
         }
         guard !source_originals.is_empty() else {

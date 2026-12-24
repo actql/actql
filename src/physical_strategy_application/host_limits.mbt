@@ -163,7 +163,7 @@ fn dispatch_limits(data~ : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
       completion_entries: 100,
       completion_name_bytes: 10000,
     },
-    transport: transport(),
+    transport: transport().frame_budget(),
   }
   match data {
     None => base
@@ -207,7 +207,7 @@ fn dispatch_limits(data~ : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
           retention: profile_values(data),
           completion_entries: profile_completion_entries(data),
         },
-        transport: profile_transport(data, data.task_rows),
+        transport: profile_transport(data, data.task_rows).frame_budget(),
       }
   }
 }

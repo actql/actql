@@ -25,9 +25,7 @@ struct NativeLocalAdoptionSession {
   configuration : @authorization.AdmittedAccountConfiguration
   settings : NativeLocalConfigurationSelection
   linked_effect_sources : Array[NativeLocalLinkedEffectSource]
-  resident_source : NativeLocalRuntimeSourceOriginal?
-  https_source : NativeLocalHttpsSiteSourceOriginal?
-  additional_resident_sources : Array[(String, String)]
+  source_originals : NativeLocalInstalledSources?
   existing_only : Bool
   // Shared across aliases: only the actual exclusive creation may consume it.
   initial_signing_eligible : Ref[Bool]

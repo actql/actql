@@ -23,7 +23,6 @@ fn dispatch_test_limits() -> @dbhost.TaskDispatchLimits {
     transport: {
       max_bytes: 100000,
       max_nodes: 10000,
-      max_columns: 10,
       max_rows: 100,
       max_text_bytes: 100000,
     },

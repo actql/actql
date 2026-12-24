@@ -368,7 +368,8 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   }
   if reopened is None &&
     managed is Some(owner) &&
-    file.bind(original => original.prepared_sources()) is Some(sources) {
+    file.bind(original => original.prepared_sources()) is Some(sources) &&
+    !(resident && sources is Query(_)) {
     let source = match sources {
       Query(inputs) =>
         NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
@@ -862,8 +863,7 @@ pub(all) struct NativeLocalSubmissionProfile {
 pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
-  File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
-  Site(@host.ClientLocalNormalization)
+  Sources(@host.ClientLocalNormalization)
   Model(NativeLocalModelSource?)
   TerminalContent(@host.ClientLocalNormalization)
 }
@@ -882,8 +882,7 @@ pub fn NativeLocalInstalledPureInputs::profile(
     Values(_) => { source_free: true, special: false, }
     Model(file) => { source_free: file is None, special: true, }
     TerminalContent(_) => { source_free: true, special: true, }
-    Resident(_) | File(_, _) | Site(_) =>
-      { source_free: false, special: false, }
+    Resident(_) | Sources(_) => { source_free: false, special: false, }
   }
 }
 
@@ -924,18 +923,14 @@ fn select_native_local_source_inputs(
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
         )
       ) {
-      if file is Some(declarations) {
-        return if model {
-          Some(Model(Some(DeclaredModelSource(declarations))))
-        } else {
-          Some(File(declarations, normalization))
-        }
-      }
-      if model && resident is Some(source) {
-        return Some(Model(Some(ResidentModelSource(source))))
-      }
       if !model {
-        return Some(Site(normalization))
+        return Some(Sources(normalization))
+      }
+      if file is Some(declarations) {
+        return Some(Model(Some(DeclaredModelSource(declarations))))
+      }
+      if resident is Some(source) {
+        return Some(Model(Some(ResidentModelSource(source))))
       }
     }
   }
@@ -956,7 +951,7 @@ fn select_native_local_source_inputs(
 pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   self : Self,
   prepared : @host.PreparedClientProgram,
-  source : NativeLocalSourceInstallation?,
+  source : NativeLocalInstalledSources?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   contracts : @local.ClientInstalledSequenceContracts,
@@ -976,10 +971,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     return Err(ModelUnavailable)
   }
   if has_sources {
-    let resident = match source {
-      Some(Resident(original)) => Some(original)
-      _ => None
-    }
+    let resident = source.bind(original => original.resident())
     let selected = select_native_local_source_inputs(
       prepared,
       resident,
@@ -987,7 +979,8 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       normalization,
       contracts,
       model,
-      (site && source is Some(HttpsSite(_))) || project_listing,
+      (site && source.bind(original => original.https_site()) is Some(_)) ||
+      project_listing,
     )
     return match selected {
       Some(original) => Ok(original)
@@ -1069,7 +1062,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     let prepare = (run, operation, store, source_delegation) => {
       if source_delegation is None &&
         inputs.file is Some(file) &&
-        file.original.prepared_sources() is Some(_) {
+        file.original.prepared_sources() is Some(sources) &&
+        (inputs.resident is None || sources is WholeSet(_)) {
         return Ok(NativeLocalRunWork::File(file))
       }
       guard inputs.resident is Some(resident) else {

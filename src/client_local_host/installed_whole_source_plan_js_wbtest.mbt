@@ -73,14 +73,33 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     },
     Some(provider),
   ).unwrap()
+  let registration = "duckdb"
   let catalog_source = prepare_installed_catalog_whole_source_capacity(
     prepared,
     original,
     contracts,
-    "duckdb",
+    registration,
     @row_source_host.row_input_acquisition_limits(source.acquisition),
   ).unwrap()
   assert_true(physical_equal(catalog_source.original, source.original))
+  let frame = @row_source_host.row_input_acquisition_limits(source.acquisition).page
+  let materialized_catalog = prepare_installed_materialized_catalog_capacity(
+    prepared, original, contracts, registration, 150000, frame,
+  ).unwrap()
+  let limits = @row_source_host.row_input_acquisition_limits(
+    materialized_catalog.acquisition,
+  )
+  assert_eq(limits.max_rows, 150000)
+  assert_true(limits.retention.max_nodes > 150000)
+  assert_true(limits.wire.max_bytes > INSTALLED_ROW_WIRE_BYTES)
+  assert_eq(limits.page.max_bytes, frame.max_bytes)
+  assert_eq(limits.page.max_nodes, frame.max_nodes)
+  assert_eq(limits.page.max_rows, frame.max_rows)
+  assert_eq(limits.wire.max_columns, 1)
+  assert_eq(
+    installed_whole_source_capacity_bytes(materialized_catalog),
+    installed_whole_source_capacity_bytes(catalog_source),
+  )
   let expected_sql = "SELECT \"id\" FROM \"ma\"\"in\".\"récords\""
   let sql_bytes = @utf8.encode(expected_sql).length()
   assert_eq(

@@ -19,18 +19,14 @@ pub fn prepare_local_compute_dispatch(
   metadata~ : @local_driver.LocalManagedMetadataLimits? = None,
   output~ : (@local.LocalExportLimits, Int64?)? = None,
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
-  with_duckdb~ : Bool = false,
+  compute_capabilities~ : Array[@connector.CapabilityDescription] = [],
   meter_input_transfers~ : Bool = false,
 ) -> Result[
   (@connector.CapabilityRegistry, @local_driver.LocalDispatchPreparation),
   LocalComputePreparationIssue,
 ] {
   let declared = @builtin.local_compute_capability
-  let capabilities = if with_duckdb {
-    [declared, @builtin.duckdb_compute_capability]
-  } else {
-    [declared]
-  }
+  let capabilities = [declared, ..compute_capabilities]
   guard @connector.prepare_capability_registry(
       capabilities,
       capabilities.length(),

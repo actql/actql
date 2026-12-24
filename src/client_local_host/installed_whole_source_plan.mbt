@@ -1264,34 +1264,25 @@ pub fn render_installed_catalog_source_sql(
 }
 
 ///|
-/// Retain the original DuckDB Catalog input and the installed column transport limits.
-pub fn prepare_installed_duckdb_whole_source_capacity(
+/// Fund the original Catalog input on the materialization ledger. The reader
+/// retains its separately selected physical page window.
+pub fn prepare_installed_materialized_catalog_capacity(
   prepared : @publication_host.PreparedClientProgram,
-  selection : @sourceviews.SourceAcquisitionRoute,
+  original : @sourceviews.SourceAcquisition,
   contracts : ClientInstalledSequenceContracts,
   registration : String,
   max_rows : Int32,
-  max_page_bytes : Int32,
-  max_page_nodes : Int32,
-  max_page_depth : Int32,
-  max_page_rows : Int32,
+  window : @row_source_host.RowPageLimits,
   input_only~ : Bool = false,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
-  guard selection is @sourceviews.WholeInputRoute(original) else {
-    return Err(Unsupported)
-  }
-  if max_page_depth != @duckdb_input.transport_column_frame_depth() {
-    return Err(Unsupported)
-  }
+  let limits = installed_materialized_row_input_policy(window)
   prepare_installed_catalog_whole_source_capacity(
     prepared,
     original,
     contracts,
     registration,
-    installed_row_input_policy(
-      max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
-    ),
+    { ..limits, max_rows: Int32::min(max_rows, limits.max_rows), },
     input_only~,
     serialization~,
   )

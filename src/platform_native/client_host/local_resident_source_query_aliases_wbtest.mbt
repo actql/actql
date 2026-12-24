@@ -92,13 +92,15 @@ test "adopted resident Source query aliases use the selected view and current re
   ).unwrap()
   for disclosed in [true, false] {
     let checked_refs = []
-    let (prepared, _) = native_local_resident_source_publication(
+    let members = []
+    append_native_local_source_aliases(members, aliases, entry => {
+      checked_refs.push(entry.source_ref)
+      disclosed
+    })
+    let (prepared, _) = native_local_source_publication_from_members(
       environment,
-      aliases,
-      Some(reference => {
-        checked_refs.push(reference)
-        disclosed
-      }),
+      members,
+      Some([]),
     ).unwrap()
     let result = @source_publication.lower_prepared_published_query(
       prepared,

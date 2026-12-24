@@ -139,7 +139,7 @@ pub(all) struct TaskDispatchLimits {
   native_query : @adapter.NativeQueryLimits
   join_validation : @execution_relation.FixedJoinValidationLimits
   native : @compute.DuckDBComputeLimits
-  transport : @adapter.TransportColumnLimits
+  transport : @adapter.TransportFrameBudget
 }
 
 // Type aliases

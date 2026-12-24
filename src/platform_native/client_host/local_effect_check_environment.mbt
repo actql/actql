@@ -21,7 +21,10 @@ pub fn NativeLocalJournalCapture::admit_effect_check_environment_in_original_rea
   context : NativeLocalAdoptedRequestEnvironment,
   declaration : @checked.CheckEnvironment,
 ) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
-  guard (context.source is None || context.source is Some(HttpsSite(_))) &&
+  guard (
+      context.source is None ||
+      context.source.bind(source => source.https_site()) is Some(_)
+    ) &&
     self.retained_operator_settings() is Some(_) else {
     return Err(CustodyLost)
   }

@@ -83,24 +83,27 @@ pub fn NativeLocalFileRun::prepare_installation(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
-  installation : NativeLocalSourceInstallation?,
+  installation : NativeLocalInstalledSources?,
   principal : String,
   environment : @checked.CheckEnvironment,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
-  guard installation is Some(DeclaredFile(original)) else {
-    return Ok(environment)
-  }
+  guard installation is Some(installation) else { return Ok(environment) }
   self
-  .prepare_declarations(
+  .prepare_installed_declarations(
     journal,
-    original,
+    installation,
     principal,
     (retained, working) => {
       journal.fund_saved_result_read_metadata(retained, working)
     },
     effect_runtime=Some(runtime),
   )
-  .bind(declarations => declarations.prepare_check_environment(environment))
+  .bind(declarations => {
+    match declarations {
+      Some(original) => original.prepare_check_environment(environment)
+      None => Ok(environment)
+    }
+  })
 }
 
 ///|
@@ -108,7 +111,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
-  installation : NativeLocalSourceInstallation?,
+  installation : NativeLocalInstalledSources?,
   principal : String,
   connection : String,
   environment : @checked.CheckEnvironment,
@@ -123,44 +126,21 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   ),
   NativeLocalFilePreparationIssue,
 ] {
-  if installation is Some(HttpsSite(source)) {
-    let visible = if checking {
-      let allowed = https_visibility.unwrap_or((connection, resource) => {
-        journal.authorize_in_original_read({
-          principal,
-          connection,
-          resource,
-          operation: "read",
-        })
-        is Ok(@authorization.Allow(_))
-      })
-      Some((journal, allowed, describe_site))
-    } else {
-      None
-    }
-    return native_local_https_site_source_publication(
-      environment,
-      source,
-      journal=Some(journal),
-      checking=visible,
-    ).map(pair => (environment, pair.0, pair.1))
-  }
   self
   .prepare_installation(journal, runtime, installation, principal, environment)
   .bind(environment => {
     native_local_request_source_publication(
       environment,
       self.declared_sources(),
-      resident=match installation {
-        Some(Resident(settings)) => Some(settings)
-        _ => None
-      },
+      installed=installation,
+      journal=Some(journal),
       checking=if checking {
         Some((journal, principal, connection))
       } else {
         None
       },
       https_visibility~,
+      describe_site~,
     ).map(pair => (environment, pair.0, pair.1))
   })
 }
@@ -287,20 +267,6 @@ pub fn NativeLocalFileRun::has_project_listings(self : Self) -> Bool {
 }
 
 ///|
-pub fn NativeLocalFileRun::source_site_ports(
-  self : Self,
-  selected : NativeLocalInstalledPureInputs?,
-  installed : NativeLocalSiteSources?,
-  stop : (() -> Unit)?,
-) -> (NativeLocalSiteSources?, (() -> Unit)?) {
-  guard selected is Some(Site(_)) else { return (None, None) }
-  match self.project_site {
-    Some(_) as original => (original, None)
-    None => (installed, if installed is Some(_) { stop } else { None })
-  }
-}
-
-///|
 pub fn NativeLocalFileRun::prepare_declarations(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -321,6 +287,43 @@ pub fn NativeLocalFileRun::prepare_declarations(
   }
   self.declarations = Some(declarations)
   Ok(declarations)
+}
+
+///|
+/// Prepare every adopted File declaration on the same Read. The declaration
+/// owner checks the selected data and retains its providers as one collection.
+pub fn NativeLocalFileRun::prepare_installed_declarations(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  installation : NativeLocalInstalledSources,
+  principal : String,
+  fund : (Int64, Int64) -> Bool,
+  effect_runtime~ : NativeLocalPackagedRuntime? = None,
+) -> Result[NativeLocalDeclaredFileSources?, NativeLocalFilePreparationIssue] {
+  let originals = installation.originals.filter_map(source => {
+    if source is DeclaredFile(original) {
+      Some(original)
+    } else {
+      None
+    }
+  })
+  if originals.is_empty() {
+    return Ok(None)
+  }
+  if !originals.all(original => journal.declared_file_source_current(original)) {
+    return Err(OriginalUnavailable)
+  }
+  journal
+  .prepare_selected_declared_file_sources(
+    originals,
+    principal,
+    fund,
+    effect_runtime~,
+  )
+  .map(declarations => {
+    self.declarations = Some(declarations)
+    Some(declarations)
+  })
 }
 
 ///|
@@ -387,25 +390,34 @@ pub fn NativeLocalFileRun::file_diagnostic_publication(
 }
 
 ///|
-pub fn[I] NativeLocalFileRun::prepare_request(
+/// Prepare the compiled Source request on its original owner. Only terminal
+/// serialization needs its Whole Plan passed on to adoption.
+pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
   contracts : @local.ClientInstalledSequenceContracts,
-  assets : @host.ClientLocalProductAssets,
-  query_contracts : (String, String)?,
-  declarations~ : NativeLocalDeclaredFileSources? = None,
-  site~ : NativeLocalSiteSources? = None,
-  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation] = [],
-) -> Result[Unit, NativeLocalFilePreparationIssue] {
-  if self.sources is Some(_) {
-    return Err(InputOriginalUnavailable)
+  readers : NativeLocalRequestSourceReaders,
+  query_contracts : () -> Result[(String, String)?, Issue],
+  refuse : (NativeLocalFilePreparationIssue) -> Issue,
+) -> Result[@local.ClientInstalledManagedCapturePlan?, Issue] {
+  if @host.client_compiled_run_serialization(compiled) is Some(component) {
+    return self
+      .prepare_terminal_source_request(
+        parent, input, prepared, request, component, contracts, readers,
+      )
+      .map(value => Some(value))
+      .map_err(refuse)
   }
-  let declarations = match declarations {
-    Some(_) => declarations
-    None => self.declarations
+  if self.sources is Some(_) {
+    return Err(refuse(InputOriginalUnavailable))
+  }
+  let contracts_wire = match query_contracts() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let dispatch_materials = match self.dispatch {
     Some(Request(compiled, definition, placement)) =>
@@ -423,14 +435,16 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     input,
     prepared,
     request,
-    declarations,
+    readers,
     contracts,
-    assets,
-    query_contracts,
-    site~,
+    contracts_wire,
     dispatch_materials~,
-    resident~,
-  ).map(sources => self.sources = Some(sources))
+  )
+  .map(sources => {
+    self.sources = Some(sources)
+    None
+  })
+  .map_err(refuse)
 }
 
 ///|

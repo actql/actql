@@ -32,9 +32,33 @@ priv struct InstalledLocalSubmissionRestart {
 }
 
 ///|
+#external
+pub type NodeInstalledEngine
+
+///|
+pub type NodeInstalledEngineLoader = (String) -> @js_async.Promise[
+  NodeInstalledEngine,
+]
+
+///|
+extern "js" fn node_catalog_engine_read(
+  load : NodeInstalledEngineLoader,
+  registration : String,
+) -> @duckdb_node.NodeInstalledCooperativeSourceRead =
+  #| (load, registration) => limits => async (...args) =>
+  #|   (await load(registration)).read(limits)(...args)
+
+///|
+extern "js" fn node_catalog_engine_compute(
+  load : NodeInstalledEngineLoader,
+  registration : String,
+) -> @duckdb_node.NodeInstalledCooperativeCompute =
+  #| (load, registration) => limits => async (...args) =>
+  #|   (await load(registration)).compute(limits)(...args)
+
+///|
 priv struct InstalledLocalSourcePorts {
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead
-  compute : @duckdb_node.NodeInstalledCooperativeCompute
+  engine : NodeInstalledEngineLoader
   site : @installed_host.NativeLocalSiteSources?
   site_stop : (() -> Unit)?
   site_request : NodeConfiguredHttpsSite
@@ -113,7 +137,6 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelApproval(@installed_host.NativeLocalModelApprovalIssue)
   ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
-  SourcePlan(@client.ClientRequestCapturePlanIssue)
   SourceAcquisitionDeferred
   SourceAcquisitionUnsupported
   FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
@@ -443,7 +466,7 @@ fn InstalledLocalSubmission::prepare(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  source : @installed_host.NativeLocalSourceInstallation?,
+  source : @installed_host.NativeLocalInstalledSources?,
   owner : InstalledLocalRuntime,
   installation : @client.ClientLocalRunInstallationData,
   site : Bool,
@@ -1023,7 +1046,7 @@ async fn InstalledLocalSubmission::run_computation(
   scope : String,
   now : Double,
   input_problem~ : (String, String)? = None,
-  mixed_resident~ : @installed_host.NativeLocalResidentSourceSettingsOriginal? = None,
+  adopted_sources~ : @installed_host.NativeLocalInstalledSources? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard @values.epoch_milliseconds_timestamp(now.to_int64())
     is Some(observed_at) else {
@@ -1188,6 +1211,11 @@ async fn InstalledLocalSubmission::run_computation(
         }
       })
     }
+    let catalog_registration = @builtin.duckdb_source_compute_capability.name
+    let catalog_read = node_catalog_engine_read(
+      physical.engine,
+      catalog_registration,
+    )
     let model = if selected is Some(Model(source)) {
       Some(
         require_installed_local_submission(
@@ -1201,7 +1229,7 @@ async fn InstalledLocalSubmission::run_computation(
             prepared,
             runtime_assets.1,
             source,
-            physical.read,
+            catalog_read,
           ),
         ),
       )
@@ -1247,6 +1275,32 @@ async fn InstalledLocalSubmission::run_computation(
             issue => FileWorkPreparation(issue),
           )
         },
+      }
+    }
+    let prepare_sources = fn(
+      contracts : @client.ClientInstalledSequenceContracts,
+      readers : @installed_host.NativeLocalRequestSourceReaders,
+    ) {
+      (parent, compiled) => {
+        self.file.prepare_compiled_request(
+          parent,
+          input,
+          prepared,
+          request,
+          compiled,
+          contracts,
+          readers,
+          () => runtime.query_contract_assets().map_err(_ => Environment),
+          issue => {
+            match issue {
+              ResidentInstallationCapacity(original) =>
+                SourceInstallationCapacity(original)
+              AcquisitionDeferred => SourceAcquisitionDeferred
+              AcquisitionUnsupported => SourceAcquisitionUnsupported
+              _ => FilePreparation(issue)
+            }
+          },
+        )
       }
     }
     let prepared_inputs : (
@@ -1310,7 +1364,13 @@ async fn InstalledLocalSubmission::run_computation(
         }
         let contracts = source.settings.installed_contracts
         let read = @duckdb_node.node_installed_cooperative_source_read(
-          physical.read,
+          catalog_read,
+        )
+        let readers = self.file.request_source_readers(
+          adopted_sources,
+          journal,
+          None,
+          cooperative=Some(read),
         )
         let (configuration, installations) = require_installed_local_submission(
           source
@@ -1343,55 +1403,15 @@ async fn InstalledLocalSubmission::run_computation(
             .map_err(issue => SourceWork(issue))
           },
           compute: Some(
-            @duckdb_node.node_installed_cooperative_compute(physical.compute),
+            @duckdb_node.node_installed_cooperative_compute(
+              node_catalog_engine_compute(physical.engine, catalog_registration),
+            ),
           ),
           original: self.resident,
         }
         (
           contracts,
-          Some((parent, compiled) => {
-            if @host.client_compiled_run_serialization(compiled)
-              is Some(component) {
-              return self.file
-                .prepare_terminal_source_request(
-                  parent,
-                  input,
-                  prepared,
-                  request,
-                  component,
-                  contracts,
-                  resident=Some((source, root, Some(read))),
-                )
-                .map(value => Some(value))
-                .map_err(issue => FilePreparation(issue))
-            }
-            self.file
-            .prepare_resident_request(
-              parent,
-              input,
-              prepared,
-              request,
-              source,
-              root,
-              runtime_assets.0,
-              cooperative=Some(read),
-            )
-            .map(_ => None)
-            .map_err(issue => {
-              match issue {
-                QueryPlan(_, Some(InstallationCapacity(issue))) =>
-                  SourceInstallationCapacity(issue)
-                QueryPlan(_, Some(AcquisitionDeferred)) =>
-                  SourceAcquisitionDeferred
-                QueryPlan(_, Some(AcquisitionUnsupported)) =>
-                  SourceAcquisitionUnsupported
-                QueryPlan(issue, _) => SourcePlan(issue)
-                WholePlan(issue) => FilePreparation(issue)
-                WholeInstallationCapacity(issue) =>
-                  SourceInstallationCapacity(issue)
-              }
-            })
-          }),
+          Some(prepare_sources(contracts, readers)),
           {
             values: None,
             resident: Some(inputs),
@@ -1399,69 +1419,28 @@ async fn InstalledLocalSubmission::run_computation(
           },
         )
       }
-      Some(File(_, normalization) | Site(normalization)) => {
-        let (site, stop) = self.file.source_site_ports(
-          selected,
+      Some(Sources(normalization)) => {
+        let (_, contracts) = runtime_assets
+        let readers = self.file.request_source_readers(
+          adopted_sources,
+          journal,
           physical.site,
-          physical.site_stop,
-        )
-        let (assets, contracts) = runtime_assets
-        let resident = if mixed_resident is Some(source) {
-          guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
-            return Err(Environment)
-          }
-          let read = @duckdb_node.node_installed_cooperative_source_read(
-            physical.read,
-          )
-          let (_, bindings) = require_installed_local_submission(
-            source
-            .cooperative_bindings(root, read)
-            .map_err(issue => SourceWork(issue)),
-          )
-          bindings
-        } else {
-          []
-        }
-        let query_contracts = require_installed_local_submission(
-          runtime.query_contract_assets().map_err(_ => Environment),
+          cooperative=Some(
+            @duckdb_node.node_installed_cooperative_source_read(catalog_read),
+          ),
         )
         (
           contracts,
-          Some((parent, compiled) => {
-            if @host.client_compiled_run_serialization(compiled)
-              is Some(component) {
-              return self.file
-                .prepare_terminal_source_request(
-                  parent, input, prepared, request, component, contracts,
-                )
-                .map(value => Some(value))
-                .map_err(issue => FilePreparation(issue))
-            }
-            self.file
-            .prepare_request(
-              parent,
-              input,
-              prepared,
-              request,
-              contracts,
-              assets,
-              query_contracts,
-              site~,
-              resident~,
-            )
-            .map(_ => None)
-            .map_err(issue => {
-              match issue {
-                ResidentInstallationCapacity(original) =>
-                  SourceInstallationCapacity(original)
-                _ => FilePreparation(issue)
-              }
-            })
-          }),
+          Some(prepare_sources(contracts, readers)),
           {
             values: None,
             resident: None,
-            file: Some(file_input(normalization, stop)),
+            file: Some(
+              file_input(
+                normalization,
+                physical.site.bind(_ => physical.site_stop),
+              ),
+            ),
           },
         )
       }
@@ -1727,8 +1706,7 @@ pub fn client_installed_local_submit(
   wire : String,
   now : () -> Double,
   signal : @js_async.AbortSignal,
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
-  compute : @duckdb_node.NodeInstalledCooperativeCompute,
+  engine : NodeInstalledEngineLoader,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   source_decision : NodeConfiguredSourceDecision,
@@ -1742,8 +1720,7 @@ pub fn client_installed_local_submit(
       now,
       signal,
       {
-        read,
-        compute,
+        engine,
         site: lease.original.site_source_ports(site),
         site_stop: site.stop_port(),
         site_request: site,
@@ -1764,8 +1741,7 @@ pub fn client_installed_configured_https_submit(
   wire : String,
   now : () -> Double,
   signal : @js_async.AbortSignal,
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
-  compute : @duckdb_node.NodeInstalledCooperativeCompute,
+  engine : NodeInstalledEngineLoader,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   request_body : ConfiguredHttpsRequestBody,
@@ -1792,8 +1768,7 @@ pub fn client_installed_configured_https_submit(
       now,
       signal,
       {
-        read,
-        compute,
+        engine,
         site: original.site_source_ports(site),
         site_stop: site.stop_port(),
         site_request: site,
@@ -2120,8 +2095,10 @@ async fn run_installed_local_submission(
           physical.site is Some(_),
         )
         let refusal = match prepared {
-          Err(Preparation(Request(CheckOutcome(_)))) if context.source
-            is Some(HttpsSite(_)) &&
+          Err(Preparation(Request(CheckOutcome(_)))) if context.source.bind(source => {
+              source.https_site()
+            })
+            is Some(_) &&
             physical.site is Some(site) &&
             submission.parent is Some(parent) &&
             @client.original_source_field_refusal_visible(
@@ -2160,7 +2137,8 @@ async fn run_installed_local_submission(
                   code,
                 ),
               )
-            Some(Resident(_)) if code == "ClientProgramInvalidInput" =>
+            Some(source) if source.resident() is Some(_) &&
+              code == "ClientProgramInvalidInput" =>
               (
                 refusal,
                 original.authored_submit_refusal_report(
@@ -2168,7 +2146,8 @@ async fn run_installed_local_submission(
                   code,
                 ),
               )
-            Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
+            Some(source) if source.declared_file() is Some(_) &&
+              code == "ClientProgramInvalidInput" => {
               let visible = submission.parent is Some(owner) &&
                 @client.reserve_request_native_static_observation(
                   owner, input, publication_wire, 0L,
@@ -2208,8 +2187,10 @@ async fn run_installed_local_submission(
           .resume_original_read_after_preparation()
           .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
         if resumed is Ok(_) && refusal is Some(problem) {
-          let (problem, refusal_report) = if context.source
-            is Some(Resident(source)) &&
+          let (problem, refusal_report) = if context.source.bind(source => {
+              source.resident()
+            })
+            is Some(source) &&
             problem.0 == "ClientProgramInvalidInput" {
             let visible = policy.source_diagnostic_visibility(journal)
             let disclosed = refusal_report is Some(_) &&
@@ -2328,11 +2309,7 @@ async fn run_installed_local_submission(
             scope,
             now,
             input_problem~,
-            mixed_resident=match context.source {
-              Some(HttpsSite(_)) =>
-                context.source.bind(original => original.resident_original())
-              _ => None
-            },
+            adopted_sources=context.source,
           ) {
           Err(Journal(Journal(RequestCancelled))) =>
             installed_local_preparation_problem_reply(

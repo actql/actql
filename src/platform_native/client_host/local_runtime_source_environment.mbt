@@ -548,8 +548,9 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
   if actual == @checked.checking_environment_cid(adopted.environment) {
     return true
   }
-  guard adopted.source is Some(HttpsSite(site)) &&
-    (site.resident is Some(_) || !shared_sources.is_empty()) &&
+  guard adopted.source is Some(sources) &&
+    sources.https_site() is Some(_) &&
+    (sources.resident() is Some(_) || !shared_sources.is_empty()) &&
     self.retained_operator_settings() is Some((_, name, _)) &&
     self.selected_configuration_in_original_read(name) is Ok(bytes) else {
     return false
@@ -582,7 +583,8 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
       is Some(site_environment) else {
       return Err(Journal(RuntimeBinding(EnvironmentMismatch)))
     }
-    let selected = site.resident
+    let selected = sources
+      .resident()
       .map(resident => {
         let binding = resident.binding
         [

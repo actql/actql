@@ -64,15 +64,9 @@ fn prepare_installed_compute_preparation(
       }
       let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
       let mut metered_rows = 0
-      let projected_files = runtime_admission &&
+      let meter_whole_inputs = runtime_admission &&
         owner is Pure(_) &&
-        !whole_capacities.is_empty() &&
-        whole_capacities.all(source => {
-          @row_source_host.row_input_projected_document_limits(
-            source.acquisition,
-          )
-          is Some(_)
-        })
+        !whole_capacities.is_empty()
       // The same Source policy also bounds its receiving Compute. Preserve
       // that original input envelope before quoting and configuring this Plan.
       for capture in captures {
@@ -92,10 +86,11 @@ fn prepare_installed_compute_preparation(
         let limits = @row_source_host.row_input_acquisition_limits(
           source.acquisition,
         )
-        if projected_files {
-          // The page window quotes the prepaid constructor. The selected
-          // projected reader and metered workspace own the aggregate rows.
-          max_rows = Int32::max(max_rows, limits.page.max_rows)
+        if meter_whole_inputs {
+          // A physical page bounds the initial quote. The original Run
+          // reserves its materialized inputs as rows arrive.
+          let window = Int32::min(limits.page.max_rows, limits.max_rows)
+          max_rows = Int32::max(max_rows, window)
           metered_rows = Int32::max(metered_rows, limits.max_rows)
         } else {
           max_rows = Int32::max(max_rows, limits.max_rows)
@@ -120,8 +115,8 @@ fn prepare_installed_compute_preparation(
         scalar_values=true,
         graph=Some(graph),
         graph_offset=first,
-        runtime_admission=projected_files,
-        metered_rows=if projected_files {
+        runtime_admission=meter_whole_inputs,
+        metered_rows=if meter_whole_inputs {
           Some(Int32::max(max_rows, metered_rows))
         } else {
           None
@@ -151,8 +146,12 @@ fn prepare_installed_compute_preparation(
       (tail, configuration, capacity)
     }
   }
-  let resident_duckdb = owner is Pure(_) &&
-    installed_capture_capacities_are_duckdb(captures)
+  let compute_capabilities = if owner is Pure(_) &&
+    installed_capture_capacities_are_duckdb(captures) {
+    [@builtin.duckdb_compute_capability]
+  } else {
+    []
+  }
   let configuration = match
     prepare_client_local_configuration(
       graph,
@@ -162,7 +161,7 @@ fn prepare_installed_compute_preparation(
       local_capacity.provider_execution,
       retained_output,
       provider_factory,
-      with_duckdb=resident_duckdb,
+      compute_capabilities~,
     ) {
     Some(value) => value
     None => return Err(Unsupported)

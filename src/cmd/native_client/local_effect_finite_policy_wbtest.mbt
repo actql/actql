@@ -98,7 +98,7 @@ fn effect_finite_cli_host(
     snapshot_bytes: 8388608L,
     installation_files: names,
     source_file: None,
-    inline_https_with_resident: false,
+    source_configurations: [],
     run_file: Some("run.json"),
     read_file: Some("read.json"),
     run_policy_profile_file: Some("profile.json"),

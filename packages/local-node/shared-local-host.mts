@@ -22,8 +22,7 @@ type RegisteredSdkPhysicalLimits = Readonly<{
 }>;
 
 type DecisionBinder = typeof import('../../adapters/host-common/authorization-gate.mjs').bindHostDecision;
-type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
-type DuckDBPorts = Awaited<ReturnType<DuckDB['loadDuckDBCooperativeRuntime']>>;
+type InstalledEngineLoader = import('../../adapters/host-node/configured-https-host.mjs').InstalledEngineLoader;
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
 
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
@@ -55,8 +54,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined,
     explanation: boolean): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: () => number, signal: AbortSignal,
-    read: (limits: string) => ReturnType<DuckDBPorts['bindCooperativeDuckDBRead']>,
-    compute: (limits: string) => ReturnType<DuckDBPorts['bindCooperativeDuckDBCompute']>,
+    loadEngine: InstalledEngineLoader,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined,
     decide?: ReturnType<DecisionBinder>): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
@@ -111,6 +109,14 @@ export async function loadInstalledNodeHostAbi<Host>() {
   return instantiateInstalledNodeHost<Host>();
 }
 
+export function loadInstalledNodeEngine(signal?: AbortSignal): InstalledEngineLoader {
+  return async registration => {
+    const url = new URL(`./adapters/connectors/${registration}/node/native-runtime.mjs`, import.meta.url);
+    const runtime: {loadInstalledEngine(signal?: AbortSignal): Promise<unknown>} = await import(url.href);
+    return runtime.loadInstalledEngine(signal);
+  };
+}
+
 export async function loadInstalledNodeRuntimeOriginals() {
   const runtime = new URL('./_build/local-runtime/', import.meta.url);
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
@@ -129,7 +135,6 @@ export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp
 
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
-  const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
@@ -228,16 +233,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         }
         if (operation === 'submit-intent' || operation === 'submit-named-intent' || operation === 'restart-intent') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
-          const load = async () => {
-            const runtime: DuckDB = await import(duckdb.href);
-            return runtime.loadDuckDBCooperativeRuntime();
-          };
           const submit = async () => {
             const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now, pending,
-              limits => async (...args) =>
-                (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
-              limits => async (...args) =>
-                (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
+              loadInstalledNodeEngine(pending),
               () => yieldTurn(pending), site?.request(pending), bindDecision?.(pending));
             return JSON.parse(requireHostOperationReply(reply));
           };

@@ -247,7 +247,7 @@ pub(all) struct DuckDBDispatchLimits {
   join_validation : @execution_relation.FixedJoinValidationLimits
   candidate_work : Int32
   execution : @compute.DuckDBComputeLimits
-  transport : @adapter.TransportColumnLimits
+  transport : @adapter.TransportFrameBudget
 }
 
 type DuckDBDispatchModule

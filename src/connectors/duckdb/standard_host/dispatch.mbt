@@ -14,7 +14,7 @@ pub(all) struct TaskDispatchLimits {
   native_query : @duckdb.NativeQueryLimits
   join_validation : @execution.FixedJoinValidationLimits
   native : @duckdb_compute.DuckDBComputeLimits
-  transport : @duckdb.TransportColumnLimits
+  transport : @duckdb.TransportFrameBudget
 }
 
 ///|

@@ -226,7 +226,8 @@ fn NativeLocalSavedEffectAnswer::restore(
         .adopted_sdk_source_in_original_read()
         .map_err(issue => SavedEffectAnswerAdoption(issue)),
       )
-      if source.bind(value => value.source) is Some(DeclaredFile(declared)) {
+      if source.bind(value => value.source).bind(value => value.declared_file())
+        is Some(declared) {
         require_saved_effect_answer(
           self.file
           .prepare_declarations(

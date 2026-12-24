@@ -32,7 +32,7 @@ struct NativeLocalRetainedProductOpening {
   mut operator_host : NativeLocalOperatorHostCapture?
   mut operator_settings : (LocalHostSettings, String, String)?
   mut effect_review_readers : Array[String]
-  mut operator_source : NativeLocalSourceInstallation?
+  mut operator_source : NativeLocalInstalledSources?
   mut mock_project : NativeLocalSdkMockProject?
   mut mock_project_read_failure : @bounded_files.NativeBoundedTextFailure?
   mut sdk_adoption_started : Bool
@@ -664,16 +664,18 @@ pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(
   self : Self,
   requested : String,
 ) -> Bool {
-  guard self.operator_source is Some(source) else { return false }
-  let (name, _) = source.original_configuration()
-  requested == name || requested == "./" + name
+  self.operator_source is Some(source) &&
+  source.originals.any(original => {
+    let (name, _) = original.original_configuration()
+    requested == name || requested == "./" + name
+  })
 }
 
 ///|
 pub fn NativeLocalRetainedProductOpening::has_operator_site(
   self : Self,
 ) -> Bool {
-  self.operator_source is Some(HttpsSite(_))
+  self.operator_source.bind(source => source.https_site()) is Some(_)
 }
 
 ///|
@@ -713,7 +715,7 @@ priv struct NativeLocalRetainedOperatorSelection {
   environment_evidence : String
   body : Bytes
   host : NativeLocalOperatorHostOriginal?
-  source : NativeLocalSourceInstallation?
+  source : NativeLocalInstalledSources?
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
   model_authorization : NativeLocalModelAuthorizationOriginal?
   effect_review_readers : Array[String]
@@ -817,47 +819,26 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         )
       }
     }
-    let source = match settings.source_file {
-      None => None
-      Some(file) => {
-        guard files.contains(file) else { return Err(CustodyLost) }
-        let original = if file == name {
+    let originals = settings.admit_source_originals(
+      name,
+      file => {
+        if file == name {
           body
         } else {
-          let (original, _) = retained_product_value(
+          retained_product_value(
             local_adoption_read(root, file, 65536L, prepare~),
-          )
-          original
+          ).0
         }
-        let installation = admit_native_local_source_original(
-          file,
-          original,
-          operator_configuration=file == name,
-          funding?,
-        )
-        let installation = if settings.inline_https_with_resident {
-          guard installation is Resident(resident) &&
-            admit_native_local_source_original(
-              name,
-              body,
-              operator_configuration=true,
-              funding?,
-            )
-            is HttpsSite(site) else {
-            return Err(CustodyLost)
-          }
-          HttpsSite(site.with_resident(resident))
-        } else {
-          installation
-        }
-        guard installation.site_file_is_selected(settings.installation_files) else {
-          return Err(CustodyLost)
-        }
-        Some(installation)
-      }
+      },
+      funding?,
+    )
+    let source = if originals.originals.is_empty() {
+      None
+    } else {
+      Some(originals)
     }
     if !settings.source_acquisition_answering_authorities.is_empty() {
-      guard source is Some(Resident(original)) &&
+      guard originals.resident() is Some(original) &&
         settings.source_acquisition_answering_authorities.all(selection => {
           original.settings.sources.any(source => {
             source.source_ref == selection.0
@@ -1189,25 +1170,13 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
       Err(issue) => return Err(issue)
     }
     retain(adoption)
-    let resident = operator
-      .bind(value => value.source)
-      .bind(source => source.resident_original())
     if adoption
       .open(
         construction~,
         operator_host~,
         canonical_journal=true,
         journal_open=Some(self.journal_open),
-        resident_source=resident.map(value => value.binding),
-        https_source=operator.bind(value => {
-          match value.source {
-            Some(HttpsSite(site)) => Some(site)
-            _ => None
-          }
-        }),
-        additional_resident_sources=resident
-          .map(value => value.additional)
-          .unwrap_or([]),
+        source_originals=operator.bind(value => value.source),
         retained_sdk_read=operator is None && configured_account is None,
         read_effective_account~,
         retained_product=Some(self),
@@ -1234,16 +1203,10 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           Err(issue) => return Err(issue)
         }
         if selection.source is Some(source) {
-          let (name, bytes) = source.original_configuration()
-          match session.selected_configuration(name) {
-            Ok(original) if original == bytes => ()
-            Ok(_) => return Err(SourceChanged)
-            Err(issue) => return Err(issue)
-          }
-          if source is HttpsSite(site) && site.resident is Some(resident) {
-            let binding = resident.binding
-            match session.selected_configuration(binding.name) {
-              Ok(original) if original == binding.body => ()
+          for original in source.originals {
+            let (name, bytes) = original.original_configuration()
+            match session.selected_configuration(name) {
+              Ok(original) if original == bytes => ()
               Ok(_) => return Err(SourceChanged)
               Err(issue) => return Err(issue)
             }

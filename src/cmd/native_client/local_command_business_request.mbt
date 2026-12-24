@@ -155,7 +155,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   capture : @local_host.NativeLocalJournalCapture,
   intent : @run_host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
-  resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
+  sources : @local_host.NativeLocalInstalledSources,
   project : @source_publication.PreparedPublishedQueryEnvironment?,
   values_max_rows : Int32?,
 ) -> (
@@ -183,7 +183,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
       )
     }
     let publication = project.unwrap_or_else(() => {
-      local_command_project_publication(environment, resident~).0
+      local_command_project_publication(environment, installed=Some(sources)).0
     })
     match
       @local_host.prepare_native_client_authored_request_input(
@@ -315,46 +315,40 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
     None => stop("PackagedLocalRuntimeChanged")
   }
-  let resident_root = if self.file_source is None &&
-    self.resident_source is Some(_) {
-    local_host_result(self.capture.managed_root_path_in_original_read())
-  } else {
-    None
-  }
+  let readers = business.file.request_source_readers(
+    Some(self.configuration.sources),
+    self.capture,
+    self.site,
+  )
   self.original.with_business_request(self.capture, () => {
-    let captured = if self.file_source is Some(_) || self.site is Some(_) {
-      guard @local_host.native_client_submitted_preparation(self.preparation)
-        is Computation(prepared) else {
-        stop("LocalBusinessOriginalUnavailable")
-      }
+    guard @local_host.native_client_submitted_preparation(self.preparation)
+      is Computation(prepared) else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    let captured = @run_host.prepared_client_has_checked_sources(prepared)
+    let whole_plan = if captured {
       match
-        business.file.prepare_request(
+        business.file.prepare_compiled_request(
           parent,
           input,
           prepared,
           request,
+          selected.compiled,
           self.installed_contracts,
-          self.assets,
-          query_contracts,
-          declarations=self.file_source,
-          site=self.site,
+          readers,
+          () => Ok(query_contracts),
+          issue => issue,
         ) {
-        Ok(_) => ()
+        Ok(value) => value
+        Err(ResidentInstallationCapacity(issue)) =>
+          return Err(InstallationCapacity(issue))
+        Err(AcquisitionDeferred) => return Err(AcquisitionDeferred)
+        Err(AcquisitionUnsupported) => return Err(AcquisitionUnsupported)
         Err(issue) =>
           local_command_file_preparation_failure(self.original, issue)
       }
-      true
-    } else if self.resident_source is Some(_) {
-      guard resident_root is Some(root) else {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      match
-        self.prepare_resident_request_capture(parent, input, request, root) {
-        Ok(_) => true
-        Err(issue) => return Err(issue)
-      }
     } else {
-      false
+      None
     }
     let run = match
       selected.adopt_computation_request(
@@ -362,9 +356,10 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         input,
         self.installed_contracts,
         request,
-        captured,
+        captured && whole_plan is None,
         business.request_body,
         () => business.request_body = None,
+        whole_plan~,
       ) {
       Ok(run) => run
       Err(ComputationCaptureRequest(BodyReturn(_))) =>

@@ -2,17 +2,18 @@
 package "actql/actql/connectors/duckdb/host_native"
 
 import {
+  "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/adapter",
   "actql/actql/connectors/duckdb/adapters/native",
   "actql/actql/connectors/duckdb/compute",
-  "actql/actql/connectors/duckdb/driver",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/duckdb/standard_host",
   "actql/actql/connectors_builtin",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/physical_resources",
+  "actql/actql/physical_strategy",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/retained_task_file",
@@ -25,6 +26,8 @@ import {
 pub fn admit_native_operational_estimate(@standard_host.StrategyHostDispatch, @physical_strategy_host.PolicyRequest, String, String, String, @trusted_clock.NativeTrustedClock) -> Result[@physical_strategy_host.OperationalEstimateSidecar, NativeStandardPolicyIssue]
 
 pub fn bind_native_parameter(@native.Query, Int32, @adapter.PhysicalParameter) -> Result[Unit, NativeParameterBindingIssue]
+
+pub fn bind_native_standard_compute_dispatch(@physical_strategy_host.CapturedDAG, @standard_host.StrategyDispatchPreparation, Array[@standard_host.DispatchEstimateProfile], @physical_strategy_host.SearchLimits, NativeComputeImportLimits, Int64, Int64, native_operations? : NativeSourceOperations?, retained_profile? : NativeStrategyRetainedOutputProfile?, selected_registration? : String?) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue]
 
 pub fn close_native_acquisition_runtime(NativeAcquisitionRuntime) -> Unit
 
@@ -48,7 +51,7 @@ pub fn execute_native_compute_runtime(NativeComputeRuntime) -> Result[@execution
 
 pub fn execute_native_strategy_compute_runtime(NativeStrategyComputeRuntime, retained_source? : (@execution_relation.ProducerRead) -> NativeComputeRetainedInput?) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeFailure]
 
-pub fn execute_native_strategy_compute_task(NativeStrategyComputeRun, @driver.StrategyComputeHostConfiguration, @native.Database, NativeComputeImportLimits, Int64, Int64, retained_profile? : NativeStrategyRetainedOutputProfile, additional_retained_source? : (@execution_relation.ProducerRead) -> NativeComputeRetainedInput?) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeRunIssue]
+pub fn execute_native_strategy_compute_task(NativeStrategyComputeRun, @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration, @native.Database, NativeComputeImportLimits, Int64, Int64, retained_profile? : NativeStrategyRetainedOutputProfile, additional_retained_source? : (@execution_relation.ProducerRead) -> NativeComputeRetainedInput?) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeRunIssue]
 
 pub fn execute_next_native_standard_strategy_task(NativeStandardStrategyRun, original_task? : Int32) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue]
 
@@ -112,6 +115,8 @@ pub fn prepare_native_performance_input(@standard_host.StrategyHostDispatch, @ex
 
 pub fn prepare_native_read_only_source_binding(@host.NativeHostConfiguration, String, Int64) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue]
 
+pub fn prepare_native_standard_compute_dispatch(@physical_strategy.CheckedDAG, @physical_strategy.CheckedDAG, @physical_resources.Ledger, Array[@execution_relation.GeneratedSequence], @standard_host.TaskDispatchLimits, Array[@standard_host.DispatchEstimateProfile], local_original? : (@connector_sdk.CapabilityRegistry, @actql/actql/connectors/local/driver.LocalDispatchPreparation)?) -> Result[(@standard_host.StrategyDispatchPreparation, Array[@standard_host.DispatchEstimateProfile]), NativeStandardStrategyRunIssue]
+
 pub fn prepare_native_standard_policy_consultation(@standard_host.StrategyHostDispatch, @http_client.Client, @trusted_clock.NativeTrustedClock, String, String, String, String, String, Int64, Int32, (@physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyCandidateSet) -> Bool) -> Result[NativeStandardPolicyConsultation?, NativeStandardPolicyIssue]
 
 pub fn prepare_native_standard_strategy_performance_choice(NativeStandardStrategyRun) -> Result[Unit, NativeStandardStrategyRunIssue]
@@ -126,9 +131,9 @@ pub fn read_native_standard_task_output(NativeStandardStrategyRun, Int32, Int32,
 
 pub fn start_native_acquisition_runtime(@host.NativeHostConfiguration, String, @native.Database) -> Result[NativeAcquisitionRuntime, @host.NativeHostIssue]
 
-pub fn start_native_compute_runtime(@driver.ComputeHostConfiguration, @native.Database, NativeComputeImportLimits) -> Result[NativeComputeRuntime, NativeComputeExecutionIssue]
+pub fn start_native_compute_runtime(@actql/actql/connectors/duckdb/driver.ComputeHostConfiguration, @native.Database, NativeComputeImportLimits) -> Result[NativeComputeRuntime, NativeComputeExecutionIssue]
 
-pub fn start_native_strategy_compute_runtime(@driver.StrategyComputeHostConfiguration, @native.Database, NativeComputeImportLimits, Int64, Int64, retained_profile? : NativeStrategyRetainedOutputProfile) -> Result[NativeStrategyComputeRuntime, NativeStrategyComputeIssue]
+pub fn start_native_strategy_compute_runtime(@actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration, @native.Database, NativeComputeImportLimits, Int64, Int64, retained_profile? : NativeStrategyRetainedOutputProfile) -> Result[NativeStrategyComputeRuntime, NativeStrategyComputeIssue]
 
 // Errors
 
@@ -307,7 +312,6 @@ pub(all) enum NativeReadOnlySourceIssue {
 type NativeSourceOperations
 pub fn NativeSourceOperations::cooperative_read(Self) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[CooperativeSourceFailure] noraise
 pub fn NativeSourceOperations::open_read_only(Self, NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String) -> Result[NativeAcquisitionRuntime, NativeReadOnlySourceIssue]
-pub fn NativeSourceOperations::open_strategy_run(Self, @standard_host.StrategyHostDispatch, NativeComputeImportLimits, Int64, Int64, NativeStrategyRetainedOutputProfile?) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue]
 pub fn NativeSourceOperations::scan_broad(Self, NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, () -> Bool) -> Result[BroadSourceScan, CooperativeSourceFailure]
 
 pub struct NativeStandardPolicyConsultation {

@@ -212,6 +212,186 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
 
 ///|
 #cfg(target="js")
+async test "shared HTTP Source materializes more than one hundred thousand cells on its original RowRun" {
+  let rows_per_page = 20
+  let pages = 50
+  let width = 102
+  let rows = rows_per_page * pages
+  let page : @row_source_host.RowPageLimits = {
+    max_bytes: 64000,
+    max_nodes: 4096,
+    max_depth: 10,
+    max_rows: rows_per_page,
+  }
+  let policy = installed_materialized_row_input_policy(page)
+  let transfer_bytes = (pages * page.max_bytes).to_int64()
+  let limits = {
+    ..policy,
+    max_rows: rows,
+    wire: { ..policy.wire, max_columns: width, },
+  }
+  let provider = installed_json_source_reader_capacity(
+    [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+    rows_per_page,
+    width,
+  ).unwrap()
+  let plan = effect_operation_source_plan_fixture(
+    whole_inputs=true,
+    provider=Some(provider),
+    source_width=width,
+    whole_policy=Some(limits),
+    whole_transfer_bytes=Some(transfer_bytes),
+    runtime_admission=true,
+  )
+  let quote = prepared_installed_effect_managed_requirements(plan)
+  let policy = client_local_resource_policy()
+  quote[4] = policy.retained_bytes
+  quote[5] = policy.execution_bytes
+  let (input, initial, ledger, capacity) = effect_preparation_test_capacity(
+    plan, quote,
+  )
+  let owner = begin_preparation_owned_installed_effect_managed_run(
+    initial,
+    input,
+    capacity,
+    plan.prepared,
+    plan.request,
+    plan,
+  ).unwrap()
+  let (declaration, _) = plan.whole_sources[0].unwrap()
+  let (read, original, acquisition, source) = begin_installed_effect_managed_whole_source_read(
+    owner,
+    plan.prepared,
+    plan.request,
+    declaration,
+    0,
+  ).unwrap()
+  let first_id = ordinal => 200000 + ordinal * rows_per_page
+  let page_body = ordinal => {
+    let entries = Array::makei(rows_per_page, index => {
+      let fields = Array::makei(width, column => {
+        let name = if column == 0 {
+          "id"
+        } else {
+          "field_" + column.to_string()
+        }
+        "\"\{name}\":\{first_id(ordinal) + index}"
+      })
+      "{" + fields.join(",") + "}"
+    })
+    @utf8.encode("[" + entries.join(",") + "]")
+  }
+  let pages_seen = Ref(0)
+  let response_bytes = Ref(0L)
+  let before = @resources.ledger_usage(ledger)
+  let captured = capture_installed_http_source(
+    OriginalWholeRead(read, original, acquisition, source),
+    ledger,
+    "materialized-http-source",
+    {
+      page,
+      max_rows: rows,
+      max_pages: pages,
+      max_responses: pages,
+      transfer_bytes,
+      execution_bytes: page.max_bytes.to_int64(),
+    },
+    {
+      request: (_, _) => Ok({ operation: "read", path: "/read", body: b"", }),
+      response_capacity: None,
+      consume: (_, response, _) => {
+        let wire = @utf8.decode(response.body()) catch {
+          _ => return Err("invalid fixture response")
+        }
+        let first = first_id(pages_seen.val)
+        pages_seen.val += 1
+        Ok(
+          Rows({
+            rows_wire: wire,
+            row_count: rows_per_page,
+            row_keys: Array::makei(rows_per_page, i => (first + i).to_string()),
+            position: if pages_seen.val == pages {
+              Done
+            } else {
+              Cursor(pages_seen.val.to_string())
+            },
+          }),
+        )
+      },
+    },
+    request => {
+      Some({
+        operation: request.operation,
+        verb: Get,
+        path: request.path,
+        headers: [],
+        response_headers: [],
+        body: request.body,
+        max_request_bytes: 0,
+        max_response_bytes: page.max_bytes,
+      })
+    },
+    (_, ordinal, enter, charge) => {
+      guard ordinal == pages_seen.val && enter() else {
+        return Err("unexpected HTTP request")
+      }
+      let body = page_body(ordinal)
+      guard charge(body) is Ok(receipt) else {
+        return Err("original HTTP response was not admitted")
+      }
+      response_bytes.val += body.length().to_int64()
+      Ok(
+        (
+          {
+            response: {
+              response: { accepted: true, status: 200, headers: [], body, },
+              use_cid: "large-original-response-\{ordinal}",
+            },
+            retry_after: None,
+            observed_at_ms: 1L,
+            authorised_until_ms: 99L,
+          },
+          receipt,
+        ),
+      )
+    },
+    () => true,
+    () => true,
+    _ => Ok(()),
+    () => true,
+  )
+  let captured = match captured {
+    Ok(value) => value
+    Err(Codec(issue) | Exchange(issue)) => fail(issue)
+    Err(
+      Row(Physical(issue))
+      | Read(Resource(issue))
+      | Read(Acquisition(Physical(issue))),
+    ) =>
+      fail(
+        "HTTP capture after \{pages_seen.val} pages: " + @debug.to_string(issue),
+      )
+    Err(Row(Source(_)) | Read(Acquisition(Source(_)))) =>
+      fail("the original reader refused a row after \{pages_seen.val} pages")
+    Err(_) =>
+      fail("the original HTTP capture stopped after \{pages_seen.val} pages")
+  }
+  let original = @row_source_host.row_capture_original_read(captured).unwrap()
+  assert_eq(@execution.supplied_relation_read_row_count(original), rows)
+  assert_eq(pages_seen.val, pages)
+  let spent = @resources.ledger_usage(ledger)
+  assert_true(response_bytes.val > 1000000L)
+  assert_eq(
+    spent.transferred_bytes - before.transferred_bytes,
+    response_bytes.val,
+  )
+  retire_installed_source_read(read).unwrap()
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
+#cfg(target="js")
 async test "shared HTTP Source holds its real RowRun until the original transport stops" {
   let provider = installed_json_source_reader_capacity(
     [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],

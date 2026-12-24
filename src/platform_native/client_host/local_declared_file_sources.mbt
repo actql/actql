@@ -42,6 +42,8 @@ pub enum NativeLocalFilePreparationIssue {
   Authority(NativeLocalAdoptionIssue)
   Selection
   MissingQueryContracts
+  AcquisitionDeferred
+  AcquisitionUnsupported
   Capacity
   FileInputs(@local.ClientRequestNativeFileSourceIssue)
   Requirement(@local.ClientLocalQueryIssue)
@@ -90,7 +92,7 @@ pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
     return Err(OriginalUnavailable)
   }
   self.prepare_selected_declared_file_sources(
-    original,
+    [original],
     principal,
     fund,
     effect_runtime~,
@@ -100,16 +102,12 @@ pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
 ///|
 fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
   self : Self,
-  original : NativeLocalDeclaredFileSourceOriginal,
+  originals : Array[NativeLocalDeclaredFileSourceOriginal],
   principal : String,
   fund : (Int64, Int64) -> Bool,
   effect_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
   let sources = try {
-    let (connections, catalog, data_file) = original.material
-    if catalog.count() == 0 || catalog.count() != connections.count() {
-      raise FilePreparationStop(Installation)
-    }
     let declarations = []
     let listings = []
     let effect_writes = []
@@ -121,72 +119,78 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     }
     let mut prepared = false
     defer (if !prepared { sources.retire() })
-    for index in 0..<catalog.count() {
-      guard catalog.mock_source_at(connections, index)
-        is Some((connection, provider, wire)) else {
-        raise FilePreparationStop(OriginalUnavailable)
+    for original in originals {
+      let (connections, catalog, data_file) = original.material
+      if catalog.count() == 0 || catalog.count() != connections.count() {
+        raise FilePreparationStop(Installation)
       }
-      guard @rows.relation_public_projection_construction_inventory(wire)
-        is Some(projection) &&
-        @execution.preparation_representation_cost(projection) is Some(bytes) else {
-        raise FilePreparationStop(Layout)
-      }
-      if !fund(bytes, bytes) {
-        raise FilePreparationStop(Funding)
-      }
-      let source = native_local_file_preparation_result(
-        prepare_local_project_file_declaration(
-          connection,
-          provider,
-          catalog.original_wire(),
-          wire,
-          data_file,
-          previous_writable_sources=if effect_runtime is Some(_) {
-            Some(declarations)
-          } else {
-            None
-          },
-        ).map_err(issue => {
-          match issue {
-            Source(cause) => DeclarationRow(cause)
-            Mapping(_) | OverlappingWritableCollections => Layout
-          }
-        }),
-      )
-      declarations.push(source)
-      if effect_runtime is Some(runtime) &&
-        effect_runtime_cid is None &&
-        !source._retained_writes.is_empty() {
-        guard runtime.manifest() is Ok(manifest) else {
+      for index in 0..<catalog.count() {
+        guard catalog.mock_source_at(connections, index)
+          is Some((connection, provider, wire)) else {
           raise FilePreparationStop(OriginalUnavailable)
         }
-        effect_runtime_cid = Some(
-          native_local_file_effect_runtime_cid(manifest),
+        guard @rows.relation_public_projection_construction_inventory(wire)
+          is Some(projection) &&
+          @execution.preparation_representation_cost(projection) is Some(bytes) else {
+          raise FilePreparationStop(Layout)
+        }
+        if !fund(bytes, bytes) {
+          raise FilePreparationStop(Funding)
+        }
+        let source = native_local_file_preparation_result(
+          prepare_local_project_file_declaration(
+            connection,
+            provider,
+            catalog.original_wire(),
+            wire,
+            data_file,
+            previous_writable_sources=if effect_runtime is Some(_) {
+              Some(declarations)
+            } else {
+              None
+            },
+          ).map_err(issue => {
+            match issue {
+              Source(cause) => DeclarationRow(cause)
+              Mapping(_) | OverlappingWritableCollections => Layout
+            }
+          }),
         )
-      }
-      let (listing, writes) = native_local_file_preparation_result(
-        self
-        .prepare_file_installation_ports(
-          source,
-          principal,
-          include_listings=true,
-          effect_runtime_cid~,
-        )
-        .map_err(issue => {
-          match issue {
-            Listing(cause) => DeclarationRow(cause)
-            Authority(cause) => Authority(cause)
-            _ => Installation
+        declarations.push(source)
+        if effect_runtime is Some(runtime) &&
+          effect_runtime_cid is None &&
+          !source._retained_writes.is_empty() {
+          guard runtime.manifest() is Ok(manifest) else {
+            raise FilePreparationStop(OriginalUnavailable)
           }
-        }),
-      )
-      if listing is Some(listing) {
-        listings.push(listing)
+          effect_runtime_cid = Some(
+            native_local_file_effect_runtime_cid(manifest),
+          )
+        }
+        let (listing, writes) = native_local_file_preparation_result(
+          self
+          .prepare_file_installation_ports(
+            source,
+            principal,
+            include_listings=true,
+            effect_runtime_cid~,
+          )
+          .map_err(issue => {
+            match issue {
+              Listing(cause) => DeclarationRow(cause)
+              Authority(cause) => Authority(cause)
+              _ => Installation
+            }
+          }),
+        )
+        if listing is Some(listing) {
+          listings.push(listing)
+        }
+        effect_writes.append(writes)
       }
-      effect_writes.append(writes)
-    }
-    if !self.declared_file_source_current(original) {
-      raise FilePreparationStop(OriginalUnavailable)
+      if !self.declared_file_source_current(original) {
+        raise FilePreparationStop(OriginalUnavailable)
+      }
     }
     prepared = true
     sources

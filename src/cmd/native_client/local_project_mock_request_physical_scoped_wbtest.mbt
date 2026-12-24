@@ -2200,9 +2200,8 @@ fn native_pure_file_capture_plan(
     facility.input,
     prepared,
     request,
-    Some(@local_host.native_local_project_file_sources(original.sources, None)),
+    @local_host.native_local_project_file_sources(original.sources, None).request_source_readers(),
     contracts,
-    assets,
     direct,
     [source],
   ).native_file_route_value("prepare the original Whole plan")

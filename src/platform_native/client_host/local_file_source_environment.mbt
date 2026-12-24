@@ -299,6 +299,22 @@ pub fn native_local_file_publication(
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
+  native_local_source_publication_from_members(
+    environment,
+    aliases,
+    Some(updates),
+  )
+}
+
+///|
+fn native_local_source_publication_from_members(
+  environment : @checked.CheckEnvironment,
+  aliases : Array[Json],
+  updates : Array[Json]?,
+) -> Result[
+  (@source_publication.PreparedPublishedQueryEnvironment, String),
+  NativeLocalFilePreparationIssue,
+] {
   native_local_file_publication_wire(environment, aliases, updates).bind(wire => {
     @source_publication.prepare_published_query_environment(environment, wire)
     .map(value => (value, wire))
@@ -310,15 +326,18 @@ pub fn native_local_file_publication(
 fn native_local_file_publication_wire(
   environment : @checked.CheckEnvironment,
   aliases : Array[Json],
-  updates : Array[Json],
+  updates : Array[Json]?,
 ) -> Result[String, NativeLocalFilePreparationIssue] {
-  let body : Json = {
+  let fields = {
     "environmentCid": Json::string(
       @checked.checking_environment_cid(environment),
     ),
     "aliases": Json::array(aliases),
-    "updateTargets": Json::array(updates),
   }
+  if updates is Some(targets) {
+    fields["updateTargets"] = Json::array(targets)
+  }
+  let body = Json::object(fields)
   guard local_project_mock_relation_wire(body) is Ok(wire) else {
     return Err(Environment)
   }
@@ -326,124 +345,46 @@ fn native_local_file_publication_wire(
 }
 
 ///|
-fn native_local_https_site_source_publication(
-  environment : @checked.CheckEnvironment,
+fn collect_native_local_https_source_aliases(
   source : NativeLocalHttpsSiteSourceOriginal,
-  journal~ : NativeLocalJournalCapture? = None,
-  checking~ : (
-    NativeLocalJournalCapture,
-    (String, String) -> Bool,
-    ((String) -> NativeLocalSiteProfile?)?,
-  )? = None,
-) -> Result[
-  (@source_publication.PreparedPublishedQueryEnvironment, String),
-  NativeLocalFilePreparationIssue,
-] {
-  let aliases = match checking {
-    Some((journal, allowed, Some(describe))) => {
-      let output = StringBuilder()
-      output.write_char('[')
-      let mut separated = false
-      for site in source.sites {
-        let original = native_local_operator_settings_cursor(
-          Some((retained, working) => {
-            journal.fund_saved_result_read_metadata(retained, working)
-          }),
-          site.query_aliases_wire,
-          max_input_bytes=65536,
-        ) catch {
-          _ => return Err(Environment)
-        }
-        guard @decode.array_length(original) is Some(count) else {
-          return Err(Environment)
-        }
-        let units = site.query_aliases_wire.length().to_int64()
-        // The projection copies selected spans out of the admitted UTF-8 wire.
-        guard journal.fund_saved_result_read_metadata(2L * units, 3L * units) else {
-          return Err(Environment)
-        }
-        let wire = @utf8.encode(site.query_aliases_wire)
-        for index in 0..<count {
-          guard @decode.element_at(original, index) is Some(entry) &&
-            @decode.lookup_original_field(entry, "sourceRef") is Some(field) &&
-            @decode.text(field) is Ok(reference) else {
-            return Err(Environment)
-          }
-          guard describe(reference) is Some(profile) &&
-            @rows.row_declaration_view(profile.declaration, reference)
-            is Some(view) &&
-            allowed(profile.connection, view.resource) else {
-            continue
-          }
-          let span = @decode.cursor_span(entry)
-          let item = @utf8.decode(wire[span.start_byte:span.end_byte]) catch {
-            _ => return Err(Environment)
-          }
-          if separated {
-            output.write_char(',')
-          }
-          output.write_string(item)
-          separated = true
-        }
-      }
-      output.write_char(']')
-      output.to_string()
-    }
-    Some(_) => "[]"
-    None =>
-      match source.sites {
-        [site] => site.query_aliases_wire
-        _ => {
-          let units = source.sites.fold(
-            (total, site) => total + site.query_aliases_wire.length().to_int64(),
-            init=2L,
+  aliases : Array[Json],
+  journal : NativeLocalJournalCapture?,
+  checking : Bool,
+  visible : (String, String) -> Bool,
+  describe : ((String) -> NativeLocalSiteProfile?)?,
+) -> Result[Unit, NativeLocalFilePreparationIssue] {
+  for site in source.sites {
+    if journal is Some(read) {
+      let units = site.query_aliases.fold(
+        (size, entry) => {
+          size +
+          100L +
+          6L *
+          (
+            entry.name.length().to_int64() +
+            entry.source_ref.length().to_int64() +
+            entry.view_cid.length().to_int64() +
+            entry.schema_cid.length().to_int64()
           )
-          if journal is Some(read) &&
-            !read.fund_saved_result_read_metadata(2L * units, 6L * units) {
-            return Err(Environment)
-          }
-          let output = StringBuilder()
-          output.write_char('[')
-          let mut separated = false
-          for site in source.sites {
-            let wire = site.query_aliases_wire
-            if wire != "[]" {
-              if separated {
-                output.write_char(',')
-              }
-              output.write_string(wire[1:wire.length() - 1].to_owned())
-              separated = true
-            }
-          }
-          output.write_char(']')
-          output.to_string()
-        }
+        },
+        init=0L,
+      )
+      guard read.fund_saved_result_read_metadata(2L * units, 3L * units) else {
+        return Err(Environment)
       }
+    }
+    append_native_local_source_aliases(aliases, site.query_aliases, entry => {
+      !checking ||
+      (
+        describe is Some(describe) &&
+        describe(entry.source_ref) is Some(profile) &&
+        @rows.row_declaration_view(profile.declaration, entry.source_ref)
+        is Some(view) &&
+        visible(profile.connection, view.resource)
+      )
+    })
   }
-  let wire = "{\"environmentCid\":\"" +
-    @checked.checking_environment_cid(environment) +
-    "\",\"aliases\":" +
-    aliases +
-    "}"
-  @source_publication.prepare_published_query_environment(environment, wire)
-  .map(value => (value, wire))
-  .map_err(issue => Publication(issue))
-}
-
-///|
-pub fn NativeLocalHttpsSiteSourceOriginal::prepare_publication(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  environment : @checked.CheckEnvironment,
-) -> Result[
-  @source_publication.PreparedPublishedQueryEnvironment,
-  NativeLocalFilePreparationIssue,
-] {
-  native_local_https_site_source_publication(
-    environment,
-    self,
-    journal=Some(journal),
-  ).map(pair => pair.0)
+  Ok(())
 }
 
 ///|
@@ -478,7 +419,7 @@ fn native_local_file_source_publication_wire(
   native_local_file_publication_wire(
     environment,
     aliases,
-    native_local_file_effect_update_aliases(writes, visible),
+    Some(native_local_file_effect_update_aliases(writes, visible)),
   )
 }
 
@@ -509,95 +450,107 @@ pub fn native_local_file_effect_update_aliases(
 }
 
 ///|
-fn native_local_resident_source_publication(
-  environment : @checked.CheckEnvironment,
-  originals : Array[NativeLocalResidentSourceQueryAlias],
-  visible : ((String) -> Bool)?,
-) -> Result[
-  (@source_publication.PreparedPublishedQueryEnvironment, String),
-  NativeLocalFilePreparationIssue,
-] {
-  let aliases : Array[Json] = []
-  for original in originals {
-    if visible is Some(allowed) && !allowed(original.source_ref) {
-      continue
-    }
-    aliases.push({
-      "name": Json::string(original.name),
-      "sourceRef": Json::string(original.source_ref),
-      "sourceViewContractCid": Json::string(original.view_cid),
-      "schemaContractCid": Json::string(original.schema_cid),
-    })
+fn NativeLocalSourceQueryAlias::publication_member(self : Self) -> Json {
+  {
+    "name": Json::string(self.name),
+    "sourceRef": Json::string(self.source_ref),
+    "sourceViewContractCid": Json::string(self.view_cid),
+    "schemaContractCid": Json::string(self.schema_cid),
   }
-  native_local_file_publication(environment, aliases, [])
 }
 
 ///|
-/// Metadata for a Local check or submission. The static caller may disclose
-/// only aliases that its original Read authorizes without opening a Source.
+fn append_native_local_source_aliases(
+  aliases : Array[Json],
+  entries : Array[NativeLocalSourceQueryAlias],
+  visible : (NativeLocalSourceQueryAlias) -> Bool,
+) -> Unit {
+  for entry in entries {
+    if visible(entry) {
+      aliases.push(entry.publication_member())
+    }
+  }
+}
+
+///|
+/// The Request supplies the adopted originals and one visibility policy.
+/// Collect every exposed alias as data before writing the publication.
 pub fn native_local_request_source_publication(
   environment : @checked.CheckEnvironment,
   sources : NativeLocalDeclaredFileSources?,
-  resident~ : NativeLocalResidentSourceSettingsOriginal? = None,
+  installed~ : NativeLocalInstalledSources? = None,
+  journal~ : NativeLocalJournalCapture? = None,
   checking~ : (NativeLocalJournalCapture, String, String)? = None,
   https_visibility~ : ((String, String) -> Bool)? = None,
+  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
-  if sources is Some(sources) {
-    let visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = match
-      https_visibility {
-      Some(allowed) =>
-        Some((source, resource) => {
-          allowed(source._retained_connection, resource)
-        })
-      None =>
-        checking.map(pair => {
-          let (capture, principal, _) = pair
-          (source, resource) => {
-            capture.file_source_alias_visible_in_original_read(
-              principal, source, resource,
-            )
-          }
-        })
-    }
-    return native_local_file_source_publication(
-      environment,
-      sources.declarations,
-      sources.effect_writes,
-      visible~,
-    )
+  let visible = https_visibility.unwrap_or((connection, resource) => {
+    guard checking is Some((capture, principal, _)) else { return true }
+    capture.authorize_in_original_read({
+      principal,
+      connection,
+      resource,
+      operation: "read",
+    })
+    is Ok(@authorization.Allow(_))
+  })
+  let file_visible = if checking is Some(_) || https_visibility is Some(_) {
+    Some((source : LocalProjectMockSourceDeclaration, resource) => {
+      visible(source._retained_connection, resource)
+    })
+  } else {
+    None
   }
-  if resident is Some(original) && !original.settings.query_aliases.is_empty() {
-    let visible = checking.map(pair => {
-      let (journal, principal, connection) = pair
-      match https_visibility {
-        Some(authorize) => source_ref => authorize(connection, source_ref)
-        None =>
-          source_ref => {
-            journal.authorize_in_original_read({
-              principal,
-              connection,
-              resource: source_ref,
-              operation: "read",
-            })
-            is Ok(@authorization.Allow(_))
+  let aliases = if sources is Some(files) {
+    collect_native_local_file_source_aliases(files.declarations, file_visible) catch {
+      FilePreparationStop(issue) => return Err(issue)
+    }
+  } else {
+    []
+  }
+  let mut updates = sources.map(files => {
+    native_local_file_effect_update_aliases(files.effect_writes, file_visible)
+  })
+  if installed is Some(installed) {
+    for source in installed.originals {
+      match source {
+        DeclaredFile(_) => ()
+        Resident(original) => {
+          if !original.settings.query_aliases.is_empty() && updates is None {
+            updates = Some([])
+          }
+          append_native_local_source_aliases(
+            aliases,
+            original.settings.query_aliases,
+            entry => {
+              checking is None ||
+              (
+                checking is Some((_, _, connection)) &&
+                visible(connection, entry.source_ref)
+              )
+            },
+          )
+        }
+        HttpsSite(original) =>
+          match
+            collect_native_local_https_source_aliases(
+              original,
+              aliases,
+              journal,
+              checking is Some(_),
+              visible,
+              describe_site,
+            ) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
           }
       }
-    })
-    return native_local_resident_source_publication(
-      environment,
-      original.settings.query_aliases,
-      visible,
-    )
+    }
   }
-  let wire = "{\"environmentCid\":\"" +
-    @checked.checking_environment_cid(environment) +
-    "\",\"aliases\":[]}"
-  @source_publication.prepare_published_query_environment(environment, wire)
-  .map(value => (value, wire))
-  .map_err(issue => Publication(issue))
+  native_local_source_publication_from_members(environment, aliases, updates)
 }
 
 ///|

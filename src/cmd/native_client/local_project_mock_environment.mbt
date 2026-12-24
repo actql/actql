@@ -116,7 +116,7 @@ fn LocalProjectMockDeclarations::prepare_source_publication(
 fn local_command_project_publication(
   environment : @checked.CheckEnvironment,
   checking~ : (@local_host.NativeLocalJournalCapture, String, String)? = None,
-  resident~ : @local_host.NativeLocalResidentSourceSettingsOriginal? = None,
+  installed~ : @local_host.NativeLocalInstalledSources? = None,
 ) -> (@source_publication.PreparedPublishedQueryEnvironment, String) raise ClientStop {
   if command_preparation_invocation.val is Some(original) {
     let mock = original.project.bind(project => project.mock_declarations)
@@ -163,7 +163,7 @@ fn local_command_project_publication(
   @local_host.native_local_request_source_publication(
     environment,
     None,
-    resident~,
+    installed~,
     checking~,
   ).unwrap_or_else(() => stop("InvalidLocalQueryContext"))
 }

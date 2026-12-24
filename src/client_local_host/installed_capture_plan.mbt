@@ -1120,15 +1120,12 @@ pub fn prepared_installed_capture_query_requirements(
 }
 
 ///|
-/// Lend the original checked Compute registry and funded Local module to the
-/// Resident. The installed Plan retains construction, provider and IO policy.
-pub fn prepared_installed_duckdb_local_dispatch(
+/// Lend the original Compute registry and funded Local module to a registered
+/// implementation. The Plan owns the construction and input/output policies.
+pub fn prepared_installed_local_dispatch(
   plan : ClientInstalledManagedCapturePlan,
 ) -> (@connector.CapabilityRegistry, @local_driver.LocalDispatchPreparation)? {
-  guard installed_capture_plan_is_duckdb(plan, plan.prepared) &&
-    plan.configuration is Some(configuration) else {
-    return None
-  }
+  guard plan.configuration is Some(configuration) else { return None }
   Some((configuration.registry, configuration.dispatch))
 }
 

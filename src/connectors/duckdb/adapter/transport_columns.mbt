@@ -9,6 +9,39 @@ pub(all) struct TransportColumnLimits {
 }
 
 ///|
+/// The installed frame budget is independent of the selected schema width.
+pub(all) struct TransportFrameBudget {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_rows : Int32
+  max_text_bytes : Int32
+}
+
+///|
+pub fn TransportColumnLimits::frame_budget(self : Self) -> TransportFrameBudget {
+  {
+    max_bytes: self.max_bytes,
+    max_nodes: self.max_nodes,
+    max_rows: self.max_rows,
+    max_text_bytes: self.max_text_bytes,
+  }
+}
+
+///|
+pub fn TransportFrameBudget::for_width(
+  self : Self,
+  width : Int32,
+) -> TransportColumnLimits {
+  {
+    max_bytes: self.max_bytes,
+    max_nodes: self.max_nodes,
+    max_columns: width,
+    max_rows: self.max_rows,
+    max_text_bytes: self.max_text_bytes,
+  }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum TransportColumnIssue {
   InvalidLimits

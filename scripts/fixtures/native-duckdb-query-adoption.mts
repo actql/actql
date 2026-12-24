@@ -79,8 +79,9 @@ packageDirectory: string, duckdbPackage?: string) {
 export async function writeNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
   configuredHttps, searchLimits, delegatedSource}: AdoptedDuckDbSources,
-packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')) {
-  const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
+packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json'),
+artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
+  const runtime = await realpath(artifactDirectory);
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const duckdbApi = createRequire(createRequire(duckdbPackage).resolve('@duckdb/node-api'));
   const nativeBinding = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));

@@ -803,6 +803,15 @@ pub(all) struct TransportColumnLimits {
   max_rows : Int32
   max_text_bytes : Int32
 }
+pub fn TransportColumnLimits::frame_budget(Self) -> TransportFrameBudget
+
+pub(all) struct TransportFrameBudget {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_rows : Int32
+  max_text_bytes : Int32
+}
+pub fn TransportFrameBudget::for_width(Self, Int32) -> TransportColumnLimits
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ValueIssue {
