@@ -96,7 +96,7 @@ pub fn admit_client_local_values_installation_data(@decode_core.Cursor) -> Resul
 
 pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.LedgerContinuationState, @physical_resources.LedgerContinuationIssue]
 
-pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @declared_list.HttpListDefinition[B], B) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @declared_list.HttpListDefinition[B], B, configuration_fields? : Array[String], followup? : @declared_list.HttpDetailRead?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
@@ -893,6 +893,8 @@ pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> In
 pub fn installed_http_source_profile(@decode_core.Cursor) -> InstalledHttpSourceProfile
 
 pub fn installed_http_source_read_selection(ClientInstalledOriginalSourceRead, String, String) -> InstalledHttpSourceReadSelection
+
+pub fn installed_http_source_route_component(InstalledHttpSourceProfile, String) -> Result[String, InstalledHttpSourceInstallationIssue]
 
 pub fn installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
 

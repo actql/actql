@@ -18,7 +18,6 @@ fn declared_calendar_list(
       ],
       size_arg: Some("maxResults"),
       cursor_arg: Some("pageToken"),
-      size_first: true,
     },
     rows_at: MissingIsEmpty(["items"]),
     cursor: PresentTokenAt(["nextPageToken"], empty_ends=false),
@@ -30,6 +29,7 @@ fn declared_calendar_list(
     ],
     unique_key: Some("id"),
     errors: Map([]),
+    envelope_fields: None,
     check_page: None,
     check_row,
   }

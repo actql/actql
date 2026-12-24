@@ -13,7 +13,6 @@ fn notion_users_list(
       fixed: [],
       size_arg: Some("page_size"),
       cursor_arg: Some("start_cursor"),
-      size_first: false,
     },
     rows_at: Required(["results"]),
     cursor: FlaggedToken(flag_at=["has_more"], token_at=["next_cursor"]),
@@ -25,6 +24,7 @@ fn notion_users_list(
     ],
     unique_key: Some("id"),
     errors: Map([]),
+    envelope_fields: None,
     check_page: None,
     check_row,
   }

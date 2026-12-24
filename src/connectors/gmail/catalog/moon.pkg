@@ -1,11 +1,13 @@
 supported_targets = "+js+wasm+native"
 
 import {
-  "actql/actql/source_value" @source,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/decode_core" @decode,
-  "actql/actql/encode_core" @encode,
   "actql/actql/value_contract" @contract,
   "actql/actql/value_admission" @admitted,
+}
+
+import {
   "actql/actql/sha256" @sha,
   "moonbitlang/core/encoding/utf8",
-}
+} for "wbtest"

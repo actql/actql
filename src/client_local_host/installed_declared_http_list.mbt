@@ -2,37 +2,68 @@
 fn installed_declared_http_list_limits(
   profile : InstalledHttpSourceProfile,
   size : InstalledHttpSourceDimensions,
-  max_page_size : Int32,
+  max_page_size : Int32?,
+  single : Bool,
+  followups : Bool,
+  content_limits : Array[String],
 ) -> Result[
-  InstalledJsonSourceReaderLimits,
+  (InstalledJsonSourceReaderLimits, Map[String, Int32]),
   InstalledHttpSourceInstallationIssue,
 ] {
-  guard size.page_size <= max_page_size &&
-    profile.limits([
-      "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRowsWireBytes",
-      "maxRowsWireNodes", "maxRowsWireDepth",
-    ])
+  if max_page_size is Some(maximum) && size.page_size > maximum {
+    return Err(Limits)
+  }
+  guard profile.limits(
+      [
+        "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRowsWireBytes",
+        "maxRowsWireNodes", "maxRowsWireDepth", "maxRouteComponentBytes",
+      ] +
+      content_limits,
+    )
     is Ok(fields) else {
     return Err(Limits)
   }
   let positive = installed_http_source_positive_int
-  guard positive(fields, "maxCursorBytes") is Some(cursor_bytes) &&
-    positive(fields, "maxIdentityBytes") is Some(identity_bytes) &&
+  let cursor = if single { Some(1) } else { positive(fields, "maxCursorBytes") }
+  let identity = if single {
+    Some(size.value_text_bytes)
+  } else {
+    positive(fields, "maxIdentityBytes")
+  }
+  guard cursor is Some(cursor_bytes) &&
+    identity is Some(identity_bytes) &&
     positive(fields, "maxTargetBytes") is Some(target_bytes) &&
     positive(fields, "maxRowsWireBytes") is Some(wire_bytes) &&
     positive(fields, "maxRowsWireNodes") is Some(wire_nodes) &&
     positive(fields, "maxRowsWireDepth") is Some(wire_depth) else {
     return Err(Limits)
   }
-  Ok({
+  let content = Map([])
+  for name in content_limits {
+    guard @decode.required(fields, name).bind(@decode.int32) is Ok(value) &&
+      value >= 0 else {
+      return Err(Limits)
+    }
+    content[name] = value
+  }
+  let page_rows = Int32::min(size.rows, size.page_size)
+  let reader : InstalledJsonSourceReaderLimits = {
     response_bytes: size.response_bytes,
     total_response_bytes: size.total_response_bytes,
     response_nodes: size.response_nodes,
     response_depth: size.response_depth,
-    page_rows: Int32::min(size.rows, size.page_size),
+    page_rows: if followups {
+      1
+    } else {
+      page_rows
+    },
     max_rows: size.rows,
     quoted_responses: size.requests,
-    page_size: size.page_size,
+    page_size: if single {
+      page_rows
+    } else {
+      size.page_size
+    },
     cursor_bytes: cursor_bytes.to_int64(),
     identity_bytes,
     target_bytes,
@@ -41,7 +72,8 @@ fn installed_declared_http_list_limits(
     wire_bytes,
     wire_nodes,
     wire_depth,
-  })
+  }
+  Ok((reader, content))
 }
 
 ///|
@@ -49,36 +81,64 @@ pub fn[B] admit_installed_declared_http_list(
   adoption : InstalledHttpSourceAdoption,
   definition : @list.HttpListDefinition[B],
   binding : B,
+  configuration_fields~ : Array[String] = [],
+  followup~ : @list.HttpDetailRead? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   let profile = adoption.profile
-  guard profile.fields(["connectorId", "queryAliases"]) is Ok(fields) &&
+  guard profile.fields(["connectorId", "queryAliases"] + configuration_fields)
+    is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) else {
     return Err(Profile)
   }
   guard profile.dimensions is Some(size) &&
-    installed_json_source_reader_policy(0, adoption.origin.length())
+    installed_json_source_reader_policy(
+      if followup is Some(_) {
+        size.rows
+      } else {
+        0
+      },
+      adoption.origin.length(),
+    )
     is Some(policy) else {
     return Err(Limits)
   }
-  let limits = match
-    installed_declared_http_list_limits(profile, size, definition.max_page_size) {
+  let (limits, content) = match
+    installed_declared_http_list_limits(
+      profile,
+      size,
+      definition.max_page_size,
+      definition.list.cursor is Single,
+      followup is Some(_),
+      followup.map_or([], detail => detail.content_limits),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let list = definition.list
-  let columns = @list.column_names(list)
+  let fields = match followup {
+    Some(detail) => detail.columns
+    None => list.columns.map(column => (column.name, column.contract))
+  }
+  let columns = fields.map(column => column.0)
   guard policy.capacity({
-      limits,
+      limits: if followup is Some(_) {
+        { ..limits, value_text_bytes: Int32::max(1, limits.value_text_bytes), }
+      } else {
+        limits
+      },
       columns: columns.length(),
       declaration_bytes: size.declaration_bytes,
       declaration_nodes: size.declaration_nodes,
-      followups: None,
+      followups: followup.map(_ => {
+        max_children_per_page: Int32::min(limits.page_size, limits.max_rows),
+        max_body_bytes: 0,
+      }),
     })
     is Ok(capacity) else {
     return Err(Limits)
   }
-  guard @list.schema_wire(
-      list,
+  guard @list.declared_schema_wire(
+      fields,
       size.declaration_bytes,
       size.declaration_nodes,
       size.response_depth,
@@ -111,27 +171,39 @@ pub fn[B] admit_installed_declared_http_list(
     return Err(Profile)
   }
   let route = list.request
+  let operation = (name, match_path) => InstalledHttpSourceOperation::{
+    name,
+    route: FixedPath(route.path, match_path),
+    verb: Get,
+    metadata: false,
+    request_headers: definition.request_headers,
+    response_headers: definition.response_headers,
+  }
+  let operations = [operation(route.operation, ExactPath)]
+  if followup is Some(detail) {
+    operations.push(operation(detail.request_operation, ChildPath))
+  }
   Ok({
     connector_id,
     authentication: definition.authentication,
     declaration,
     capacity,
-    operations: [
-      {
-        name: route.operation,
-        route: FixedPath(route.path, ExactPath),
-        verb: Get,
-        metadata: false,
-        request_headers: definition.request_headers,
-        response_headers: definition.response_headers,
-      },
-    ],
+    operations: FixedArray::from_array(operations),
     codec: selection => {
       guard selection.columns() is Some(names) &&
         @list.select_columns(columns[:], names[:]) is Ok(_) else {
         return Err(InvalidResponse)
       }
-      Ok(installed_declared_http_list_codec(definition, binding, limits, names))
+      Ok(
+        installed_declared_http_list_codec(
+          definition,
+          binding,
+          limits,
+          names,
+          followup~,
+          content~,
+        ),
+      )
     },
   })
 }
@@ -142,12 +214,20 @@ fn[B] installed_declared_http_list_codec(
   binding : B,
   limits : InstalledJsonSourceReaderLimits,
   columns : Array[String],
+  followup~ : @list.HttpDetailRead? = None,
+  content~ : Map[String, Int32] = Map([]),
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
   let route = definition.list.request
   {
     request: (cursor, remaining) => {
-      guard remaining > 0L else { return Err(InvalidResponse) }
-      let size = Int64::min(remaining, limits.page_size.to_int64()).to_int()
+      guard remaining > 0L || followup is Some(_) else {
+        return Err(InvalidResponse)
+      }
+      let size = if followup is Some(_) {
+        limits.page_size
+      } else {
+        Int64::min(remaining, limits.page_size.to_int64()).to_int()
+      }
       let query = @list.request_query(route, size, cursor)
       guard @http.credential_query_target(
           route.path,
@@ -160,14 +240,21 @@ fn[B] installed_declared_http_list_codec(
       Ok({ operation: route.operation, path: target.text(), body: b"", })
     },
     response_capacity: None,
-    consume: (_, reply, _) => {
-      installed_declared_http_list_page(
-        definition,
-        binding,
-        limits,
-        columns,
-        reply.body(),
-      )
+    consume: (_, reply, remaining) => {
+      match followup {
+        None =>
+          installed_declared_http_list_page(
+            definition,
+            binding,
+            limits,
+            columns,
+            reply.body(),
+          )
+        Some(detail) =>
+          installed_declared_http_followup_page(
+            definition, binding, detail, limits, columns, reply, remaining, content,
+          )
+      }
     },
   }
 }
@@ -180,7 +267,6 @@ fn[B] installed_declared_http_list_page(
   columns : Array[String],
   body : Bytes,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
-  let flagged = definition.list.cursor is FlaggedToken(..)
   @list.read_response(
     definition.list,
     binding,
@@ -195,23 +281,9 @@ fn[B] installed_declared_http_list_page(
       max_value_text_bytes: limits.value_text_bytes,
     },
     max_key_text_bytes=Some(limits.identity_bytes),
-    provider_page_limit=if flagged {
-      Some(definition.max_page_size)
-    } else {
-      None
-    },
+    provider_page_limit=definition.max_page_size,
   )
   .bind(page => {
-    if flagged &&
-      @list.checked_page_metadata(
-        page,
-        limits.wire_bytes,
-        limits.wire_nodes,
-        limits.wire_depth,
-      )
-      is Err(issue) {
-      return Err(issue)
-    }
     @list.rows_wire(
       page,
       columns[:],
@@ -227,11 +299,106 @@ fn[B] installed_declared_http_list_page(
       })
     })
   })
-  .map_err(issue => {
-    match issue {
-      BudgetExceeded => ResponseCapacity
-      DuplicateKey(_) if !flagged => DuplicateIdentity
-      _ => InvalidResponse
+  .map_err(declared_http_list_issue)
+}
+
+///|
+fn[B] installed_declared_http_followup_page(
+  definition : @list.HttpListDefinition[B],
+  binding : B,
+  detail : @list.HttpDetailRead,
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Array[String],
+  reply : InstalledHttpSourceAcceptedReply,
+  remaining : Int64,
+  content : Map[String, Int32],
+) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  let input_limits : @list.DecodeLimits = {
+    max_bytes: limits.response_bytes,
+    max_nodes: limits.response_nodes,
+    max_depth: limits.response_depth,
+    max_rows: limits.page_size,
+    max_cursor_bytes: limits.cursor_bytes.to_int(),
+    max_value_nodes: limits.page_size,
+    max_value_text_bytes: limits.response_bytes,
+  }
+  if reply.followup_key is Some(key) {
+    return detail
+      .rows_wire(
+        reply.body(),
+        key,
+        columns[:],
+        {
+          ..input_limits,
+          max_value_nodes: limits.value_nodes,
+          max_value_text_bytes: limits.value_text_bytes,
+        },
+        (limits.wire_bytes, limits.wire_nodes, limits.wire_depth),
+        content,
+      )
+      .map(rows_wire => {
+        InstalledHttpSourceProjection::Rows({
+          rows_wire,
+          row_count: 1,
+          row_keys: [key],
+          position: Done,
+        })
+      })
+      .map_err(declared_http_list_issue)
+  }
+  let page = match
+    @list.read_response(
+      definition.list,
+      binding,
+      reply.body(),
+      input_limits,
+      max_key_text_bytes=Some(limits.identity_bytes),
+      provider_page_limit=definition.max_page_size,
+    ) {
+    Ok(page) => page
+    Err(issue) => return Err(declared_http_list_issue(issue))
+  }
+  if @list.row_count(page).to_int64() > remaining {
+    return Err(ResponseCapacity)
+  }
+  let requests = []
+  for key in @list.page_keys(page) {
+    guard key != "." &&
+      key != ".." &&
+      @http.encode_async_query_component(key, limits.target_bytes)
+      is Some(segment) &&
+      @http.credential_query_target(
+        definition.list.request.path + "/" + segment,
+        detail.request_query[:],
+        limits.target_bytes,
+      )
+      is Some(target) else {
+      return Err(InvalidResponse)
     }
-  })
+    requests.push(InstalledHttpSourceFollowup::{
+      key,
+      request: {
+        operation: detail.request_operation,
+        path: target.text(),
+        body: b"",
+      },
+    })
+  }
+  Ok(
+    Followups(
+      FixedArray::from_array(requests),
+      page.next_cursor.map_or(Done, cursor => Cursor(cursor)),
+    ),
+  )
+}
+
+///|
+fn declared_http_list_issue(
+  issue : @list.ListIssue,
+) -> InstalledHttpSourceCodecIssue {
+  match issue {
+    BudgetExceeded => ResponseCapacity
+    DuplicateKey(_) => DuplicateIdentity
+    _ => InvalidResponse
+  }
 }

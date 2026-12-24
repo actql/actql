@@ -5,7 +5,6 @@ pub(all) struct RequestSpec {
   fixed : Array[(String, String)]
   size_arg : String?
   cursor_arg : String?
-  size_first : Bool
 }
 
 ///|
@@ -78,6 +77,7 @@ pub(all) struct ListSpec[B] {
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]
+  envelope_fields : Array[String]?
   check_page : ((B, @decode.ObjectView) -> Result[Unit, ListIssue])?
   check_row : RowCheck?
 }
@@ -90,7 +90,7 @@ pub(all) struct HttpListDefinition[B] {
   resource_kind : String
   authentication : @http.RestAuth
   list : ListSpec[B]
-  max_page_size : Int32
+  max_page_size : Int32?
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -361,6 +361,10 @@ pub fn[B] read_page(
   }
   if spec.check_page is Some(check) && check(binding, input.root) is Err(issue) {
     return Err(issue)
+  }
+  if spec.envelope_fields is Some(fields) &&
+    !@decode.object_has_only_fields(input.root, fields) {
+    return Err(InvalidResponse)
   }
   let rows_path = match spec.rows_at {
     Required(path) | MissingIsEmpty(path) => path

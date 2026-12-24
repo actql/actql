@@ -1,18 +1,32 @@
 ///|
-fn limits() -> GmailLabelListLimits {
+fn label_limits() -> @list.DecodeLimits {
   {
     max_bytes: 8192,
     max_nodes: 512,
     max_depth: 16,
     max_rows: 10,
+    max_cursor_bytes: 1,
     max_value_nodes: 100,
     max_value_text_bytes: 4096,
   }
 }
 
 ///|
-fn project(text : String) -> Result[GmailLabelListPage, GmailLabelListIssue] {
-  project_gmail_label_list(@utf8.encode(text), limits())
+fn labels_spec() -> @list.ListSpec[Unit] {
+  gmail_label_list_definition("fixture%40example.test")
+}
+
+///|
+fn read_labels(
+  bytes : Bytes,
+  limits : @list.DecodeLimits,
+) -> Result[@list.Page, @list.ListIssue] {
+  @list.read_response(labels_spec(), (), bytes, limits)
+}
+
+///|
+fn project(text : String) -> Result[@list.Page, @list.ListIssue] {
+  read_labels(@utf8.encode(text), label_limits())
 }
 
 ///|
@@ -34,24 +48,29 @@ fn rejected(text : String) -> Unit raise {
 test "Gmail label list preserves original full rows identity order strings and declared schema" {
   let body = original()
   let page = project(body).unwrap()
+  let request = labels_spec().request
+  assert_eq(request.path, "/gmail/v1/users/fixture%40example.test/labels")
+  assert_eq(@list.request_query(request, 2, None), [
+    ("fields", "labels(id,name,type)"),
+  ])
   assert_eq(page.response_sha256, @sha.hex(@utf8.encode(body)))
-  assert_eq(gmail_label_list_row_count(page), 2)
-  assert_eq(gmail_label_list_ids(page), ["INBOX", "Label_1"])
-  assert_eq(gmail_label_list_column_names(), ["id", "name", "type"])
+  assert_eq(@list.row_count(page), 2)
+  assert_eq(@list.page_keys(page).to_owned(), ["INBOX", "Label_1"])
+  assert_eq(@list.column_names(labels_spec()), ["id", "name", "type"])
   assert_eq(
-    gmail_label_list_rows_wire(page, ["id", "name", "type"], 8192, 100, 8).unwrap(),
+    @list.rows_wire(page, ["id", "name", "type"][:], 8192, 100, 8).unwrap(),
     (
       #|[{"id":"INBOX","name":"Inbox","type":"system"},{"id":"Label_1","name":"顧客 / é 📩","type":"user"}]
     ),
   )
   assert_eq(
-    gmail_label_list_schema_wire(2048, 100, 8).unwrap(),
+    @list.schema_wire(labels_spec(), 2048, 100, 8).unwrap(),
     (
       #|{"id":{"nullable":false,"type":"string"},"name":{"nullable":false,"type":"string"},"type":{"nullable":false,"type":"string"}}
     ),
   )
   assert_eq(
-    gmail_label_list_facts_wire(),
+    @list.facts_wire(labels_spec()),
     (
       #|{"relation_keys":{"candidate_keys":[["id"]]}}
     ),
@@ -62,11 +81,8 @@ test "Gmail label list preserves original full rows identity order strings and d
 test "Gmail empty endpoint forms are empty and explicit empty label name is retained" {
   for body in ["{}", "{\"labels\":[]}"] {
     let page = project(body).unwrap()
-    assert_eq(gmail_label_list_row_count(page), 0)
-    assert_eq(
-      gmail_label_list_rows_wire(page, ["id"], 100, 10, 4).unwrap(),
-      "[]",
-    )
+    assert_eq(@list.row_count(page), 0)
+    assert_eq(@list.rows_wire(page, ["id"][:], 100, 10, 4).unwrap(), "[]")
   }
   let page = project(
     (
@@ -74,7 +90,7 @@ test "Gmail empty endpoint forms are empty and explicit empty label name is reta
     ),
   ).unwrap()
   assert_eq(
-    gmail_label_list_rows_wire(page, ["name"], 100, 10, 4).unwrap(),
+    @list.rows_wire(page, ["name"][:], 100, 10, 4).unwrap(),
     "[{\"name\":\"\"}]",
   )
 }
@@ -156,13 +172,13 @@ test "Gmail label keys and every declared cell are checked before any selected p
 test "Gmail label projection does not hide key refusals or accept unknown duplicate columns" {
   let page = project(original()).unwrap()
   assert_eq(
-    gmail_label_list_rows_wire(page, ["name"], 8192, 100, 8).unwrap(),
+    @list.rows_wire(page, ["name"][:], 8192, 100, 8).unwrap(),
     (
       #|[{"name":"Inbox"},{"name":"顧客 / é 📩"}]
     ),
   )
   for names in [["name", "name"], ["mailbox"], ["id", "missing"]] {
-    match gmail_label_list_rows_wire(page, names, 8192, 100, 8) {
+    match @list.rows_wire(page, names[:], 8192, 100, 8) {
       Err(InvalidSelection(_)) => ()
       _ => fail("Expected exact column selection refusal")
     }
@@ -172,7 +188,7 @@ test "Gmail label projection does not hide key refusals or accept unknown duplic
 ///|
 test "Gmail label limits separately bound complete raw decode rows and admitted value graphs" {
   let body = @utf8.encode(original())
-  let original_limits = limits()
+  let original_limits = label_limits()
   for
     bound in [
       { ..original_limits, max_bytes: body.length() - 1, },
@@ -182,16 +198,13 @@ test "Gmail label limits separately bound complete raw decode rows and admitted 
       { ..original_limits, max_value_nodes: 5, },
       { ..original_limits, max_value_text_bytes: 1, },
     ] {
-    match project_gmail_label_list(body, bound) {
+    match read_labels(body, bound) {
       Err(BudgetExceeded) => ()
       _ => fail("Expected independent whole-page resource refusal")
     }
   }
   ignore(
-    project_gmail_label_list(body, {
-      ..original_limits,
-      max_bytes: body.length(),
-    }).unwrap(),
+    read_labels(body, { ..original_limits, max_bytes: body.length(), }).unwrap(),
   )
   for
     bound in [
@@ -202,7 +215,7 @@ test "Gmail label limits separately bound complete raw decode rows and admitted 
       { ..original_limits, max_value_nodes: 0, },
       { ..original_limits, max_value_text_bytes: 0, },
     ] {
-    match project_gmail_label_list(body, bound) {
+    match read_labels(body, bound) {
       Err(InvalidLimits) => ()
       _ => fail("Expected missing explicit resource limit refusal")
     }
@@ -214,9 +227,9 @@ test "Gmail label emitted row and schema wire bounds refuse before returning par
   let page = project(original()).unwrap()
   for bound in [(1, 100, 8), (8192, 1, 8), (8192, 100, 1)] {
     match
-      gmail_label_list_rows_wire(
+      @list.rows_wire(
         page,
-        ["id", "name", "type"],
+        ["id", "name", "type"][:],
         bound.0,
         bound.1,
         bound.2,
@@ -224,7 +237,7 @@ test "Gmail label emitted row and schema wire bounds refuse before returning par
       Err(BudgetExceeded) => ()
       _ => fail("Expected bounded row emission refusal")
     }
-    match gmail_label_list_schema_wire(bound.0, bound.1, bound.2) {
+    match @list.schema_wire(labels_spec(), bound.0, bound.1, bound.2) {
       Err(BudgetExceeded) => ()
       _ => fail("Expected bounded schema emission refusal")
     }

@@ -1,0 +1,18 @@
+{
+  "version": "actql-rest-connector/0.1",
+  "resource": "labels",
+  "operation": "gmail:labels:list",
+  "read": {
+    "method": "GET",
+    "path": "/gmail/v1/users/{id}/labels",
+    "fixed": [["fields", "labels(id,name,type)"]]
+  },
+  "pagination": {"kind": "single", "items": ["labels"], "itemsOptional": true},
+  "envelopeFields": ["labels"],
+  "fields": [
+    {"name": "id", "type": "string", "nullable": false, "at": ["id"]},
+    {"name": "name", "type": "string", "nullable": false, "at": ["name"]},
+    {"name": "type", "type": "string", "nullable": false, "at": ["type"]}
+  ],
+  "uniqueKey": "id"
+}

@@ -2,6 +2,7 @@
   "installation": {
     "registration": "gmail",
     "revision": "gmail/0.1",
+    "assets": ["src/connectors/gmail/labels-list.json", "src/connectors/gmail/threads-list.json"],
     "responseHeaders": []
   },
   "acquisition": {

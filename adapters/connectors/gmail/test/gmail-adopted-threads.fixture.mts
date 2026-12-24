@@ -12,7 +12,7 @@ import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
+import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
@@ -27,9 +27,9 @@ const mailbox = 'support+box@example.test';
 const item = 'a/+';
 const subject = 'Original e\u0301';
 const collection = '/gmail/v1/users/support%2Bbox%40example.test/threads';
-const list = `${collection}?maxResults=2&fields=threads%28id%2Csnippet%2ChistoryId%29%2CnextPageToken%2CresultSizeEstimate`;
-const metadata = `${collection}/a%2F%2B?format=metadata&metadataHeaders=Subject&metadataHeaders=Date&fields=id%2Cmessages%28id%2CthreadId%2ClabelIds%2CinternalDate%2Cpayload%28headers%28name%2Cvalue%29%29%29`;
-const continuation = `${list}&pageToken=opaque%2F%2B%20%3D`;
+const list = unorderedSourceTarget(`${collection}?maxResults=2&fields=threads%28id%2Csnippet%2ChistoryId%29%2CnextPageToken%2CresultSizeEstimate`);
+const metadata = unorderedSourceTarget(`${collection}/a%2F%2B?format=metadata&metadataHeaders=Subject&metadataHeaders=Date&fields=id%2Cmessages%28id%2CthreadId%2ClabelIds%2CinternalDate%2Cpayload%28headers%28name%2Cvalue%29%29%29`);
+const continuation = unorderedSourceTarget(`${list}&pageToken=opaque%2F%2B%20%3D`);
 const rows = [{id: item, subject}];
 const schemaWire = '{"id":{"nullable":false,"type":"string"},"labels":{"items":{"nullable":false,"type":"string"},"nullable":false,"type":"array"},"last_message_date":{"nullable":true,"type":"timestamp"},"message_count":{"nullable":false,"type":"int64"},"subject":{"nullable":true,"type":"string"}}';
 const fields = ['id', 'subject'];
@@ -86,15 +86,16 @@ async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe) {
     {method: 'GET', pathname: collection, handle(request) {
       assert(request.authorized);
       const page = () => {
-        if (request.path === continuation) return {body: {threads: []}};
-        assert.equal(request.path, list);
+        const target = unorderedSourceTarget(request.path ?? '');
+        if (target === continuation) return {body: {threads: []}};
+        assert.equal(target, list);
         return {body: {threads: [{id: item}], nextPageToken: 'opaque/+ ='}};
       };
       return probe ? probe.page('threads', page) : page();
     }},
     {method: 'GET', pathname: `${collection}/a%2F%2B`, handle(request) {
       assert(request.authorized);
-      assert.equal(request.path, metadata);
+      assert.equal(unorderedSourceTarget(request.path ?? ''), metadata);
       return {body: {id: item, messages: [{id: 'message', threadId: item, internalDate: '0',
         payload: {headers: [{name: 'Subject', value: subject}]}}]}};
     }},
@@ -133,8 +134,8 @@ async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe) {
         connection: {any_of: [connection]}, resource: {any_of: ['threads']},
         operation: {any_of: ['read']}, exclusions: []}]}),
     limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 16384, maxNodes: 512, maxDepth: 16,
-      perPage: 2, maxPages: 2, maxRows: 2, maxRequests: probe?.maxRequests ?? 4, maxMailboxBytes: 128, maxTargetBytes: 2048,
-      maxIdBytes: 128, maxTokenBytes: 128, maxMessages: 4, maxLabels: 8, maxHeaders: 8,
+      perPage: 2, maxPages: 2, maxRows: 2, maxRequests: probe?.maxRequests ?? 4, maxRouteComponentBytes: 128, maxTargetBytes: 2048,
+      maxIdentityBytes: 128, maxCursorBytes: 128, maxMessages: 4, maxLabels: 8, maxHeaders: 8,
       maxHeaderUnits: 128, maxCommentDepth: 4, maxValueNodes: 32, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: 128, maxRowsWireDepth: 16,
       maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384},
@@ -146,13 +147,13 @@ async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe) {
 
 testAdoptedHttpSourceContract({
   connector: 'Gmail', connect, program: JSON.stringify(threadProgram('gmail-contract')),
-  format: 'json', result: resultName, secret: 'gmail-fixture-secret', paths: [list, metadata, continuation],
+  format: 'json', result: resultName, secret: 'gmail-fixture-secret', paths: [list, metadata, continuation], unorderedQuery: true,
   firstPage: 0, secondPage: 2, assertRows: actual => assert.deepEqual(actual, rows), adopt: adoptGmail,
 });
 
 test('Adopted Gmail dispatches list and dependent metadata reads once through each public launcher', async t => {
   const {nativeArtifact, scratch, provider, directory, configuration} = await adoptGmail(t);
-  const requests = () => provider.seen().map(request => request.path);
+  const requests = () => provider.seen().map(request => unorderedSourceTarget(request.path ?? ''));
   const oneScan = [list, metadata, continuation];
   assert.deepEqual(requests(), []);
   const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');

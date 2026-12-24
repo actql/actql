@@ -11,7 +11,7 @@ const primitives = {
 type Column = {name: string; type: keyof typeof primitives; nullable: boolean} &
   ({at: string[]} | {derived: true});
 type Pair = [string, string];
-type ListRead = {method: 'GET'; path: string; fixed?: Pair[]; sizeFirst?: true} & (
+type ListRead = {method: 'GET'; path: string; fixed?: Pair[]} & (
   {sizeParameter?: string; pageSize?: undefined} |
   {pageSize: {parameter: string; limit: number}; versionHeader: {name: string; value: string}}
 );
@@ -28,6 +28,7 @@ type Definition = {
   pagination: ListPagination;
   fields: Column[];
   uniqueKey: string;
+  envelopeFields?: string[];
   errors?: Pair[];
   resourceKind?: string;
   targetVersion?: string;
@@ -39,6 +40,7 @@ const installationKeys = ['resourceKind', 'targetVersion', 'errorPrefix', 'dupli
 
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/u;
 const fixedPath = /^\/(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/u;
+const listSegmentPath = /^\/(?:[a-zA-Z0-9_-]+\/)+\{id\}(?:\/[a-zA-Z0-9_-]+)+$/u;
 const text = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && !/[^\x21-\x7e]/u.test(value);
 const path = (value: unknown): value is string[] => Array.isArray(value) &&
@@ -65,10 +67,9 @@ function sizeParameter(read: ListRead): string | undefined {
 }
 
 function admittedRead(read: unknown): read is ListRead {
-  if (!(fields(read, ['method', 'path'], ['sizeParameter', 'fixed', 'sizeFirst']) ||
-    fields(read, ['method', 'path', 'pageSize', 'versionHeader'], ['fixed', 'sizeFirst'])) ||
-    read.method !== 'GET' || !text(read.path) || !fixedPath.test(read.path) ||
-    (Object.hasOwn(read, 'sizeFirst') && read.sizeFirst !== true) ||
+  if (!(fields(read, ['method', 'path'], ['sizeParameter', 'fixed']) ||
+    fields(read, ['method', 'path', 'pageSize', 'versionHeader'], ['fixed'])) ||
+    read.method !== 'GET' || !text(read.path) || !(fixedPath.test(read.path) || listSegmentPath.test(read.path)) ||
     (Object.hasOwn(read, 'fixed') && !uniquePairs(read.fixed))) return false;
   if (Object.hasOwn(read, 'sizeParameter')) return text(read.sizeParameter) && identifier.test(read.sizeParameter);
   if (!Object.hasOwn(read, 'pageSize')) return true;
@@ -95,7 +96,7 @@ function admittedPagination(pagination: unknown): pagination is ListPagination {
 
 function admitted(definition: unknown): definition is Definition {
   if (!fields(definition, ['version', 'resource', 'operation', 'read', 'pagination', 'fields', 'uniqueKey'],
-    [...installationKeys, 'errors'])) return false;
+    [...installationKeys, 'errors', 'envelopeFields'])) return false;
   const {read, pagination, fields: columns, uniqueKey} = definition;
   const metadata = installationKeys.filter(key => Object.hasOwn(definition, key));
   if (definition.version !== 'actql-rest-connector/0.1' ||
@@ -103,6 +104,8 @@ function admitted(definition: unknown): definition is Definition {
       (metadata.length !== 0 && (metadata.length !== installationKeys.length ||
         !metadata.every(key => text(definition[key])))) ||
       (Object.hasOwn(definition, 'errors') && !uniquePairs(definition.errors)) ||
+      (Object.hasOwn(definition, 'envelopeFields') && (!path(definition.envelopeFields) ||
+        new Set(definition.envelopeFields).size !== definition.envelopeFields.length)) ||
       !admittedRead(read) ||
       !admittedPagination(pagination) ||
       !Array.isArray(columns) || columns.length === 0) return false;
@@ -110,7 +113,6 @@ function admitted(definition: unknown): definition is Definition {
   const cursor = pagination.kind === 'cursor' ? pagination.parameter : undefined;
   if ((size === undefined) !== (cursor === undefined) ||
       cursor !== undefined && cursor === size ||
-      read.sizeFirst === true && size === undefined ||
       read.pageSize !== undefined && pagination.kind === 'cursor' && pagination.pageLimit !== undefined ||
       read.fixed?.some(([name]) => !identifier.test(name) || name === size || name === cursor)) return false;
   const seen = new Set<string>();
@@ -140,6 +142,9 @@ export function renderDeclaredList(value: unknown, functionName: string): string
   const array = (value: readonly string[]) => '[' + value.map(quoted).join(', ') + ']';
   const pair = ([name, value]: Pair) => `(${quoted(name)}, ${quoted(value)})`;
   const {pagination} = original;
+  const [beforeSegment, afterSegment] = original.read.path.split('{id}');
+  const requestPath = afterSegment === undefined ? quoted(beforeSegment) :
+    `${quoted(beforeSegment)} + encoded_segment + ${quoted(afterSegment)}`;
   const hooks = original.fields.filter(field => 'derived' in field);
   const cursor = pagination.kind === 'single' ? 'Single' :
     pagination.flag !== undefined ? `FlaggedToken(flag_at=${array(pagination.flag)}, token_at=${array(pagination.next)})` :
@@ -153,13 +158,14 @@ export function renderDeclaredList(value: unknown, functionName: string): string
     '',
     '///|',
     `fn ${functionName}(`,
+    ...(afterSegment === undefined ? [] : ['  encoded_segment : String,']),
     ...hooks.map(field => `  project_${field.name} : @list.ColumnProjection,`),
     '  check_row~ : @list.RowCheck? = None,',
     ')' + (withInstallation ? ' -> (@list.ListSpec[Unit], String, String, String, String) {' : ' -> @list.ListSpec[Unit] {'),
     '  let spec : @list.ListSpec[Unit] = {',
     `    resource: ${quoted(original.resource)},`,
     '    request: {',
-    `      path: ${quoted(original.read.path)},`,
+    `      path: ${requestPath},`,
     `      operation: ${quoted(original.operation)},`,
     ...(original.read.fixed?.length ? [
       '      fixed: [',
@@ -172,7 +178,6 @@ export function renderDeclaredList(value: unknown, functionName: string): string
     ] : ['      fixed: [],']),
     `      size_arg: ${someText(sizeParameter(original.read))},`,
     `      cursor_arg: ${someText(pagination.kind === 'cursor' ? pagination.parameter : undefined)},`,
-    `      size_first: ${original.read.sizeFirst === true},`,
     '    },',
     `    rows_at: ${pagination.itemsOptional ? 'MissingIsEmpty' : 'Required'}(${array(pagination.items)}),`,
     `    cursor: ${cursor},`,
@@ -185,6 +190,7 @@ export function renderDeclaredList(value: unknown, functionName: string): string
     '    ],',
     `    unique_key: Some(${quoted(original.uniqueKey)}),`,
     `    errors: Map([${(original.errors ?? []).map(pair).join(', ')}]),`,
+    `    envelope_fields: ${original.envelopeFields === undefined ? 'None' : `Some(${array(original.envelopeFields)})`},`,
     '    check_page: None,',
     '    check_row,',
     '  }',

@@ -281,6 +281,28 @@ pub(all) enum InstalledHttpSourceSecret {
 }
 
 ///|
+/// Bind an admitted provider setting to a single route component.
+pub fn installed_http_source_route_component(
+  profile : InstalledHttpSourceProfile,
+  value : String,
+) -> Result[String, InstalledHttpSourceInstallationIssue] {
+  guard @decode.lookup_original_field(profile.original, "limits") is Some(raw) &&
+    @decode.open_object(raw) is Ok(limits) &&
+    installed_http_source_positive_int(limits, "maxRouteComponentBytes")
+    is Some(max_bytes) &&
+    installed_http_source_positive_int(limits, "maxTargetBytes")
+    is Some(target_bytes) &&
+    !value.is_empty() &&
+    value != "." &&
+    value != ".." &&
+    @scalar.admit_utf8_length(value, max_bytes) is Ok(_) &&
+    @http.encode_async_query_component(value, target_bytes) is Some(component) else {
+    return Err(Limits)
+  }
+  Ok(component)
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   connector_id : String
   authentication : @http.RestAuth
@@ -385,6 +407,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 /// original response. Connectors can use its body without rechecking status.
 pub struct InstalledHttpSourceAcceptedReply {
   priv body : Bytes
+  priv followup_key : String?
 }
 
 ///|
@@ -653,6 +676,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       }
       let reply : InstalledHttpSourceAcceptedReply = {
         body: receipt.response.body,
+        followup_key: position.followup_key,
       }
       if codec.response_capacity is Some(quote) {
         let required = match quote(evidence.request, reply) {

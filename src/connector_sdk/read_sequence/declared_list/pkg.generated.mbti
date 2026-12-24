@@ -17,11 +17,13 @@ pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contrac
 
 pub fn admit_response(Bytes, Int32, Int32, Int32) -> Result[PageInput, ListIssue]
 
-pub fn checked_page_metadata(Page, Int32, Int32, Int32) -> Result[(Int32, String?), ListIssue]
-
 pub fn column(String, @value_contract.Primitive, Array[String], nullable? : Bool) -> Column
 
 pub fn[B] column_names(ListSpec[B]) -> Array[String]
+
+pub fn content_budget(Map[String, Int32]) -> ContentBudget
+
+pub fn declared_schema_wire(Array[(String, @value_contract.Contract)], Int32, Int32, Int32) -> Result[String, ListIssue]
 
 pub fn derived_column(String, @value_contract.Primitive, (RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue], nullable? : Bool) -> Column
 
@@ -33,7 +35,11 @@ pub fn page_keys(Page) -> ArrayView[String]
 
 pub fn page_read_positive_limits(FixedArray[Double]) -> Array[Int32]?
 
+pub fn projected_row_wire(Array[(String, @value_contract.Contract)], Array[@value_admission.Value], ArrayView[String], @value_admission.Limits, Int32, Int32, Int32) -> Result[String, ListIssue]
+
 pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
+
+pub fn read_followup_response(Bytes, DecodeLimits, String, String) -> Result[@decode_core.ObjectView, ListIssue]
 
 pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
 
@@ -65,6 +71,12 @@ pub(all) enum ColumnSource {
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
 }
 
+pub struct ContentBudget {
+  // private fields
+}
+pub fn ContentBudget::fits(Self, String, Int32) -> Bool
+pub fn ContentBudget::take(Self, String, Int32) -> Bool
+
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
   PresentTokenAt(Array[String], empty_ends~ : Bool)
@@ -82,13 +94,23 @@ pub(all) struct DecodeLimits {
   max_value_text_bytes : Int32
 }
 
+pub(all) struct HttpDetailRead {
+  request_operation : String
+  request_query : Array[(String, String)]
+  key_field : String
+  columns : Array[(String, @value_contract.Contract)]
+  content_limits : Array[String]
+  project : (@decode_core.ObjectView, String, ContentBudget) -> Result[Array[@value_admission.Value], ListIssue]
+}
+pub fn HttpDetailRead::rows_wire(Self, Bytes, String, ArrayView[String], DecodeLimits, (Int32, Int32, Int32), Map[String, Int32]) -> Result[String, ListIssue]
+
 pub(all) struct HttpListDefinition[B] {
   registration : String
   revision : String
   resource_kind : String
   authentication : @connector_io.RestAuth
   list : ListSpec[B]
-  max_page_size : Int32
+  max_page_size : Int32?
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -113,6 +135,7 @@ pub(all) struct ListSpec[B] {
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]
+  envelope_fields : Array[String]?
   check_page : ((B, @decode_core.ObjectView) -> Result[Unit, ListIssue])?
   check_row : ((@decode_core.ObjectView) -> Result[Unit, ListIssue])?
 }
@@ -162,7 +185,6 @@ pub(all) struct RequestSpec {
   fixed : Array[(String, String)]
   size_arg : String?
   cursor_arg : String?
-  size_first : Bool
 }
 
 pub struct RowInput {

@@ -1,18 +1,4 @@
 ///|
-pub(all) struct GmailThreadLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_messages : Int32
-  max_labels : Int32
-  max_headers : Int32
-  max_header_units : Int32
-  max_comment_depth : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-///|
 #derive(Eq, Debug)
 pub(all) enum GmailThreadIssue {
   InvalidLimits
@@ -26,31 +12,20 @@ pub(all) enum GmailThreadIssue {
 }
 
 ///|
-priv struct GmailThreadRow {
-  id : String
-  values : Array[@admitted.CheckedValue]
-}
-
-///|
-pub struct GmailThreadMetadataRow {
-  id : String
-  rows_wire : String
-}
-
-///|
-pub fn gmail_thread_column_names() -> Array[String] {
-  ["id", "labels", "last_message_date", "message_count", "subject"]
-}
-
-///|
-fn gmail_thread_contracts() -> Array[@contract.Contract] {
+pub fn gmail_thread_columns() -> Array[(String, @contract.Contract)] {
   let text = @contract.primitive(@contract.StringType, nullable=false)
   [
-    text,
-    @contract.array_contract(text, nullable=false).unwrap(),
-    @contract.primitive(@contract.TimestampType, nullable=true),
-    @contract.primitive(@contract.Signed64Type, nullable=false),
-    @contract.primitive(@contract.StringType, nullable=true),
+    ("id", text),
+    ("labels", @contract.array_contract(text, nullable=false).unwrap()),
+    (
+      "last_message_date",
+      @contract.primitive(@contract.TimestampType, nullable=true),
+    ),
+    (
+      "message_count",
+      @contract.primitive(@contract.Signed64Type, nullable=false),
+    ),
+    ("subject", @contract.primitive(@contract.StringType, nullable=true)),
   ]
 }
 
@@ -70,11 +45,13 @@ fn gmail_thread_text(
 fn gmail_thread_message_date(
   date : String?,
   internal_date : Int64?,
-  limits : GmailThreadLimits,
+  budget : @list.ContentBudget,
 ) -> Result[String, GmailThreadIssue] {
   if date is Some(text) {
     match
-      gmail_header_date(text, limits.max_header_units, limits.max_comment_depth) {
+      gmail_header_date(text, units => budget.fits("maxHeaderUnits", units), depth => {
+        budget.fits("maxCommentDepth", depth)
+      }) {
       Ok(utc) => return Ok(utc)
       Err(Unsupported) => return Err(UnsupportedDate)
       Err(BudgetExceeded) => return Err(BudgetExceeded)
@@ -91,101 +68,21 @@ fn gmail_thread_message_date(
 }
 
 ///|
-fn gmail_thread_limits_valid(limits : GmailThreadLimits) -> Bool {
-  limits.max_bytes > 0 &&
-  limits.max_nodes > 0 &&
-  limits.max_depth > 0 &&
-  limits.max_messages >= 0 &&
-  limits.max_labels >= 0 &&
-  limits.max_headers >= 0 &&
-  limits.max_header_units >= 0 &&
-  limits.max_comment_depth >= 0 &&
-  limits.max_value_nodes > 0 &&
-  limits.max_value_text_bytes >= 0
-}
-
-///|
-/// Only a metadata request may omit repetitive label and header fields.
-/// The caller supplies the match against the exact selected follow-up request.
-pub fn project_gmail_thread_metadata_row(
-  bytes : Bytes,
-  limits : GmailThreadLimits,
-  matches_target : (String) -> Bool,
-  names : ArrayView[String],
-  max_wire_bytes : Int32,
-  max_wire_nodes : Int32,
-  max_wire_depth : Int32,
-) -> Result[GmailThreadMetadataRow, GmailThreadIssue] {
-  decode_gmail_thread_row(bytes, limits, matches_target).bind(row => {
-    gmail_thread_values_rows_wire(
-      row.values,
-      names,
-      max_wire_bytes,
-      max_wire_nodes,
-      max_wire_depth,
-    ).map(rows_wire => { id: row.id, rows_wire, })
-  })
-}
-
-///|
-fn decode_gmail_thread_row(
-  bytes : Bytes,
-  limits : GmailThreadLimits,
-  matches_target : (String) -> Bool,
-) -> Result[GmailThreadRow, GmailThreadIssue] {
-  if !gmail_thread_limits_valid(limits) {
-    return Err(InvalidLimits)
-  }
-  if bytes.length() > limits.max_bytes {
-    return Err(BudgetExceeded)
-  }
-  let parsed = match
-    @source.parse_json_bytes(bytes, {
-      max_input_bytes: limits.max_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-    }) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(
-        match issue.issue {
-          InputLimit | NodeLimit | DepthLimit => BudgetExceeded
-          _ => InvalidResponse
-        },
-      )
-  }
-  let cursor = match
-    @decode.admit(parsed, {
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-      max_string_bytes: limits.max_bytes,
-      max_total_string_bytes: limits.max_bytes,
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(BudgetExceeded)
-  }
-  guard @decode.open_object(cursor) is Ok(root) else {
-    return Err(InvalidResponse)
-  }
-  let id = match gmail_thread_text(root, "id") {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if !matches_target(id) {
-    return Err(ForeignThread)
-  }
+pub fn project_gmail_thread(
+  root : @decode.ObjectView,
+  id : String,
+  budget : @list.ContentBudget,
+) -> Result[Array[@admitted.Value], GmailThreadIssue] {
   guard @decode.field(root, "messages") is Present(messages) &&
     @decode.array_length(messages) is Some(count) else {
     return Err(InvalidCell("messages"))
   }
-  if count > limits.max_messages {
+  if !budget.take("maxMessages", count) {
     return Err(BudgetExceeded)
   }
   let ids : Map[String, Bool] = Map([])
   let labels : Array[@admitted.Value] = []
   let label_ids : Map[String, Bool] = Map([])
-  let mut label_work = 0
-  let mut header_work = 0
   let mut subject : String? = None
   let mut latest : String? = None
   for index in 0..<count {
@@ -235,10 +132,9 @@ fn decode_gmail_thread_row(
           None => return Err(InvalidCell("labelIds"))
         }
     }
-    if label_count > limits.max_labels - label_work {
+    if !budget.take("maxLabels", label_count) {
       return Err(BudgetExceeded)
     }
-    label_work += label_count
     for label_index in 0..<label_count {
       guard @decode.text(
           @decode.element_at(message_labels.unwrap(), label_index).unwrap(),
@@ -249,11 +145,7 @@ fn decode_gmail_thread_row(
       }
       if !label_ids.contains(label) {
         label_ids[label] = true
-        guard @admitted.text_value(label, limits.max_value_text_bytes)
-          is Some(value) else {
-          return Err(BudgetExceeded)
-        }
-        labels.push(value)
+        labels.push(@admitted.text_value(label, 0x7fffffff).unwrap())
       }
     }
     guard @decode.field(message, "payload") is Present(payload) &&
@@ -273,10 +165,9 @@ fn decode_gmail_thread_row(
           None => return Err(InvalidCell("payload.headers"))
         }
     }
-    if header_count > limits.max_headers - header_work {
+    if !budget.take("maxHeaders", header_count) {
       return Err(BudgetExceeded)
     }
-    header_work += header_count
     let mut date : String? = None
     let mut found_subject = false
     for header_index in 0..<header_count {
@@ -319,7 +210,7 @@ fn decode_gmail_thread_row(
         _ => ()
       }
     }
-    let utc = match gmail_thread_message_date(date, internal_date, limits) {
+    let utc = match gmail_thread_message_date(date, internal_date, budget) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -335,7 +226,6 @@ fn decode_gmail_thread_row(
       }
     }
   }
-  let contracts = gmail_thread_contracts()
   let date_value = match latest {
     None => @admitted.null_value()
     Some(utc) => {
@@ -353,119 +243,13 @@ fn decode_gmail_thread_row(
   }
   let subject_value = match subject {
     None => @admitted.null_value()
-    Some(text) =>
-      match @admitted.text_value(text, limits.max_value_text_bytes) {
-        Some(value) => value
-        None => return Err(BudgetExceeded)
-      }
+    Some(text) => @admitted.text_value(text, 0x7fffffff).unwrap()
   }
-  guard @admitted.text_value(id, limits.max_value_text_bytes) is Some(id_value) else {
-    return Err(BudgetExceeded)
-  }
-  let values = []
-  let mut nodes = limits.max_value_nodes
-  let mut text_bytes = limits.max_value_text_bytes
-  for
-    index, value in [
-      id_value,
-      @admitted.array_value(labels),
-      date_value,
-      @admitted.signed64_value(count.to_int64()),
-      subject_value,
-    ] {
-    guard @admitted.recheck_runtime_value_usage(value, contracts[index], {
-        max_nodes: nodes,
-        max_depth: limits.max_depth,
-        max_text_bytes: text_bytes,
-      })
-      is Some((checked, used_nodes, used_text)) else {
-      return Err(BudgetExceeded)
-    }
-    nodes -= used_nodes
-    text_bytes -= used_text
-    values.push(checked)
-  }
-  Ok({ id, values, })
-}
-
-///|
-fn gmail_thread_values_rows_wire(
-  values : Array[@admitted.CheckedValue],
-  names : ArrayView[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, GmailThreadIssue] {
-  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
-    return Err(InvalidLimits)
-  }
-  let columns = gmail_thread_column_names()
-  let selected : Array[(String, Int32)] = []
-  for name in names {
-    if selected.any(entry => entry.0 == name) {
-      return Err(InvalidSelection(name))
-    }
-    let mut found = None
-    for index, column in columns {
-      if name == column {
-        found = Some(index)
-      }
-    }
-    guard found is Some(index) else { return Err(InvalidSelection(name)) }
-    selected.push((name, index))
-  }
-  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
-    _ => return Err(BudgetExceeded)
-  }
-  try {
-    @encode.begin_array(writer)
-    @encode.begin_object(writer)
-    for (name, index) in selected {
-      @encode.key(writer, name)
-      @admitted.emit_checked_wire_value(values[index], writer)
-    }
-    @encode.end_object(writer)
-    @encode.end_array(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      Err(BudgetExceeded)
-    }
-  }
-}
-
-///|
-pub fn gmail_thread_schema_wire(
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, GmailThreadIssue] {
-  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
-    return Err(InvalidLimits)
-  }
-  let columns = gmail_thread_column_names()
-  let contracts = gmail_thread_contracts()
-  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
-    _ => return Err(BudgetExceeded)
-  }
-  try {
-    @encode.begin_ordered_object(writer)
-    for index, name in columns {
-      @encode.ordered_key(writer, name)
-      @contract.emit_checked(contracts[index], writer)
-    }
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      Err(BudgetExceeded)
-    }
-  }
-}
-
-///|
-pub fn gmail_thread_facts_wire() -> String {
-  "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+  Ok([
+    @admitted.text_value(id, 0x7fffffff).unwrap(),
+    @admitted.array_value(labels),
+    date_value,
+    @admitted.signed64_value(count.to_int64()),
+    subject_value,
+  ])
 }

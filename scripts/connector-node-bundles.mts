@@ -85,6 +85,8 @@ const installationOutput = join(root, 'adapters', adapter, 'installations.genera
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
 const declaredLists = [
   {connector: 'calendar', input: 'calendars-list.json', name: 'declared_calendar_list', file: 'calendars_list'},
+  {connector: 'gmail', input: 'labels-list.json', name: 'declared_gmail_labels', file: 'labels_list'},
+  {connector: 'gmail', input: 'threads-list.json', name: 'declared_gmail_threads', file: 'threads_list'},
   {connector: 'notion', input: 'user-list-request.json', name: 'notion_users_list', file: 'users_list'},
   {connector: 'slack', input: 'users-list.json', name: 'slack_users_list', file: 'users_list'},
   {connector: 'slack', input: 'channels-list.json', name: 'slack_channels_list', file: 'channels_list'},

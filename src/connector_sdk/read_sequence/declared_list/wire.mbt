@@ -5,14 +5,29 @@ pub fn[B] schema_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, ListIssue] {
+  declared_schema_wire(
+    spec.columns.map(column => (column.name, column.contract)),
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn declared_schema_wire(
+  columns : Array[(String, @contract.Contract)],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let fields = match
     @contract.object_contract(
-      spec.columns.map(column => (column.name, column.contract)),
+      columns,
       nullable=false,
-      max_fields=spec.columns.length(),
+      max_fields=columns.length(),
       max_name_bytes=max_bytes,
     ) {
     Ok({ shape: @contract.Object(fields), .. }) => fields
@@ -64,10 +79,29 @@ pub fn rows_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, ListIssue] {
+  checked_rows_wire(
+    page.columns[:],
+    page.rows,
+    names,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn checked_rows_wire(
+  columns : ArrayView[String],
+  rows : Array[Array[@admitted.CheckedValue]],
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  let selected = match select_columns(page.columns[:], names) {
+  let selected = match select_columns(columns, names) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -76,7 +110,7 @@ pub fn rows_wire(
   }
   try {
     @encode.begin_array(writer)
-    for row in page.rows {
+    for row in rows {
       @encode.begin_object(writer)
       for (name, index) in selected {
         @encode.key(writer, name)
@@ -109,15 +143,9 @@ pub fn request_query(
   size : Int32,
   cursor : String?,
 ) -> Array[(String, String)] {
-  let query = []
-  if !request.size_first {
-    query.append(request.fixed)
-  }
+  let query = request.fixed.copy()
   if request.size_arg is Some(parameter) {
     query.push((parameter, size.to_string()))
-  }
-  if request.size_first {
-    query.append(request.fixed)
   }
   if request.cursor_arg is Some(parameter) && cursor is Some(cursor) {
     query.push((parameter, cursor))
@@ -142,35 +170,58 @@ pub fn[B] public_failure(
 }
 
 ///|
-pub fn checked_page_metadata(
-  page : Page,
+pub fn projected_row_wire(
+  columns : Array[(String, @contract.Contract)],
+  values : Array[@admitted.Value],
+  names : ArrayView[String],
+  limits : @admitted.Limits,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[(Int32, String?), ListIssue] {
-  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
-    return Err(InvalidLimits)
-  }
-  let writer = @encode.measuring_writer(max_bytes, max_nodes, max_depth) catch {
-    _ => return Err(BudgetExceeded)
-  }
-  let count = row_count(page)
-  try {
-    @encode.begin_ordered_object(writer)
-    @encode.ordered_key(writer, "nextCursor")
-    match page.next_cursor {
-      Some(cursor) => @encode.string_value(writer, cursor)
-      None => @encode.null_value(writer)
+) -> Result[String, ListIssue] {
+  guard values.length() == columns.length() else { return Err(InvalidResponse) }
+  let checked = []
+  let mut remaining = limits
+  for index, column in columns {
+    guard @admitted.recheck_runtime_value_usage(
+        values[index],
+        column.1,
+        remaining,
+      )
+      is Some((value, nodes, text)) else {
+      return Err(BudgetExceeded)
     }
-    @encode.ordered_key(writer, "rowCount")
-    @encode.number_value(writer, count.to_double())
-    @encode.end_object(writer)
-    ignore(@encode.finish_measurement(writer))
-    Ok((count, page.next_cursor))
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      Err(BudgetExceeded)
+    remaining = {
+      ..remaining,
+      max_nodes: remaining.max_nodes - nodes,
+      max_text_bytes: remaining.max_text_bytes - text,
     }
+    checked.push(value)
   }
+  let column_names = columns.map(column => column.0)
+  checked_rows_wire(
+    column_names[:],
+    [checked],
+    names,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn read_followup_response(
+  body : Bytes,
+  limits : DecodeLimits,
+  key_field : String,
+  key : String,
+) -> Result[@decode.ObjectView, ListIssue] {
+  admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth).bind(input => {
+      guard @decode.nonempty_text_field(input.root, key_field) is Some(actual) &&
+        actual == key else {
+        return Err(InvalidCell(key_field))
+      }
+      Ok(input.root)
+    },
+  )
 }

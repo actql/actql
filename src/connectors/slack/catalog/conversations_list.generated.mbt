@@ -19,7 +19,6 @@ fn slack_conversations_list(
       ],
       size_arg: Some("limit"),
       cursor_arg: Some("cursor"),
-      size_first: false,
     },
     rows_at: Required(["channels"]),
     cursor: TokenAt(["response_metadata", "next_cursor"]),
@@ -37,6 +36,7 @@ fn slack_conversations_list(
     ],
     unique_key: Some("id"),
     errors: Map([("missing_scope", "SlackConversationListMissingScope")]),
+    envelope_fields: None,
     check_page: None,
     check_row,
   }

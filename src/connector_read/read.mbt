@@ -62,6 +62,7 @@ pub(all) struct ReadPosition {
   cursor : String?
   remaining_rows : Int64
   page : Int32
+  followup_key : String?
 }
 
 ///|
@@ -207,6 +208,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
     cursor: after,
     remaining_rows: sequence.remaining_rows(),
     page,
+    followup_key: followups.map(batch => batch.requests[batch.index].key),
   }
   let cursor = position => {
     match position {

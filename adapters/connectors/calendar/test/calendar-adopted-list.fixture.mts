@@ -16,7 +16,7 @@ import type {Client, Execution, RunReference, RunState, SubmissionReference} fro
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
+import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
@@ -54,7 +54,7 @@ const pages = rows.map(({id, summary, time_zone, access_role}, index) => ({
 const listPath = '/calendar/v3/users/me/calendarList';
 const fixedQuery = 'showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken';
 const targets = [`${listPath}?maxResults=2&${fixedQuery}`,
-  `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`];
+  `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`].map(unorderedSourceTarget);
 const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 512, maxDepth: 16,
   maxPages: 2, maxRows: 2, maxRequests: 2, perPage: 2, maxCursorBytes: 128,
   maxIdentityBytes: 4096, maxTargetBytes: 1024,
@@ -140,9 +140,10 @@ async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void
   const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: [{method: 'GET', pathname: listPath,
     async handle(request) {
       assert(request.authorized, 'Calendar must use the adopted credential');
-      const page = pages[targets.indexOf(request.path ?? '')];
+      const target = unorderedSourceTarget(request.path ?? '');
+      const page = pages[targets.indexOf(target)];
       assert(page, `Unexpected Calendar target ${request.path}`);
-      if (request.path === targets[0]) await holdFirstReply?.();
+      if (target === targets[0]) await holdFirstReply?.();
       return probe ? probe.page('items', () => ({body: page})) : {body: page};
     }}]});
   t.after(() => scratch.close());
@@ -198,7 +199,7 @@ async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void
   assert.deepEqual(provider.seen(), []);
 
   const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
-  const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path, authorized}));
+  const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path: unorderedSourceTarget(path ?? ''), authorized}));
   return {scratch, account, directory, configuration, requests, expectedRequests, provider};
 }
 
@@ -260,7 +261,7 @@ if (process.argv[2] === coldMode) {
   testAdoptedHttpSourceContract({
     connector: 'Calendar', connect: (await connectInstalled()).connect,
     program: listProgram('calendar-contract'), format: 'json', result: resultName,
-    secret: 'calendar-fixture-secret', paths: targets, firstPage: 0, secondPage: 1,
+    secret: 'calendar-fixture-secret', paths: targets, unorderedQuery: true, firstPage: 0, secondPage: 1,
     assertRows: actual => assert.deepEqual(actual, rows),
     adopt: (t, probe) => adoptCalendar(t, undefined, probe),
   });

@@ -1,0 +1,25 @@
+{
+  "version": "actql-rest-connector/0.1",
+  "resource": "threads",
+  "operation": "gmail:threads:list",
+  "read": {
+    "method": "GET",
+    "path": "/gmail/v1/users/{id}/threads",
+    "sizeParameter": "maxResults",
+    "fixed": [["fields", "threads(id,snippet,historyId),nextPageToken,resultSizeEstimate"]]
+  },
+  "pagination": {
+    "kind": "cursor",
+    "items": ["threads"],
+    "itemsOptional": true,
+    "next": ["nextPageToken"],
+    "parameter": "pageToken",
+    "token": "present-empty-ends",
+    "pageLimit": 500
+  },
+  "envelopeFields": ["threads", "nextPageToken", "resultSizeEstimate"],
+  "fields": [
+    {"name": "id", "type": "string", "nullable": false, "at": ["id"]}
+  ],
+  "uniqueKey": "id"
+}

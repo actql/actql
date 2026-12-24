@@ -111,16 +111,6 @@
         "source_value": 1
       }
     },
-    "src/connectors/gmail/catalog/moon.pkg": {
-      "imports": {
-        "source_value": 1
-      }
-    },
-    "src/connectors/gmail/host/moon.pkg": {
-      "imports": {
-        "client_row_source_host": 1
-      }
-    },
     "src/connectors/google_service_account/catalog/moon.pkg": {
       "imports": {
         "source_value": 1

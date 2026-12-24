@@ -2,68 +2,29 @@
 package "actql/actql/connectors/gmail/catalog"
 
 import {
+  "actql/actql/connector_sdk/read_sequence/declared_list",
+  "actql/actql/decode_core",
+  "actql/actql/value_admission",
+  "actql/actql/value_contract",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn gmail_label_list_column_names() -> Array[String]
+pub fn gmail_label_list_definition(String) -> @declared_list.ListSpec[Unit]
 
-pub fn gmail_label_list_facts_wire() -> String
+pub fn gmail_thread_columns() -> Array[(String, @value_contract.Contract)]
 
-pub fn gmail_label_list_ids(GmailLabelListPage) -> Array[String]
+pub fn gmail_thread_followup() -> @declared_list.HttpDetailRead
 
-pub fn gmail_label_list_row_count(GmailLabelListPage) -> Int32
+pub fn gmail_thread_list_definition(String) -> @declared_list.ListSpec[Unit]
 
-pub fn gmail_label_list_rows_wire(GmailLabelListPage, Array[String], Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
+pub fn gmail_thread_list_page_limit() -> Int32
 
-pub fn gmail_label_list_rows_wire_view(GmailLabelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
-
-pub fn gmail_label_list_schema_wire(Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
-
-pub fn gmail_thread_column_names() -> Array[String]
-
-pub fn gmail_thread_facts_wire() -> String
-
-pub fn gmail_thread_list_count(GmailThreadListPage) -> Int32
-
-pub fn gmail_thread_list_id_at(GmailThreadListPage, Int32) -> String?
-
-pub fn gmail_thread_list_next_page_token(GmailThreadListPage) -> String?
-
-pub fn gmail_thread_schema_wire(Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
-
-pub fn project_gmail_label_list(Bytes, GmailLabelListLimits) -> Result[GmailLabelListPage, GmailLabelListIssue]
-
-pub fn project_gmail_thread_list(Bytes, GmailThreadListLimits) -> Result[GmailThreadListPage, GmailThreadListIssue]
-
-pub fn project_gmail_thread_metadata_row(Bytes, GmailThreadLimits, (String) -> Bool, ArrayView[String], Int32, Int32, Int32) -> Result[GmailThreadMetadataRow, GmailThreadIssue]
+pub fn project_gmail_thread(@decode_core.ObjectView, String, @declared_list.ContentBudget) -> Result[Array[@value_admission.Value], GmailThreadIssue]
 
 // Errors
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) enum GmailLabelListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-  InvalidSelection(String)
-  InvalidCell(String)
-}
-
-pub(all) struct GmailLabelListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-pub struct GmailLabelListPage {
-  response_sha256 : String
-  // private fields
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) enum GmailThreadIssue {
   InvalidLimits
@@ -74,45 +35,6 @@ pub(all) enum GmailThreadIssue {
   DuplicateMessage
   UnsupportedDate
   InvalidSelection(String)
-}
-
-pub(all) struct GmailThreadLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_messages : Int32
-  max_labels : Int32
-  max_headers : Int32
-  max_header_units : Int32
-  max_comment_depth : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum GmailThreadListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-}
-
-pub(all) struct GmailThreadListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_id_bytes : Int32
-  max_token_bytes : Int32
-}
-
-pub struct GmailThreadListPage {
-  response_sha256 : String
-  // private fields
-}
-
-pub struct GmailThreadMetadataRow {
-  id : String
-  rows_wire : String
 }
 
 // Type aliases

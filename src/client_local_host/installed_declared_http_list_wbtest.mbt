@@ -1,6 +1,6 @@
 ///|
-test "a declared HTTP list caps each request and projects the original rows and position" {
-  let definition : @list.HttpListDefinition[Unit] = {
+fn fixture_declared_http_list() -> @list.HttpListDefinition[Unit] {
+  {
     registration: "directory",
     revision: "directory/0.1",
     resource_kind: "directory_entries",
@@ -13,20 +13,25 @@ test "a declared HTTP list caps each request and projects the original rows and 
         fixed: [],
         size_arg: Some("page_size"),
         cursor_arg: Some("start_cursor"),
-        size_first: false,
       },
       rows_at: Required(["entries"]),
       cursor: FlaggedToken(flag_at=["more"], token_at=["cursor"]),
       columns: [@list.column("id", StringType, ["id"], nullable=false)],
       unique_key: Some("id"),
       errors: Map([]),
+      envelope_fields: None,
       check_page: None,
       check_row: None,
     },
-    max_page_size: 100,
+    max_page_size: Some(100),
     request_headers: [],
     response_headers: [],
   }
+}
+
+///|
+test "a declared HTTP list caps each request and projects the original rows and position" {
+  let definition = fixture_declared_http_list()
   let policy = installed_json_source_reader_policy(0, 0).unwrap()
   let limits = { ..policy.limits, page_rows: 2, page_size: 2, }
   let codec = installed_declared_http_list_codec(definition, (), limits, ["id"])
@@ -38,7 +43,11 @@ test "a declared HTTP list caps each request and projects the original rows and 
   assert_true((codec.request)(None, 0L) is Err(InvalidResponse))
   let body =
     #| {"entries":[{"id":"one"}],"more":true,"cursor":"next"}
-  guard (codec.consume)(request, { body: @utf8.encode(body), }, 1L)
+  guard (codec.consume)(
+      request,
+      { body: @utf8.encode(body), followup_key: None, },
+      1L,
+    )
     is Ok(Rows(page)) else {
     fail("The original response was not projected")
   }
@@ -47,12 +56,144 @@ test "a declared HTTP list caps each request and projects the original rows and 
   assert_eq(page.row_count, 1)
   assert_true(page.position is Cursor("next"))
   let end = b"{\"entries\":[],\"more\":false,\"cursor\":null}"
-  guard (codec.consume)(request, { body: end, }, 1L) is Ok(Rows(last)) else {
+  guard (codec.consume)(request, { body: end, followup_key: None, }, 1L)
+    is Ok(Rows(last)) else {
     fail("The terminal empty page was not accepted")
   }
   assert_true(last.position is Done)
   assert_eq(last.row_count, 0)
   assert_true(
-    (codec.consume)(request, { body: b"{}", }, 1L) is Err(InvalidResponse),
+    (codec.consume)(request, { body: b"{}", followup_key: None, }, 1L)
+    is Err(InvalidResponse),
   )
+}
+
+///|
+test "a declared HTTP list names exact child requests and binds each body to its original key" {
+  let definition = fixture_declared_http_list()
+  let followup : @list.HttpDetailRead = {
+    request_operation: "directory:entries:get",
+    request_query: [
+      ("format", "metadata"),
+      ("header", "Subject"),
+      ("header", "Date"),
+    ],
+    key_field: "id",
+    columns: [
+      ("id", @contract.primitive(StringType, nullable=false)),
+      ("subject", @contract.primitive(StringType, nullable=false)),
+    ],
+    content_limits: [],
+    project: (root, key, _) => {
+      guard @decode.nonempty_text_field(root, "subject") is Some(subject) else {
+        return Err(InvalidResponse)
+      }
+      Ok([
+        @admitted.text_value(key, 32).unwrap(),
+        @admitted.text_value(subject, 32).unwrap(),
+      ])
+    },
+  }
+  let policy = installed_json_source_reader_policy(2, 0).unwrap()
+  let limits = { ..policy.limits, page_rows: 1, page_size: 2, }
+  let codec = installed_declared_http_list_codec(
+    definition,
+    (),
+    limits,
+    ["id", "subject"],
+    followup=Some(followup),
+  )
+  let request = (codec.request)(None, 2L).unwrap()
+  assert_eq(request.operation, "directory:entries:list")
+  let body =
+    #|{"entries":[{"id":"a/+"},{"id":"b"}],"more":true,"cursor":"next/+ ="}
+  let reply : InstalledHttpSourceAcceptedReply = {
+    body: @utf8.encode(body),
+    followup_key: None,
+  }
+  guard (codec.consume)(request, reply, 2L)
+    is Ok(Followups(children, Cursor(cursor))) else {
+    fail("Expected the dependent requests and exact cursor")
+  }
+  assert_eq(children.length(), 2)
+  assert_eq(children[0].key, "a/+")
+  assert_eq(children[1].key, "b")
+  assert_eq(
+    (codec.request)(Some(cursor), 0L).unwrap().path,
+    "/v1/entries?page_size=2&start_cursor=next%2F%2B%20%3D",
+  )
+  assert_eq(
+    children[0].request.path,
+    "/v1/entries/a%2F%2B?format=metadata&header=Subject&header=Date",
+  )
+  assert_true((codec.consume)(request, reply, 1L) is Err(ResponseCapacity))
+  let empty = {
+    body: b"{\"entries\":[],\"more\":false,\"cursor\":null}",
+    followup_key: None,
+  }
+  guard (codec.consume)(request, empty, 0L) is Ok(Followups(last, Done)) else {
+    fail("A final empty page must remain admissible after the last child row")
+  }
+  assert_true(last.is_empty())
+  assert_true((codec.consume)(request, reply, 0L) is Err(ResponseCapacity))
+  let body =
+    #|{"id":"a/+","subject":"Original é"}
+  let reply = { body: @utf8.encode(body), followup_key: Some(children[0].key), }
+  guard (codec.consume)(children[0].request, reply, 2L) is Ok(Rows(page)) else {
+    fail("Expected the selected child row")
+  }
+  assert_eq(page.row_keys, ["a/+"])
+  assert_eq(page.rows_wire, "[{\"id\":\"a/+\",\"subject\":\"Original é\"}]")
+  assert_true(
+    (codec.consume)(
+      children[1].request,
+      { ..reply, followup_key: Some(children[1].key), },
+      2L,
+    )
+    is Err(InvalidResponse),
+  )
+}
+
+///|
+test "declared provider page sizes and duplicate identities apply to both cursor forms" {
+  let limits = {
+    ..installed_json_source_reader_policy(0, 0).unwrap().limits,
+    page_rows: 2,
+    page_size: 2,
+  }
+  let definition = fixture_declared_http_list()
+  let two = b"{\"entries\":[{\"id\":\"one\"},{\"id\":\"two\"}],\"more\":false,\"cursor\":null}"
+  let duplicate = b"{\"entries\":[{\"id\":\"one\"},{\"id\":\"one\"}],\"more\":false,\"cursor\":null}"
+  let forms : Array[@list.CursorSpec] = [
+    FlaggedToken(flag_at=["more"], token_at=["cursor"]),
+    TokenAt(["cursor"]),
+  ]
+  for cursor in forms {
+    let definition = { ..definition, list: { ..definition.list, cursor, }, }
+    assert_true(
+      installed_declared_http_list_page(
+        { ..definition, max_page_size: Some(1), },
+        (),
+        limits,
+        ["id"],
+        two,
+      )
+      is Err(InvalidResponse),
+    )
+    let definition = { ..definition, max_page_size: None, }
+    assert_true(
+      installed_declared_http_list_page(definition, (), limits, ["id"], two)
+      is Ok(Rows(_)),
+    )
+    assert_true(
+      installed_declared_http_list_page(
+        definition,
+        (),
+        limits,
+        ["id"],
+        duplicate,
+      )
+      is Err(DuplicateIdentity),
+    )
+  }
 }

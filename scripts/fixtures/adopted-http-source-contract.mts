@@ -52,6 +52,14 @@ export type AdoptedHttpSourceProbe = ReturnType<typeof sourceProbe>;
 const requestIdentity = ({method, path, body, headers}: Exchange) =>
   ({method, path, body, override: headers['x-http-method-override']});
 
+// Preserve the literal path and escaping, including repeated parameters.
+export function unorderedSourceTarget(target: string) {
+  const queryStart = target.indexOf('?');
+  if (queryStart < 0) return target;
+  const parameters = target.slice(queryStart + 1).split('&').sort();
+  return target.slice(0, queryStart + 1) + parameters.join('&');
+}
+
 type Contract = {
   connector: string;
   connect: typeof import('@actql/node').connect;
@@ -60,6 +68,7 @@ type Contract = {
   result: string;
   secret: string;
   paths: readonly string[];
+  unorderedQuery?: true;
   firstPage: number;
   secondPage: number;
   assertRows(rows: unknown): void;
@@ -108,7 +117,7 @@ function assertReplayedRun(original: RunState, replayed: RunState) {
 }
 
 export function testAdoptedHttpSourceContract({
-  connector, connect, program, format, result, secret, paths, firstPage, secondPage, assertRows, adopt,
+  connector, connect, program, format, result, secret, paths, unorderedQuery, firstPage, secondPage, assertRows, adopt,
 }: Contract) {
   for (const scenario of scenarios) {
     test(`Adopted HTTP Source contract ${connector} ${scenario}`, async t => {
@@ -132,7 +141,12 @@ export function testAdoptedHttpSourceContract({
             : scenario === 'duplicate' ? paths.slice(0, secondPage + 1)
             : scenario === 'retry' ? retried
             : scenario === 'retry-at-limit' ? retried.slice(0, paths.length) : paths;
-          assert.deepEqual(observed.map(request => request.path), expected);
+          const targets = observed.map(request => request.path);
+          if (unorderedQuery) {
+            assert.deepEqual(targets.map(path => unorderedSourceTarget(path ?? '')), expected.map(unorderedSourceTarget));
+          } else {
+            assert.deepEqual(targets, expected);
+          }
           assert(observed.every(request => request.authorized));
           assert.equal(state.control?.physical_stop, 'confirmed');
           if (scenario === 'credential' || scenario === 'retry') {

@@ -196,13 +196,16 @@ export function checkConnectorDispatchBoundary(root: string) {
     const detail = first ? `; first occurrence line ${first.line} (${first.kind}: ${JSON.stringify(first.token)})` : '';
     failures.push(`${path}: expected ${expected}, found ${matches.length}${detail}`);
   }
-  for (const [path, imports] of connectorImports) {
-    const allowed = connectorProductionImports[path]?.imports;
+  for (const path of [...new Set([...Object.keys(connectorProductionImports), ...connectorImports.keys()])].sort()) {
+    const expectedImports = connectorProductionImports[path]?.imports ?? {};
     const counts = new Map<string, number>();
-    for (const dependency of imports) counts.set(dependency, (counts.get(dependency) ?? 0) + 1);
-    for (const [dependency, count] of counts) {
-      const expected = allowed?.[dependency] ?? 0;
-      if (count > expected) failures.push(`${path}: production import ${dependency}: allowed ${expected}, found ${count}`);
+    for (const dependency of connectorImports.get(path) ?? []) {
+      counts.set(dependency, (counts.get(dependency) ?? 0) + 1);
+    }
+    for (const dependency of [...new Set([...Object.keys(expectedImports), ...counts.keys()])].sort()) {
+      const expected = expectedImports[dependency] ?? 0;
+      const count = counts.get(dependency) ?? 0;
+      if (count !== expected) failures.push(`${path}: production import ${dependency}: expected ${expected}, found ${count}`);
     }
   }
   if (failures.length > 0) throw new Error('Connector dispatch boundary differs from its baseline:\n' + failures.join('\n'));

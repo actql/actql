@@ -24,10 +24,10 @@ priv struct GmailDateScan {
 ///|
 fn gmail_date_text(
   text : String,
-  max_units : Int32,
-  max_comment_depth : Int32,
+  accepts_units : (Int32) -> Bool,
+  accepts_comment_depth : (Int32) -> Bool,
 ) -> Result[GmailDateText, GmailHeaderDateIssue] {
-  if max_units < 0 || max_comment_depth < 0 || text.length() > max_units {
+  if !accepts_units(text.length()) {
     return Err(BudgetExceeded)
   }
   let output = StringBuilder()
@@ -48,7 +48,7 @@ fn gmail_date_text(
         continue
       }
       if c == '(' {
-        if depth == max_comment_depth {
+        if !accepts_comment_depth(depth + 1) {
           return Err(BudgetExceeded)
         }
         depth += 1
@@ -68,7 +68,7 @@ fn gmail_date_text(
       continue
     }
     if c == '(' {
-      if max_comment_depth == 0 {
+      if !accepts_comment_depth(1) {
         return Err(BudgetExceeded)
       }
       depth = 1
@@ -198,10 +198,11 @@ fn gmail_date_pad(value : Int32, width : Int32) -> String {
 // widens authored Timestamp spelling nor samples or changes an authority clock.
 fn gmail_header_date(
   text : String,
-  max_units : Int32,
-  max_comment_depth : Int32,
+  accepts_units : (Int32) -> Bool,
+  accepts_comment_depth : (Int32) -> Bool,
 ) -> Result[String, GmailHeaderDateIssue] {
-  let original = match gmail_date_text(text, max_units, max_comment_depth) {
+  let original = match
+    gmail_date_text(text, accepts_units, accepts_comment_depth) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

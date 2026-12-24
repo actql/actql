@@ -131,7 +131,7 @@ test('baseline rejects increases, decreases, removals and new violating files', 
 });
 
 
-test('Connector production imports can shrink but cannot move to new packages or change dependency', t => {
+test('Connector production imports must match the baseline in both directions', t => {
   const {root, write, baseline} = fixture(t);
   const existing = 'src/connectors/local/driver/moon.pkg';
   const added = 'src/connectors/local/new/moon.pkg';
@@ -143,10 +143,16 @@ test('Connector production imports can shrink but cannot move to new packages or
   write('src/connectors/gmail/tests/moon.pkg', production);
   assert.equal(checkConnectorDispatchBoundary(root).productionImports, 1);
   write(existing, testOnly);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /production import execution_relation: expected 1, found 0/u);
+  rmSync(join(root, existing));
+  assert.throws(() => checkConnectorDispatchBoundary(root), /production import execution_relation: expected 1, found 0/u);
+  baseline({connectorProductionImports: {}});
+  write(existing, testOnly);
   assert.equal(checkConnectorDispatchBoundary(root).productionImports, 0);
+  baseline({connectorProductionImports: {[existing]: {imports: {execution_relation: 1}}}});
   write(existing, production.replace('execution_relation', 'physical_resources'));
-  assert.throws(() => checkConnectorDispatchBoundary(root), /production import physical_resources: allowed 0/u);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /production import physical_resources: expected 0/u);
   write(existing, production);
   write(added, production);
-  assert.throws(() => checkConnectorDispatchBoundary(root), /new\/moon\.pkg: production import execution_relation: allowed 0/u);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /new\/moon\.pkg: production import execution_relation: expected 0/u);
 });

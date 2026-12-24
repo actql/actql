@@ -12,7 +12,6 @@ fn slack_users_list(
       fixed: [],
       size_arg: Some("limit"),
       cursor_arg: Some("cursor"),
-      size_first: false,
     },
     rows_at: Required(["members"]),
     cursor: TokenAt(["response_metadata", "next_cursor"]),
@@ -28,6 +27,7 @@ fn slack_users_list(
     ],
     unique_key: Some("id"),
     errors: Map([]),
+    envelope_fields: None,
     check_page: None,
     check_row,
   }

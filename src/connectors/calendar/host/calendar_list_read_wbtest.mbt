@@ -16,7 +16,7 @@ test "Calendar list continues with the exact bounded credential target" {
   }
   let decode = body => @list.read_response(spec, (), @utf8.encode(body), limits)
   let first = target(None, 2048).unwrap()
-  let prefix = "/calendar/v3/users/me/calendarList?maxResults=1&showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken"
+  let prefix = "/calendar/v3/users/me/calendarList?showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken&maxResults=1"
   assert_eq(first.text(), prefix)
   assert_eq(spec.request.operation, "calendar:calendars:list")
   let first_body =

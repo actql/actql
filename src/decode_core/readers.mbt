@@ -110,6 +110,15 @@ pub fn lookup(object : ObjectView, name : String) -> Cursor? {
 }
 
 ///|
+/// Check the names of an already admitted object without opening it again.
+pub fn object_has_only_fields(
+  object : ObjectView,
+  allowed : Array[String],
+) -> Bool {
+  object.fields.keys().all(name => allowed.contains(name))
+}
+
+///|
 /// Check the original object, then lend only its visible field index.
 pub fn closed_object_without(
   cursor : Cursor,

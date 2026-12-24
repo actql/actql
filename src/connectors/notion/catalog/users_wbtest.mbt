@@ -261,26 +261,27 @@ test "Notion schema and output budgets are owned contracts not caller-selected c
 }
 
 ///|
-test "Notion cursor metadata uses exact bounded writer output" {
+test "Notion rows use the single exact bounded writer" {
   let page = project(
     (
-      #|{"object":"list","type":"user","user":{},"results":[],"has_more":true,"next_cursor":"é"}
+      #|{"object":"list","type":"user","user":{},"results":[{"id":"é","object":"user","type":"person","person":{}}],"has_more":true,"next_cursor":"é"}
     ),
   ).unwrap()
-  let expected = "{\"nextCursor\":\"é\",\"rowCount\":0}"
+  let expected = "[{\"id\":\"é\"}]"
   let bytes = @utf8.encode(expected).length()
-  assert_eq(
-    @list.checked_page_metadata(page, bytes, 3, 1).unwrap(),
-    (0, Some("é")),
-  )
-  for bound in [(bytes - 1, 3, 1), (bytes, 2, 1)] {
-    let (max_bytes, max_nodes, max_depth) = bound
+  assert_eq(@list.rows_wire(page, ["id"][:], bytes, 3, 2).unwrap(), expected)
+  assert_eq(page.next_cursor, Some("é"))
+  for
+    (max_bytes, max_nodes, max_depth) in [
+      (bytes - 1, 3, 2),
+      (bytes, 2, 2),
+      (bytes, 3, 1),
+    ] {
     assert_eq(
-      @list.checked_page_metadata(page, max_bytes, max_nodes, max_depth),
+      @list.rows_wire(page, ["id"][:], max_bytes, max_nodes, max_depth),
       Err(BudgetExceeded),
     )
   }
-  assert_eq(@list.checked_page_metadata(page, bytes, 3, 0), Err(InvalidLimits))
 }
 
 ///|

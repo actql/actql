@@ -96,6 +96,7 @@ pub(all) struct ReadPosition {
   cursor : String?
   remaining_rows : Int64
   page : Int32
+  followup_key : String?
 }
 
 pub(all) struct Stopped[Issue, Quota, Cause] {

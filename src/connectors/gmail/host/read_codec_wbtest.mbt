@@ -1,9 +1,4 @@
 ///|
-fn gmail_provider_response(body : String) -> Bytes {
-  @utf8.encode(body)
-}
-
-///|
 fn gmail_fixture_document(wire : String) -> @decode.Cursor {
   let document = @source.parse_json_bytes(@utf8.encode(wire), {
     max_input_bytes: 4096,
@@ -21,12 +16,8 @@ fn gmail_fixture_document(wire : String) -> @decode.Cursor {
 ///|
 test "Gmail staged Site admits the list limit and independent metadata limit" {
   let profile_wire =
-    #|{"version":"actql-installed-gmail-source/0.1","connectorId":"mailbox","mailbox":"support+box@example.test","resource":"threads","siteProfilePath":"/fixture/gmail-site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":4096,"maxTotalResponseBytes":16384,"maxNodes":512,"maxDepth":16,"perPage":2,"maxPages":2,"maxRows":2,"maxRequests":4,"maxMailboxBytes":128,"maxTargetBytes":2048,"maxIdBytes":128,"maxTokenBytes":128,"maxMessages":4,"maxLabels":8,"maxHeaders":8,"maxHeaderUnits":128,"maxCommentDepth":4,"maxValueNodes":32,"maxValueTextBytes":4096,"maxRowsWireBytes":4096,"maxRowsWireNodes":128,"maxRowsWireDepth":16,"maxDeclarationBytes":4096,"maxDeclarationNodes":1000,"maxSecretBytes":128,"maxCaBytes":16384}}
+    #|{"version":"actql-installed-gmail-source/0.1","connectorId":"mailbox","mailbox":"support+box@example.test","resource":"threads","siteProfilePath":"/fixture/gmail-site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":4096,"maxTotalResponseBytes":16384,"maxNodes":512,"maxDepth":16,"perPage":2,"maxPages":2,"maxRows":2,"maxRequests":4,"maxRouteComponentBytes":128,"maxTargetBytes":2048,"maxIdentityBytes":128,"maxCursorBytes":128,"maxMessages":4,"maxLabels":8,"maxHeaders":8,"maxHeaderUnits":128,"maxCommentDepth":4,"maxValueNodes":32,"maxValueTextBytes":4096,"maxRowsWireBytes":4096,"maxRowsWireNodes":128,"maxRowsWireDepth":16,"maxDeclarationBytes":4096,"maxDeclarationNodes":1000,"maxSecretBytes":128,"maxCaBytes":16384}}
   let profile = gmail_fixture_document(profile_wire)
-  guard read_gmail_source_profile(@local.installed_http_source_profile(profile))
-    is Ok(_) else {
-    fail("Profile limits")
-  }
   let expected_limits = [
     4096, 16384, 512, 16, 1, 2, 4, 2, 128, 128, 2048, 32, 4096, 4096, 128, 16,
   ]
@@ -55,119 +46,4 @@ test "Gmail staged Site admits the list limit and independent metadata limit" {
       ChildPath,
     ),
   )
-}
-
-///|
-test "Gmail list names exact dependent metadata requests and rejects another thread" {
-  let wire : GmailSourceProjectionLimits = {
-    target_bytes: 2048,
-    wire_bytes: 4096,
-    wire_nodes: 128,
-    wire_depth: 16,
-  }
-  let read : GmailThreadRead = {
-    collection: "/gmail/v1/users/test%40example.test/threads",
-    columns: ["id", "subject"],
-    page_size: 2,
-    list: {
-      max_bytes: 4096,
-      max_nodes: 512,
-      max_depth: 16,
-      max_rows: 2,
-      max_id_bytes: 128,
-      max_token_bytes: 128,
-    },
-    detail: {
-      max_bytes: 4096,
-      max_nodes: 512,
-      max_depth: 16,
-      max_messages: 4,
-      max_labels: 8,
-      max_headers: 8,
-      max_header_units: 128,
-      max_comment_depth: 4,
-      max_value_nodes: 32,
-      max_value_text_bytes: 4096,
-    },
-    wire,
-  }
-  let codec = read.codec()
-  let first = (codec.request)(None, 2L).unwrap()
-  assert_eq(first.operation, "gmail:threads:list")
-  let list = gmail_provider_response(
-    (
-      #|{"threads":[{"id":"a/+"},{"id":"b"}],"nextPageToken":"next/+ ="}
-    ),
-  )
-  guard read.decode_body(first, list, 2L) is Ok(Followups(followups, position)) else {
-    fail("Gmail did not admit its declared follow-ups")
-  }
-  assert_eq(followups.length(), 2)
-  assert_eq(followups[0].key, "a/+")
-  assert_eq(followups[1].key, "b")
-  guard position is Cursor(cursor) else { fail("Missing exact cursor") }
-  assert_eq(cursor, "next/+ =")
-  assert_true(
-    (codec.request)(Some(cursor), 2L).unwrap().path.has_suffix(
-      "&pageToken=next%2F%2B%20%3D",
-    ),
-  )
-  let detail = followups[0].request
-  assert_true(
-    detail.path.contains(
-      "/threads/a%2F%2B?format=metadata&metadataHeaders=Subject&metadataHeaders=Date&fields=",
-    ),
-  )
-  let response = gmail_provider_response(
-    (
-      #|{"id":"a/+","messages":[{"id":"message","threadId":"a/+","internalDate":"0","payload":{"headers":[{"name":"Subject","value":"Original é"}]}}]}
-    ),
-  )
-  guard read.decode_body(detail, response, 2L) is Ok(Rows(page)) else {
-    fail("The admitted metadata response did not produce a row")
-  }
-  assert_eq(page.row_keys, ["a/+"])
-  assert_eq(page.rows_wire, "[{\"id\":\"a/+\",\"subject\":\"Original é\"}]")
-  assert_true(
-    read.decode_body(followups[1].request, response, 2L) is Err(InvalidResponse),
-  )
-  assert_true(read.decode_body(first, list, 1L) is Err(ResponseCapacity))
-}
-
-///|
-test "Gmail labels use one exact mailbox response with original row keys" {
-  let limits : @catalog.GmailLabelListLimits = {
-    max_bytes: 4096,
-    max_nodes: 128,
-    max_depth: 8,
-    max_rows: 2,
-    max_value_nodes: 16,
-    max_value_text_bytes: 128,
-  }
-  let wire : GmailSourceProjectionLimits = {
-    target_bytes: 1024,
-    wire_bytes: 4096,
-    wire_nodes: 128,
-    wire_depth: 8,
-  }
-  let columns = ["name"]
-  let codec = gmail_labels_codec(
-    "/gmail/v1/users/test%40example.test/labels", columns, limits, wire,
-  )
-  let request = (codec.request)(None, 2L).unwrap()
-  assert_eq(
-    request.path,
-    "/gmail/v1/users/test%40example.test/labels?fields=labels%28id%2Cname%2Ctype%29",
-  )
-  let response = gmail_provider_response(
-    (
-      #|{"labels":[{"id":"INBOX","name":"Inbox","type":"system"}]}
-    ),
-  )
-  guard gmail_labels_page(response, columns, limits, wire) is Ok(Rows(page)) else {
-    fail("The Gmail labels response did not produce its declared row")
-  }
-  assert_eq(page.rows_wire, "[{\"name\":\"Inbox\"}]")
-  assert_eq(page.row_keys, ["INBOX"])
-  assert_true(page.position is Done)
 }

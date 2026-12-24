@@ -6,7 +6,6 @@
     "method": "GET",
     "path": "/calendar/v3/users/me/calendarList",
     "sizeParameter": "maxResults",
-    "sizeFirst": true,
     "fixed": [
       ["showHidden", "true"],
       ["showDeleted", "false"],

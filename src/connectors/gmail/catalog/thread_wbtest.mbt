@@ -1,34 +1,56 @@
 ///|
-fn thread_limits() -> GmailThreadLimits {
-  {
-    max_bytes: 16384,
-    max_nodes: 2048,
-    max_depth: 16,
-    max_messages: 20,
-    max_labels: 100,
-    max_headers: 100,
-    max_header_units: 1024,
-    max_comment_depth: 8,
-    max_value_nodes: 100,
-    max_value_text_bytes: 8192,
-  }
+fn thread_limits() -> Map[String, Int32] {
+  Map([
+    ("maxMessages", 20),
+    ("maxLabels", 100),
+    ("maxHeaders", 100),
+    ("maxHeaderUnits", 1024),
+    ("maxCommentDepth", 8),
+  ])
 }
 
 ///|
 fn thread_project(
   text : String,
-  limits~ : GmailThreadLimits = thread_limits(),
-  columns~ : Array[String] = gmail_thread_column_names(),
+  limits~ : Map[String, Int32] = thread_limits(),
+  columns~ : Array[String] = gmail_thread_columns().map(column => column.0),
+  max_value_nodes~ : Int32 = 100,
+  max_value_text_bytes~ : Int32 = 8192,
 ) -> Result[String, GmailThreadIssue] {
-  project_gmail_thread_metadata_row(
-    @utf8.encode(text),
-    limits,
-    id => id == "t/+",
-    columns[:],
-    16384,
-    200,
-    16,
-  ).map(row => row.rows_wire)
+  let body = @utf8.encode(text)
+  let input : @list.DecodeLimits = {
+    max_bytes: 16384,
+    max_nodes: 2048,
+    max_depth: 16,
+    max_rows: 1,
+    max_cursor_bytes: 128,
+    max_value_nodes,
+    max_value_text_bytes,
+  }
+  let key = "t/+"
+  guard @list.read_followup_response(body, input, "id", key) is Ok(root) else {
+    return Err(ForeignThread)
+  }
+  project_gmail_thread(root, key, @list.content_budget(limits)).bind(cells => {
+    @list.projected_row_wire(
+      gmail_thread_columns(),
+      cells,
+      columns[:],
+      {
+        max_nodes: max_value_nodes,
+        max_depth: 16,
+        max_text_bytes: max_value_text_bytes,
+      },
+      16384,
+      200,
+      16,
+    ).map_err(issue => {
+      match issue {
+        InvalidSelection(name) => InvalidSelection(name)
+        _ => BudgetExceeded
+      }
+    })
+  })
 }
 
 ///|
@@ -60,7 +82,7 @@ test "Gmail metadata thread projects first subject exact count label union and m
 ///|
 test "Gmail empty metadata thread is nullable but absent partial or null messages is not empty" {
   assert_eq(
-    gmail_thread_schema_wire(4096, 100, 8).unwrap(),
+    @list.declared_schema_wire(gmail_thread_columns(), 4096, 100, 8).unwrap(),
     (
       #|{"id":{"nullable":false,"type":"string"},"labels":{"items":{"nullable":false,"type":"string"},"nullable":false,"type":"array"},"last_message_date":{"nullable":true,"type":"timestamp"},"message_count":{"nullable":false,"type":"int64"},"subject":{"nullable":true,"type":"string"}}
     ),
@@ -145,22 +167,26 @@ test "Gmail selected metadata thread rejects foreign duplicate and invalid unuse
 test "Gmail metadata thread enforces aggregate projection work and exact retained value bounds" {
   let body = "{\"id\":\"t/+\",\"messages\":[{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"1\",\"labelIds\":[\"INBOX\",\"INBOX\"],\"payload\":{\"headers\":[{\"name\":\"Date\",\"value\":\"1 Jan 2000 00:00 +0000\"}]}}]}"
   for
-    limits in [
-      { ..thread_limits(), max_messages: 0, },
-      { ..thread_limits(), max_labels: 1, },
-      { ..thread_limits(), max_headers: 0, },
-      { ..thread_limits(), max_header_units: 1, },
-      { ..thread_limits(), max_value_nodes: 1, },
-      { ..thread_limits(), max_value_text_bytes: 1, },
+    (name, maximum) in [
+      ("maxMessages", 0),
+      ("maxLabels", 1),
+      ("maxHeaders", 0),
+      ("maxHeaderUnits", 1),
     ] {
+    let limits = thread_limits()
+    limits[name] = maximum
     assert_true(thread_project(body, limits~) is Err(BudgetExceeded))
   }
+  assert_true(thread_project(body, max_value_nodes=1) is Err(BudgetExceeded))
+  assert_true(
+    thread_project(body, max_value_text_bytes=1) is Err(BudgetExceeded),
+  )
 }
 
 ///|
 test "thread declaration retains the original exact ID candidate key" {
   inspect(
-    gmail_thread_facts_wire(),
+    @list.facts_wire(gmail_thread_list_definition("fixture%40example.test")),
     content="{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
   )
 }
