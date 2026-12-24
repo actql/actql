@@ -1354,7 +1354,7 @@ pub fn[I, P] prepare_installed_account_read(@physical_resources.PreparationCapac
 
 pub fn prepare_installed_capture_plan_for_sources(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledCapturePlanSources, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_captured_compute_scope(ClientInstalledManagedCapturePlan, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue], (Int32) -> Result[Unit, LocalValuesExecutionIssue], carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesTaskExecutionScope[LocalCapturedTaskOutputs], LocalValuesExecutionFailure]
+pub fn prepare_installed_captured_compute_scope(ClientInstalledManagedCapturePlan, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue], (Int32) -> Result[Unit, LocalValuesExecutionIssue], carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
@@ -3757,10 +3757,6 @@ pub(all) struct LocalBoundQueryDocuments {
   parameters : String?
 }
 
-type LocalCapturedTaskOutputs
-pub fn LocalCapturedTaskOutputs::close(Self) -> Bool
-pub fn LocalCapturedTaskOutputs::prepare_managed_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[LocalValuesResultExport?, LocalValuesResultExportIssue]
-
 pub(all) struct LocalCarrierSnapshotStorage {
   required_relation : Bool
   released : () -> Bool
@@ -3816,10 +3812,11 @@ pub struct LocalValuesExecution {
   // private fields
 }
 pub fn LocalValuesExecution::close(Self) -> Bool
-pub fn LocalValuesExecution::completed_output(Self) -> @execution_relation.ManagedCompletedOutput[Int32]
+pub fn LocalValuesExecution::completed_output(Self) -> @execution_relation.ManagedCompletedOutput[Int32]?
 pub fn LocalValuesExecution::material(Self) -> @execution_relation.ManagedRetainedOutput[Int32]?
 pub fn LocalValuesExecution::prepare_captured_result_export(Self, @physical_strategy_host.CapturedDAG, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row? : ((String) -> Bool)?, reserve_row_copy? : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue]
 pub fn LocalValuesExecution::prepare_effect_result_export(Self, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row? : ((String) -> Bool)?, reserve_row_copy? : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
+pub fn LocalValuesExecution::prepare_managed_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[LocalValuesResultExport?, LocalValuesResultExportIssue]
 pub fn LocalValuesExecution::prepare_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, publication? : ClientProgramPublication?, fund_additional_bridge? : Bool, borrow_original? : Bool) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue]
 pub fn LocalValuesExecution::rows(Self) -> Result[Array[String], LocalValuesExecutionIssue]
 

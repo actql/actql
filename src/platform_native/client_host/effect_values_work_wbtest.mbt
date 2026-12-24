@@ -160,7 +160,7 @@ test "Native original source-free Effect Work claims and computes once on the sa
   assert_true(
     @strategy.captured_any_result_borrow_matches_managed(
       @strategy.captured_effect_input_borrow(input),
-      work.execution.completed_output(),
+      work.execution.completed_output().unwrap(),
     ),
   )
   let original_body = run_record_body(record).unwrap()

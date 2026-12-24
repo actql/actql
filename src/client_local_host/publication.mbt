@@ -232,7 +232,7 @@ pub fn LocalValuesExecution::prepare_captured_result_export(
 }
 
 ///|
-pub fn LocalCapturedTaskOutputs::prepare_managed_result_export(
+pub fn LocalValuesExecution::prepare_managed_result_export(
   self : Self,
   result_index : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
