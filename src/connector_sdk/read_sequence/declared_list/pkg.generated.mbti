@@ -22,8 +22,6 @@ pub fn column(String, @value_contract.Primitive, Array[String], nullable? : Bool
 
 pub fn[B] column_names(ListSpec[B]) -> Array[String]
 
-pub fn content_budget(Map[String, Int32]) -> ContentBudget
-
 pub fn declared_schema_wire(Array[(String, @value_contract.Contract)], Int32, Int32, Int32) -> Result[String, ListIssue]
 
 pub fn derived_column(String, @value_contract.Primitive, (RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue], nullable? : Bool) -> Column
@@ -74,12 +72,6 @@ pub(all) enum ColumnSource {
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
 }
 
-pub struct ContentBudget {
-  // private fields
-}
-pub fn ContentBudget::fits(Self, String, Int32) -> Bool
-pub fn ContentBudget::take(Self, String, Int32) -> Bool
-
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
   PresentTokenAt(Array[String], empty_ends~ : Bool)
@@ -102,10 +94,9 @@ pub(all) struct HttpDetailRead {
   request_query : Array[(String, String)]
   key_field : String
   columns : Array[(String, @value_contract.Contract)]
-  content_limits : Array[String]
-  project : (@decode_core.ObjectView, String, ContentBudget) -> Result[Array[@value_admission.Value], ListIssue]
+  project : (@decode_core.ObjectView, String) -> Result[Array[@value_admission.Value], ListIssue]
 }
-pub fn HttpDetailRead::rows_wire(Self, Bytes, String, ArrayView[String], DecodeLimits, (Int32, Int32, Int32), Map[String, Int32]) -> Result[String, ListIssue]
+pub fn HttpDetailRead::rows_wire(Self, Bytes, String, ArrayView[String], DecodeLimits, (Int32, Int32, Int32)) -> Result[String, ListIssue]
 
 pub(all) struct HttpListDefinition[B] {
   registration : String

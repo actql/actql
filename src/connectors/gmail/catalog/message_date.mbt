@@ -5,7 +5,6 @@
 priv enum GmailHeaderDateIssue {
   Malformed
   Unsupported
-  BudgetExceeded
 }
 
 ///|
@@ -24,12 +23,7 @@ priv struct GmailDateScan {
 ///|
 fn gmail_date_text(
   text : String,
-  accepts_units : (Int32) -> Bool,
-  accepts_comment_depth : (Int32) -> Bool,
 ) -> Result[GmailDateText, GmailHeaderDateIssue] {
-  if !accepts_units(text.length()) {
-    return Err(BudgetExceeded)
-  }
   let output = StringBuilder()
   let fws : Map[Int32, Bool] = Map([])
   let mut units = 0
@@ -48,9 +42,6 @@ fn gmail_date_text(
         continue
       }
       if c == '(' {
-        if !accepts_comment_depth(depth + 1) {
-          return Err(BudgetExceeded)
-        }
         depth += 1
       } else if c == ')' {
         depth -= 1
@@ -68,9 +59,6 @@ fn gmail_date_text(
       continue
     }
     if c == '(' {
-      if !accepts_comment_depth(1) {
-        return Err(BudgetExceeded)
-      }
       depth = 1
       pending = units > 0
     } else if c == ' ' || c == '\t' {
@@ -196,13 +184,8 @@ fn gmail_date_pad(value : Int32, width : Int32) -> String {
 ///|
 // Source RFC date conversion uses the existing UTC Value Owner. It neither
 // widens authored Timestamp spelling nor samples or changes an authority clock.
-fn gmail_header_date(
-  text : String,
-  accepts_units : (Int32) -> Bool,
-  accepts_comment_depth : (Int32) -> Bool,
-) -> Result[String, GmailHeaderDateIssue] {
-  let original = match
-    gmail_date_text(text, accepts_units, accepts_comment_depth) {
+fn gmail_header_date(text : String) -> Result[String, GmailHeaderDateIssue] {
+  let original = match gmail_date_text(text) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

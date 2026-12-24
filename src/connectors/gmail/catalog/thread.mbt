@@ -1,7 +1,6 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum GmailThreadIssue {
-  InvalidLimits
   BudgetExceeded
   InvalidResponse
   InvalidCell(String)
@@ -45,16 +44,11 @@ fn gmail_thread_text(
 fn gmail_thread_message_date(
   date : String?,
   internal_date : Int64?,
-  budget : @list.ContentBudget,
 ) -> Result[String, GmailThreadIssue] {
   if date is Some(text) {
-    match
-      gmail_header_date(text, units => budget.fits("maxHeaderUnits", units), depth => {
-        budget.fits("maxCommentDepth", depth)
-      }) {
+    match gmail_header_date(text) {
       Ok(utc) => return Ok(utc)
       Err(Unsupported) => return Err(UnsupportedDate)
-      Err(BudgetExceeded) => return Err(BudgetExceeded)
       Err(Malformed) => ()
     }
   }
@@ -71,14 +65,10 @@ fn gmail_thread_message_date(
 pub fn project_gmail_thread(
   root : @decode.ObjectView,
   id : String,
-  budget : @list.ContentBudget,
 ) -> Result[Array[@admitted.Value], GmailThreadIssue] {
   guard @decode.field(root, "messages") is Present(messages) &&
     @decode.array_length(messages) is Some(count) else {
     return Err(InvalidCell("messages"))
-  }
-  if !budget.take("maxMessages", count) {
-    return Err(BudgetExceeded)
   }
   let ids : Map[String, Bool] = Map([])
   let labels : Array[@admitted.Value] = []
@@ -132,9 +122,6 @@ pub fn project_gmail_thread(
           None => return Err(InvalidCell("labelIds"))
         }
     }
-    if !budget.take("maxLabels", label_count) {
-      return Err(BudgetExceeded)
-    }
     for label_index in 0..<label_count {
       guard @decode.text(
           @decode.element_at(message_labels.unwrap(), label_index).unwrap(),
@@ -164,9 +151,6 @@ pub fn project_gmail_thread(
           Some(count) => count
           None => return Err(InvalidCell("payload.headers"))
         }
-    }
-    if !budget.take("maxHeaders", header_count) {
-      return Err(BudgetExceeded)
     }
     let mut date : String? = None
     let mut found_subject = false
@@ -210,7 +194,7 @@ pub fn project_gmail_thread(
         _ => ()
       }
     }
-    let utc = match gmail_thread_message_date(date, internal_date, budget) {
+    let utc = match gmail_thread_message_date(date, internal_date) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

@@ -1,26 +1,16 @@
 ///|
-fn thread_limits() -> Map[String, Int32] {
-  Map([
-    ("maxMessages", 20),
-    ("maxLabels", 100),
-    ("maxHeaders", 100),
-    ("maxHeaderUnits", 1024),
-    ("maxCommentDepth", 8),
-  ])
-}
-
-///|
 fn thread_project(
   text : String,
-  limits~ : Map[String, Int32] = thread_limits(),
   columns~ : Array[String] = gmail_thread_columns().map(column => column.0),
+  max_bytes~ : Int32 = 16384,
+  max_nodes~ : Int32 = 2048,
   max_value_nodes~ : Int32 = 100,
   max_value_text_bytes~ : Int32 = 8192,
 ) -> Result[String, GmailThreadIssue] {
   let body = @utf8.encode(text)
   let input : @list.DecodeLimits = {
-    max_bytes: 16384,
-    max_nodes: 2048,
+    max_bytes,
+    max_nodes,
     max_depth: 16,
     max_rows: 1,
     max_cursor_bytes: 128,
@@ -28,10 +18,12 @@ fn thread_project(
     max_value_text_bytes,
   }
   let key = "t/+"
-  guard @list.read_followup_response(body, input, "id", key) is Ok(root) else {
-    return Err(ForeignThread)
+  let root = match @list.read_followup_response(body, input, "id", key) {
+    Ok(value) => value
+    Err(BudgetExceeded) => return Err(BudgetExceeded)
+    Err(_) => return Err(ForeignThread)
   }
-  project_gmail_thread(root, key, @list.content_budget(limits)).bind(cells => {
+  project_gmail_thread(root, key).bind(cells => {
     @list.projected_row_wire(
       gmail_thread_columns(),
       cells,
@@ -164,19 +156,13 @@ test "Gmail selected metadata thread rejects foreign duplicate and invalid unuse
 }
 
 ///|
-test "Gmail metadata thread enforces aggregate projection work and exact retained value bounds" {
+test "Gmail metadata thread uses the common response and retained value bounds" {
   let body = "{\"id\":\"t/+\",\"messages\":[{\"id\":\"m\",\"threadId\":\"t/+\",\"internalDate\":\"1\",\"labelIds\":[\"INBOX\",\"INBOX\"],\"payload\":{\"headers\":[{\"name\":\"Date\",\"value\":\"1 Jan 2000 00:00 +0000\"}]}}]}"
-  for
-    (name, maximum) in [
-      ("maxMessages", 0),
-      ("maxLabels", 1),
-      ("maxHeaders", 0),
-      ("maxHeaderUnits", 1),
-    ] {
-    let limits = thread_limits()
-    limits[name] = maximum
-    assert_true(thread_project(body, limits~) is Err(BudgetExceeded))
-  }
+  assert_true(thread_project(body, max_bytes=body.length()) is Ok(_))
+  assert_true(
+    thread_project(body, max_bytes=body.length() - 1) is Err(BudgetExceeded),
+  )
+  assert_true(thread_project(body, max_nodes=1) is Err(BudgetExceeded))
   assert_true(thread_project(body, max_value_nodes=1) is Err(BudgetExceeded))
   assert_true(
     thread_project(body, max_value_text_bytes=1) is Err(BudgetExceeded),

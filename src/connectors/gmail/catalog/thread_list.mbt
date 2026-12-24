@@ -55,16 +55,8 @@ pub fn gmail_thread_followup() -> @list.HttpDetailRead {
     ],
     key_field: "id",
     columns: gmail_thread_columns(),
-    content_limits: [
-      "maxMessages", "maxLabels", "maxHeaders", "maxHeaderUnits", "maxCommentDepth",
-    ],
-    project: (root, id, budget) => {
-      project_gmail_thread(root, id, budget).map_err(issue => {
-        match issue {
-          BudgetExceeded => @list.BudgetExceeded
-          _ => @list.InvalidResponse
-        }
-      })
+    project: (root, id) => {
+      project_gmail_thread(root, id).map_err(_ => @list.InvalidResponse)
     },
   }
 }

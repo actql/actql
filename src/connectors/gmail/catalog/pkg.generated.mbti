@@ -20,14 +20,13 @@ pub fn gmail_thread_list_definition(String) -> @declared_list.ListSpec[Unit]
 
 pub fn gmail_thread_list_page_limit() -> Int32
 
-pub fn project_gmail_thread(@decode_core.ObjectView, String, @declared_list.ContentBudget) -> Result[Array[@value_admission.Value], GmailThreadIssue]
+pub fn project_gmail_thread(@decode_core.ObjectView, String) -> Result[Array[@value_admission.Value], GmailThreadIssue]
 
 // Errors
 
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum GmailThreadIssue {
-  InvalidLimits
   BudgetExceeded
   InvalidResponse
   InvalidCell(String)

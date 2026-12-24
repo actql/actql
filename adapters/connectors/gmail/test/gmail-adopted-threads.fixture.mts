@@ -135,8 +135,7 @@ async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe) {
         operation: {any_of: ['read']}, exclusions: []}]}),
     limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 16384, maxNodes: 512, maxDepth: 16,
       perPage: 2, maxPages: 2, maxRows: 2, maxRequests: probe?.maxRequests ?? 4, maxRouteComponentBytes: 128, maxTargetBytes: 2048,
-      maxIdentityBytes: 128, maxCursorBytes: 128, maxMessages: 4, maxLabels: 8, maxHeaders: 8,
-      maxHeaderUnits: 128, maxCommentDepth: 4, maxValueNodes: 32, maxValueTextBytes: 4096,
+      maxIdentityBytes: 128, maxCursorBytes: 128, maxValueNodes: 32, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: 128, maxRowsWireDepth: 16,
       maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384},
   };

@@ -102,14 +102,14 @@ pub fn[B] admit_installed_declared_http_list(
     is Some(policy) else {
     return Err(Limits)
   }
-  let (limits, content) = match
+  let (limits, _) = match
     installed_declared_http_list_limits(
       profile,
       size,
       definition.max_page_size,
       definition.list.cursor is Single,
       followup is Some(_),
-      followup.map_or([], detail => detail.content_limits),
+      [],
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -201,7 +201,6 @@ pub fn[B] admit_installed_declared_http_list(
           limits,
           names,
           followup~,
-          content~,
         ),
       )
     },
@@ -215,7 +214,6 @@ fn[B] installed_declared_http_list_codec(
   limits : InstalledJsonSourceReaderLimits,
   columns : Array[String],
   followup~ : @list.HttpDetailRead? = None,
-  content~ : Map[String, Int32] = Map([]),
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
   let route = definition.list.request
   {
@@ -252,7 +250,7 @@ fn[B] installed_declared_http_list_codec(
           )
         Some(detail) =>
           installed_declared_http_followup_page(
-            definition, binding, detail, limits, columns, reply, remaining, content,
+            definition, binding, detail, limits, columns, reply, remaining,
           )
       }
     },
@@ -332,7 +330,6 @@ fn[B] installed_declared_http_followup_page(
   columns : Array[String],
   reply : InstalledHttpSourceAcceptedReply,
   remaining : Int64,
-  content : Map[String, Int32],
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
   let input_limits : @list.DecodeLimits = {
     max_bytes: limits.response_bytes,
@@ -355,7 +352,6 @@ fn[B] installed_declared_http_followup_page(
           max_value_text_bytes: limits.value_text_bytes,
         },
         (limits.wire_bytes, limits.wire_nodes, limits.wire_depth),
-        content,
       )
       .map(rows_wire => {
         InstalledHttpSourceProjection::Rows({

@@ -99,8 +99,7 @@ test "a declared HTTP list names exact child requests and binds each body to its
       ("id", @contract.primitive(StringType, nullable=false)),
       ("subject", @contract.primitive(StringType, nullable=false)),
     ],
-    content_limits: [],
-    project: (root, key, _) => {
+    project: (root, key) => {
       guard @decode.nonempty_text_field(root, "subject") is Some(subject) else {
         return Err(InvalidResponse)
       }
