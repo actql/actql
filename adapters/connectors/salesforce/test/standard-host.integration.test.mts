@@ -6,7 +6,7 @@ import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from './adopted-s
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, delimiter, join} from 'node:path';
@@ -308,17 +308,24 @@ testAdoptedSource('a missing Salesforce publication refuses Host startup without
   async (t, transport) => {
     const setup = await installation(t);
     await setup.publish();
-    await setup.adopt();
-    await rm(setup.profile.publicationPath);
+    const {directory} = await setup.adopt();
+    const publication = join(directory, 'source', basename(setup.profile.publicationPath));
+    const original = await readFile(setup.profile.publicationPath);
+    assert.deepEqual(await readFile(publication), original);
     const start = setup.org.seen.length;
-    await assert.rejects(setup.openAdopted(transport), error => {
-      assert.equal((error as HostError).code,'InstalledHostInitializationFailed');
-      assert.equal((error as HostError).primaryFailure?.code,'SalesforcePublicationMissing');
-      assert.strictEqual((error as HostError).cause,(error as HostError).primaryFailure,'The same missing publication remains primary');
-      assert.equal((error as HostError).cleanupHandle!.status().pending,false);
-      return true;
-    });
+
+    // Preserve the adopted file identity for the recovery check.
+    const removed = join(setup.root, 'detached-publication.json');
+    await rename(publication, removed);
+    await assert.rejects(setup.openAdopted(transport), {code: 'LocalHostOpeningUnavailable'});
     assert.equal(setup.org.seen.length, start);
+    assert.deepEqual(await readFile(setup.profile.publicationPath), original);
+
+    await rename(removed, publication);
+    const {close} = await setup.openAdopted(transport);
+    await close();
+    assert.equal(setup.org.seen.length, start);
+    assert.equal(setup.queries().length, 0);
   });
 
 testAdoptedSource('public Client reads a published Salesforce source to a Named Result',
