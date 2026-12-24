@@ -1,7 +1,24 @@
 ///|
+pub(all) struct InstalledHttpListObservation {
+  request : InstalledHttpSourceRequest
+  observe : (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
+    Unit,
+    InstalledHttpSourceCodecIssue,
+  ]
+}
+
+///|
+pub(all) enum InstalledHttpListVerification {
+  AfterFinalPage(InstalledHttpListObservation)
+  AfterEveryPage(InstalledHttpListObservation)
+}
+
+///|
 /// The preparation codec receives an accepted original response and the same
 /// body parser limits the projected reader reserves for each response.
 pub(all) struct InstalledHttpListPreparation {
+  observations : Array[InstalledHttpListObservation]
+  verification : InstalledHttpListVerification?
   request : InstalledHttpSourceRequest
   prepare : (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
     @list.ListSpec[Unit],
@@ -28,39 +45,103 @@ pub fn admit_installed_prepared_http_list(
 }
 
 ///|
+priv enum PreparedHttpListState {
+  Observing(Int32)
+  Preparing
+  Reading(@list.ListSpec[Unit])
+  Verifying(@list.ListSpec[Unit], InstalledHttpListObservation)
+  Retired
+}
+
+///|
 fn prepared_http_list_codec(
   read : InstalledProjectedHttpRead,
   preparation : InstalledHttpListPreparation,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
-  let list : Ref[@list.ListSpec[Unit]?] = Ref(None)
+  let state : Ref[PreparedHttpListState] = Ref(
+    if preparation.observations.is_empty() {
+      Preparing
+    } else {
+      Observing(0)
+    },
+  )
+  let bounds : @source.ParseLimits = {
+    max_input_bytes: read.bounds.max_bytes,
+    max_nodes: read.bounds.max_nodes,
+    max_depth: read.bounds.max_depth,
+  }
   {
     request: (locator, _) => {
-      match list.val {
-        None => Ok(Some(preparation.request))
-        Some(original) =>
+      match state.val {
+        Observing(index) => Ok(Some(preparation.observations[index].request))
+        Preparing => Ok(Some(preparation.request))
+        Reading(original) =>
           read
           .declared_query_request(original.request, locator)
           .map(request => Some(request))
+        Verifying(_) | Retired => Err(InvalidResponse)
       }
     },
     retire: Some(() => {
-      list.val = None
+      state.val = Retired
       true
     }),
     quota_refusal: None,
     response_capacity: None,
     consume: (_, reply, _) => {
-      match list.val {
-        None =>
-          (preparation.prepare)(reply, {
-            max_input_bytes: read.bounds.max_bytes,
-            max_nodes: read.bounds.max_nodes,
-            max_depth: read.bounds.max_depth,
-          }).map(original => {
-            list.val = Some(original)
+      match state.val {
+        Observing(index) =>
+          (preparation.observations[index].observe)(reply, bounds).map(_ => {
+            let next = index + 1
+            state.val = if next == preparation.observations.length() {
+              Preparing
+            } else {
+              Observing(next)
+            }
             Observation
           })
-        Some(original) => read.declared_query_page(original, reply)
+        Preparing =>
+          (preparation.prepare)(reply, bounds).map(original => {
+            state.val = Reading(original)
+            Observation
+          })
+        Reading(original) =>
+          read
+          .declared_query_page(original, reply)
+          .map(projection => {
+            match (projection, preparation.verification) {
+              (
+                Rows({ position: Done, .. } as rows),
+                Some(AfterFinalPage(observation) | AfterEveryPage(observation)),
+              ) => {
+                state.val = Verifying(original, observation)
+                Rows({
+                  ..rows,
+                  position: Verify(observation.request, FinishAfterVerification),
+                })
+              }
+              (
+                Rows({ position: Cursor(cursor), .. } as rows),
+                Some(AfterEveryPage(observation)),
+              ) => {
+                state.val = Verifying(original, observation)
+                Rows({
+                  ..rows,
+                  position: Verify(
+                    observation.request,
+                    NextAfterVerification(Some(cursor)),
+                  ),
+                })
+              }
+              _ => projection
+            }
+          })
+        Verifying(original, observation) =>
+          (observation.observe)(reply, bounds).map(_ => {
+            state.val = Reading(original)
+            Verified
+          })
+        Retired => Err(InvalidResponse)
       }
     },
   }

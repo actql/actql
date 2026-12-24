@@ -78,6 +78,8 @@ pub fn installed_salesforce_query_preparation(
     Err(_) => return Err(InvalidResponse)
   }
   Ok({
+    observations: [],
+    verification: None,
     request,
     prepare: (reply, bounds) => {
       let describe_limits = {

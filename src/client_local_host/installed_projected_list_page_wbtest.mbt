@@ -20,6 +20,8 @@ test "a projected query retains the original child path and selected rows" {
   let descriptions = Ref(0)
   let metadata_bounds : Ref[@source.ParseLimits?] = Ref(None)
   let codec = prepared_http_list_codec(read, {
+    observations: [],
+    verification: None,
     request: describe,
     prepare: (response, bounds) => {
       if response.body() != b"original description" {
@@ -82,4 +84,112 @@ test "a projected query retains the original child path and selected rows" {
     fail("the terminal empty page must retain an empty result")
   }
   assert_eq(row_keys, [])
+}
+
+///|
+test "projected lists observe preparation before rows and verify at the declared boundary" {
+  let list = fixture_declared_http_list().list
+  let limits = installed_json_source_reader_policy(0, 0).unwrap().limits
+  let read : InstalledProjectedHttpRead = {
+    columns: ["id"],
+    column_contract: _ => Some(@contract.primitive(StringType, nullable=false)),
+    limits,
+    bounds: installed_projected_read_bounds(limits, 1024),
+  }
+  let first_page = accepted_list_fixture(
+    b"{\"entries\":[{\"id\":\"one\"}],\"more\":true,\"cursor\":\"/v1/entries/next\"}",
+  )
+  let empty_page = accepted_list_fixture(
+    b"{\"entries\":[],\"more\":false,\"cursor\":null}",
+  )
+  let original_schema = accepted_list_fixture(b"original schema")
+  for every_page in [false, true] {
+    let trace : Array[String] = []
+    let observation = fn(name, expected) -> InstalledHttpListObservation {
+      {
+        request: { operation: name, path: "/v1/" + name, body: b"", },
+        observe: (reply, _) => {
+          guard reply.body() == expected else { return Err(InvalidResponse) }
+          trace.push(name)
+          Ok(())
+        },
+      }
+    }
+    let verify = observation("verify", b"original schema")
+    let codec = prepared_http_list_codec(read, {
+      observations: [observation("account", b"original account")],
+      request: { operation: "schema", path: "/v1/schema", body: b"", },
+      verification: Some(
+        if every_page {
+          AfterEveryPage(verify)
+        } else {
+          AfterFinalPage(verify)
+        },
+      ),
+      prepare: (reply, _) => {
+        guard reply.body() == b"original schema" else {
+          return Err(InvalidResponse)
+        }
+        trace.push("schema")
+        Ok(list)
+      },
+    })
+    let account = (codec.request)(None, 1L).unwrap().unwrap()
+    assert_eq(account.operation, "account")
+    assert_true(
+      (codec.consume)(account, accepted_list_fixture(b"wrong account"), 1L)
+      is Err(InvalidResponse),
+    )
+    assert_eq(trace, [])
+    assert_true(
+      (codec.consume)(account, accepted_list_fixture(b"original account"), 1L)
+      is Ok(Observation),
+    )
+    let schema = (codec.request)(None, 1L).unwrap().unwrap()
+    assert_eq(schema.operation, "schema")
+    assert_true((codec.consume)(schema, original_schema, 1L) is Ok(Observation))
+    let initial = (codec.request)(None, 1L).unwrap().unwrap()
+    guard (codec.consume)(initial, first_page, 1L)
+      is Ok(Rows({ row_count: 1, row_keys: ["one"], position, .. })) else {
+      fail("expected the first original row")
+    }
+    let locator = match position {
+      Cursor(locator) if !every_page => locator
+      Verify(request, NextAfterVerification(Some(locator))) if every_page => {
+        assert_eq(request.path, verify.request.path)
+        assert_true(
+          (codec.consume)(request, original_schema, 0L) is Ok(Verified),
+        )
+        locator
+      }
+      _ => fail("unexpected continuation")
+    }
+    let next = (codec.request)(Some(locator), 0L).unwrap().unwrap()
+    assert_eq(next.path, "/v1/entries/next")
+    guard (codec.consume)(next, empty_page, 0L)
+      is Ok(
+        Rows(
+          {
+            row_count: 0,
+            position: Verify(request, FinishAfterVerification),
+            ..
+          },
+        ),
+      ) else {
+      fail("the empty terminal page still requires verification")
+    }
+    assert_true(
+      (codec.consume)(request, accepted_list_fixture(b"changed schema"), 0L)
+      is Err(InvalidResponse),
+    )
+    assert_true((codec.consume)(request, original_schema, 0L) is Ok(Verified))
+    assert_eq(
+      trace,
+      if every_page {
+        ["account", "schema", "verify", "verify"]
+      } else {
+        ["account", "schema", "verify"]
+      },
+    )
+  }
 }
