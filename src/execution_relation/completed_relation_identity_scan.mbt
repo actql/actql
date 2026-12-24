@@ -559,6 +559,28 @@ pub fn advance_completed_relation_identity_scan(
   quantum : Int32,
   construction_capacity~ : ExecutionCapacity? = None,
 ) -> Result[(Bool, Int32), CompletedExportIssue] {
+  advance_completed_relation_identity_scan_owned(
+    value, quantum, construction_capacity, false,
+  )
+}
+
+///|
+/// Advance a slice previously funded by the owning captured Source. A
+/// retained body's additional fragments stay within the original quote.
+pub fn advance_completed_relation_identity_scan_funded_slice(
+  value : CompletedRelationIdentityScan,
+  quantum : Int32,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
+  advance_completed_relation_identity_scan_owned(value, quantum, None, true)
+}
+
+///|
+fn advance_completed_relation_identity_scan_owned(
+  value : CompletedRelationIdentityScan,
+  quantum : Int32,
+  construction_capacity : ExecutionCapacity?,
+  bounded_body : Bool,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   if value.closed || value.advancing || quantum <= 0 {
     return Err(Closed)
   }
@@ -573,11 +595,24 @@ pub fn advance_completed_relation_identity_scan(
     cancel_completed_relation_identity_scan(value) |> ignore
     return Err(Unavailable)
   }
+  let body_units = value.retained_body_units
+  let body_parts = match value.retained_body {
+    Some(parts) => parts.length()
+    None => 0
+  }
   let mut consumed = 0
   let mut issue : CompletedExportIssue? = None
   while consumed < quantum && !(value.phase is Done) {
     if value.work >= value.max_work {
       issue = Some(Admission(CaptureLimit))
+      break
+    }
+    if bounded_body &&
+      value.retained_body is Some(parts) &&
+      (
+        value.retained_body_units - body_units >= IDENTITY_BODY_SLICE_UNITS ||
+        parts.length() - body_parts >= IDENTITY_BODY_SLICE_PARTS
+      ) {
       break
     }
     if construction_capacity is Some(held) {

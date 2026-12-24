@@ -153,21 +153,24 @@ fn NativeLocalFileEffectWork::prepare_model_effect_whole_source(
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Capture(issue))
     .require_model_effect_source_identity()
   held.scan = Some(scan)
-  while true {
-    let next = @execution_query.captured_source_cell_identity_next_capacity(
-      scan,
-    ).unwrap_or_else(() => {
-      refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-    })
-    grow_scan(next)
-    let (done, _) = @execution_query.advance_captured_source_cell_identity(
-        scan, 31, next,
+  let driven = @execution_query.drive_captured_source_cell_identity(
+    scan,
+    next => {
+      grow_scan(next) catch {
+        issue => return Err(issue)
+      }
+      Ok(())
+    },
+    () => {
+      NativeLocalFileEffectModelIssue::Input(
+        "LocalOriginalModelSourceIdentityUnavailable",
       )
-      .map_err(issue => NativeLocalEffectSourceIdentityIssue::Capture(issue))
-      .require_model_effect_source_identity()
-    if done {
-      break
-    }
+    },
+    issue => NativeLocalFileEffectModelIssue::SourceIdentity(Capture(issue)),
+  )
+  match driven {
+    Err(issue) => raise issue
+    Ok(_) => ()
   }
   let identity = @execution_query.finish_captured_source_cell_identity(scan)
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Capture(issue))

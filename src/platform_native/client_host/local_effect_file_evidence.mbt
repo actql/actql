@@ -180,22 +180,19 @@ fn NativeLocalFileEffectEvidence::identify(
     ).map_err(issue => Capture(issue)),
   )
   self.scan = Some(scan)
-  while true {
-    guard @execution_query.captured_source_cell_identity_next_capacity(scan)
-      is Some(next) else {
-      raise LocalDirectSourceEvidenceStop(Coverage)
-    }
-    self.grow(next)
-    let (done, _) = direct_source_original(
-      @execution_query.advance_captured_source_cell_identity(scan, 31, next).map_err(issue => {
-          Capture(issue)
-        },
-      ),
-    )
-    if done {
-      break
-    }
-  }
+  direct_source_original(
+    @execution_query.drive_captured_source_cell_identity(
+      scan,
+      next => {
+        self.grow(next) catch {
+          LocalDirectSourceEvidenceStop(issue) => return Err(issue)
+        }
+        Ok(())
+      },
+      () => Coverage,
+      issue => Capture(issue),
+    ),
+  )
   let identity = direct_source_original(
     @execution_query.finish_captured_source_cell_identity(scan).map_err(issue => {
       Capture(issue)

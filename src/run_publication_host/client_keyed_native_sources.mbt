@@ -156,28 +156,22 @@ fn scan_client_keyed_native_whole_source(
     Err(issue) => return Err(Capture(issue))
   }
   state.source_scan = Some(scan)
-  let mut previous_work = 0L
-  while true {
-    guard @query.captured_source_cell_identity_next_capacity(scan) is Some(next) else {
-      return Err(Assembly("native_source_next_capacity"))
-    }
-    match grow(next) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    let advanced = @query.advance_captured_source_cell_identity(scan, 31, next)
-    let actual = @query.captured_source_cell_identity_work(scan)
-    let delta = actual - previous_work
-    if delta < 0L || delta > 9223372036854775807L - lookup.native_left_work {
-      return Err(Assembly("native_source_work_overflow"))
-    }
-    lookup.native_left_work += delta
-    previous_work = actual
-    match advanced {
-      Err(issue) => return Err(Capture(issue))
-      Ok((false, _)) => ()
-      Ok((true, _)) => break
-    }
+  match
+    @query.drive_captured_source_cell_identity(
+      scan,
+      grow,
+      () => Assembly("native_source_next_capacity"),
+      issue => Capture(issue),
+      observe_work=delta => {
+        if delta < 0L || delta > 9223372036854775807L - lookup.native_left_work {
+          return Err(Assembly("native_source_work_overflow"))
+        }
+        lookup.native_left_work += delta
+        Ok(())
+      },
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   let identity = match @query.finish_captured_source_cell_identity(scan) {
     Ok(value) => value

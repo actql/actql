@@ -256,21 +256,15 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       Ok(value) => value
     }
     self.identity_scan = Some(scan)
-    while true {
-      guard @execution_query.captured_source_cell_identity_next_capacity(scan)
-        is Some(next) else {
-        return Err(Configuration)
-      }
-      match self.grow_publication_identity(metadata, next) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-      match
-        @execution_query.advance_captured_source_cell_identity(scan, 31, next) {
-        Err(issue) => return Err(CaptureIdentity(issue))
-        Ok((true, _)) => break
-        Ok((false, _)) => ()
-      }
+    match
+      @execution_query.drive_captured_source_cell_identity(
+        scan,
+        next => self.grow_publication_identity(metadata, next),
+        () => Configuration,
+        issue => CaptureIdentity(issue),
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
     }
     let identity = match
       @execution_query.finish_captured_source_cell_identity(scan) {

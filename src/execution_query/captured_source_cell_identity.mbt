@@ -119,53 +119,68 @@ pub fn start_captured_source_cell_identity(
 }
 
 ///|
-pub fn captured_source_cell_identity_next_capacity(
+/// Advance the same captured Source under one construction quote and one
+/// owner grow per slice. Reentrant stop during the grow cannot enter a scan
+/// or let an unfunded constructor run.
+pub fn[E] drive_captured_source_cell_identity(
   value : CapturedSourceCellIdentityScan,
-) -> @execution.ExecutionCapacity? {
-  if value.closed || value.advancing {
-    return None
+  grow : (@execution.ExecutionCapacity) -> Result[Unit, E],
+  quote_failure : () -> E,
+  scan_failure : (CapturedSourceIssue) -> E,
+  observe_work~ : (Int64) -> Result[Unit, E] = _ => Ok(()),
+) -> Result[Unit, E] {
+  while true {
+    guard !value.closed &&
+      !value.advancing &&
+      value.scan is Some(scan) &&
+      @execution.completed_relation_identity_scan_slice_capacity(scan)
+      is Some((required, quantum)) &&
+      source_cell_identity_capacity(required) is Some(capacity) else {
+      return Err(quote_failure())
+    }
+    value.advancing = true
+    let funded = grow(capacity)
+    match funded {
+      Err(issue) => {
+        value.advancing = false
+        if value.stopped {
+          cancel_captured_source_cell_identity(value) |> ignore
+        }
+        return Err(issue)
+      }
+      Ok(_) => ()
+    }
+    if value.stopped {
+      value.advancing = false
+      cancel_captured_source_cell_identity(value) |> ignore
+      return Err(scan_failure(Unavailable))
+    }
+    let previous = value.work
+    // The enclosing reservation covers the full slice. The scanner still
+    // checks source availability, work, semantic limits and workspace slots.
+    let result = @execution.advance_completed_relation_identity_scan_funded_slice(
+      scan, quantum,
+    )
+    value.work = @execution.completed_relation_identity_scan_work(scan)
+    let observed = observe_work(value.work - previous)
+    value.advancing = false
+    if value.stopped {
+      cancel_captured_source_cell_identity(value) |> ignore
+    }
+    match observed {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    if value.stopped {
+      return Err(scan_failure(Unavailable))
+    }
+    match result {
+      Err(issue) => return Err(scan_failure(Export(issue)))
+      Ok((true, _)) => return Ok(())
+      Ok((false, _)) => ()
+    }
   }
-  guard value.scan is Some(scan) else { return None }
-  @execution.completed_relation_identity_scan_next_construction_capacity(scan).bind(
-    source_cell_identity_capacity,
-  )
-}
-
-///|
-pub fn advance_captured_source_cell_identity(
-  value : CapturedSourceCellIdentityScan,
-  quantum : Int32,
-  construction_capacity : @execution.ExecutionCapacity,
-) -> Result[(Bool, Int32), CapturedSourceIssue] {
-  if value.closed || value.advancing {
-    return Err(Unavailable)
-  }
-  guard value.scan is Some(scan) &&
-    captured_source_cell_identity_next_capacity(value) is Some(required) else {
-    return Err(Unavailable)
-  }
-  // The wrapper's own returned identity/facts must be covered too, not just
-  // the underlying encoder frame. Yield before either constructor on short
-  // backing; this quantity check is never an allocation or grant.
-  if @execution.execution_capacity_retained_bytes(construction_capacity) <
-    @execution.execution_capacity_retained_bytes(required) ||
-    @execution.execution_capacity_execution_bytes(construction_capacity) <
-    @execution.execution_capacity_execution_bytes(required) {
-    return Ok((false, 0))
-  }
-  value.advancing = true
-  let result = @execution.advance_completed_relation_identity_scan(
-    scan,
-    quantum,
-    construction_capacity=Some(construction_capacity),
-  ).map_err(issue => CapturedSourceIssue::Export(issue))
-  value.work = @execution.completed_relation_identity_scan_work(scan)
-  value.advancing = false
-  if value.stopped {
-    cancel_captured_source_cell_identity(value) |> ignore
-    return Err(Unavailable)
-  }
-  result
+  abort("unreachable")
 }
 
 ///|

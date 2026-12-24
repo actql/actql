@@ -30,12 +30,14 @@ fn source_dependency_usage_fixture() -> (ClientKeyedLookupInput, () -> Bool) rai
 }
 
 ///|
-fn source_dependency_scanned_identity(
+fn source_dependency_scan_fixture(
   lookup : ClientKeyedLookupInput,
   body_limit~ : Int32 = 1000000,
 ) -> (
   @query.CapturedInputSource,
-  Result[@query.CapturedSourceRelationIdentity, @query.CapturedSourceIssue],
+  @query.CapturedSourceCellIdentityScan,
+  Int64,
+  Int64,
 ) raise {
   guard lookup.left.composed is Some(original) && original.sources is [source] else {
     fail("original Source")
@@ -68,33 +70,89 @@ fn source_dependency_scanned_identity(
     100000,
     body_limit,
   ).unwrap()
+  (source, scan, basis_r, basis_e)
+}
+
+///|
+fn source_dependency_scanned_identity(
+  lookup : ClientKeyedLookupInput,
+  body_limit~ : Int32 = 1000000,
+) -> (
+  @query.CapturedInputSource,
+  Result[@query.CapturedSourceRelationIdentity, @query.CapturedSourceIssue],
+) raise {
+  let (source, scan, basis_r, basis_e) = source_dependency_scan_fixture(
+    lookup,
+    body_limit~,
+  )
   defer @query.cancel_captured_source_cell_identity(scan) |> ignore
-  let first = @query.captured_source_cell_identity_next_capacity(scan).unwrap()
-  let r = @execution.execution_capacity_retained_bytes(first)
-  let e = @execution.execution_capacity_execution_bytes(first)
-  for
-    short in [
-      @execution.execution_capacity(r - 1L, e).unwrap(),
-      @execution.execution_capacity(r - 1L, e - 1L).unwrap(),
-    ] {
-    let before = @query.captured_source_cell_identity_work(scan)
-    assert_eq(
-      @query.advance_captured_source_cell_identity(scan, 7, short).unwrap(),
-      (false, 0),
-    )
-    assert_eq(@query.captured_source_cell_identity_work(scan), before)
-  }
-  let mut finished = false
-  for _ in 0..<10000 {
-    let next = @query.captured_source_cell_identity_next_capacity(scan).unwrap()
-    keyed_lookup_body_grow(lookup, basis_r, basis_e, 0L, Some(next)).unwrap()
-    if @query.advance_captured_source_cell_identity(scan, 7, next).unwrap().0 {
-      finished = true
-      break
-    }
-  }
-  assert_true(finished)
+  @query.drive_captured_source_cell_identity(
+    scan,
+    next => keyed_lookup_body_grow(lookup, basis_r, basis_e, 0L, Some(next)),
+    () => Assembly("identity capacity"),
+    issue => Capture(issue),
+  ).unwrap()
   (source, @query.finish_captured_source_cell_identity(scan))
+}
+
+///|
+test "Source scan never advances after refused backing or reentrant stop" {
+  let (lookup, cleanup) = source_dependency_usage_fixture()
+  defer assert_true(cleanup())
+  let (_, scan, basis_r, basis_e) = source_dependency_scan_fixture(lookup)
+  defer @query.cancel_captured_source_cell_identity(scan) |> ignore
+  let first_quote : Ref[@execution.ExecutionCapacity?] = Ref(None)
+  for retention_short in [true, false] {
+    let result : Result[Unit, String] = @query.drive_captured_source_cell_identity(
+      scan,
+      next => {
+        if first_quote.val is None {
+          first_quote.val = Some(next)
+        }
+        guard first_quote.val is Some(first) else {
+          return Err("missing quote")
+        }
+        let retained = @execution.execution_capacity_retained_bytes(first)
+        let execution = @execution.execution_capacity_execution_bytes(first)
+        let r = retained - (if retention_short { 1L } else { 0L })
+        let e = execution - (if retention_short { 0L } else { 1L })
+        if @execution.execution_capacity_retained_bytes(next) > r ||
+          @execution.execution_capacity_execution_bytes(next) > e {
+          Err("denied")
+        } else {
+          Err("a short reservation unexpectedly covered the quote")
+        }
+      },
+      () => "quote",
+      _ => "stop",
+    )
+    assert_eq(result, Err("denied"))
+    assert_eq(@query.captured_source_cell_identity_work(scan), 0L)
+  }
+  let mut calls = 0
+  let mut work = 0L
+  let result : Result[Unit, String] = @query.drive_captured_source_cell_identity(
+    scan,
+    next => {
+      calls += 1
+      if calls == 2 {
+        work = @query.captured_source_cell_identity_work(scan)
+        // The funded earlier step is kept, but the pending slice never runs.
+        assert_false(@query.cancel_captured_source_cell_identity(scan)) catch {
+          _ => return Err("unexpected immediate cleanup")
+        }
+      }
+      keyed_lookup_body_grow(lookup, basis_r, basis_e, 0L, Some(next)).map_err(_ => {
+        "funding"
+      })
+    },
+    () => "quote",
+    _ => "stop",
+  )
+  assert_eq(result, Err("stop"))
+  assert_eq(calls, 2)
+  assert_true(work > 0L)
+  assert_eq(@query.captured_source_cell_identity_work(scan), work)
 }
 
 ///|

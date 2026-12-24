@@ -597,15 +597,12 @@ fn whole_source_result_publication_fixture(
           fail("Native Source identity: Export.Admission.CaptureLimit")
         Err(_) => fail("Native Source identity: another original refusal")
       }
-      let mut complete = false
-      for _ in 0..<100000 {
-        let next = @query.captured_source_cell_identity_next_capacity(scan).unwrap()
-        if @query.advance_captured_source_cell_identity(scan, 31, next).unwrap().0 {
-          complete = true
-          break
-        }
-      }
-      assert_true(complete)
+      @query.drive_captured_source_cell_identity(
+        scan,
+        _ => Ok(()),
+        () => "capacity",
+        _ => "identity",
+      ).unwrap()
       @query.finish_captured_source_cell_identity(scan).unwrap()
     } else {
       @query.identify_captured_source_relation(

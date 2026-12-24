@@ -19,8 +19,6 @@ pub fn admit_query_receipt(QuerySequence, Array[@decode_core.Cursor], Int32, @ex
 
 pub fn advance_captured_file_locator(CapturedFileLocator) -> CapturedFileLocatorPoll
 
-pub fn advance_captured_source_cell_identity(CapturedSourceCellIdentityScan, Int32, @execution_relation.ExecutionCapacity) -> Result[(Bool, Int32), CapturedSourceIssue]
-
 pub fn append_captured_source_identity_scan(CapturedSourceIdentityScan, String, @execution_relation.RetainedRowDecodeLimits) -> Result[Unit, CapturedSourceIdentityScanIssue]
 
 pub fn bind_captured_ordered_source_task(CapturedInputSource, @execution_relation.SuppliedRelationRead) -> @execution_relation.CompletedOutput?
@@ -46,8 +44,6 @@ pub fn[P] capture_verified_source_input(SourceInputCapturePort[P], P) -> Result[
 pub fn captured_ordered_source_pushdown(CapturedInputSource) -> CapturedSourcePushdown?
 
 pub fn captured_source_available(CapturedInputSource) -> Bool
-
-pub fn captured_source_cell_identity_next_capacity(CapturedSourceCellIdentityScan) -> @execution_relation.ExecutionCapacity?
 
 pub fn captured_source_cell_identity_start_capacity(CapturedInputSource) -> @execution_relation.ExecutionCapacity?
 
@@ -98,6 +94,8 @@ pub fn captured_source_statistics(CapturedInputSource) -> CapturedSourceStatisti
 pub fn captured_source_storage(CapturedInputSource, Int32, Int32) -> Result[@execution_relation.ProducerStorage, CapturedSourceIssue]
 
 pub fn clear_captured_source_relation_dependency_bodies(CapturedSourceRelationIdentity) -> Unit
+
+pub fn[E] drive_captured_source_cell_identity(CapturedSourceCellIdentityScan, (@execution_relation.ExecutionCapacity) -> Result[Unit, E], () -> E, (CapturedSourceIssue) -> E, observe_work? : (Int64) -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn evaluate_query_receipt(QuerySequence, Array[@decode_core.Cursor], Int32, @execution_relation.ValueLimits, @execution_relation.SequenceExecutionLimits) -> Result[@execution_relation.CompletedSequence, QuerySequenceIssue]
 

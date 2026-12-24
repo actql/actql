@@ -197,3 +197,42 @@ test "borrowed and zero byte roots cannot revive failed or reentered growth" {
     assert_eq((generic.live, growth.logical), (0L, 0L))
   }
 }
+
+///|
+test "revoking the input within the final binding slice prevents completion" {
+  let available = Ref(true)
+  let armed = Ref(false)
+  let calls = Ref(0)
+  let (_, execution, _) = bounded_binding_rows_fixture(
+    "[{\"id\":2,\"tag\":\"input\"}]",
+    compare_text=true,
+    source_current=Some(_ => {
+      let current = available.val
+      if armed.val {
+        calls.val += 1
+        available.val = false
+      }
+      current
+    }),
+  )
+  for _ in 0..<4000 {
+    if execution.state.row == 1 && execution.state.phase is BeginRow {
+      break
+    }
+    assert_true(
+      advance_bounded_binding_rows(execution, 1).unwrap()
+      is BoundedBindingRowsContinue(..),
+    )
+  }
+  assert_eq(execution.state.row, 1)
+  assert_true(execution.state.phase is BeginRow)
+  armed.val = true
+  assert_true(
+    advance_bounded_binding_rows(execution, 8192).unwrap()
+    is BoundedBindingRowsFailed(InvalidExecution, ..),
+  )
+  assert_true(calls.val >= 2)
+  assert_false(execution.accepted.val)
+  assert_true(execution.state.rows.val is None)
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+}

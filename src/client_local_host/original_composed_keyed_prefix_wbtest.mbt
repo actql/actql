@@ -967,15 +967,12 @@ fn original_composed_keyed_consumer(
           100000,
           16777216,
         ).unwrap()
-        let mut complete = false
-        for _ in 0..<100000 {
-          let next = @query.captured_source_cell_identity_next_capacity(scan).unwrap()
-          if @query.advance_captured_source_cell_identity(scan, 7, next).unwrap().0 {
-            complete = true
-            break
-          }
-        }
-        assert_true(complete)
+        @query.drive_captured_source_cell_identity(
+          scan,
+          _ => Ok(()),
+          () => "capacity",
+          _ => "identity",
+        ).unwrap()
         let identity = @query.finish_captured_source_cell_identity(scan).unwrap()
         let (body, schema) = @query.captured_source_relation_dependency_bodies(
           identity, source,

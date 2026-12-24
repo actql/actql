@@ -19,6 +19,12 @@ fn identity_scan_capacity(
 }
 
 ///|
+const IDENTITY_BODY_SLICE_UNITS : Int64 = 16384L
+
+///|
+const IDENTITY_BODY_SLICE_PARTS : Int32 = 128
+
+///|
 /// Retained DATA of one completed export after its scan/writers have returned.
 /// The original completed output, Values and field-name Text stay borrowed at
 /// their existing owner. Only the new receipt, summaries, indexes and identity
@@ -344,10 +350,31 @@ pub fn completed_relation_identity_scan_next_construction_capacity(
 }
 
 ///|
+/// Quote a contiguous scan slice before entering its synchronous driver.
+/// Metadata owns distinct schema and stream constructors, so its transition
+/// remains a separate construction boundary.
+pub fn completed_relation_identity_scan_slice_capacity(
+  value : CompletedRelationIdentityScan,
+) -> (ExecutionCapacity, Int32)? {
+  if value.closed || value.advancing {
+    return None
+  }
+  if value.preparation is Some(_) {
+    identity_scan_next_capacity(value).map(capacity => (capacity, 1))
+  } else {
+    let quantum = Int32::max(1, Int32::min(256, value.max_work - value.work))
+    identity_scan_next_capacity(value, slice=quantum).map(capacity => {
+      (capacity, quantum)
+    })
+  }
+}
+
+///|
 // Same private owner during its latched advance. This numerical inventory
 // invokes no callback and exports no reusable current or Resource proof.
 fn identity_scan_next_capacity(
   value : CompletedRelationIdentityScan,
+  slice~ : Int32 = 0,
 ) -> ExecutionCapacity? {
   if value.preparation is Some(preparation) {
     guard completed_export_metadata_next_inventory(preparation) is Some(units) else {
@@ -355,17 +382,30 @@ fn identity_scan_next_capacity(
     }
     return identity_scan_add_retained_body_capacity(value, units)
   }
+  let fragment = @admitted.wire_emit_fragment_byte_bound()
+  // Each transition has the existing three-key/two-frame allowance. The
+  // writer bounds depth by its own policy and retains the earlier peak.
+  let extra_keys = 3 * Int32::max(1, slice)
+  let extra_depth = 2 * Int32::max(1, slice)
+  let fragment_peak = if slice == 0 {
+    value.fragment_peak
+  } else {
+    Int32::max(value.fragment_peak, fragment)
+  }
   guard value.stream is Some(stream) &&
     stream.logical_writer is Some(logical) &&
     @encode.buffered_hash_writer_next_construction_inventory(
       stream.writer,
-      @admitted.wire_emit_fragment_byte_bound(),
-      value.fragment_peak,
-      3,
-      2,
+      fragment,
+      fragment_peak,
+      extra_keys,
+      extra_depth,
     )
     is Some(buffered) &&
-    @encode.hash_writer_next_construction_inventory(logical, 3, 2) is Some(hash) else {
+    @encode.hash_writer_next_construction_inventory(
+      logical, extra_keys, extra_depth,
+    )
+    is Some(hash) else {
     return None
   }
   let width = stream.order.columns.capacity().to_int64()
@@ -405,55 +445,79 @@ fn identity_scan_next_capacity(
     w += 5L
     t += schema.wire.length().to_int64() + schema.cid.length().to_int64()
   }
-  let cursor = match value.phase {
-    MeasureWire(CapturedWire(cursor), _)
-    | EmitPayload(CapturedWire(cursor))
-    | EmitLogical(CapturedWire(cursor)) =>
-      @admitted.wire_emit_next_construction_inventory(cursor)
-    _ => Some(@admitted.wire_emit_start_construction_inventory())
+  let cursor = if slice > 0 {
+    // The admitted emitter uses one pending sibling per open container,
+    // plus its active leaf and the canonical reference continuation.
+    let depth = stream.measurement_max_depth
+    guard depth >= 0 && depth <= 2147483644 else { return None }
+    @admitted.wire_emit_bounded_construction_inventory(depth + 3)
+  } else {
+    match value.phase {
+      MeasureWire(CapturedWire(cursor), _)
+      | EmitPayload(CapturedWire(cursor))
+      | EmitLogical(CapturedWire(cursor)) =>
+        @admitted.wire_emit_next_construction_inventory(cursor)
+      _ => Some(@admitted.wire_emit_start_construction_inventory())
+    }
   }
   guard cursor is Some(cursor) else { return None }
   h += cursor.record_headers
   r += cursor.reference_slots
   w += cursor.scalar_words
   t += cursor.owned_utf16_units
-  match value.phase {
-    MeasureName(measure) | MeasureCell(measure) => {
-      let frames = measure.frames.capacity().to_int64() + 2L
-      guard @shape.collection_construction_extent({
-          records: 1L + frames,
-          record_references: 2L + 2L * frames,
-          record_words: 1L + 3L * frames,
-          reference_arrays: 1L,
-          reference_items: frames,
-          scalar_arrays: 0L,
-          scalar_items: 0L,
-          maps: 0L,
-          map_entries: 0L,
-        })
-        is Some(measurement) else {
-        return None
-      }
-      h += measurement.record_headers
-      r += measurement.reference_slots
-      w += measurement.scalar_words
+  if slice > 0 {
+    // The measure retains one sibling per ancestor plus the key/child.
+    // Each push already acquires its workspace slot before Array growth.
+    let frames = 14L + 3L * (stream.budget.limits.max_depth.to_int64() + 3L)
+    guard identity_scan_measurement_extent(frames) is Some(measurement) else {
+      return None
     }
-    MeasureWire(_, writer) => {
-      guard @encode.writer_next_frame_construction_extent(writer, 3, 2)
-        is Some(measurement) else {
-        return None
-      }
-      h += measurement.record_headers + 2L
-      r += measurement.reference_slots
-      w += measurement.scalar_words + 4L
+    h += measurement.record_headers
+    r += measurement.reference_slots
+    w += measurement.scalar_words
+    let measuring = match value.phase {
+      MeasureWire(_, writer) =>
+        @encode.writer_next_frame_construction_extent(
+          writer, extra_keys, extra_depth,
+        )
+      _ =>
+        @encode.measuring_writer_construction_extent(
+          extra_keys,
+          stream.measurement_max_depth,
+        )
     }
-    _ => ()
+    guard measuring is Some(writer) else { return None }
+    h += writer.record_headers + 2L
+    r += writer.reference_slots
+    w += writer.scalar_words + 4L
+  } else {
+    match value.phase {
+      MeasureName(measure) | MeasureCell(measure) => {
+        let frames = measure.frames.capacity().to_int64() + 2L
+        guard identity_scan_measurement_extent(frames) is Some(measurement) else {
+          return None
+        }
+        h += measurement.record_headers
+        r += measurement.reference_slots
+        w += measurement.scalar_words
+      }
+      MeasureWire(_, writer) => {
+        guard @encode.writer_next_frame_construction_extent(writer, 3, 2)
+          is Some(measurement) else {
+          return None
+        }
+        h += measurement.record_headers + 2L
+        r += measurement.reference_slots
+        w += measurement.scalar_words + 4L
+      }
+      _ => ()
+    }
   }
   if stream.references is Some(references) {
     // Each actual reserved metadata slot holds at most one row/column Array
     // or one optional original reference. Include one next transition; neither
     // this census nor its policy limit is a physical reference grant.
-    let live = references.workspace.live.to_int64() + 1L
+    let live = references.workspace.live.to_int64() + 1L + slice.to_int64()
     guard @shape.collection_construction_extent({
         records: 2L + live,
         record_references: 2L + live,
@@ -472,12 +536,46 @@ fn identity_scan_next_capacity(
     r += retained.reference_slots
     w += retained.scalar_words
   }
-  identity_scan_add_retained_body_capacity(value, {
+  let base = {
     record_headers: h,
     reference_slots: r,
     scalar_words: w,
     owned_utf16_units: t,
     owned_wire_bytes: b,
+  }
+  if slice > 0 && value.retained_body is Some(parts) {
+    // The slice stops before another step once the retained budget is used.
+    // The existing body quote already allows the final overlapping fragment.
+    let entries = parts.length().to_int64() +
+      Int32::min(slice, IDENTITY_BODY_SLICE_PARTS).to_int64()
+    identity_scan_body_capacity(
+      base,
+      Int64::max(parts.capacity().to_int64(), 12L + 3L * entries),
+      value.retained_body_units +
+      Int64::min(
+        IDENTITY_BODY_SLICE_UNITS,
+        slice.to_int64() * fragment.to_int64(),
+      ),
+    )
+  } else {
+    identity_scan_add_retained_body_capacity(value, base)
+  }
+}
+
+///|
+fn identity_scan_measurement_extent(
+  frames : Int64,
+) -> @shape.CollectionConstructionExtent? {
+  @shape.collection_construction_extent({
+    records: 1L + frames,
+    record_references: 2L + 2L * frames,
+    record_words: 1L + 3L * frames,
+    reference_arrays: 1L,
+    reference_items: frames,
+    scalar_arrays: 0L,
+    scalar_items: 0L,
+    maps: 0L,
+    map_entries: 0L,
   })
 }
 

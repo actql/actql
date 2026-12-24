@@ -1290,12 +1290,16 @@ fn bounded_binding_rows_step(
   let mut used = 0
   let mut progress = 0
   let count = bounded_binding_input_row_count(state.input)
+  let mut first = true
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !(state.phase is SortRows) && !(state.available)() {
-      return fail_bounded_binding_rows(InvalidExecution, progress, used)
+    if first {
+      first = false
+      if !(state.phase is SortRows) && !(state.available)() {
+        return fail_bounded_binding_rows(InvalidExecution, progress, used)
+      }
     }
     match state.phase {
       PrepareInputNames => {
@@ -3891,6 +3895,11 @@ fn bounded_binding_rows_step(
         if state.distinct {
           release_slots(state.workspace, state.distinct_keep.length())
           state.distinct_keep = []
+        }
+        // The final transfer can run without another cell read. Observe
+        // current after private cleanup and before making the rows visible.
+        if !(state.available)() {
+          return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
         state.rows.val = Some(rows)
         state.phase = Terminal

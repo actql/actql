@@ -123,6 +123,8 @@ pub fn advance_completed_output_export_whole_rows(CompletedOutputExport, Int32, 
 
 pub fn advance_completed_relation_identity_scan(CompletedRelationIdentityScan, Int32, construction_capacity? : ExecutionCapacity?) -> Result[(Bool, Int32), CompletedExportIssue]
 
+pub fn advance_completed_relation_identity_scan_funded_slice(CompletedRelationIdentityScan, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
+
 pub fn advance_completed_result_key_validation(CompletedResultKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, CompletedResultKeyIssue], @bounded_execution.Issue]
 
 pub fn advance_completed_result_relation_export(CompletedResultRelationExportPreparation, Int32, before_metadata? : ((ExecutionCapacity) -> Bool)?) -> Result[(Bool, Int32), CompletedExportIssue]
@@ -676,6 +678,8 @@ pub fn completed_relation_identity_scan_body_next_construction_capacity(Complete
 pub fn completed_relation_identity_scan_body_receipt(CompletedRelationIdentityScan) -> CompletedRelationExportReceipt?
 
 pub fn completed_relation_identity_scan_next_construction_capacity(CompletedRelationIdentityScan) -> ExecutionCapacity?
+
+pub fn completed_relation_identity_scan_slice_capacity(CompletedRelationIdentityScan) -> (ExecutionCapacity, Int32)?
 
 pub fn completed_relation_identity_scan_start_construction_capacity(CompletedOutput, retain_body? : Bool, producer_input? : ProducerRead?) -> ExecutionCapacity?
 

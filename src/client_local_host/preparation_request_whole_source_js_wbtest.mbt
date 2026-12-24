@@ -1497,15 +1497,12 @@ fn bind_file_named_result_invocation(
     workspace,
     wire.max_bytes,
   ).unwrap_or_else(() => fail("the File capture must open a cell identity scan"))
-  let mut complete = false
-  for _ in 0..<1000 {
-    let next = @query.captured_source_cell_identity_next_capacity(scan).unwrap()
-    if @query.advance_captured_source_cell_identity(scan, 31, next).unwrap().0 {
-      complete = true
-      break
-    }
-  }
-  assert_true(complete)
+  @query.drive_captured_source_cell_identity(
+    scan,
+    _ => Ok(()),
+    () => "capacity",
+    _ => "identity",
+  ).unwrap()
   let identity = @query.finish_captured_source_cell_identity(scan).unwrap()
   let (graph, _, _, _) = installed_managed_capture_publication_geometry_original(
     owner, prepared, request,
