@@ -43,7 +43,6 @@ test "original Slack ordinary history executes the public int64 zero predicate" 
   let projection = @slack.coalesce_slack_message_originals(history, [], {
     max_rows: 16,
     max_occurrences: 16,
-    max_work: 4096,
     comparison: { max_nodes: 2048, max_depth: 32, max_text_bytes: 16384, },
   }).unwrap()
   let (rows, _) = @slack.slack_message_projection_values(projection)
