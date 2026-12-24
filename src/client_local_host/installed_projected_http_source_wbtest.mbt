@@ -19,7 +19,6 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
       wire_nodes: 16,
       wire_depth: 8,
     },
-    content: Map([]),
     max_requests: 4,
     max_request_bytes: 1024,
     max_rows: 2,
@@ -31,7 +30,8 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
       "labels": ["first", "second"],
     },
   ]
-  guard projection.rows(rows, "number", Done, 1L).unwrap() is Rows(page) else {
+  let original : @reader.Page[Array[Json]] = Rows(rows, 1, Done, "original-use")
+  guard projection.project_page(original, "number", 1L).unwrap() is Rows(page) else {
     abort("expected the selected row page")
   }
   assert_eq(page.row_keys, ["9007199254740993"])

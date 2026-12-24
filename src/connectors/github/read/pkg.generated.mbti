@@ -18,6 +18,10 @@ pub fn[A] acquisition_bundle((@connector_sdk.CapabilityRegistry, @connector_sdk.
 
 pub let acquisition_response_headers : Array[String]
 
+pub let graphql_read_operation : String
+
+pub let graphql_read_target : String
+
 // Errors
 
 // Types and methods
@@ -29,7 +33,10 @@ pub struct GitHubRead {
   mut comments : @catalog.IssueCommentsRead?
   // private fields
 }
+pub fn GitHubRead::accept(Self, @connector_io.Receipt, Int32) -> Result[@connector_read.Page[Array[@json.Json]], Issue]
+pub fn GitHubRead::declaration(Self) -> @connector_read.Declaration[Array[@json.Json], Issue, @catalog.RateLimitBasis]
 pub fn GitHubRead::new(@catalog.GraphqlRepository, Resource, Limits) -> Self
+pub fn GitHubRead::request_body(Self, String?) -> Result[Bytes?, Issue]
 pub fn GitHubRead::retire(Self) -> Bool
 pub async fn[Cause] GitHubRead::run(Self, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, @connector_read.Custody[Array[@json.Json], Cause]) -> Result[Array[@connector_read.AcceptedPage], @connector_read.Stopped[Issue, @catalog.RateLimitBasis, Cause]] noraise
 
@@ -47,7 +54,6 @@ pub(all) struct Limits {
   max_nodes : Int32
   max_depth : Int32
   max_request_bytes : Int32
-  max_subjects : Int32
 }
 
 pub(all) enum Resource {

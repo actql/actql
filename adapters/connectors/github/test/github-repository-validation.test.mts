@@ -3,11 +3,11 @@ import test from 'node:test';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {loadInstalledGitHubSource, publishInstalledGitHubSource, readGitHubSite}
+import {publishInstalledGitHubSource, readGitHubSite}
   from '../host/installed-github-source.mjs';
 import {bindEffect} from '../host/github-effect-ports.mjs';
 
-test('GitHub actual scalar repository rule gates Source Effect and publication before credentials', async t => {
+test('GitHub actual scalar repository rule gates Effect and publication before credentials', async t => {
   // Only this provider package is compiled. No Common/Host, Site, Account,
   // credential, network, request issuer or installed-runtime substitute runs.
   const native = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as
@@ -52,9 +52,6 @@ test('GitHub actual scalar repository rule gates Source Effect and publication b
   const configurationReader = {readJson: async (selected: string) => {
     assert.equal(selected, path);return JSON.parse(await readFile(path, 'utf8'));
   }, readText: unreachable, readOriginalText: unreachable};
-  const construction = {configurationReader, prepareDeclaration: unreachable,
-    openRowSite: unreachable, createRowSource: unreachable,
-    sourceReaderImplementation: unreachable, createSourceReader: unreachable};
   let nativeCalls = 0;
   const provider = Object.freeze({githubDecodeInstalledSite(wire: string, absolute: (path: string) => boolean) {
     nativeCalls++;return native.githubDecodeInstalledSite(wire, absolute);
@@ -69,10 +66,9 @@ test('GitHub actual scalar repository rule gates Source Effect and publication b
     {registration: 'github', revision: 'github/0.1'}).publish;
   const effectProfile = {...sourceProfile, version: 'actql-installed-github-effect/0.1',
     writes: [{resource: 'issues', sources: [{field: 'body', target: 'body', null_behavior: 'refuse'}]}]};
-  const options = {providerMoon: provider, configurationReader, construction,
+  const options = {providerMoon: provider, configurationReader,
     baseEnvironmentWire: 'unused', ledgerRoot: join(root, 'MUST-NOT-OPEN-ledger'), resolveSecret: unreachable};
   for (const caller of [
-    () => loadInstalledGitHubSource(sourceProfile, options as unknown as Parameters<typeof loadInstalledGitHubSource>[1]),
     () => publishEffect(effectProfile as Parameters<typeof publishEffect>[0], options as unknown as Parameters<typeof publishEffect>[1]),
     () => publishInstalledGitHubSource(sourceProfile, options as unknown as Parameters<typeof publishInstalledGitHubSource>[1]),
   ]) {

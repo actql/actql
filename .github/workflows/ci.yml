@@ -1422,6 +1422,12 @@ jobs:
           export ACTQL_TEST_NOTION_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_NOTION_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test adapters/connectors/notion/test/notion-adopted-users.fixture.mjs
+      - name: Exercise installed GitHub Source Runs through the CLI, SDK, and HTTPS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_GITHUB_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GITHUB_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test --test-concurrency=1 adapters/connectors/github/test/github-adopted-read.fixture.mjs
       - name: Exercise installed GitHub comments through the CLI, SDK, and HTTPS
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

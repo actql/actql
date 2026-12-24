@@ -2,9 +2,6 @@
 package "actql/actql/connectors/github/host_node"
 
 import {
-  "actql/actql/connector_read_node",
-  "actql/actql/connectors/github/read",
-  "actql/actql/execution_relation",
   "moonbitlang/core/async/js_async",
 }
 
@@ -17,13 +14,7 @@ pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> Stri
 
 pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[String]) -> String
 
-pub fn github_declares_read_resource(String) -> Bool
-
 pub fn github_decode_installed_site(String, (String) -> Bool) -> String
-
-pub fn github_open_source_reader(@connector_read_node.Input, @connector_read_node.Input, Double, Double, Bool) -> @connector_read_node.Preparation
-
-pub fn github_prepare_read(String, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool) -> @connector_read_node.Preparation
 
 pub fn github_publish_repository(String, String, String, String, String, PublicationPorts) -> @js_async.Promise[PublicationOutput]
 
@@ -38,14 +29,6 @@ pub fn github_repository_access_valid(String, String) -> Bool
 pub fn github_request_headers_json() -> String
 
 pub fn github_response_headers_json() -> String
-
-pub fn github_retire_read(@read.GitHubRead) -> Bool
-
-pub fn github_run_read(@read.GitHubRead, @connector_read_node.Ports) -> @js_async.Promise[@connector_read_node.NodeReadOutput]
-
-pub fn github_source_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn github_source_read_prefix_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Int32) -> @execution_relation.ExecutionCapacity?
 
 // Errors
 

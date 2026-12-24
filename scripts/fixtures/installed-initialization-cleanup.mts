@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {mock} from 'node:test';
 import {createInstalledConnectorTable} from '../../adapters/host-node/installed-connectors.mjs';
 
-type Scenario = {mode: 'adapter' | 'github' | 'multi-source'; kind: 'source' | 'effect';
+type Scenario = {mode: 'adapter' | 'multi-source'; kind: 'source' | 'effect';
   defect: 'registration' | 'revision' | 'environmentWire' | 'prepareCaptured' | 'prepareRecovered'; failClose?: boolean};
 type Failure = {code: string; primaryFailure?: {code?: string}; cleanupPending: boolean;
   cleanupHandle: {retry(): Promise<unknown>; status(): {pending: boolean; owners: unknown[]; errors: {error: unknown}[]}}};
@@ -17,8 +16,6 @@ const registration = 'cleanup';
 const revision = 'cleanup/0.1';
 const closeFailure = Object.assign(new Error('InjectedInstalledCloseFailure'),
   {code: 'InjectedInstalledCloseFailure'});
-const factoryFailure = Object.assign(new Error('InjectedAsyncRowFactoryFailure'),
-  {code: 'InjectedAsyncRowFactoryFailure'});
 
 function owner(blocked = false) {
   return {blocked, attempts: 0, completed: 0,
@@ -91,7 +88,6 @@ type AdapterFixture = {
 };
 type SourceLoader = typeof import('../../adapters/host-node/installed-source.mjs')['loadInstalledSource'];
 type EffectLoader = typeof import('../../adapters/host-node/installed-effect.mjs')['loadInstalledEffect'];
-type GitHubSourceLoader = typeof import('../../adapters/connectors/github/host/installed-github-source.mjs')['loadInstalledGitHubSource'];
 
 function adapter(held: ReturnType<typeof owner>, index = 0): AdapterFixture {
   const sourceRef = `connector://cleanup/resource-${index}#view`;
@@ -160,75 +156,6 @@ async function adapterFailure() {
   await finishCleanup(failure, held, assertNoReopen);
 }
 
-async function githubFailure() {
-  const held = owner(scenario.failClose);
-  const site = {close: () => held.close()};
-  let opens = 0;
-  let authorizations = 0;
-  let factories = 0;
-  let restores = 0;
-  const authorization = {context: {contextCid: `sha256:${'a'.repeat(64)}`}};
-  const create = async (options: {site: typeof site}) => {
-    factories++;
-    assert.equal(options.site, site);
-    assert.equal(opens, 1, 'factory failure happens after Site acquisition');
-    await Promise.resolve();
-    throw factoryFailure;
-  };
-  // Only the physical dependency boundary is replaced. GitHub's actual
-  // profile, publication, open-Site and post-open initialization code runs.
-  mock.module(new URL('../../adapters/host-node/installed-row-source.mjs', import.meta.url).href,
-    {namedExports: {
-      createInstalledRowSource: create,
-      installRowSourceAuthorization: async () => {
-        authorizations++; return authorization;
-      },
-      openRowSourceCredentialSite: async () => { opens++; return site; },
-      rowSourceCheckEnvironment: () => ({wire: '{}'}),
-      rowSourceMapping: () => ({target: 'connector://fixture/issue_comments',
-        mappingRef: 'fixture-mapping', mappingCid: `sha256:${'b'.repeat(64)}`,
-        body: '{}'}),
-    }});
-  const siteProfilePath = await writeJson('site.json', {
-    version: 'actql-installed-github-site/0.1',
-    apiOrigin: 'https://api.github.test', owner: 'fixture', repo: 'repository',
-    credentialAuthorityId: 'fixture-authority', credentialKeyId: 'fixture-key',
-    credentialPrivateKeyPath: join(root, 'unused.key'),
-    journalRoot: join(root, 'unused-journal'), namespaceId: 'fixture-namespace',
-    environment: 'test', siteKey: 'fixture-site', siteGeneration: 1,
-    tokenEnvironment: 'ACTQL_UNUSED_GITHUB_TOKEN',
-  });
-  const publicationPath = await writeJson('publication.json', {
-    version: 'actql-github-publication/0.1', connectorId: 'fixture',
-    apiOrigin: 'https://api.github.test', owner: 'fixture', repo: 'repository',
-    repository: {id: '42', node_id: 'repository-node'},
-    catalogCid: `sha256:${'c'.repeat(64)}`,
-  });
-  const profile = {version: 'actql-installed-github-source/0.1',
-    connectorId: 'fixture', accountConfigurationWire: '{}', siteProfilePath, publicationPath};
-  const moon = {
-    clientProgramRowSourceRestoreDeclaration() {
-      restores++; return {$tag: 1, _0: {}};
-    },
-    clientProgramRowSourceDeclarationJson: () => '{}',
-  };
-  const options = {root, principalId: 'fixture', moon, providerMoon: {},
-    baseEnvironmentWire: '{}', runtimeBundleCid: `sha256:${'d'.repeat(64)}`,
-    ledgerRoot: join(root, 'ledger')};
-  const {loadInstalledGitHubSource} = await import(
-    '../../adapters/connectors/github/host/installed-github-source.mjs');
-  const failure = await rejected(() => loadInstalledGitHubSource(
-    profile, options as unknown as Parameters<GitHubSourceLoader>[1]));
-  initializationFailure(failure, factoryFailure.code, factoryFailure);
-  await finishCleanup(failure, held, () => {
-    assert.equal(opens, 1, 'cleanup may not reopen the credential Site');
-    assert.equal(authorizations, 1);
-    assert.equal(factories, 1, 'cleanup may not rerun the failed row factory');
-    assert.equal(restores, 1);
-    assert.equal(failure.primaryFailure, factoryFailure);
-  });
-}
-
 async function multiSourceFailure() {
   const first = owner();
   const second = owner(true);
@@ -268,11 +195,9 @@ async function multiSourceFailure() {
 
 try {
   if (scenario.mode === 'adapter') await adapterFailure();
-  else if (scenario.mode === 'github') await githubFailure();
   else if (scenario.mode === 'multi-source') await multiSourceFailure();
   else throw new TypeError('UnknownInitializationCustodyScenario');
   console.log('initialization custody checked');
 } finally {
-  mock.restoreAll();
   await rm(root, {recursive: true, force: true});
 }

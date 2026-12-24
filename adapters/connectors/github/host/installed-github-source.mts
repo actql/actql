@@ -1,25 +1,8 @@
-// GitHub's source installation for the standard installed Host, entered in
-// the installed connector table by `src/connectors/github/connector-bundle.json`.
-// Everything common (declaration, Check Environment, read decisions,
-// credential grants, acquisition, capture, Source Evidence) is the Host's
-// provider-neutral row source; this module supplies GitHub's view
-// specification, its repository binding and its Issue listing driver.
-//
-// Physical identity: the API origin, the repository's stable database id and
-// global node ID (observed by the explicit publication step through the same
-// GraphQL API the reads use, never during Check or load) and the owner/repo
-// used for access are kept apart. Every read page resolves the repository by
-// that node ID, so a different repository under the same name is never read.
-// A rename or transfer is not followed: a publication whose owner/repo no
-// longer matches the Site profile, or a page whose repository is now named
-// differently, is refused, and a new explicit publication re-binds it; so is
-// a node ID whose representation changed.
+// Explicit repository publication shared by GitHub Source and Effect.
 import {createHash, randomUUID} from 'node:crypto';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {dirname, isAbsolute} from 'node:path';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {httpsCredentialResponseHeaderByteLimit} from '../../../site-node/https-credential-resource.mjs';
-import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
 import {retainInstalledHostInitializationFailure} from
   '../../../host-node/installed-host-cleanup.mjs';
 import {readBoundedConfigurationText,
@@ -31,16 +14,11 @@ import {installRowSourceAuthorization,
   '../../../host-node/installed-row-source.mjs';
 import {invokeScopedCredentialOperation} from
   '../../../host-common/owned-invocation-context.mjs';
-import {GITHUB_GRAPHQL_PATH, GITHUB_GRAPHQL_READ_OPERATION,
-  prepareGitHubSourceReadSequence} from '../site/github-issue-graphql-read.mjs';
 import type {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import type {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 import type {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 
-type Sequence = Parameters<typeof prepareGitHubSourceReadSequence>[0];
 type HttpResponse = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
 type SiteOptions = Parameters<typeof openRowSourceCredentialSite>[0];
-type Reader = ReturnType<typeof createInstalledCredentialSourceReader>;
 type Configuration = ReturnType<typeof captureConfigurationReaders> &
   Readonly<{readOriginalText?: (path: URL) => unknown; readOriginalBytes?: (path: string) => unknown;
     prepareProfile?(wire: string, decode: () => object): Readonly<{value: object}>}>;
@@ -103,34 +81,6 @@ type OpenOptions = Readonly<{root?: string; principalId: SiteOptions['principalI
   installation?: Installation; sourceInitialization?: object}>;
 type PublishOptions = Omit<OpenOptions, 'publication' | 'sourceInitialization'> &
   Readonly<{providerMoon: PublishCodec; signal?: AbortSignal}>;
-type CredentialLimits = NonNullable<SiteOptions['runAcquisitionLimits']>;
-type ReaderLimits = Readonly<Record<typeof installedJsonSourceReaderLimitNames[number] | 'maxSecretBytes', number>>;
-type Implementation = Readonly<{runAcquisitionLimits: CredentialLimits; capacity: unknown}>;
-type ConstructedSource = Readonly<{
-  readOperation: string; physicalTarget(resource: string, fields: readonly string[]): object;
-  bindingCid: string; limits: typeof rowLimits; providerReader: Reader;
-  prepareRead(input: Sequence['preparedRead']): Promise<Sequence['preparedRead']>;
-}>;
-type Construction = Readonly<{
-  configurationReader: PublicationFileReader & Readonly<{readJson: Read; readOriginalText: ReadText}>;
-  prepareDeclaration(views: string, catalogCid: string): unknown;
-  openRowSite(input: Readonly<{accountConfiguration: string; connection: string; runAcquisitionLimits: CredentialLimits;
-    profile: Site & Readonly<{resourceOrigin: string}>; resolveSecret: SiteOptions['resolveSecret'];
-    ca: SiteOptions['ca']; responseHeaders: readonly string[];
-    admitsApprovalTarget(binding: Binding, resource: string): boolean}>): PromiseLike<Readonly<{
-      site: Sequence['site']; authorization: Pick<SiteAuthorization, 'context'>;
-    }>>;
-  sourceReaderImplementation(input: Readonly<{limits: ReaderLimits; columnCount: number;
-    readSequenceConstruction: Readonly<{capacity: unknown; originalLimits: typeof readLimits; maxRequestBytes: number;
-      sequence: Readonly<{operation: string; maxUses: number; children: readonly object[]}>}>}>): Implementation;
-  createSourceReader(input: Readonly<{implementation: Implementation;
-    prepareReadSequence(input: Pick<Sequence, 'preparedRead' | 'originalAuthorization'>,
-      retireProjection: Sequence['retireProjection']): ReturnType<typeof prepareGitHubSourceReadSequence>}>): Reader;
-  createRowSource(input: ConstructedSource): unknown;
-}>;
-type InstallOptions = Omit<PublishOptions, 'providerMoon'> & Readonly<{
-  providerMoon: RepositoryCodec & PublicationReader & Sequence['moon']; baseEnvironmentWire?: string; construction?: Construction;
-}>;
 
 export const INSTALLED_GITHUB_SOURCE_VERSION =
   'actql-installed-github-source/0.1';
@@ -142,11 +92,9 @@ const viewsUrl = new URL('../../../../src/connectors/github/source-views.json',
   import.meta.url);
 const profileKeys = ['accountConfigurationWire', 'connectorId',
   'publicationPath', 'siteProfilePath', 'version'];
-const readLimits = Object.freeze({maxPages: 10, maxRows: 100,
-  maxBytes: 4_000_000, maxNodes: 400_000, maxDepth: 32, perPage: 100,
-  maxRequestBytes: 16_384, maxSubjects: 100});
-const rowLimits = Object.freeze({maxPages: readLimits.maxPages,
-  maxPageBytes: 4_000_000, maxPageRows: 100, maxCaptureRows: 100});
+const profileKeysWithLimits = [...profileKeys, 'limits'].sort();
+const GITHUB_GRAPHQL_READ_OPERATION = 'github:graphql:read';
+const GITHUB_GRAPHQL_PATH = '/graphql';
 
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {
   const failure = Object.assign(new Error(code, {cause}), {code});
@@ -163,7 +111,7 @@ const sameKeys = (value: unknown, keys: readonly string[]): value is Record<stri
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
 export function checkInstalledGitHubSourceProfile(profile: unknown): SourceProfile {
-  if (!sameKeys(profile, profileKeys) ||
+  if ((!sameKeys(profile, profileKeys) && !sameKeys(profile, profileKeysWithLimits)) ||
       profile.version !== INSTALLED_GITHUB_SOURCE_VERSION ||
       !absolute(profile.siteProfilePath) || !absolute(profile.publicationPath) ||
       !text(profile.connectorId) || !text(profile.accountConfigurationWire)) {
@@ -351,116 +299,4 @@ export async function publishGitHubRepository(checkedProfile: Profile, {root,
       close: () => opened.site.close(),
       retain: cause => retainInstalledHostInitializationFailure(cause, {sourceProfile: opened.site}),
     });
-}
-
-// Load one installed GitHub source: restore its declaration and repository
-// binding without provider I/O.
-export async function loadInstalledGitHubSource(profile: unknown, {root, principalId,
-  moon, providerMoon, baseEnvironmentWire, runtimeBundleCid, resolveSecret,
-  installation, construction}: InstallOptions) {
-  if (typeof construction?.prepareDeclaration !== 'function' ||
-      typeof construction.openRowSite !== 'function' ||
-      typeof construction.createRowSource !== 'function' ||
-      typeof construction.sourceReaderImplementation !== 'function' ||
-      typeof construction.createSourceReader !== 'function' ||
-      typeof construction.configurationReader?.readOriginalText !== 'function') {
-    fail('InstalledGitHubConstructionUnavailable');
-  }
-  const readers = construction.configurationReader;
-  const checkedProfile = checkInstalledGitHubSourceProfile(profile);
-  const site = await readSite(checkedProfile.siteProfilePath, readers, providerMoon);
-  const publication = await readGitHubPublication(checkedProfile, site, providerMoon, readers);
-  const viewInput = await readers.readOriginalText(viewsUrl);
-  construction.prepareDeclaration(viewInput, publication.catalogCid);
-  const {connection} = site;
-  {
-    const physicalTarget = (resource: string, fields: readonly string[]) => Object.freeze({
-      version: TARGET_VERSION, api_origin: site.apiOrigin,
-      repository_id: publication.repository.id,
-      repository_node_id: publication.repository.node_id,
-      owner: site.owner, repo: site.repo,
-      catalog_cid: publication.catalogCid, resource,
-      fields: Object.freeze([...fields])});
-    const policyMethod = Object.getOwnPropertyDescriptor(moon, 'clientProgramInstalledSourceReaderPolicy')?.value;
-    if (typeof policyMethod !== 'function') fail('InstalledSourceReaderRuntimeUnavailable');
-    const policy = Reflect.apply(policyMethod,moon,[]);
-    if (!Array.isArray(policy) || policy.length !== 3 || policy.some(value =>
-      !Number.isSafeInteger(value) || value < 1 || value > 2147483647)) fail('InstalledSourceReaderPolicyUnavailable');
-    // Original binding/target strings, not observed rows or a capacity grant.
-    const bindingUnits = site.apiOrigin.length + site.owner.length + site.repo.length +
-      publication.repository.node_id.length + String(publication.repository.id).length +
-      publication.catalogCid.length + TARGET_VERSION.length;
-    const readerLimits = Object.freeze({maxResponseBytes:readLimits.maxBytes,
-      maxTotalResponseBytes:readLimits.maxPages * readLimits.maxBytes,
-      maxNodes:readLimits.maxNodes,maxDepth:readLimits.maxDepth,
-      maxRows:readLimits.maxRows,maxTotalRows:readLimits.maxRows,
-      maxPages:readLimits.maxPages,pageSize:readLimits.perPage,
-      maxCursorBytes:3 * 1024,maxIdentityBytes:readLimits.maxBytes,
-      maxTargetBytes:1024 + 6 * (bindingUnits + viewInput.length),
-      maxValueNodes:readLimits.maxNodes,maxValueTextBytes:readLimits.maxBytes,
-      maxRowsWireBytes:rowLimits.maxPageBytes,maxRowsWireNodes:readLimits.maxNodes,
-      maxRowsWireDepth:readLimits.maxDepth,maxSecretBytes:policy[0]});
-    const nativeCapacity = Object.getOwnPropertyDescriptor(providerMoon, 'githubSourceReadPrefixConstructionCapacity')?.value;
-    const readerCapacity = Object.getOwnPropertyDescriptor(moon, 'clientProgramInstalledNativeSourceReaderCapacity')?.value;
-    if (typeof nativeCapacity !== 'function' || typeof readerCapacity !== 'function') {
-      fail('InstalledSourceReaderRuntimeUnavailable');
-    }
-    const originalBounds = Object.freeze((['maxBytes','maxNodes','maxDepth','maxRows','maxPages','maxSubjects'] as const)
-      .map(name => readLimits[name]));
-    const readerBounds = Object.freeze(installedJsonSourceReaderLimitNames.map(name => readerLimits[name]));
-    const responseCapacity = (largestBodyBytes: number, responses = 0, retainedBodyBytes = 0n,
-      previousBodyBytes = 0n, currentBodyBytes = 0) => {
-      const domain = Reflect.apply(nativeCapacity,providerMoon,
-        [...originalBounds,largestBodyBytes,httpsCredentialResponseHeaderByteLimit,responses,
-          retainedBodyBytes,previousBodyBytes,currentBodyBytes]);
-      const capacity = Reflect.apply(readerCapacity,moon,[readerBounds,policy[2],policy[0],domain]);
-      if (capacity === undefined || capacity === null) fail('InstalledSourceReaderCapacityUnavailable');
-      return capacity;
-    };
-    const implementation = construction.sourceReaderImplementation({limits:readerLimits,columnCount:policy[2],
-      readSequenceConstruction:Object.freeze({capacity:responseCapacity(0),originalLimits:readLimits,
-        maxRequestBytes:readLimits.maxRequestBytes,
-        sequence:Object.freeze({operation:GITHUB_GRAPHQL_READ_OPERATION,maxUses:readLimits.maxPages,
-          children:Object.freeze([])})})});
-    // The same credential issuer captures this implementation's limits when
-    // its Site is constructed; later registration cannot retrofit that owner.
-    const opened = await construction.openRowSite({
-      accountConfiguration: checkedProfile.accountConfigurationWire, connection,
-      runAcquisitionLimits: implementation.runAcquisitionLimits,
-      profile: Object.freeze({...site, resourceOrigin: site.apiOrigin}),
-      resolveSecret: resolveSecret ?? environmentSecret(site.tokenEnvironment),
-      ca: site.ca, responseHeaders: installation?.responseHeaders ?? [],
-      admitsApprovalTarget: (binding, resource) =>
-        binding?.version === TARGET_VERSION &&
-        binding.api_origin === site.apiOrigin &&
-        binding.repository_id === publication.repository.id &&
-        binding.repository_node_id === publication.repository.node_id &&
-        binding.owner === site.owner && binding.repo === site.repo &&
-        binding.catalog_cid === publication.catalogCid &&
-        binding.resource === resource && Array.isArray(binding.fields)});
-    const repository = Object.freeze({nodeId:publication.repository.node_id,
-      databaseId:publication.repository.id,nameWithOwner:`${site.owner}/${site.repo}`});
-    const providerReader = construction.createSourceReader({implementation,
-      prepareReadSequence(input,retireProjection) {
-        return prepareGitHubSourceReadSequence({moon:providerMoon,site:opened.site,repository,
-          preparedRead:input.preparedRead,originalAuthorization:input.originalAuthorization,
-          limits:readLimits,responseCapacity,retireProjection});
-      }});
-    return await construction.createRowSource({
-      readOperation: GITHUB_GRAPHQL_READ_OPERATION, physicalTarget,
-      bindingCid: contentCid({version: 'actql-installed-github-binding/0.1',
-        contextCid: opened.authorization.context.contextCid,
-        apiOrigin: site.apiOrigin, repository: publication.repository,
-        owner: site.owner, repo: site.repo, siteKey: site.siteKey,
-        siteGeneration: site.siteGeneration, namespaceId: site.namespaceId,
-        environment: site.environment,
-        credentialAuthorityId: site.credentialAuthorityId,
-        credentialKeyId: site.credentialKeyId}),
-      limits: rowLimits,
-      providerReader,
-      prepareRead: async ({resource,nonce,runInvocationCid,dispatchRequestCid,signal}) => {
-        if (!providerMoon.githubDeclaresReadResource(resource)) fail('UndeclaredGitHubResource');
-        return Object.freeze({resource,nonce,runInvocationCid,dispatchRequestCid,signal});
-      }});
-  }
 }

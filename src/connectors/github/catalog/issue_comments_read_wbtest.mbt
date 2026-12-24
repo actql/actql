@@ -1,14 +1,12 @@
 ///|
 fn comment_sequence(
   max_pages~ : Int32 = 20,
-  max_subjects~ : Int32 = 10,
   max_rows~ : Int32 = 10,
 ) -> IssueCommentsRead {
   begin_issue_comments_read(
     comment_read_subject().repository,
     { max_bytes: 65536, max_nodes: 1000, max_depth: 32, max_rows, },
     max_pages,
-    max_subjects,
   ).unwrap()
 }
 
@@ -123,28 +121,12 @@ test "comment read sequence rejects repeated dependent cursor and stays refused 
 }
 
 ///|
-test "comment read sequence shares page subject and row bounds across independent originals" {
+test "comment read sequence shares page bounds and row identity across independent originals" {
   let pages = comment_sequence(max_pages=1)
   sequence_next(pages) |> ignore
   sequence_accept(pages, sequence_subject_page("Issue"))
   assert_true(
     issue_comments_read_next_request(pages, 100) is Err(BudgetExceeded),
-  )
-  let subjects = comment_sequence(max_subjects=1)
-  sequence_next(subjects) |> ignore
-  sequence_accept(subjects, sequence_subject_page("Issue", count="0"))
-  assert_true(sequence_next(subjects).contains("pullRequests(first:"))
-  assert_true(
-    issue_comments_read_accept(
-      subjects,
-      @utf8.encode(
-        sequence_subject_page("PullRequest").replace(
-          old="S_original",
-          new="PR_other",
-        ),
-      ),
-    )
-    is Err(BudgetExceeded),
   )
   let duplicate = comment_sequence()
   sequence_next(duplicate) |> ignore

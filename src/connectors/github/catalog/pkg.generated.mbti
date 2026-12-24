@@ -37,7 +37,7 @@ pub fn admit_original_marked_comment_request(Bytes, PageLimits, String, String, 
 
 pub let api_version : String
 
-pub fn begin_issue_comments_read(GraphqlRepository, PageLimits, Int32, Int32) -> Result[IssueCommentsRead, GraphqlResponseIssue]
+pub fn begin_issue_comments_read(GraphqlRepository, PageLimits, Int32) -> Result[IssueCommentsRead, GraphqlResponseIssue]
 
 pub fn begin_issue_page_read(Bytes, PageLimits, Int32, String, Int64, String) -> Result[IssuePageRead, GraphqlResponseIssue]
 
@@ -98,6 +98,8 @@ pub fn header_value(HeaderObservation, String) -> String?
 pub fn installed_comment_declaration(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub let installed_comment_profile_version : String
+
+pub fn installed_read_view_document() -> String
 
 pub let installed_repository_publication_version : String
 
@@ -452,10 +454,12 @@ pub struct IssueCommentsRead {
   repository : GraphqlRepository
   limits : PageLimits
   max_pages : Int32
-  max_subjects : Int32
   mut pages : Int32
   mut rows : Int32
   subjects : Array[IssueCommentSubject]
+  subject_ids : Map[String, Bool]
+  issue_numbers : Map[Int64, Bool]
+  pull_request_numbers : Map[Int64, Bool]
   row_ids : Array[Int64]
   mut subject_index : Int32
   mut native_type : String

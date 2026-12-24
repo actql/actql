@@ -18,7 +18,6 @@ pub(all) struct InstalledProjectedHttpSource {
   operations : FixedArray[InstalledHttpSourceOperation]
   quota_refusal : InstalledHttpQuotaRefusal?
   max_page_size : Int32
-  content_limits : Array[String]
 }
 
 ///|
@@ -26,7 +25,6 @@ pub struct InstalledProjectedHttpRead {
   priv columns : Array[String]
   priv column_contract : (Int32) -> @contract.Contract?
   priv limits : InstalledJsonSourceReaderLimits
-  priv content : Map[String, Int32]
   max_requests : Int32
   max_request_bytes : Int32
   max_rows : Int32
@@ -37,14 +35,6 @@ pub fn InstalledProjectedHttpRead::decode_limits(
   self : Self,
 ) -> @list.DecodeLimits {
   installed_declared_http_decode_limits(self.limits)
-}
-
-///|
-pub fn InstalledProjectedHttpRead::content_limit(
-  self : Self,
-  name : String,
-) -> Int32? {
-  self.content.get(name)
 }
 
 ///|
@@ -61,14 +51,13 @@ pub fn admit_installed_projected_http_source(
     is Some(policy) else {
     return Err(Limits)
   }
-  let (limits, content) = match
+  let limits = match
     installed_declared_http_list_limits(
       adoption.profile,
       size,
       Some(definition.max_page_size),
       false,
       false,
-      definition.content_limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -137,7 +126,6 @@ pub fn admit_installed_projected_http_source(
         columns,
         column_contract: index => selection.column_contract(index),
         limits,
-        content,
         max_requests: size.requests,
         max_request_bytes: size.request_bytes,
         max_rows: size.rows,
@@ -218,9 +206,32 @@ fn installed_projected_http_response_capacity(
 }
 
 ///|
+/// Adapt the provider's decoded page to this original acquisition.
+pub fn InstalledProjectedHttpRead::project_page(
+  self : Self,
+  page : @reader.Page[Array[Json]],
+  identity : String,
+  remaining_rows : Int64,
+) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  match page {
+    Observation => Ok(Observation)
+    ContinuePage => Ok(ContinuePage)
+    Rows(rows, _, position, _) => {
+      let position = match position {
+        More => InstalledHttpSourcePosition::More
+        Done => InstalledHttpSourcePosition::Done
+        Cursor(value) => InstalledHttpSourcePosition::Cursor(value)
+        Verify(_, _) => return Err(InvalidResponse)
+      }
+      self.rows(rows, identity, position, remaining_rows)
+    }
+    _ => Err(InvalidResponse)
+  }
+}
+
+///|
 /// Encode provider-projected JSON in the order of the original acquisition.
-/// The RowRun still admits the wire against that acquisition's contracts.
-pub fn InstalledProjectedHttpRead::rows(
+fn InstalledProjectedHttpRead::rows(
   self : Self,
   rows : Array[Json],
   key : String,

@@ -5,10 +5,12 @@ pub struct IssueCommentsRead {
   repository : GraphqlRepository
   limits : PageLimits
   max_pages : Int32
-  max_subjects : Int32
   mut pages : Int32
   mut rows : Int32
   subjects : Array[IssueCommentSubject]
+  subject_ids : Map[String, Bool]
+  issue_numbers : Map[Int64, Bool]
+  pull_request_numbers : Map[Int64, Bool]
   row_ids : Array[Int64]
   mut subject_index : Int32
   mut native_type : String
@@ -34,13 +36,11 @@ pub fn begin_issue_comments_read(
   repository : GraphqlRepository,
   limits : PageLimits,
   max_pages : Int32,
-  max_subjects : Int32,
 ) -> Result[IssueCommentsRead, GraphqlResponseIssue] {
   if !valid_subject_id(repository.node_id) ||
     repository.database_id <= 0L ||
     repository.name_with_owner.is_empty() ||
     max_pages < 1 ||
-    max_subjects < 1 ||
     limits.max_rows < 1 ||
     limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -51,10 +51,12 @@ pub fn begin_issue_comments_read(
     repository,
     limits,
     max_pages,
-    max_subjects,
     pages: 0,
     rows: 0,
     subjects: [],
+    subject_ids: Map([]),
+    issue_numbers: Map([]),
+    pull_request_numbers: Map([]),
     row_ids: [],
     subject_index: 0,
     native_type: "Issue",
@@ -131,12 +133,17 @@ pub fn issue_comments_read_next_request(
 
 ///|
 fn issue_comments_advance_subjects(read : IssueCommentsRead) -> Unit {
-  // Empty subjects still belong to the enumeration's limit and identity checks.
+  // Keep empty subjects in the original identity set.
   while read.subject_index < read.subjects.length() &&
         !read.subjects[read.subject_index].has_comments {
     read.subject_index += 1
   }
-  if read.subject_index < read.subjects.length() || read.enumeration_more {
+  if read.subject_index < read.subjects.length() {
+    return
+  }
+  read.subjects.clear()
+  read.subject_index = 0
+  if read.enumeration_more {
     return
   }
   if read.native_type == "Issue" {
@@ -178,20 +185,21 @@ pub fn issue_comments_read_accept(
         Ok(value) => value
         Err(issue) => return read.refuse(issue)
       }
-      if page.subjects.length() > first ||
-        page.subjects.length() > read.max_subjects - read.subjects.length() {
+      if page.subjects.length() > first {
         return read.refuse(BudgetExceeded)
       }
+      let numbers = if read.native_type == "Issue" {
+        read.issue_numbers
+      } else {
+        read.pull_request_numbers
+      }
       for subject in page.subjects {
-        if read.subjects.any(previous => {
-            previous.node_id == subject.node_id ||
-            (
-              previous.native_type == subject.native_type &&
-              previous.number == subject.number
-            )
-          }) {
+        if read.subject_ids.contains(subject.node_id) ||
+          numbers.contains(subject.number) {
           return read.refuse(ForeignSubject)
         }
+        read.subject_ids[subject.node_id] = true
+        numbers[subject.number] = true
         read.subjects.push(subject)
       }
       read.enumeration_more = page.has_next_page

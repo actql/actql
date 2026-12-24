@@ -107,7 +107,6 @@
     },
     "src/connectors/github/host_node/moon.pkg": {
       "imports": {
-        "execution_relation": 1,
         "source_value": 1
       }
     },

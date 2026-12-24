@@ -14,7 +14,6 @@ pub(all) struct Limits {
   max_nodes : Int32
   max_depth : Int32
   max_request_bytes : Int32
-  max_subjects : Int32
 }
 
 ///|
@@ -106,7 +105,6 @@ fn GitHubRead::outer_request(
               self.repository,
               self.page_limits(self.limits.max_rows),
               self.limits.max_requests,
-              self.limits.max_subjects,
             ) {
             Err(issue) => return Err(Decode(issue))
             Ok(original) => {
@@ -123,10 +121,16 @@ fn GitHubRead::outer_request(
 }
 
 ///|
-fn GitHubRead::request(
+pub let graphql_read_operation : String = "github:graphql:read"
+
+///|
+pub let graphql_read_target : String = "/graphql"
+
+///|
+pub fn GitHubRead::request_body(
   self : Self,
   after : String?,
-) -> Result[@http.Request?, Issue] {
+) -> Result[Bytes?, Issue] {
   if self.lifecycle is Retired {
     return Err(Decode(InvalidResponse))
   }
@@ -137,14 +141,24 @@ fn GitHubRead::request(
     }
     None => self.outer_request(after)
   }
-  body.map(body => {
+  body.map(body => body.map(wire => @utf8.encode(wire)))
+}
+
+///|
+fn GitHubRead::request(
+  self : Self,
+  after : String?,
+) -> Result[@http.Request?, Issue] {
+  self
+  .request_body(after)
+  .map(body => {
     body.map(body => {
-      operation: "github:graphql:read",
+      operation: graphql_read_operation,
       verb: Post,
-      path: "/graphql",
+      path: graphql_read_target,
       headers: @catalog.request_headers(),
       response_headers: acquisition_response_headers,
-      body: @utf8.encode(body),
+      body,
       max_request_bytes: self.limits.max_request_bytes,
       max_response_bytes: self.limits.max_bytes,
     })
@@ -216,7 +230,7 @@ fn GitHubRead::start_decoder(
 }
 
 ///|
-fn GitHubRead::accept(
+pub fn GitHubRead::accept(
   self : Self,
   receipt : @http.Receipt,
   remaining : Int32,
@@ -283,7 +297,7 @@ fn GitHubRead::accept(
 }
 
 ///|
-fn GitHubRead::declaration(
+pub fn GitHubRead::declaration(
   self : Self,
 ) -> @progress.Declaration[Array[Json], Issue, @catalog.RateLimitBasis] {
   {

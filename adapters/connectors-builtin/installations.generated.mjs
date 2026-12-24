@@ -75,7 +75,6 @@ export const installedConnectors = Object.freeze([
     implementationFiles: Object.freeze([
       Object.freeze({path: "adapters/connectors/github/host/github-effect-ports.mjs", href: new URL("../connectors/github/host/github-effect-ports.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/host/installed-github-source.mjs", href: new URL("../connectors/github/host/installed-github-source.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/github/site/github-issue-graphql-read.mjs", href: new URL("../connectors/github/site/github-issue-graphql-read.mjs", import.meta.url).href}),
       Object.freeze({path: "src/connectors/github/source-views.json", href: new URL("../../src/connectors/github/source-views.json", import.meta.url).href}),
       Object.freeze({path: "src/connectors/github/writes.json", href: new URL("../../src/connectors/github/writes.json", import.meta.url).href}),
     ]),
@@ -83,9 +82,8 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze(["link","retry-after","x-ratelimit-limit","x-ratelimit-remaining","x-ratelimit-reset","x-ratelimit-resource"]),
     source: Object.freeze({
       profileVersion: "actql-installed-github-source/0.1",
-      effectCapture: "row",
       load: () => import("../connectors/github/host/installed-github-source.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledGitHubSourceProfile, identityParts: module.installedGitHubSourceIdentityParts, publish: module.publishInstalledGitHubSource, load: module.loadInstalledGitHubSource})),
+        .then(module => Object.freeze({check: module.checkInstalledGitHubSourceProfile, identityParts: module.installedGitHubSourceIdentityParts, publish: module.publishInstalledGitHubSource})),
     }),
     effect: Object.freeze({
       profileVersion: "actql-installed-github-effect/0.1",

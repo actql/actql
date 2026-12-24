@@ -5,21 +5,17 @@ fn installed_declared_http_list_limits(
   max_page_size : Int32?,
   single : Bool,
   followups : Bool,
-  content_limits : Array[String],
 ) -> Result[
-  (InstalledJsonSourceReaderLimits, Map[String, Int32]),
+  InstalledJsonSourceReaderLimits,
   InstalledHttpSourceInstallationIssue,
 ] {
   if max_page_size is Some(maximum) && size.page_size > maximum {
     return Err(Limits)
   }
-  guard profile.limits(
-      [
-        "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRowsWireBytes",
-        "maxRowsWireNodes", "maxRowsWireDepth", "maxRouteComponentBytes",
-      ] +
-      content_limits,
-    )
+  guard profile.limits([
+      "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRowsWireBytes",
+      "maxRowsWireNodes", "maxRowsWireDepth", "maxRouteComponentBytes",
+    ])
     is Ok(fields) else {
     return Err(Limits)
   }
@@ -37,14 +33,6 @@ fn installed_declared_http_list_limits(
     positive(fields, "maxRowsWireNodes") is Some(wire_nodes) &&
     positive(fields, "maxRowsWireDepth") is Some(wire_depth) else {
     return Err(Limits)
-  }
-  let content = Map([])
-  for name in content_limits {
-    guard @decode.required(fields, name).bind(@decode.int32) is Ok(value) &&
-      value >= 0 else {
-      return Err(Limits)
-    }
-    content[name] = value
   }
   let page_rows = Int32::min(size.rows, size.page_size)
   let reader : InstalledJsonSourceReaderLimits = {
@@ -73,7 +61,7 @@ fn installed_declared_http_list_limits(
     wire_nodes,
     wire_depth,
   }
-  Ok((reader, content))
+  Ok(reader)
 }
 
 ///|
@@ -102,14 +90,13 @@ pub fn[B] admit_installed_declared_http_list(
     is Some(policy) else {
     return Err(Limits)
   }
-  let (limits, _) = match
+  let limits = match
     installed_declared_http_list_limits(
       profile,
       size,
       definition.max_page_size,
       definition.list.cursor is Single,
       followup is Some(_),
-      [],
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

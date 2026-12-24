@@ -18,15 +18,16 @@
   },
   "acquisition": {
     "moonbitPackage": "read",
+    "moonbit": {
+      "profileVersion": "actql-installed-github-source/0.1"
+    },
     "node": {
       "profileVersion": "actql-installed-github-source/0.1",
-      "effectCapture": "row",
       "module": "adapters/connectors/github/host/installed-github-source.mjs",
       "exports": {
         "check": "checkInstalledGitHubSourceProfile",
         "identityParts": "installedGitHubSourceIdentityParts",
-        "publish": "publishInstalledGitHubSource",
-        "load": "loadInstalledGitHubSource"
+        "publish": "publishInstalledGitHubSource"
       }
     }
   },

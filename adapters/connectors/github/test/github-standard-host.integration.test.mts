@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
@@ -20,7 +20,7 @@ import * as generatedCommon from
 import {connect as connectNode} from '@actql/node';
 import {ClientError, connect, getSubmissionOutcome, type RunReference} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
+import {adoptHttpsSiteForTest} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
@@ -29,6 +29,7 @@ import {publishInstalledSourceProfile} from
   '../../../host-node/installed-source.mjs';
 import {canonicalJson, contentCid} from '../../../host-node/local-account-config.mjs';
 import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
+import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
 import {selectInstalledHostEnvironment} from
   '../../../host-node/installed-host-policy.mjs';
 import {openHttpsExchangeFixture} from
@@ -37,7 +38,7 @@ import {graphqlIssue, graphqlRoute, issueReads} from './github-graphql.fixture.m
 import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {observeTwoSourceProvider} from
   '../../../../scripts/fixtures/two-source-public-query.mjs';
-import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION} from
+import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION, restoreGitHubDeclaration} from
   '../host/installed-github-source.mjs';
 
 type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
@@ -176,21 +177,23 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     tokenEnvironment, caPath: api.caPath};
   const sitePath = join(root, 'github-site.json');
   await writeFile(sitePath, JSON.stringify(site));
-  const connection = `github:${new URL(api.origin).host}/octocat/hello`;
+  const connection = 'github:gh-hello';
+  const publicationConnection = `github:${new URL(api.origin).host}/octocat/hello`;
   const profile = {version: INSTALLED_GITHUB_SOURCE_VERSION,
     siteProfilePath: sitePath,
     publicationPath: join(root, 'github-publication.json'),
     connectorId: 'gh-hello',
-    accountConfigurationWire: accountConfiguration(connection, issueComments)};
+    accountConfigurationWire: accountConfiguration(publicationConnection, issueComments)};
   const profilePath = join(root, 'source-profile.json');
   await writeFile(profilePath, JSON.stringify(profile));
   const secondProfilePath = join(root, 'source-profile-copy.json');
-  const secondConnection = `github:${new URL(api.origin).host}/octocat/copy`;
+  const secondConnection = 'github:gh-copy';
+  const secondPublicationConnection = `github:${new URL(api.origin).host}/octocat/copy`;
   const secondSite = {...site, repo: 'copy', siteKey: 'github-site-copy',
     journalRoot: join(root, 'credential-journal-copy')};
   const secondProfile = {...profile, siteProfilePath: join(root, 'github-site-copy.json'),
     publicationPath: join(root, 'github-publication-copy.json'), connectorId: 'gh-copy',
-    accountConfigurationWire: accountConfiguration(secondConnection)};
+    accountConfigurationWire: accountConfiguration(secondPublicationConnection)};
   if (secondSource) {
     await writeFile(secondProfile.siteProfilePath, JSON.stringify(secondSite));
     await writeFile(secondProfilePath, JSON.stringify(secondProfile));
@@ -238,6 +241,32 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     }));
   }
   const hostRoot = join(root, 'state');
+  const sourceRoot = join(hostRoot, 'source');
+  const adoptedProfile = (input: typeof profile, directory: string) => ({...input,
+    siteProfilePath: join(directory, basename(input.siteProfilePath)),
+    publicationPath: join(directory, basename(input.publicationPath)),
+    limits: {maxResponseBytes: 4_000_000, maxTotalResponseBytes: 40_000_000, maxNodes: 400_000,
+      maxDepth: 32, maxRows: 100, maxPages: 10, maxRequests: 10, perPage: 100, maxRequestBytes: 16_384,
+      maxCursorBytes: 3_072, maxIdentityBytes: 4_000_000, maxTargetBytes: 2_048,
+      maxValueNodes: 400_000, maxValueTextBytes: 4_000_000,
+      maxRowsWireBytes: 4_000_000, maxRowsWireNodes: 400_000, maxRowsWireDepth: 32,
+      maxDeclarationBytes: 1_048_576, maxDeclarationNodes: 131_072, maxSecretBytes: 128, maxCaBytes: 16_384}});
+  const sourceEnvironment = async (input: typeof profile, base: string) => {
+    const original = JSON.parse(await readFile(input.publicationPath, 'utf8')) as Publication;
+    const {declared} = await restoreGitHubDeclaration(commonMoon, input.connectorId, original.catalogCid);
+    return rowSourceCheckEnvironment(base, declared).wire;
+  };
+  const adoptPublications = async (directory: string, inputs: readonly (typeof profile)[]) => {
+    const path = join(directory, 'config.json');
+    const config = JSON.parse(await readFile(path, 'utf8'));
+    for (const input of inputs) {
+      const name = basename(input.publicationPath);
+      await copyFile(input.publicationPath, join(directory, name));
+      config.native.local.installation_files.push(name);
+    }
+    config.native.local.installation_files.sort();
+    await writeFile(path, canonicalJson(config));
+  };
   const publish = async () => {
     const first = await publishInstalledSourceProfile(profilePath, {
       root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
@@ -252,16 +281,19 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     observe?: InstalledRemoteHostOptions['authorization']['observe']; githubPair?: boolean;
   } = {}) => {
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
-    const input = {profilePath, packageDirectory, principalId: owner, resolveSecret: secret};
+    const base = (await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8')).trimEnd();
+    const primary = await sourceEnvironment(profile, base);
     const environment = githubPair
-      ? await withHttpsSiteSourceInventoryFixture(input, [secondProfilePath], source => source.environmentWire)
-      : await withHttpsSiteSourceFixture(input, source => source.environmentWire);
-    const account = await adoptHttpsSiteForTest({directory: hostRoot, profile, site: selectedSite, environment,
+      ? composeInstalledCheckEnvironment(commonMoon, base, primary, await sourceEnvironment(secondProfile, base))
+      : primary;
+    const account = await adoptHttpsSiteForTest({directory: hostRoot, profile: adoptedProfile(profile, sourceRoot),
+      site: selectedSite, environment, sourceInOperatorConfig: true,
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
       siteFile: basename(sitePath), principal: owner, cancellation,
-      ...(githubPair ? {sourceInOperatorConfig: true,
-        additionalSources: [{profile: secondProfile, site: secondSite,
+      prepareOperator: directory => adoptPublications(directory, githubPair ? [profile, secondProfile] : [profile]),
+      ...(githubPair ? {
+        additionalSources: [{profile: adoptedProfile(secondProfile, sourceRoot), site: secondSite,
         siteFile: basename(secondProfile.siteProfilePath), sourceConnection: secondConnection,
         resources: ['issues']}]} : {}),
     });
@@ -304,9 +336,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     const write = (name: string, value: object) => writeFile(join(configurationDirectory, name), canonicalJson(value));
     const residentEnvironment = await readFile(join(configurationDirectory, 'environment.json'), 'utf8');
     const baseEnvironment = (await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8')).trimEnd();
-    const siteEnvironment = await withHttpsSiteSourceFixture({
-      profilePath, packageDirectory, principalId: owner, resolveSecret: secret,
-    }, installed => installed.environmentWire);
+    const siteEnvironment = await sourceEnvironment(profile, baseEnvironment);
     const environment = composeInstalledCheckEnvironment(commonMoon, baseEnvironment, residentEnvironment, siteEnvironment);
     const config = await read('config.json');
     config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
@@ -315,7 +345,8 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     config.native.local.installation_files.push(siteFile);
     config.native.local.installation_files.sort();
     assert.equal(config.native.local.installation_files.length, 8);
-    config.native.source = {kind: 'https_site', profile_wire: JSON.stringify(profile), site_file: siteFile};
+    config.native.source = {kind: 'https_site',
+      profile_wire: JSON.stringify(adoptedProfile(profile, configurationDirectory)), site_file: siteFile};
     const retained = await read('read-installation.json');
     retained.native.result_read.principal = owner;
     const account = await read('account.json');
@@ -331,6 +362,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       write('read-installation.json', retained),
       writeFile(join(configurationDirectory, 'environment.json'), environment),
     ]);
+    await adoptPublications(configurationDirectory, [profile]);
     await adoptNativeLocalForTest({directory: hostRoot, configurationDirectory, runtime});
     return openSigned(await readFile(join(configurationDirectory, 'account.json')), observe);
   };
@@ -351,7 +383,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     return {client, close, host};
   };
   return {api, state, root, site, profile, publish, adopt, adoptMixed, openAdopted, duckdb,
-    connection};
+    connection, adoptedPublicationPath: adoptedProfile(profile, sourceRoot).publicationPath};
 }
 
 const listings = (api: Api) => issueReads(api);
@@ -503,7 +535,7 @@ testAdopted('GitHub Issues refuses an unpublished repository binding before prov
     const before = setup.api.seen().length;
     const open = await setup.adopt();
     // Install the checked declaration before testing startup with its publication missing.
-    await unlink(setup.profile.publicationPath);
+    await unlink(setup.adoptedPublicationPath);
     await assert.rejects(open(mode), githubStartupRefusal('GitHubPublicationMissing'));
     assert.equal(setup.api.seen().length, before);
   });

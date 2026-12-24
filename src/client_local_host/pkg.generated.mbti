@@ -3562,9 +3562,8 @@ pub struct InstalledProjectedHttpRead {
   max_rows : Int32
   // private fields
 }
-pub fn InstalledProjectedHttpRead::content_limit(Self, String) -> Int32?
 pub fn InstalledProjectedHttpRead::decode_limits(Self) -> @declared_list.DecodeLimits
-pub fn InstalledProjectedHttpRead::rows(Self, Array[@json.Json], String, InstalledHttpSourcePosition, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
+pub fn InstalledProjectedHttpRead::project_page(Self, @connector_read.Page[Array[@json.Json]], String, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
 
 pub(all) struct InstalledProjectedHttpSource {
   catalog : InstalledProjectedHttpCatalog
@@ -3572,7 +3571,6 @@ pub(all) struct InstalledProjectedHttpSource {
   operations : FixedArray[InstalledHttpSourceOperation]
   quota_refusal : InstalledHttpQuotaRefusal?
   max_page_size : Int32
-  content_limits : Array[String]
 }
 
 pub struct InstalledRelationSampleAdoptionInput {

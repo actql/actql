@@ -42,6 +42,16 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       },
     ),
     (
+      @github.github_source_profile_version,
+      {
+        name: "github",
+        site_version: "actql-installed-github-site/0.1",
+        site_fields: ["owner", "repo"],
+        selected_files: Some(@github.github_source_selected_files),
+        admit: @github.admit_github_source_definition,
+      },
+    ),
+    (
       @hubspot.hubspot_source_profile_version,
       {
         name: "hubspot",

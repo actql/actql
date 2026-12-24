@@ -15,6 +15,11 @@ pub struct InstalledRepositoryPublication {
 }
 
 ///|
+pub fn installed_read_view_document() -> String {
+  installed_comment_source_views
+}
+
+///|
 fn installed_repository_text(
   object : @decode.ObjectView,
   key : String,

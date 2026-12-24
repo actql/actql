@@ -11,7 +11,6 @@ test "a projected query retains the original child path and selected rows" {
     columns: ["title"],
     column_contract: _ => Some(@contract.primitive(StringType, nullable=true)),
     limits: { ..base, target_bytes: 64, },
-    content: Map([]),
     max_requests: 3,
     max_request_bytes: 1024,
     max_rows: 2,

@@ -37,7 +37,6 @@ fn pr_read(node_id : String) -> GitHubRead {
       max_nodes: 1000,
       max_depth: 32,
       max_request_bytes: 16384,
-      max_subjects: 1,
     },
   )
 }
@@ -113,7 +112,7 @@ test "PullRequest read refuses a foreign repository before exposing a page" {
 }
 
 ///|
-fn comments_read(max_requests : Int32, max_subjects : Int32) -> GitHubRead {
+fn comments_read(max_requests : Int32) -> GitHubRead {
   GitHubRead::new(
     { node_id: "R_original", database_id: 13L, name_with_owner: "o/r", },
     Comments,
@@ -125,14 +124,13 @@ fn comments_read(max_requests : Int32, max_subjects : Int32) -> GitHubRead {
       max_nodes: 1000,
       max_depth: 32,
       max_request_bytes: 16384,
-      max_subjects,
     },
   )
 }
 
 ///|
 test "comment read projects exactly six Source columns and preserves Int64 identity" {
-  let read = comments_read(20, 10)
+  let read = comments_read(20)
   let plan = read.declaration()
   (plan.next)(None).unwrap().unwrap() |> ignore
   assert_true(
@@ -163,14 +161,9 @@ test "comment read projects exactly six Source columns and preserves Int64 ident
 }
 
 ///|
-test "comment read refuses absent request and subject limits before sending" {
+test "comment read refuses an absent request limit before sending" {
   assert_true(
-    (comments_read(0, 10).declaration().next)(None)
-    is Err(Decode(InvalidResponse)),
-  )
-  assert_true(
-    (comments_read(20, 0).declaration().next)(None)
-    is Err(Decode(InvalidResponse)),
+    (comments_read(0).declaration().next)(None) is Err(Decode(InvalidResponse)),
   )
 }
 
