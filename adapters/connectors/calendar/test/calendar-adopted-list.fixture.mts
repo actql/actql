@@ -346,7 +346,9 @@ const fileComputeRows = [
 async function declareCalendarFile(source: string, directory: string) {
   const configPath = join(source, 'config.json');
   const accountPath = join(source, 'account.json');
-  const [config, account] = await Promise.all([configPath, accountPath].map(path => readFile(path, 'utf8').then(JSON.parse)));
+  const runPath = join(source, 'run-installation.json');
+  const [config, account, run] = await Promise.all(
+    [configPath, accountPath, runPath].map(path => readFile(path, 'utf8').then(JSON.parse)));
   await writeDeclaredQuerySource({source, directory, connection: fileConnection, local: config.native.local, account,
     sources: [{resource: 'records', alias: 'files.records', rows: fileRows,
       schema: {key: {nullable: false, type: 'string'}, role: {nullable: false, type: 'string'},
@@ -354,7 +356,20 @@ async function declareCalendarFile(source: string, directory: string) {
   type Entry = ReturnType<typeof residentSourceFixturePermission>;
   account.entries = account.entries.filter(({entry_id}: Entry) => entry_id !== 'read-answer')
     .sort((left: Entry, right: Entry) => left.entry_id.localeCompare(right.entry_id));
-  await Promise.all([writeFile(configPath, canonicalJson(config)), writeFile(accountPath, canonicalJson(account))]);
+  const {sourceOriginal} = await inspectNativeLocalSourceFixture();
+  const {dispatch, estimates, search, imports, transfer_bytes, execution_bytes} = sourceOriginal.native.source;
+  const duckdbApi = createRequire(resolveInstalled('@duckdb/node-api'));
+  const bindings = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
+  const component = bindings.resolve(`@duckdb/node-bindings-${process.platform}-${process.arch}/package.json`);
+  const library = join(dirname(component), process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so');
+  run.native.run.compute_engine = {
+    engine: {registration: sourceOriginal.native.source.engine.registration, library},
+    dispatch, estimates, search, imports, transfer_bytes, execution_bytes,
+  };
+  await Promise.all([
+    writeFile(configPath, canonicalJson(config)), writeFile(accountPath, canonicalJson(account)),
+    writeFile(runPath, canonicalJson(run)),
+  ]);
 }
 
 function fileComputeProgram() {
