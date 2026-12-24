@@ -61,15 +61,23 @@ pub fn read_installed_site(
     repository_access_valid(owner, repo) else {
     return Err(InvalidRepository)
   }
-  let host = origin.clamped_view(start=8).to_owned()
   Ok({
     origin,
     owner,
     repo,
     authority: credential.issuer,
     credential,
-    connection: "github:" + host + "/" + owner + "/" + repo,
+    connection: github_repository_connection(origin, owner, repo),
     token_environment,
     ca_path,
   })
+}
+
+///|
+fn github_repository_connection(
+  origin : String,
+  owner : String,
+  repo : String,
+) -> String {
+  "github:" + origin.clamped_view(start=8).to_owned() + "/" + owner + "/" + repo
 }

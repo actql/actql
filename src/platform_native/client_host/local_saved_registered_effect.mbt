@@ -22,6 +22,7 @@ priv struct NativeRegisteredEffectSavedCreateMaterial {
   registration : String
   profile : NativeRegisteredEffectProfileSelection
   codec : @installed_effect.InstalledHttpEffectCreate
+  site : NativeRegisteredCreateSite
   recovery : @decode.Cursor
   runtime_bundle_cid : String
 }

@@ -394,20 +394,22 @@ pub fn admit_installed_comment_create(
   input : @installed_effect.InstalledHttpEffectCreateInput,
 ) -> @installed_effect.InstalledHttpEffectCreate? {
   let resource = CreateComment.resource()
-  guard selected_installed_comment_site(
-      input.profile,
-      input.site,
-      input.account,
-    )
-    is Some((site, profile)) &&
+  let site = input.site
+  guard site.fields.get("owner").bind(value => @decode.text(value).to_option())
+    is Some(owner) &&
+    site.fields.get("repo").bind(value => @decode.text(value).to_option())
+    is Some(repo) &&
+    repository_access_valid(owner, repo) &&
+    read_installed_comment_profile(input.profile, input.account)
+    is Some(profile) &&
     input.selected_target ==
     "connector://" + profile.connector_id + "/" + resource &&
     profile.owns_create_mapping(resource, input.mapping) &&
     read_installed_repository_publication(
       input.publication,
       site.origin,
-      site.owner,
-      site.repo,
+      owner,
+      repo,
       profile.connector_id,
     )
     is Ok(publication) &&
@@ -422,14 +424,14 @@ pub fn admit_installed_comment_create(
       origin: site.origin,
       repository_node_id: publication.node_id,
       repository_id: publication.database_id,
-      owner: site.owner,
-      repo: site.repo,
-      site_key: site.credential.site_key,
-      site_generation: site.credential.site_generation.to_int64(),
-      namespace_id: site.credential.namespace_id,
-      environment: site.credential.environment,
+      owner,
+      repo,
+      site_key: site.site_key,
+      site_generation: site.site_generation.to_int64(),
+      namespace_id: site.namespace_id,
+      environment: site.environment,
       credential_authority_id: site.authority,
-      credential_key_id: site.credential.signing_key,
+      credential_key_id: site.signing_key,
     })
     is Some((binding_cid, boundary)) else {
     return None
@@ -453,20 +455,17 @@ pub fn admit_installed_comment_create(
   }
   let write = comment_http_exchange(CreateComment)
   let target_read = comment_http_exchange(CheckSubject)
+  let connection = github_repository_connection(site.origin, owner, repo)
   let repository : GraphqlRepository = {
     node_id: publication.node_id,
     database_id: publication.database_id,
-    name_with_owner: site.owner + "/" + site.repo,
+    name_with_owner: owner + "/" + repo,
   }
   Some({
     revision: "github/0.1",
     binding_cid,
     resource,
-    authority: site.authority,
-    connection: site.connection,
-    origin: site.origin,
-    credential_environment: site.token_environment,
-    credential_site: site.credential,
+    connection,
     footprint: {
       "kind": "opaque",
       "provider_boundary_cid": Json(boundary),
@@ -475,13 +474,12 @@ pub fn admit_installed_comment_create(
       "resource_identity_scheme_cid": Json(identity_scheme_cid),
       "provider_object_identity_cids": [],
     },
-    ca_path: site.ca_path,
     recipe: {
       constructors,
       write,
       target_read,
       metadata_units: comment_saved_metadata_units(
-        site, profile, boundary, write, target_read,
+        site, connection, profile, boundary, write, target_read,
       ),
     },
     recovery_binding: comment_recovery_binding(
@@ -547,7 +545,8 @@ pub fn admit_installed_comment_create(
 /// Account for the selected connector metadata, including the confirmation
 /// and target paths which borrow the same declared GraphQL request.
 fn comment_saved_metadata_units(
-  site : InstalledSiteIdentity,
+  site : @installed_effect.InstalledHttpEffectCreateSite,
+  connection : String,
   profile : InstalledCommentProfile,
   boundary : String,
   write : @http.Request,
@@ -570,9 +569,8 @@ fn comment_saved_metadata_units(
   "issue_comment".length() +
   boundary.length() +
   profile.connector_id.length() +
-  site.connection.length() +
+  connection.length() +
   site.authority.length() +
-  site.token_environment.length() +
   COMMENT_STAMP_SEPARATOR.length() +
   COMMENT_STAMP_PREFIX.length() +
   COMMENT_STAMP_SUFFIX.length()).to_int64() +

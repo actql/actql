@@ -474,6 +474,21 @@ fn registered_publication_members_match(
 }
 
 ///|
+priv struct NativeRegisteredCreateSite {
+  origin : String
+  credential : @credential.InstalledCredentialSite
+  certificate_authority_path : String?
+  credential_environment : String
+}
+
+///|
+priv struct NativeRegisteredCreateOriginal {
+  installation : NativeLocalAdoptedHttpsEffectDocuments
+  codec : @installed_effect.InstalledHttpEffectCreate
+  site : NativeRegisteredCreateSite
+}
+
+///|
 /// Select the portable contract from the original Mapping in the checked
 /// computation and the matching adopted documents.
 fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
@@ -482,10 +497,7 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
   prepared : @host.PreparedClientEffectComputation,
   target : String,
   mapping_cid : String,
-) -> Result[
-  @installed_effect.InstalledHttpEffectCreate?,
-  NativeLocalAdoptionIssue,
-] {
+) -> Result[NativeRegisteredCreateOriginal?, NativeLocalAdoptionIssue] {
   guard documents.linked_source is None &&
     @http_effects.installed_create_registration(documents.registration)
     is Some(create) else {
@@ -517,11 +529,40 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
     mapping.bind(mapping => {
       local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
         local_operator_http_effect_cursor(site.body, fund).bind(site => {
+          let admitted = match
+            @local.admit_installed_http_source_site_with_fields(
+              site,
+              create.site_version,
+              create.site_fields,
+            ) {
+            Ok(value) => value
+            Err(_) => return Ok(None)
+          }
+          guard admitted.secret is Environment(credential_environment) else {
+            return Ok(None)
+          }
+          let fields = Map([])
+          for name in create.site_fields {
+            guard @decode.lookup_original_field(site, name) is Some(value) else {
+              return Ok(None)
+            }
+            fields[name] = value
+          }
+          let credential = admitted.credential
           local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
-            Ok(
+            match
               (create.admit)({
                 profile,
-                site,
+                site: {
+                  origin: admitted.origin,
+                  authority: credential.issuer,
+                  signing_key: credential.signing_key,
+                  site_key: credential.site_key,
+                  site_generation: credential.site_generation,
+                  namespace_id: credential.namespace_id,
+                  environment: credential.environment,
+                  fields,
+                },
                 publication,
                 account: host.session.source_body,
                 installation_root,
@@ -529,8 +570,28 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
                 principal: documents.principal,
                 selected_target: target,
                 mapping,
-              }),
-            )
+              }) {
+              Some(codec) => {
+                let recipe = {
+                  ..codec.recipe,
+                  metadata_units: codec.recipe.metadata_units +
+                  credential_environment.length().to_int64(),
+                }
+                Ok(
+                  Some({
+                    installation: documents,
+                    codec: { ..codec, recipe, },
+                    site: {
+                      origin: admitted.origin,
+                      credential,
+                      certificate_authority_path: admitted.ca_path,
+                      credential_environment,
+                    },
+                  }),
+                )
+              }
+              None => Ok(None)
+            }
           })
         })
       })
@@ -551,13 +612,7 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
   target : String,
   mapping_cid : String,
   origin : NativeRegisteredCreateOrigin,
-) -> Result[
-  (
-    NativeLocalAdoptedHttpsEffectDocuments,
-    @installed_effect.InstalledHttpEffectCreate,
-  )?,
-  NativeLocalAdoptionIssue,
-] {
+) -> Result[NativeRegisteredCreateOriginal?, NativeLocalAdoptionIssue] {
   let documents = match self.adopted_sdk_https_effects_in_original_read() {
     Ok(documents) => documents
     Err(issue) => return Err(issue)
@@ -576,13 +631,13 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
       self.admit_registered_create_in_original_read(
         document, prepared, target, mapping_cid,
       ) {
-      Ok(Some(codec)) => {
+      Ok(Some(original)) => {
         if origin is ApprovedCreate(_, binding_cid) &&
-          codec.binding_cid != binding_cid {
+          original.codec.binding_cid != binding_cid {
           continue
         }
         guard selected is None else { return Err(CustodyLost) }
-        selected = Some((document, codec))
+        selected = Some(original)
       }
       Ok(None) => ()
       Err(issue) => return Err(issue)
@@ -595,6 +650,7 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
 pub struct NativeRegisteredCreatePlan {
   installation : NativeLocalAdoptedHttpsEffectDocuments
   codec : @installed_effect.InstalledHttpEffectCreate
+  priv site : NativeRegisteredCreateSite
   demand : @local.ClientInstalledEffectOperationDemand
   mapping_cid : String
   priv mapping_policy : @environment.MappingPermissionSelection
@@ -631,7 +687,9 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
     PlannedCreate,
   )
   .bind(selected => {
-    guard selected is Some((installation, codec)) else { return Ok(None) }
+    guard selected is Some({ installation, codec, site, }) else {
+      return Ok(None)
+    }
     let mapping_policy = match
       @host.client_effect_member_mapping_policy(
         prepared, stage_index, effect_id, max_work,
@@ -649,7 +707,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
       sizing,
     )
     .map(demand => {
-      Some({ installation, codec, demand, mapping_cid, mapping_policy, })
+      Some({ installation, codec, site, demand, mapping_cid, mapping_policy, })
     })
     .map_err(_ => ConfigurationLimit)
   })
@@ -709,14 +767,17 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
     ApprovedCreate(registration, saved_member.binding_cid),
   )
   .bind(selected => {
-    guard selected is Some((document, codec)) else { return Err(CustodyLost) }
+    guard selected is Some({ installation, codec, site, }) else {
+      return Err(CustodyLost)
+    }
     self
-    .bind_registered_effect_profile(document, saved_member, approval, rows)
+    .bind_registered_effect_profile(installation, saved_member, approval, rows)
     .map(profile => {
       Some({
         registration,
         profile,
         codec,
+        site,
         recovery: record,
         runtime_bundle_cid,
       })

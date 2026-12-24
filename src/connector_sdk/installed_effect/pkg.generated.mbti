@@ -7,7 +7,6 @@ import {
   "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
-  "actql/actql/remote_credential",
   "actql/actql/source_value",
   "moonbitlang/core/json",
 }
@@ -26,13 +25,8 @@ pub(all) struct InstalledHttpEffectCreate {
   revision : String
   binding_cid : String
   resource : String
-  authority : String
   connection : String
-  origin : String
-  credential_environment : String
-  credential_site : @remote_credential.InstalledCredentialSite
   footprint : @json.Json
-  ca_path : String?
   recipe : InstalledHttpEffectSavedCreateRecipe
   recovery_binding : @json.Json
   prepare_row : (@canonical_json.CanonicalValue) -> InstalledHttpEffectCreateRow?
@@ -47,7 +41,7 @@ pub(all) struct InstalledHttpEffectCreateConfirmation {
 
 pub(all) struct InstalledHttpEffectCreateInput {
   profile : @decode_core.Cursor
-  site : @decode_core.Cursor
+  site : InstalledHttpEffectCreateSite
   publication : @decode_core.Cursor
   account : Bytes
   installation_root : String
@@ -69,6 +63,17 @@ pub(all) struct InstalledHttpEffectCreateRow {
   target_read : @connector_io.Request
   target_current : (@connector_io.Response) -> Bool?
   finalize : (String) -> (String, @json.Json)?
+}
+
+pub(all) struct InstalledHttpEffectCreateSite {
+  origin : String
+  authority : String
+  signing_key : String
+  site_key : String
+  site_generation : Int32
+  namespace_id : String
+  environment : String
+  fields : Map[String, @decode_core.Cursor]
 }
 
 pub(all) enum InstalledHttpEffectDeclarationIssue {

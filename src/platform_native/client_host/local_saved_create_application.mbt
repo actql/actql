@@ -20,18 +20,18 @@ pub struct NativeRegisteredCreateHttp {
 
 ///|
 fn native_registered_create_http(
-  codec : @installed_effect.InstalledHttpEffectCreate,
+  site : NativeRegisteredCreateSite,
   principal : String,
   registration : String,
   max_response_bytes : Int32,
 ) -> NativeRegisteredCreateHttp {
   {
-    origin: codec.origin,
+    origin: site.origin,
     principal,
     registration,
-    site: codec.credential_site,
-    certificate_authority_path: codec.ca_path,
-    credential_environment: codec.credential_environment,
+    site: site.credential,
+    certificate_authority_path: site.certificate_authority_path,
+    credential_environment: site.credential_environment,
     max_response_bytes,
   }
 }
@@ -364,7 +364,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
   let exchange = match
     (transport.lend)(
       native_registered_create_http(
-        codec,
+        material.site,
         material.profile.documents.principal,
         material.registration,
         Int32::max(
@@ -391,7 +391,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
         prepare: (ordinal, _) => {
           let row = rows[ordinal]
           portable_saved_effect_read(
-            codec.origin,
+            material.site.origin,
             row.target_resource,
             row.target_read,
             extents.check,
@@ -403,22 +403,23 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     ],
     request: ordinal => {
       let row = rows[ordinal]
-      portable_saved_effect_http_request(codec.origin, row.request).map(pair => {
-        let (request, operation) = pair
-        {
-          authority: codec.authority,
-          registration: material.registration,
-          connection: codec.connection,
-          revision: codec.revision,
-          resource: codec.resource,
-          request_cid: row.request_cid,
-          dispatch_key_cid: self.rows[ordinal].dispatch_key_cid,
-          profile_selection: Some(material.profile),
-          request,
-          operation,
-          response_bytes: row.request.max_response_bytes,
-        }
-      })
+      portable_saved_effect_http_request(material.site.origin, row.request).map(pair => {
+          let (request, operation) = pair
+          {
+            authority: material.site.credential.issuer,
+            registration: material.registration,
+            connection: codec.connection,
+            revision: codec.revision,
+            resource: codec.resource,
+            request_cid: row.request_cid,
+            dispatch_key_cid: self.rows[ordinal].dispatch_key_cid,
+            profile_selection: Some(material.profile),
+            request,
+            operation,
+            response_bytes: row.request.max_response_bytes,
+          }
+        },
+      )
     },
     exchange: (_, _, _) => {
       async fn(request, current) noraise {
@@ -447,7 +448,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
           }
         Confirm(confirmation) =>
           portable_saved_effect_read(
-            codec.origin,
+            material.site.origin,
             confirmation.resource,
             confirmation.request,
             extents.confirmation,
@@ -682,7 +683,8 @@ async fn NativeRegisteredCreateSubmission::observe_target(
 ) -> NativeLocalRegisteredEffectPreviewTarget raise NativeLocalFileEffectTargetIssue {
   let journal = operation.receiver.capture
   let codec = self.plan.codec
-  let site = codec.credential_site
+  let site = self.plan.site.credential
+  let origin = self.plan.site.origin
   let invocation_cid = @publication.publication_contract_identity(
     input.invocation,
   )
@@ -703,7 +705,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
     .bind(issuer => {
       (self.transport.lend)(
         native_registered_create_http(
-          codec,
+          self.plan.site,
           policy.principal,
           self.plan.installation.registration,
           codec.recipe.target_read.max_response_bytes,
@@ -719,8 +721,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       self.target_current(operation, policy, input, row.target_resource)
     }
     guard current() &&
-      portable_saved_effect_http_request(codec.origin, request)
-      is Ok((_, declared)) &&
+      portable_saved_effect_http_request(origin, request) is Ok((_, declared)) &&
       @connector_io.credential_request_target(request.path) is Some(target) else {
       raise RejectedTarget
     }
@@ -755,7 +756,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       runtime_bundle_cid: capture.runtime_cid,
       connector_registration: self.plan.installation.registration,
       connector_revision: codec.revision,
-      resource_origin: codec.origin,
+      resource_origin: origin,
       operation: request.operation,
       run_invocation_cid: invocation_cid,
       task_attempt: 1,

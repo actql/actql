@@ -39,11 +39,25 @@ pub(all) enum InstalledHttpEffectDeclarationIssue {
 }
 
 ///|
+/// Public binding facts from the same admitted Site. The Host owns the
+/// certificate path, secret reference, and signing material.
+pub(all) struct InstalledHttpEffectCreateSite {
+  origin : String
+  authority : String
+  signing_key : String
+  site_key : String
+  site_generation : Int32
+  namespace_id : String
+  environment : String
+  fields : Map[String, @decode.Cursor]
+}
+
+///|
 /// Nonsecret originals selected by the Host's funded Read. An installed
 /// Create selects the same connector contract for preparation and recovery.
 pub(all) struct InstalledHttpEffectCreateInput {
   profile : @decode.Cursor
-  site : @decode.Cursor
+  site : InstalledHttpEffectCreateSite
   publication : @decode.Cursor
   account : Bytes
   installation_root : String
@@ -104,13 +118,8 @@ pub(all) struct InstalledHttpEffectCreate {
   revision : String
   binding_cid : String
   resource : String
-  authority : String
   connection : String
-  origin : String
-  credential_environment : String
-  credential_site : @credential.InstalledCredentialSite
   footprint : Json
-  ca_path : String?
   recipe : InstalledHttpEffectSavedCreateRecipe
   recovery_binding : Json
   prepare_row : (@canonical.CanonicalValue) -> InstalledHttpEffectCreateRow?

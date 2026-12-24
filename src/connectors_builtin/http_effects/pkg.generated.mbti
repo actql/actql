@@ -22,6 +22,8 @@ pub fn installed_saved_effect_original(String) -> ((@decode_core.Cursor, Bytes, 
 
 // Types and methods
 pub struct InstalledCreateRegistration {
+  site_version : String
+  site_fields : Array[String]
   originals : (@decode_core.Cursor, Bytes) -> @installed_effect.InstalledHttpEffectOriginals?
   target : (@installed_effect.InstalledHttpEffectTargetInput) -> @installed_effect.InstalledHttpEffectTarget?
   admit : (@installed_effect.InstalledHttpEffectCreateInput) -> @installed_effect.InstalledHttpEffectCreate?

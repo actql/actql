@@ -1,5 +1,7 @@
 ///|
 pub struct InstalledCreateRegistration {
+  site_version : String
+  site_fields : Array[String]
   originals : @installed_effect.InstalledHttpEffectOriginalsAdmitter
   target : @installed_effect.InstalledHttpEffectTargetAdmitter
   admit : @installed_effect.InstalledHttpEffectCreateAdmitter
@@ -93,6 +95,8 @@ let installed_http_effect_registrations : Map[
   (
     "github",
     Create({
+      site_version: @github.installed_site_version,
+      site_fields: ["owner", "repo"],
       originals: @github.admit_installed_comment_originals,
       target: @github.admit_installed_comment_target,
       admit: @github.admit_installed_comment_create,
