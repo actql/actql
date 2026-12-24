@@ -343,7 +343,10 @@ pub fn HubSpotSourceRead::codec(
   self
   .pages(sizing)
   .map(pages => {
-    request: (after, remaining) => pages.request(after, remaining),
+    request: (after, remaining) => {
+      pages.request(after, remaining).map(request => Some(request))
+    },
+    retire: None,
     response_capacity: Some((request, reply) => {
       pages.price(request, reply.body())
     }),

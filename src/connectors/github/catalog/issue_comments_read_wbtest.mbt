@@ -40,6 +40,7 @@ test "comment read sequence completes both native families without inventing par
   sequence_accept(read, comment_read_body())
   let issue = issue_comments_read_take_page(read).unwrap().unwrap()
   assert_eq(issue.rows[0].subject_number, 7L)
+  assert_false(read.complete())
   assert_true(sequence_next(read).contains("pullRequests(first:"))
   // A different real PR original is selected from its own native enumeration.
   let pr_subject = sequence_subject_page("PullRequest")
@@ -54,6 +55,7 @@ test "comment read sequence completes both native families without inventing par
   let page = issue_comments_read_take_page(read).unwrap().unwrap()
   assert_eq(page.rows[0].subject_number, 8L)
   assert_eq(page.rows[0].id, 9223372036854775807L)
+  assert_true(read.complete())
   assert_eq(issue_comments_read_next_request(read, 100).unwrap(), None)
 }
 

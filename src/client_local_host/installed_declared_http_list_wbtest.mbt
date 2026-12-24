@@ -1,4 +1,12 @@
 ///|
+fn accepted_list_fixture(
+  body : Bytes,
+  followup_key~ : String? = None,
+) -> InstalledHttpSourceAcceptedReply {
+  { body, followup_key, use_cid: "fixture", remaining_requests: 1, }
+}
+
+///|
 fn fixture_declared_http_list() -> @list.HttpListDefinition[Unit] {
   {
     registration: "directory",
@@ -35,7 +43,9 @@ test "a declared HTTP list caps each request and projects the original rows and 
   let policy = installed_json_source_reader_policy(0, 0).unwrap()
   let limits = { ..policy.limits, page_rows: 2, page_size: 2, }
   let codec = installed_declared_http_list_codec(definition, (), limits, ["id"])
-  let request = (codec.request)(Some("next e\u{0301}+東京"), 1L).unwrap()
+  let request = (codec.request)(Some("next e\u{0301}+東京"), 1L)
+    .unwrap()
+    .unwrap()
   assert_eq(
     request.path,
     "/v1/entries?page_size=1&start_cursor=next%20e%CC%81%2B%E6%9D%B1%E4%BA%AC",
@@ -43,11 +53,7 @@ test "a declared HTTP list caps each request and projects the original rows and 
   assert_true((codec.request)(None, 0L) is Err(InvalidResponse))
   let body =
     #| {"entries":[{"id":"one"}],"more":true,"cursor":"next"}
-  guard (codec.consume)(
-      request,
-      { body: @utf8.encode(body), followup_key: None, },
-      1L,
-    )
+  guard (codec.consume)(request, accepted_list_fixture(@utf8.encode(body)), 1L)
     is Ok(Rows(page)) else {
     fail("The original response was not projected")
   }
@@ -56,14 +62,14 @@ test "a declared HTTP list caps each request and projects the original rows and 
   assert_eq(page.row_count, 1)
   assert_true(page.position is Cursor("next"))
   let end = b"{\"entries\":[],\"more\":false,\"cursor\":null}"
-  guard (codec.consume)(request, { body: end, followup_key: None, }, 1L)
+  guard (codec.consume)(request, accepted_list_fixture(end), 1L)
     is Ok(Rows(last)) else {
     fail("The terminal empty page was not accepted")
   }
   assert_true(last.position is Done)
   assert_eq(last.row_count, 0)
   assert_true(
-    (codec.consume)(request, { body: b"{}", followup_key: None, }, 1L)
+    (codec.consume)(request, accepted_list_fixture(b"{}"), 1L)
     is Err(InvalidResponse),
   )
 }
@@ -103,14 +109,11 @@ test "a declared HTTP list names exact child requests and binds each body to its
     ["id", "subject"],
     followup=Some(followup),
   )
-  let request = (codec.request)(None, 2L).unwrap()
+  let request = (codec.request)(None, 2L).unwrap().unwrap()
   assert_eq(request.operation, "directory:entries:list")
   let body =
     #|{"entries":[{"id":"a/+"},{"id":"b"}],"more":true,"cursor":"next/+ ="}
-  let reply : InstalledHttpSourceAcceptedReply = {
-    body: @utf8.encode(body),
-    followup_key: None,
-  }
+  let reply = accepted_list_fixture(@utf8.encode(body))
   guard (codec.consume)(request, reply, 2L)
     is Ok(Followups(children, Cursor(cursor))) else {
     fail("Expected the dependent requests and exact cursor")
@@ -119,7 +122,7 @@ test "a declared HTTP list names exact child requests and binds each body to its
   assert_eq(children[0].key, "a/+")
   assert_eq(children[1].key, "b")
   assert_eq(
-    (codec.request)(Some(cursor), 0L).unwrap().path,
+    (codec.request)(Some(cursor), 0L).unwrap().unwrap().path,
     "/v1/entries?page_size=2&start_cursor=next%2F%2B%20%3D",
   )
   assert_eq(
@@ -127,10 +130,9 @@ test "a declared HTTP list names exact child requests and binds each body to its
     "/v1/entries/a%2F%2B?format=metadata&header=Subject&header=Date",
   )
   assert_true((codec.consume)(request, reply, 1L) is Err(ResponseCapacity))
-  let empty = {
-    body: b"{\"entries\":[],\"more\":false,\"cursor\":null}",
-    followup_key: None,
-  }
+  let empty = accepted_list_fixture(
+    b"{\"entries\":[],\"more\":false,\"cursor\":null}",
+  )
   guard (codec.consume)(request, empty, 0L) is Ok(Followups(last, Done)) else {
     fail("A final empty page must remain admissible after the last child row")
   }
@@ -138,7 +140,10 @@ test "a declared HTTP list names exact child requests and binds each body to its
   assert_true((codec.consume)(request, reply, 0L) is Err(ResponseCapacity))
   let body =
     #|{"id":"a/+","subject":"Original é"}
-  let reply = { body: @utf8.encode(body), followup_key: Some(children[0].key), }
+  let reply = accepted_list_fixture(
+    @utf8.encode(body),
+    followup_key=Some(children[0].key),
+  )
   guard (codec.consume)(children[0].request, reply, 2L) is Ok(Rows(page)) else {
     fail("Expected the selected child row")
   }

@@ -57,8 +57,9 @@ fn kintone_source_codec(
           records
         },
         profile,
-      )
+      ).map(request => Some(request))
     },
+    retire: None,
     response_capacity: Some((request, reply) => {
       match
         managed_record_response_construction_capacity(

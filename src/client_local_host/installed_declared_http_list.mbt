@@ -237,8 +237,9 @@ fn[B] installed_declared_http_list_codec(
         is Some(target) else {
         return Err(InvalidResponse)
       }
-      Ok({ operation: route.operation, path: target.text(), body: b"", })
+      Ok(Some({ operation: route.operation, path: target.text(), body: b"", }))
     },
+    retire: None,
     response_capacity: None,
     consume: (_, reply, remaining) => {
       match followup {

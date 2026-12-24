@@ -210,7 +210,10 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             (exchange.exchange)(request, ordinal, enter, charge)
           },
           close: () => {
-            guard (physical.close)() else { return false }
+            guard (physical.close)() &&
+              codec.retire.map_or(true, retire => retire()) else {
+              return false
+            }
             if credential.val is Some(original) {
               (original.clear)()
               credential.val = None

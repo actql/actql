@@ -326,6 +326,7 @@ pub(all) struct InstalledHttpSourceRequest {
 ///|
 pub(all) enum InstalledHttpSourcePosition {
   Cursor(String)
+  More
   Verify(InstalledHttpSourceRequest, @reader.VerificationContinuation)
   Done
 }
@@ -411,6 +412,8 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 pub struct InstalledHttpSourceAcceptedReply {
   priv body : Bytes
   priv followup_key : String?
+  use_cid : String
+  remaining_requests : Int32
 }
 
 ///|
@@ -420,7 +423,8 @@ pub fn InstalledHttpSourceAcceptedReply::body(self : Self) -> Bytes {
 
 ///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
-  request : (String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
+  request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
+  retire : (() -> Bool)?
   // Price this response from the charged body before projecting it into rows.
   response_capacity : ((
     InstalledHttpSourceRequest,
@@ -618,6 +622,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   let bind_position = (position : InstalledHttpSourcePosition) => {
     match position {
       Cursor(cursor) => Ok(@reader.Position::Cursor(cursor))
+      More => Ok(@reader.Position::More)
       Done => Ok(@reader.Position::Done)
       Verify(request, after) =>
         bind(request).map(request => @reader.Position::Verify(request, after))
@@ -633,7 +638,12 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       check().bind(_ => {
         (codec.request)(position.cursor, position.remaining_rows)
         .map_err(issue => Codec(issue))
-        .bind(request => bind(request).map(request => Some(request)))
+        .bind(request => {
+          match request {
+            Some(request) => bind(request).map(request => Some(request))
+            None => Ok(None)
+          }
+        })
       })
     },
     inspect: response => {
@@ -682,6 +692,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       let reply : InstalledHttpSourceAcceptedReply = {
         body: receipt.response.body,
         followup_key: position.followup_key,
+        use_cid: receipt.use_cid,
+        remaining_requests: remaining,
       }
       if codec.response_capacity is Some(quote) {
         let required = match quote(evidence.request, reply) {

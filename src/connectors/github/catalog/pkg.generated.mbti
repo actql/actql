@@ -465,6 +465,7 @@ pub struct IssueCommentsRead {
   mut complete : Bool
   mut closed : Bool
 }
+pub fn IssueCommentsRead::complete(Self) -> Bool
 
 pub enum IssueCommentsReadRequest {
   Subjects(Int32)

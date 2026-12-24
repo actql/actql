@@ -259,6 +259,11 @@ pub fn issue_comments_read_take_page(
 }
 
 ///|
+pub fn IssueCommentsRead::complete(self : Self) -> Bool {
+  self.complete
+}
+
+///|
 pub fn issue_comments_read_close(read : IssueCommentsRead) -> Unit {
   read.closed = true
   read.pending = None

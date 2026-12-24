@@ -102,7 +102,10 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
       execution_bytes: page.max_bytes.to_int64(),
     },
     {
-      request: (_, _) => Ok({ operation: "read", path: "/read", body: b"", }),
+      request: (_, _) => {
+        Ok(Some({ operation: "read", path: "/read", body: b"", }))
+      },
+      retire: None,
       response_capacity: None,
       consume: (_, response, _) => {
         let wire = @utf8.decode(response.body()) catch {
@@ -267,7 +270,10 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         execution_bytes: 2048L,
       },
       {
-        request: (_, _) => Ok({ operation: "read", path: "/read", body: b"", }),
+        request: (_, _) => {
+          Ok(Some({ operation: "read", path: "/read", body: b"", }))
+        },
+        retire: None,
         response_capacity: if scenario
           is (AfterFundedObservation | CapacityRefused | RefusedStatus) {
           Some((_, response) => {

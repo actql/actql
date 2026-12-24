@@ -239,7 +239,11 @@ fn GitHubRead::accept(
             Rows(
               page.rows.map(comment_row),
               page.rows.length(),
-              More,
+              if original.complete() {
+                Done
+              } else {
+                More
+              },
               receipt.use_cid,
             )
           None => Observation

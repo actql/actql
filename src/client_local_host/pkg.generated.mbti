@@ -3265,6 +3265,8 @@ pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_a
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
 pub struct InstalledHttpSourceAcceptedReply {
+  use_cid : String
+  remaining_requests : Int32
   // private fields
 }
 pub fn InstalledHttpSourceAcceptedReply::body(Self) -> Bytes
@@ -3278,7 +3280,8 @@ pub(all) struct InstalledHttpSourceAdoption {
 }
 
 pub(all) struct InstalledHttpSourceCodec[Issue] {
-  request : (String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
+  request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
+  retire : (() -> Bool)?
   response_capacity : ((InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue])?
   consume : (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpSourceProjection, Issue]
 }
@@ -3378,6 +3381,7 @@ pub(all) struct InstalledHttpSourcePage {
 
 pub(all) enum InstalledHttpSourcePosition {
   Cursor(String)
+  More
   Verify(InstalledHttpSourceRequest, @connector_read.VerificationContinuation)
   Done
 }
