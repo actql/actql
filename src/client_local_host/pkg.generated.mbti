@@ -10,7 +10,6 @@ import {
   "actql/actql/connector_read",
   "actql/actql/connector_sdk",
   "actql/actql/connector_sdk/read_sequence/declared_list",
-  "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local",
   "actql/actql/connectors/local/driver",
   "actql/actql/connectors_builtin",
@@ -735,12 +734,6 @@ pub fn installed_debug_ledger_wire_backing() -> Int32
 
 pub fn installed_described_effect_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32, metadata_on_child? : Bool, control_wire_bytes? : Int32?, host_input_bytes? : Int32?, defer_ledger_codec? : Bool, metadata_occurrences? : Int32, target_occurrences? : Int32, target_on_child? : Bool, cold_includes_request? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
-pub fn installed_duckdb_capture_capacity(@host.CaptureConfiguration, profile? : @host.ClientInstalledDuckDBProfile) -> ClientInstalledCaptureCapacity?
-
-pub fn installed_duckdb_capture_capacity_accepts(ClientInstalledCaptureCapacity, @host.CaptureConfiguration) -> Bool
-
-pub fn installed_duckdb_capture_selection(ClientInstalledCaptureCapacity, @host.ClientInstalledDuckDBProfile) -> Result[@host.CaptureConfiguration?, ClientInstalledManagedRunIssue]
-
 pub fn installed_effect_canonical_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_capture_constructor_capacity(@run_publication.CapturedRunConstructionPlan, Int32, Int32, Int32, Int32, Int32, Int32, Array[String], Int32, Int32, Int32, (Int32) -> Bool) -> @execution_relation.ExecutionCapacity?
@@ -907,19 +900,19 @@ pub fn installed_local_result_read_limits(ClientLocalResourcePolicy, retained_by
 
 pub fn installed_managed_acquisition_result_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[Bool, ClientInstalledManagedRunIssue]
 
-pub fn installed_managed_capture_duckdb_plan_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> ClientInstalledManagedCapturePlan?
-
-pub fn installed_managed_capture_duckdb_requirements_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Array[@query_planning.QueryRequirement]?
-
 pub fn installed_managed_capture_plan(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_capture_publication_geometry_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> (@physical_strategy.CheckedDAG, @execution_relation.RetainedRowDecodeLimits, Int32, Int32)?
 
 pub fn installed_managed_capture_run_requirements(@run_publication_host.PreparedClientProgram, Array[ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
-pub fn installed_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
+pub fn installed_managed_catalog_query_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedCapturePlan) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
-pub fn installed_managed_duckdb_capture_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedCapturePlan) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
+pub fn installed_managed_catalog_query_plan_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> ClientInstalledManagedCapturePlan?
+
+pub fn installed_managed_catalog_query_requirements_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Array[@query_planning.QueryRequirement]?
+
+pub fn installed_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_file_work_graph(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> @physical_strategy.CheckedDAG?
 
@@ -1003,6 +996,8 @@ pub fn installed_provider_row_capture_capacity(@client_row_source_host.RowAcquis
 
 pub fn installed_provider_row_capture_capacity_matches(ClientInstalledCaptureCapacity, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity) -> Bool
 
+pub fn installed_query_capture_capacity_parts(ClientInstalledCaptureCapacity) -> (@query_planning.QueryRequirement, Int64, Int64)?
+
 pub fn installed_record_effect_profile() -> Array[Int32]
 
 pub fn installed_relation_sample_adoption_matches_profile(ClientCheckedRelationSampleProfile, String, String, String, String, String, String, Bool) -> Bool
@@ -1034,6 +1029,12 @@ pub fn installed_relation_sample_retention_for_output(ClientInstalledManagedRun,
 pub fn installed_row_capture_capacity(@client_row_source_host.RowAcquisition) -> ClientInstalledCaptureCapacity?
 
 pub fn installed_row_input_policy(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowInputLimits
+
+pub fn installed_selected_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64) -> ClientInstalledCaptureCapacity?
+
+pub fn installed_selected_query_matches(ClientInstalledCaptureCapacity, @query_planning.QueryRequirement) -> Bool
+
+pub fn installed_selected_query_requirement(ClientInstalledCaptureCapacity) -> @query_planning.QueryRequirement?
 
 pub fn installed_sequence_bodies(ClientInstalledSequenceContracts) -> (String, String?, String?)
 
@@ -1633,7 +1634,7 @@ pub fn prepared_installed_capture_sequences(ClientInstalledManagedCapturePlan) -
 
 pub fn prepared_installed_catalog_query_capacity(ClientInstalledManagedCapturePlan, Int32) -> ClientInstalledCaptureCapacity?
 
-pub fn prepared_installed_duckdb_capture_inputs(ClientInstalledManagedCapturePlan, @run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String) -> (Array[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)], Array[@execution_relation.GeneratedSequence])?
+pub fn prepared_installed_catalog_query_inputs(ClientInstalledManagedCapturePlan, @run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String) -> (Array[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)], Array[@execution_relation.GeneratedSequence])?
 
 pub fn prepared_installed_effect_managed_capture_children(ClientInstalledEffectManagedPlan) -> Int32?
 

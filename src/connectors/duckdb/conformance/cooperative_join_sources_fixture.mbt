@@ -109,8 +109,8 @@ pub fn cooperative_join_sources_fixture(
       installation.installed_contracts,
       values_wire,
     ).unwrap()
-    let captures = selected.map(selection => {
-      let (_, source, requirement) = selection
+    let bound = selected.map(selection => {
+      let (task, source, requirement) = selection
       let profile : @acquisition_host.ClientInstalledDuckDBProfile = {
         database_schema: source.database_schema,
         table: source.table,
@@ -135,8 +135,19 @@ pub fn cooperative_join_sources_fixture(
         profile,
         installed_planning?=planning,
       ).unwrap()
-      @local_host.installed_duckdb_capture_capacity(chosen, profile~).unwrap()
+      let quote = @acquisition_host.configured_capture_capacity(chosen).unwrap()
+      let capacity = @local_host.installed_selected_query_capture_capacity(
+        requirement,
+        quote.retained_bytes,
+        quote.execution_bytes,
+      ).unwrap()
+      let physical = @resident_host.prepare_resident_catalog_query(
+        task, source, requirement, capacity, chosen,
+      ).unwrap()
+      (capacity, physical)
     })
+    let captures = bound.map(item => item.0)
+    let catalog_sources = bound.map(item => item.1)
     let request = @publication_host.prepare_source_free_client_request_identity(
       prepared,
       "sha256:" + "a".repeat(64),
@@ -161,6 +172,7 @@ pub fn cooperative_join_sources_fixture(
       installation,
       [right, source],
       plan~,
+      catalog_sources~,
     ).unwrap()
     let source_authorized = source_current.unwrap_or(() => true)
     let owner = @resident_host.open_resident_source_compute(

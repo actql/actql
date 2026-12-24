@@ -40,8 +40,12 @@ pub fn client_program_installed_duckdb_capture_capacity_accepts(
   capacity : @client_local_host.ClientInstalledCaptureCapacity,
   selected : @duckdb_host.CaptureConfiguration,
 ) -> Bool {
-  @client_local_host.installed_duckdb_capture_capacity_accepts(
-    capacity, selected,
+  guard @client_local_host.installed_query_capture_capacity_parts(capacity)
+    is Some((requirement, retained, execution)) else {
+    return false
+  }
+  @duckdb_host.duckdb_capture_capacity_accepts(
+    requirement, retained, execution, selected,
   )
 }
 

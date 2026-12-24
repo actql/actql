@@ -210,7 +210,7 @@ fn resident_source_delegation_matches_work(
   connection : String,
 ) -> Bool {
   guard original.mutation_for(request, definition) is Some(_) &&
-    @local.installed_managed_capture_duckdb_requirements_original(
+    @local.installed_managed_catalog_query_requirements_original(
       managed, prepared, request,
     )
     is Some(requirements) &&
@@ -304,7 +304,7 @@ async fn NativeLocalJournalCapture::authorize_resident_source(
   if !outcomes.any(outcome => outcome is Delegate(_)) {
     return Ok(None)
   }
-  guard @local.installed_managed_capture_duckdb_requirements_original(
+  guard @local.installed_managed_catalog_query_requirements_original(
       managed, prepared, request,
     )
     is Some(requirements) &&

@@ -44,9 +44,16 @@ fn select_registered_native_query(
     Err(InvalidContracts) => return Err(InvalidContracts)
     Err(_) => return Err(Selection)
   }
-  guard @local.installed_duckdb_capture_capacity(selected, profile~)
+  guard @physical.configured_capture_capacity(selected) is Some(quote) &&
+    @local.installed_selected_query_capture_capacity(
+      requirement,
+      quote.retained_bytes,
+      quote.execution_bytes,
+    )
     is Some(capacity) &&
-    @source.prepare_resident_catalog_query(task, source, requirement, capacity)
+    @source.prepare_resident_catalog_query(
+      task, source, requirement, capacity, selected,
+    )
     is Ok(physical) else {
     return Err(Selection)
   }

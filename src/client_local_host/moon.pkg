@@ -62,7 +62,6 @@ import {
   "actql/actql/sourceview_resolution" @sourceviews,
   "actql/actql/sourceview_input",
   "actql/actql/source_value" @source,
-  "actql/actql/connectors/duckdb/host" @duckdb_host,
   "actql/actql/client_row_source_host" @row_source_host,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
@@ -83,6 +82,7 @@ import {
 
 #cfg(target="js")
 import {
+  "actql/actql/connectors/duckdb/host" @duckdb_host,
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
   "actql/actql/execution_site" @test_site,
   "actql/actql/connectors/mock/model" @mock_model,

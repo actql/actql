@@ -1382,6 +1382,7 @@ async fn InstalledLocalSubmission::run_computation(
               installations,
               https_write~,
               source_delegation~,
+              catalog_sources=self.file.prepared_catalog_queries(),
             )
             .map_err(issue => SourceWork(issue))
           },

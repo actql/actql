@@ -1038,10 +1038,7 @@ struct ClientInstalledCaptureCapacity {
   original_input : Bool
   acquisition : @row_source_host.RowAcquisition?
   provider : (@row_source_host.RowAcquisition, @execution.ExecutionCapacity)?
-  duckdb : (
-    @duckdb_host.ClientInstalledDuckDBProfile,
-    @duckdb_host.CaptureConfiguration,
-  )?
+  query_selected : Bool
 }
 
 ///|
@@ -1092,6 +1089,31 @@ pub fn installed_pending_query_capture_capacity(
   retained_bytes : Int64,
   execution_bytes : Int64,
 ) -> ClientInstalledCaptureCapacity? {
+  installed_query_capture_capacity(
+    requirement, retained_bytes, execution_bytes, false,
+  )
+}
+
+///|
+/// The Source registration retains the concrete physical selection. The common
+/// Plan keeps only the exact checked requirement and the capacity it will lend.
+pub fn installed_selected_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> ClientInstalledCaptureCapacity? {
+  installed_query_capture_capacity(
+    requirement, retained_bytes, execution_bytes, true,
+  )
+}
+
+///|
+fn installed_query_capture_capacity(
+  requirement : @planning.QueryRequirement,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+  query_selected : Bool,
+) -> ClientInstalledCaptureCapacity? {
   if retained_bytes < 0L || execution_bytes < 0L {
     return None
   }
@@ -1102,26 +1124,41 @@ pub fn installed_pending_query_capture_capacity(
     original_input: false,
     acquisition: None,
     provider: None,
-    duckdb: None,
+    query_selected,
   })
 }
 
 ///|
-/// The installed Plan retains this original envelope; borrowing it must not
-/// recalculate a pending quote or turn a Row capacity into a DuckDB capacity.
-pub fn installed_duckdb_capture_capacity_accepts(
+pub fn installed_query_capture_capacity_parts(
   envelope : ClientInstalledCaptureCapacity,
-  selected : @duckdb_host.CaptureConfiguration,
-) -> Bool {
-  !envelope.original_input &&
-  envelope.acquisition is None &&
-  envelope.provider is None &&
-  @duckdb_host.duckdb_capture_capacity_accepts(
-    envelope.requirement,
-    envelope.retained_bytes,
-    envelope.execution_bytes,
-    selected,
+) -> (@planning.QueryRequirement, Int64, Int64)? {
+  guard !envelope.original_input &&
+    envelope.acquisition is None &&
+    envelope.provider is None else {
+    return None
+  }
+  Some(
+    (envelope.requirement, envelope.retained_bytes, envelope.execution_bytes),
   )
+}
+
+///|
+pub fn installed_selected_query_requirement(
+  envelope : ClientInstalledCaptureCapacity,
+) -> @planning.QueryRequirement? {
+  if envelope.query_selected {
+    Some(envelope.requirement)
+  } else {
+    None
+  }
+}
+
+///|
+pub fn installed_selected_query_matches(
+  envelope : ClientInstalledCaptureCapacity,
+  requirement : @planning.QueryRequirement,
+) -> Bool {
+  envelope.query_selected && physical_equal(envelope.requirement, requirement)
 }
 
 ///|
@@ -1199,43 +1236,6 @@ fn single_captured_capacity_limits(
 }
 
 ///|
-pub fn installed_duckdb_capture_capacity(
-  selected : @duckdb_host.CaptureConfiguration,
-  profile? : @duckdb_host.ClientInstalledDuckDBProfile,
-) -> ClientInstalledCaptureCapacity? {
-  guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
-    return None
-  }
-  Some({
-    requirement: @duckdb_host.configured_capture_requirement(selected),
-    retained_bytes: capacity.retained_bytes,
-    execution_bytes: capacity.execution_bytes,
-    original_input: false,
-    acquisition: None,
-    provider: None,
-    duckdb: profile.map(profile => (profile, selected)),
-  })
-}
-
-///|
-/// Read the original physical choice only for its exact installed profile.
-/// Pending budgets deliberately have no selected configuration yet.
-pub fn installed_duckdb_capture_selection(
-  capacity : ClientInstalledCaptureCapacity,
-  profile : @duckdb_host.ClientInstalledDuckDBProfile,
-) -> Result[@duckdb_host.CaptureConfiguration?, ClientInstalledManagedRunIssue] {
-  match capacity.duckdb {
-    None => Ok(None)
-    Some((original, selected)) =>
-      if original == profile {
-        Ok(Some(selected))
-      } else {
-        Err(ForeignOriginal)
-      }
-  }
-}
-
-///|
 pub fn installed_row_capture_capacity(
   selected : @row_source_host.RowAcquisition,
 ) -> ClientInstalledCaptureCapacity? {
@@ -1251,7 +1251,7 @@ pub fn installed_row_capture_capacity(
     original_input: true,
     acquisition: Some(selected),
     provider: None,
-    duckdb: None,
+    query_selected: false,
   })
 }
 

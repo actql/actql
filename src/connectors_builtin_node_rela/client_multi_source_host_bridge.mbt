@@ -32,7 +32,14 @@ pub fn client_program_captured_acquisition_capacity(
 pub fn client_program_installed_duckdb_capture_capacity(
   selected : @duckdb_host.CaptureConfiguration,
 ) -> @client_local_host.ClientInstalledCaptureCapacity? {
-  @client_local_host.installed_duckdb_capture_capacity(selected)
+  guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
+    return None
+  }
+  @client_local_host.installed_pending_query_capture_capacity(
+    @duckdb_host.configured_capture_requirement(selected),
+    capacity.retained_bytes,
+    capacity.execution_bytes,
+  )
 }
 
 ///|

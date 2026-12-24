@@ -24,6 +24,7 @@ struct ResidentPhysicalSourceInput {
   setup : @duckdb_host.CaptureConfiguration
   binding : @duckdb_native.NativeReadOnlySourceBinding
   capacity : @duckdb_host.NativeCapacity
+  selected_capacity : @local.ClientInstalledCaptureCapacity?
 }
 
 ///|
@@ -189,12 +190,13 @@ pub fn prepare_resident_source_inputs(
   sources : Array[ResidentSourceConfiguration],
   requirements? : Array[@planning.QueryRequirement],
   plan? : @local.ClientInstalledManagedCapturePlan,
+  catalog_sources~ : Array[ResidentPhysicalSourceInput] = [],
 ) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue] {
   let original = match plan {
     None => None
     Some(plan) => {
       guard requirements is None &&
-        @local.prepared_installed_duckdb_capture_inputs(
+        @local.prepared_installed_catalog_query_inputs(
           plan,
           prepared,
           configuration.installed_contracts,
@@ -234,34 +236,30 @@ pub fn prepare_resident_source_inputs(
     if plan is None && source.ledger != configuration.source.ledger {
       return Err(Source(ForeignInput))
     }
-    let bound : ResidentBoundSourceInput = { task, requirement, source, }
-    let selected = match original {
-      None => None
-      Some((items, _)) => {
-        let (_, capacity, _) = items[task]
-        match
-          @local.installed_duckdb_capture_selection(capacity, {
-            database_schema: source.database_schema,
-            table: source.table,
-            query_contract_body: source.query_contract_body,
-            evidence_contract_body: source.evidence_contract_body,
-          }) {
+    let planned = original.map(original => original.0[task])
+    let physical = match planned {
+      Some((_, capacity, _)) if @local.installed_selected_query_requirement(
+          capacity,
+        )
+        is Some(_) => {
+        guard @local.installed_selected_query_matches(capacity, requirement) &&
+          catalog_sources.get(task) is Some(input) &&
+          input.matches_query_capacity(capacity) &&
+          resident_selected_source_matches(input, source, task) else {
+          return Err(Source(ForeignInput))
+        }
+        { ..input, original: { task, requirement, source, }, }
+      }
+      _ => {
+        let bound : ResidentBoundSourceInput = { task, requirement, source, }
+        match prepare_resident_physical_source_input(bound, None) {
           Ok(value) => value
-          Err(_) => return Err(Source(ForeignInput))
+          Err(issue) => return Err(issue)
         }
       }
     }
-    let physical = match
-      prepare_resident_physical_source_input(bound, None, selected?) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if original is Some((items, _)) {
-      let (_, capacity, scratch) = items[task]
-      if !@local.installed_duckdb_capture_capacity_accepts(
-          capacity,
-          physical.setup,
-        ) {
+    if planned is Some((_, capacity, scratch)) {
+      if !resident_query_capture_accepts(capacity, physical.setup) {
         return Err(Source(ForeignInput))
       }
       if source.memory_bytes > scratch {
@@ -362,7 +360,7 @@ pub fn ResidentPreparedSourceInputs::bind_original_run(
   guard self.plan is Some(plan) && self.ledger is None else {
     return Err(ForeignOriginal)
   }
-  @local.installed_managed_duckdb_capture_ledger(
+  @local.installed_managed_catalog_query_ledger(
     managed,
     self.prepared,
     request,
@@ -411,7 +409,7 @@ fn prepare_resident_physical_source_input(
   if source.memory_bytes > 9223372036854775807L - capacity.execution_bytes {
     return Err(Capacity(InvalidCharge))
   }
-  Ok({ original: input, setup, binding, capacity, })
+  Ok({ original: input, setup, binding, capacity, selected_capacity: None, })
 }
 
 ///|
@@ -823,34 +821,60 @@ pub fn prepare_resident_catalog_query(
   source : ResidentSourceConfiguration,
   requirement : @planning.QueryRequirement,
   capacity : @local.ClientInstalledCaptureCapacity,
+  selected : @duckdb_host.CaptureConfiguration,
 ) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
   guard require_resident_source_identity(
       requirement,
       source.source_ref,
       source.source_contract_cid,
     )
-    is Ok(_) else {
-    return Err(Source(ForeignInput))
-  }
-  let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
-    database_schema: source.database_schema,
-    table: source.table,
-    query_contract_body: source.query_contract_body,
-    evidence_contract_body: source.evidence_contract_body,
-  }
-  guard @local.installed_duckdb_capture_selection(capacity, profile)
-    is Ok(Some(selected)) &&
+    is Ok(_) &&
+    @local.installed_selected_query_matches(capacity, requirement) &&
     physical_equal(
       @duckdb_host.configured_capture_requirement(selected),
       requirement,
-    ) else {
+    ) &&
+    resident_query_capture_accepts(capacity, selected) else {
     return Err(Source(ForeignInput))
   }
   prepare_resident_physical_source_input(
     { task, source, requirement, },
     None,
     selected~,
+  ).map(input => { ..input, selected_capacity: Some(capacity), })
+}
+
+///|
+fn resident_query_capture_accepts(
+  capacity : @local.ClientInstalledCaptureCapacity,
+  selected : @duckdb_host.CaptureConfiguration,
+) -> Bool {
+  guard @local.installed_query_capture_capacity_parts(capacity)
+    is Some((requirement, retained, execution)) else {
+    return false
+  }
+  @duckdb_host.duckdb_capture_capacity_accepts(
+    requirement, retained, execution, selected,
   )
+}
+
+///|
+fn resident_selected_source_matches(
+  input : ResidentPhysicalSourceInput,
+  source : ResidentSourceConfiguration,
+  task : Int32,
+) -> Bool {
+  let original = input.original.source
+  input.original.task == task &&
+  original.source_ref == source.source_ref &&
+  original.source_contract_cid == source.source_contract_cid &&
+  original.database_path == source.database_path &&
+  original.database_schema == source.database_schema &&
+  original.table == source.table &&
+  original.memory_bytes == source.memory_bytes &&
+  original.query_contract_body == source.query_contract_body &&
+  original.evidence_contract_body == source.evidence_contract_body &&
+  original.fragment_contract_body == source.fragment_contract_body
 }
 
 ///|
@@ -865,15 +889,7 @@ pub fn ResidentPhysicalSourceInput::matches_query_capacity(
   self : Self,
   capacity : @local.ClientInstalledCaptureCapacity,
 ) -> Bool {
-  let source = self.original.source
-  @local.installed_duckdb_capture_selection(capacity, {
-    database_schema: source.database_schema,
-    table: source.table,
-    query_contract_body: source.query_contract_body,
-    evidence_contract_body: source.evidence_contract_body,
-  })
-  is Ok(Some(selected)) &&
-  physical_equal(self.setup, selected)
+  self.selected_capacity is Some(original) && physical_equal(original, capacity)
 }
 
 ///|

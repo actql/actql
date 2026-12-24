@@ -534,6 +534,20 @@ pub fn NativeLocalFileRun::prepared_sources(
 }
 
 ///|
+/// Lend the selected physical inputs to a deferred start on the same plan.
+pub fn NativeLocalFileRun::prepared_catalog_queries(
+  self : Self,
+) -> Array[@resident.ResidentPhysicalSourceInput] {
+  guard self.sources is Some(Query(inputs)) else { return [] }
+  let catalog = []
+  for input in inputs {
+    guard input.physical is CatalogQuery(selected) else { return [] }
+    catalog.push(selected)
+  }
+  catalog
+}
+
+///|
 pub fn NativeLocalFileRun::model_recovery(
   self : Self,
 ) -> NativeRecoveredWholeModelFiles? {

@@ -6,7 +6,7 @@ async fn NativeClientSourceWork::execute_installed_captured_tasks(
   physical : @resident.ResidentCooperativeCompute?,
   yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, NativeLocalSourceTaskFailure] noraise {
-  guard @local.installed_managed_capture_duckdb_plan_original(
+  guard @local.installed_managed_catalog_query_plan_original(
       entry.managed,
       entry.prepared,
       entry.original.request,

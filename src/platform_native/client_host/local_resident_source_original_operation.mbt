@@ -59,6 +59,7 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
   installations : Array[NativeLocalCooperativeResidentSourceInstallation],
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
+  catalog_sources~ : Array[@resident.ResidentPhysicalSourceInput] = [],
 ) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue] {
   if source_delegation is Some(original) &&
     !resident_source_delegation_matches_work(
@@ -84,6 +85,7 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
     issue => issue,
     https_write~,
     source_delegation~,
+    catalog_sources~,
   )
 }
 
@@ -112,6 +114,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
   refuse : (NativeClientSourceWorkIssue) -> E,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
+  catalog_sources~ : Array[@resident.ResidentPhysicalSourceInput] = [],
 ) -> Result[NativeLocalResidentSourceEntry, E] {
   guard self.source_work_original_read_matches(
     operation, request, prepared, compiled, definition,
@@ -147,7 +150,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
     source_delegation,
     primary: None,
   }
-  guard @local.installed_managed_capture_duckdb_plan_original(
+  guard @local.installed_managed_catalog_query_plan_original(
       managed, prepared, request,
     )
     is Some(plan) else {
@@ -196,6 +199,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
       configuration,
       sources,
       plan~,
+      catalog_sources~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(refuse(Work(issue)))
@@ -510,6 +514,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(
   contracts : @local.ClientInstalledSequenceContracts,
   library_failure : E,
   refuse : (NativeClientSourceWorkIssue) -> E,
+  catalog_sources~ : Array[@resident.ResidentPhysicalSourceInput] = [],
 ) -> Result[NativeLocalResidentSourceEntry, E] {
   let (principal, connection) = subjects
   self.prepare_original_resident_source_work(
@@ -523,5 +528,6 @@ pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(
     managed,
     () => source.native_bindings(root, contracts).map_err(_ => library_failure),
     refuse,
+    catalog_sources~,
   )
 }

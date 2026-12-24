@@ -15,7 +15,7 @@ pub fn installed_listing_row_capture_capacity(
   Some({
     requirement: @row_source_host.row_acquisition_requirement(selected),
     original_input: true,
-    duckdb: None,
+    query_selected: false,
     acquisition: Some(selected),
     // Same original provider-pair layout as ordinary Query captures. Row's
     // own composition includes its actual report/original binding once.

@@ -262,11 +262,11 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   assert_true(physical_equal(original_requirement, requirement))
   assert_true(physical_equal(original_capacity, capacity))
   let before_projection = calls.val
-  let capture_plan = installed_managed_capture_duckdb_plan_original(
+  let capture_plan = installed_managed_catalog_query_plan_original(
     run, prepared, request,
   ).unwrap()
   assert_true(physical_equal(capture_plan, plan))
-  let (inputs, sequences) = prepared_installed_duckdb_capture_inputs(
+  let (inputs, sequences) = prepared_installed_catalog_query_inputs(
     capture_plan, prepared, contracts, source_query_original_values, source_query_original_fragment,
   ).unwrap()
   assert_eq(calls.val, before_projection)
@@ -278,7 +278,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   sequences.clear()
   assert_true(!plan.sequences.is_empty())
   assert_true(
-    prepared_installed_duckdb_capture_inputs(
+    prepared_installed_catalog_query_inputs(
       capture_plan, prepared, contracts, source_query_original_values, "other fragment",
     )
     is None,
@@ -287,7 +287,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   assert_true(physical_equal(selected, requirement))
   assert_true(physical_equal(envelope, capacity))
   assert_eq(scratch, 2048L)
-  let ledger = installed_managed_duckdb_capture_ledger(
+  let ledger = installed_managed_catalog_query_ledger(
     run, prepared, request, capture_plan,
   ).unwrap()
   assert_true(physical_equal(ledger, parent.ledger))
@@ -323,13 +323,11 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     is Err(ForeignOriginal),
   )
   assert_true(
-    installed_managed_capture_duckdb_plan_original(run, prepared, foreign)
+    installed_managed_catalog_query_plan_original(run, prepared, foreign)
     is None,
   )
   assert_true(
-    installed_managed_duckdb_capture_ledger(
-      run, prepared, foreign, capture_plan,
-    )
+    installed_managed_catalog_query_ledger(run, prepared, foreign, capture_plan)
     is Err(ForeignOriginal),
   )
   retire_installed_managed_run(run).unwrap()
@@ -337,13 +335,11 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     installed_managed_duckdb_capture(run, prepared, request, 0) is Err(Retired),
   )
   assert_true(
-    installed_managed_capture_duckdb_plan_original(run, prepared, request)
+    installed_managed_catalog_query_plan_original(run, prepared, request)
     is None,
   )
   assert_true(
-    installed_managed_duckdb_capture_ledger(
-      run, prepared, request, capture_plan,
-    )
+    installed_managed_catalog_query_ledger(run, prepared, request, capture_plan)
     is Err(ForeignOriginal),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -607,40 +603,38 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
   assert_true(
     @duckdb_host.client_duckdb_capture_capacity_accepts(pending, selected),
   )
-  assert_true(installed_duckdb_capture_capacity_accepts(original, selected))
-  let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
-    database_schema: "main",
-    table: "records",
-    query_contract_body: query,
-    evidence_contract_body: evidence,
+  let accepts = envelope => {
+    guard installed_query_capture_capacity_parts(envelope)
+      is Some((owner, retained, execution)) else {
+      return false
+    }
+    @duckdb_host.duckdb_capture_capacity_accepts(
+      owner, retained, execution, selected,
+    )
   }
-  let installed = installed_duckdb_capture_capacity(selected, profile~).unwrap()
-  assert_true(
-    physical_equal(
-      installed_duckdb_capture_selection(installed, profile).unwrap().unwrap(),
-      selected,
-    ),
-  )
-  assert_true(
-    installed_duckdb_capture_selection(installed, { ..profile, table: "other", })
-    is Err(ForeignOriginal),
-  )
-  assert_true(installed_duckdb_capture_selection(original, profile) is Ok(None))
+  assert_true(accepts(original))
   let actual = @duckdb_host.configured_capture_capacity(selected).unwrap()
-  let short : ClientInstalledCaptureCapacity = {
+  let installed = installed_selected_query_capture_capacity(
     requirement,
-    retained_bytes: actual.retained_bytes - 1L,
-    execution_bytes: actual.execution_bytes,
-    original_input: false,
-    acquisition: None,
-    provider: None,
-    duckdb: None,
-  }
-  assert_false(installed_duckdb_capture_capacity_accepts(short, selected))
+    actual.retained_bytes,
+    actual.execution_bytes,
+  ).unwrap()
+  let foreign = original_row_requirement(
+    installed_source_read_prepared_fixture(),
+  )
+  assert_true(installed_selected_query_matches(installed, requirement))
+  assert_false(installed_selected_query_matches(installed, foreign))
+  assert_false(installed_selected_query_matches(original, requirement))
+  let short = installed_pending_query_capture_capacity(
+    requirement,
+    actual.retained_bytes - 1L,
+    actual.execution_bytes,
+  ).unwrap()
+  assert_false(accepts(short))
   let row = installed_row_capture_capacity(
     original_row_acquisition_fixture(requirement),
   ).unwrap()
-  assert_false(installed_duckdb_capture_capacity_accepts(row, selected))
+  assert_false(accepts(row))
 }
 
 ///|

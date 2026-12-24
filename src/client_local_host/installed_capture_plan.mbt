@@ -817,7 +817,7 @@ pub fn prepared_installed_catalog_query_capacity(
   occurrence : Int32,
 ) -> ClientInstalledCaptureCapacity? {
   guard plan.captures.get(occurrence) is Some(capacity) &&
-    capacity.duckdb is Some(_) &&
+    capacity.query_selected &&
     capacity.acquisition is None else {
     return None
   }
@@ -1136,13 +1136,13 @@ pub fn installed_managed_file_work_graph(
 
 ///|
 /// The original Query requirements from the preparation-owned capture plan.
-/// A whole-input or row provider plan is not a Resident DuckDB selection.
-pub fn installed_managed_capture_duckdb_requirements_original(
+/// A whole-input or Row provider plan has a different capture shape.
+pub fn installed_managed_catalog_query_requirements_original(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
 ) -> Array[@planning.QueryRequirement]? {
-  installed_managed_capture_duckdb_plan_original(value, prepared, request).map(
+  installed_managed_catalog_query_plan_original(value, prepared, request).map(
     prepared_installed_capture_query_requirements,
   )
 }
@@ -1174,10 +1174,10 @@ pub fn prepared_installed_capture_sequences(
 }
 
 ///|
-/// Reuse the same admitted DuckDB envelopes and generated task sequences.
+/// Reuse the same admitted Catalog Query envelopes and generated task sequences.
 /// The original Plan owns their query time and checked graph. The caller gets
 /// bounded snapshots of the arrays, with the original handles in task order.
-pub fn prepared_installed_duckdb_capture_inputs(
+pub fn prepared_installed_catalog_query_inputs(
   plan : ClientInstalledManagedCapturePlan,
   prepared : @publication_host.PreparedClientProgram,
   installed_contracts : ClientInstalledSequenceContracts,
@@ -1205,9 +1205,9 @@ pub fn prepared_installed_duckdb_capture_inputs(
 }
 
 ///|
-/// Borrow the exact checked DuckDB Plan from its retained Request and Run.
+/// Borrow the exact checked Catalog Query Plan from its retained Request and Run.
 /// This pure projection grants no new Source, resource, or Store authority.
-pub fn installed_managed_capture_duckdb_plan_original(
+pub fn installed_managed_catalog_query_plan_original(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -1225,13 +1225,13 @@ pub fn installed_managed_capture_duckdb_plan_original(
 
 ///|
 /// Use the retained Plan's exact inventory to borrow its admitted Run Ledger.
-pub fn installed_managed_duckdb_capture_ledger(
+pub fn installed_managed_catalog_query_ledger(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledManagedCapturePlan,
 ) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
-  guard installed_managed_capture_duckdb_plan_original(value, prepared, request)
+  guard installed_managed_catalog_query_plan_original(value, prepared, request)
     is Some(original) &&
     physical_equal(original, plan) else {
     return Err(ForeignOriginal)
