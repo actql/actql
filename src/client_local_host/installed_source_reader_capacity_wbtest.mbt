@@ -243,16 +243,19 @@ test "a continued reader funds retained originals and projection workspace" {
   let limits = InstalledJsonSourceReaderLimits::from_legacy_fields([
     4, 6, 3, 4, 2, 3, 3, 2, 5, 7, 8, 2, 9, 10, 11, 4,
   ]).unwrap()
-  let capacity = installed_threaded_source_capacity(limits, 11, 2).unwrap()
+  let capacity = installed_threaded_source_capacity(limits, 11, 2, 2L).unwrap()
   // 144 record headers, 661 reference slots, 258 scalar words,
   // 1,122 UTF16 units and 45 checked nodes. Codec callbacks are in the common
   // Reader quote; the continued layout owns only the additional state.
   assert_eq(capacity.retained_bytes, 23420L)
   assert_eq(capacity.execution_bytes, 26026L)
+  let larger_request = installed_threaded_source_capacity(limits, 11, 2, 5L).unwrap()
+  assert_eq(larger_request.retained_bytes, capacity.retained_bytes)
+  assert_eq(larger_request.execution_bytes, capacity.execution_bytes + 3L)
   let overflow = InstalledJsonSourceReaderLimits::from_legacy_fields(
     Array::make(16, 2147483647),
   ).unwrap()
-  assert_true(installed_threaded_source_capacity(overflow, 11, 2) is None)
+  assert_true(installed_threaded_source_capacity(overflow, 11, 2, 2L) is None)
 }
 
 ///|

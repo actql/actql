@@ -100,7 +100,7 @@ pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @decla
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
-pub fn admit_installed_http_identity_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpIdentityList, InstalledHttpSourceCodecIssue], continued? : (InstalledHttpSourceRelationView, (InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue])?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_http_identity_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpIdentityList, InstalledHttpSourceCodecIssue], continued? : (InstalledHttpSourceRelationView, InstalledHttpSourceRequest, (InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue])?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
@@ -655,6 +655,8 @@ pub fn continue_installed_relation_sample_debug_to_breakpoint(ClientCheckedRelat
 pub fn[I] continue_request_effect_preparation(ClientRequestPreparation[I], I) -> Result[@run_publication_host.PreparedClientEffectComputation, ClientRequestPreparationIssue]
 
 pub fn[I] continue_request_program_preparation(ClientRequestPreparation[I], I) -> Result[@run_publication_host.PreparedClientProgram, ClientRequestPreparationIssue]
+
+pub fn declared_http_list_issue(@declared_list.ListIssue) -> InstalledHttpSourceCodecIssue
 
 pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract, reclaim? : Bool) -> Result[Unit, ClientRequestStaticContextIssue]
 

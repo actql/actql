@@ -756,13 +756,13 @@ fn installed_threaded_source_capacity(
   limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   compounds : Int32,
+  initial_body_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
   let pages = limits.quoted_responses.to_int64()
   let rows = limits.max_rows.to_int64()
   let fields = columns.to_int64()
-  // The messages caller counts conversation, history AND reply rows against
-  // the same total before retaining them. One history per selected channel,
-  // one reply control per original history row, at most two controls per row.
+  // A continued reader counts parent and child rows before retaining them.
+  // Each observed row can own at most two continuation controls.
   let controls = 2L * rows
   guard @execution.checked_preparation_add_product(0L, rows, fields)
     is Some(cells) &&
@@ -792,7 +792,7 @@ fn installed_threaded_source_capacity(
   // page/id vectors here. Per control: the <=20-field Catalog control, page
   // and comparison limits, pending Option/request and cursor/id maps. Per
   // page: original response hash/rows/cursor/facts and request associations.
-  // Three row/field reference views cover original, replies and coalescence;
+  // Three row/field reference views cover parent rows, child rows and output;
   // checked values are retained once while all views overlap. Only declared
   // composite cells need the full value-node allowance in addition to a cell.
   let retained : @execution.PreparationRepresentationUnits = {
@@ -816,8 +816,7 @@ fn installed_threaded_source_capacity(
     owned_utf16_units: 6L *
     (limits.cursor_bytes + 2L * limits.identity_bytes.to_int64()) +
     256L,
-    // The original auth.test POST body is exactly the two UTF8 bytes {}.
-    owned_wire_bytes: 2L,
+    owned_wire_bytes: initial_body_bytes,
   }
   @execution.preparation_execution_capacity({
     retained,

@@ -492,7 +492,7 @@ fn[B] installed_declared_http_followup_page(
 }
 
 ///|
-fn declared_http_list_issue(
+pub fn declared_http_list_issue(
   issue : @list.ListIssue,
 ) -> InstalledHttpSourceCodecIssue {
   match issue {

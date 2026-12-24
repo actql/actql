@@ -48,14 +48,12 @@ fn slack_message_page_issue(
 ///|
 fn slack_messages_codec(
   read : @local.InstalledProjectedHttpRead,
-  workspace : String,
+  identity : @local.InstalledHttpIdentityList,
 ) -> Result[
   @local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue],
   @local.InstalledHttpSourceCodecIssue,
 ] {
-  let identity = slack_workspace_list("conversations", workspace)
-  let conversations = @catalog.slack_list_definition("messages")
-  guard (identity, conversations) is (Ok(identity), Ok(conversations)) else {
+  guard @catalog.slack_list_definition("messages") is Ok(conversations) else {
     return Err(InvalidResponse)
   }
   let limits = read.decode_limits()
@@ -150,7 +148,10 @@ fn SlackMessagesCodec::accept_conversations(
     reply.body(),
     self.read.decode_limits(),
   )
-  guard decoded is Ok(page) else { return Err(InvalidResponse) }
+  let page = match decoded {
+    Ok(page) => page
+    Err(issue) => return Err(@local.declared_http_list_issue(issue))
+  }
   let keys = @list.page_keys(page.data)
   for key in keys {
     guard !self.channel_keys.contains(key) else {

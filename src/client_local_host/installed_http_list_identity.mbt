@@ -106,6 +106,7 @@ pub fn admit_installed_http_identity_source(
   ],
   continued~ : (
     InstalledHttpSourceRelationView,
+    InstalledHttpSourceRequest,
     (InstalledProjectedHttpRead) -> Result[
       InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
       InstalledHttpSourceCodecIssue,
@@ -116,7 +117,7 @@ pub fn admit_installed_http_identity_source(
     selection,
     read,
   ) => {
-    if continued is Some((view, codec)) &&
+    if continued is Some((view, initial_request, codec)) &&
       selection.target_resource() == Some(view.resource) {
       let compounds = view.fields
         .iter()
@@ -131,6 +132,7 @@ pub fn admit_installed_http_identity_source(
           read.limits,
           view.fields.length(),
           compounds,
+          initial_request.body.length().to_int64(),
         )
         is Some(layout) else {
         return Err(ResponseCapacity)
