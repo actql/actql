@@ -8,9 +8,12 @@ Connector changes from the maintainers only (see
 designed is in [Building a Connector](../connectors/authoring.md); this page
 is the in-repository mechanics.
 
-The common semantics stay in the MoonBit Core and the common Host owners. A
-Connector contributes a checked installation manifest and a physical driver;
-the Core decides when its work is complete.
+A Connector supplies its definitions and any provider-specific logic the
+definitions require. The common MoonBit Host reads limits, calculates capacity,
+encodes rows, and generates schema identifiers from those definitions. Keep
+that work in the shared implementation for both reads and writes. When you
+remove an existing production import of a Host package, reduce its entry in
+the connector dispatch baseline in the same change.
 
 The [authoring completion criteria](#authoring-completion-criteria) below set
 the required boundary for the refactoring. They are a target, not a claim that

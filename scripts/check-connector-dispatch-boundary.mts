@@ -4,6 +4,7 @@ import {lstatSync, readFileSync, readdirSync} from 'node:fs';
 import {join, posix, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
+import {productionPackageImports} from './source-dependency-closure.mjs';
 
 const sourceRoots = ['src', 'adapters', 'packages'];
 const connectorRoots = ['src/connectors', 'adapters/connectors'];
@@ -27,6 +28,14 @@ const generatedOutputs = new Set([
 ]);
 const dependencyOnly = new Set(['local', 'mock', 'calendar']);
 const providerNames = ['anthropic', 'gemini', 'openai'];
+// Dedicated fixture packages compile these imports as ordinary package inputs.
+const connectorFixtureManifests = new Set([
+  'src/connectors/duckdb/conformance/moon.pkg',
+  'src/connectors/salesforce/site_test/moon.pkg',
+]);
+const hostDependencies = new Set([
+  'execution_relation', 'physical_resources', 'query_planning', 'client_row_source_host', 'source_value',
+]);
 const baselineFile = 'scripts/connector-dispatch-baseline.json';
 const jsSource = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const otherSource = /(?:^|\/)moon\.(?:pkg|mod)(?:\.json)?$|\.(?:mbti?|pyi?|sh|c|cc|cpp|cxx|h|hh|hpp|inc|json|toml|ya?ml)$/u;
@@ -36,6 +45,8 @@ export const isConnectorTestFixture = (path: string) => /(?:^|\/)fixtures\//u.te
   /(?:\.|-)fixture\.(?:mjs|mts|cts|tsx?)$/u.test(path);
 const isTest = (path: string) => isConnectorTestFixture(path) ||
   /(?:^|\/)(?:tests?|native_test)\/|\.(?:test|typecheck)\.|_(?:wb|bb)?test\.mbt$/u.test(path);
+
+type ConnectorImportBaseline = {imports: Record<string, number>; reason?: string};
 
 type Violation = {line: number; token: string; kind: 'dependency' | 'name' | 'fixture dependency'};
 
@@ -141,15 +152,24 @@ export function collectConnectorDispatchBoundary(root: string) {
   const paths = new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...sourceRoots],
     {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).split('\0'));
   let inspected = 0;
+  const connectorImports = new Map<string, string[]>();
   const violations = new Map<string, Violation[]>();
   for (const path of [...paths].sort()) {
     if ((!jsSource.test(path) && !otherSource.test(path)) || generatedOutputs.has(path) || assemblyEntries.has(path)) continue;
     const [surface, area] = path.split('/');
     const scope = `${surface}/${area}`;
-    if (connectorRoots.includes(scope) || registrationRoots.has(scope)) continue;
+    const connectorManifest = scope === 'src/connectors' && posix.basename(path) === 'moon.pkg' &&
+      !isTest(path) && !connectorFixtureManifests.has(path);
+    if (!connectorManifest && (connectorRoots.includes(scope) || registrationRoots.has(scope))) continue;
     const file = join(root, path);
     if (!lstatSync(file, {throwIfNoEntry: false})?.isFile()) continue;
     const source = readFileSync(file, 'utf8');
+    if (connectorManifest) {
+      const imports = productionPackageImports(source).filter(dependency =>
+        hostDependencies.has(dependency.split('/', 1)[0]));
+      if (imports.length > 0) connectorImports.set(path, imports);
+      continue;
+    }
     const directory = posix.dirname(path);
     // check-moonbit-api owns moon info output in src packages.
     if (path === `${directory}/pkg.generated.mbti` &&
@@ -160,12 +180,13 @@ export function collectConnectorDispatchBoundary(root: string) {
     const matches = scanConnectorDispatch(source, names, words, path);
     if (matches.length > 0) violations.set(path, matches);
   }
-  return {inspected, violations};
+  return {inspected, violations, connectorImports};
 }
 
 export function checkConnectorDispatchBoundary(root: string) {
-  const baseline = JSON.parse(readFileSync(join(root, baselineFile), 'utf8')) as Record<string, number>;
-  const {inspected, violations} = collectConnectorDispatchBoundary(root);
+  const {connectorProductionImports = {}, ...baseline} = JSON.parse(readFileSync(join(root, baselineFile), 'utf8')) as
+    Record<string, number> & {connectorProductionImports?: Record<string, ConnectorImportBaseline>};
+  const {inspected, violations, connectorImports} = collectConnectorDispatchBoundary(root);
   const failures: string[] = [];
   for (const path of [...new Set([...Object.keys(baseline), ...violations.keys()])].sort()) {
     const matches = violations.get(path) ?? [];
@@ -175,12 +196,23 @@ export function checkConnectorDispatchBoundary(root: string) {
     const detail = first ? `; first occurrence line ${first.line} (${first.kind}: ${JSON.stringify(first.token)})` : '';
     failures.push(`${path}: expected ${expected}, found ${matches.length}${detail}`);
   }
+  for (const [path, imports] of connectorImports) {
+    const allowed = connectorProductionImports[path]?.imports;
+    const counts = new Map<string, number>();
+    for (const dependency of imports) counts.set(dependency, (counts.get(dependency) ?? 0) + 1);
+    for (const [dependency, count] of counts) {
+      const expected = allowed?.[dependency] ?? 0;
+      if (count > expected) failures.push(`${path}: production import ${dependency}: allowed ${expected}, found ${count}`);
+    }
+  }
   if (failures.length > 0) throw new Error('Connector dispatch boundary differs from its baseline:\n' + failures.join('\n'));
   return {inspected, files: violations.size,
+    productionImports: [...connectorImports.values()].reduce((sum, imports) => sum + imports.length, 0),
     occurrences: [...violations.values()].reduce((sum, file) => sum + file.length, 0)};
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const {inspected, files, occurrences} = checkConnectorDispatchBoundary(fileURLToPath(new URL('../', import.meta.url)));
+  const {inspected, files, occurrences, productionImports} = checkConnectorDispatchBoundary(fileURLToPath(new URL('../', import.meta.url)));
   console.log(`Checked ${inspected} common files; the baseline matches ${occurrences} occurrences in ${files} files.`);
+  console.log(`Checked ${productionImports} existing Connector imports of common Host packages.`);
 }

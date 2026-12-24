@@ -1,4 +1,270 @@
 {
+  "connectorProductionImports": {
+    "src/connectors/bigquery/catalog/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/bigquery/host_node/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1
+      }
+    },
+    "src/connectors/bigquery/read/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "physical_resources": 1,
+        "query_planning": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/calendar/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/calendar/host/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1
+      }
+    },
+    "src/connectors/duckdb/acquisition/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "query_planning": 1
+      },
+      "reason": "Translates checked acquisition and relation requests to the DuckDB driver."
+    },
+    "src/connectors/duckdb/adapter/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "query_planning": 1,
+        "source_value": 1
+      },
+      "reason": "Adapts selected relation plans and imports or exports row streams."
+    },
+    "src/connectors/duckdb/compute/moon.pkg": {
+      "imports": {
+        "execution_relation": 1
+      },
+      "reason": "Runs the selected relation computation via DuckDB."
+    },
+    "src/connectors/duckdb/driver/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "physical_resources": 1
+      },
+      "reason": "Executes relation plans and holds resources while the engine runs."
+    },
+    "src/connectors/duckdb/host/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "query_planning": 1
+      },
+      "reason": "Offers DuckDB strategies for checked relation plans and captures the selected evidence."
+    },
+    "src/connectors/duckdb/host_native/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "physical_resources": 1,
+        "query_planning": 1
+      },
+      "reason": "Executes a selected Native DuckDB plan with metered input and output frames."
+    },
+    "src/connectors/duckdb/host_node/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "physical_resources": 1
+      },
+      "reason": "Executes a selected Node DuckDB plan with metered input and output frames."
+    },
+    "src/connectors/duckdb/standard_host/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "physical_resources": 1
+      },
+      "reason": "Lends a standard DuckDB engine to the common bounded relation executor."
+    },
+    "src/connectors/gcs/catalog/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/gcs/host_node/moon.pkg": {
+      "imports": {
+        "execution_relation": 1
+      }
+    },
+    "src/connectors/gcs/original_reference/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/github/catalog/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/github/host_node/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/gmail/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/gmail/host/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1
+      }
+    },
+    "src/connectors/google_service_account/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/hubspot/catalog/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/hubspot/host/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/kintone/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/kintone/host/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1,
+        "query_planning": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/local/driver/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "physical_resources": 1
+      },
+      "reason": "Executes a selected local relation plan under the shared resource ledger."
+    },
+    "src/connectors/local/moon.pkg": {
+      "imports": {
+        "execution_relation": 1
+      },
+      "reason": "Implements the portable relation provider for local Values and UNNEST."
+    },
+    "src/connectors/mock/acquisition/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "query_planning": 1
+      }
+    },
+    "src/connectors/mock/model/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/notion/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/reference_compute/driver/moon.pkg": {
+      "imports": {
+        "execution_relation": 1
+      },
+      "reason": "Dispatches prepared relation work to the reference engine."
+    },
+    "src/connectors/reference_compute/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "source_value": 1
+      },
+      "reason": "Implements an in-process relation executor and reads its original bound input values."
+    },
+    "src/connectors/salesforce/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/salesforce/host/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1,
+        "query_planning": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/salesforce/host_node/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/sheets/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/sheets/host_node/moon.pkg": {
+      "imports": {
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/slack/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/snowflake/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    },
+    "src/connectors/snowflake/description/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "execution_relation": 1,
+        "source_value": 1
+      }
+    },
+    "src/connectors/snowflake/host_node/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1
+      }
+    },
+    "src/connectors/snowflake/read/moon.pkg": {
+      "imports": {
+        "client_row_source_host": 1,
+        "physical_resources": 1,
+        "query_planning": 1
+      }
+    },
+    "src/connectors/tableau/catalog/moon.pkg": {
+      "imports": {
+        "source_value": 1
+      }
+    }
+  },
   "adapters/host-common/file-media-type-consumers.test.mts": 1,
   "adapters/host-common/http-exchange.test.mts": 4,
   "adapters/host-common/managed-failure.test.mts": 3,
@@ -42,9 +308,6 @@
   "adapters/host-node/installed-bound-construction.actual.test.mjs": 23,
   "adapters/host-node/installed-connector-table-loading.test.mjs": 12,
   "adapters/host-node/installed-connectors.test.mts": 16,
-  "adapters/host-node/installed-credential-source-reader-modes.test.mts": 3,
-  "adapters/host-node/installed-credential-source-reader.mts": 2,
-  "adapters/host-node/installed-credential-source-reader.test.mjs": 4,
   "adapters/host-node/installed-duckdb-planning.mts": 15,
   "adapters/host-node/installed-duckdb-profile.mts": 12,
   "adapters/host-node/installed-duckdb-source-owner.test.mjs": 49,
@@ -55,17 +318,14 @@
   "adapters/host-node/installed-effect-profile-cleanup.test.mjs": 7,
   "adapters/host-node/installed-file-content-declaration.test.mjs": 19,
   "adapters/host-node/installed-host-fenced-close.test.mjs": 2,
-  "adapters/host-node/installed-host-services.mts": 36,
+  "adapters/host-node/installed-host-services.mts": 17,
   "adapters/host-node/installed-managed-source.test.mjs": 68,
   "adapters/host-node/installed-project-directory.mts": 2,
-  "adapters/host-node/installed-reader-binding-retirement.test.mts": 1,
   "adapters/host-node/installed-row-effect-routing.test.mjs": 17,
   "adapters/host-node/installed-row-source-credential-options.mts": 2,
   "adapters/host-node/installed-row-write.test.mjs": 269,
   "adapters/host-node/installed-source-bounds.test.mjs": 12,
   "adapters/host-node/installed-source-physical-construction.mts": 9,
-  "adapters/host-node/installed-source-reader-page-demand.test.mjs": 1,
-  "adapters/host-node/installed-source-resource-child.test.mts": 1,
   "adapters/host-node/local-analytic-public.test.mts": 1,
   "adapters/host-node/local-file-keyed-effect-current.test.mts": 1,
   "adapters/host-node/local-files-lookup-policy.test.mjs": 1,
@@ -260,7 +520,6 @@
   "src/connector_conformance/moon.pkg": 2,
   "src/connector_conformance/subset.mbt": 1,
   "src/connector_io/async_query_job_wbtest.mbt": 2,
-  "src/connector_read/moon.pkg": 1,
   "src/connector_sdk/capability_registration_wbtest.mbt": 2,
   "src/effect_application/write_footprint_wbtest.mbt": 1,
   "src/execution_authorization/local_mock_control_connection_wbtest.mbt": 1,

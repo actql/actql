@@ -18,7 +18,7 @@ function fixture(t: TestContext) {
     mkdirSync(dirname(file), {recursive: true});
     writeFileSync(file, body);
   };
-  const baseline = (counts: Record<string, number>) => write('scripts/connector-dispatch-baseline.json', JSON.stringify(counts));
+  const baseline = (counts: Record<string, unknown>) => write('scripts/connector-dispatch-baseline.json', JSON.stringify(counts));
   baseline({});
   return {root, write, baseline};
 }
@@ -68,7 +68,7 @@ test('comments and generic words are ignored without losing quoted identifiers',
   write('src/shared/ok.mbt', '// Gmail is only mentioned\n/* NativeHubSpotBinding */\nlet local = "mock calendar"\nlet notional = 1');
   write('adapters/shared/ok.mts', '/* import x from "../connectors/hubspot/host/index.mjs" */\n// salesforce\nconst mode = "local";');
   write('packages/shared/ok.py', '# Gemini is only mentioned\nlocal = "mock"');
-  assert.deepEqual(checkConnectorDispatchBoundary(root), {inspected: 3, files: 0, occurrences: 0});
+  assert.deepEqual(checkConnectorDispatchBoundary(root), {inspected: 3, files: 0, occurrences: 0, productionImports: 0});
   write('src/shared/ok.mbt', '#|https://example.invalid/gmail:message:send\nlet name = "g\\u006dail"');
   write('packages/shared/ok.py', '#| Gmail comment\nquota = budget // gmail');
   const {violations} = collectConnectorDispatchBoundary(root);
@@ -118,7 +118,7 @@ test('baseline rejects increases, decreases, removals and new violating files', 
   const path = 'src/shared/existing.mbt';
   baseline({[path]: 1});
   write(path, 'let first = "gmail"');
-  assert.deepEqual(checkConnectorDispatchBoundary(root), {inspected: 1, files: 1, occurrences: 1});
+  assert.deepEqual(checkConnectorDispatchBoundary(root), {inspected: 1, files: 1, occurrences: 1, productionImports: 0});
   write(path, 'let first = "gmail"\nlet second = "salesforce"');
   assert.throws(() => checkConnectorDispatchBoundary(root), /existing\.mbt: expected 1, found 2/u);
   write(path, 'let first = "local"');
@@ -128,4 +128,25 @@ test('baseline rejects increases, decreases, removals and new violating files', 
   write(path, 'let first = "gmail"');
   write('packages/sdk/new.test.mts', 'const operation = "gmail:message:send"');
   assert.throws(() => checkConnectorDispatchBoundary(root), /new\.test\.mts: expected 0, found 1/u);
+});
+
+
+test('Connector production imports can shrink but cannot move to new packages or change dependency', t => {
+  const {root, write, baseline} = fixture(t);
+  const existing = 'src/connectors/local/driver/moon.pkg';
+  const added = 'src/connectors/local/new/moon.pkg';
+  const production = 'import { "actql/actql/execution_relation" @execution }';
+  const testOnly = '\nimport { "actql/actql/physical_resources" } for "wbtest"' +
+    '\nimport { "actql/actql/source_value" } for "test"';
+  baseline({connectorProductionImports: {[existing]: {imports: {execution_relation: 1}}}});
+  write(existing, production + testOnly);
+  write('src/connectors/gmail/tests/moon.pkg', production);
+  assert.equal(checkConnectorDispatchBoundary(root).productionImports, 1);
+  write(existing, testOnly);
+  assert.equal(checkConnectorDispatchBoundary(root).productionImports, 0);
+  write(existing, production.replace('execution_relation', 'physical_resources'));
+  assert.throws(() => checkConnectorDispatchBoundary(root), /production import physical_resources: allowed 0/u);
+  write(existing, production);
+  write(added, production);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /new\/moon\.pkg: production import execution_relation: allowed 0/u);
 });
