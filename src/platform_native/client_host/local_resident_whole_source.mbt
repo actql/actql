@@ -135,7 +135,14 @@ async fn NativeLocalResidentWholeSource::read(
       returned=result.stopped,
     )
     is Err((issue, _)) {
-    return { ..result, failure: Some(DuckDB(issue)), }
+    let failure = if issue.observed_row_limit() {
+      NativeLocalSourceReadFailure::RowLimit(
+        "The Source read exceeded its row limit",
+      )
+    } else {
+      NativeLocalSourceReadFailure::SourceUnavailable
+    }
+    return { ..result, failure: Some(failure), }
   }
   if responses.consume_observation() is Err(_) ||
     @rows.finish_row_run(run) is Err(_) {
@@ -165,10 +172,16 @@ fn resident_whole_source_physical(
 ) -> Result[@resident.ResidentSourcePhysical, NativeLocalFilePreparationIssue] {
   match cooperative {
     Some(read) => Ok(@resident.Cooperative(read))
-    None =>
-      @duckdb.load_library(settings.duckdb_library)
-      .map(@resident.native_resident_source_physical)
-      .map_err(_ => Installation)
+    None => {
+      guard @native_engine.installed_native_source_engine(
+          settings.engine_registration,
+        )
+        is Some(load) &&
+        load(settings.engine_library) is Some(physical) else {
+        return Err(Installation)
+      }
+      Ok(physical)
+    }
   }
 }
 
@@ -203,7 +216,7 @@ fn prepare_resident_whole_input(
       prepared,
       original,
       contracts,
-      settings.engine_registration(),
+      settings.engine_registration,
       physical_limits.max_rows,
       {
         max_bytes: frame.max_bytes,

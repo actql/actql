@@ -1,10 +1,10 @@
 ///|
-/// Retained Local Values execution over the original Compute task graph.
-/// Checked strategy, resource Ledger and managed completions remain owned by
-/// their existing modules; this adapter drives only their installed operations.
+/// Retain the original Compute task graph and any Local result readers.
+/// A registered physical engine can complete the same graph without a Local
+/// reader for its result.
 pub struct LocalValuesExecution {
   run : @strategy.CapturedDAG
-  priv primary : ValuesResultRead
+  priv primary : ValuesResultRead?
   available : Ref[Bool]
   priv require_current : () -> Bool
   priv tasks : ((Int32) -> ValuesResultRead?, () -> Bool)
@@ -18,7 +18,8 @@ fn finish_local_values_execution(
   tasks : ((Int32) -> ValuesResultRead?, () -> Bool),
   result : Int32,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionIssue] {
-  guard (tasks.0)(result) is Some(primary) else { return Err(MissingOutput) }
+  let primary = (tasks.0)(result)
+  guard primary is Some(_) else { return Err(MissingOutput) }
   Ok({ run, primary, available, require_current, tasks, })
 }
 
@@ -94,6 +95,7 @@ pub(all) enum LocalValuesExecutionIssue {
   Estimate(@host_driver.AdaptiveEstimateIssue[@strategy.RunIssue])
   FinalizationLimit
   MissingOutput
+  Compute(Error)
 }
 
 ///|
@@ -147,15 +149,15 @@ fn failed_local_values_execution(
 ///|
 pub fn LocalValuesExecution::completed_output(
   self : LocalValuesExecution,
-) -> @execution.ManagedCompletedOutput[Int32] {
-  self.primary.completed
+) -> @execution.ManagedCompletedOutput[Int32]? {
+  self.primary.map(primary => primary.completed)
 }
 
 ///|
 pub fn LocalValuesExecution::material(
   self : LocalValuesExecution,
 ) -> @execution.ManagedRetainedOutput[Int32]? {
-  (self.primary.material)()
+  self.primary.bind(primary => (primary.material)())
 }
 
 ///|
@@ -168,9 +170,10 @@ pub fn LocalValuesExecution::rows(
   if !(self.require_current)() || !self.available.val {
     return Err(Fenced)
   }
+  guard self.primary is Some(primary) else { return Err(MissingOutput) }
   let rows : Array[String] = []
-  for index in 0..<(self.primary.output_rows)() {
-    match (self.primary.output_row)(index) {
+  for index in 0..<(primary.output_rows)() {
+    match (primary.output_row)(index) {
       Ok(row) => rows.push(row)
       Err(issue) => return Err(issue)
     }

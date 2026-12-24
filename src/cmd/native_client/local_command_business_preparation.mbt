@@ -131,8 +131,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     environment,
     settings.principal,
     scope,
-    eligible=configuration.sources.resident() is None &&
-      configuration.sources.https_site() is None,
+    eligible=configuration.sources.allows_project_directory(),
   )
   let (http_context, http_ports) = if configuration.sources.https_site()
     is Some(_) {

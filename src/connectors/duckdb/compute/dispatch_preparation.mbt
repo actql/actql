@@ -39,36 +39,45 @@ pub fn prepare_duckdb_dispatch_candidate(
   join_ceiling : Int64?,
   max_entries : Int32,
 ) -> Result[DuckDBDispatchPreparation, DuckDBComputeCandidateIssue] {
-  let work = match join_ceiling {
-    Some(required) => {
-      let query = match compile_duckdb_join_candidate(request, compilation) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let maximum = @connector.fixed_compute_request_capacity(request).max_rows
-      let ceiling = if required < maximum.to_int64() {
-        required.to_int()
-      } else {
-        maximum
-      }
-      DispatchPreparationWork::Join(query, validation, ceiling)
+  let owner = @connector.fixed_compute_request_owner(request)
+  let prepared = @lower.bound_preparation(owner)
+  let work = if @lower.node_at(prepared, 0) is Some(node) &&
+    @lower.node_input_target(node, 1) is Some(_) {
+    let query = match compile_duckdb_join_candidate(request, compilation) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
-    None => {
-      let candidate = match
-        duckdb_fixed_compute_candidate(
-          registration,
-          request,
-          "owned_input",
-          compilation,
-          [],
-          { transfer_bytes: None, retained_bytes: None, money_units: None, },
-          max_entries,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      DispatchPreparationWork::Ready(candidate)
+    // A statically discharged output check may leave no runtime graph
+    // obligation. The checked kernel still owns the authored bound.
+    let checked_ceiling = match join_ceiling {
+      Some(_) => join_ceiling
+      None => @duckdb.native_inner_join_output_limit(query.query)
     }
+    guard checked_ceiling is Some(required) else {
+      return Err(Request(CapacityContract))
+    }
+    let maximum = @connector.fixed_compute_request_capacity(request).max_rows
+    let ceiling = if required < maximum.to_int64() {
+      required.to_int()
+    } else {
+      maximum
+    }
+    DispatchPreparationWork::Join(query, validation, ceiling)
+  } else {
+    let candidate = match
+      duckdb_fixed_compute_candidate(
+        registration,
+        request,
+        "owned_input",
+        compilation,
+        [],
+        { transfer_bytes: None, retained_bytes: None, money_units: None, },
+        max_entries,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    DispatchPreparationWork::Ready(candidate)
   }
   Ok({ registry, registration, request, work, max_entries, bound: false, })
 }

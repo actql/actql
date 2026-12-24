@@ -1,4 +1,14 @@
 ///|
+/// The fields of the operator-selected Run installation.
+pub fn client_local_run_installation_fields() -> Array[String] {
+  [
+    "namespace_id", "store_name", "store_authority_cid", "store_capacity_bytes",
+    "store_objects", "store_record_bytes", "result_payload_bytes", "retention_policy_wire",
+    "source_free", "compute_engine",
+  ]
+}
+
+///|
 /// The fields in the selected Run original's source_free section.
 pub fn client_local_run_source_free_fields() -> Array[String] {
   [
@@ -53,11 +63,10 @@ pub fn client_local_run_policy_metadata_cursor(
     local_policy_source_fields(native_field.value, ["run"])
     is Some(native_fields) &&
     local_policy_source_field(native_fields, "run") is Some(run_field) &&
-    local_policy_source_fields(run_field.value, [
-      "namespace_id", "store_name", "store_authority_cid", "store_capacity_bytes",
-      "store_objects", "store_record_bytes", "result_payload_bytes", "retention_policy_wire",
-      "source_free",
-    ])
+    local_policy_source_fields(
+      run_field.value,
+      client_local_run_installation_fields(),
+    )
     is Some(run_fields) &&
     local_policy_source_field(run_fields, "source_free") is Some(values_field) &&
     local_policy_source_fields(
@@ -79,11 +88,11 @@ pub fn client_local_run_policy_metadata_cursor(
   let run : @source.Node = {
     ..run_field.value,
     value: @source.Object(
-      run_fields.map(field => {
-        if field.key == "source_free" {
-          { ..field, value: values, }
-        } else {
-          field
+      run_fields.filter_map(field => {
+        match field.key {
+          "compute_engine" => None
+          "source_free" => Some({ ..field, value: values, })
+          _ => Some(field)
         }
       }),
     ),

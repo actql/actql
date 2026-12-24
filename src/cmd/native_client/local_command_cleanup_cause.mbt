@@ -203,6 +203,7 @@ fn command_preparation_cleanup_cause(
             UnsupportedGraph => "EffectHostGraph"
             MissingLocalModule => "EffectHostModule"
             Driver(_) => "EffectHostDriver"
+            Compute(_) => "EffectHostCompute"
             Estimate(_) => "EffectHostEstimate"
             FinalizationLimit => "EffectHostFinalization"
             MissingOutput => "EffectHostOutput"

@@ -49,12 +49,15 @@ pub fn attach_fixed_producer_stream_measurement(
     stream.reading ||
     stream.rows != 0 ||
     stream.measurement is Some(_) ||
-    !physical_equal(stream.owner, producer_read_receiver(measurement.inputs[0])) ||
+    !physical_equal(
+      stream.owner,
+      fixed_relation_read_receiver(measurement.inputs[0]),
+    ) ||
     stream.target != measurement.target {
     return Err(ForeignInput)
   }
   for input in measurement.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return Err(ForeignInput)
     }
   }
@@ -148,14 +151,17 @@ pub fn finish_fixed_producer_stream_measurement(
     !measurement.identity.val &&
     receipt.measurement_identity is Some(identity) &&
     physical_equal(identity, measurement.identity) &&
-    physical_equal(receipt.owner, producer_read_receiver(measurement.inputs[0])) &&
+    physical_equal(
+      receipt.owner,
+      fixed_relation_read_receiver(measurement.inputs[0]),
+    ) &&
     receipt.target == measurement.target &&
     receipt.rows == measurement.streamed_rows else {
     return Err(ForeignInput)
   }
   measurement.identity.val = true
   for input in measurement.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return Err(ForeignInput)
     }
   }
@@ -176,12 +182,32 @@ pub fn fixed_producer_stream_measurement_matches(
   max_rows : Int32,
   max_value_bytes : Int32,
 ) -> Bool {
+  fixed_relation_stream_measurement_matches(
+    value,
+    inputs.map(fixed_completed_relation_read),
+    receipt,
+    max_rows,
+    max_value_bytes,
+  )
+}
+
+///|
+pub fn fixed_relation_stream_measurement_matches(
+  value : FixedProducerStreamMeasuredOutput,
+  inputs : Array[FixedRelationRead],
+  receipt : AdmittedOutputStreamReceipt,
+  max_rows : Int32,
+  max_value_bytes : Int32,
+) -> Bool {
   if inputs.length() != value.measurement.inputs.length() {
     return false
   }
   for index in 0..<inputs.length() {
-    if !physical_equal(value.measurement.inputs[index], inputs[index]) ||
-      !producer_read_available(inputs[index]) {
+    if !fixed_relation_read_exact(
+        value.measurement.inputs[index],
+        inputs[index],
+      ) ||
+      !fixed_relation_read_available(inputs[index]) {
       return false
     }
   }

@@ -189,7 +189,8 @@ pub fn[T] retained_producer_columns(
 struct TrustedRetainedOutputPort[P] {
   generated : CompletionPreparation
   target : @pipeline.Target
-  inputs : Array[ProducerRead]
+  inputs : Array[FixedRelationRead]
+  input_bindings : Array[ProducerBindingIdentity]
   verify : (P) -> RetainedOutputMaterial?
 }
 
@@ -206,19 +207,41 @@ pub fn[P] prepare_trusted_retained_output_port(
   verify : (P) -> RetainedOutputMaterial?,
   inputs? : Array[ProducerRead],
 ) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue] {
-  // Reuse the same bounded target/retention/port checks as row-backed output.
-  // This validator is never used to construct a row-backed completion.
-  match
-    validate_trusted_output_contract(
-      generated, target, max_entries, max_name_bytes, inputs,
+  prepare_trusted_retained_output_port_for_fixed_inputs(
+    generated,
+    target,
+    max_entries,
+    max_name_bytes,
+    verify,
+    inputs?=inputs.map(reads => reads.map(fixed_completed_relation_read)),
+  )
+}
+
+///|
+pub fn[P] prepare_trusted_retained_output_port_for_fixed_inputs(
+  generated : CompletionPreparation,
+  target : @pipeline.Target,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  verify : (P) -> RetainedOutputMaterial?,
+  inputs? : Array[FixedRelationRead],
+) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue] {
+  let (_, _, input_bindings) = match
+    validate_trusted_output_contract_with_inputs(
+      generated,
+      target,
+      max_entries,
+      max_name_bytes,
+      inputs.map(reads => reads.map(trusted_output_fixed_relation_input)),
     ) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(value) => value
   }
   Ok({
     generated,
     target,
     inputs: inputs.map(values => values.copy()).unwrap_or([]),
+    input_bindings,
     verify,
   })
 }
@@ -231,7 +254,7 @@ pub fn[P] complete_trusted_retained_output(
   proof : P,
 ) -> Result[CompletedOutput, TrustedOutputIssue] {
   for input in port.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return Err(ForeignInputs)
     }
   }
@@ -250,7 +273,7 @@ pub fn[P] complete_trusted_retained_output(
   }
   // A verifier must not revoke an input while reporting completion.
   for input in port.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return Err(ForeignInputs)
     }
   }
@@ -266,7 +289,7 @@ pub fn[P] complete_trusted_retained_output(
       material,
     ),
     _producer_inputs: [],
-    input_bindings: port.inputs.map(input => input.bound.identity),
+    input_bindings: port.input_bindings,
     live: None,
   }
   Ok({

@@ -435,11 +435,11 @@ test "registered fixed Compute candidates keep the same capture and Local execut
   }
   let compiled = @connector.fixed_compute_choice_payload(native_choice, fast).unwrap()
   assert_true(
-    physical_equal(
+    @execution.fixed_relation_read_exact(
       @duckdb.fixed_import_input(
         @duckdb.fixed_compute_import(compiled, 0).unwrap(),
       ),
-      input,
+      @execution.fixed_completed_relation_read(input),
     ),
   )
   assert_eq(

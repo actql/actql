@@ -1,0 +1,7 @@
+supported_targets = "js"
+
+import {
+  "actql/actql/connectors/duckdb/host" @physical,
+  "actql/actql/connectors/duckdb/host_node" @node,
+  "moonbitlang/core/async/js_async",
+}

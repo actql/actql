@@ -7,7 +7,7 @@ import type {HostCapacityPolicy} from '@actql/node';
 import {hostResultStorePolicy} from '../../adapters/host-node/host-result-service-recipe.cjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission as permission,
-  writeFiniteSourcePolicyFixture} from '../test-native-local-source-result.mjs';
+  selectFixtureCompute, writeFiniteSourcePolicyFixture} from '../test-native-local-source-result.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
 type OpenInput = {
@@ -112,7 +112,8 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
       ...(acquisitionPlanning === undefined ? {} : {acquisition_planning: acquisitionPlanning})};
   });
   const [primary, ...additional] = bindings;
-  Object.assign(resident, primary, {duckdb_library: library});
+  Object.assign(resident, primary);
+  resident.engine.library = library;
   if (additional.length) resident.additional_sources = additional;
   const queryAliases = sources.flatMap(({alias}, index) => {
     if (alias === undefined) return [];
@@ -123,6 +124,7 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
       schema_contract_cid: (view.output as {schema: {cid: string}}).schema.cid}];
   });
   if (queryAliases.length) Object.assign(resident, {query_aliases: queryAliases});
+  run.native.run.compute_engine = selectFixtureCompute(resident, library);
   const written = await writeFiniteSourcePolicyFixture({artifactDirectory: runtime, artifact, root: directory,
     sourceDirectory: configurationDirectory, run, read, source, configured: environment,
     environmentName: 'environment.json', capacity, configuredHttps});

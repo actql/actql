@@ -402,7 +402,9 @@ pub fn compute_host_count(
   if columns {
     @duckdb.fixed_import_column_count(imported)
   } else {
-    @execution.producer_read_row_count(@duckdb.fixed_import_input(imported))
+    @execution.fixed_relation_read_row_count(
+      @duckdb.fixed_import_input(imported),
+    )
   }
 }
 

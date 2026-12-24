@@ -1749,6 +1749,8 @@ pub let client_local_run_explanation_facts_limit : Int32
 
 pub fn client_local_run_explanation_facts_point(String) -> ClientJournalPhysicalKey
 
+pub fn client_local_run_installation_fields() -> Array[String]
+
 pub fn client_local_run_policy_metadata_cursor(Bytes) -> Result[@decode_core.Cursor, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_run_policy_original_body(ClientLocalRunPolicyOriginal) -> Bytes

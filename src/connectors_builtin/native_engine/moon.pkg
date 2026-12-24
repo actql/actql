@@ -1,0 +1,15 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/connectors_builtin" @builtin,
+  "actql/actql/connector_sdk" @connector,
+  "actql/actql/connectors/duckdb/adapters/native" @library,
+  "actql/actql/connectors/duckdb/host" @physical,
+  "actql/actql/connectors/duckdb/host_native" @driver,
+  "actql/actql/connectors/duckdb/standard_host" @dispatch,
+  "actql/actql/client_local_host" @local,
+  "actql/actql/execution_relation" @execution,
+  "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/platform_native/remote_resident_host" @source,
+  "actql/actql/run_publication_host" @publication,
+}

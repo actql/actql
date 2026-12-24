@@ -19,12 +19,14 @@ import {composeInstalledCheckEnvironment} from '../../../host-node/installed-che
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
+import {writeDeclaredQuerySource} from '../../../../scripts/fixtures/native-file-query-adoption.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {inspectNativeLocalSourceFixture, residentSourceFixturePermission} from
+import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
 
 type Common = typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
 type RowDeclaration = Pick<Common,
@@ -40,6 +42,7 @@ async function connectInstalled(): Promise<typeof import('@actql/node')> {
   return import(pathToFileURL(resolveInstalled('@actql/node')).href);
 }
 const coldMode = 'calendar-cold-read';
+const fileComputeColdMode = 'calendar-file-compute-cold-read';
 const connectorId = 'fixture';
 const resource = 'calendars';
 const resultName = 'calendars';
@@ -145,10 +148,11 @@ async function readCold(inputPath: string) {
   process.stdout.write(JSON.stringify({pid: process.pid, runId, credentialReads}));
 }
 
-async function adoptCalendar(t: TestContext, {holdFirstReply, probe, withDatabase = false}: {
+async function adoptCalendar(t: TestContext, {holdFirstReply, probe, withDatabase = false, withFile = false}: {
   holdFirstReply?: () => Promise<void>;
   probe?: AdoptedHttpSourceProbe;
   withDatabase?: boolean;
+  withFile?: boolean;
 } = {}) {
   const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(nativeBinary, 'Select the installed Native CLI platform package');
@@ -221,7 +225,9 @@ async function adoptCalendar(t: TestContext, {holdFirstReply, probe, withDatabas
     directory, scratch: scratch.path, runtime, profile, site, siteFile, environment, connection,
   }) : await adoptHttpsSiteForTest({directory, profile, site, siteFile,
     environment, artifactDirectory: runtime,
-    realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
+    realization: 'row-source-acquired', sourceConnection: connection, resources: [resource],
+    results: [withFile ? 'main' : resultName], sourceInOperatorConfig: withFile,
+    prepareOperator: withFile ? source => declareCalendarFile(source, directory) : undefined});
   assert.deepEqual(provider.seen(), []);
 
   const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
@@ -315,6 +321,7 @@ async function openCalendarClients(transport: 'local' | 'https', fixture: Awaite
     });
     const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
     return {
+      endpoint, token, ca: certificates.ca.toString('utf8'),
       connect: () => connect({mode: 'remote', endpoint, token, durability: 'durable'}),
       close: closeHost,
     };
@@ -324,10 +331,148 @@ async function openCalendarClients(transport: 'local' | 'https', fixture: Awaite
   }
 }
 
+const fileConnection = 'files/calendar-fixture';
+const fileRows = [{key: 'file-a5-17', role: 'reader', value: 17}, {key: 'file-a5-29', role: 'reader', value: 29}];
+const fileComputeColumns = [
+  {name: 'calendar_id', contract: {nullable: false, type: 'string'}},
+  {name: 'file_id', contract: {nullable: false, type: 'string'}},
+  {name: 'value', contract: {nullable: false, type: 'number'}},
+];
+const fileComputeRows = [
+  {calendar_id: 'one', file_id: 'file-a5-17', value: 17},
+  {calendar_id: 'one', file_id: 'file-a5-29', value: 29},
+  {calendar_id: 'two', file_id: 'file-a5-17', value: 17},
+  {calendar_id: 'two', file_id: 'file-a5-29', value: 29},
+];
+
+async function declareCalendarFile(source: string, directory: string) {
+  const configPath = join(source, 'config.json');
+  const accountPath = join(source, 'account.json');
+  const runPath = join(source, 'run-installation.json');
+  const [config, account, run] = await Promise.all(
+    [configPath, accountPath, runPath].map(path => readFile(path, 'utf8').then(JSON.parse)));
+  await writeDeclaredQuerySource({source, directory, connection: fileConnection, local: config.native.local, account,
+    sources: [{resource: 'records', alias: 'files.records', rows: fileRows,
+      schema: {key: {nullable: false, type: 'string'}, role: {nullable: false, type: 'string'},
+        value: {nullable: false, type: 'number'}}, facts: {relation_keys: {candidate_keys: [['key']]}}}]});
+  type Entry = ReturnType<typeof residentSourceFixturePermission>;
+  account.entries = account.entries.filter(({entry_id}: Entry) => entry_id !== 'read-answer')
+    .sort((left: Entry, right: Entry) => left.entry_id.localeCompare(right.entry_id));
+  const {sourceOriginal} = await inspectNativeLocalSourceFixture();
+  const duckdbApi = createRequire(resolveInstalled('@duckdb/node-api'));
+  const bindings = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
+  const component = bindings.resolve(`@duckdb/node-bindings-${process.platform}-${process.arch}/package.json`);
+  const library = join(dirname(component), process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so');
+  run.native.run.compute_engine = selectFixtureCompute(sourceOriginal.native.source, library);
+  await Promise.all([
+    writeFile(configPath, canonicalJson(config)), writeFile(accountPath, canonicalJson(account)),
+    writeFile(runPath, canonicalJson(run)),
+  ]);
+}
+
+function fileComputeProgram() {
+  return {version: 'actql/0.1', id: 'calendar-file-compute', stages: [{id: 'combine', inputs: {
+    calendars: {connector: connectorId, resource, view: 'records'},
+    records: {connector: fileConnection, resource: 'records', view: 'records'},
+  }, steps: [{from: 'calendars', as: 'joined', join: {with: 'records', kind: 'inner', max_output_rows: 4,
+    on: [{left: 'access_role', right: 'role'}], select: {calendar_id: 'left.id', file_id: 'right.key', value: 'right.value'}}}],
+  results: {main: {from: 'joined', fields: fileComputeColumns.map(({name}) => name)}}}],
+  results: {main: {from: {stage: 'combine', result: 'main'}}}};
+}
+
+async function fileComputeResult(execution: Execution) {
+  const result = execution.result('main');
+  const {resultArtifactCid, resultSchemaCid, columns} = await result.describe();
+  assert.match(resultArtifactCid, /^sha256:[0-9a-f]{64}$/u);
+  assert.deepEqual(columns, fileComputeColumns);
+  const actualRows = await result.all();
+  assert.deepEqual(actualRows, fileComputeRows);
+  return {resultArtifactCid, resultSchemaCid, rows: actualRows};
+}
+
+async function readFileComputeCold(inputPath: string) {
+  const {endpoint, token, submissionRef}: {endpoint: string; token: string; submissionRef: SubmissionReference} =
+    JSON.parse(await readFile(inputPath, 'utf8'));
+  const {connect} = await connectInstalled();
+  await using client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
+  const lookup = await client.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  assert.deepEqual(lookup.submissionRef, submissionRef);
+  const execution = await client.attach(lookup.admission.ref);
+  const state = await execution.status();
+  assertClean(state);
+  process.stdout.write(JSON.stringify({pid: process.pid, ref: execution.ref, runId: state.run_id,
+    result: await fileComputeResult(execution)}));
+}
+
+async function testFileCompute(t: TestContext) {
+  const fixture = await adoptCalendar(t, {withFile: true});
+  const {scratch, configuration, directory, requests, expectedRequests} = fixture;
+  const dataPath = join(directory, 'query-source.json');
+  const data = await readFile(dataPath);
+  const requireInstalled = createRequire(new URL('adapters/connectors/duckdb/node/native-runtime.mjs', localPackage));
+  const physical = observeDuckDbCompute(requireInstalled('@duckdb/node-api'));
+  t.after(() => physical.restore());
+  t.after(() => t.diagnostic(JSON.stringify(physical.executions().map(({kind, rows}) => ({kind, rows})))));
+
+  const remote = await openCalendarClients('https', fixture);
+  let original: {ref: RunReference; runId: string; result: Awaited<ReturnType<typeof fileComputeResult>>};
+  let submissionRef: SubmissionReference;
+  try {
+    await using client = await remote.connect();
+    const program = fileComputeProgram();
+    const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
+    assert.equal(check.outcome, 'completed', JSON.stringify(check));
+    assert.equal(check.report.verdict, 'verified', JSON.stringify(check.report));
+    assert.deepEqual(requests(), []);
+    assert.equal(physical.attempts(), 0);
+    submissionRef = client.newSubmission({nonce: program.id});
+    const execution = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+    const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    assertClean(state);
+    assert.equal(state.result_available, true);
+    original = {ref: execution.ref, runId: state.run_id, result: await fileComputeResult(execution)};
+  } finally {
+    await remote.close();
+  }
+  assert.deepEqual(requests(), expectedRequests);
+
+  assert(fileRowsReachedJoin(physical.executions(), fileRows, fileComputeRows.length),
+    'DuckDB must execute the File-bound INSERTs and read their relation in the four-row JOIN on the same connection');
+  const physicalCount = physical.attempts();
+
+  const coldHost = await openCalendarClients('https', fixture);
+  try {
+    assert('endpoint' in coldHost);
+    const inputPath = join(configuration, 'file-compute-cold.json');
+    const caPath = join(configuration, 'file-compute-cold-ca.pem');
+    await Promise.all([
+      writeFile(inputPath, JSON.stringify({endpoint: coldHost.endpoint, token: coldHost.token, submissionRef}), {flag: 'wx'}),
+      writeFile(caPath, coldHost.ca, {flag: 'wx'}),
+    ]);
+    const child = execute(process.execPath, [fileURLToPath(import.meta.url), fileComputeColdMode, inputPath], {
+      env: {...process.env, NODE_EXTRA_CA_CERTS: caPath}, timeout: 30_000, maxBuffer: 64 * 1024,
+    });
+    assert.notEqual(child.child.pid, process.pid);
+    assert.deepEqual(JSON.parse((await child).stdout), {pid: child.child.pid, ...original});
+  } finally {
+    await coldHost.close();
+  }
+  assert.deepEqual(requests(), expectedRequests, 'Cold SDK adds zero Calendar requests');
+  assert.equal(physical.attempts(), physicalCount, 'Cold SDK adds zero DuckDB INSERTs or JOINs');
+  assert.deepEqual(await readFile(dataPath), data);
+  scratch.passed();
+}
+
 
 if (process.argv[2] === coldMode) {
   assert(process.argv[3]);
   await readCold(process.argv[3]);
+} else if (process.argv[2] === fileComputeColdMode) {
+  assert(process.argv[3]);
+  await readFileComputeCold(process.argv[3]);
+} else if (process.env.ACTQL_TEST_CALENDAR_FILE_COMPUTE === '1') {
+  test('Calendar and declared File rows reach a physical DuckDB JOIN and the same cold Result', testFileCompute);
 } else {
   testAdoptedHttpSourceContract({
     connector: 'Calendar', connect: (await connectInstalled()).connect,

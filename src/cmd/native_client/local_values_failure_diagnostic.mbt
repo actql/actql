@@ -52,6 +52,7 @@ fn local_values_failure_tags(
   emit(10, 9L)
   let family = match issue {
     AuthorizationDenied => 1L
+    SourceDelegationUnavailable => 10L
     UnsupportedProfile => 2L
     Configuration => 3L
     Journal(original) => {
@@ -106,6 +107,7 @@ fn local_values_failure_tags(
           UnsupportedGraph => 3L
           MissingLocalModule => 4L
           Driver(_) => 5L
+          Compute(_) => 11L
           Estimate(_) => 6L
           FinalizationLimit => 7L
           MissingOutput => 8L
@@ -123,6 +125,7 @@ fn local_values_failure_tags(
           Transformation(_) => 4L
           Preparation(_) => 5L
           Selection(_) => 6L
+          Compute(_) => 7L
           Export(cause) => {
             if cause is @run_host.Output(original) {
               emit(13, local_completed_export_issue_tag(original))

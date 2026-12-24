@@ -115,7 +115,7 @@ pub fn prepare_native_performance_input(@standard_host.StrategyHostDispatch, @ex
 
 pub fn prepare_native_read_only_source_binding(@host.NativeHostConfiguration, String, Int64) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue]
 
-pub fn prepare_native_standard_compute_dispatch(@physical_strategy.CheckedDAG, @physical_strategy.CheckedDAG, @physical_resources.Ledger, Array[@execution_relation.GeneratedSequence], @standard_host.TaskDispatchLimits, Array[@standard_host.DispatchEstimateProfile], local_original? : (@connector_sdk.CapabilityRegistry, @actql/actql/connectors/local/driver.LocalDispatchPreparation)?) -> Result[(@standard_host.StrategyDispatchPreparation, Array[@standard_host.DispatchEstimateProfile]), NativeStandardStrategyRunIssue]
+pub fn prepare_native_standard_compute_dispatch(@physical_strategy.CheckedDAG, @physical_strategy.CheckedDAG, @physical_resources.Ledger, ArrayView[@execution_relation.GeneratedSequence], @standard_host.TaskDispatchLimits, Array[@standard_host.DispatchEstimateProfile], local_original? : (@connector_sdk.CapabilityRegistry, @actql/actql/connectors/local/driver.LocalDispatchPreparation)?) -> Result[(@standard_host.StrategyDispatchPreparation, Array[@standard_host.DispatchEstimateProfile]), NativeStandardStrategyRunIssue]
 
 pub fn prepare_native_standard_policy_consultation(@standard_host.StrategyHostDispatch, @http_client.Client, @trusted_clock.NativeTrustedClock, String, String, String, String, String, Int64, Int32, (@physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyCandidateSet) -> Bool) -> Result[NativeStandardPolicyConsultation?, NativeStandardPolicyIssue]
 
@@ -159,6 +159,7 @@ pub(all) enum CooperativeSourceFailure {
   SourceNotCurrent
   Capture
 }
+pub fn CooperativeSourceFailure::observed_row_limit(Self) -> Bool
 
 pub(all) enum NativeAcquisitionExecutionIssue {
   RuntimeState

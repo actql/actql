@@ -3452,7 +3452,7 @@ fn collection_request_publication_case(
   let transformation = @publication_host.start_captured_managed_result_publication_export(
     publication.run.unwrap(),
     0,
-    output.completed_output(),
+    output.completed_output().unwrap(),
     bridge,
     export_output,
     limits,
@@ -4212,7 +4212,13 @@ fn collection_node_callback_order(
   }
   guard lookup(result) is Some(primary) else { return reject(MissingOutput) }
   let cleanup = () => close_local_values_tasks(run, tasks)
-  Ok({ run, primary, available, require_current, tasks: (lookup, cleanup), })
+  Ok({
+    run,
+    primary: Some(primary),
+    available,
+    require_current,
+    tasks: (lookup, cleanup),
+  })
 }
 
 ///|

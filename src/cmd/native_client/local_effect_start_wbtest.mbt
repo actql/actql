@@ -431,7 +431,7 @@ test "CLI first Effect binding remains the nominal owner through Local Values Co
   assert_true(
     @strategy.captured_any_result_borrow_matches_managed(
       @strategy.captured_effect_input_borrow(input),
-      execution.completed_output(),
+      execution.completed_output().unwrap(),
     ),
   )
   assert_eq(materials.request, Some(original.request))

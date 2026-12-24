@@ -33,7 +33,7 @@ pub fn reuse_fixed_import_values(stream : FixedImportStream) -> Bool {
   if !@execution.reuse_retained_scan_values(stream.scan) {
     return false
   }
-  stream.rows = @execution.producer_read_row_count(stream.owner.input)
+  stream.rows = @execution.fixed_relation_read_row_count(stream.owner.input)
   stream.values_reused = true
   true
 }
@@ -112,12 +112,11 @@ pub fn prepare_fixed_import_stream(
   wire : @execution.RowWireLimits,
   max_batch_bytes : Int32,
 ) -> Result[FixedImportStream, FixedImportStreamIssue] {
+  guard @execution.fixed_relation_read_completed(owner.input) is Some(input) else {
+    return Err(Content(Unavailable))
+  }
   @execution.prepare_retained_producer_scan(
-    owner.input,
-    max_rows,
-    values,
-    wire,
-    max_batch_bytes,
+    input, max_rows, values, wire, max_batch_bytes,
   )
   .map(scan => FixedImportStream::{
     owner,
@@ -179,7 +178,7 @@ fn finish_fixed_import_row(
     return Ok([])
   }
   let parameters = []
-  let schema = @execution.producer_read_schema(stream.owner.input)
+  let schema = @execution.fixed_relation_read_schema(stream.owner.input)
   for column, value in values {
     let field = @schema.field_at(schema, column).unwrap()
     // Use the receiving column's contract exactly as the cell-backed importer
@@ -219,7 +218,7 @@ pub fn finish_fixed_import_stream(
     Ok(verified) => verified
     Err(issue) => return Err(Content(issue))
   }
-  if !@execution.verified_producer_scan_matches(verified, stream.owner.input) {
+  if !fixed_import_scan_matches(stream.owner, verified) {
     return Err(Content(Unavailable))
   }
   if stream.demand is Some(demand) {
@@ -254,4 +253,13 @@ pub fn attach_fixed_import_measurement(
       Content(InputGuard(issue))
     },
   )
+}
+
+///|
+fn fixed_import_scan_matches(
+  owner : FixedImport,
+  verified : @execution.VerifiedProducerScan,
+) -> Bool {
+  @execution.fixed_relation_read_completed(owner.input) is Some(input) &&
+  @execution.verified_producer_scan_matches(verified, input)
 }

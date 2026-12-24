@@ -12,6 +12,11 @@ pub(all) enum CooperativeSourceFailure {
 }
 
 ///|
+pub fn CooperativeSourceFailure::observed_row_limit(self : Self) -> Bool {
+  self is TransportFailure(Observed(Some("Rows")))
+}
+
+///|
 pub type NativeCooperativeSourceRead = @duckdb_host.CooperativeSourceReader[
   CooperativeSourceFailure,
 ]

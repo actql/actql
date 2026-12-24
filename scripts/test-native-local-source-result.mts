@@ -35,14 +35,18 @@ type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resu
 type SourceBinding = {source_ref: string; source_contract_cid: string; database_file: string;
   memory_bytes: number; schema: string; table: string};
 type SourceRate = {fixed_ms: number; per_row_ms: number};
-type SourceFixture = {native: {source: SourceBinding & {duckdb_library?: string; contracts: Record<string, string>;
+type SourceFixture = {native: {source: SourceBinding & {engine: {registration: string; library: string}; contracts: Record<string, string>;
+  dispatch: JsonObject; imports: JsonObject; transfer_bytes: number; execution_bytes: number;
   estimates: {local_rates: SourceRate[]; native_rates: SourceRate[]; native_capacity: {execution_bytes: number}}[];
   search: {max_offers?: number | null; max_strategies?: number | null;
     max_work?: number | null; max_revisions?: number | null};
   ledger: {attempts: number; retained_bytes: number; execution_bytes: number}; additional_sources?: SourceBinding[]}}};
+type FixtureComputeSettings = Pick<SourceFixture['native']['source'],
+  'engine' | 'dispatch' | 'estimates' | 'search' | 'imports' | 'transfer_bytes' | 'execution_bytes'>;
 type DistinctSources = 'forward' | 'reverse' | 'deny-right' | 'broad-right';
 type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number;
   store_name: string; store_authority_cid: string; store_capacity_bytes?: number; store_objects?: number;
+  compute_engine?: FixtureComputeSettings;
   source_free?: {registry: string; values: string; fragment: string; ordered?: string;
     result_policy_cid: string; result_policy_wire: string; values_max_rows?: number}}}};
 type ReadFixture = {native: {result_read: {data_policy_cids: string[]; result_names: string[];
@@ -95,6 +99,11 @@ export function verifyNativeLocalCheckEnvironmentOriginal(bytes: Buffer) {
   assert(Buffer.from(canonicalText(environment), 'utf8').equals(Buffer.from(bytes)),
     'The original Check Environment must contain exact canonical bytes');
   return environment;
+}
+
+export function selectFixtureCompute(source: SourceFixture['native']['source'], library: string): FixtureComputeSettings {
+  const {dispatch, estimates, search, imports, transfer_bytes, execution_bytes} = source;
+  return {engine: {...source.engine, library}, dispatch, estimates, search, imports, transfer_bytes, execution_bytes};
 }
 
 export async function inspectNativeLocalSourceFixture(multipleResults = false) {
@@ -510,6 +519,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     const runInstallation = structuredClone(selected.runOriginal);
     const readInstallation = structuredClone(selected.readOriginal);
     const installation = structuredClone(selected.sourceOriginal);
+    runInstallation.native.run.compute_engine = selectFixtureCompute(installation.native.source, duckdbLibrary);
     readInstallation.native.result_read.result_names = resultNames;
     readInstallation.native.result_read.data_policy_cids = [selected.readPolicyCid];
     const finite = multipleResults
@@ -518,12 +528,10 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       : undefined;
     if (finite) {
       environment.ACTQL_NATIVE_LOCAL_RUNTIME = finite.runtime;
-      await writeFile(join(root, 'run-installation.json'), canonicalText(runInstallation));
-    } else {
-      await copyFile(join(fixtures, 'run-installation.json'), join(root, 'run-installation.json'));
     }
+    await writeFile(join(root, 'run-installation.json'), canonicalText(runInstallation));
     await writeFile(join(root, 'read-installation.json'), JSON.stringify(readInstallation));
-    installation.native.source.duckdb_library = duckdbLibrary;
+    installation.native.source.engine.library = duckdbLibrary;
     await writeFile(join(root, 'source-installation.json'), JSON.stringify(installation) + '\r\n');
     const accountEntries = [residentSourceFixturePermission('submit', 'run', finite ? ['publish', 'submit'] : 'submit'),
       residentSourceFixturePermission('run-read', 'run', 'read'), residentSourceFixturePermission('cancel', 'run', 'cancel'),

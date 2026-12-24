@@ -357,7 +357,7 @@ test "same authored Unicode sort Program reserves publication on its original ch
   let transformation = @publication_host.start_captured_managed_result_publication_export(
     publication.run.unwrap(),
     0,
-    execution.completed_output(),
+    execution.completed_output().unwrap(),
     bridge,
     output,
     limits,
@@ -564,7 +564,7 @@ test "same original Request publishes nested Array Result without flat leaf proo
   let transformation = @publication_host.start_captured_managed_result_publication_export(
     publication.run.unwrap(),
     0,
-    execution.completed_output(),
+    execution.completed_output().unwrap(),
     bridge,
     output,
     limits,
@@ -776,7 +776,7 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
     let transformation = @publication_host.start_captured_managed_result_publication_export(
       publication.run.unwrap(),
       index,
-      execution.completed_output(),
+      execution.completed_output().unwrap(),
       bridge,
       output,
       limits,

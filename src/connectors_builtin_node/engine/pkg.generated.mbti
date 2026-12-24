@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors_builtin_node/engine"
+
+import {
+  "actql/actql/connectors/duckdb/adapter",
+  "actql/actql/connectors/duckdb/host",
+  "moonbitlang/core/async/js_async",
+}
+
+// Values
+pub fn installed_engine_compute((String) -> @js_async.Promise[NodeInstalledEngine], String) -> async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise
+
+pub fn installed_engine_read((String) -> @js_async.Promise[NodeInstalledEngine], String) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise
+
+// Errors
+
+// Types and methods
+#external
+pub type NodeInstalledEngine
+
+// Type aliases
+pub type InstalledEngineSourceRead = async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise
+
+pub type NodeInstalledEngineLoader = (String) -> @js_async.Promise[NodeInstalledEngine]
+
+// Traits

@@ -51,6 +51,7 @@ pub struct NativeLocalFileRun {
   mut project_site : NativeLocalSiteSources?
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
+  priv mut compute : NativeLocalFileCompute?
   priv mut dispatch : NativeLocalFileDispatch?
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
@@ -67,6 +68,7 @@ pub fn NativeLocalFileRun::new() -> Self {
     project_site: None,
     declarations: None,
     sources: None,
+    compute: None,
     dispatch: None,
     entry: None,
     work: None,
@@ -415,6 +417,10 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   if self.sources is Some(_) {
     return Err(refuse(InputOriginalUnavailable))
   }
+  let compute = match readers.compute {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(issue))
+  }
   let contracts_wire = match query_contracts() {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -442,6 +448,7 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   )
   .map(sources => {
     self.sources = Some(sources)
+    self.compute = compute
     None
   })
   .map_err(refuse)
@@ -647,6 +654,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
     retire_late_source_acquisition(self.acquisition_failure)
   }
   self.sources = None
+  self.compute = None
   self.dispatch = None
   self.model_recovery = None
   true

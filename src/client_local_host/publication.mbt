@@ -11,6 +11,7 @@ pub struct LocalValuesResultExport {
 pub(all) enum LocalValuesResultExportIssue {
   MissingOutput
   UnknownResult
+  Compute(Error)
   Bridge(@execution.ManagedProducerBridgeIssue)
   Export(@publication_host.PublicationOutputExportIssue)
   Transformation(@publication_host.CapturedClientResultTransformationIssue)
@@ -32,6 +33,10 @@ pub fn LocalValuesExecution::prepare_result_export(
   publication~ : ClientProgramPublication? = None,
   fund_additional_bridge~ : Bool = false,
   borrow_original~ : Bool = false,
+  read_physical_result~ : ((
+    Int32,
+    @publication_host.PublicationOutputExportLimits,
+  ) -> Result[@execution.CompletedOutput?, LocalValuesResultExportIssue])? = None,
 ) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue] {
   if !self.available.val {
     return Err(MissingOutput)
@@ -47,7 +52,17 @@ pub fn LocalValuesExecution::prepare_result_export(
     return Err(UnknownResult)
   }
   guard self.publication_original_for_task(task) is Some(producer) else {
-    return Err(MissingOutput)
+    guard read_physical_result is Some(read) else { return Err(MissingOutput) }
+    return read(task, limits).bind(output => {
+      @publication_host.prepare_captured_result_publication_export(
+        self.run,
+        result_index,
+        limits,
+        converted_output?=output,
+      )
+      .map_err(issue => LocalValuesResultExportIssue::Export(issue))
+      .map(stream => { stream, bridge: None, closed: false, })
+    })
   }
   let managed = producer.completed
   if borrow_original &&
@@ -232,7 +247,7 @@ pub fn LocalValuesExecution::prepare_captured_result_export(
 }
 
 ///|
-pub fn LocalCapturedTaskOutputs::prepare_managed_result_export(
+pub fn LocalValuesExecution::prepare_managed_result_export(
   self : Self,
   result_index : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,

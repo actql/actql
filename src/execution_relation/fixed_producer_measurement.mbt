@@ -3,7 +3,7 @@
 /// remains owned across backend execution; output measurement uses the same
 /// physical ledger and cannot be paired with another consumer or target.
 struct FixedProducerMeasurement {
-  inputs : Array[ProducerRead]
+  inputs : Array[FixedRelationRead]
   target : @pipeline.Target
   max_rows : Int32
   max_value_bytes : Int32
@@ -73,7 +73,12 @@ pub fn prepare_fixed_producer_measurement(
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
   prepare_fixed_producer_measurement_impl(
-    inputs, target, max_rows, max_value_bytes, physical, false,
+    inputs.map(fixed_completed_relation_read),
+    target,
+    max_rows,
+    max_value_bytes,
+    physical,
+    false,
   )
 }
 
@@ -86,13 +91,31 @@ pub fn prepare_streamed_fixed_producer_measurement(
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
   prepare_fixed_producer_measurement_impl(
+    inputs.map(fixed_completed_relation_read),
+    target,
+    max_rows,
+    max_value_bytes,
+    physical,
+    true,
+  )
+}
+
+///|
+pub fn prepare_streamed_fixed_relation_measurement(
+  inputs : Array[FixedRelationRead],
+  target : @pipeline.Target,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
+  physical : FixedInputGuardMeasureLimits,
+) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
+  prepare_fixed_producer_measurement_impl(
     inputs, target, max_rows, max_value_bytes, physical, true,
   )
 }
 
 ///|
 fn prepare_fixed_producer_measurement_impl(
-  inputs : Array[ProducerRead],
+  inputs : Array[FixedRelationRead],
   target : @pipeline.Target,
   max_rows : Int32,
   max_value_bytes : Int32,
@@ -110,7 +133,7 @@ fn prepare_fixed_producer_measurement_impl(
   if inputs.is_empty() {
     return Err(ForeignInput)
   }
-  let owner = producer_read_receiver(inputs[0])
+  let owner = fixed_relation_read_receiver(inputs[0])
   let prepared = @lower.bound_preparation(owner)
   if inputs.length() != @lower.preparation_input_count(prepared) {
     return Err(ForeignInput)
@@ -120,12 +143,10 @@ fn prepare_fixed_producer_measurement_impl(
   }
   for index in 0..<inputs.length() {
     let input = inputs[index]
-    if !producer_read_available(input) ||
-      !physical_equal(producer_read_receiver(input), owner) ||
-      producer_read_input_index(input) != index {
+    if !fixed_relation_read_matches_input(input, owner, index) {
       return Err(ForeignInput)
     }
-    if producer_read_row_count(input) > max_rows {
+    if fixed_relation_read_row_count(input) > max_rows {
       return Err(InputRows)
     }
   }
@@ -174,10 +195,10 @@ pub fn finish_fixed_producer_measurement(
     return Err(ForeignInput)
   }
   measurement.open = false
-  let owner = producer_read_receiver(measurement.inputs[0])
+  let owner = fixed_relation_read_receiver(measurement.inputs[0])
   let prepared = @lower.bound_preparation(owner)
   for input in measurement.inputs {
-    if !producer_read_available(input) {
+    if !fixed_relation_read_available(input) {
       return Err(ForeignInput)
     }
   }
@@ -212,12 +233,32 @@ pub fn fixed_producer_measurement_matches(
   max_rows : Int32,
   max_value_bytes : Int32,
 ) -> Bool {
+  fixed_relation_measurement_matches(
+    value,
+    inputs.map(fixed_completed_relation_read),
+    rows,
+    max_rows,
+    max_value_bytes,
+  )
+}
+
+///|
+pub fn fixed_relation_measurement_matches(
+  value : FixedProducerMeasuredOutput,
+  inputs : Array[FixedRelationRead],
+  rows : AdmittedOutputRows,
+  max_rows : Int32,
+  max_value_bytes : Int32,
+) -> Bool {
   if inputs.length() != value.measurement.inputs.length() {
     return false
   }
   for index in 0..<inputs.length() {
-    if !physical_equal(value.measurement.inputs[index], inputs[index]) ||
-      !producer_read_available(inputs[index]) {
+    if !fixed_relation_read_exact(
+        value.measurement.inputs[index],
+        inputs[index],
+      ) ||
+      !fixed_relation_read_available(inputs[index]) {
       return false
     }
   }

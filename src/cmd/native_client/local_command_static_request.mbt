@@ -176,13 +176,12 @@ fn LocalCheckContext::project_request(
   let scope = local_host_result(
     capture.authority_scope_cid_in_original_read(self.audience, self.connection),
   )
-  let resident = configuration.sources.resident()
   let (environment, project) = original.project_directory_context(
     capture,
     self.environment,
     self.audience,
     scope,
-    eligible=configuration.sources.https_site() is None && resident is None,
+    eligible=configuration.sources.allows_project_directory(),
   )
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(

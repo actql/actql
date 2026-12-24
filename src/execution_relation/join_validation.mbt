@@ -44,7 +44,7 @@ pub(all) struct FixedJoinValidationLimits {
 struct FixedJoinValidation {
   owner : @lower.BoundPrepared
   profile : @lower.PreparedInnerJoin
-  inputs : Array[ProducerRead]
+  inputs : Array[FixedRelationRead]
   work : Int32
   peak : Int32
 }
@@ -63,7 +63,7 @@ priv struct FixedJoinValidationLayout {
 fn prepare_fixed_join_validation_layout(
   owner : @lower.BoundPrepared,
   profile : @lower.PreparedInnerJoin,
-  inputs : Array[ProducerRead],
+  inputs : Array[FixedRelationRead],
   limits : FixedJoinValidationLimits,
 ) -> Result[FixedJoinValidationLayout, RowIssue] {
   if limits.max_rows < 0 || limits.max_work < 0 || limits.max_entries < 0 {
@@ -90,21 +90,24 @@ fn prepare_fixed_join_validation_layout(
   }
   for port in 0..<count {
     let input = inputs[port]
-    if !physical_equal(producer_read_receiver(input), owner) {
+    if !physical_equal(fixed_relation_read_receiver(input), owner) {
       return Err(OwnerMismatch)
     }
-    if producer_read_input_index(input) != port ||
-      !producer_read_available(input) {
+    if !fixed_relation_read_matches_input(input, owner, port) {
       return Err(InputMismatch)
     }
-    if producer_read_row_count(input) > limits.max_rows {
+    if fixed_relation_read_row_count(input) > limits.max_rows {
       return Err(RowLimit)
     }
   }
-  let resolve = fn(input : ProducerRead, field : @schema.FieldName) -> Int32? {
+  let resolve = fn(
+    input : FixedRelationRead,
+    field : @schema.FieldName,
+  ) -> Int32? {
+    let schema = fixed_relation_read_schema(input)
     let name = @schema.reference_name(field)
-    for column in 0..<@schema.field_count(input.schema) {
-      let candidate = @schema.field_at(input.schema, column).unwrap().name
+    for column in 0..<@schema.field_count(schema) {
+      let candidate = @schema.field_at(schema, column).unwrap().name
       if !spend_control(control, 1) ||
         !spend_control_text(control, name) ||
         !spend_control_text(control, @schema.reference_name(candidate)) {
@@ -141,6 +144,21 @@ pub fn validate_fixed_join_inputs(
   inputs : Array[ProducerRead],
   limits : FixedJoinValidationLimits,
 ) -> Result[FixedJoinValidation, RowIssue] {
+  validate_fixed_relation_join_inputs(
+    owner,
+    profile,
+    inputs.map(fixed_completed_relation_read),
+    limits,
+  )
+}
+
+///|
+pub fn validate_fixed_relation_join_inputs(
+  owner : @lower.BoundPrepared,
+  profile : @lower.PreparedInnerJoin,
+  inputs : Array[FixedRelationRead],
+  limits : FixedJoinValidationLimits,
+) -> Result[FixedJoinValidation, RowIssue] {
   let layout = match
     prepare_fixed_join_validation_layout(owner, profile, inputs, limits) {
     Ok(layout) => layout
@@ -152,8 +170,8 @@ pub fn validate_fixed_join_inputs(
   let orders = layout.orders
   let control = layout.control
   let workspace = layout.workspace
-  if inputs[li].bound.output.table is None ||
-    inputs[ri].bound.output.table is None {
+  if !fixed_relation_read_has_cell_access(inputs[li]) ||
+    !fixed_relation_read_has_cell_access(inputs[ri]) {
     // With no null-failure or uniqueness assertion, this preflight only checks
     // row shape. A genuinely admitted retained receipt already fixes that
     // shape; demanding cell access would force an unnecessary full copy.
@@ -165,20 +183,18 @@ pub fn validate_fixed_join_inputs(
       return Err(InputMismatch)
     }
     for input in [inputs[li], inputs[ri]] {
-      guard input.bound.output.table is Some(_) ||
-        input.bound.output.representation is Some(_) else {
+      if input is CompletedRelation(read) &&
+        read.bound.output.table is None &&
+        read.bound.output.representation is None {
         return Err(InputMismatch)
       }
-      for row in 0..<producer_read_row_count(input) {
+      for row in 0..<fixed_relation_read_row_count(input) {
         if !spend_control(control, 1) {
           return Err(RowLimit)
         }
-        if input.bound.output.table is Some(table) {
-          let rows = ProducerGuardRows::{ input, table, }
-          if IndexedRows::row_width(rows, row) !=
-            IndexedRows::column_count(rows) {
-            return Err(InvalidRows)
-          }
+        if fixed_relation_read_has_cell_access(input) &&
+          IndexedRows::row_width(input, row) != IndexedRows::column_count(input) {
+          return Err(InvalidRows)
         }
       }
     }
@@ -190,15 +206,11 @@ pub fn validate_fixed_join_inputs(
       peak: workspace.peak,
     })
   }
-  guard inputs[li].bound.output.table is Some(left) &&
-    inputs[ri].bound.output.table is Some(right) else {
-    return Err(InputMismatch)
-  }
   match
     validate_join_obligations(
       profile,
-      ProducerGuardRows::{ input: inputs[li], table: left, },
-      ProducerGuardRows::{ input: inputs[ri], table: right, },
+      inputs[li],
+      inputs[ri],
       keys,
       orders,
       control,
@@ -223,14 +235,29 @@ pub fn fixed_join_validation_matches(
   profile : @lower.PreparedInnerJoin,
   inputs : Array[ProducerRead],
 ) -> Bool {
+  fixed_relation_join_validation_matches(
+    validation,
+    owner,
+    profile,
+    inputs.map(fixed_completed_relation_read),
+  )
+}
+
+///|
+pub fn fixed_relation_join_validation_matches(
+  validation : FixedJoinValidation,
+  owner : @lower.BoundPrepared,
+  profile : @lower.PreparedInnerJoin,
+  inputs : Array[FixedRelationRead],
+) -> Bool {
   if !physical_equal(owner, validation.owner) ||
     !physical_equal(profile, validation.profile) ||
     inputs.length() != validation.inputs.length() {
     return false
   }
   for port in 0..<inputs.length() {
-    if !physical_equal(inputs[port], validation.inputs[port]) ||
-      !producer_read_available(inputs[port]) {
+    if !fixed_relation_read_exact(inputs[port], validation.inputs[port]) ||
+      !fixed_relation_read_available(inputs[port]) {
       return false
     }
   }

@@ -14,7 +14,7 @@ struct NativeClientSourceWork {
   original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
   original_entry : NativeLocalResidentSourceEntry?
   decision_store : @publication_store.Store?
-  mut captured_outputs : @local.LocalCapturedTaskOutputs?
+  mut captured_outputs : @local.LocalValuesExecution?
   mut captured_failure : @local.LocalValuesExecutionFailure?
   captured_exports : Array[@local.LocalValuesResultExport]
   original_start : NativeClientWorkFirstStart?

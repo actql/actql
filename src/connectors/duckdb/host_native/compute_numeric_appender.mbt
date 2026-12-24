@@ -9,7 +9,7 @@ fn numeric_compute_import_stride(
     plan.columns != @duckdb.fixed_import_logical_column_count(plan.imported) {
     return 0
   }
-  let schema = @execution.producer_read_schema(
+  let schema = @execution.fixed_relation_read_schema(
     @duckdb.fixed_import_input(plan.imported),
   )
   for column in 0..<plan.columns {

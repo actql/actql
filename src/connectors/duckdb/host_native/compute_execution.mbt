@@ -125,7 +125,7 @@ fn native_compute_import_plans(
     guard @duckdb.fixed_compute_import(compute, port) is Some(imported) else {
       return Err(ImportCount)
     }
-    let rows = @execution.producer_read_row_count(
+    let rows = @execution.fixed_relation_read_row_count(
       @duckdb.fixed_import_input(imported),
     )
     let columns = @duckdb.fixed_import_column_count(imported)
@@ -389,7 +389,8 @@ fn execute_native_compute_import(
   }
   let input = @duckdb.fixed_import_input(plan.imported)
   let stride = numeric_compute_import_stride(database, plan)
-  if @execution.producer_read_retained_material(input) is Some(_) {
+  if @execution.fixed_relation_read_completed(input) is Some(input) &&
+    @execution.producer_read_retained_material(input) is Some(_) {
     guard attempt is Some(owner) &&
       retained_source is Some(resolve) &&
       resolve(input) is Some(source) &&

@@ -83,7 +83,11 @@ pub fn prepare_resident_inputs(
         return Err(ForeignCandidate)
       }
       guard @duckdb.fixed_compute_import(compute, port) is Some(fixed) &&
-        physical_equal(@duckdb.fixed_import_input(fixed), input) else {
+        @execution.fixed_relation_read_completed(
+          @duckdb.fixed_import_input(fixed),
+        )
+        is Some(bound) &&
+        physical_equal(bound, input) else {
         return Err(ForeignCandidate)
       }
       guard @duckdb.fixed_query_input_table(

@@ -435,7 +435,8 @@ pub(all) struct NativeLocalSourceQueryAlias {
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
-  duckdb_library : String
+  engine_registration : String
+  engine_library : String
   query_contract_body : String
   evidence_contract_body : String
   fragment_contract_body : String
@@ -541,6 +542,15 @@ pub struct NativeLocalInstalledSources {
 ///|
 pub fn NativeLocalInstalledSources::empty() -> Self {
   { originals: [], }
+}
+
+///|
+/// An external Source installation owns the namespace. A Project directory
+/// can contribute declarations only while all the adopted Sources are files.
+pub fn NativeLocalInstalledSources::allows_project_directory(
+  self : Self,
+) -> Bool {
+  self.originals.all(source => source is DeclaredFile(_))
 }
 
 ///|
@@ -1039,7 +1049,7 @@ fn local_resident_source_query_aliases(
 
 ///|
 let resident_source_installation_fields : Array[String] = [
-  "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
+  "source_ref", "source_contract_cid", "engine", "database_file", "memory_bytes",
   "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search", "imports",
   "transfer_bytes", "execution_bytes", "additional_sources", "query_aliases", "acquisition_planning",
 ]
@@ -1055,7 +1065,11 @@ fn local_resident_source_installation(
   ).unwrap_or_else(() => {
     operator_settings_stop("InvalidLocalSourceInstallation")
   })
-  let duckdb_library = source_text(source, "duckdb_library")
+  let (engine_registration, engine_library) = source_registered_engine(source)
+  guard @native_engine.installed_native_source_engine(engine_registration)
+    is Some(_) else {
+    operator_settings_stop("InvalidLocalSourceInstallation")
+  }
   let sources = [local_resident_source_binding(source, body, funding)]
   if @decode.lookup(source, "additional_sources") is Some(additional) {
     let count = @decode.array_length(additional).unwrap_or_else(() => {
@@ -1101,6 +1115,67 @@ fn local_resident_source_installation(
     retained_bytes: source_bytes(ledger, "retained_bytes"),
     execution_bytes: source_bytes(ledger, "execution_bytes"),
   }
+  let compute = source_registered_compute_policy(
+    source,
+    engine_registration,
+    engine_library,
+    ledger.planning_work,
+  )
+  let installed_contracts = @local.prepare_installed_sequence_contracts(
+    registry,
+    values_body,
+    Some(fragment_contract_body),
+    None,
+  ).unwrap_or_else(() => {
+    operator_settings_stop("InvalidLocalSourceInstalledContracts")
+  })
+  {
+    sources,
+    query_aliases: local_resident_source_query_aliases(source, sources, funding),
+    engine_registration,
+    engine_library,
+    query_contract_body,
+    evidence_contract_body,
+    fragment_contract_body,
+    installed_contracts,
+    values_body,
+    ledger,
+    dispatch: compute.dispatch,
+    estimates: compute.estimates,
+    search: compute.search,
+    imports: compute.imports,
+    transfer_bytes: compute.transfer_bytes,
+    execution_bytes: compute.execution_bytes,
+  }
+}
+
+///|
+priv struct NativeLocalRegisteredComputeSettings {
+  engine_registration : String
+  engine_library : String
+  dispatch : @dispatch.TaskDispatchLimits
+  estimates : Array[@dispatch.DispatchEstimateProfile]
+  search : @strategy.SearchLimits
+  imports : @source_native.NativeComputeImportLimits
+  transfer_bytes : Int64
+  execution_bytes : Int64
+}
+
+///|
+fn source_registered_engine(
+  source : @decode.ObjectView,
+) -> (String, String) raise NativeLocalOperatorSettingsIssue {
+  let engine = source_object(source, "engine", ["registration", "library"])
+  (source_text(engine, "registration"), source_text(engine, "library"))
+}
+
+///|
+fn source_registered_compute_policy(
+  source : @decode.ObjectView,
+  engine_registration : String,
+  engine_library : String,
+  planning_work : Int32,
+) -> NativeLocalRegisteredComputeSettings raise NativeLocalOperatorSettingsIssue {
   let dispatch = source_dispatch_limits(
     source_object(source, "dispatch", [
       "input_entries", "input_name_bytes", "candidate_work", "capacity", "local_execution",
@@ -1115,9 +1190,7 @@ fn local_resident_source_installation(
   let search = source_object(source, "search", [
     "max_offers", "max_strategies", "max_work", "max_revisions",
   ])
-  let defaults = @strategy.SearchLimits::from_planning_work(
-    ledger.planning_work,
-  )
+  let defaults = @strategy.SearchLimits::from_planning_work(planning_work)
   let limit = (field, fallback) => {
     match @decode.field(search, field) {
       Missing | ExplicitNull => fallback
@@ -1142,24 +1215,9 @@ fn local_resident_source_installation(
   }
   let transfer_bytes = source_bytes(source, "transfer_bytes")
   let execution_bytes = source_bytes(source, "execution_bytes")
-  let installed_contracts = @local.prepare_installed_sequence_contracts(
-    registry,
-    values_body,
-    Some(fragment_contract_body),
-    None,
-  ).unwrap_or_else(() => {
-    operator_settings_stop("InvalidLocalSourceInstalledContracts")
-  })
   {
-    sources,
-    query_aliases: local_resident_source_query_aliases(source, sources, funding),
-    duckdb_library,
-    query_contract_body,
-    evidence_contract_body,
-    fragment_contract_body,
-    installed_contracts,
-    values_body,
-    ledger,
+    engine_registration,
+    engine_library,
     dispatch,
     estimates,
     search,
@@ -1167,6 +1225,33 @@ fn local_resident_source_installation(
     transfer_bytes,
     execution_bytes,
   }
+}
+
+///|
+fn native_local_registered_compute_settings(
+  original : @decode.Cursor,
+) -> NativeLocalRegisteredComputeSettings raise NativeLocalOperatorSettingsIssue {
+  let fields = @decode.closed_object(original, [
+    "engine", "dispatch", "estimates", "search", "imports", "transfer_bytes", "execution_bytes",
+  ]).unwrap_or_else(() => {
+    operator_settings_stop("InvalidLocalComputeInstallation")
+  })
+  let (registration, library) = source_registered_engine(fields)
+  guard @native_engine.installed_compute_engine_capability(registration)
+    is Some(_) else {
+    operator_settings_stop("InvalidLocalComputeInstallation")
+  }
+  let policy = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap_or_else(() => {
+    operator_settings_stop("InvalidLocalComputeInstallation")
+  })
+  source_registered_compute_policy(
+    fields,
+    registration,
+    library,
+    policy.planning_work,
+  )
 }
 
 ///|
@@ -1254,30 +1339,27 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
     @resident.ResidentSourceComputeConfiguration,
     Array[@resident.ResidentSourceConfiguration],
   ),
-  @duckdb.NativeDuckDBIssue,
+  Unit,
 ] {
   let settings = self.settings
-  @duckdb.load_library(settings.duckdb_library).map(library => {
-    let physical = @resident.native_resident_source_physical(library)
-    let sources = settings.sources.map(source => {
-      source.physical_source(settings, physical, root)
-    })
-    (settings.physical_configuration(sources[0]), sources)
+  guard @native_engine.installed_native_source_engine(
+      settings.engine_registration,
+    )
+    is Some(load) &&
+    load(settings.engine_library) is Some(physical) else {
+    return Err(())
+  }
+  let sources = settings.sources.map(source => {
+    source.physical_source(settings, physical, root)
   })
+  Ok((settings.physical_configuration(sources[0]), sources))
 }
 
 ///|
 pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(
   self : Self,
 ) -> String {
-  self.settings.engine_registration()
-}
-
-///|
-fn NativeLocalResidentSourceSettings::engine_registration(
-  _self : Self,
-) -> String {
-  @builtin.duckdb_source_compute_capability.name
+  self.settings.engine_registration
 }
 
 ///|

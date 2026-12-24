@@ -35,7 +35,7 @@ import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
-import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture,
+import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture, selectFixtureCompute,
   residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture, writeFiniteValuesOperatorFixture}
   from './test-native-local-source-result.mjs';
 import type {RunReference, SubmissionReference} from '../packages/sdk/index.mjs';
@@ -314,6 +314,7 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     selected.program.results.earlier_alias = {from: {stage: branch.id, result: 'rows'}};
   }
   const run = selected.runOriginal;
+  if (!files) run.native.run.compute_engine = selectFixtureCompute(source.native.source, duckdbLibrary);
   const read = selected.readOriginal;
   read.native.result_read.result_names = [...names].sort();
   read.native.result_read.data_policy_cids = files ? [nativeFixtureContractCid({
@@ -323,7 +324,7 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     sourceDirectory, environmentName: 'environment.json', run, read,
     ...(files ? {} : {source, configured: selected.environment})});
   if (files) await writeFile(filePayload, canonicalText(files.payload));
-  source.native.source.duckdb_library = duckdbLibrary;
+  source.native.source.engine.library = duckdbLibrary;
   if (preferBroadForSecond) {
     const [second] = source.native.source.additional_sources ?? [];
     assert(second);

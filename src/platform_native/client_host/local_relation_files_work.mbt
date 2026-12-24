@@ -55,6 +55,12 @@ fn close_managed_file_children(held : Array[() -> Bool]) -> Bool {
 }
 
 ///|
+priv struct NativeLocalFileComputeBinding {
+  compute : NativeLocalFileCompute
+  mut installed : @native_engine.InstalledNativeComputeRun?
+}
+
+///|
 /// Execute the complete original finite Query prefix with one Work/claim and
 /// one Common DAG. Each actual pending physical child remains cleanup-owned.
 pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
@@ -76,6 +82,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   yield_turn~ : async () -> Bool noraise = () => true,
   resumed~ : (NativeRecoveredWholeModelFiles, String)? = None,
   select_placed~ : NativeLocalFileTaskPlacement? = None,
+  compute_engine~ : NativeLocalFileCompute? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
   guard entry.access is Some(access) &&
     entry.payload is Some((prepared, compiled, definition)) else {
@@ -708,13 +715,49 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     }
     ManagedSourceFileExecution(rows, entries, evidence_entries)
   }
+  let registered : NativeLocalFileComputeBinding? = compute_engine.map(compute => {
+    compute,
+    installed: None,
+  })
+  let bind_compute : @local.ClientInstalledCaptureComputeBinding? = registered.map(selected => {
+      (plan, run) => {
+        let compute = selected.compute
+        let settings = compute.settings
+        match
+          @native_engine.bind_installed_compute_engine(
+            settings.engine_registration,
+            settings.engine_library,
+            compute.physical,
+            plan,
+            run,
+            settings.dispatch,
+            settings.estimates,
+            settings.search,
+            settings.imports,
+            settings.transfer_bytes,
+            settings.execution_bytes,
+          ) {
+          Ok(engine) => {
+            selected.installed = Some(engine)
+            retain_physical_child(() => engine.close())
+            Ok(engine.configured())
+          }
+          Err(primary) => Err(@native_engine.Strategy(primary))
+        }
+      }
+    },
+  )
   let configured = if terminal {
     None
   } else {
     Some(
       if pre_captured is Some(_) {
         @local.open_installed_managed_capture_host(
-          managed, prepared, request, captured_inputs,
+          managed,
+          prepared,
+          request,
+          captured_inputs,
+          bind_compute~,
         )
       } else {
         @local.open_installed_managed_pending_capture_host(
@@ -722,6 +765,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           prepared,
           request,
           keyed=keyed.map(value => value.0.acquisition),
+          bind_compute~,
         )
       },
     ) catch {
@@ -776,6 +820,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     run: configured.map(value => value.1),
     source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
     execution: None,
+    compute: registered.bind(selected => selected.installed),
     placed_producer_closers: None,
     physical_children_closed: false,
     returned_source_credentials,
@@ -1102,6 +1147,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       returned_source_credentials,
     })
   }
+  let selected_compute = owner.compute.map(compute => {
+    compute.tasks(() => current(true) is Ok(_))
+  })
   let tasks = if pre_captured is Some(_) {
     @local.prepare_installed_whole_source_values_scope(
       managed,
@@ -1120,6 +1168,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       carrier_storage~,
       select_placed=selected_site,
       observe_placed=observed_site,
+      compute=selected_compute,
     )
   } else {
     @local.prepare_installed_pending_source_scope(
@@ -1142,6 +1191,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       carrier_storage~,
       select_placed=selected_site,
       observe_placed=observed_site,
+      compute=selected_compute,
     )
   }
   let progress = match tasks {
@@ -1238,6 +1288,9 @@ fn original_source_compute_failed(
   issue : NativeClientSourceWorkIssue,
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
+  if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
+    return physical.is_data_rejection()
+  }
   guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
     return false
   }

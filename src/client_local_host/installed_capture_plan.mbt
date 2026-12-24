@@ -49,6 +49,7 @@ pub fn prepare_installed_managed_capture_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -65,6 +66,7 @@ pub fn prepare_installed_managed_capture_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
+    compute_engine~,
   )
 }
 
@@ -90,6 +92,7 @@ fn prepare_installed_managed_capture_plan_owned(
   model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
   runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -218,6 +221,7 @@ fn prepare_installed_managed_capture_plan_owned(
       runtime_admission~,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
+      compute_engine~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -623,8 +627,17 @@ pub suberror ClientInstalledCaptureHostIssue {
   Managed(ClientInstalledManagedRunIssue)
   Run(@strategy.RunIssue)
   Keyed(@publication_host.ClientKeyedRequestIssue)
+  Compute(Error)
   Configuration
 }
+
+///|
+/// Bind a registered Compute implementation to the already issued Run and
+/// the exact Local dispatch preparation that belongs to it.
+pub type ClientInstalledCaptureComputeBinding = (
+  ClientInstalledManagedCapturePlan,
+  @strategy.CapturedDAG,
+) -> Result[@builtin.ConfiguredComputeHost[@strategy.RunIssue], Error]
 
 ///|
 pub fn open_installed_managed_capture_host(
@@ -632,6 +645,7 @@ pub fn open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -662,6 +676,7 @@ pub fn open_installed_managed_capture_host(
     prepared,
     request,
     captured_count=Some(captured.length()),
+    bind_compute~,
     (plan, ledger) => {
       let graph = plan.graph
       if !plan.whole_sources.is_empty() {
@@ -694,6 +709,7 @@ pub fn open_installed_managed_pending_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   keyed~ : @publication_host.ClientKeyedAcquisition? = None,
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -706,30 +722,35 @@ pub fn open_installed_managed_pending_capture_host(
   defer {
     value.source_free_opening = false
   }
-  open_installed_managed_capture_host_owned(value, prepared, request, (
-    plan,
-    ledger,
-  ) => {
-    if !plan.whole_sources.is_empty() {
-      if keyed is Some(_) {
-        raise Managed(ForeignOriginal)
+  open_installed_managed_capture_host_owned(
+    value,
+    prepared,
+    request,
+    bind_compute~,
+    (plan, ledger) => {
+      if !plan.whole_sources.is_empty() {
+        if keyed is Some(_) {
+          raise Managed(ForeignOriginal)
+        }
+        @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
+      } else {
+        if keyed is Some(acquisition) &&
+          @publication_host.client_keyed_pending_dag_input(
+            prepared, acquisition,
+          )
+          is None {
+          raise Managed(ForeignOriginal)
+        }
+        @strategy.open_multi_captured_dag(
+          plan.graph,
+          [],
+          ledger,
+          pending_acquisitions=true,
+          pending_source_inputs=keyed is Some(_),
+        )
       }
-      @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
-    } else {
-      if keyed is Some(acquisition) &&
-        @publication_host.client_keyed_pending_dag_input(prepared, acquisition)
-        is None {
-        raise Managed(ForeignOriginal)
-      }
-      @strategy.open_multi_captured_dag(
-        plan.graph,
-        [],
-        ledger,
-        pending_acquisitions=true,
-        pending_source_inputs=keyed is Some(_),
-      )
-    }
-  })
+    },
+  )
 }
 
 ///|
@@ -742,6 +763,7 @@ fn open_installed_managed_capture_host_owned(
     @strategy.RunIssue,
   ] raise ClientInstalledCaptureHostIssue,
   captured_count~ : Int32? = None,
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -776,7 +798,7 @@ fn open_installed_managed_capture_host_owned(
     Err(issue) => raise Run(issue)
     Ok(run) => run
   }
-  bind_retained_installed_capture_host(value, plan, ledger, run)
+  bind_retained_installed_capture_host(value, plan, ledger, run, bind_compute~)
 }
 
 ///|
@@ -970,6 +992,7 @@ fn bind_retained_installed_capture_host(
   plan : ClientInstalledManagedCapturePlan,
   ledger : @resources.Ledger,
   run : @strategy.CapturedDAG,
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -980,7 +1003,18 @@ fn bind_retained_installed_capture_host(
     raise Configuration
   }
   value.source_free_captured = Some(run)
-  let host = bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L)
+  let host : Result[
+    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+    ClientInstalledCaptureHostIssue,
+  ] = match bind_compute {
+    Some(bind) => bind(plan, run).map_err(issue => Compute(issue))
+    None =>
+      match
+        bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L) {
+        Some(host) => Ok(host)
+        None => Err(Configuration)
+      }
+  }
   match require_installed_managed_run(value) {
     Err(issue) => {
       ignore(reject_client_local_run(run))
@@ -993,8 +1027,11 @@ fn bind_retained_installed_capture_host(
       }
   }
   match host {
-    None => raise Configuration
-    Some(host) => (host, run, plan.sequences)
+    Err(issue) => {
+      ignore(reject_client_local_run(run))
+      raise issue
+    }
+    Ok(host) => (host, run, plan.sequences)
   }
 }
 
@@ -1130,6 +1167,13 @@ pub fn prepared_installed_local_dispatch(
 }
 
 ///|
+pub fn prepared_installed_capture_sequences(
+  plan : ClientInstalledManagedCapturePlan,
+) -> ArrayView[@execution.GeneratedSequence] {
+  plan.sequences[:]
+}
+
+///|
 /// Reuse the same admitted DuckDB envelopes and generated task sequences.
 /// The original Plan owns their query time and checked graph. The caller gets
 /// bounded snapshots of the arrays, with the original handles in task order.
@@ -1143,7 +1187,7 @@ pub fn prepared_installed_duckdb_capture_inputs(
   Array[(@planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)],
   Array[@execution.GeneratedSequence],
 )? {
-  guard installed_capture_plan_is_duckdb(plan, prepared) &&
+  guard installed_capture_plan_matches_catalog_queries(plan, prepared) &&
     physical_equal(plan.installed_contracts, installed_contracts) &&
     plan.values_body == values_body &&
     plan.fragment_body == Some(fragment_body) else {
@@ -1173,7 +1217,7 @@ pub fn installed_managed_capture_duckdb_plan_original(
     )
     is Some(_) &&
     value.captured_preparation is Some(plan) &&
-    installed_capture_plan_is_duckdb(plan, prepared) else {
+    installed_capture_plan_matches_catalog_queries(plan, prepared) else {
     return None
   }
   Some(plan)
@@ -1207,7 +1251,7 @@ pub fn installed_managed_duckdb_capture_ledger(
 }
 
 ///|
-fn installed_capture_plan_is_duckdb(
+fn installed_capture_plan_matches_catalog_queries(
   plan : ClientInstalledManagedCapturePlan,
   prepared : @publication_host.PreparedClientProgram,
 ) -> Bool {
@@ -1216,15 +1260,8 @@ fn installed_capture_plan_is_duckdb(
   physical_equal(plan.graph, graph) &&
   plan.captures.length() == plan.transport_execution_bytes.length() &&
   plan.sequences.length() == @strategy.graph_task_count(graph) &&
-  installed_capture_capacities_are_duckdb(plan.captures)
-}
-
-///|
-fn installed_capture_capacities_are_duckdb(
-  captures : Array[ClientInstalledCaptureCapacity],
-) -> Bool {
-  !captures.is_empty() &&
-  captures.all(capacity => {
+  !plan.captures.is_empty() &&
+  plan.captures.all(capacity => {
     !capacity.original_input &&
     capacity.acquisition is None &&
     capacity.provider is None

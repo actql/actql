@@ -891,9 +891,19 @@ pub fn fixed_producer_stream_measurement_matches(FixedProducerStreamMeasuredOutp
 
 pub fn fixed_producer_stream_measurement_usage(FixedProducerStreamMeasuredOutput) -> (Int32, Int32, Int32)
 
+pub fn fixed_relation_join_validation_matches(FixedJoinValidation, @lowering_relation.BoundPrepared, @lowering_relation.PreparedInnerJoin, Array[FixedRelationRead]) -> Bool
+
+pub fn fixed_relation_measurement_matches(FixedProducerMeasuredOutput, Array[FixedRelationRead], AdmittedOutputRows, Int32, Int32) -> Bool
+
 pub fn fixed_relation_read_available(FixedRelationRead) -> Bool
 
+pub fn fixed_relation_read_cell(FixedRelationRead, Int32, Int32) -> Value?
+
 pub fn fixed_relation_read_completed(FixedRelationRead) -> ProducerRead?
+
+pub fn fixed_relation_read_exact(FixedRelationRead, FixedRelationRead) -> Bool
+
+pub fn fixed_relation_read_has_cell_access(FixedRelationRead) -> Bool
 
 pub fn fixed_relation_read_matches_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int32) -> Bool
 
@@ -905,7 +915,11 @@ pub fn fixed_relation_read_row_count(FixedRelationRead) -> Int32
 
 pub fn fixed_relation_read_same(FixedRelationRead, FixedRelationRead) -> Bool
 
+pub fn fixed_relation_read_schema(FixedRelationRead) -> @relation_schema.Schema
+
 pub fn fixed_relation_read_supplied(FixedRelationRead) -> SuppliedRelationRead?
+
+pub fn fixed_relation_stream_measurement_matches(FixedProducerStreamMeasuredOutput, Array[FixedRelationRead], AdmittedOutputStreamReceipt, Int32, Int32) -> Bool
 
 pub fn fixed_supplied_relation_read(SuppliedRelationRead) -> FixedRelationRead
 
@@ -1317,6 +1331,8 @@ pub fn prepare_fixed_managed_output_values(FixedProducerMeasurement, ValueLimits
 
 pub fn prepare_fixed_producer_measurement(Array[ProducerRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
+pub fn prepare_fixed_relation_join_stream(@lowering_relation.BoundPrepared, @lowering_relation.PreparedInnerJoin, Array[FixedRelationRead], FixedJoinValidationLimits) -> Result[FixedJoinStream, RowIssue]
+
 pub fn prepare_generated_sequence(RegisteredRelationContracts, @lowering_relation.PreparedSequence, Array[FragmentRuntimeContext], Array[String], Int32, Int32) -> Result[GeneratedSequence, SequenceRunIssue]
 
 pub fn prepare_infer_completion(GeneratedSequence, PreparedInferRows, Int32) -> CompletionPreparation?
@@ -1395,6 +1411,8 @@ pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int32, @loweri
 
 pub fn prepare_streamed_fixed_producer_measurement(Array[ProducerRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
+pub fn prepare_streamed_fixed_relation_measurement(Array[FixedRelationRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
+
 pub fn prepare_supplied_relation_read(@lowering_relation.BoundPrepared, Int32, CapturedRows, () -> Bool) -> Result[SuppliedRelationRead, ProducerReadIssue]
 
 pub fn[P] prepare_trusted_output_port(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> AdmittedOutputRows?, inputs? : Array[ProducerRead]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
@@ -1402,6 +1420,8 @@ pub fn[P] prepare_trusted_output_port(CompletionPreparation, @pipeline_typing.Ta
 pub fn[P] prepare_trusted_output_port_with_inputs(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> AdmittedOutputRows?, inputs? : Array[TrustedOutputInput]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
 
 pub fn[P] prepare_trusted_retained_output_port(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> RetainedOutputMaterial?, inputs? : Array[ProducerRead]) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue]
+
+pub fn[P] prepare_trusted_retained_output_port_for_fixed_inputs(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> RetainedOutputMaterial?, inputs? : Array[FixedRelationRead]) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue]
 
 pub fn[P] prepare_trusted_retained_readmission(CompletionPreparation, RetainedCompletionDescriptor, RetainedReadmissionFacts, (P) -> RetainedOutputMaterial?) -> Result[TrustedRetainedReadmission[P], TrustedOutputIssue]
 
@@ -1785,6 +1805,8 @@ pub fn[T] take_managed_view_selection(ManagedViewSelectionPreparation[T]) -> Res
 
 pub fn trusted_output_carrier_input(@managed_carrier_runtime.ProducerReadReference) -> TrustedOutputInput
 
+pub fn trusted_output_fixed_relation_input(FixedRelationRead) -> TrustedOutputInput
+
 pub fn trusted_output_metadata_demand(CompletionPreparation, @pipeline_typing.Target) -> (Int32, Int32)?
 
 pub fn trusted_output_relation_input(ProducerRead) -> TrustedOutputInput
@@ -1796,6 +1818,8 @@ pub fn[T] try_bind_managed_identity_issuer(ManagedIdentityAttemptPermit, Managed
 pub fn unary(@lowering_relation.UnaryOperator, Value) -> Result[Value, ScalarIssue]
 
 pub fn validate_fixed_join_inputs(@lowering_relation.BoundPrepared, @lowering_relation.PreparedInnerJoin, Array[ProducerRead], FixedJoinValidationLimits) -> Result[FixedJoinValidation, RowIssue]
+
+pub fn validate_fixed_relation_join_inputs(@lowering_relation.BoundPrepared, @lowering_relation.PreparedInnerJoin, Array[FixedRelationRead], FixedJoinValidationLimits) -> Result[FixedJoinValidation, RowIssue]
 
 pub fn verified_producer_scan_matches(VerifiedProducerScan, ProducerRead) -> Bool
 

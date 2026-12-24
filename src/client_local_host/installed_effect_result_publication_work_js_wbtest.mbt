@@ -31,7 +31,7 @@ fn effect_result_work_start(
   let transformation = @publication_host.start_captured_managed_result_publication_export(
     @strategy.captured_effect_run_dag(captured),
     0,
-    execution.completed_output(),
+    execution.completed_output().unwrap(),
     bridge,
     output,
     limits,

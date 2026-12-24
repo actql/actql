@@ -991,6 +991,7 @@ fn whole_source_result_publication_fixture(
         Fenced => "Fenced"
         ModelApprovalPending(_) => "Model approval pending"
         ModelActivationRefused => "Model activation refused"
+        Compute(_) => "Compute"
         UnsupportedGraph => "UnsupportedGraph"
         MissingLocalModule => "MissingLocalModule"
         Driver(Configuration(InputUnavailable)) =>
@@ -1128,7 +1129,7 @@ fn whole_source_result_publication_fixture(
         selection,
         dag,
         0,
-        execution.completed_output(),
+        execution.completed_output().unwrap(),
         bridge,
         output,
         export_limits,
@@ -1149,7 +1150,7 @@ fn whole_source_result_publication_fixture(
     @publication_host.start_captured_managed_result_publication_export(
       dag,
       0,
-      execution.completed_output(),
+      execution.completed_output().unwrap(),
       bridge,
       output,
       export_limits,

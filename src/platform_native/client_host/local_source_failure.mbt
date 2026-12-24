@@ -3,7 +3,6 @@
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
   FileCapacity(@resources.PublicationByteRefusal)
-  DuckDB(@source_native.CooperativeSourceFailure)
   HttpStatus(Int32)
   HttpRequestLimit
   HttpProviderQuotaExhausted
@@ -13,7 +12,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpDuplicateKey
   HttpInvalidResponse
   HttpCredentialDenied
-  HttpUnavailable
+  SourceUnavailable
   HttpRetryWaitFailed
   ComputeSearchLimit(String)
   DelegationUnavailable
@@ -35,14 +34,6 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "Declared File capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
       )
     }
-    DuckDB(TransportFailure(Observed(Some("Rows")))) =>
-      (
-        "ACTQL_E_SOURCE_ROW_LIMIT", "The DuckDB Source read exceeded its row limit",
-      )
-    DuckDB(_) =>
-      (
-        "ACTQL_E_SOURCE_READ_UNAVAILABLE", "The DuckDB Source read could not complete",
-      )
     HttpStatus(status) =>
       (
         "ACTQL_E_SOURCE_HTTP_REJECTED",
@@ -74,7 +65,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       (
         "ACTQL_E_SOURCE_CREDENTIAL_DENIED", "The Source read credential was refused",
       )
-    HttpUnavailable =>
+    SourceUnavailable =>
       ("ACTQL_E_SOURCE_READ_UNAVAILABLE", "The Source read could not complete")
     HttpRetryWaitFailed =>
       (

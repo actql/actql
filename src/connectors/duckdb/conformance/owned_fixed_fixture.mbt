@@ -849,7 +849,7 @@ pub fn owned_fixed_consume_output(
 ///|
 #export_name("ownedFixedRowCount")
 pub fn owned_fixed_row_count(value : OwnedFixedFixture) -> Int32 {
-  @execution.producer_read_row_count(
+  @execution.fixed_relation_read_row_count(
     @duckdb.fixed_import_input(
       @duckdb.fixed_compute_import(value.compute, 0).unwrap(),
     ),
@@ -994,7 +994,7 @@ pub fn owned_fixed_rows(value : OwnedFixedFixture) -> String {
     return "null"
   }
   guard value.measured is Some(measured) &&
-    @execution.fixed_producer_measurement_matches(
+    @execution.fixed_relation_measurement_matches(
       measured,
       [
         @duckdb.fixed_import_input(

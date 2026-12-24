@@ -195,7 +195,7 @@ fn receive_fixed_compute_physical_chunk(
     return Err(InputUnavailable)
   }
   // Shape-specific necessary bound, never a substitute for guards/provenance.
-  let input_rows = @execution.producer_read_row_count(
+  let input_rows = @execution.fixed_relation_read_row_count(
     value.compute.imports[0].input,
   )
   let maximum = match value.compute.query {
