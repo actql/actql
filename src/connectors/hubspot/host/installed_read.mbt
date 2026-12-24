@@ -124,5 +124,7 @@ fn installed_hubspot_read_preparation(
       AfterFinalPage({ request: property_request, observe: observe_properties, }),
     ),
     binding: AdoptedColumns(list, observe_properties),
+    pagination: DeclaredTarget,
+    keys: NormalizeKeys,
   })
 }

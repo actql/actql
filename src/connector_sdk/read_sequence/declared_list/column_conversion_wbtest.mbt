@@ -350,6 +350,53 @@ test "declared array composes original object paths under one expanded value bud
 }
 
 ///|
+test "preserving read distinguishes original field keys and seeks from the exact final key" {
+  let list : ListSpec[Unit] = {
+    resource: "items",
+    request: { path: "/rows", operation: "read", fixed: [], size_arg: None, cursor_arg: None, },
+    rows_at: Required(["items"]),
+    cursor: Single,
+    columns: [
+      column("id", StringType, ["id"], nullable=false),
+      column("original", StringType, ["e\u0301"], nullable=false),
+      column("other", StringType, ["é"], nullable=false),
+    ],
+    unique_key: Some("id"),
+    errors: Map([]),
+    envelope_fields: None,
+    check_page: None,
+    check_row: None,
+  }
+  let limits : DecodeLimits = {
+    max_bytes: 2048, max_nodes: 32, max_depth: 8, max_rows: 2,
+    max_cursor_bytes: 32, max_value_nodes: 12, max_value_text_bytes: 256,
+  }
+  let seek : OrderedSeek = {
+    page_size: 2,
+    prior: None,
+    key_path: ["id"],
+    strictly_after: (value, prior) => value > prior,
+  }
+  let original =
+    #|{"items":[{"id":"9007199254740992","e\u0301":"decomposed","é":"composed"},{"id":"9007199254740993","e\u0301":"second","é":"other"}]}
+  let full = read_response(list, (), @utf8.encode(original), limits, keys=PreserveKeys, seek=Some(seek)).unwrap()
+  assert_eq(full.next_cursor, Some("9007199254740993"))
+  assert_eq(
+    rows_wire(full, ["original", "other"][:], 256, 32, 8).unwrap(),
+    "[{\"original\":\"decomposed\",\"other\":\"composed\"},{\"original\":\"second\",\"other\":\"other\"}]",
+  )
+  assert_true(read_response(list, (), @utf8.encode(original), limits) is Err(_))
+  let continued = { ..seek, prior: full.next_cursor }
+  assert_eq(
+    read_response(list, (), b"{\"items\":[]}", limits, keys=PreserveKeys, seek=Some(continued)).unwrap().next_cursor,
+    None,
+  )
+  assert_true(
+    read_response(list, (), @utf8.encode(original), limits, keys=PreserveKeys, seek=Some(continued)) is Err(InvalidCursor),
+  )
+}
+
+///|
 test "a nested opaque token is admitted under its UTF-8 byte bound" {
   let position = RequiredNestedToken(
     parent_at=["paging", "next"],

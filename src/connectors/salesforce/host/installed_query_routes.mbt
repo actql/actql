@@ -81,6 +81,8 @@ pub fn installed_salesforce_query_preparation(
     observations: [],
     verification: None,
     request,
+    pagination: DeclaredTarget,
+    keys: NormalizeKeys,
     binding: ProjectResponse((reply, bounds) => {
       let describe_limits = {
         ..describe_limits,

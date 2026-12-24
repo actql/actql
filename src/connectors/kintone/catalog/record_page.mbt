@@ -69,6 +69,12 @@ priv struct RecordProjectionBudget {
 }
 
 ///|
+priv enum RecordPageRead {
+  CaptureRecords
+  VerifyFields
+}
+
+///|
 fn record_native_available(native_type : String) -> Bool {
   match native_type {
     "SINGLE_LINE_TEXT"
@@ -223,6 +229,7 @@ fn record_project_fields(
   catalog : FormFieldCatalog,
   budget : RecordProjectionBudget,
   depth : Int32,
+  mode : RecordPageRead,
 ) -> Result[Array[OriginalRecordField], RecordPageIssue] {
   if depth > budget.depth || definitions.length() > budget.cells {
     return Err(BudgetExceeded)
@@ -278,20 +285,30 @@ fn record_project_fields(
             catalog,
             budget,
             depth + 1,
+            mode,
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        rows.push({ id, fields, })
+        if mode is CaptureRecords {
+          rows.push({ id, fields, })
+        }
       }
       Some(rows)
     } else {
       if !record_scalar_shape_valid(value, metadata.native_type) {
         return Err(InvalidField(metadata.code))
       }
+      if mode is VerifyFields && metadata.native_type == "DATE" &&
+        @decode.text(value) is Ok(text) && text.length() == 10 &&
+        text < "1000-01-01" {
+        return Err(InvalidField(metadata.code))
+      }
       None
     }
-    fields.push({ metadata, value, table_rows, })
+    if mode is CaptureRecords {
+      fields.push({ metadata, value, table_rows, })
+    }
   }
   Ok(fields)
 }
@@ -320,18 +337,9 @@ pub fn project_record_page(
   if bytes.length() > limits.max_bytes || names.length() > limits.max_columns {
     return Err(BudgetExceeded)
   }
-  let selected = []
-  let seen : Map[String, Bool] = Map([])
-  for name in names {
-    if seen.contains(name) {
-      return Err(DuplicateSelection(name))
-    }
-    guard form_field_named(catalog, [name]) is Some(field) &&
-      record_native_available(field.native_type) else {
-      return Err(FieldUnavailable(name))
-    }
-    selected.push(field)
-    seen[name] = true
+  let selected = match select_record_fields(catalog, names) {
+    Ok(selected) => selected
+    Err(issue) => return Err(issue)
   }
   let parsed = match
     @source.parse_json_bytes_preserving(bytes, {
@@ -364,8 +372,69 @@ pub fn project_record_page(
         },
       )
   }
-  guard @decode.open_object(root) is Ok(object) &&
-    @decode.lookup(object, "records") is Some(list) &&
+  guard @decode.open_object(root) is Ok(object) else {
+    return Err(InvalidResponse)
+  }
+  read_record_fields(object, catalog, selected, limits, CaptureRecords)
+  .map(result => {
+    let (records, total_count) = result
+    {
+      app_id: catalog.app_id,
+      form_revision: catalog.revision,
+      response_sha256: @sha.hex(bytes),
+      total_count,
+      catalog,
+      names: names.copy(),
+      records,
+    }
+  })
+}
+
+///|
+fn select_record_fields(
+  catalog : FormFieldCatalog,
+  names : Array[String],
+) -> Result[Array[FormFieldMetadata], RecordPageIssue] {
+  let selected = []
+  let seen : Map[String, Bool] = Map([])
+  for name in names {
+    if seen.contains(name) {
+      return Err(DuplicateSelection(name))
+    }
+    guard form_field_named(catalog, [name]) is Some(field) &&
+      record_native_available(field.native_type) else {
+      return Err(FieldUnavailable(name))
+    }
+    selected.push(field)
+    seen[name] = true
+  }
+  Ok(selected)
+}
+
+///|
+/// Check provider wrappers and physical cell and table-row limits on the
+/// common admitted response. The common reader owns the logical row output.
+pub fn verify_read_records(
+  catalog : FormFieldCatalog,
+  names : Array[String],
+  limits : RecordPageLimits,
+  object : @decode.ObjectView,
+) -> Result[Unit, RecordPageIssue] {
+  guard names.length() <= limits.max_columns else { return Err(BudgetExceeded) }
+  select_record_fields(catalog, names).bind(selected => {
+    read_record_fields(object, catalog, selected, limits, VerifyFields).map(_ => ())
+  })
+}
+
+///|
+fn read_record_fields(
+  object : @decode.ObjectView,
+  catalog : FormFieldCatalog,
+  selected : Array[FormFieldMetadata],
+  limits : RecordPageLimits,
+  mode : RecordPageRead,
+) -> Result[(Array[OriginalRecord], String?), RecordPageIssue] {
+  guard @decode.lookup(object, "records") is Some(list) &&
     @decode.array_length(list) is Some(count) else {
     return Err(InvalidResponse)
   }
@@ -402,26 +471,22 @@ pub fn project_record_page(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if ids.contains(record_id) {
-      return Err(DuplicateRecord(record_id))
+    if mode is CaptureRecords {
+      if ids.contains(record_id) {
+        return Err(DuplicateRecord(record_id))
+      }
+      ids[record_id] = true
     }
-    ids[record_id] = true
     let fields = match
-      record_project_fields(row, selected, catalog, budget, 1) {
+      record_project_fields(row, selected, catalog, budget, 1, mode) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    records.push({ record_id, revision, fields, })
+    if mode is CaptureRecords {
+      records.push({ record_id, revision, fields, })
+    }
   }
-  Ok({
-    app_id: catalog.app_id,
-    form_revision: catalog.revision,
-    response_sha256: @sha.hex(bytes),
-    total_count,
-    catalog,
-    names: names.copy(),
-    records,
-  })
+  Ok((records, total_count))
 }
 
 ///|

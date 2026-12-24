@@ -28,6 +28,8 @@ test "a projected query retains the original child path and selected rows" {
     observations: [],
     verification: None,
     request: describe,
+    pagination: DeclaredTarget,
+    keys: NormalizeKeys,
     binding: ProjectResponse((response, bounds) => {
       if response.body() != b"original description" {
         return Err(InvalidResponse)
@@ -139,6 +141,8 @@ test "projected lists observe preparation before rows and verify at the declared
           AfterFinalPage(verify)
         },
       ),
+      pagination: DeclaredTarget,
+      keys: NormalizeKeys,
       binding: AdoptedColumns(list, input => {
         guard @decode.nonempty_text_field(input.root, "original")
           is Some("schema") else {
@@ -217,6 +221,58 @@ test "projected lists observe preparation before rows and verify at the declared
 }
 
 ///|
+test "prepared POST uses the original last identity and verifies an empty terminal page" {
+  let list = fixture_declared_http_list().list
+  let limits = installed_json_source_reader_policy(0, 0).unwrap().limits
+  let limits = { ..limits, page_size: 1, page_rows: 1, }
+  let read : InstalledProjectedHttpRead = {
+    columns: ["id"],
+    column_contract: _ => Some(@contract.primitive(StringType, nullable=false)),
+    limits,
+    bounds: installed_projected_read_bounds(limits, 1024),
+  }
+  let require_marker = fn(input : @list.PageInput) {
+    guard @decode.nonempty_text_field(input.root, "e\u0301") is Some("exact") else {
+      return Err(InvalidResponse)
+    }
+    Ok(())
+  }
+  let form : InstalledHttpSourceRequest = {
+    operation: "form", path: "/v1/form", body: b"{\"app\":\"12\"}",
+  }
+  let codec = prepared_http_list_codec(read, {
+    observations: [],
+    request: form,
+    verification: Some(AfterEveryPage({ request: form, observe: require_marker, })),
+    binding: AdoptedColumns(list, require_marker),
+    keys: PreserveKeys,
+    pagination: OrderedJsonBody((cursor, size) => {
+      Ok([("after", Text(cursor.unwrap_or(""))), ("size", Text(size.to_string()))])
+    }, (value, prior) => value > prior, key_path=["id"], value_depth=16),
+  })
+  let original = accepted_list_fixture(b"{\"e\\u0301\":\"exact\",\"é\":\"different\"}")
+  assert_true((codec.consume)(form, original, 1L) is Ok(Observation))
+  let first = (codec.request)(None, 1L).unwrap().unwrap()
+  assert_eq(first.body, b"{\"after\":\"\",\"size\":\"1\"}")
+  let full = accepted_list_fixture(b"{\"entries\":[{\"id\":\"9007199254740993\"}]}")
+  guard (codec.consume)(first, full, 1L)
+    is Ok(TypedRows({ position: Verify(check, NextAfterVerification(Some(last))), .. })) else {
+    fail("expected the last original row key and Form verification")
+  }
+  assert_eq(last, "9007199254740993")
+  assert_true((codec.consume)(check, original, 0L) is Ok(Verified))
+  let next = (codec.request)(Some(last), 0L).unwrap().unwrap()
+  assert_eq(next.path, first.path)
+  assert_eq(next.body, b"{\"after\":\"9007199254740993\",\"size\":\"1\"}")
+  assert_true((codec.consume)(next, full, 0L) is Err(_))
+  guard (codec.consume)(next, accepted_list_fixture(b"{\"entries\":[]}"), 0L)
+    is Ok(TypedRows({ rows: [], position: Verify(final_check, FinishAfterVerification), .. })) else {
+    fail("expected terminal Form verification for the empty page")
+  }
+  assert_true((codec.consume)(final_check, original, 0L) is Ok(Verified))
+}
+
+///|
 test "prepared list keeps an ordered query and an opaque cursor on the original route" {
   let fixture = fixture_declared_http_list().list
   let list = {
@@ -244,6 +300,8 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
     observations: [],
     verification: None,
     request: metadata,
+    pagination: DeclaredTarget,
+    keys: NormalizeKeys,
     binding: ProjectResponse((_, _) => Ok(list)),
   })
   let initial = (codec.request)(None, 7L).unwrap().unwrap()

@@ -1,109 +1,127 @@
 ///|
-fn kintone_read_request(
-  read : ManagedRecordRead,
-  target : KintoneHttpTarget,
-  profile : KintoneSourceReadProfile,
-) -> Result[
-  @local.InstalledHttpSourceRequest,
-  @local.InstalledHttpSourceCodecIssue,
-] {
-  let form = target.operation == "kintone:form:read"
-  let body = if form {
-    managed_record_form_request(read, profile.max_request_bytes)
-  } else {
-    managed_record_page_request(read, profile.max_request_bytes)
+fn installed_record_path(
+  catalog : @catalog.FormFieldCatalog,
+  field : @catalog.FormFieldMetadata,
+  form_path : Array[String],
+  path : Array[String],
+  contract : @contract.Contract,
+) -> Result[@list.ColumnSource, @local.InstalledHttpSourceCodecIssue] {
+  match field.native_type {
+    "SUBTABLE" => {
+      guard contract.shape is @contract.Array(item, ..) &&
+        item.shape is @contract.Object(fields) else {
+        return Err(InvalidResponse)
+      }
+      let members : Map[String, @list.ColumnSource] = Map([])
+      for index in 0..<@contract.field_count(fields) {
+        let child = @contract.field_at(fields, index).unwrap()
+        if child.name == "id" {
+          members[child.name] = At(["id"])
+          continue
+        }
+        let child_form_path = form_path + [child.name]
+        guard @catalog.form_field_named(catalog, child_form_path) is Some(metadata) &&
+          installed_record_path(
+            catalog, metadata, child_form_path, ["value", child.name, "value"], child.contract,
+          ) is Ok(source) else {
+          return Err(InvalidResponse)
+        }
+        members[child.name] = source
+      }
+      Ok(ArrayElements(path, ObjectProjection([], members)))
+    }
+    "CREATOR" | "MODIFIER" => Ok(At(path + ["code"]))
+    "USER_SELECT" | "ORGANIZATION_SELECT" | "GROUP_SELECT" | "STATUS_ASSIGNEE" =>
+      Ok(ArrayElements(path, At(["code"])))
+    _ =>
+      if contract.shape is @contract.Timestamp {
+        Ok(ScalarText(path, Temporal(@catalog.record_timestamp_text)))
+      } else {
+        Ok(At(path))
+      }
   }
-  body
-  .map_err(_ => @local.InstalledHttpSourceCodecIssue::InvalidResponse)
-  .map(body => {
-    operation: target.operation,
-    path: target.path,
-    body: @utf8.encode(body),
-  })
 }
 
 ///|
-fn kintone_source_codec(
+fn installed_kintone_read(
   profile : KintoneSourceReadProfile,
   original : RecordDeclaration,
-  selection : @local.InstalledHttpSourceReadSelection,
+  selected : Array[(String, @contract.Contract)],
   form : KintoneHttpTarget,
   records : KintoneHttpTarget,
-  capacity : @execution.ExecutionCapacity,
-) -> Result[
-  @local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue],
-  @local.InstalledHttpSourceCodecIssue,
-] {
-  let read = match
-    managed_record_read(
-      original,
-      Installed(selection),
-      profile.page,
-      profile.values,
-      profile.max_contract_pairs,
-      profile.page.max_rows,
-    ) {
-    Ok(read) => read
+) -> Result[@local.InstalledHttpListPreparation, @local.InstalledHttpSourceCodecIssue] {
+  let names = []
+  let columns : Array[@list.Column] = []
+  for (name, contract) in selected {
+    if name == "$id" {
+      columns.push({ name, contract, source: At(["$id", "value"]), })
+      continue
+    }
+    names.push(name)
+    guard @catalog.form_field_named(original.catalog, [name]) is Some(metadata) &&
+      installed_record_path(original.catalog, metadata, [name], [name, "value"], contract)
+      is Ok(source) else {
+      return Err(InvalidResponse)
+    }
+    columns.push({ name, contract, source, })
+  }
+  match @catalog.check_record_projection_contracts(
+    original.catalog,
+    original.settings,
+    names,
+    selected.map(column => column.0),
+    selected.map(column => column.1),
+    profile.values,
+    profile.max_contract_pairs,
+  ) {
+    Ok(_) => ()
+    Err(BudgetExceeded) => return Err(ResponseCapacity)
     Err(_) => return Err(InvalidResponse)
   }
-  let previous = Ref(capacity)
-  Ok({
-    request: (_, _) => {
-      kintone_read_request(
-        read,
-        if read.needs_form {
-          form
-        } else {
-          records
-        },
-        profile,
-      ).map(request => Some(request))
-    },
-    retire: None,
-    quota_refusal: None,
-    response_capacity: Some((request, reply) => {
-      match
-        managed_record_response_construction_capacity(
-          read,
-          previous.val,
-          reply.body().length(),
-          request.operation == form.operation,
-          profile.form,
-        ) {
-        Some(capacity) => {
-          previous.val = capacity
-          Ok(capacity)
-        }
-        None => Err(ResponseCapacity)
+  let list : @list.ListSpec[Unit] = {
+    resource: profile.resource,
+    request: { path: records.path, operation: records.operation, fixed: [], size_arg: None, cursor_arg: None, },
+    rows_at: Required(["records"]),
+    cursor: Single,
+    columns,
+    unique_key: Some("$id"),
+    errors: Map([]),
+    envelope_fields: None,
+    check_page: Some((_, object) => {
+      match @catalog.verify_read_records(original.catalog, names, profile.page, object) {
+        Ok(_) => Ok(())
+        Err(BudgetExceeded) => Err(BudgetExceeded)
+        Err(_) => Err(InvalidResponse)
       }
     }),
-    consume: (request, reply, _) => {
-      let body = reply.body()
-      if request.operation == form.operation {
-        managed_record_recheck_form(read, body, profile.form)
-        .map_err(_ => @local.InstalledHttpSourceCodecIssue::InvalidResponse)
-        .map(_ => if read.page is None { Observation } else { Verified })
-      } else {
-        let rows = match managed_record_project_page(read, body) {
-          Ok(rows) => rows
-          Err(_) => return Err(InvalidResponse)
-        }
-        kintone_read_request(read, form, profile).map(request => {
-          let position : @local.InstalledHttpSourcePosition = if read.terminal_page {
-            Done
-          } else {
-            read.cursor.map_or(More, cursor => Cursor(cursor))
-          }
-          @local.TypedRows({
-            columns: read.columns,
-            rows,
-            row_keys: @catalog.record_page_records(read.page.unwrap()).map(record => {
-              record.record_id
-            }),
-            position: position.verify_after_page(request),
-          })
-        })
-      }
-    },
+    check_row: None,
+  }
+  let body = match record_form_body(profile.app_id, profile.max_request_bytes) {
+    Ok(body) => @utf8.encode(body)
+    Err(_) => return Err(ResponseCapacity)
+  }
+  let request : @local.InstalledHttpSourceRequest = {
+    operation: form.operation, path: form.path, body,
+  }
+  let observe = fn(input : @list.PageInput) -> Result[Unit, @local.InstalledHttpSourceCodecIssue] {
+    match @catalog.verify_read_form_fields(original.catalog, input.root, profile.form) {
+      Ok(_) => Ok(())
+      Err(BudgetExceeded) => Err(ResponseCapacity)
+      Err(_) => Err(InvalidResponse)
+    }
+  }
+  Ok({
+    observations: [],
+    verification: Some(AfterEveryPage({ request, observe, })),
+    binding: AdoptedColumns(list, observe),
+    request,
+    pagination: OrderedJsonBody(
+      (cursor, size) => record_page_fields(profile.app_id, names, cursor, size)
+      .map_err(_ => @local.InstalledHttpSourceCodecIssue::InvalidResponse),
+      record_id_after,
+      key_path=["$id", "value"],
+      value_depth=profile.values.max_depth,
+    ),
+    keys: PreserveKeys,
   })
 }

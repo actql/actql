@@ -49,6 +49,7 @@ fn installed_projected_column_source_extent(
     | ScalarText(path, _)
     | TimestampText(path, ..)
     | ObjectFields(path, _)
+    | ObjectProjection(path, _)
     | ArrayElements(path, _) => (path, 1L)
     Derived(_) => return None
   }
@@ -61,7 +62,7 @@ fn installed_projected_column_source_extent(
     reference_slots: 1L + extra_references + array.reference_slots,
     scalar_words: 1L + array.scalar_words,
   }
-  if source is ObjectFields(_, children) {
+  if source is (ObjectFields(_, children) | ObjectProjection(_, children)) {
     guard @shape.map_retained_extent(
         1L,
         @map_capacity.map_bucket_capacity(children).to_int64(),

@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/connector_io" @io,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/client_local_host" @local,
   "actql/actql/source_value" @source,
   "actql/actql/connectors/kintone/catalog",

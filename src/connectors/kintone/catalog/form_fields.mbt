@@ -239,14 +239,52 @@ pub fn project_form_fields(
         },
       )
   }
-  guard @decode.open_object(root) is Ok(object) &&
-    form_text(object, "revision") is Some(revision) &&
+  guard @decode.open_object(root) is Ok(object) else {
+    return Err(InvalidResponse)
+  }
+  let fields = []
+  let (revision, _) = match visit_read_form_fields(object, limits, field => {
+    fields.push(field)
+    true
+  }) {
+    Ok(result) => result
+    Err(issue) => return Err(issue)
+  }
+  Ok({ app_id, revision, response_sha256: @sha.hex(bytes), fields, })
+}
+
+///|
+/// The common receipt has already admitted the original Form response.
+pub fn verify_read_form_fields(
+  original : FormFieldCatalog,
+  object : @decode.ObjectView,
+  limits : FormFieldLimits,
+) -> Result[Unit, FormFieldIssue] {
+  visit_read_form_fields(object, limits, field => {
+    form_field_named(original, field.path) == Some(field)
+  }).bind(result => {
+    let (revision, count) = result
+    if revision == original.revision && count == original.fields.length() {
+      Ok(())
+    } else {
+      Err(InvalidResponse)
+    }
+  })
+}
+
+///|
+fn visit_read_form_fields(
+  object : @decode.ObjectView,
+  limits : FormFieldLimits,
+  accept : (FormFieldMetadata) -> Bool,
+) -> Result[(String, Int32), FormFieldIssue] {
+  guard form_text(object, "revision") is Some(revision) &&
     form_digits(revision) &&
     @decode.lookup(object, "properties") is Some(properties) &&
     @decode.open_object(properties) is Ok(_) else {
     return Err(InvalidResponse)
   }
-  let fields = []
+  let mut field_count = 0
   let mut name_units = 0
   let pending : Array[(@decode.Cursor, Array[String])] = [(properties, [])]
   while !pending.is_empty() {
@@ -255,9 +293,10 @@ pub fn project_form_fields(
       @decode.object_length(properties) is Some(count) else {
       return Err(InvalidResponse)
     }
-    if count > limits.max_fields - fields.length() {
+    if count > limits.max_fields - field_count {
       return Err(BudgetExceeded)
     }
+    field_count += count
     for index in 0..<count {
       let (key, value) = @decode.field_at(properties, index).unwrap()
       if key.is_empty() {
@@ -281,10 +320,12 @@ pub fn project_form_fields(
         }
         pending.push((children, path))
       }
-      fields.push(field)
+      if !accept(field) {
+        return Err(InvalidField(key))
+      }
     }
   }
-  Ok({ app_id, revision, response_sha256: @sha.hex(bytes), fields, })
+  Ok((revision, field_count))
 }
 
 ///|

@@ -72,20 +72,10 @@ fn record_form_body(
   if max_bytes <= 0 {
     return Err(InvalidLimits)
   }
-  let writer = @encode.writer(max_bytes, 4, 2) catch {
-    issue => return Err(RequestEncoding(issue))
-  }
   try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "app")
-    @encode.string_value(writer, app)
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
+    Ok(@local.installed_http_list_json_body([("app", Text(app))], max_bytes))
   } catch {
-    issue => {
-      @encode.cancel_writer(writer)
-      Err(RequestEncoding(issue))
-    }
+    issue => Err(RequestEncoding(issue))
   }
 }
 
@@ -137,41 +127,33 @@ fn record_page_body(
   if max_bytes <= 0 {
     return Err(InvalidLimits)
   }
-  if per_page <= 0 || per_page > 500 || names.length() > 998 {
-    return Err(InvalidRequest)
-  }
   if cursor is Some(value) && value.length() > max_bytes {
     return Err(InvalidRequest)
   }
-  let query = match record_page_query(cursor, per_page) {
-    Ok(query) => query
-    Err(issue) => return Err(issue)
-  }
-  let writer = @encode.writer(max_bytes, names.length() + 12, 3) catch {
-    issue => return Err(RequestEncoding(issue))
-  }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "app")
-    @encode.string_value(writer, app)
-    @encode.key(writer, "fields")
-    @encode.begin_array(writer)
-    @encode.string_value(writer, "$id")
-    @encode.string_value(writer, "$revision")
-    for field in names {
-      @encode.string_value(writer, field)
+  record_page_fields(app, names, cursor, per_page).bind(fields => {
+    try {
+      Ok(@local.installed_http_list_json_body(fields, max_bytes))
+    } catch {
+      issue => Err(RequestEncoding(issue))
     }
-    @encode.end_array(writer)
-    @encode.key(writer, "query")
-    @encode.string_value(writer, query)
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    issue => {
-      @encode.cancel_writer(writer)
-      Err(RequestEncoding(issue))
-    }
+  })
+}
+
+///|
+fn record_page_fields(
+  app : String,
+  names : Array[String],
+  cursor : String?,
+  per_page : Int32,
+) -> Result[Array[(String, @local.InstalledHttpListJsonField)], RecordReadIssue] {
+  if per_page <= 0 || per_page > 500 || names.length() > 998 {
+    return Err(InvalidRequest)
   }
+  record_page_query(cursor, per_page).map(query => [
+    ("app", Text(app)),
+    ("fields", Texts(["$id", "$revision"] + names)),
+    ("query", Text(query)),
+  ])
 }
 
 ///|

@@ -239,6 +239,7 @@ fn original_column_path(source : ColumnSource) -> Array[String]? {
     | DecimalText(path)
     | TimestampText(path, ..)
     | ObjectFields(path, _)
+    | ObjectProjection(path, _)
     | ArrayElements(path, _) => Some(path)
     Derived(_) => None
   }
@@ -251,6 +252,7 @@ fn read_object_fields(
   cursor : @decode.Cursor,
   sources : Map[String, ColumnSource],
   limits : @admitted.Limits,
+  closed~ : Bool,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
   guard column.contract.shape is @contract.Object(fields) &&
     @decode.open_object(cursor) is Ok(object) else {
@@ -280,7 +282,7 @@ fn read_object_fields(
     }
     selected.push(({ name: field.name, contract: field.contract, source, }, path))
   }
-  guard @decode.object_has_only_fields(object, names) else {
+  guard !closed || @decode.object_has_only_fields(object, names) else {
     return Err(InvalidCell(column.name))
   }
   let original = { ..row, object, cursor, }

@@ -293,6 +293,9 @@ fn[B] installed_declared_http_list_page(
   columns : Array[String],
   body : Bytes,
   provider_page_limit~ : Int32? = None,
+  keys~ : @list.ResponseKeys = NormalizeKeys,
+  seek~ : @list.OrderedSeek? = None,
+  value_depth~ : Int32? = None,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
@@ -301,8 +304,22 @@ fn[B] installed_declared_http_list_page(
     installed_declared_http_decode_limits(limits),
     max_key_text_bytes=Some(limits.identity_bytes),
     provider_page_limit~,
+    keys~,
+    seek~,
+    value_depth~,
   )
   .bind(page => {
+    let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => Cursor(cursor))
+    if seek is Some(_) {
+      return @list.project_page_values(page, columns[:]).map(rows => {
+        InstalledHttpSourceProjection::TypedRows({
+          columns,
+          rows,
+          row_keys: @list.page_keys(page).to_owned(),
+          position,
+        })
+      })
+    }
     @list.rows_wire(
       page,
       columns[:],
@@ -314,7 +331,7 @@ fn[B] installed_declared_http_list_page(
         rows_wire,
         row_count: @list.row_count(page),
         row_keys: @list.page_keys(page).to_owned(),
-        position: page.next_cursor.map_or(Done, cursor => Cursor(cursor)),
+        position,
       })
     })
   })

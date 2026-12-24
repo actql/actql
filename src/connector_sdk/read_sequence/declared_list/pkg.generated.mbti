@@ -16,7 +16,7 @@ pub fn accept_page(@read_sequence.ReadSequence, Page) -> @read_sequence.Step
 
 pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue]
 
-pub fn admit_response(Bytes, Int32, Int32, Int32) -> Result[PageInput, ListIssue]
+pub fn admit_response(Bytes, Int32, Int32, Int32, keys? : ResponseKeys) -> Result[PageInput, ListIssue]
 
 pub fn column(String, @value_contract.Primitive, Array[String], nullable? : Bool) -> Column
 
@@ -34,6 +34,8 @@ pub fn page_keys(Page) -> ArrayView[String]
 
 pub fn page_read_positive_limits(FixedArray[Double]) -> Array[Int32]?
 
+pub fn project_page_values(Page, ArrayView[String]) -> Result[Array[Array[@value_admission.CheckedValue]], ListIssue]
+
 pub fn projected_json_rows_wire(Array[@json.Json], Array[String], (Int32) -> @value_contract.Contract?, @value_admission.Limits, (Int32, Int32, Int32)) -> Result[String, ListIssue]
 
 pub fn projected_row_wire(Array[(String, @value_contract.Contract)], Array[@value_admission.Value], ArrayView[String], @value_admission.Limits, Int32, Int32, Int32) -> Result[String, ListIssue]
@@ -42,9 +44,9 @@ pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
 pub fn read_followup_response(Bytes, DecodeLimits, String, String) -> Result[@decode_core.ObjectView, ListIssue]
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, seek? : OrderedSeek?, value_depth? : Int32?) -> Result[Page, ListIssue]
 
-pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?) -> Result[Page, ListIssue]
+pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, keys? : ResponseKeys, seek? : OrderedSeek?, value_depth? : Int32?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -76,6 +78,7 @@ pub(all) enum ColumnSource {
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
   ObjectFields(Array[String], Map[String, ColumnSource])
+  ObjectProjection(Array[String], Map[String, ColumnSource])
   ArrayElements(Array[String], ColumnSource)
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
 }
@@ -145,6 +148,13 @@ pub(all) struct ListSpec[B] {
   check_row : ((@decode_core.ObjectView) -> Result[Unit, ListIssue])?
 }
 
+pub(all) struct OrderedSeek {
+  prior : String?
+  page_size : Int32
+  key_path : Array[String]
+  strictly_after : (String, String) -> Bool
+}
+
 pub struct Page {
   response_sha256 : String
   next_cursor : String?
@@ -201,6 +211,11 @@ pub(all) struct RequestSpec {
   fixed : Array[(String, String)]
   size_arg : String?
   cursor_arg : String?
+}
+
+pub(all) enum ResponseKeys {
+  NormalizeKeys
+  PreserveKeys
 }
 
 pub struct RowInput {

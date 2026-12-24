@@ -24,6 +24,7 @@ pub(all) enum ColumnSource {
   DecimalText(Array[String])
   TimestampText(Array[String], project~ : (String) -> String?)
   ObjectFields(Array[String], Map[String, ColumnSource])
+  ObjectProjection(Array[String], Map[String, ColumnSource])
   ArrayElements(Array[String], ColumnSource)
   Derived((RowInput) -> Result[@admitted.CheckedValue, ListIssue])
 }
@@ -222,11 +223,26 @@ pub struct Page {
 }
 
 ///|
+pub(all) enum ResponseKeys {
+  NormalizeKeys
+  PreserveKeys
+}
+
+///|
+pub(all) struct OrderedSeek {
+  prior : String?
+  page_size : Int32
+  key_path : Array[String]
+  strictly_after : (String, String) -> Bool
+}
+
+///|
 pub fn admit_response(
   bytes : Bytes,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  keys~ : ResponseKeys = NormalizeKeys,
 ) -> Result[PageInput, ListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -234,12 +250,12 @@ pub fn admit_response(
   if bytes.length() > max_bytes {
     return Err(BudgetExceeded)
   }
-  let node = match
-    @source.parse_json_bytes(bytes, {
-      max_input_bytes: max_bytes,
-      max_nodes,
-      max_depth,
-    }) {
+  let bounds : @source.ParseLimits = { max_input_bytes: max_bytes, max_nodes, max_depth }
+  let parsed = match keys {
+    NormalizeKeys => @source.parse_json_bytes(bytes, bounds)
+    PreserveKeys => @source.parse_json_bytes_preserving(bytes, bounds)
+  }
+  let node = match parsed {
     Ok(node) => node
     Err(issue) =>
       return Err(
@@ -416,9 +432,9 @@ fn read_cell(
       read_converted_cell(column, row, path, limits, cursor => {
         read_timestamp_text(column, cursor, project, limits)
       })
-    ObjectFields(path, members) =>
+    ObjectFields(path, members) | ObjectProjection(path, members) =>
       read_converted_cell(column, row, path, limits, cursor => {
-        read_object_fields(column, row, cursor, members, limits)
+        read_object_fields(column, row, cursor, members, limits, closed=column.source is ObjectFields(_, _))
       })
     ArrayElements(path, item) =>
       read_converted_cell(column, row, path, limits, cursor => {
@@ -458,6 +474,8 @@ pub fn[B] read_page(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
+  seek~ : OrderedSeek? = None,
+  value_depth~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -489,14 +507,18 @@ pub fn[B] read_page(
   if count > limits.max_rows {
     return Err(BudgetExceeded)
   }
-  let next_cursor = match
-    read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
-    Ok(cursor) => cursor
-    Err(issue) => return Err(issue)
+  let envelope_cursor = match seek {
+    Some(_) => None
+    None =>
+      match read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
+        Ok(cursor) => cursor
+        Err(issue) => return Err(issue)
+      }
   }
   let rows = []
   let keys = []
   let seen : Map[String, Bool] = Map([])
+  let mut previous = seek.bind(original => original.prior)
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
   for index in 0..<count {
@@ -507,10 +529,29 @@ pub fn[B] read_page(
     if spec.check_row is Some(check) && check(row) is Err(issue) {
       return Err(issue)
     }
+    if seek is Some(original) {
+      guard at_path(row, original.key_path[:]) is Ok(Some(key)) &&
+        @decode.text(key) is Ok(id) && !id.is_empty() else {
+        return Err(InvalidCursor)
+      }
+      if max_key_text_bytes is Some(limit) &&
+        @scalar.admit_utf8_length(id, limit) is Err(_) {
+        return Err(BudgetExceeded)
+      }
+      if seen.contains(id) {
+        return Err(DuplicateKey(id))
+      }
+      if previous is Some(prior) && !(original.strictly_after)(id, prior) {
+        return Err(InvalidCursor)
+      }
+      previous = Some(id)
+      seen[id] = true
+      keys.push(id)
+    }
     let input_row = { object: row, cursor, bytes: input.bytes, }
     let values = []
     for column in spec.columns {
-      let is_key = spec.unique_key is Some(key) && column.name == key
+      let is_key = seek is None && spec.unique_key is Some(key) && column.name == key
       let cell_text_bytes = match max_key_text_bytes {
         Some(limit) if is_key => text_bytes.min(limit)
         _ => text_bytes
@@ -518,7 +559,7 @@ pub fn[B] read_page(
       let (value, used_nodes, used_text) = match
         read_cell(column, input_row, {
           max_nodes: nodes,
-          max_depth: limits.max_depth,
+          max_depth: value_depth.unwrap_or(limits.max_depth),
           max_text_bytes: cell_text_bytes,
         }) {
         Ok(value) => value
@@ -540,6 +581,22 @@ pub fn[B] read_page(
     }
     rows.push(values)
   }
+  let next_cursor = match seek {
+    None => envelope_cursor
+    Some(original) => {
+      guard keys.length() == count && count <= original.page_size else {
+        return Err(InvalidCursor)
+      }
+      if count == original.page_size && previous is Some(last) {
+        guard @scalar.admit_utf8_length(last, limits.max_cursor_bytes) is Ok(_) else {
+          return Err(BudgetExceeded)
+        }
+        Some(last)
+      } else {
+        None
+      }
+    }
+  }
   Ok({
     response_sha256: @sha.hex(input.bytes),
     next_cursor,
@@ -557,8 +614,11 @@ pub fn[B] read_response(
   limits : DecodeLimits,
   max_key_text_bytes~ : Int32? = None,
   provider_page_limit~ : Int32? = None,
+  keys~ : ResponseKeys = NormalizeKeys,
+  seek~ : OrderedSeek? = None,
+  value_depth~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
-  admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth).bind(page => {
+  admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth, keys~).bind(page => {
       read_page(
         spec,
         binding,
@@ -566,6 +626,8 @@ pub fn[B] read_response(
         limits,
         max_key_text_bytes~,
         provider_page_limit~,
+        seek~,
+        value_depth~,
       )
     },
   )
@@ -579,6 +641,16 @@ pub fn[B] column_names(spec : ListSpec[B]) -> Array[String] {
 ///|
 pub fn page_keys(page : Page) -> ArrayView[String] {
   page.keys[:]
+}
+
+///|
+pub fn project_page_values(
+  page : Page,
+  names : ArrayView[String],
+) -> Result[Array[Array[@admitted.CheckedValue]], ListIssue] {
+  select_columns(page.columns[:], names).map(selected => {
+    page.rows.map(row => selected.map(column => row[column.1]))
+  })
 }
 
 ///|

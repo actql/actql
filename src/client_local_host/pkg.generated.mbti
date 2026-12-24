@@ -890,6 +890,8 @@ pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @ru
 
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
 
+pub fn installed_http_list_json_body(Array[(String, InstalledHttpListJsonField)], Int32) -> String raise @encode_core.EncodeFailure
+
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
 pub fn installed_http_source_admission(InstalledHttpSourceDefinition) -> InstalledHttpSourceAdmission
@@ -3275,9 +3277,19 @@ pub(all) enum InstalledHttpListBinding {
   AdoptedColumns(@declared_list.ListSpec[Unit], (@declared_list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue])
 }
 
+pub(all) enum InstalledHttpListJsonField {
+  Text(String)
+  Texts(Array[String])
+}
+
 pub(all) struct InstalledHttpListObservation {
   request : InstalledHttpSourceRequest
   observe : (@declared_list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue]
+}
+
+pub(all) enum InstalledHttpListPagination {
+  DeclaredTarget
+  OrderedJsonBody((String?, Int32) -> Result[Array[(String, InstalledHttpListJsonField)], InstalledHttpSourceCodecIssue], (String, String) -> Bool, key_path~ : Array[String], value_depth~ : Int32)
 }
 
 pub(all) struct InstalledHttpListPreparation {
@@ -3285,6 +3297,8 @@ pub(all) struct InstalledHttpListPreparation {
   verification : InstalledHttpListVerification?
   request : InstalledHttpSourceRequest
   binding : InstalledHttpListBinding
+  pagination : InstalledHttpListPagination
+  keys : @declared_list.ResponseKeys
 }
 
 pub(all) enum InstalledHttpListVerification {

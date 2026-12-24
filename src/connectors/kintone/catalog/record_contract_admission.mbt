@@ -12,55 +12,10 @@ pub fn admit_record_page_contracts(
   limits : RecordValueLimits,
   max_contract_pairs : Int32,
 ) -> Result[Array[Array[@admitted.CheckedValue]], RecordValueIssue] {
-  if max_contract_pairs <= 0 || !record_value_limits_valid(limits) {
-    return Err(InvalidLimits)
-  }
-  let expected = match
-    record_contracts(page.catalog, settings, page.names, limits) {
-    Ok(value) => value
+  let indexes = match
+    record_projection_indexes(page.catalog, settings, page.names, columns, contracts, limits, max_contract_pairs) {
+    Ok(indexes) => indexes
     Err(issue) => return Err(issue)
-  }
-  if columns.length() != contracts.length() ||
-    columns.length() > limits.max_columns ||
-    columns.length() < page.names.length() ||
-    columns.length() > page.names.length() + 1 {
-    return Err(UnrepresentableField("schema"))
-  }
-  let indexes = []
-  let seen : Map[String, Bool] = Map([])
-  for index, column in columns {
-    if seen.contains(column) {
-      return Err(UnrepresentableField(column))
-    }
-    seen[column] = true
-    let mut field_index = -1
-    if column != "$id" {
-      for selected_index, selected in page.names {
-        if column == selected {
-          field_index = selected_index
-          break
-        }
-      }
-      if field_index < 0 {
-        return Err(UnrepresentableField(column))
-      }
-    }
-    let same = @contract.type_equal(
-      expected[field_index + 1],
-      contracts[index],
-      max_contract_pairs,
-    ) catch {
-      _ => return Err(BudgetExceeded)
-    }
-    if !same {
-      return Err(InvalidValue(column))
-    }
-    indexes.push(field_index)
-  }
-  for name in page.names {
-    if !seen.contains(name) {
-      return Err(UnrepresentableField(name))
-    }
   }
   let budget : RecordValueBudget = {
     nodes: limits.max_nodes,
@@ -97,4 +52,81 @@ pub fn admit_record_page_contracts(
     result.push(row)
   }
   Ok(result)
+}
+
+
+///|
+pub fn check_record_projection_contracts(
+  catalog : FormFieldCatalog,
+  settings : AppNumberSettings?,
+  fields : Array[String],
+  columns : Array[String],
+  contracts : Array[@contract.Contract],
+  limits : RecordValueLimits,
+  max_contract_pairs : Int32,
+) -> Result[Unit, RecordValueIssue] {
+  record_projection_indexes(catalog, settings, fields, columns, contracts, limits, max_contract_pairs).map(_ => ())
+}
+
+///|
+fn record_projection_indexes(
+  catalog : FormFieldCatalog,
+  settings : AppNumberSettings?,
+  names : Array[String],
+  columns : Array[String],
+  contracts : Array[@contract.Contract],
+  limits : RecordValueLimits,
+  max_contract_pairs : Int32,
+) -> Result[Array[Int32], RecordValueIssue] {
+  if max_contract_pairs <= 0 || !record_value_limits_valid(limits) {
+    return Err(InvalidLimits)
+  }
+  let expected = match
+    record_contracts(catalog, settings, names, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if columns.length() != contracts.length() ||
+    columns.length() > limits.max_columns ||
+    columns.length() < names.length() ||
+    columns.length() > names.length() + 1 {
+    return Err(UnrepresentableField("schema"))
+  }
+  let indexes = []
+  let seen : Map[String, Bool] = Map([])
+  for index, column in columns {
+    if seen.contains(column) {
+      return Err(UnrepresentableField(column))
+    }
+    seen[column] = true
+    let mut field_index = -1
+    if column != "$id" {
+      for selected_index, selected in names {
+        if column == selected {
+          field_index = selected_index
+          break
+        }
+      }
+      if field_index < 0 {
+        return Err(UnrepresentableField(column))
+      }
+    }
+    let same = @contract.type_equal(
+      expected[field_index + 1],
+      contracts[index],
+      max_contract_pairs,
+    ) catch {
+      _ => return Err(BudgetExceeded)
+    }
+    if !same {
+      return Err(InvalidValue(column))
+    }
+    indexes.push(field_index)
+  }
+  for name in names {
+    if !seen.contains(name) {
+      return Err(UnrepresentableField(name))
+    }
+  }
+  Ok(indexes)
 }
