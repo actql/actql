@@ -15,8 +15,13 @@ import {promisify} from 'node:util';
 import type {Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
+import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {inspectNativeLocalSourceFixture, residentSourceFixturePermission} from
+  '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 
 type Common = typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
@@ -85,6 +90,19 @@ function listProgram(id: string) {
   });
 }
 
+function mixedProgram(id: string) {
+  const fields = ['calendar_id', 'record_id'];
+  return {version: 'actql/0.1', id, stages: [{id: 'combine', inputs: {
+    calendars: {connector: connectorId, resource, view: 'records'},
+    records: {connector: 'crm/main', resource: 'r', view: 'v'},
+  }, steps: [
+    {from: 'calendars', as: 'joined', cross_join: {with: 'records', max_output_rows: 4,
+      select: {calendar_id: 'left.id', record_id: 'right.id'}}},
+    {as: 'ordered', sort: [{calendar_id: 'asc'}, {record_id: 'asc'}]},
+  ], results: {main: {from: 'ordered', fields}}}],
+  results: {main: {from: {stage: 'combine', result: 'main'}}}};
+}
+
 function assertClean(state: RunState) {
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   assert.equal(state.control?.physical_stop, 'confirmed');
@@ -122,7 +140,7 @@ async function readCold(inputPath: string) {
   process.stdout.write(JSON.stringify({pid: process.pid, runId, credentialReads}));
 }
 
-async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void>) {
+async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void>, withDatabase = false) {
   const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(nativeBinary, 'Select the installed Native CLI platform package');
   const runtime = dirname(dirname(nativeBinary));
@@ -186,7 +204,9 @@ async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void
         operation: {any_of: ['read']}, exclusions: []}]}), limits,
   };
   // The launcher admits the Native package's original library paths.
-  const account = await adoptHttpsSiteForTest({directory, profile, site, siteFile,
+  const account = withDatabase ? await adoptCalendarWithDatabase({
+    directory, scratch: scratch.path, runtime, profile, site, siteFile, environment, connection,
+  }) : await adoptHttpsSiteForTest({directory, profile, site, siteFile,
     environment, artifactDirectory: runtime,
     realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName]});
   assert.deepEqual(provider.seen(), []);
@@ -194,6 +214,51 @@ async function adoptCalendar(t: TestContext, holdFirstReply?: () => Promise<void
   const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
   const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path, authorized}));
   return {scratch, account, directory, configuration, requests, expectedRequests};
+}
+
+async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, site, siteFile,
+  environment, connection}: {
+  directory: string; scratch: string; runtime: string; profile: object; site: object; siteFile: string;
+  environment: string; connection: string;
+}) {
+  const packageDirectory = fileURLToPath(localPackage);
+  const base = (await readFile(new URL('spec/local-check-environment.json', localPackage), 'utf8')).trimEnd();
+  const moon: Common = await import(
+    new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage).href);
+  const fixture = await inspectNativeLocalSourceFixture();
+  const database = join(scratch, 'records.duckdb');
+  const instance = await createRequire(join(consumer!, 'package.json'))('@duckdb/node-api').DuckDBInstance.create(database);
+  const client = await instance.connect();
+  try {
+    await client.run('CREATE TABLE records(id DOUBLE NOT NULL)');
+    await client.run('INSERT INTO records VALUES (1), (3)');
+  } finally {
+    client.closeSync();
+    instance.closeSync();
+  }
+  const {configurationDirectory} = await writeNativeDuckDbSources({directory,
+    sources: [{database, schema: 'main', table: 'records'}],
+    checkedEnvironment: fixture.environment, configuredHttps: true, resultNames: ['main'],
+  }, packageDirectory, join(consumer!, 'package.json'), runtime);
+  const read = async (name: string) => JSON.parse(await readFile(join(configurationDirectory, name), 'utf8'));
+  const write = (name: string, value: object) => writeFile(join(configurationDirectory, name), canonicalJson(value));
+  const residentEnvironment = await readFile(join(configurationDirectory, 'environment.json'), 'utf8');
+  const combined = composeInstalledCheckEnvironment(moon, base, residentEnvironment, environment);
+  const config = await read('config.json');
+  config.native.check_environment.evidence_bundle_cid = JSON.parse(combined).evidence_bundle_cid;
+  config.native.local.installation_files.push(siteFile);
+  config.native.local.installation_files.sort();
+  config.native.source = {kind: 'https_site', profile_wire: JSON.stringify(profile), site_file: siteFile};
+  const account = await read('account.json');
+  const calendarRead = {...residentSourceFixturePermission('calendar-read', resource, 'read'),
+    connection: {any_of: [connection]}};
+  account.entries = [...account.entries.map((entry: typeof calendarRead) => entry.entry_id === 'write-source'
+    ? {...entry, resource: {any_of: ['row-source-acquired']}} : entry), calendarRead]
+    .sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+  await Promise.all([write('config.json', config), write('account.json', account), write(siteFile, site),
+    writeFile(join(configurationDirectory, 'environment.json'), combined)]);
+  await adoptNativeLocalForTest({directory, configurationDirectory, runtime});
+  return readFile(join(configurationDirectory, 'account.json'));
 }
 
 async function openCalendarClients(transport: 'local' | 'https', fixture: Awaited<ReturnType<typeof adoptCalendar>>) {
@@ -251,6 +316,69 @@ if (process.argv[2] === coldMode) {
   assert(process.argv[3]);
   await readCold(process.argv[3]);
 } else {
+  test('Calendar HTTP and DuckDB publish the same mixed Run through CLI and SDK', async t => {
+    const fixture = await adoptCalendar(t, undefined, true);
+    const {directory, configuration, requests, expectedRequests, scratch} = fixture;
+    const expected = [{calendar_id: 'one', record_id: 1}, {calendar_id: 'one', record_id: 3},
+      {calendar_id: 'two', record_id: 1}, {calendar_id: 'two', record_id: 3}];
+    const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+    const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
+      '--config-root', configuration, '--config-file', 'config.json', ...args],
+    {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+
+    const remote = await openCalendarClients('https', fixture);
+    let submissionRef: SubmissionReference;
+    let original: Execution;
+    try {
+      await using client = await remote.connect();
+      const program = mixedProgram('calendar-database-sdk');
+      const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.equal(checked.outcome, 'completed', JSON.stringify(checked));
+      assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+      assert.deepEqual(requests(), []);
+      submissionRef = client.newSubmission({nonce: 'calendar-database-sdk'});
+      original = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+      assertClean(await original.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)}));
+      assert.deepEqual(await original.result('main').all(), expected);
+    } finally {
+      await remote.close();
+    }
+    assert.deepEqual(requests(), expectedRequests);
+
+    await writeFile(join(configuration, 'sdk-submission.json'), JSON.stringify(submissionRef), {flag: 'wx'});
+    await writeFile(join(configuration, 'sdk-run.json'), JSON.stringify(original.ref), {flag: 'wx'});
+    const coldNative = await native('read', '--ref-file', 'sdk-run.json',
+      '--submission-ref-file', 'sdk-submission.json', '--result-name', 'main',
+      '--attempt-id', 'mixed-sdk-cold', '--purpose', 'inspection', '--format', 'jsonl',
+      '--max-output-bytes', '65536');
+    assert.deepEqual(coldNative.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expected);
+    assert.deepEqual(requests(), expectedRequests);
+
+    const nativeId = 'calendar-database-native';
+    const nativeSubmission = await native('new-submission', '--request-id', nativeId);
+    await writeFile(join(configuration, 'native-submission.json'), nativeSubmission.stdout, {flag: 'wx'});
+    await writeFile(join(configuration, 'mixed.json'), JSON.stringify(mixedProgram(nativeId)), {flag: 'wx'});
+    const nativeCheck = JSON.parse((await native('check', 'mixed.json', '--format', 'aql-json', '--json')).stdout);
+    assert.equal(nativeCheck.report.verdict, 'verified', JSON.stringify(nativeCheck.report));
+    assert.deepEqual(requests(), expectedRequests);
+    const started = native('run', '--program-file', 'mixed.json', '--format', 'aql-json', '--json',
+      '--submission-ref-file', 'native-submission.json', '--request-id', nativeId,
+      '--operation-attempt-id', 'calendar-database-once');
+    assert.notEqual(started.child.pid, process.pid);
+    await started;
+    const lookup = JSON.parse((await native('lookup-submission',
+      '--submission-ref-file', 'native-submission.json')).stdout);
+    assert.equal(lookup.phase, 'ready');
+    const {connect} = await connectInstalled();
+    await using reopened = await connect({mode: 'local', owner: 'local', installation: {directory}});
+    const cold = await reopened.attach(lookup.ref as RunReference);
+    assert.deepEqual(cold.ref, lookup.ref);
+    assertClean(await cold.status());
+    assert.deepEqual(await cold.result('main').all(), expected);
+    assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
+    scratch.passed();
+  });
+
   test('Calendar Native and SDK each acquire once and the opposite launcher reads the retained Run', async t => {
     const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
     const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
