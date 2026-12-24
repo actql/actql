@@ -245,10 +245,10 @@ pub fn prepare_resident_source_inputs(
         guard @local.installed_selected_query_matches(capacity, requirement) &&
           catalog_sources.get(task) is Some(input) &&
           input.matches_query_capacity(capacity) &&
-          resident_selected_source_matches(input, source, task) else {
+          input.original.task == task else {
           return Err(Source(ForeignInput))
         }
-        { ..input, original: { task, requirement, source, }, }
+        input
       }
       _ => {
         let bound : ResidentBoundSourceInput = { task, requirement, source, }
@@ -262,7 +262,7 @@ pub fn prepare_resident_source_inputs(
       if !resident_query_capture_accepts(capacity, physical.setup) {
         return Err(Source(ForeignInput))
       }
-      if source.memory_bytes > scratch {
+      if physical.original.source.memory_bytes > scratch {
         return Err(Capacity(ExecutionLimit))
       }
     }
@@ -856,25 +856,6 @@ fn resident_query_capture_accepts(
   @duckdb_host.duckdb_capture_capacity_accepts(
     requirement, retained, execution, selected,
   )
-}
-
-///|
-fn resident_selected_source_matches(
-  input : ResidentPhysicalSourceInput,
-  source : ResidentSourceConfiguration,
-  task : Int32,
-) -> Bool {
-  let original = input.original.source
-  input.original.task == task &&
-  original.source_ref == source.source_ref &&
-  original.source_contract_cid == source.source_contract_cid &&
-  original.database_path == source.database_path &&
-  original.database_schema == source.database_schema &&
-  original.table == source.table &&
-  original.memory_bytes == source.memory_bytes &&
-  original.query_contract_body == source.query_contract_body &&
-  original.evidence_contract_body == source.evidence_contract_body &&
-  original.fragment_contract_body == source.fragment_contract_body
 }
 
 ///|
