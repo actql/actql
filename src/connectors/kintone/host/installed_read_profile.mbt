@@ -72,22 +72,37 @@ fn kintone_source_read_profile(
     is Some(fields) &&
     @local.installed_http_source_absolute_path(profile, "metadataPath")
     is Some(metadata_path) &&
-    cursor.dimensions is Some(size) &&
-    cursor.list_limits(kintone_source_metadata_limits) is Ok(limits) else {
+    cursor.dimensions is Some(size) else {
     return Err(Profile)
   }
-  let positive = @local.installed_http_source_positive_int
-  guard positive(limits, "maxFields") is Some(max_fields) &&
-    positive(limits, "maxNameUnits") is Some(max_name_units) &&
-    positive(limits, "maxColumns") is Some(max_columns) &&
-    positive(limits, "maxCells") is Some(max_cells) &&
-    positive(limits, "maxTableRows") is Some(max_table_rows) &&
-    positive(limits, "maxValueDepth") is Some(max_value_depth) &&
-    positive(limits, "maxContractPairs") is Some(max_contract_pairs) &&
-    size.page_size <= 500 &&
-    size.request_bytes > 0 else {
-    return Err(Limits)
+  let (max_fields, max_name_units, max_columns, max_cells, max_table_rows, max_value_depth, max_contract_pairs) = match cursor.reader_defaults() {
+    Some(policy) => (
+      policy.catalog_fields,
+      policy.name_bytes,
+      policy.columns,
+      policy.catalog_fields,
+      policy.limits.response_nodes,
+      policy.limits.wire_depth,
+      policy.limits.response_nodes,
+    )
+    None => {
+      guard cursor.list_limits(kintone_source_metadata_limits) is Ok(limits) else {
+        return Err(Profile)
+      }
+      let positive = name => @local.installed_http_source_positive_int(limits, name)
+      guard positive("maxFields") is Some(max_fields) &&
+        positive("maxNameUnits") is Some(max_name_units) &&
+        positive("maxColumns") is Some(max_columns) &&
+        positive("maxCells") is Some(max_cells) &&
+        positive("maxTableRows") is Some(max_table_rows) &&
+        positive("maxValueDepth") is Some(max_value_depth) &&
+        positive("maxContractPairs") is Some(max_contract_pairs) else {
+        return Err(Limits)
+      }
+      (max_fields, max_name_units, max_columns, max_cells, max_table_rows, max_value_depth, max_contract_pairs)
+    }
   }
+  guard size.page_size <= 500 && size.request_bytes > 0 else { return Err(Limits) }
   Ok({
     connector_id,
     app_id,

@@ -5,7 +5,6 @@ pub(all) struct InstalledHttpSourceRegistration {
   site_fields : Array[String]
   connection : @local.InstalledHttpSiteConnection
   keyless_resource : String?
-  optional_limits : Bool
   node_discovery : Bool
   selected_files : ((@local.InstalledHttpSourceProfile) -> Result[
     Array[String],
@@ -30,7 +29,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
@@ -50,7 +48,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
@@ -68,7 +65,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["owner", "repo"],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: Some(@github.github_source_selected_files),
         admit: (adoption, _) => {
@@ -86,7 +82,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: Some(@hubspot.hubspot_source_selected_files),
         admit: (adoption, _) => {
@@ -104,7 +99,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["guestSpaceId"],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: Some(@kintone.kintone_source_selected_files),
         admit: (adoption, _) => {
@@ -122,7 +116,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
@@ -144,7 +137,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         ],
         connection: SiteField("orgId"),
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: true,
         selected_files: Some(@salesforce.salesforce_source_selected_files),
         admit: @salesforce.admit_installed_salesforce_http_source,
@@ -158,7 +150,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
         connection: HttpsAuthorityAndSiteFields(["spreadsheetId"]),
         keyless_resource: Some("rows"),
-        optional_limits: true,
         node_discovery: false,
         selected_files: Some(@sheets.sheets_source_selected_files),
         admit: @sheets.admit_sheets_source,
@@ -172,7 +163,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        optional_limits: false,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {

@@ -48,22 +48,28 @@ pub fn read_hubspot_source_profile(
     resource_count > 0 else {
     return Err(Profile)
   }
-  guard original.dimensions is Some(size) &&
-    original.list_limits(hubspot_metadata_limit_fields) is Ok(limits) else {
-    return Err(Limits)
+  guard original.dimensions is Some(size) else { return Err(Limits) }
+  let (max_properties, max_name_units, max_columns, max_objects) = match original.reader_defaults() {
+    Some(policy) => (policy.catalog_fields, policy.name_bytes, policy.columns, policy.members)
+    None => {
+      guard original.list_limits(hubspot_metadata_limit_fields) is Ok(limits) else {
+        return Err(Limits)
+      }
+      let positive = name => {
+        @local.installed_http_source_positive_int(limits, name).filter(value => {
+          value < 2147483647
+        })
+      }
+      guard positive("maxProperties") is Some(max_properties) &&
+        positive("maxNameUnits") is Some(max_name_units) &&
+        positive("maxColumns") is Some(max_columns) &&
+        positive("maxObjects") is Some(max_objects) else {
+        return Err(Limits)
+      }
+      (max_properties, max_name_units, max_columns, max_objects)
+    }
   }
-  let positive = (fields, name) => {
-    @local.installed_http_source_positive_int(fields, name).filter(value => {
-      value < 2147483647
-    })
-  }
-  guard positive(limits, "maxProperties") is Some(max_properties) &&
-    positive(limits, "maxNameUnits") is Some(max_name_units) &&
-    positive(limits, "maxColumns") is Some(max_columns) &&
-    positive(limits, "maxObjects") is Some(max_objects) &&
-    resource_count <= max_objects else {
-    return Err(Limits)
-  }
+  guard resource_count <= max_objects else { return Err(Limits) }
   let resources : Map[String, String] = Map([])
   for index in 0..<resource_count {
     guard @decode.element_at(resource_list, index) is Some(entry) &&

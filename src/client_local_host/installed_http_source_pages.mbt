@@ -264,13 +264,11 @@ fn installed_http_source_dimensions(
 ///|
 pub fn installed_http_source_profile(
   original : @decode.Cursor,
-  default_origin_units~ : Int32? = None,
+  origin_units~ : Int32 = 0,
 ) -> InstalledHttpSourceProfile {
   let default_policy = if @decode.lookup_original_field(original, "limits")
     is None {
-    default_origin_units.bind(units => {
-      installed_json_source_reader_policy(0, units)
-    })
+    installed_json_source_reader_policy(0, origin_units)
   } else {
     None
   }
@@ -296,6 +294,13 @@ pub fn installed_http_source_profile(
     }
   }
   { original, dimensions, default_policy, }
+}
+
+///|
+pub fn InstalledHttpSourceProfile::reader_defaults(
+  self : Self,
+) -> InstalledJsonSourceReaderPolicy? {
+  self.default_policy
 }
 
 ///|
@@ -362,13 +367,19 @@ pub fn installed_http_source_route_component(
   profile : InstalledHttpSourceProfile,
   value : String,
 ) -> Result[String, InstalledHttpSourceInstallationIssue] {
-  guard @decode.lookup_original_field(profile.original, "limits") is Some(raw) &&
-    @decode.open_object(raw) is Ok(limits) &&
-    installed_http_source_positive_int(limits, "maxRouteComponentBytes")
-    is Some(max_bytes) &&
-    installed_http_source_positive_int(limits, "maxTargetBytes")
-    is Some(target_bytes) &&
-    !value.is_empty() &&
+  let (max_bytes, target_bytes) = match profile.reader_defaults() {
+    Some(policy) => (policy.name_bytes, policy.limits.target_bytes)
+    None => {
+      guard @decode.lookup_original_field(profile.original, "limits") is Some(raw) &&
+        @decode.open_object(raw) is Ok(limits) &&
+        installed_http_source_positive_int(limits, "maxRouteComponentBytes") is Some(max_bytes) &&
+        installed_http_source_positive_int(limits, "maxTargetBytes") is Some(target_bytes) else {
+        return Err(Limits)
+      }
+      (max_bytes, target_bytes)
+    }
+  }
+  guard !value.is_empty() &&
     value != "." &&
     value != ".." &&
     @scalar.admit_utf8_length(value, max_bytes) is Ok(_) &&

@@ -130,7 +130,7 @@ async function installed(t: TestContext, {entries, profile = {}, secret,
   return {org, root, path, document, scopes, load};
 }
 
-test('the public Salesforce Source uses one limits and metadataResources envelope', () => {
+test('the public Salesforce Source accepts omitted limits with the same metadataResources envelope', () => {
   const original = {
     accountConfigurationWire: '{}',
     connectorId: 'crm-main',
@@ -140,6 +140,10 @@ test('the public Salesforce Source uses one limits and metadataResources envelop
     version: INSTALLED_SALESFORCE_SOURCE_VERSION,
   };
   assert.throws(() => checkInstalledSalesforceSourceProfile(original), {code: 'InvalidInstalledSourceProfile'});
+  const implicit = {...original, metadataResources: {}};
+  assert.deepEqual(checkInstalledSalesforceSourceProfile(implicit).resources, original.resources);
+  assert.throws(() => checkInstalledSalesforceSourceProfile({...implicit, limits: null}),
+    {code: 'InvalidInstalledSourceProfile'});
   assert.throws(() => checkInstalledSalesforceSourceProfile({...original, ...salesforceReadProfile,
     metadataResources: {'salesforce:catalog:describe': 'other-resource'}}), {code: 'InvalidInstalledSourceProfile'});
   assert.deepEqual(checkInstalledSalesforceSourceProfile({...original, ...salesforceReadProfile}).resources,

@@ -86,7 +86,7 @@ pub fn sheets_source_grid_limits(
 ) -> (Int32, @catalog.Limits)? {
   @local.installed_http_source_profile(
     original,
-    default_origin_units=Some(origin.length()),
+    origin_units=origin.length(),
   ).dimensions.map(size => {
     (
       Int32::min(size.rows, size.page_size),

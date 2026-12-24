@@ -480,11 +480,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   }
   let profile = @local.installed_http_source_profile(
     profile_cursor,
-    default_origin_units=if registration.optional_limits {
-      Some(site.origin.length())
-    } else {
-      None
-    },
+    origin_units=site.origin.length(),
   )
   guard profile.dimensions is Some(dimensions) &&
     profile.secret_bytes() is Some(max_secret_bytes) else {

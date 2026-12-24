@@ -101,7 +101,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     ..adoption,
     profile: @local.installed_http_source_profile(
       sheets_adoption_cursor(defaults_wire),
-      default_origin_units=Some(adoption.origin.length()),
+      origin_units=adoption.origin.length(),
     ),
   }
   let from_default = admit_sheets_source(defaults, site).unwrap()
@@ -110,7 +110,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     #|{"connectorId":"sheet-book","publicationPath":"/adopted/publication.json","limits":{}}
   let bad_limits = @local.installed_http_source_profile(
     sheets_adoption_cursor(bad_limits_wire),
-    default_origin_units=Some(adoption.origin.length()),
+    origin_units=adoption.origin.length(),
   )
   assert_true(
     admit_sheets_source({ ..defaults, profile: bad_limits, }, site) is Err(_),

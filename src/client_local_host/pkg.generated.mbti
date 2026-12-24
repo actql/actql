@@ -854,7 +854,7 @@ pub fn installed_http_source_consumed(InstalledHttpSourceProjection) -> Installe
 
 pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> Int32?
 
-pub fn installed_http_source_profile(@decode_core.Cursor, default_origin_units? : Int32?) -> InstalledHttpSourceProfile
+pub fn installed_http_source_profile(@decode_core.Cursor, origin_units? : Int32) -> InstalledHttpSourceProfile
 
 pub fn installed_http_source_read_selection(ClientInstalledOriginalSourceRead, String, String, reference? : (@value_admission.ReferenceIssuer, InstalledHttpSourceReference)?) -> InstalledHttpSourceReadSelection
 
@@ -3385,6 +3385,7 @@ pub struct InstalledHttpSourceProfile {
 pub fn InstalledHttpSourceProfile::fields(Self, Array[String]) -> Result[@decode_core.ObjectView, @decode_core.Issue]
 pub fn InstalledHttpSourceProfile::limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::list_limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
+pub fn InstalledHttpSourceProfile::reader_defaults(Self) -> InstalledJsonSourceReaderPolicy?
 pub fn InstalledHttpSourceProfile::secret_bytes(Self) -> Int32?
 
 pub(all) enum InstalledHttpSourceProjection {

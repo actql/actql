@@ -144,6 +144,10 @@ the same credential-based configuration as a Local Host. Each Connector page
 says what the account needs. Which Connectors run today is on
 [Implementation status](../reference/status.md).
 
+An adopted HTTP Source profile can omit `limits` to use the shared Host
+reader limits. If you supply `limits`, the Host checks the complete limits
+object when it opens the Source.
+
 ## What `catalog show` tells you
 
 `actql catalog show salesforce` describes a configured connection using the

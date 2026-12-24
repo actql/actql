@@ -62,7 +62,7 @@ type PublicationSetup = SiteSetup & SignalOptions & Readonly<{root: string; prin
 type Install = SiteSetup & Readonly<{moon: Runtime; construction: Construction}>;
 export const INSTALLED_SALESFORCE_SOURCE_VERSION =
   'actql-installed-salesforce-source/0.1';
-const profileKeys = Object.freeze(['accountConfigurationWire', 'connectorId', 'limits', 'metadataResources',
+const profileKeys = Object.freeze(['accountConfigurationWire', 'connectorId', 'metadataResources',
   'publicationPath', 'resources', 'siteProfilePath', 'version']);
 const record = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -79,8 +79,8 @@ const names = /^[A-Za-z_][A-Za-z0-9_]{0,254}$/u;
 export function checkInstalledSalesforceSourceProfile(profile: ProfileInput) {
   if (profile === null || typeof profile !== 'object' ||
       Array.isArray(profile) ||
-      Object.keys(profile).sort().join('\0') !== profileKeys.join('\0') ||
-      !record(profile.limits) || !record(profile.metadataResources) ||
+      Object.keys(profile).filter(key => key !== 'limits').sort().join('\0') !== profileKeys.join('\0') ||
+      (Object.hasOwn(profile, 'limits') && !record(profile.limits)) || !record(profile.metadataResources) ||
       Object.keys(profile.metadataResources).length !== 0 ||
       profile.version !== INSTALLED_SALESFORCE_SOURCE_VERSION ||
       !text(profile.siteProfilePath) || !isAbsolute(profile.siteProfilePath) ||
