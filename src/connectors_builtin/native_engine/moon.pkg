@@ -1,0 +1,7 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/connectors_builtin" @builtin,
+  "actql/actql/connectors/duckdb/adapters/native" @library,
+  "actql/actql/platform_native/remote_resident_host" @source,
+}

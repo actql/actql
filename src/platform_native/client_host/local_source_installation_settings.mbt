@@ -1067,7 +1067,8 @@ fn local_resident_source_installation(
   })
   let engine = source_object(source, "engine", ["registration", "library"])
   let engine_registration = source_text(engine, "registration")
-  guard engine_registration == @builtin.duckdb_source_compute_capability.name else {
+  guard @native_engine.installed_native_source_engine(engine_registration)
+    is Some(_) else {
     operator_settings_stop("InvalidLocalSourceInstallation")
   }
   let engine_library = source_text(engine, "library")
@@ -1270,16 +1271,20 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
     @resident.ResidentSourceComputeConfiguration,
     Array[@resident.ResidentSourceConfiguration],
   ),
-  @duckdb.NativeDuckDBIssue,
+  Unit,
 ] {
   let settings = self.settings
-  @duckdb.load_library(settings.engine_library).map(library => {
-    let physical = @resident.native_resident_source_physical(library)
-    let sources = settings.sources.map(source => {
-      source.physical_source(settings, physical, root)
-    })
-    (settings.physical_configuration(sources[0]), sources)
+  guard @native_engine.installed_native_source_engine(
+      settings.engine_registration,
+    )
+    is Some(load) &&
+    load(settings.engine_library) is Some(physical) else {
+    return Err(())
+  }
+  let sources = settings.sources.map(source => {
+    source.physical_source(settings, physical, root)
   })
+  Ok((settings.physical_configuration(sources[0]), sources))
 }
 
 ///|

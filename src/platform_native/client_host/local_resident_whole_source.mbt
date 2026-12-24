@@ -172,10 +172,16 @@ fn resident_whole_source_physical(
 ) -> Result[@resident.ResidentSourcePhysical, NativeLocalFilePreparationIssue] {
   match cooperative {
     Some(read) => Ok(@resident.Cooperative(read))
-    None =>
-      @duckdb.load_library(settings.engine_library)
-      .map(@resident.native_resident_source_physical)
-      .map_err(_ => Installation)
+    None => {
+      guard @native_engine.installed_native_source_engine(
+          settings.engine_registration,
+        )
+        is Some(load) &&
+        load(settings.engine_library) is Some(physical) else {
+        return Err(Installation)
+      }
+      Ok(physical)
+    }
   }
 }
 

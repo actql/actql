@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors_builtin/native_engine"
+
+import {
+  "actql/actql/platform_native/remote_resident_host",
+}
+
+// Values
+pub fn installed_native_source_engine(String) -> ((String) -> @remote_resident_host.ResidentSourcePhysical?)?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

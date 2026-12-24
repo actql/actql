@@ -39,7 +39,7 @@ import {
   "actql/actql/connectors/duckdb/adapter" @duckdb_adapter,
   "actql/actql/relation_schema" @schema,
   "actql/actql/connectors/duckdb/host_native" @source_native,
-  "actql/actql/connectors/duckdb/adapters/native" @duckdb,
+  "actql/actql/connectors_builtin/native_engine",
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/managed_carrier_runtime" @carrier_runtime,
   "actql/actql/execution_relation" @execution,
