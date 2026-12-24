@@ -244,7 +244,7 @@ fn[B] installed_declared_http_list_codec(
             columns,
             reply.body(),
             provider_page_limit=definition.max_page_size,
-          )
+          ).map(page => TypedRows(page))
         Some(detail) =>
           installed_declared_http_followup_page(
             definition, binding, detail, limits, columns, reply, remaining,
@@ -296,7 +296,7 @@ fn[B] installed_declared_http_list_page(
   keys~ : @list.ResponseKeys = NormalizeKeys,
   seek~ : @list.OrderedSeek? = None,
   value_depth~ : Int32? = None,
-) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
     binding,
@@ -309,30 +309,14 @@ fn[B] installed_declared_http_list_page(
     value_depth~,
   )
   .bind(page => {
-    let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => Cursor(cursor))
-    if seek is Some(_) {
-      return @list.project_page_values(page, columns[:]).map(rows => {
-        InstalledHttpSourceProjection::TypedRows({
-          columns,
-          rows,
-          row_keys: @list.page_keys(page).to_owned(),
-          position,
-        })
-      })
-    }
-    @list.rows_wire(
-      page,
-      columns[:],
-      limits.wire_bytes,
-      limits.wire_nodes,
-      limits.wire_depth,
-    ).map(rows_wire => {
-      InstalledHttpSourceProjection::Rows({
-        rows_wire,
-        row_count: @list.row_count(page),
-        row_keys: @list.page_keys(page).to_owned(),
-        position,
-      })
+    let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => {
+      Cursor(cursor)
+    })
+    @list.project_page_values(page, columns[:]).map(rows => InstalledHttpSourceTypedPage::{
+      columns,
+      rows,
+      row_keys: @list.page_keys(page).to_owned(),
+      position,
     })
   })
   .map_err(declared_http_list_issue)

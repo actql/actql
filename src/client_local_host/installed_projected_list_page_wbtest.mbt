@@ -66,10 +66,19 @@ test "a projected query retains the original child path and selected rows" {
       accepted_list_fixture(@utf8.encode(original)),
       2L,
     )
-    is Ok(Rows({ rows_wire, row_keys, position: Cursor(locator), .. })) else {
+    is Ok(
+      TypedRows(
+        {
+          columns: ["title"],
+          rows: [[title]],
+          row_keys,
+          position: Cursor(locator),
+        },
+      ),
+    ) else {
     fail("The original data page was not projected")
   }
-  assert_eq(rows_wire, "[{\"title\":\"visible\"}]")
+  assert_true(title.value is @admitted.Text("visible"))
   assert_eq(row_keys, ["one"])
   let next = (codec.request)(Some(locator), 1L).unwrap().unwrap()
   assert_eq(next.path, "/v1/entries/child%2B?x=%2b")
@@ -87,7 +96,7 @@ test "a projected query retains the original child path and selected rows" {
     b"{\"entries\":[],\"more\":false,\"cursor\":null}",
   )
   guard (codec.consume)(next, empty, 1L)
-    is Ok(Rows({ rows_wire: "[]", row_count: 0, row_keys, position: Done, })) else {
+    is Ok(TypedRows({ rows: [], row_keys, position: Done, .. })) else {
     fail("the terminal empty page must retain an empty result")
   }
   assert_eq(row_keys, [])
@@ -172,7 +181,7 @@ test "projected lists observe preparation before rows and verify at the declared
     assert_true((codec.consume)(schema, original_schema, 1L) is Ok(Observation))
     let initial = (codec.request)(None, 1L).unwrap().unwrap()
     guard (codec.consume)(initial, first_page, 1L)
-      is Ok(Rows({ row_count: 1, row_keys: ["one"], position, .. })) else {
+      is Ok(TypedRows({ rows: [[_]], row_keys: ["one"], position, .. })) else {
       fail("expected the first original row")
     }
     let locator = match position {
@@ -190,9 +199,9 @@ test "projected lists observe preparation before rows and verify at the declared
     assert_eq(next.path, "/v1/entries/next")
     guard (codec.consume)(next, empty_page, 0L)
       is Ok(
-        Rows(
+        TypedRows(
           {
-            row_count: 0,
+            rows: [],
             position: Verify(request, FinishAfterVerification),
             ..
           },
@@ -238,25 +247,45 @@ test "prepared POST uses the original last identity and verifies an empty termin
     Ok(())
   }
   let form : InstalledHttpSourceRequest = {
-    operation: "form", path: "/v1/form", body: b"{\"app\":\"12\"}",
+    operation: "form",
+    path: "/v1/form",
+    body: b"{\"app\":\"12\"}",
   }
   let codec = prepared_http_list_codec(read, {
     observations: [],
     request: form,
-    verification: Some(AfterEveryPage({ request: form, observe: require_marker, })),
+    verification: Some(
+      AfterEveryPage({ request: form, observe: require_marker, }),
+    ),
     binding: AdoptedColumns(list, require_marker),
     keys: PreserveKeys,
-    pagination: OrderedJsonBody((cursor, size) => {
-      Ok([("after", Text(cursor.unwrap_or(""))), ("size", Text(size.to_string()))])
-    }, (value, prior) => value > prior, key_path=["id"], value_depth=16),
+    pagination: OrderedJsonBody(
+      (cursor, size) => {
+        Ok([
+          ("after", Text(cursor.unwrap_or(""))),
+          ("size", Text(size.to_string())),
+        ])
+      },
+      (value, prior) => value > prior,
+      key_path=["id"],
+      value_depth=16,
+    ),
   })
-  let original = accepted_list_fixture(b"{\"e\\u0301\":\"exact\",\"é\":\"different\"}")
+  let original = accepted_list_fixture(
+    b"{\"e\\u0301\":\"exact\",\"é\":\"different\"}",
+  )
   assert_true((codec.consume)(form, original, 1L) is Ok(Observation))
   let first = (codec.request)(None, 1L).unwrap().unwrap()
   assert_eq(first.body, b"{\"after\":\"\",\"size\":\"1\"}")
-  let full = accepted_list_fixture(b"{\"entries\":[{\"id\":\"9007199254740993\"}]}")
+  let full = accepted_list_fixture(
+    b"{\"entries\":[{\"id\":\"9007199254740993\"}]}",
+  )
   guard (codec.consume)(first, full, 1L)
-    is Ok(TypedRows({ position: Verify(check, NextAfterVerification(Some(last))), .. })) else {
+    is Ok(
+      TypedRows(
+        { position: Verify(check, NextAfterVerification(Some(last))), .. },
+      ),
+    ) else {
     fail("expected the last original row key and Form verification")
   }
   assert_eq(last, "9007199254740993")
@@ -266,7 +295,11 @@ test "prepared POST uses the original last identity and verifies an empty termin
   assert_eq(next.body, b"{\"after\":\"9007199254740993\",\"size\":\"1\"}")
   assert_true((codec.consume)(next, full, 0L) is Err(_))
   guard (codec.consume)(next, accepted_list_fixture(b"{\"entries\":[]}"), 0L)
-    is Ok(TypedRows({ rows: [], position: Verify(final_check, FinishAfterVerification), .. })) else {
+    is Ok(
+      TypedRows(
+        { rows: [], position: Verify(final_check, FinishAfterVerification), .. },
+      ),
+    ) else {
     fail("expected terminal Form verification for the empty page")
   }
   assert_true((codec.consume)(final_check, original, 0L) is Ok(Verified))

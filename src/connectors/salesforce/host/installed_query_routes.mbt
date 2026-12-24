@@ -77,28 +77,26 @@ pub fn installed_salesforce_query_preparation(
     Ok(request) => request
     Err(_) => return Err(InvalidResponse)
   }
-  Ok({
-    observations: [],
-    verification: None,
-    request,
-    pagination: DeclaredTarget,
-    keys: NormalizeKeys,
-    binding: ProjectResponse((reply, bounds) => {
-      let describe_limits = {
-        ..describe_limits,
-        max_bytes: describe_limits.max_bytes.min(bounds.max_input_bytes),
-        max_nodes: describe_limits.max_nodes.min(bounds.max_nodes),
-        max_depth: describe_limits.max_depth.min(bounds.max_depth),
-      }
-      project_installed_salesforce_source_read(
-        original, selection, reply, api_version, describe_limits, max_soql_bytes,
-      ).map_err(issue => {
-        match issue {
-          Projection(Describe(BudgetExceeded) | QueryLimit) =>
-            @local.InstalledHttpSourceCodecIssue::ResponseCapacity
-          _ => @local.InstalledHttpSourceCodecIssue::InvalidResponse
+  Ok(
+    @local.prepare_installed_http_list(
+      request,
+      ProjectResponse((reply, bounds) => {
+        let describe_limits = {
+          ..describe_limits,
+          max_bytes: describe_limits.max_bytes.min(bounds.max_input_bytes),
+          max_nodes: describe_limits.max_nodes.min(bounds.max_nodes),
+          max_depth: describe_limits.max_depth.min(bounds.max_depth),
         }
-      })
-    }),
-  })
+        project_installed_salesforce_source_read(
+          original, selection, reply, api_version, describe_limits, max_soql_bytes,
+        ).map_err(issue => {
+          match issue {
+            Projection(Describe(BudgetExceeded) | QueryLimit) =>
+              @local.InstalledHttpSourceCodecIssue::ResponseCapacity
+            _ => @local.InstalledHttpSourceCodecIssue::InvalidResponse
+          }
+        })
+      }),
+    ),
+  )
 }
