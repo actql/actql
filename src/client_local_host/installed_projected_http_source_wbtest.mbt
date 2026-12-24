@@ -67,9 +67,16 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
   }
   let single = installed_projected_http_response_capacity(limits, 2, 256, first).unwrap()
   let prefix = installed_projected_http_response_capacity(limits, 2, 256, two).unwrap()
+  let output_only = installed_projected_http_response_capacity(
+    limits, 1, 256, two,
+  ).unwrap()
   assert_true(
     @execution.execution_capacity_retained_bytes(prefix) >
     @execution.execution_capacity_retained_bytes(single),
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(prefix) >
+    @execution.execution_capacity_execution_bytes(output_only),
   )
   assert_true(
     installed_projected_http_response_capacity(limits, 2, 256, {

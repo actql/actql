@@ -102,9 +102,15 @@ pub fn admit_installed_projected_http_source(
     capacity,
     operations: FixedArray::from_array(definition.operations),
     codec: selection => {
-      guard selection.columns() is Some(columns) else {
+      guard selection.columns() is Some(columns) &&
+        selection.source_identity() is Some((source_ref, _)) &&
+        @row_source_host.row_declaration_view(declaration, source_ref)
+        is Some(view) else {
         return Err(InvalidResponse)
       }
+      // Acquisition projection may omit keys that the checked physical
+      // view still decodes. Reserve that view's width alongside key storage.
+      let physical_columns = view.fields.length()
       let projection = {
         columns,
         limits,
@@ -118,7 +124,7 @@ pub fn admit_installed_projected_http_source(
         response_capacity: Some((_, reply) => {
           installed_projected_http_response_capacity(
             limits,
-            projection.columns.length().max(1),
+            physical_columns,
             size.request_bytes,
             reply,
           )
