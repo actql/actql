@@ -43,21 +43,27 @@ test "HTTP Source metadata operations require their own adopted resources" {
     codec: _ => Err(InvalidResponse),
   }
   let accepted = native_local_operator_settings_cursor(
-    None, "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\"}}",
+    None,
+    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\"}}",
   )
   let mapped = native_local_http_source_metadata_resources(accepted, definition).unwrap()
   assert_eq(mapped.get("account"), Some("identity"))
   assert_eq(mapped.get("schema"), Some("columns"))
   assert_true(mapped.get("rows") is None)
   let view = declaration.views[0].resource
-  for wire in [
-    "{}",
-    "{\"metadataResources\":{\"account\":\"identity\"}}",
-    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"identity\"}}",
-    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\",\"rows\":\"other\"}}",
-    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"" + view + "\"}}",
-  ] {
+  for
+    wire in [
+      "{}",
+      "{\"metadataResources\":{\"account\":\"identity\"}}",
+      "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"identity\"}}",
+      "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\",\"rows\":\"other\"}}",
+      "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"" +
+      view +
+      "\"}}",
+    ] {
     let original = native_local_operator_settings_cursor(None, wire)
-    assert_true(native_local_http_source_metadata_resources(original, definition) is None)
+    assert_true(
+      native_local_http_source_metadata_resources(original, definition) is None,
+    )
   }
 }
