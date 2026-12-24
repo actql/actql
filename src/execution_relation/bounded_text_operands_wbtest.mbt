@@ -77,9 +77,9 @@ fn step_text_operand_fixture(
       fixture.fallback_calls.val += 1
       let columns = fixture.source.keys[key]
       if row >= 0 {
-        bounded_binding_input_cell(fixture.source.left, row, columns.0)
+        fixed_relation_read_cell(fixture.source.left, row, columns.0)
       } else {
-        bounded_binding_input_cell(fixture.source.right, -1 - row, columns.1)
+        fixed_relation_read_cell(fixture.source.right, -1 - row, columns.1)
       }
     },
     0,
@@ -301,8 +301,8 @@ test "arbitrary presence and general cell readers retain the checked path" {
   })
   let workspace = row_workspace(20)
   let source = prepare_bounded_comparison_text_source(
-      SuppliedBindingInput(supplied),
-      SuppliedBindingInput(supplied),
+      SuppliedRelation(supplied),
+      SuppliedRelation(supplied),
       [(1, 1)],
       workspace,
     )
@@ -310,7 +310,7 @@ test "arbitrary presence and general cell readers retain the checked path" {
     .unwrap()
   // Eligibility retains DATA, not a liveness decision. The general caller
   // below supplies no source and keeps its original checked getters.
-  assert_true(source.left is SuppliedBindingInput(_))
+  assert_true(source.left is SuppliedRelation(_))
   release_slots(workspace, 4)
   assert_eq(workspace.live, 0)
   let cursor = reference_pair_cursor()
@@ -536,8 +536,8 @@ test "Text operands keep the original malformed UTF16 refusal and release their 
       let workspace = row_workspace(13)
       assert_true(reserve_slots(workspace, 1))
       let source = prepare_bounded_comparison_text_source(
-          CompletedBindingInput(read),
-          CompletedBindingInput(read),
+          CompletedRelation(read),
+          CompletedRelation(read),
           [(column, column)],
           workspace,
         )

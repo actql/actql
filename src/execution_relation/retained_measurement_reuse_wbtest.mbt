@@ -11,8 +11,8 @@ test "retained measurement evidence skips repeat measurement but not consumer ch
       row_wire_limits(),
       64,
     ).unwrap()
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=100,
@@ -96,8 +96,8 @@ test "retained measurement insufficient summaries keep ordinary failure frontier
           row_wire_limits(),
           64,
         ).unwrap()
-        let measurement = prepare_streamed_fixed_producer_measurement(
-          [input],
+        let measurement = prepare_streamed_fixed_relation_measurement(
+          [input].map(fixed_completed_relation_read),
           Step(0),
           max_rows=2,
           max_value_bytes=if !seed && limit == 0 { 1 } else { 100 },
@@ -182,8 +182,8 @@ test "retained measurement partial scan cannot publish or revive evidence" {
       row_wire_limits(),
       64,
     ).unwrap()
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=100,
@@ -232,8 +232,8 @@ test "retained measurement paired diagnostic" {
           row_wire_limits(),
           64,
         ).unwrap()
-        let measurement = prepare_streamed_fixed_producer_measurement(
-          [input],
+        let measurement = prepare_streamed_fixed_relation_measurement(
+          [input].map(fixed_completed_relation_read),
           Step(0),
           max_rows=2,
           max_value_bytes=100,

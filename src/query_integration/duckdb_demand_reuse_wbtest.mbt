@@ -123,8 +123,8 @@ fn demand_reuse_outcome(
   summary : Bool,
   live~ : Ref[Bool] = Ref(true),
 ) -> (Bool, String) raise {
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "streamed",
     native_compile_limits(),
   ).unwrap()
@@ -235,8 +235,8 @@ test "reused comparison demand facts equal the ordered demand scan" {
   assert_eq(success, "ok 2 2 1 1 1 0 9 7 3 3")
   // A revoked generation lease cannot supply facts; the scan then refuses too.
   let live = Ref(true)
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "streamed",
     native_compile_limits(),
   ).unwrap()
@@ -273,8 +273,8 @@ test "an empty reused read discharges its demand once and never mixes a scan" {
     max_nodes: 3,
     max_depth: 10,
   }
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "streamed",
     native_compile_limits(),
   ).unwrap()
@@ -321,8 +321,8 @@ fn demand_reuse_outcome_empty(
   physical : @execution.FixedInputGuardMeasureLimits,
   summary : Bool,
 ) -> (Bool, String) raise {
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "streamed",
     native_compile_limits(),
   ).unwrap()

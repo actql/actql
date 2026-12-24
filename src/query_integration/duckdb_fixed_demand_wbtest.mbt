@@ -1,8 +1,8 @@
 ///|
 test "fixed native demand shares comparison laws without Local predicate replay" {
   let input = duckdb_captured_input(filter="id > 2")
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -48,8 +48,8 @@ test "fixed native demand shares comparison laws without Local predicate replay"
       assert_false(
         @duckdb.fixed_compute_demand_matches(measured, compute, receipt, 6),
       )
-      let foreign = @duckdb.prepare_fixed_compute(
-        input,
+      let foreign = @duckdb.prepare_fixed_relation_compute(
+        @execution.fixed_completed_relation_read(input),
         "held",
         native_compile_limits(),
       ).unwrap()
@@ -91,8 +91,8 @@ test "fixed native comparison demand preserves empty and nullable inputs" {
       "},\"as\":\"seed\"}]",
       steps="[{\"filter\":\"x > 2\"},{\"select\":[\"x\"]}]",
     )
-    let compute = @duckdb.prepare_fixed_compute(
-      input,
+    let compute = @duckdb.prepare_fixed_relation_compute(
+      @execution.fixed_completed_relation_read(input),
       "held",
       native_compile_limits(),
     ).unwrap()

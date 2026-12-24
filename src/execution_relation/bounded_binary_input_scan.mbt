@@ -2,8 +2,8 @@
 /// Each input position is a separate logical occurrence, even when both
 /// positions borrow the same completed producer storage.
 priv struct BoundedBinaryInputScan {
-  left : BoundedBindingInput
-  right : BoundedBindingInput
+  left : FixedRelationRead
+  right : FixedRelationRead
   budget : ValueBudget
   control : ControlBudget
   workspace : RowWorkspace
@@ -40,8 +40,8 @@ fn binary_input_scan(
   workspace : RowWorkspace,
 ) -> BoundedBinaryInputScan? {
   binary_binding_input_scan(
-    CompletedBindingInput(left),
-    CompletedBindingInput(right),
+    CompletedRelation(left),
+    CompletedRelation(right),
     limits,
     control,
     workspace,
@@ -50,8 +50,8 @@ fn binary_input_scan(
 
 ///|
 fn binary_binding_input_scan(
-  left : BoundedBindingInput,
-  right : BoundedBindingInput,
+  left : FixedRelationRead,
+  right : FixedRelationRead,
   limits : ValueLimits,
   control : ControlBudget,
   workspace : RowWorkspace,
@@ -329,7 +329,7 @@ fn advance_binary_input_scan(
   if !bounded_binding_input_available(input) {
     return Err(InputUnavailable)
   }
-  if scan.row == bounded_binding_input_row_count(input) {
+  if scan.row == fixed_relation_read_row_count(input) {
     scan.port += 1
     scan.row = 0
     scan.column = 0
@@ -343,7 +343,7 @@ fn advance_binary_input_scan(
     scan.row_open = true
     return Ok(false)
   }
-  let schema = bounded_binding_input_schema(input)
+  let schema = fixed_relation_read_schema(input)
   if scan.column == @schema.field_count(schema) {
     scan.row += 1
     scan.column = 0
@@ -351,7 +351,7 @@ fn advance_binary_input_scan(
     return Ok(false)
   }
   guard @schema.field_at(schema, scan.column) is Some(field) &&
-    bounded_binding_input_cell(input, scan.row, scan.column) is Some(value) else {
+    fixed_relation_read_cell(input, scan.row, scan.column) is Some(value) else {
     return Err(InputUnavailable)
   }
   match value {

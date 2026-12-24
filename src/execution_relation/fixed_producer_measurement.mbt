@@ -83,24 +83,6 @@ pub fn prepare_fixed_producer_measurement(
 }
 
 ///|
-pub fn prepare_streamed_fixed_producer_measurement(
-  inputs : Array[ProducerRead],
-  target : @pipeline.Target,
-  max_rows~ : Int32,
-  max_value_bytes~ : Int32,
-  physical : FixedInputGuardMeasureLimits,
-) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
-  prepare_fixed_producer_measurement_impl(
-    inputs.map(fixed_completed_relation_read),
-    target,
-    max_rows,
-    max_value_bytes,
-    physical,
-    true,
-  )
-}
-
-///|
 pub fn prepare_streamed_fixed_relation_measurement(
   inputs : Array[FixedRelationRead],
   target : @pipeline.Target,
@@ -223,23 +205,6 @@ pub fn finish_fixed_producer_measurement(
     Err(issue) => Err(issue)
     Ok(_) => Ok({ measurement, rows, })
   }
-}
-
-///|
-pub fn fixed_producer_measurement_matches(
-  value : FixedProducerMeasuredOutput,
-  inputs : Array[ProducerRead],
-  rows : AdmittedOutputRows,
-  max_rows : Int32,
-  max_value_bytes : Int32,
-) -> Bool {
-  fixed_relation_measurement_matches(
-    value,
-    inputs.map(fixed_completed_relation_read),
-    rows,
-    max_rows,
-    max_value_bytes,
-  )
 }
 
 ///|

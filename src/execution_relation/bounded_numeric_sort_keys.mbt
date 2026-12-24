@@ -4,7 +4,7 @@
 fn prepare_borrowed_numeric_sort_reader(
   state : BoundedBindingRowsState,
 ) -> ((Int32, Int32) -> Double?)? {
-  guard state.input is CompletedBindingInput(read) &&
+  guard state.input is CompletedRelation(read) &&
     !read.bound.output.completion.readmitted &&
     read.bound.output.table is Some(table) &&
     state.sort_orders.length() <= 2 &&

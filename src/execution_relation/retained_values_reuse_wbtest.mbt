@@ -12,8 +12,8 @@ test "exact resident values reuse avoids rows and preserves both consumer budget
       row_wire_limits(),
       64,
     ).unwrap()
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=100,
@@ -85,8 +85,8 @@ test "retained source carries measured values into its first exact consumer" {
       row_wire_limits(),
       64,
     ).unwrap()
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=ceiling,
@@ -215,8 +215,8 @@ test "retained values reuse paired diagnostic" {
           row_wire_limits(),
           64,
         ).unwrap()
-        let measurement = prepare_streamed_fixed_producer_measurement(
-          [input],
+        let measurement = prepare_streamed_fixed_relation_measurement(
+          [input].map(fixed_completed_relation_read),
           Step(0),
           max_rows=2,
           max_value_bytes=100,

@@ -175,8 +175,8 @@ test "native captured output converts without replay and preserves success acros
   let compute_input = @execution.prepare_producer_read(
     compute_owner, compute_bound, 100, 1000,
   ).unwrap()
-  let compute_plan = @duckdb.prepare_fixed_compute(
-    compute_input,
+  let compute_plan = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(compute_input),
     "owned",
     native_compile_limits(),
   ).unwrap()

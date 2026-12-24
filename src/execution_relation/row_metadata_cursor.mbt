@@ -183,7 +183,7 @@ fn advance_row_term_preparation(
   slots : Int32,
 ) -> Result[Int32?, RowIssue] {
   if state.term_column is None {
-    let schema = bounded_binding_input_schema(state.input)
+    let schema = fixed_relation_read_schema(state.input)
     let column = if state.stepped_metadata {
       if state.metadata_lookup is None {
         guard start_row_metadata_lookup(schema, field, state.workspace)
@@ -213,7 +213,7 @@ fn advance_row_term_preparation(
   }
   let column = state.term_column.unwrap()
   guard @schema.field_reference_name_at(
-      bounded_binding_input_schema(state.input),
+      fixed_relation_read_schema(state.input),
       column,
     )
     is Some(name) else {

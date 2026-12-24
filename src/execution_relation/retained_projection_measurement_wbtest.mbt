@@ -11,8 +11,8 @@ test "checked retained projection rename and copies reuse exact per-value quanti
     row_wire_limits(),
     64,
   ).unwrap()
-  let original = prepare_streamed_fixed_producer_measurement(
-    [input],
+  let original = prepare_streamed_fixed_relation_measurement(
+    [input].map(fixed_completed_relation_read),
     Step(0),
     max_rows=2,
     max_value_bytes=100,
@@ -52,8 +52,8 @@ test "checked retained projection rename and copies reuse exact per-value quanti
         row_wire_limits(),
         64,
       ).unwrap()
-      let measurement = prepare_streamed_fixed_producer_measurement(
-        [input],
+      let measurement = prepare_streamed_fixed_relation_measurement(
+        [input].map(fixed_completed_relation_read),
         Step(0),
         max_rows=2,
         max_value_bytes=100,
@@ -101,8 +101,8 @@ test "checked retained projection rename and copies reuse exact per-value quanti
           row_wire_limits(),
           64,
         ).unwrap()
-        let measurement = prepare_streamed_fixed_producer_measurement(
-          [input],
+        let measurement = prepare_streamed_fixed_relation_measurement(
+          [input].map(fixed_completed_relation_read),
           Step(0),
           max_rows=2,
           max_value_bytes=if shortage == 3 { 0 } else { 100 },
@@ -181,8 +181,8 @@ test "checked retained projection rename and copies reuse exact per-value quanti
     row_wire_limits(),
     64,
   ).unwrap()
-  let measurement = prepare_streamed_fixed_producer_measurement(
-    [input],
+  let measurement = prepare_streamed_fixed_relation_measurement(
+    [input].map(fixed_completed_relation_read),
     Step(0),
     max_rows=2,
     max_value_bytes=100,

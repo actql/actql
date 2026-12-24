@@ -16,8 +16,8 @@ priv enum BoundedJoinPairPhase {
 /// Coordinates and indices remain private to the owning join session. Every
 /// call advances at most one row, key, comparison cursor, or sort step.
 priv struct BoundedJoinPairs {
-  left : BoundedBindingInput
-  right : BoundedBindingInput
+  left : FixedRelationRead
+  right : FixedRelationRead
   reversed : Bool
   profile : @lower.PreparedInnerJoin
   keys : Array[(Int32, Int32)]
@@ -62,9 +62,9 @@ fn bounded_join_pair_cell(
 ) -> Value? {
   let columns = state.keys[key]
   if row >= 0 {
-    bounded_binding_input_cell(state.left, row, columns.0)
+    fixed_relation_read_cell(state.left, row, columns.0)
   } else {
-    bounded_binding_input_cell(state.right, -1 - row, columns.1)
+    fixed_relation_read_cell(state.right, -1 - row, columns.1)
   }
 }
 
@@ -133,7 +133,7 @@ fn advance_bounded_join_pairs_inner(
   if !spend_control(state.control, 1) {
     return Err(RowLimit)
   }
-  let count = bounded_binding_input_row_count(
+  let count = fixed_relation_read_row_count(
     if state.on_left {
       state.left
     } else {

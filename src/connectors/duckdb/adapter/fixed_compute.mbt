@@ -66,19 +66,6 @@ pub fn check_fixed_compute_static(
 }
 
 ///|
-pub fn prepare_fixed_compute(
-  input : @execution.ProducerRead,
-  table : String,
-  limits : NativeQueryLimits,
-) -> Result[FixedCompute, NativeQueryIssue] {
-  prepare_fixed_relation_compute(
-    @execution.fixed_completed_relation_read(input),
-    table,
-    limits,
-  )
-}
-
-///|
 pub fn prepare_fixed_relation_compute(
   input : @execution.FixedRelationRead,
   table : String,

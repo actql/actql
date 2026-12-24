@@ -179,8 +179,12 @@ test "fixed join request binds both captured ports through registered Local sele
     max_work: 10000,
     max_entries: 100,
   }
-  let native_inputs = @duckdb.prepare_fixed_join_inputs(
-    native_query, inputs, validation_limits, 2, 10000,
+  let native_inputs = @duckdb.prepare_fixed_relation_join_inputs(
+    native_query,
+    inputs.map(@execution.fixed_completed_relation_read),
+    validation_limits,
+    2,
+    10000,
   ).unwrap()
   assert_eq(@duckdb.fixed_join_import_count(native_inputs), 2)
   assert_eq(
@@ -192,19 +196,27 @@ test "fixed join request binds both captured ports through registered Local sele
   assert_true(@duckdb.fixed_join_import_at(native_inputs, 2) is None)
   assert_true(@duckdb.fixed_join_inputs_available(native_inputs))
   let profile = @duckdb.native_inner_join_profile(native_query)
-  let validated = @execution.validate_fixed_join_inputs(
-    receiver, profile, inputs, validation_limits,
+  let validated = @execution.validate_fixed_relation_join_inputs(
+    receiver,
+    profile,
+    inputs.map(@execution.fixed_completed_relation_read),
+    validation_limits,
   ).unwrap()
   assert_true(
-    @execution.fixed_join_validation_matches(
-      validated, receiver, profile, inputs,
+    @execution.fixed_relation_join_validation_matches(
+      validated,
+      receiver,
+      profile,
+      inputs.map(@execution.fixed_completed_relation_read),
     ),
   )
   assert_false(
-    @execution.fixed_join_validation_matches(validated, receiver, profile, [
-      inputs[1],
-      inputs[0],
-    ]),
+    @execution.fixed_relation_join_validation_matches(
+      validated,
+      receiver,
+      profile,
+      [inputs[1], inputs[0]].map(@execution.fixed_completed_relation_read),
+    ),
   )
   let another_query = @duckdb.compile_fixed_inner_join(
     receiver,
@@ -213,11 +225,11 @@ test "fixed join request binds both captured ports through registered Local sele
     native_compile_limits(),
   ).unwrap()
   assert_false(
-    @execution.fixed_join_validation_matches(
+    @execution.fixed_relation_join_validation_matches(
       validated,
       receiver,
       @duckdb.native_inner_join_profile(another_query),
-      inputs,
+      inputs.map(@execution.fixed_completed_relation_read),
     ),
   )
   let (work, peak) = @execution.fixed_join_validation_usage(
@@ -225,9 +237,9 @@ test "fixed join request binds both captured ports through registered Local sele
   )
   assert_true(work > 0 && peak > 0)
   assert_true(
-    (@duckdb.prepare_fixed_join_inputs(
+    (@duckdb.prepare_fixed_relation_join_inputs(
       native_query,
-      inputs,
+      inputs.map(@execution.fixed_completed_relation_read),
       { ..validation_limits, max_work: work, max_entries: peak, },
       2,
       10000,
@@ -236,9 +248,9 @@ test "fixed join request binds both captured ports through registered Local sele
     is Ok(_),
   )
   assert_true(
-    (@duckdb.prepare_fixed_join_inputs(
+    (@duckdb.prepare_fixed_relation_join_inputs(
       native_query,
-      inputs,
+      inputs.map(@execution.fixed_completed_relation_read),
       { ..validation_limits, max_work: work - 1, },
       2,
       10000,
@@ -247,9 +259,9 @@ test "fixed join request binds both captured ports through registered Local sele
     is Err(RowLimit),
   )
   assert_true(
-    (@duckdb.prepare_fixed_join_inputs(
+    (@duckdb.prepare_fixed_relation_join_inputs(
       native_query,
-      inputs,
+      inputs.map(@execution.fixed_completed_relation_read),
       { ..validation_limits, max_entries: peak - 1, },
       2,
       10000,
@@ -258,15 +270,19 @@ test "fixed join request binds both captured ports through registered Local sele
     is Err(RowLimit),
   )
   assert_true(
-    @duckdb.prepare_fixed_join_inputs(
-      native_query, inputs, validation_limits, 1, 10000,
+    @duckdb.prepare_fixed_relation_join_inputs(
+      native_query,
+      inputs.map(@execution.fixed_completed_relation_read),
+      validation_limits,
+      1,
+      10000,
     )
     is Err(Import(Limit)),
   )
   assert_true(
-    @duckdb.prepare_fixed_join_inputs(
+    @duckdb.prepare_fixed_relation_join_inputs(
       native_query,
-      [inputs[1], inputs[0]],
+      [inputs[1], inputs[0]].map(@execution.fixed_completed_relation_read),
       validation_limits,
       2,
       10000,
@@ -542,8 +558,11 @@ test "fixed join request binds both captured ports through registered Local sele
   )
   assert_false(@duckdb.fixed_join_inputs_available(native_inputs))
   assert_false(
-    @execution.fixed_join_validation_matches(
-      validated, receiver, profile, inputs,
+    @execution.fixed_relation_join_validation_matches(
+      validated,
+      receiver,
+      profile,
+      inputs.map(@execution.fixed_completed_relation_read),
     ),
   )
   assert_true(

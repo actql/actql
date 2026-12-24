@@ -48,49 +48,82 @@ test "shape-only join preflight accepts exact retained inputs with unchanged wor
   )
   let limits = { max_rows: 2, max_work: 1000, max_entries: 100, }
   assert_false(producer_read_has_cell_access(retained))
-  let baseline = validate_fixed_join_inputs(owner, profile, [memory], limits).unwrap()
-  let validated = validate_fixed_join_inputs(owner, profile, [retained], limits).unwrap()
+  let baseline = validate_fixed_relation_join_inputs(
+    owner,
+    profile,
+    [memory].map(fixed_completed_relation_read),
+    limits,
+  ).unwrap()
+  let validated = validate_fixed_relation_join_inputs(
+    owner,
+    profile,
+    [retained].map(fixed_completed_relation_read),
+    limits,
+  ).unwrap()
   assert_eq(
     fixed_join_validation_usage(baseline),
     fixed_join_validation_usage(validated),
   )
   assert_true(
-    fixed_join_validation_matches(validated, owner, profile, [retained]),
+    fixed_relation_join_validation_matches(
+      validated,
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+    ),
   )
   assert_false(
-    fixed_join_validation_matches(validated, owner, profile, [memory]),
+    fixed_relation_join_validation_matches(
+      validated,
+      owner,
+      profile,
+      [memory].map(fixed_completed_relation_read),
+    ),
   )
   let (work, peak) = fixed_join_validation_usage(validated)
   assert_true(
-    validate_fixed_join_inputs(owner, profile, [retained], {
-      max_rows: 2,
-      max_work: work,
-      max_entries: peak,
-    })
+    validate_fixed_relation_join_inputs(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      { max_rows: 2, max_work: work, max_entries: peak, },
+    )
     is Ok(_),
   )
   assert_true(
-    validate_fixed_join_inputs(owner, profile, [retained], {
-      max_rows: 2,
-      max_work: work - 1,
-      max_entries: peak,
-    })
+    validate_fixed_relation_join_inputs(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      { max_rows: 2, max_work: work - 1, max_entries: peak, },
+    )
     is Err(RowLimit),
   )
   assert_true(
-    validate_fixed_join_inputs(owner, profile, [retained], {
-      max_rows: 1,
-      max_work: 1000,
-      max_entries: 100,
-    })
+    validate_fixed_relation_join_inputs(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      { max_rows: 1, max_work: 1000, max_entries: 100, },
+    )
     is Err(RowLimit),
   )
   live.val = false
   assert_false(
-    fixed_join_validation_matches(validated, owner, profile, [retained]),
+    fixed_relation_join_validation_matches(
+      validated,
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+    ),
   )
   assert_true(
-    validate_fixed_join_inputs(owner, profile, [retained], limits)
+    validate_fixed_relation_join_inputs(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      limits,
+    )
     is Err(InputMismatch),
   )
   assert_true(producer_read_available(memory))
@@ -104,10 +137,21 @@ test "shape-only retained validation never discharges value-sensitive join oblig
     )
     let limits = { max_rows: 2, max_work: 1000, max_entries: 100, }
     assert_true(
-      validate_fixed_join_inputs(owner, profile, [memory], limits) is Ok(_),
+      validate_fixed_relation_join_inputs(
+        owner,
+        profile,
+        [memory].map(fixed_completed_relation_read),
+        limits,
+      )
+      is Ok(_),
     )
     assert_true(
-      validate_fixed_join_inputs(owner, profile, [retained], limits)
+      validate_fixed_relation_join_inputs(
+        owner,
+        profile,
+        [retained].map(fixed_completed_relation_read),
+        limits,
+      )
       is Err(InputMismatch),
     )
   }

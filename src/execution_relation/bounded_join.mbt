@@ -18,8 +18,8 @@ priv enum BoundedJoinPhase {
 
 ///|
 priv struct BoundedJoinState {
-  left : BoundedBindingInput
-  right : BoundedBindingInput
+  left : FixedRelationRead
+  right : FixedRelationRead
   profile : @lower.PreparedInnerJoin
   output_schema : @schema.Schema
   output_ceiling : Int32
@@ -175,7 +175,7 @@ fn bounded_join_metadata_column(
   state : BoundedJoinState,
 ) -> Result[Int32?, RowIssue] {
   if state.metadata_lookup is None {
-    let schema = bounded_binding_input_schema(
+    let schema = fixed_relation_read_schema(
       if state.on_left {
         state.left
       } else {
@@ -475,7 +475,7 @@ fn bounded_join_step(
               // with only a nullable lift for an outer side.
               Some(value) => value
               None => {
-                guard bounded_binding_input_cell(input, row, source.1)
+                guard fixed_relation_read_cell(input, row, source.1)
                   is Some(value) else {
                   return bounded_join_failure(InvalidExecution, progress, used)
                 }
@@ -641,13 +641,13 @@ pub fn start_bounded_join(
     return Err(InvalidExecution)
   }
   let left = match left.value {
-    RelationInput(read) => CompletedBindingInput(read)
-    SuppliedRelationInput(read) => SuppliedBindingInput(read)
+    RelationInput(read) => CompletedRelation(read)
+    SuppliedRelationInput(read) => SuppliedRelation(read)
     CarrierInput(_) => return Err(InvalidExecution)
   }
   let right = match right.value {
-    RelationInput(read) => CompletedBindingInput(read)
-    SuppliedRelationInput(read) => SuppliedBindingInput(read)
+    RelationInput(read) => CompletedRelation(read)
+    SuppliedRelationInput(read) => SuppliedRelation(read)
     CarrierInput(_) => return Err(InvalidExecution)
   }
   let owner = @lower.sequence_owner(generated.sequence)
@@ -655,8 +655,8 @@ pub fn start_bounded_join(
     generated_sequence_step_index_at(generated, 1) is None &&
     @lower.sequence_step(generated.sequence, step)
     is Some(@lower.JoinStep(kernel)) &&
-    bounded_binding_input_matches(left, owner, step) &&
-    bounded_binding_input_matches(right, owner, step, port=1) &&
+    fixed_relation_read_matches_operation_input(left, owner, step, 0) &&
+    fixed_relation_read_matches_operation_input(right, owner, step, 1) &&
     bounded_binding_input_available(left) &&
     bounded_binding_input_available(right) &&
     @lower.preparation_schema_at(
@@ -666,8 +666,8 @@ pub fn start_bounded_join(
     is Some(output_schema) else {
     return Err(InvalidExecution)
   }
-  let left_count = bounded_binding_input_row_count(left)
-  let right_count = bounded_binding_input_row_count(right)
+  let left_count = fixed_relation_read_row_count(left)
+  let right_count = fixed_relation_read_row_count(right)
   if left_count > max_rows || right_count > max_rows {
     return Err(Rows(RowLimit))
   }
@@ -821,8 +821,8 @@ pub fn start_bounded_join(
       max_entries,
       max_name_bytes,
       Some([
-        bounded_binding_trusted_input(left),
-        bounded_binding_trusted_input(right),
+        trusted_output_fixed_relation_input(left),
+        trusted_output_fixed_relation_input(right),
       ]),
     ) {
     Ok(value) => value

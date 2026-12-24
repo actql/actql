@@ -1,8 +1,8 @@
 ///|
 test "fixed Compute receiving seals exact owned output without granting execution success" {
   let input = duckdb_captured_input()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -47,15 +47,27 @@ test "fixed Compute receiving seals exact owned output without granting executio
   let measured = @execution.finish_fixed_producer_measurement(measuring, rows).unwrap()
   assert_eq(@execution.fixed_producer_measurement_usage(measured), (8, 4, 4))
   assert_true(
-    @execution.fixed_producer_measurement_matches(measured, [input], rows, 2, 1),
-  )
-  assert_false(
-    @execution.fixed_producer_measurement_matches(measured, [input], rows, 2, 2),
-  )
-  assert_false(
-    @execution.fixed_producer_measurement_matches(
+    @execution.fixed_relation_measurement_matches(
       measured,
-      [duckdb_captured_input()],
+      [input].map(@execution.fixed_completed_relation_read),
+      rows,
+      2,
+      1,
+    ),
+  )
+  assert_false(
+    @execution.fixed_relation_measurement_matches(
+      measured,
+      [input].map(@execution.fixed_completed_relation_read),
+      rows,
+      2,
+      2,
+    ),
+  )
+  assert_false(
+    @execution.fixed_relation_measurement_matches(
+      measured,
+      [duckdb_captured_input()].map(@execution.fixed_completed_relation_read),
       rows,
       2,
       1,
@@ -145,8 +157,8 @@ test "fixed Compute receiving seals exact owned output without granting executio
 ///|
 test "fixed Compute receiving failures are terminal and preserve reusable upstream input" {
   let input = duckdb_captured_input()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()

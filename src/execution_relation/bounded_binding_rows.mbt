@@ -43,14 +43,6 @@ priv enum BoundedBindingRowsPhase {
 }
 
 ///|
-/// Keep the two exact receiving authorities distinct while sharing the
-/// bounded row evaluator. A supplied input is not a completed producer.
-priv enum BoundedBindingInput {
-  CompletedBindingInput(ProducerRead)
-  SuppliedBindingInput(SuppliedRelationRead)
-}
-
-///|
 priv enum BoundedOutputCell {
   CheckedOutputCell(@admitted.CheckedValue)
   ExactAdmittedOutputCell(@admitted.Value)
@@ -96,58 +88,29 @@ fn close_binding_logical_output(value : BindingLogicalOutput) -> Unit {
 }
 
 ///|
-fn bounded_binding_input_row_count(input : BoundedBindingInput) -> Int32 {
-  match input {
-    CompletedBindingInput(read) => producer_read_row_count(read)
-    SuppliedBindingInput(read) => supplied_relation_read_row_count(read)
-  }
-}
-
-///|
-fn bounded_binding_input_schema(input : BoundedBindingInput) -> @schema.Schema {
-  match input {
-    CompletedBindingInput(read) => producer_read_schema(read)
-    SuppliedBindingInput(read) => supplied_relation_read_schema(read)
-  }
-}
-
-///|
-fn bounded_binding_input_cell(
-  input : BoundedBindingInput,
-  row : Int32,
-  column : Int32,
-) -> Value? {
-  match input {
-    CompletedBindingInput(read) => producer_read_cell(read, row, column)
-    SuppliedBindingInput(read) =>
-      supplied_relation_read_cell(read, row, column).map(capture)
-  }
-}
-
-///|
 // Resource admission inspects typed presence, not ordinary expression access.
 // Missing metadata and unavailable reads remain errors, never NULL or omission.
 fn bounded_binding_input_charge_cell(
-  input : BoundedBindingInput,
+  input : FixedRelationRead,
   row : Int32,
   column : Int32,
 ) -> Result[Value?, BoundedBindingRowsIssue] {
-  let schema = bounded_binding_input_schema(input)
+  let schema = fixed_relation_read_schema(input)
   if @schema.all_fields_required(schema) {
-    return match bounded_binding_input_cell(input, row, column) {
+    return match fixed_relation_read_cell(input, row, column) {
       Some(value) => Ok(Some(value))
       None => Err(InvalidExecution)
     }
   }
   let cell = match input {
-    CompletedBindingInput(read) => {
+    CompletedRelation(read) => {
       guard producer_read_available(read) &&
         read.columns.get(column) is Some(source) else {
         return Err(InvalidExecution)
       }
       completed_presence_cell(read.bound.output, row, source)
     }
-    SuppliedBindingInput(read) => {
+    SuppliedRelation(read) => {
       if !supplied_relation_read_available(read) {
         return Err(InvalidExecution)
       }
@@ -165,14 +128,13 @@ fn bounded_binding_input_charge_cell(
 /// Only an admitted backing table can carry a reusable cell proof. A raw
 /// RowTable may contain computed values and must be checked again.
 fn bounded_binding_input_admitted_cell(
-  input : BoundedBindingInput,
+  input : FixedRelationRead,
   row : Int32,
   column : Int32,
 ) -> @admitted.Value? {
   match input {
-    CompletedBindingInput(read) =>
-      producer_read_admitted_cell(read, row, column)
-    SuppliedBindingInput(read) => supplied_relation_read_cell(read, row, column)
+    CompletedRelation(read) => producer_read_admitted_cell(read, row, column)
+    SuppliedRelation(read) => supplied_relation_read_cell(read, row, column)
   }
 }
 
@@ -197,42 +159,14 @@ fn bounded_binding_same_admitted_contract(
 }
 
 ///|
-fn bounded_binding_input_available(input : BoundedBindingInput) -> Bool {
-  match input {
-    CompletedBindingInput(read) =>
-      producer_read_available(read) && producer_read_has_cell_access(read)
-    SuppliedBindingInput(read) => supplied_relation_read_available(read)
-  }
-}
-
-///|
-fn bounded_binding_input_matches(
-  input : BoundedBindingInput,
-  owner : @lower.BoundPrepared,
-  step : Int32,
-  port~ : Int32 = 0,
-) -> Bool {
-  match input {
-    CompletedBindingInput(read) =>
-      producer_read_matches_operation_input(read, owner, step, port)
-    SuppliedBindingInput(read) =>
-      supplied_relation_read_matches_operation_input(read, owner, step, port)
-  }
-}
-
-///|
-fn bounded_binding_trusted_input(
-  input : BoundedBindingInput,
-) -> TrustedOutputInput {
-  match input {
-    CompletedBindingInput(read) => trusted_output_relation_input(read)
-    SuppliedBindingInput(read) => trusted_output_supplied_relation_input(read)
-  }
+fn bounded_binding_input_available(input : FixedRelationRead) -> Bool {
+  fixed_relation_read_available(input) &&
+  fixed_relation_read_has_cell_access(input)
 }
 
 ///|
 priv struct BoundedBindingRow {
-  input : BoundedBindingInput
+  input : FixedRelationRead
   row : Int32
   width : Int32
 }
@@ -285,8 +219,8 @@ priv enum BoundedRowComparisonContinuation {
 /// Their availability callback is still checked by every owning pair poll;
 /// this record retains Text DATA, never a currentness or permission result.
 priv struct BoundedComparisonTextSource {
-  left : BoundedBindingInput
-  right : BoundedBindingInput
+  left : FixedRelationRead
+  right : FixedRelationRead
   keys : Array[(Int32, Int32)]
 }
 
@@ -302,25 +236,25 @@ priv struct BoundedComparisonTextOperands {
 }
 
 ///|
-fn bounded_comparison_text_input_supported(input : BoundedBindingInput) -> Bool {
+fn bounded_comparison_text_input_supported(input : FixedRelationRead) -> Bool {
   match input {
-    CompletedBindingInput(read) => read.bound.output.table is Some(_)
-    SuppliedBindingInput(_) => true
+    CompletedRelation(read) => read.bound.output.table is Some(_)
+    SuppliedRelation(_) => true
   }
 }
 
 ///|
-fn bounded_comparison_text_input_current(input : BoundedBindingInput) -> Bool {
+fn bounded_comparison_text_input_current(input : FixedRelationRead) -> Bool {
   match input {
-    CompletedBindingInput(read) => producer_read_available(read)
-    SuppliedBindingInput(read) => supplied_relation_read_available(read)
+    CompletedRelation(read) => producer_read_available(read)
+    SuppliedRelation(read) => supplied_relation_read_available(read)
   }
 }
 
 ///|
 fn prepare_bounded_comparison_text_source(
-  left : BoundedBindingInput,
-  right : BoundedBindingInput,
+  left : FixedRelationRead,
+  right : FixedRelationRead,
   keys : Array[(Int32, Int32)],
   workspace : RowWorkspace,
 ) -> Result[BoundedComparisonTextSource?, OrderingIssue] {
@@ -384,9 +318,9 @@ fn bounded_comparison_read_cell(
     Some(source) => {
       guard source.keys.get(column) is Some(columns) else { return None }
       if row >= 0 {
-        bounded_binding_input_cell(source.left, row, columns.0)
+        fixed_relation_read_cell(source.left, row, columns.0)
       } else {
-        bounded_binding_input_cell(source.right, -1 - row, columns.1)
+        fixed_relation_read_cell(source.right, -1 - row, columns.1)
       }
     }
     None => read_cell(row, column)
@@ -735,13 +669,13 @@ priv struct StableSortOperand {
 
 ///|
 fn stable_binding_sort_reader(
-  input : BoundedBindingInput,
+  input : FixedRelationRead,
 ) -> (Int32, Int32) -> Value? {
-  guard input is CompletedBindingInput(read) &&
+  guard input is CompletedRelation(read) &&
     !read.bound.output.completion.readmitted &&
     read.bound.output.table
     is Some(RowTable(_) | NumberTable(_) | AdmittedTable(_) | ColumnTable(_)) else {
-    return (row, column) => bounded_binding_input_cell(input, row, column)
+    return (row, column) => fixed_relation_read_cell(input, row, column)
   }
   // Hold just the two most recently loaded immutable cells for this merge.
   // Cache hits still perform the original ProducerRead availability check for
@@ -875,7 +809,7 @@ fn bounded_row_comparison_step(
           Err(_) => None
         }
       } else {
-        bounded_binding_input_cell(state.input, row, column)
+        fixed_relation_read_cell(state.input, row, column)
       }
     },
     left_row,
@@ -899,7 +833,7 @@ fn bounded_row_comparison_step(
 
 ///|
 priv struct BoundedBindingRowsState {
-  input : BoundedBindingInput
+  input : FixedRelationRead
   available : () -> Bool
   bindings : @lower.PreparedBindings?
   predicate : @lower.Expression?
@@ -1289,7 +1223,7 @@ fn bounded_binding_rows_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedBindingRowsIssue] {
   let mut used = 0
   let mut progress = 0
-  let count = bounded_binding_input_row_count(state.input)
+  let count = fixed_relation_read_row_count(state.input)
   let mut first = true
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
@@ -1303,7 +1237,7 @@ fn bounded_binding_rows_step(
     }
     match state.phase {
       PrepareInputNames => {
-        let schema = bounded_binding_input_schema(state.input)
+        let schema = fixed_relation_read_schema(state.input)
         if state.column == @schema.field_count(schema) {
           state.column = 0
           state.phase = PrepareOutputNames
@@ -1500,7 +1434,7 @@ fn bounded_binding_rows_step(
         }
         if state.metadata_lookup is None {
           guard start_row_metadata_lookup(
-              bounded_binding_input_schema(state.input),
+              fixed_relation_read_schema(state.input),
               source_name,
               state.workspace,
             )
@@ -1542,7 +1476,7 @@ fn bounded_binding_rows_step(
         }
         if state.metadata_lookup is None {
           guard start_row_metadata_lookup(
-              bounded_binding_input_schema(state.input),
+              fixed_relation_read_schema(state.input),
               field,
               state.workspace,
             )
@@ -1769,9 +1703,7 @@ fn bounded_binding_rows_step(
             state.comparison,
             state.dedupe_orders,
             state.control,
-            (row, column) => {
-              bounded_binding_input_cell(state.input, row, column)
-            },
+            (row, column) => fixed_relation_read_cell(state.input, row, column),
             state.dedupe_leader,
             candidate,
             state.dedupe_order_terms,
@@ -1831,11 +1763,7 @@ fn bounded_binding_rows_step(
             return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
           }
           let column = state.sort_orders[state.unique_key].column
-          guard bounded_binding_input_cell(
-              state.input,
-              state.unique_row,
-              column,
-            )
+          guard fixed_relation_read_cell(state.input, state.unique_row, column)
             is Some(value) else {
             return fail_bounded_binding_rows(InvalidExecution, progress, used)
           }
@@ -1989,7 +1917,7 @@ fn bounded_binding_rows_step(
             if !spend_control(state.control, 1) {
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             }
-            guard bounded_binding_input_cell(
+            guard fixed_relation_read_cell(
                 state.input,
                 state.charge_row,
                 column,
@@ -2388,7 +2316,7 @@ fn bounded_binding_rows_step(
         }
         let within = position - state.lag_partition_start
         if within.to_int64() >= offset {
-          guard bounded_binding_input_cell(
+          guard fixed_relation_read_cell(
               state.input,
               indices[position - offset.to_int()],
               source_column,
@@ -2652,7 +2580,7 @@ fn bounded_binding_rows_step(
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
         if state.json_segment < 0 {
-          guard bounded_binding_input_cell(
+          guard fixed_relation_read_cell(
               state.input,
               state.row,
               state.json_source_column,
@@ -2839,11 +2767,11 @@ fn bounded_binding_rows_step(
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
         let field = @schema.field_at(
-          bounded_binding_input_schema(state.input),
+          fixed_relation_read_schema(state.input),
           state.column,
         ).unwrap()
         if !state.preserve_presence || field.presence == @schema.Required {
-          guard bounded_binding_input_cell(state.input, state.row, state.column)
+          guard fixed_relation_read_cell(state.input, state.row, state.column)
             is Some(value) else {
             return fail_bounded_binding_rows(InvalidExecution, progress, used)
           }
@@ -3012,7 +2940,7 @@ fn bounded_binding_rows_step(
               // An unchanged source field retains its admission proof. Binding
               // outputs were checked above; a present NULL stays Some(Null).
               let value = match state.input {
-                CompletedBindingInput(read) => {
+                CompletedRelation(read) => {
                   guard read.columns.get(column) is Some(source) &&
                     completed_presence_cell(
                       read.bound.output,
@@ -3028,7 +2956,7 @@ fn bounded_binding_rows_step(
                   }
                   value
                 }
-                SuppliedBindingInput(read) => {
+                SuppliedRelation(read) => {
                   guard captured_presence_cell(read.rows, source_row, column)
                     is Ok(Present(value)) else {
                     return fail_bounded_binding_rows(
@@ -3127,7 +3055,7 @@ fn bounded_binding_rows_step(
         }
         let value = match row_source {
           InputColumn(index) =>
-            bounded_binding_input_cell(state.input, source_row, index)
+            fixed_relation_read_cell(state.input, source_row, index)
           BindingColumn(index) => state.values.get(index)
           PickedJsonColumn => state.json_picked
           WatermarkTimeColumn => Some(Number(state.watermark_current))
@@ -3184,7 +3112,7 @@ fn bounded_binding_rows_step(
             Some(InputColumn(source_column)) =>
               match
                 @schema.field_at(
-                  bounded_binding_input_schema(state.input),
+                  fixed_relation_read_schema(state.input),
                   source_column,
                 ) {
                 Some(source_field) =>
@@ -3936,7 +3864,7 @@ pub fn start_bounded_binding_rows(
   start_bounded_binding_rows_with_input(
     engine,
     generated,
-    CompletedBindingInput(input),
+    CompletedRelation(input),
     max_rows,
     input_values,
     values,
@@ -3965,7 +3893,7 @@ pub fn start_bounded_binding_rows_supplied(
   start_bounded_binding_rows_with_input(
     engine,
     generated,
-    SuppliedBindingInput(input),
+    SuppliedRelation(input),
     max_rows,
     input_values,
     values,
@@ -3980,7 +3908,7 @@ pub fn start_bounded_binding_rows_supplied(
 fn start_bounded_binding_rows_with_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  input : BoundedBindingInput,
+  input : FixedRelationRead,
   max_rows : Int32,
   input_values : ValueLimits,
   values : ValueLimits,
@@ -4004,10 +3932,10 @@ fn start_bounded_binding_rows_with_input(
     None if @lower.sequence_count(sequence) == 0 &&
       @lower.preparation_input_count(prepared) == 1 => {
       let exact = match input {
-        CompletedBindingInput(read) =>
+        CompletedRelation(read) =>
           physical_equal(producer_read_receiver(read), owner) &&
           producer_read_input_index(read) == 0
-        SuppliedBindingInput(read) =>
+        SuppliedRelation(read) =>
           supplied_relation_read_matches_input(read, owner, 0)
       }
       if !exact {
@@ -4018,7 +3946,7 @@ fn start_bounded_binding_rows_with_input(
     Some(step) => {
       guard generated_sequence_step_index_at(generated, 1) is None &&
         @lower.sequence_step(sequence, step) is Some(@lower.RowStep(kernel)) &&
-        bounded_binding_input_matches(input, owner, step) else {
+        fixed_relation_read_matches_operation_input(input, owner, step, 0) else {
         return Err(InvalidExecution)
       }
       (@pipeline.Step(step), step, Some(kernel))
@@ -4026,7 +3954,7 @@ fn start_bounded_binding_rows_with_input(
     _ => return Err(InvalidExecution)
   }
   guard bounded_binding_input_available(input) &&
-    bounded_binding_input_row_count(input) <= max_rows &&
+    fixed_relation_read_row_count(input) <= max_rows &&
     completion_preparation_schema(
       generated_completion_preparation(generated),
       target,
@@ -4034,7 +3962,7 @@ fn start_bounded_binding_rows_with_input(
     is Some(output_schema) else {
     return Err(InvalidExecution)
   }
-  let input_schema = bounded_binding_input_schema(input)
+  let input_schema = fixed_relation_read_schema(input)
   let input_width = @schema.field_count(input_schema)
   let output_width = @schema.field_count(output_schema)
   let binding_count = kernel.map(@lower.kernel_view_entries).unwrap_or(0)
@@ -4101,7 +4029,7 @@ fn start_bounded_binding_rows_with_input(
     // Reuse the charged copy cursor, not a synthetic LIMIT or projection.
     // There is no expression fragment to execute for an input-only owner.
     None if kernel is None =>
-      (None, false, Some((0, bounded_binding_input_row_count(input))), None)
+      (None, false, Some((0, fixed_relation_read_row_count(input))), None)
     None if bindings is Some(_) || unique_keys is Some(_) =>
       (None, false, None, None)
     None if projection is Some(_) => (None, true, None, None)
@@ -4113,12 +4041,12 @@ fn start_bounded_binding_rows_with_input(
     Some(@lower.DistinctRows) => (None, false, None, None)
     Some(@lower.DedupeRows) => (None, false, None, None)
     Some(@lower.StableSort(_)) =>
-      (None, false, Some((0, bounded_binding_input_row_count(input))), kernel)
+      (None, false, Some((0, fixed_relation_read_row_count(input))), kernel)
     Some(@lower.TopK(top_count, _)) => {
       if top_count < 1L {
         return Err(InvalidExecution)
       }
-      let size = bounded_binding_input_row_count(input)
+      let size = fixed_relation_read_row_count(input)
       let selected = if top_count >= size.to_int64() {
         size
       } else {
@@ -4130,7 +4058,7 @@ fn start_bounded_binding_rows_with_input(
       if top_count < 1L {
         return Err(InvalidExecution)
       }
-      (None, false, Some((0, bounded_binding_input_row_count(input))), kernel)
+      (None, false, Some((0, fixed_relation_read_row_count(input))), kernel)
     }
     Some(@lower.Limit(take_count, offset, _)) => {
       let prepared = @lower.bound_preparation(owner)
@@ -4139,7 +4067,7 @@ fn start_bounded_binding_rows_with_input(
         offset >= 0L else {
         return Err(InvalidExecution)
       }
-      let size = bounded_binding_input_row_count(input)
+      let size = fixed_relation_read_row_count(input)
       let start = if offset >= size.to_int64() { size } else { offset.to_int() }
       let remaining = size - start
       let selected = if take_count >= remaining.to_int64() {
@@ -4265,7 +4193,7 @@ fn start_bounded_binding_rows_with_input(
     match
       admit_logical_rows(
         logical,
-        bounded_binding_input_row_count(input).to_int64(),
+        fixed_relation_read_row_count(input).to_int64(),
       ) {
       Err(issue) => return Err(Rows(LogicalRows(issue)))
       Ok(_) => ()
@@ -4549,7 +4477,7 @@ fn start_bounded_binding_rows_with_input(
       target,
       max_entries,
       max_name_bytes,
-      Some([bounded_binding_trusted_input(input)]),
+      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -4563,7 +4491,7 @@ fn start_bounded_binding_rows_with_input(
   // transient expression allowance. max_entries alone is not a row ceiling.
   let scope_limit = if logical is Some(_) {
     match
-      checked_row_slots_add(max_entries, bounded_binding_input_row_count(input)) {
+      checked_row_slots_add(max_entries, fixed_relation_read_row_count(input)) {
       Some(value) => value
       None => {
         cancel_admitted_output(output) |> ignore
@@ -4576,7 +4504,7 @@ fn start_bounded_binding_rows_with_input(
   if !reserve_slots(workspace, metadata_entries) ||
     (
       watermark_kind &&
-      !reserve_slots(workspace, bounded_binding_input_row_count(input))
+      !reserve_slots(workspace, fixed_relation_read_row_count(input))
     ) {
     cancel_admitted_output(output) |> ignore
     return Err(Rows(RowLimit))

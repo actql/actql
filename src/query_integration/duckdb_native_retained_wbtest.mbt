@@ -135,8 +135,8 @@ test "retained fixed import demand uses exact decoded input and single receiving
       max_nodes: 3,
       max_depth: 10,
     }
-    let compute = @duckdb.prepare_fixed_compute(
-      input,
+    let compute = @duckdb.prepare_fixed_relation_compute(
+      @execution.fixed_completed_relation_read(input),
       "streamed",
       native_compile_limits(),
     ).unwrap()
@@ -326,8 +326,8 @@ test "native retained capture completes without row storage and converts explici
     native_completion_limits().receipts,
     1000,
   ).unwrap()
-  let input_measurement = @execution.prepare_streamed_fixed_producer_measurement(
-    [retained_read],
+  let input_measurement = @execution.prepare_streamed_fixed_relation_measurement(
+    [retained_read].map(@execution.fixed_completed_relation_read),
     Step(0),
     max_rows=100,
     max_value_bytes=1000,

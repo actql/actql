@@ -64,8 +64,8 @@ test "managed fixed demand consumes the existing import measurement exactly once
     100,
     10000,
   ).unwrap()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -120,8 +120,8 @@ test "managed fixed demand consumes the existing import measurement exactly once
 ///|
 test "managed fixed demand preserves comparison limits without a logical CID receipt" {
   let (input, close_input) = duckdb_captured_input_lifetime(filter="id > 2")
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -164,8 +164,8 @@ test "managed fixed demand preserves comparison limits without a logical CID rec
       measured, compute, other_receipt, 5,
     ),
   )
-  let other_compute = @duckdb.prepare_fixed_compute(
-    input,
+  let other_compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -175,8 +175,8 @@ test "managed fixed demand preserves comparison limits without a logical CID rec
     ),
   )
   let foreign = duckdb_captured_input(filter="id > 2")
-  let foreign_compute = @duckdb.prepare_fixed_compute(
-    foreign,
+  let foreign_compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(foreign),
     "held",
     native_compile_limits(),
   ).unwrap()

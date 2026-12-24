@@ -15,8 +15,8 @@ test "owned representation evidence skips encoding but retains consumer accounti
       row_wire_limits(),
       64,
     ).unwrap()
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=100,

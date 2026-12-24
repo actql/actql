@@ -43,9 +43,9 @@ test "common input value guard precedes join cardinality in both realizations" {
     native_compile_limits(),
   ).unwrap()
   // Binding must not fail on the duplicate before common guards are selected.
-  let imported = @duckdb.prepare_fixed_join_inputs(
+  let imported = @duckdb.prepare_fixed_relation_join_inputs(
     query,
-    inputs,
+    inputs.map(@execution.fixed_completed_relation_read),
     { max_rows: 2, max_work: 10000, max_entries: 100, },
     2,
     10000,

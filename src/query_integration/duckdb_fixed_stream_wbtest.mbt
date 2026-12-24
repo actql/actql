@@ -1,8 +1,8 @@
 ///|
 test "streamed Compute measurement retains the input budget and exact receipt identity" {
   let input = duckdb_captured_input()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -80,8 +80,8 @@ test "streamed Compute measurement retains the input budget and exact receipt id
 ///|
 test "streamed output measurement cannot reset budgets at a new chunk" {
   let input = duckdb_captured_input()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -126,8 +126,8 @@ test "streamed output measurement cannot reset budgets at a new chunk" {
 
 ///|
 test "DuckDB stream retains one whole pending chunk and rejects invalid chunks before draining" {
-  let compute = @duckdb.prepare_fixed_compute(
-    duckdb_captured_input(),
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(duckdb_captured_input()),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -162,8 +162,8 @@ test "DuckDB stream retains one whole pending chunk and rejects invalid chunks b
 
 ///|
 test "DuckDB stream batches canonical rows without crossing the byte cap" {
-  let compute = @duckdb.prepare_fixed_compute(
-    duckdb_captured_input(),
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(duckdb_captured_input()),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -266,8 +266,8 @@ fn streamed_fixed_receiver(
 ///|
 test "DuckDB streamed receiving drains exact canonical bytes without a row receipt" {
   let input = duckdb_captured_input()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()
@@ -323,8 +323,8 @@ test "DuckDB streamed receiving drains exact canonical bytes without a row recei
 ///|
 test "DuckDB stream physical and storage bounds are terminal without revoking the producer" {
   let input = duckdb_captured_input()
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "held",
     native_compile_limits(),
   ).unwrap()

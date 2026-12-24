@@ -138,21 +138,6 @@ fn prepare_fixed_join_validation_layout(
 }
 
 ///|
-pub fn validate_fixed_join_inputs(
-  owner : @lower.BoundPrepared,
-  profile : @lower.PreparedInnerJoin,
-  inputs : Array[ProducerRead],
-  limits : FixedJoinValidationLimits,
-) -> Result[FixedJoinValidation, RowIssue] {
-  validate_fixed_relation_join_inputs(
-    owner,
-    profile,
-    inputs.map(fixed_completed_relation_read),
-    limits,
-  )
-}
-
-///|
 pub fn validate_fixed_relation_join_inputs(
   owner : @lower.BoundPrepared,
   profile : @lower.PreparedInnerJoin,
@@ -226,21 +211,6 @@ pub fn validate_fixed_relation_join_inputs(
         peak: workspace.peak,
       })
   }
-}
-
-///|
-pub fn fixed_join_validation_matches(
-  validation : FixedJoinValidation,
-  owner : @lower.BoundPrepared,
-  profile : @lower.PreparedInnerJoin,
-  inputs : Array[ProducerRead],
-) -> Bool {
-  fixed_relation_join_validation_matches(
-    validation,
-    owner,
-    profile,
-    inputs.map(fixed_completed_relation_read),
-  )
 }
 
 ///|

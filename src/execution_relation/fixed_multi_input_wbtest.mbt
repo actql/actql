@@ -217,10 +217,22 @@ test "two fixed producer ports share storage but not admission or measurement cr
   let measured = finish_fixed_producer_measurement(pending, received).unwrap()
   assert_eq(fixed_producer_measurement_usage(measured).2, 12)
   assert_true(
-    fixed_producer_measurement_matches(measured, inputs, received, 2, 1),
+    fixed_relation_measurement_matches(
+      measured,
+      inputs.map(fixed_completed_relation_read),
+      received,
+      2,
+      1,
+    ),
   )
   assert_false(
-    fixed_producer_measurement_matches(measured, handles, received, 2, 1),
+    fixed_relation_measurement_matches(
+      measured,
+      handles.map(fixed_completed_relation_read),
+      received,
+      2,
+      1,
+    ),
   )
   for wrong in [[inputs[0]], [inputs[1], inputs[0]], [inputs[0], inputs[0]]] {
     assert_true(
@@ -275,7 +287,13 @@ test "two fixed producer ports share storage but not admission or measurement cr
     finish_fixed_producer_measurement(unfinished, received) is Err(ForeignInput),
   )
   assert_false(
-    fixed_producer_measurement_matches(measured, inputs, received, 2, 1),
+    fixed_relation_measurement_matches(
+      measured,
+      inputs.map(fixed_completed_relation_read),
+      received,
+      2,
+      1,
+    ),
   )
   assert_true(
     execute_fixed_producers_guarded(

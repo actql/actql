@@ -761,7 +761,7 @@ test "stable sort operand reuse still checks the producer for each cell" {
       available.val
     }),
   )
-  let read = stable_binding_sort_reader(CompletedBindingInput(input))
+  let read = stable_binding_sort_reader(CompletedRelation(input))
   checks.val = 0
   assert_true(read(0, 0) is Some(Number(1.0)))
   assert_true(read(1, 0) is Some(Number(2.0)))

@@ -66,8 +66,8 @@ fn global_count_input_charge_cell(
 ) -> Result[Value?, BoundedBindingRowsIssue] {
   bounded_binding_input_charge_cell(
     match input {
-      CompletedGlobalCountInput(read) => CompletedBindingInput(read)
-      SuppliedGlobalCountInput(read) => SuppliedBindingInput(read)
+      CompletedGlobalCountInput(read) => CompletedRelation(read)
+      SuppliedGlobalCountInput(read) => SuppliedRelation(read)
     },
     row,
     column,

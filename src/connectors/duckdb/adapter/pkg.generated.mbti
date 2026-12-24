@@ -363,8 +363,6 @@ pub fn prepare_broad_scan(@lowering_relation.BoundPrepared, Int32, String, Strin
 
 pub fn prepare_comparison_measurement(@value_admission.Value, Int32, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ComparisonMeasurement, NativeDemandIssue]
 
-pub fn prepare_fixed_compute(@execution_relation.ProducerRead, String, NativeQueryLimits) -> Result[FixedCompute, NativeQueryIssue]
-
 pub fn prepare_fixed_compute_join_stream(FixedCompute) -> Result[@execution_relation.FixedJoinStream?, @execution_relation.RowIssue]
 
 pub fn prepare_fixed_compute_receiving(FixedCompute, Array[(String, PhysicalType)], PhysicalResultLimits, @execution_relation.ValueLimits, Int32) -> Result[FixedComputeReceiving, FixedComputeReceivingIssue]
@@ -380,8 +378,6 @@ pub fn prepare_fixed_import_reused_demand_physical(FixedImportStream, Array[(Str
 pub fn prepare_fixed_import_stream(FixedImport, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> Result[FixedImportStream, FixedImportStreamIssue]
 
 pub fn prepare_fixed_join_compute(FixedJoinInputs, Int32) -> Result[FixedCompute, NativeQueryIssue]
-
-pub fn prepare_fixed_join_inputs(NativeInnerJoin, Array[@execution_relation.ProducerRead], @execution_relation.FixedJoinValidationLimits, Int32, Int32) -> Result[FixedJoinInputs, FixedJoinInputIssue]
 
 pub fn prepare_fixed_relation_compute(@execution_relation.FixedRelationRead, String, NativeQueryLimits) -> Result[FixedCompute, NativeQueryIssue]
 

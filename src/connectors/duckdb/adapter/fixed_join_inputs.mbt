@@ -15,23 +15,6 @@ pub(all) enum FixedJoinInputIssue {
 }
 
 ///|
-pub fn prepare_fixed_join_inputs(
-  query : NativeInnerJoin,
-  inputs : Array[@execution.ProducerRead],
-  validation_limits : @execution.FixedJoinValidationLimits,
-  max_columns : Int32,
-  max_sql_bytes : Int32,
-) -> Result[FixedJoinInputs, FixedJoinInputIssue] {
-  prepare_fixed_relation_join_inputs(
-    query,
-    inputs.map(@execution.fixed_completed_relation_read),
-    validation_limits,
-    max_columns,
-    max_sql_bytes,
-  )
-}
-
-///|
 pub fn prepare_fixed_relation_join_inputs(
   query : NativeInnerJoin,
   inputs : Array[@execution.FixedRelationRead],

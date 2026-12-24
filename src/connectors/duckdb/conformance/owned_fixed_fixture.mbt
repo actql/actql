@@ -68,14 +68,20 @@ fn owned_fixed_from_output(
       let bound = @execution.bind_completed_input(
         receiver, index, owner, output,
       ).unwrap()
-      @execution.prepare_producer_read(receiver, bound, 100, 10000).unwrap()
+      @execution.fixed_completed_relation_read(
+        @execution.prepare_producer_read(receiver, bound, 100, 10000).unwrap(),
+      )
     })
-    let request = @connector.prepare_fixed_compute_request(inputs, {
-      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-      max_rows: 100,
-      max_value_bytes: 10000,
-      common_fragment: None,
-    }).unwrap()
+    let request = @connector.prepare_fixed_compute_request_with_inputs(
+      receiver,
+      inputs,
+      {
+        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+        max_rows: 100,
+        max_value_bytes: 10000,
+        common_fragment: None,
+      },
+    ).unwrap()
     let registry = @connector.prepare_capability_registry(
       [
         {
@@ -131,7 +137,7 @@ fn owned_fixed_from_output(
         ["owned_left", "owned_right"],
         compilation,
       ).unwrap()
-      let imported = @duckdb.prepare_fixed_join_inputs(
+      let imported = @duckdb.prepare_fixed_relation_join_inputs(
         query,
         inputs,
         { max_rows: 100, max_work: 100000, max_entries: 10000, },
@@ -236,7 +242,7 @@ fn owned_fixed_from_output(
         fragment_json,
         false,
       ),
-      measurement: @execution.prepare_streamed_fixed_producer_measurement(
+      measurement: @execution.prepare_streamed_fixed_relation_measurement(
         inputs,
         if count || keyed_count || inner_join {
           @pipeline.Step(0)

@@ -64,8 +64,8 @@ test "global count cannot seal an empty receipt even when its fixed input is emp
     "[{\"values\":{\"schema\":{\"x\":{\"type\":\"number\",\"nullable\":true}},\"rows\":[]},\"as\":\"seed\"}]",
     steps="[{\"group\":{\"by\":[],\"aggregates\":{\"n\":{\"fn\":\"count\"}}}}]",
   )
-  let compute = @duckdb.prepare_fixed_compute(
-    input,
+  let compute = @duckdb.prepare_fixed_relation_compute(
+    @execution.fixed_completed_relation_read(input),
     "fixed",
     native_compile_limits(),
   ).unwrap()

@@ -79,21 +79,6 @@ fn collect_fixed_join_keys(
 }
 
 ///|
-pub fn prepare_fixed_join_stream(
-  owner : @lower.BoundPrepared,
-  profile : @lower.PreparedInnerJoin,
-  inputs : Array[ProducerRead],
-  limits : FixedJoinValidationLimits,
-) -> Result[FixedJoinStream, RowIssue] {
-  prepare_fixed_relation_join_stream(
-    owner,
-    profile,
-    inputs.map(fixed_completed_relation_read),
-    limits,
-  )
-}
-
-///|
 pub fn prepare_fixed_relation_join_stream(
   owner : @lower.BoundPrepared,
   profile : @lower.PreparedInnerJoin,

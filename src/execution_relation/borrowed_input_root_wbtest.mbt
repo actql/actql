@@ -15,10 +15,7 @@ fn borrowed_input_root_row() -> (BoundedBindingRow, Array[String]) raise {
   let names = Array::makei(@schema.field_count(schema), index => {
     @schema.reference_name(@schema.field_at(schema, index).unwrap().name)
   })
-  (
-    { input: CompletedBindingInput(input), row: 0, width: names.length(), },
-    names,
-  )
+  ({ input: CompletedRelation(input), row: 0, width: names.length(), }, names)
 }
 
 ///|

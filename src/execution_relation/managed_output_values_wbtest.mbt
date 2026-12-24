@@ -10,8 +10,8 @@ test "managed values share fixed input budget and reject stale or consumed sessi
     let live = Ref(true)
     let (source, _) = retained_fixture(owner, live)
     let input = retained_scan_fixture(owner, source)
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=100,

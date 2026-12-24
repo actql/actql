@@ -4,11 +4,12 @@ test "retained join keys require exact completed content verification" {
     let (owner, profile, memory, retained, live) = retained_join_validation_fixture(
       options,
     )
-    let stream = prepare_fixed_join_stream(owner, profile, [retained], {
-      max_rows: 2,
-      max_work: 10000,
-      max_entries: 1000,
-    }).unwrap()
+    let stream = prepare_fixed_relation_join_stream(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      { max_rows: 2, max_work: 10000, max_entries: 1000, },
+    ).unwrap()
     let scan = prepare_retained_producer_scan(
       retained,
       2,
@@ -29,17 +30,32 @@ test "retained join keys require exact completed content verification" {
     finish_retained_producer_scan(scan).unwrap() |> ignore
     let evidence = finish_fixed_join_stream(stream).unwrap()
     assert_true(
-      fixed_join_validation_matches(evidence, owner, profile, [retained]),
+      fixed_relation_join_validation_matches(
+        evidence,
+        owner,
+        profile,
+        [retained].map(fixed_completed_relation_read),
+      ),
     )
     assert_false(
-      fixed_join_validation_matches(evidence, owner, profile, [memory]),
+      fixed_relation_join_validation_matches(
+        evidence,
+        owner,
+        profile,
+        [memory].map(fixed_completed_relation_read),
+      ),
     )
     assert_true(stream.rows[0].is_empty())
     assert_true(stream.rows[1].is_empty())
     assert_true(finish_fixed_join_stream(stream) is Err(InputMismatch))
     live.val = false
     assert_false(
-      fixed_join_validation_matches(evidence, owner, profile, [retained]),
+      fixed_relation_join_validation_matches(
+        evidence,
+        owner,
+        profile,
+        [retained].map(fixed_completed_relation_read),
+      ),
     )
   }
 }
@@ -54,11 +70,12 @@ test "partial or altered retained join input cannot produce evidence" {
     let (owner, profile, _, retained, _) = retained_join_validation_fixture(
       ",\"cardinality\":\"one_to_one\"",
     )
-    let stream = prepare_fixed_join_stream(owner, profile, [retained], {
-      max_rows: 2,
-      max_work: 10000,
-      max_entries: 1000,
-    }).unwrap()
+    let stream = prepare_fixed_relation_join_stream(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      { max_rows: 2, max_work: 10000, max_entries: 1000, },
+    ).unwrap()
     let scan = prepare_retained_producer_scan(
       retained,
       2,
@@ -84,7 +101,12 @@ test "unfinished retained join and cancelled scan consume their provisional stat
     ",\"null_key\":\"fail\"",
   )
   let limits = { max_rows: 2, max_work: 10000, max_entries: 1000, }
-  let stream = prepare_fixed_join_stream(owner, profile, [retained], limits).unwrap()
+  let stream = prepare_fixed_relation_join_stream(
+    owner,
+    profile,
+    [retained].map(fixed_completed_relation_read),
+    limits,
+  ).unwrap()
   assert_true(finish_fixed_join_stream(stream) is Err(InputMismatch))
   let scan = prepare_retained_producer_scan(
     retained,
@@ -94,10 +116,10 @@ test "unfinished retained join and cancelled scan consume their provisional stat
     64,
   ).unwrap()
   assert_true(attach_retained_join_scan(scan, stream) is Err(InputMismatch))
-  let replacement = prepare_fixed_join_stream(
+  let replacement = prepare_fixed_relation_join_stream(
     owner,
     profile,
-    [retained],
+    [retained].map(fixed_completed_relation_read),
     limits,
   ).unwrap()
   attach_retained_join_scan(scan, replacement).unwrap()
@@ -117,32 +139,36 @@ test "join key scratch is cumulative and checks its exact capacity before retent
   let (owner, profile, memory, _, _) = retained_join_validation_fixture(
     ",\"cardinality\":\"one_to_one\"",
   )
-  let stream = prepare_fixed_join_stream(owner, profile, [memory], {
-    max_rows: 2,
-    max_work: 10000,
-    max_entries: 1000,
-  }).unwrap()
+  let stream = prepare_fixed_relation_join_stream(
+    owner,
+    profile,
+    [memory].map(fixed_completed_relation_read),
+    { max_rows: 2, max_work: 10000, max_entries: 1000, },
+  ).unwrap()
   let evidence = finish_fixed_join_stream(stream).unwrap()
   let (work, peak) = fixed_join_validation_usage(evidence)
-  let exact = prepare_fixed_join_stream(owner, profile, [memory], {
-    max_rows: 2,
-    max_work: work,
-    max_entries: peak,
-  }).unwrap()
+  let exact = prepare_fixed_relation_join_stream(
+    owner,
+    profile,
+    [memory].map(fixed_completed_relation_read),
+    { max_rows: 2, max_work: work, max_entries: peak, },
+  ).unwrap()
   assert_true(finish_fixed_join_stream(exact) is Ok(_))
-  let short_work = prepare_fixed_join_stream(owner, profile, [memory], {
-    max_rows: 2,
-    max_work: work - 1,
-    max_entries: peak,
-  }).unwrap()
+  let short_work = prepare_fixed_relation_join_stream(
+    owner,
+    profile,
+    [memory].map(fixed_completed_relation_read),
+    { max_rows: 2, max_work: work - 1, max_entries: peak, },
+  ).unwrap()
   assert_true(finish_fixed_join_stream(short_work) is Err(RowLimit))
   assert_true(short_work.rows[0].is_empty())
   match
-    prepare_fixed_join_stream(owner, profile, [memory], {
-      max_rows: 2,
-      max_work: work,
-      max_entries: peak - 1,
-    }) {
+    prepare_fixed_relation_join_stream(
+      owner,
+      profile,
+      [memory].map(fixed_completed_relation_read),
+      { max_rows: 2, max_work: work, max_entries: peak - 1, },
+    ) {
     Err(issue) => assert_true(issue is RowLimit)
     Ok(short_space) => {
       assert_true(finish_fixed_join_stream(short_space) is Err(RowLimit))
@@ -171,7 +197,12 @@ test "Local and retained DuckDB keys share NULL and duplicate failures" {
       source_owner=source,
     )
     let limits = { max_rows: 2, max_work: 10000, max_entries: 1000, }
-    let stream = prepare_fixed_join_stream(owner, profile, [retained], limits).unwrap()
+    let stream = prepare_fixed_relation_join_stream(
+      owner,
+      profile,
+      [retained].map(fixed_completed_relation_read),
+      limits,
+    ).unwrap()
     let scan = prepare_retained_producer_scan(
       retained,
       2,
@@ -194,7 +225,12 @@ test "Local and retained DuckDB keys share NULL and duplicate failures" {
     let result = finish_fixed_join_stream(stream)
     // The memory baseline is the Local value path. The retained stream is the
     // DuckDB import path. Both must expose the same typed semantic failure.
-    let baseline = validate_fixed_join_inputs(owner, profile, [memory], limits)
+    let baseline = validate_fixed_relation_join_inputs(
+      owner,
+      profile,
+      [memory].map(fixed_completed_relation_read),
+      limits,
+    )
     if nulls {
       assert_true(result is Err(JoinNullKey(true, 0, 0)))
       assert_true(baseline is Err(JoinNullKey(true, 0, 0)))

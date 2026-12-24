@@ -9,8 +9,8 @@ test "retained input measurement shares exact cell-backed budget through output"
     max_nodes: 1000,
     max_depth: 10,
   }
-  let measurement = prepare_streamed_fixed_producer_measurement(
-    [input],
+  let measurement = prepare_streamed_fixed_relation_measurement(
+    [input].map(fixed_completed_relation_read),
     Step(0),
     max_rows=2,
     max_value_bytes=100,
@@ -62,8 +62,8 @@ test "encoded output charging keeps ordered guard failure after input usage" {
   let owner = capture_fixture()
   let (source, _) = retained_fixture(owner, Ref(true))
   let input = retained_scan_fixture(owner, source)
-  let measurement = prepare_streamed_fixed_producer_measurement(
-    [input],
+  let measurement = prepare_streamed_fixed_relation_measurement(
+    [input].map(fixed_completed_relation_read),
     Step(0),
     max_rows=2,
     max_value_bytes=100,
@@ -110,8 +110,8 @@ test "retained input measurement failure cannot be replaced by unmeasured scan" 
   for mode in 0..<3 {
     let (source, _) = retained_fixture(owner, Ref(true))
     let input = retained_scan_fixture(owner, source)
-    let measurement = prepare_streamed_fixed_producer_measurement(
-      [input],
+    let measurement = prepare_streamed_fixed_relation_measurement(
+      [input].map(fixed_completed_relation_read),
       Step(0),
       max_rows=2,
       max_value_bytes=if mode == 0 { 0 } else { 100 },
