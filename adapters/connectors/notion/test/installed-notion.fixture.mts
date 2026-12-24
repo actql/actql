@@ -37,7 +37,7 @@ export async function installedNotionFixture(t: TestContext) {
     scenario: {id: 'notion-users'},
   }, {connectorId: 'workspace'});
   const profile = files['notion-source.json'];
-  Object.assign(profile.limits, {maxRows: 10, maxTotalRows: 20, pageSize: 10});
+  Object.assign(profile.limits, {maxRows: 20, perPage: 10});
   const site = files['notion-site.json'];
   const environment = await notionUsersEnvironment(new URL('.', import.meta.resolve('@actql/local-node')), 'workspace');
   return {
