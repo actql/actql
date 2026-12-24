@@ -6,6 +6,10 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import type {TestContext} from 'node:test';
+import type * as GeneratedCommon from
+  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type * as GeneratedSalesforce from
+  '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,
   publishInstalledSalesforceEffect} from
@@ -40,10 +44,10 @@ type FixtureOptions = {
 };
 type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};
 type Schema = Readonly<Record<string, Column>>;
-const moon: LoaderOptions['moon'] & EffectLoadOptions['moon'] & SourceLoadOptions['moon'] =
-  await import(salesforceCommonRuntimeUrl.href);
-const salesforceMoon: EffectLoadOptions['salesforceMoon'] & SourceLoadOptions['providerMoon'] =
-  await import(salesforceProviderRuntimeUrl.href);
+const moon: typeof GeneratedCommon & LoaderOptions['moon'] &
+  EffectLoadOptions['moon'] & SourceLoadOptions['moon'] = await import(salesforceCommonRuntimeUrl.href);
+const salesforceMoon: typeof GeneratedSalesforce & EffectLoadOptions['salesforceMoon'] &
+  SourceLoadOptions['providerMoon'] = await import(salesforceProviderRuntimeUrl.href);
 
 export {moon, salesforceMoon};
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
