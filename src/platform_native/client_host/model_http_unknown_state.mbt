@@ -454,6 +454,57 @@ fn NativeClientMockModelWork::closed_http_failure_observed(self : Self) -> Bool 
 }
 
 ///|
+// Only the acknowledged waiting producer's stop can precede a resumed
+// terminal save. The active locator owns that producer's exact revision.
+fn NativeClientMockModelWork::require_waiting_model_producer_stop(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  observed_at : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard !run.cancellation_requested() &&
+    run.checkpoint is Some(checkpoint) &&
+    self.resumption is Some({ owner: CheckpointOwner(claim), .. }) &&
+    claim.lease.observes_saved_model_response(
+      checkpoint,
+      claim.original.grant,
+      observed_at,
+    ) &&
+    submitted.restored_state_original.bind(original => {
+      original.checkpoint_producer_stopped_revision(checkpoint)
+    })
+    is Some(waiting_revision) &&
+    waiting_revision < run.revision else {
+    return Err(CustodyLost)
+  }
+  let artifact = checkpoint.artifact
+  let key = @host.client_checkpoint_locator_key(
+    @host.client_request_authority_scope_cid(run.request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let row = match
+    (reads.read_bounded)(
+      "client_checkpoint_id_index",
+      key,
+      @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard row.revision == 0L &&
+    @host.client_checkpoint_locator_body(
+      run.request,
+      artifact,
+      waiting_revision,
+    ) ==
+    Ok(row.body) else {
+    return Err(CustodyLost)
+  }
+  Ok(())
+}
+
+///|
 /// Save the original unpublished portable HTTP observation. A reported
 /// failure needs both the original settlement ACK and physical retirement.
 /// Unknown keeps the entered-call evidence without a settlement.
@@ -549,10 +600,23 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           }
           if !self.matches_model_call_journal_run(run) ||
             run.run_observation_originals is None ||
-            run.publication_binding != Some(publisher.store_binding) ||
-            original.run_state_original is Some(_) ||
-            original.run_state_observation != Some((0L, None)) {
+            run.publication_binding != Some(publisher.store_binding) {
             return Err(CustodyLost)
+          }
+          let supersede_producer_stop = match
+            (original.run_state_original, original.run_state_observation) {
+            (None, Some((0L, None))) => false
+            _ =>
+              match
+                self.require_waiting_model_producer_stop(
+                  original,
+                  run,
+                  observed_at,
+                  operations.reads,
+                ) {
+                Ok(_) => true
+                Err(issue) => return Err(issue)
+              }
           }
           let publication = match
             install_native_client_cancellation_publication(
@@ -647,6 +711,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               model_failure=proof,
               model_unknown~,
               control=Some(control),
+              supersede_producer_stop~,
               returned_source_credentials=[],
             ) {
             Ok(_) if current() => Ok(proof)
