@@ -228,6 +228,8 @@ fn public_signed64_query_issue(issue : @query_program.Issue) -> String {
     UnsupportedHaving => "UnsupportedHaving"
     UnsupportedOrdering => "UnsupportedOrdering"
     UnsupportedAnalytic => "UnsupportedAnalytic"
+    UnsupportedConstantAnalyticPartition =>
+      "UnsupportedConstantAnalyticPartition"
     UnsupportedSet => "UnsupportedSet"
     UnsupportedJoin => "UnsupportedJoin"
     UnsupportedCte => "UnsupportedCte"

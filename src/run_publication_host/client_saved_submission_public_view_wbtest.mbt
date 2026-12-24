@@ -262,6 +262,18 @@ test "saved submission lookup masks problems without a diagnostic report" {
       ("ClientProgramRejected", "operation_failed"),
     )
   }
+  assert_eq(
+    client_submission_problem_view(
+      client_authored_constant_analytic_partition_problem, "implementation_limit",
+    ),
+    ("ClientProgramImplementationLimit", "implementation_limit"),
+  )
+  assert_eq(
+    client_submission_problem_view(
+      client_authored_constant_analytic_partition_problem, "invalid_input",
+    ),
+    ("ClientProgramRejected", "operation_failed"),
+  )
   for
     problem in [
       ("ClientProgramTimestampPatternInvalid", "invalid_input"),

@@ -98,7 +98,7 @@ fn analytic_partition_field(
       break
     }
   }
-  guard has_input else { raise Abort(UnsupportedAnalytic) }
+  guard has_input else { raise Abort(UnsupportedConstantAnalyticPartition) }
   analytic_order_field(
     construction, expression, resolve, reserved, evaluated, derives, max_work,
   )

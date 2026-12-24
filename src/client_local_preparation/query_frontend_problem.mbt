@@ -23,6 +23,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         | UnsupportedHaving
         | UnsupportedOrdering
         | UnsupportedAnalytic
+        | UnsupportedConstantAnalyticPartition
         | UnsupportedSet
         | UnsupportedJoin
         | UnsupportedCte
@@ -149,6 +150,13 @@ pub fn client_query_frontend_submission_problem(
   if issue is QueryLowering(UnsupportedSourceFreeStar) {
     return Some(
       (@host.client_authored_source_free_star_problem, "implementation_limit"),
+    )
+  }
+  if issue is QueryLowering(UnsupportedConstantAnalyticPartition) {
+    return Some(
+      (
+        @host.client_authored_constant_analytic_partition_problem, "implementation_limit",
+      ),
     )
   }
   if client_query_order_problem(issue) is Some(problem) {

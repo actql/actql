@@ -80,7 +80,7 @@ test "partition expressions reject constants instead of treating them as ordinal
         partition_property_context(),
         construction_limits(),
       )
-      is Err(UnsupportedAnalytic),
+      is Err(UnsupportedConstantAnalyticPartition),
       msg=key,
     )
   }
