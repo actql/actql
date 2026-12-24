@@ -1,35 +1,7 @@
 ///|
-fn python_native_account(
-  outcome : @authorization.ConfiguredOutcome,
-) -> @authorization.AdmittedAccountConfiguration {
-  @authorization.admit_account_configuration({
-    account_id: "python-native-source-account",
-    entries: [
-      {
-        entry_id: "source-read",
-        outcome,
-        scope: {
-          principal: AnyOf(["local-user"]),
-          connection: AnyOf(["local-database"]),
-          resource: AnyOf(["fixture.db"]),
-          operation: AnyOf(["read"]),
-        },
-        exclusions: [],
-      },
-    ],
-    bootstrap: None,
-  }).unwrap()
-}
-
-///|
-fn python_native_plan(
-  run_id : String,
+fn installed_native_source_prepared(
   declarations~ : Bool = true,
-) -> (
-  @local_run.LocalRunPlan,
-  @local_run.LocalRunPhysicalStart,
-  @authorization.DispatchAuthorization,
-) {
+) -> @publication_host.PreparedClientProgram {
   let catalog = if declarations {
     resident_native_source_evidence_catalog()
   } else {
@@ -78,72 +50,11 @@ fn python_native_plan(
     Some(context),
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let account = @authorization.admit_account_configuration({
-    account_id: "python-native-run-account",
-    entries: [
-      {
-        entry_id: "run",
-        outcome: Allow,
-        scope: {
-          principal: All,
-          connection: All,
-          resource: All,
-          operation: All,
-        },
-        exclusions: [],
-      },
-    ],
-    bootstrap: None,
-  }).unwrap()
-  let tuple : @authorization.AccessTuple = {
-    principal: "local-user",
-    connection: "python.local",
-    resource: "runs",
-    operation: "submit",
-  }
-  let context_cid = "sha256:" + "a".repeat(64)
-  let permit = @authorization.bind_dispatch_authorization(
-    account,
-    tuple,
-    Activation,
-    @publication_host.prepared_client_identity(
-      @local_input.local_prepared_program(input),
-    ).program_definition_cid,
-    context_cid,
-  ).unwrap()
-  let plan = @local_run.prepare_captured_source_local_run(
-    input,
-    "sha256:" + "b".repeat(64),
-    "submission-" + run_id,
-    permit,
-    account,
-    tuple,
-    context_cid,
-    "sha256:" + "c".repeat(64),
-    "local",
-    run_id,
-    "2026-10-10T00:00:00.000Z",
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  // Fixed common Owner facts only: this fixture does not perform durable I/O.
-  let start = @local_run.confirm_local_run_physical_start(
-    plan,
-    @local_run.local_run_request(plan),
-    @local_run.local_run_definition_cid(plan),
-    true,
-    true,
-    false,
-    false,
-    permit,
-    account,
-    tuple,
-    context_cid,
-  ).unwrap()
-  (plan, start, permit)
+  @local_input.local_prepared_program(input)
 }
 
 ///|
-fn python_native_installed_contracts() -> @client_local_host.ClientInstalledSequenceContracts raise {
+fn installed_native_source_contracts() -> @client_local_host.ClientInstalledSequenceContracts raise {
   @client_local_host.prepare_installed_sequence_contracts(
     @identity.stringify_value(registered_body(), 100000, 10000, 100),
     @identity.stringify_value(registered_values(), 100000, 10000, 100),
@@ -153,183 +64,41 @@ fn python_native_installed_contracts() -> @client_local_host.ClientInstalledSequ
 }
 
 ///|
-fn python_native_configuration(
-  plan : @local_run.LocalRunPlan,
-  tuple : @authorization.AccessTuple,
-) -> Result[
-  @local_run.LocalNativeSourceConfiguration,
-  @local_run.LocalNativeSourceIssue,
-] raise {
-  let (query, evidence) = query_evidence_test_bodies()
-  let result = @local_run.configure_local_native_source(
-    plan,
+fn installed_native_source_requirement(
+  prepared : @publication_host.PreparedClientProgram,
+) -> @planning.QueryRequirement raise {
+  @client_local_host.prepare_local_query_requirement(
+    prepared,
     0,
     0,
-    python_native_installed_contracts(),
+    installed_native_source_contracts(),
     @identity.stringify_value(registered_values(), 100000, 10000, 100),
     Some(@identity.stringify_value(registered_fragment(), 100000, 10000, 100)),
     None,
+  ).unwrap()
+}
+
+///|
+fn installed_native_source_candidate(
+  prepared : @publication_host.PreparedClientProgram,
+) -> Result[
+  @acquisition_host.NativeHostConfiguration,
+  @client_local_host.ClientDuckDBAcquisitionIssue,
+] raise {
+  let (query, evidence) = query_evidence_test_bodies()
+  @client_local_host.prepare_client_duckdb_acquisition(
+    installed_native_source_requirement(prepared),
     "main",
     "records",
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
-    tuple,
-    python_native_account(Allow),
-    "sha256:" + "d".repeat(64),
   )
-  result
-}
-
-///|
-fn python_native_tuple() -> @authorization.AccessTuple {
-  {
-    principal: "local-user",
-    connection: "local-database",
-    resource: "fixture.db",
-    operation: "read",
-  }
-}
-
-///|
-test "Local Native acquisition requires separate current subject-bound read authorization" {
-  let (plan, start, run_permit) = python_native_plan("native-original")
-  let read_tuple = python_native_tuple()
-  let configuration = python_native_configuration(plan, read_tuple).unwrap()
-  let requirement = @local_run.local_native_source_requirement(configuration)
-  assert_eq(
-    @planning.query_requirement_source(requirement).0,
-    "connector://crm/main/r#v",
-  )
-  let account = python_native_account(Allow)
-  let owner_read = @local_run.authorize_local_native_source(
-    configuration, account,
-  ).unwrap()
-  assert_true(
-    @local_run.authorize_local_native_source(
-      configuration,
-      python_native_account(Deny),
-    )
-    is Err(AuthorizationMismatch),
-  )
-  assert_true(
-    @local_run.authorize_local_native_source(
-      configuration,
-      @authorization.admit_account_configuration({
-        account_id: "another-account",
-        entries: [],
-        bootstrap: None,
-      }).unwrap(),
-    )
-    is Err(AuthorizationMismatch),
-  )
-  let context = "sha256:" + "d".repeat(64)
-  let read = @authorization.bind_dispatch_authorization(
-    account,
-    read_tuple,
-    Acquisition,
-    @planning.query_requirement_cid(requirement),
-    context,
-  ).unwrap()
-  let observed : Array[@duckdb_query.DuckDBNativeAttempt] = []
-  let host = @local_run.start_local_native_source(
-    configuration,
-    start,
-    owner_read,
-    account,
-    "python-native-authorized",
-    attempt => observed.any(value => physical_equal(value, attempt)),
-  ).unwrap()
-  // Issuance is not settlement, successful Source capture or read I/O.
-  assert_true(
-    @acquisition_host.complete_native_host(
-      host,
-      @acquisition_host.configured_native_host_limits(
-        @local_run.local_native_source_configuration(configuration),
-      ).completion,
-    )
-    is Err(_),
-  )
-  @acquisition_host.abort_native_host(host)
-  @acquisition_host.close_native_host(host)
-  assert_true(
-    @local_run.start_local_native_source(
-      configuration,
-      start,
-      run_permit,
-      account,
-      "activation-is-not-read",
-      _ => false,
-    )
-    is Err(AuthorizationMismatch),
-  )
-  assert_true(
-    @local_run.start_local_native_source(
-      configuration,
-      start,
-      read,
-      python_native_account(Deny),
-      "revoked-read",
-      _ => false,
-    )
-    is Err(AuthorizationMismatch),
-  )
-  for
-    (tuple, subject, read_context) in [
-      (
-        { ..read_tuple, resource: "other.db", },
-        @planning.query_requirement_cid(requirement),
-        context,
-      ),
-      (read_tuple, "sha256:" + "e".repeat(64), context),
-      (
-        read_tuple,
-        @planning.query_requirement_cid(requirement),
-        "sha256:" + "f".repeat(64),
-      ),
-    ] {
-    let broad = @authorization.admit_account_configuration({
-      account_id: "python-native-source-account",
-      entries: [
-        {
-          entry_id: "all",
-          outcome: Allow,
-          scope: {
-            principal: All,
-            connection: All,
-            resource: All,
-            operation: All,
-          },
-          exclusions: [],
-        },
-      ],
-      bootstrap: None,
-    }).unwrap()
-    let foreign = @authorization.bind_dispatch_authorization(
-      broad,
-      tuple,
-      Acquisition,
-      subject,
-      read_context,
-    ).unwrap()
-    assert_true(
-      @local_run.start_local_native_source(
-        configuration,
-        start,
-        foreign,
-        broad,
-        "foreign-read-binding",
-        _ => false,
-      )
-      is Err(AuthorizationMismatch),
-    )
-  }
 }
 
 ///|
 test "Local single Source plans its retained suffix before physical acquisition" {
-  let (plan, _, _) = python_native_plan("native-capacity-before-io")
-  let configuration = python_native_configuration(plan, python_native_tuple()).unwrap()
-  let selected = @local_run.local_native_source_configuration(configuration)
+  let prepared = installed_native_source_prepared()
+  let selected = installed_native_source_candidate(prepared).unwrap()
   let registry = @identity.stringify_value(
     registered_body(),
     100000,
@@ -352,7 +121,7 @@ test "Local single Source plans its retained suffix before physical acquisition"
     None,
   ).unwrap()
   let planned = @client_local_host.single_captured_local_ledger_limits(
-    @local_run.local_run_prepared(plan),
+    prepared,
     selected,
     installed,
     values,
@@ -374,7 +143,7 @@ test "Local single Source plans its retained suffix before physical acquisition"
   )
   assert_true(
     @client_local_host.single_captured_local_ledger_limits(
-      @local_run.local_run_prepared(plan),
+      prepared,
       selected,
       installed,
       "{}",
@@ -386,66 +155,20 @@ test "Local single Source plans its retained suffix before physical acquisition"
 }
 
 ///|
-test "Local Native Source configuration cannot substitute caller operation or original Run start" {
-  let (plan, _, _) = python_native_plan("first-native-run")
-  let (_, foreign_start, _) = python_native_plan("second-native-run")
-  for
-    tuple in [
-      { ..python_native_tuple(), principal: "other-user", },
-      { ..python_native_tuple(), operation: "submit", },
-    ] {
-    assert_true(
-      python_native_configuration(plan, tuple) is Err(InvalidReadBinding),
-    )
-  }
-  let configuration = python_native_configuration(plan, python_native_tuple()).unwrap()
-  let account = python_native_account(Allow)
-  let read = @authorization.bind_dispatch_authorization(
-    account,
-    python_native_tuple(),
-    Acquisition,
-    @planning.query_requirement_cid(
-      @local_run.local_native_source_requirement(configuration),
-    ),
-    "sha256:" + "d".repeat(64),
-  ).unwrap()
-  assert_true(
-    @local_run.start_local_native_source(
-      configuration,
-      foreign_start,
-      read,
-      account,
-      "foreign-original-start",
-      _ => false,
-    )
-    is Err(ForeignRunStart),
-  )
-}
-
-///|
 test "Local Native Source does not invent missing registered receipt Capabilities" {
-  let (plan, _, _) = python_native_plan(
-    "undeclared-native-source",
-    declarations=false,
-  )
   assert_true(
-    python_native_configuration(plan, python_native_tuple())
-    is Err(Configuration(Candidate)),
+    installed_native_source_candidate(
+      installed_native_source_prepared(declarations=false),
+    )
+    is Err(Candidate),
   )
 }
 
 ///|
 test "Native Source capability identifies the independently pinned shared process-evidence contract" {
-  let (plan, _, _) = python_native_plan("receipt-capability-control")
-  let requirement = @client_local_host.prepare_local_query_requirement(
-    @local_run.local_run_prepared(plan),
-    0,
-    0,
-    python_native_installed_contracts(),
-    @identity.stringify_value(registered_values(), 100000, 10000, 100),
-    Some(@identity.stringify_value(registered_fragment(), 100000, 10000, 100)),
-    None,
-  ).unwrap()
+  let requirement = installed_native_source_requirement(
+    installed_native_source_prepared(),
+  )
   let context = @acquisition_host.prepare_native_source_evidence_context(
     requirement,
   ).unwrap()

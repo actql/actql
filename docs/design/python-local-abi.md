@@ -590,21 +590,10 @@ reservations; it neither returns the workspace lease nor fabricates cleanup
 for another component. Run and per-task authorization checks remain required.
 The existing two-Source path retains its exact prefix and binding checks.
 
-`configure_local_native_source` binds one existing checked query requirement to
-the installed physical database/schema/table and its read account, access tuple
-and context. The configured Native candidate requires the existing registered
-receipt Capabilities; publication or a general Allow entry cannot manufacture
-them. The caller principal must match the original Run, while physical read
-authority remains separate from Run activation authority.
-
-`start_local_native_source` requires that exact plan's retained pre-I/O start
-decision and a current Acquisition permit bound to the requirement CID, read
-tuple and context. Revoked authority, a different database, another requirement
-or another Run's start decision is refused before an attempt is issued. The
-existing Native acquisition Owner alone validates metadata, both receipts and
-the settled read-view observation. The installing Host must retain the issued
-attempt and durably record its physical invocation; these in-process adapter
-values neither reserve the whole runtime nor establish process recovery.
+The installed Host binds the checked query requirement and the physical Source
+from the adopted configuration. Physical read authority remains separate from
+Run activation. The registered acquisition validates the selected receipt
+capabilities and the settled read-view observation on the original attempt.
 
 The private `actql_source_reserve_configuration` entry retains the installed
 physical configuration loan against the original Run. `actql_source_configure`

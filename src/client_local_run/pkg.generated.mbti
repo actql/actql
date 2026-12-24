@@ -5,8 +5,6 @@ import {
   "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
   "actql/actql/client_local_preparation",
-  "actql/actql/connectors/duckdb/acquisition",
-  "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local/driver",
   "actql/actql/connectors_builtin",
   "actql/actql/execution_authorization",
@@ -19,7 +17,6 @@ import {
   "actql/actql/physical_strategy_host",
   "actql/actql/program_check",
   "actql/actql/publication_payload",
-  "actql/actql/query_planning",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
   "moonbitlang/core/debug",
@@ -30,8 +27,6 @@ import {
 pub fn advance_local_managed_task(() -> LocalManagedTaskPhase, (LocalManagedTaskPhase) -> Int32, () -> Result[Bool, Int32]) -> Int32
 
 pub fn authorize_local_compute_configuration(LocalRunPlan, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[Unit, LocalComputeIssue]
-
-pub fn authorize_local_native_source(LocalNativeSourceConfiguration, @execution_authorization.AdmittedAccountConfiguration) -> Result[@execution_authorization.DispatchAuthorization, LocalNativeSourceIssue]
 
 pub fn bind_local_compute_start(LocalComputeHost, LocalRunPhysicalStart) -> Result[LocalComputeStart, LocalComputeIssue]
 
@@ -46,8 +41,6 @@ pub fn[E] compare_local_sdk_saved_fence_rows(Array[(String, String, Int64, Bytes
 pub fn configure_captured_source_local_compute(LocalRunPlan, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
 
 pub fn configure_captured_source_local_compute_on_ledger(LocalRunPlan, @execution_query.CapturedInputSource, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
-
-pub fn configure_local_native_source(LocalRunPlan, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String, String, String, String, @execution_authorization.AccessTuple, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[LocalNativeSourceConfiguration, LocalNativeSourceIssue]
 
 pub fn configure_local_source_free_model_compute(LocalRunPlan, LocalRunPhysicalStart, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedModelPlan) -> Result[LocalComputeHost, LocalComputeIssue]
 
@@ -104,10 +97,6 @@ pub fn local_compute_run(LocalComputeHost) -> @physical_strategy_host.CapturedDA
 pub fn local_compute_uses_whole_model_source(LocalComputeHost) -> Bool
 
 pub fn local_compute_wasm_publication_limits(LocalComputeHost) -> @run_publication_host.PublicationOutputExportLimits?
-
-pub fn local_native_source_configuration(LocalNativeSourceConfiguration) -> @host.NativeHostConfiguration
-
-pub fn local_native_source_requirement(LocalNativeSourceConfiguration) -> @query_planning.QueryRequirement
 
 pub fn local_publication_intent_contracts(LocalPublicationIntent) -> (@run_publication.PublicationContract, @run_publication.PublicationContract)
 
@@ -319,8 +308,6 @@ pub fn settle_local_sdk_first_delivery_workspace(@physical_resources.SharedCapac
 
 pub fn start_local_compute_task(LocalComputeHost, LocalComputeStart, Array[@execution_relation.ManagedCompletedOutput[Int32]], @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, canonical_managed_rows? : Bool) -> Result[@driver.LocalManagedDispatchOperations[Int32]?, LocalComputeIssue]
 
-pub fn start_local_native_source(LocalNativeSourceConfiguration, LocalRunPhysicalStart, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, String, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[@host.NativeHostRun, LocalNativeSourceIssue]
-
 pub fn start_local_publication_commit_check(LocalRunManifest, LocalRunNormalization, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationCommitPreparation, LocalResultPublicationIssue]
 
 pub fn start_local_result_publication_snapshot(LocalResultPublication, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32) -> Result[@run_publication_host.PublicationOutputSnapshotPreparation, LocalResultPublicationIssue]
@@ -392,25 +379,6 @@ pub(all) enum LocalManagedTaskPhase {
   FinalizeTask
   CompleteTask
   ObserveTask
-}
-
-pub struct LocalNativeSourceConfiguration {
-  plan : LocalRunPlan
-  requirement : @query_planning.QueryRequirement
-  setup : @host.NativeHostConfiguration
-  read_tuple : @execution_authorization.AccessTuple
-  read_context_cid : String
-  read_account_id : String
-}
-
-pub(all) enum LocalNativeSourceIssue {
-  UnsupportedCapability
-  InvalidReadBinding
-  ForeignRunStart
-  AuthorizationMismatch
-  Requirement(@client_local_host.ClientLocalQueryIssue)
-  Configuration(@client_local_host.ClientDuckDBAcquisitionIssue)
-  Host(@host.NativeHostIssue)
 }
 
 type LocalPublicationIntent
