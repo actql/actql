@@ -119,21 +119,22 @@ fn installed_http_identity_list_codec(
     return Err(InvalidResponse)
   }
   Ok(
-    prepared_http_list_codec(read, {
-      observations: [],
-      verification: None,
-      request: preparation.request,
-      binding: AdoptedColumns(preparation.list, input => {
-        (preparation.observe)(preparation.identity, input, name => {
-          @list.bounded_identity_field(
-            input.root,
-            name,
-            read.limits.identity_bytes,
-          )
-        })
-        .map_err(declared_http_list_issue)
-        .bind(matches => if matches { Ok(()) } else { Err(IdentityMismatch) })
-      }),
-    }),
+    prepared_http_list_codec(
+      read,
+      prepare_installed_http_list(
+        preparation.request,
+        AdoptedColumns(preparation.list, input => {
+          (preparation.observe)(preparation.identity, input, name => {
+            @list.bounded_identity_field(
+              input.root,
+              name,
+              read.limits.identity_bytes,
+            )
+          })
+          .map_err(declared_http_list_issue)
+          .bind(matches => if matches { Ok(()) } else { Err(IdentityMismatch) })
+        }),
+      ),
+    ),
   )
 }

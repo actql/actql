@@ -86,7 +86,7 @@ async fn capture_workspace_list_fixture(
     ..original_codec,
     consume: (request, reply, remaining) => {
       let page = (original_codec.consume)(request, reply, remaining)
-      if lose_current && page is Ok(Rows(_)) {
+      if lose_current && page is Ok(TypedRows(_)) {
         current.val = false
       }
       page
