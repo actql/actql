@@ -277,8 +277,12 @@ export function providerBundleUrl(entry: Pick<DeclaredEntry, 'providerBundle'>, 
 
 // Load the selected connector's source installation module and check that
 // it is one: every required entry is a function.
-export async function loadInstalledConnectorModule(entry: {source?: {load(): unknown}}) {
-  const module = checkInstalledModule(await entry.source!.load() as ModuleInput, true);
+type SourceModuleEntry = {source?: {load(): unknown}};
+export function loadInstalledConnectorModule(entry: SourceModuleEntry): Promise<ExecutableInstallationModule>;
+export function loadInstalledConnectorModule(entry: SourceModuleEntry, purpose: 'publication'): Promise<InstallationModule>;
+export async function loadInstalledConnectorModule(entry: SourceModuleEntry, purpose?: 'publication') {
+  const original = await entry.source!.load() as ModuleInput;
+  const module = purpose === 'publication' ? checkInstalledModule(original, false) : checkInstalledModule(original, true);
   if (module.publishedEnvironment !== undefined && typeof module.publishedEnvironment !== 'function') {
     fail('InvalidInstalledConnectorModule');
   }

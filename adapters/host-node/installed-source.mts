@@ -256,7 +256,7 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
       // Retain the original before the connector receives its own profile.
       const profileWire = JSON.stringify(profile);
       const entry = await selectInstallationEntry(profile, connectorTable, moon);
-      const module = await loadInstalledConnectorModule(entry);
+      const module = await loadInstalledConnectorModule(entry, 'publication');
       const publish = module.publish, check = module.check;
       if (publish === undefined) {
         throw Object.assign(new TypeError('InstalledSourcePublicationUnsupported'),

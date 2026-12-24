@@ -84,7 +84,7 @@ export function checkHostBundle(root: string, name: string, path: string, option
   const {registration, revision, providerBundle, responseHeaders, source, effect, commonSourceProfile, assets = []} = manifest!.installation!;
   if (source === undefined && effect === undefined && commonSourceProfile === undefined) throw invalid('Host roles');
   if (commonSourceProfile !== undefined &&
-      (source !== undefined || typeof commonSourceProfile !== 'string' ||
+      (typeof commonSourceProfile !== 'string' ||
         !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(commonSourceProfile))) {
     throw invalid('shared source profileVersion');
   }
@@ -139,7 +139,12 @@ export function checkHostBundle(root: string, name: string, path: string, option
       if (!/^export function bindEffect\b/m.test(moduleText)) throw invalid('effect bindEffect export');
       return {profileVersion: declared.profileVersion, module, exports: {}, compiled: true, ...location};
     }
-    if (section!.exports === null || typeof section!.exports !== 'object' || Array.isArray(section!.exports) ||
+    if (label === 'source' && commonSourceProfile !== undefined) {
+      if (declared.profileVersion !== commonSourceProfile || effectCapture !== undefined ||
+          !sameKeys(section!.exports, ['check', 'identityParts', 'publish'])) {
+        throw invalid('shared source publication exports');
+      }
+    } else if (section!.exports === null || typeof section!.exports !== 'object' || Array.isArray(section!.exports) ||
         Object.keys(section!.exports).some(key => !sourceExports.includes(key) && !(label === 'source' && key === 'publishedEnvironment')) ||
         requiredSourceExports.some(key => !(key in (section!.exports as object)))) throw invalid(`${prefix}exports keys`);
     for (const [key, symbol] of Object.entries(section!.exports as Record<string, unknown>)) {

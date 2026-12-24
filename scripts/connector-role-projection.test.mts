@@ -107,6 +107,42 @@ test('a portable Source projects the same installation identity as the Node role
   assert.equal(readFileSync(path, 'utf8'), generated);
 });
 
+test('a shared Source keeps explicit publication without a Node execution loader', async t => {
+  const root = fixture(t);
+  const installation = host(root, 'reader', ['source']);
+  const manifestPath = 'src/connectors/reader/connector-bundle.json';
+  const manifest = hostBundleInput(installation);
+  const legacy = installation.source!;
+  const shared = {profileVersion: legacy.profileVersion};
+  const acquisition = {
+    moonbitPackage: 'read',
+    moonbit: shared,
+    node: {...legacy, exports: {check: 'check', identityParts: 'identity', publish: 'publish'}},
+  };
+  put(root, 'src/connectors/reader/read/moon.pkg', 'supported_targets = "+js+wasm+native"\n');
+  put(root, legacy.module, 'export function check(value) { return value; }\n' +
+    'export function identity(value) { return [value]; }\n' +
+    'export function publish(value) { return value; }\n' +
+    'export function load() { throw new Error("retired read"); }\n');
+  put(root, manifestPath, JSON.stringify({...manifest, acquisition}));
+  assert.equal(checkNodeAssembly(root, true, options(['reader'])), 0);
+  assert.equal(checkNodeAssembly(root, false, options(['reader'])), 0);
+  const {installedConnectors} = await import(pathToFileURL(
+    join(root, 'adapters/selected-node/installations.generated.mjs')).href);
+  const entry = installedConnectorFor(installedConnectorTable(installedConnectors), {version: shared.profileVersion});
+  const publisher = await loadInstalledConnectorModule(entry, 'publication');
+  assert.equal(publisher.publish?.('original'), 'original');
+  await assert.rejects(loadInstalledConnectorModule(entry), {code: 'InvalidInstalledConnectorModule'});
+
+  for (const invalid of [
+    {...legacy, exports: {...acquisition.node.exports, load: 'load'}},
+    {...acquisition.node, profileVersion: 'actql-installed-foreign-source/0.1'},
+  ]) {
+    put(root, manifestPath, JSON.stringify({...manifest, acquisition: {...acquisition, node: invalid}}));
+    assert.throws(() => checkNodeAssembly(root, true, options(['reader'])), /shared source publication exports/);
+  }
+});
+
 test('explicit empty selection generates empty role projections without reading other manifests', async t => {
   const root = fixture(t);
   put(root, 'src/connectors/broken/connector-bundle.json', 'invalid unselected declaration');

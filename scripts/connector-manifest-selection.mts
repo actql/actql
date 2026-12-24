@@ -77,24 +77,27 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   }
   let acquisition = value.acquisition;
   if (record(acquisition) && Object.hasOwn(acquisition, 'moonbitPackage')) {
-    const {moonbitPackage, ...node} = acquisition;
-    if (!identifier(moonbitPackage) || !record(node.node)) {
+    const {moonbitPackage, ...roles} = acquisition;
+    if (!identifier(moonbitPackage) || (!record(roles.node) && !record(roles.moonbit))) {
       throw new Error(`Invalid portable Source package: ${path}`);
     }
     result.portableAcquisitionPackage = moonbitPackage;
-    acquisition = node;
+    acquisition = roles;
   }
   let commonSourceProfile: string | undefined;
   let source: JsonObject | undefined;
   if (record(acquisition) && Object.hasOwn(acquisition, 'moonbit')) {
     const compiled = acquisition.moonbit;
-    if (!hasOnly(acquisition, ['moonbit']) || !record(compiled) ||
+    if (!hasOnly(acquisition, ['moonbit', 'node']) || !record(compiled) ||
         !hasOnly(compiled, ['profileVersion']) ||
         typeof compiled.profileVersion !== 'string' ||
         !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(compiled.profileVersion)) {
       throw new Error(`Invalid shared Source profile: ${path}`);
     }
     commonSourceProfile = compiled.profileVersion;
+    if (acquisition.node !== undefined) {
+      source = nodeRole({node: acquisition.node}, 'source publication', path);
+    }
   } else {
     source = nodeRole(acquisition, 'source', path);
   }
