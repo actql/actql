@@ -70,42 +70,6 @@ pub fn[T] return_client_capture_inputs(
 }
 
 ///|
-/// Use the already admitted contract bodies and original invocation.
-pub fn prepare_capture_input_query_requirement(
-  prepared : @publication_host.PreparedClientProgram,
-  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
-  slot : Int32,
-  contracts : ClientInstalledSequenceContracts,
-  registered_rows : ClientQueryRowBound?,
-  invocation : (
-    @publication_host.ClientQueryTimePreparation,
-    @publication_host.ClientRequestIdentity,
-  )?,
-) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
-  let original = contracts.original
-  prepare_local_query_occurrence_requirement(
-    prepared,
-    occurrences,
-    slot,
-    contracts,
-    original.values_body,
-    original.fragment_body,
-    original.ordered_body,
-    registered_rows~,
-    invocation~,
-  )
-}
-
-///|
-pub(all) enum ClientCaptureSelectionIssue {
-  Occurrences(@publication_host.ClientDirectAcquisitionOccurrenceIssue)
-  Shape
-  Route(ClientInstalledManagedRunIssue)
-  Requirement(ClientLocalQueryIssue)
-  Capacity
-}
-
-///|
 pub fn selected_installed_source_input_ref(
   route : @sourceviews.SourceAcquisitionRoute,
 ) -> String? {
@@ -116,72 +80,6 @@ pub fn selected_installed_source_input_ref(
       @planning.source_acquisition_evidence_facts(original)
   }
   facts.map(value => value.source_ref)
-}
-
-///|
-/// Select capacities from the original checked occurrence order. Providers
-/// supply capacity for the chosen route and never choose a replacement input.
-pub fn[Adapter, Capacity] select_client_capture_inputs(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  query_time : @publication_host.ClientQueryTimePreparation?,
-  contracts : ClientInstalledSequenceContracts,
-  adapter_for : (String) -> Adapter,
-  query_max_rows : (Adapter) -> Int32?,
-  read_query : (Adapter, @planning.QueryRequirement) -> Capacity?,
-  read_whole : (Adapter, @sourceviews.SourceAcquisitionRoute) -> Capacity?,
-) -> Result[Array[Capacity], ClientCaptureSelectionIssue] {
-  let direct = match
-    @publication_host.select_client_direct_acquisition_occurrences(
-      prepared, 1000000,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Occurrences(issue))
-  }
-  let count = @publication_host.client_direct_acquisition_occurrence_count(
-    direct,
-  )
-  guard count > 0 &&
-    count == @publication_host.prepared_client_acquisition_count(prepared) else {
-    return Err(Shape)
-  }
-  let invocation = query_time.map(time => (time, request))
-  let inputs : Array[Capacity] = []
-  for slot in 0..<count {
-    let (stage, input, _) = @publication_host.client_direct_acquisition_occurrence_at(
-      direct, slot,
-    ).unwrap()
-    let route = match
-      select_installed_source_input(prepared, request, stage, input) {
-      Ok(value) => value
-      Err(issue) => return Err(Route(issue))
-    }
-    guard selected_installed_source_input_ref(route) is Some(source_ref) else {
-      return Err(Shape)
-    }
-    let adapter = adapter_for(source_ref)
-    let selected = match route {
-      @sourceviews.WholeInputRoute(_) => read_whole(adapter, route)
-      @sourceviews.QueryRoute(_) => {
-        let requirement = match
-          prepare_capture_input_query_requirement(
-            prepared,
-            direct,
-            slot,
-            contracts,
-            query_max_rows(adapter).map(max_rows => { source_ref, max_rows, }),
-            invocation,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(Requirement(issue))
-        }
-        read_query(adapter, requirement)
-      }
-    }
-    guard selected is Some(value) else { return Err(Capacity) }
-    inputs.push(value)
-  }
-  Ok(inputs)
 }
 
 ///|

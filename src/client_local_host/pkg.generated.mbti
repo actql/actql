@@ -1272,8 +1272,6 @@ pub fn preflight_installed_effect_compute_steps(ClientInstalledManagedRun, @run_
 
 pub fn prepare_bounded_source_free_runtime_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @physical_resources.LedgerLimits, use_supplied_runtime_budget? : Bool, source_free_max_work? : Int32?, graph_storage? : Bool) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue]
 
-pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, ClientQueryRowBound?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
-
 pub fn prepare_captured_local_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
 
 pub fn prepare_client_acquired_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> @execution_relation.GeneratedSequence?
@@ -2094,8 +2092,6 @@ pub fn sealed_capture_row_bound(@run_publication_host.PublicationOutputExport, A
 
 pub fn select_checked_installed_source_input(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
-pub fn[Adapter, Capacity] select_client_capture_inputs(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, ClientInstalledSequenceContracts, (String) -> Adapter, (Adapter) -> Int32?, (Adapter, @query_planning.QueryRequirement) -> Capacity?, (Adapter, @sourceview_resolution.SourceAcquisitionRoute) -> Capacity?) -> Result[Array[Capacity], ClientCaptureSelectionIssue]
-
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
 pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, Int32, whole_model? : Bool) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
@@ -2379,14 +2375,6 @@ pub(all) enum ClientCaptureInputIssue[E] {
   CaptureInputUnavailable
   CaptureInputChanged
   CaptureInputRead(E)
-}
-
-pub(all) enum ClientCaptureSelectionIssue {
-  Occurrences(@run_publication_host.ClientDirectAcquisitionOccurrenceIssue)
-  Shape
-  Route(ClientInstalledManagedRunIssue)
-  Requirement(ClientLocalQueryIssue)
-  Capacity
 }
 
 pub(all) struct ClientCapturedTaskMaterialsSelection {

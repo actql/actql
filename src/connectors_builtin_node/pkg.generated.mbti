@@ -1601,8 +1601,6 @@ pub fn client_program_cancel_validation(@client_local_host.ClientProgramValidati
 
 pub fn client_program_canonical_effect_preview_draft(String, Int32, Int32, Int32) -> Result[String, @run_publication.PublicationContractIssue]
 
-pub fn client_program_capture_input_inventory() -> @client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]]
-
 pub fn client_program_capture_limits(@client_local_host.ClientProgramCapture) -> Result[(Int32, Int32, Int32), @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_capture_logical_observation_record(@client_local_host.ClientLogicalObservationRecord) -> Result[Unit, @client_local_host.ClientLogicalObservationIssue]
@@ -5313,8 +5311,6 @@ pub fn client_program_query_time_created_at(@run_publication_host.ClientQueryTim
 
 pub fn client_program_query_time_invocation_original(@run_publication_host.ClientQueryTimePreparation, @run_publication_host.PreparedClientProgram) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?
 
-pub fn client_program_read_capture_input_inventory(@client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, () -> @client_local_host.ClientInstalledSequenceContracts, ClientNodeCaptureGeneration, ClientNodeCaptureGeneration, ClientNodeCaptureGeneration, () -> ClientNodeCaptureObservation, (String) -> ClientNodeCaptureAdapter, (ClientNodeCaptureAdapter) -> Bool, (ClientNodeCaptureAdapter, @query_planning.QueryRequirement) -> ClientNodeCaptureInput, (ClientNodeCaptureAdapter, @sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledSequenceContracts) -> ClientNodeCaptureInput) -> FixedArray[ClientNodeCaptureInput]
-
 pub fn client_program_read_check_environment_wire(String, String) -> @check_environment.WireEnvironment?
 
 pub fn client_program_read_composed_infer_model_execution(@run_publication_host.ClientInferOccurrence, String, String) -> Result[@check_environment.ModelExecutionContract, @run_publication_host.ClientInferPlanGraphIssue]
@@ -5760,8 +5756,6 @@ pub fn client_program_retire_native_decision_request(@model_execution.NativeDeci
 pub fn client_program_retire_openai_chat_projection(@model_execution.ChatProjection) -> Unit
 
 pub fn client_program_retire_original_mock(@model_execution.ModelMockInstallation) -> Result[Bool, @model_execution.ModelMockInstallationIssue]
-
-pub fn client_program_return_capture_input_inventory(@client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]]) -> Unit
 
 pub fn client_program_return_installed_source_material(@physical_resources.PreparationBodyBorrow[(ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment)]) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
@@ -9231,18 +9225,6 @@ pub(all) struct ClientNodeApprovedRecoveryPorts {
   launch_effect : (ClientNodeCheckpointResumeTarget) -> Unit
   launch_target_read : (ClientNodeCheckpointResumeTarget) -> Unit
 }
-
-#external
-pub type ClientNodeCaptureAdapter
-
-#external
-pub type ClientNodeCaptureGeneration
-
-#external
-pub type ClientNodeCaptureInput
-
-#external
-pub type ClientNodeCaptureObservation
 
 pub struct ClientNodeCatalogEffectSelection {
   // private fields

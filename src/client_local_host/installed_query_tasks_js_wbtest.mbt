@@ -1779,13 +1779,14 @@ test "Native Query returns finished writers after retaining the original capture
         ).unwrap()
         let declaration = pure_provider_declaration()
         let captures = Array::makei(2, index => {
-          let requirement = prepare_capture_input_query_requirement(
+          let requirement = prepare_local_query_occurrence_requirement(
             prepared,
             direct,
             index,
             contracts,
-            None,
-            None,
+            contracts.original.values_body,
+            contracts.original.fragment_body,
+            contracts.original.ordered_body,
           ).unwrap()
           let selected = @row_source_host.prepare_row_source(
             requirement, declaration,

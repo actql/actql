@@ -104,31 +104,19 @@ test "Source Query requirements follow the admitted capture occurrences" {
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let request = @publication_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "two-source-occurrences",
-  ).unwrap()
-  let picked = select_client_capture_inputs(
-    prepared,
-    request,
-    None,
-    contracts,
-    source_ref => source_ref,
-    _ => None,
-    (source_ref, requirement) => {
-      let (expected, _) = @planning.query_requirement_source(requirement)
-      if source_ref == expected {
-        Some(requirement)
-      } else {
-        None
-      }
-    },
-    (_, _) => None,
-  ).unwrap()
-  assert_eq(picked.length(), 2)
-  let first = picked[0]
-  let second = picked[1]
+  let requirement_at = (program, slot) => {
+    prepare_local_query_occurrence_requirement(
+      program,
+      occurrences,
+      slot,
+      contracts,
+      contracts.original.values_body,
+      contracts.original.fragment_body,
+      contracts.original.ordered_body,
+    )
+  }
+  let first = requirement_at(prepared, 0).unwrap()
+  let second = requirement_at(prepared, 1).unwrap()
   assert_eq(
     @planning.query_requirement_source(first),
     @planning.query_requirement_source(second),
@@ -148,26 +136,6 @@ test "Source Query requirements follow the admitted capture occurrences" {
       prepared, 0, 0, second,
     ),
   )
-  assert_true(
-    prepare_capture_input_query_requirement(
-      prepare(),
-      occurrences,
-      0,
-      contracts,
-      None,
-      None,
-    )
-    is Err(Sequences),
-  )
-  assert_true(
-    prepare_capture_input_query_requirement(
-      prepared,
-      occurrences,
-      2,
-      contracts,
-      None,
-      None,
-    )
-    is Err(MissingStage),
-  )
+  assert_true(requirement_at(prepare(), 0) is Err(Sequences))
+  assert_true(requirement_at(prepared, 2) is Err(MissingStage))
 }

@@ -681,8 +681,6 @@ pub fn client_program_cancel_captured_source_identity_scan(@execution_query.Capt
 
 pub fn client_program_canonical_effect_preview_draft(String, Int32, Int32, Int32) -> Result[String, @run_publication.PublicationContractIssue]
 
-pub fn client_program_capture_input_inventory() -> @client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]]
-
 pub fn client_program_capture_logical_observation_record(@client_local_host.ClientLogicalObservationRecord) -> Result[Unit, @client_local_host.ClientLogicalObservationIssue]
 
 pub fn client_program_capture_request_original_explanation(@client_local_host.ClientRequestOriginalExplanation[ClientLocalPreparationInputOriginal], @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[@client_local_host.ClientOriginalExplanationCapture, @client_local_host.ClientOriginalExplanationCaptureIssue]
@@ -2669,8 +2667,6 @@ pub fn client_program_query_time_created_at(@run_publication_host.ClientQueryTim
 
 pub fn client_program_query_time_invocation_original(@run_publication_host.ClientQueryTimePreparation, @run_publication_host.PreparedClientProgram) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?
 
-pub fn client_program_read_capture_input_inventory(@client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientQueryTimePreparation?, () -> @client_local_host.ClientInstalledSequenceContracts, ClientNodeCaptureGeneration, ClientNodeCaptureGeneration, ClientNodeCaptureGeneration, () -> ClientNodeCaptureObservation, (String) -> ClientNodeCaptureAdapter, (ClientNodeCaptureAdapter) -> Bool, (ClientNodeCaptureAdapter, @query_planning.QueryRequirement) -> ClientNodeCaptureInput, (ClientNodeCaptureAdapter, @sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledSequenceContracts) -> ClientNodeCaptureInput) -> FixedArray[ClientNodeCaptureInput]
-
 pub fn client_program_read_check_environment_wire(String, String) -> @check_environment.WireEnvironment?
 
 pub fn client_program_read_duckdb_whole_source(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, () -> @js_async.Promise[NodeDuckDBWholeGrant], (NodeDuckDBWholeGrant, ((String, (String, String, Int32) -> @js_async.Promise[NodeDuckDBWholeReadReply]) -> @js_async.Promise[NodeDuckDBWholeMeasurement]) -> @js_async.Promise[NodeDuckDBWholeReadReply], () -> Result[Unit, @client_row_source_host.RowHostIssue], (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]) -> @js_async.Promise[@native_engine.ClientDuckDBOrderedRead?], () -> @js_async.Promise[Unit], () -> Bool) -> @js_async.Promise[NodeDuckDBWholeReadReply]
@@ -2954,8 +2950,6 @@ pub fn client_program_retain_request_result_metadata_data(@client_local_host.Cli
 pub fn client_program_retain_request_submitted_intent(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_retire_installed_effect_capture_recovery(@client_local_host.ClientInstalledEffectCaptureRecovery) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
-
-pub fn client_program_return_capture_input_inventory(@client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]]) -> Unit
 
 pub fn client_program_return_logical_observation(@client_local_host.ClientLogicalObservation) -> Result[Bool, @client_local_host.ClientLogicalObservationIssue]
 
@@ -5541,18 +5535,6 @@ pub(all) enum ClientInstalledEffectPreviewKeyIssue {
 type ClientLocalEffectHost
 
 type ClientLocalPreparationInputOriginal
-
-#external
-pub type ClientNodeCaptureAdapter
-
-#external
-pub type ClientNodeCaptureGeneration
-
-#external
-pub type ClientNodeCaptureInput
-
-#external
-pub type ClientNodeCaptureObservation
 
 pub struct ClientNodeHostInitializationFlights {
   mut journal : NodeRunRequestPromise?
