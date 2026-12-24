@@ -10,6 +10,7 @@ priv enum HttpSourceStopFixture {
   ExpiredObservation
   RefusedStatus
   RetryAfterStatus
+  ProviderRefusedStatus
   DuplicateTypedKey
   ExhaustedQuotaAfterChild
   ExhaustedAllowanceAfterChild
@@ -106,6 +107,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
         Ok(Some({ operation: "read", path: "/read", body: b"", }))
       },
       retire: None,
+      reject_response: None,
       response_capacity: None,
       consume: (_, response, _) => {
         let wire = @utf8.decode(response.body()) catch {
@@ -225,6 +227,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       ExpiredObservation,
       RefusedStatus,
       RetryAfterStatus,
+      ProviderRefusedStatus,
       DuplicateTypedKey,
       ExhaustedQuotaAfterChild,
       ExhaustedAllowanceAfterChild,
@@ -282,6 +285,18 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
           Ok(Some({ operation: "read", path: "/read", body: b"", }))
         },
         retire: None,
+        reject_response: if scenario is ProviderRefusedStatus {
+          Some(response => {
+            guard response.status == 429 &&
+              @resources.ledger_usage(ledger).transferred_bytes ==
+              before.transferred_bytes + 4L else {
+              return Some("provider refusal lost its original response charge")
+            }
+            Some("provider quota refused")
+          })
+        } else {
+          None
+        },
         response_capacity: if scenario
           is (AfterFundedObservation | CapacityRefused | RefusedStatus) {
           Some((_, response) => {
@@ -375,7 +390,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         }
         let status = match scenario {
           RefusedStatus => 401
-          RetryAfterStatus => 429
+          RetryAfterStatus | ProviderRefusedStatus => 429
           _ => 200
         }
         Ok(
@@ -403,7 +418,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 },
                 use_cid: "original-receipt",
               },
-              retry_after: if scenario is RetryAfterStatus {
+              retry_after: if scenario
+                is (RetryAfterStatus | ProviderRefusedStatus) {
                 Some({ name: "retry-after", value: "0", occurrences: 1, })
               } else {
                 None
@@ -430,6 +446,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       Err(Row(Physical(RetentionLimit | ExecutionLimit))) if scenario
         is CapacityRefused => ()
       Err(HttpStatus(401)) if scenario is RefusedStatus => ()
+      Err(Codec("provider quota refused")) if scenario is ProviderRefusedStatus =>
+        ()
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
       Err(ProviderQuotaExhausted) if scenario is ExhaustedQuotaAfterChild => ()
       Err(RequestLimit) if scenario is ExhaustedAllowanceAfterChild => ()

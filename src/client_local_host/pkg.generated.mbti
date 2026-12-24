@@ -104,7 +104,7 @@ pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[I
 
 pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String]) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, String, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
@@ -3287,6 +3287,7 @@ pub(all) struct InstalledHttpSourceAdoption {
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
   retire : (() -> Bool)?
+  reject_response : ((@connector_io.Response) -> Issue?)?
   response_capacity : ((InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue])?
   consume : (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpSourceProjection, Issue]
 }
@@ -3538,6 +3539,11 @@ pub(all) struct InstalledPlacedValuesTask {
   reclaim : () -> Bool
 }
 
+pub(all) enum InstalledProjectedHttpCatalog {
+  RestoredRelation(connector_id~ : String, registration~ : String, revision~ : String, wire~ : String, original_catalog_cid~ : String)
+  AdoptedDeclaration(@client_row_source_host.RowDeclaration)
+}
+
 pub struct InstalledProjectedHttpRead {
   max_requests : Int32
   max_request_bytes : Int32
@@ -3549,12 +3555,9 @@ pub fn InstalledProjectedHttpRead::decode_limits(Self) -> @declared_list.DecodeL
 pub fn InstalledProjectedHttpRead::rows(Self, Array[@json.Json], String, InstalledHttpSourcePosition, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
 
 pub(all) struct InstalledProjectedHttpSource {
-  registration : String
-  revision : String
+  catalog : InstalledProjectedHttpCatalog
   authentication : @connector_io.RestAuth
-  catalog_wire : String
-  original_catalog_cid : String
-  operations : Array[InstalledHttpSourceOperation]
+  operations : FixedArray[InstalledHttpSourceOperation]
   max_page_size : Int32
   content_limits : Array[String]
 }

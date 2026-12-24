@@ -1,11 +1,21 @@
 ///|
+pub(all) enum InstalledProjectedHttpCatalog {
+  RestoredRelation(
+    connector_id~ : String,
+    registration~ : String,
+    revision~ : String,
+    wire~ : String,
+    original_catalog_cid~ : String,
+  )
+  /// Already retained by the original adoption Read.
+  AdoptedDeclaration(@row_source_host.RowDeclaration)
+}
+
+///|
 pub(all) struct InstalledProjectedHttpSource {
-  registration : String
-  revision : String
+  catalog : InstalledProjectedHttpCatalog
   authentication : @http.RestAuth
-  catalog_wire : String
-  original_catalog_cid : String
-  operations : Array[InstalledHttpSourceOperation]
+  operations : FixedArray[InstalledHttpSourceOperation]
   max_page_size : Int32
   content_limits : Array[String]
 }
@@ -38,7 +48,6 @@ pub fn InstalledProjectedHttpRead::content_limit(
 ///|
 pub fn admit_installed_projected_http_source(
   adoption : InstalledHttpSourceAdoption,
-  connector_id : String,
   definition : InstalledProjectedHttpSource,
   codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[
     InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
@@ -62,24 +71,35 @@ pub fn admit_installed_projected_http_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let declaration = match
-    @row_source_host.restore_funded_relation_row_declaration(
-      connector_id,
-      definition.registration,
-      definition.revision,
-      definition.catalog_wire,
-      Some(definition.original_catalog_cid),
-      units => {
-        guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-          (adoption.fund)(bytes, bytes) else {
-          return Err(InstalledHttpSourceInstallationIssue::Limits)
-        }
-        Ok(())
-      },
-      _ => Profile,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let declaration = match definition.catalog {
+    AdoptedDeclaration(original) => original
+    RestoredRelation(
+      connector_id~,
+      registration~,
+      revision~,
+      wire~,
+      original_catalog_cid~,
+    ) =>
+      match
+        @row_source_host.restore_funded_relation_row_declaration(
+          connector_id,
+          registration,
+          revision,
+          wire,
+          Some(original_catalog_cid),
+          units => {
+            guard @execution.preparation_representation_cost(units)
+              is Some(bytes) &&
+              (adoption.fund)(bytes, bytes) else {
+              return Err(InstalledHttpSourceInstallationIssue::Limits)
+            }
+            Ok(())
+          },
+          _ => Profile,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   let columns = declaration.views
     .iter()
@@ -96,11 +116,11 @@ pub fn admit_installed_projected_http_source(
     Err(issue) => return Err(issue)
   }
   Ok({
-    connector_id,
+    connector_id: declaration.connector_id,
     authentication: definition.authentication,
     declaration,
     capacity,
-    operations: FixedArray::from_array(definition.operations),
+    operations: definition.operations,
     codec: selection => {
       guard selection.columns() is Some(columns) &&
         selection.source_identity() is Some((source_ref, _)) &&

@@ -428,6 +428,7 @@ pub fn InstalledHttpSourceAcceptedReply::body(self : Self) -> Bytes {
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
   retire : (() -> Bool)?
+  reject_response : ((@http.Response) -> Issue?)?
   // Price this response from the charged body before projecting it into rows.
   response_capacity : ((
     InstalledHttpSourceRequest,
@@ -666,6 +667,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       let body = receipt.response.body
       received_bytes += body.length().to_int64()
       largest_received_body = Int32::max(largest_received_body, body.length())
+      if codec.reject_response.bind(reject => reject(receipt.response))
+        is Some(issue) {
+        return Err(Codec(issue))
+      }
       let remaining_ms = if observed.observed_at_ms >= 0L &&
         observed.authorised_until_ms > observed.observed_at_ms {
         observed.authorised_until_ms - observed.observed_at_ms

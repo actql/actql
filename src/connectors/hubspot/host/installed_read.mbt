@@ -347,6 +347,7 @@ pub fn HubSpotSourceRead::codec(
       pages.request(after, remaining).map(request => Some(request))
     },
     retire: None,
+    reject_response: None,
     response_capacity: Some((request, reply) => {
       pages.price(request, reply.body())
     }),

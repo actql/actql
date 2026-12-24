@@ -60,6 +60,7 @@ fn kintone_source_codec(
       ).map(request => Some(request))
     },
     retire: None,
+    reject_response: None,
     response_capacity: Some((request, reply) => {
       match
         managed_record_response_construction_capacity(
