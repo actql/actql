@@ -2421,40 +2421,6 @@ pub fn client_program_query_requirement_source_evidence_facts(
 }
 
 ///|
-#export_name("clientProgramPrepareDuckDBAcquisition")
-pub fn client_program_prepare_duckdb_acquisition(
-  requirement : @planning.QueryRequirement,
-  database_schema : String,
-  table : String,
-  query_contract_body : String,
-  evidence_contract_body : String,
-) -> Result[
-  @duckdb_host.NativeHostConfiguration,
-  @duckdb_host.ClientDuckDBAcquisitionIssue,
-] {
-  @duckdb_host.prepare_client_duckdb_acquisition(
-    requirement, database_schema, table, query_contract_body, evidence_contract_body,
-  )
-}
-
-///|
-#export_name("clientProgramPrepareDuckDBBroadAcquisition")
-pub fn client_program_prepare_duckdb_broad_acquisition(
-  requirement : @planning.QueryRequirement,
-  database_schema : String,
-  table : String,
-  query_contract_body : String,
-  evidence_contract_body : String,
-) -> Result[
-  @duckdb_host.BroadHostConfiguration,
-  @duckdb_host.ClientDuckDBAcquisitionIssue,
-] {
-  @duckdb_host.prepare_client_duckdb_broad_acquisition(
-    requirement, database_schema, table, query_contract_body, evidence_contract_body,
-  )
-}
-
-///|
 #export_name("clientProgramSelectInstalledDuckDBAcquisition")
 pub fn client_program_select_installed_duckdb_acquisition(
   requirement : @planning.QueryRequirement,

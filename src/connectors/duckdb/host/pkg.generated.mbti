@@ -165,8 +165,6 @@ pub fn prepare_client_duckdb_acquisition(@query_planning.QueryRequirement, Strin
 
 pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts, receive? : ClientDuckDBQueryReceiveLimits) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
 
-pub fn prepare_client_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue]
-
 pub fn prepare_client_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue]
 
 pub fn prepare_client_resident_duckdb_acquisition(@query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts, receive? : ClientDuckDBQueryReceiveLimits) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue]

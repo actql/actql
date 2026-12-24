@@ -4829,10 +4829,6 @@ pub fn client_program_prepare_composed_infer_segments(@run_publication_host.Prep
 
 pub fn client_program_prepare_content_effect_capture_ledger(@run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledCaptureCapacity, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @local.ManagedProvider) -> @physical_resources.Ledger?
 
-pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
-
-pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
-
 pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_prepare_duckdb_source_evidence_context(@query_planning.QueryRequirement) -> Result[@actql/actql/connectors/duckdb/host.NativeSourceEvidenceContext, @actql/actql/connectors/duckdb/host.NativeSourceEvidenceIssue]

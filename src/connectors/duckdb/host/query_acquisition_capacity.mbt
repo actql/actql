@@ -424,54 +424,6 @@ fn client_duckdb_native_limits(
 }
 
 ///|
-/// Prepare the existing bounded broad-receipt realization before any I/O.
-/// This is selection material, not an execution-time retry or read grant.
-pub fn prepare_client_duckdb_broad_acquisition(
-  requirement : @planning.QueryRequirement,
-  database_schema : String,
-  table : String,
-  query_contract_body : String,
-  evidence_contract_body : String,
-) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue] {
-  guard prepare_native_source_evidence_context(requirement) is Ok(context) &&
-    source_evidence_context_supports(
-      context,
-      @planning.query_evidence_contract_identity(),
-    ) else {
-    return Err(InvalidContracts)
-  }
-  let (contracts, preparation, registry, registration) = match
-    prepare_client_duckdb_acquisition_parts(
-      requirement, database_schema, table, query_contract_body, evidence_contract_body,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let candidate = match
-    @duckdb_query.duckdb_broad_candidate(
-      registration,
-      preparation,
-      [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7], milliseconds: None, }],
-      { transfer_bytes: None, retained_bytes: None, money_units: None, },
-      100,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Candidate)
-  }
-  guard @planning.choose_acquisition_candidate(
-      registry,
-      requirement,
-      [@planning.prepared_acquisition_candidate(candidate)],
-      Some([0]),
-      100,
-    )
-    is Ok(@planning.Proposed(choice)) else {
-    return Err(Selection)
-  }
-  Ok(configure_client_duckdb_broad(requirement, contracts, choice, candidate))
-}
-
-///|
 fn configure_client_duckdb_broad(
   requirement : @planning.QueryRequirement,
   contracts : @planning.QueryEvidenceContracts,
