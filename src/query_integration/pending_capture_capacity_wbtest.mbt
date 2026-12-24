@@ -1,9 +1,10 @@
 ///|
 fn pending_capture_capacity(
   requirement : @planning.QueryRequirement,
-) -> @client_local_host.ClientDuckDBCaptureCapacity raise {
+) -> @acquisition_host.ClientDuckDBCaptureCapacity raise {
   let (query, evidence) = query_evidence_test_bodies()
-  @client_local_host.prepare_client_duckdb_capture_capacity(
+  @acquisition_host.prepare_client_duckdb_capture_capacity(
+    @builtin.duckdb_source_compute_capability,
     requirement,
     "main",
     "records",
@@ -31,9 +32,7 @@ test "pending Source capacity needs no acquisition choice and keeps nonzero immu
   // No registry comparison, AcquisitionChoice, Host configuration or read
   // approval exists in this path. The pending envelope alone is sufficient.
   let envelope = pending_capture_capacity(requirement)
-  let values = @client_local_host.client_duckdb_capture_capacity_values(
-    envelope,
-  )
+  let values = @acquisition_host.client_duckdb_capture_capacity_values(envelope)
   assert_eq(values.length(), 2)
   // Independently summed installed Native limits: 414400 structural retained
   // allowances, 4230000 text bytes, 40920 scratch nodes and 500000 scratch bytes.
@@ -41,19 +40,19 @@ test "pending Source capacity needs no acquisition choice and keeps nonzero immu
   assert_true(values[1] >= 14475520L)
   values[0] = 0L
   values[1] = 0L
-  let retained = @client_local_host.client_duckdb_capture_capacity_values(
+  let retained = @acquisition_host.client_duckdb_capture_capacity_values(
     envelope,
   )
   assert_true(retained[0] >= 139926400L)
   assert_true(retained[1] >= 14475520L)
   assert_true(
-    @client_local_host.client_duckdb_capture_capacity_matches_requirement(
+    @acquisition_host.client_duckdb_capture_capacity_matches_requirement(
       envelope,
       pending_capture_requirement(),
     ),
   )
   assert_false(
-    @client_local_host.client_duckdb_capture_capacity_matches_requirement(
+    @acquisition_host.client_duckdb_capture_capacity_matches_requirement(
       envelope,
       pending_capture_requirement(id="another-program"),
     ),
@@ -75,7 +74,7 @@ test "pending envelope admits real Native capacity but rejects growth and foreig
   assert_eq(selected.retained_bytes, unselected.retained_bytes)
   assert_eq(selected.execution_bytes, unselected.execution_bytes)
   assert_true(
-    @client_local_host.client_duckdb_capture_capacity_accepts(
+    @acquisition_host.client_duckdb_capture_capacity_accepts(
       envelope, configuration,
     ),
   )
@@ -86,12 +85,10 @@ test "pending envelope admits real Native capacity but rejects growth and foreig
     }),
   )
   assert_false(
-    @client_local_host.client_duckdb_capture_capacity_accepts(
-      envelope, enlarged,
-    ),
+    @acquisition_host.client_duckdb_capture_capacity_accepts(envelope, enlarged),
   )
   assert_false(
-    @client_local_host.client_duckdb_capture_capacity_accepts(
+    @acquisition_host.client_duckdb_capture_capacity_accepts(
       pending_capture_capacity(pending_capture_requirement(id="foreign")),
       configuration,
     ),
@@ -138,7 +135,7 @@ test "pending envelope admits Broad residual capacity and refuses oversized resi
   assert_eq(selected.retained_bytes, unselected.retained_bytes)
   assert_eq(selected.execution_bytes, unselected.execution_bytes)
   assert_true(
-    @client_local_host.client_duckdb_capture_capacity_accepts(
+    @acquisition_host.client_duckdb_capture_capacity_accepts(
       envelope, configuration,
     ),
   )
@@ -152,9 +149,7 @@ test "pending envelope admits Broad residual capacity and refuses oversized resi
     ),
   )
   assert_false(
-    @client_local_host.client_duckdb_capture_capacity_accepts(
-      envelope, enlarged,
-    ),
+    @acquisition_host.client_duckdb_capture_capacity_accepts(envelope, enlarged),
   )
   @duckdb_query.close_duckdb_query_issuer(fixture.issuer)
 }

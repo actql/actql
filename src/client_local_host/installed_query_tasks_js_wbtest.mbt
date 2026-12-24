@@ -2878,13 +2878,15 @@ test "the common Query collector returns workspace for the selected catalog slot
   let plan = value.plan
   let direct = plan.direct_occurrences.unwrap()
   let requirement = plan.captures[1].requirement
-  let profile : ClientInstalledDuckDBProfile = {
+  let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
     database_schema: "main",
     table: "records",
     query_contract_body: original_row_query_contract_fixture,
     evidence_contract_body: original_row_evidence_contract_fixture,
   }
-  let choice = prepare_client_resident_duckdb_acquisition(requirement, profile).unwrap()
+  let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
+    @builtin.duckdb_source_compute_capability, requirement, profile,
+  ).unwrap()
   let resident = installed_duckdb_capture_capacity(choice, profile~).unwrap()
   let mixed = [plan.captures[0], resident]
   assert_true(

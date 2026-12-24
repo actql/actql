@@ -431,14 +431,15 @@ fn collect_native_query_capture_inputs(
         query_contract_body: protocol_bodies.0,
         evidence_contract_body: protocol_bodies.1,
       }
-      let profile : @local.ClientInstalledDuckDBProfile = {
+      let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
         database_schema: source.database_schema,
         table: source.table,
         query_contract_body: source.query_contract_body,
         evidence_contract_body: source.evidence_contract_body,
       }
       let chosen = match
-        @local.prepare_client_resident_duckdb_acquisition(
+        @duckdb_host.prepare_client_resident_duckdb_acquisition(
+          @builtin.duckdb_source_compute_capability,
           requirement,
           profile,
           installed_planning?=binding.acquisition_planning.map(plan => {

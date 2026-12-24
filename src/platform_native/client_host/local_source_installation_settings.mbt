@@ -420,7 +420,7 @@ pub(all) struct NativeLocalResidentSourceBinding {
   memory_bytes : Int64
   database_schema : String
   table : String
-  acquisition_planning : @local.InstalledDuckDBPlanning?
+  acquisition_planning : @duckdb_host.InstalledDuckDBPlanning?
 }
 
 ///|
@@ -944,7 +944,7 @@ fn local_resident_duckdb_planning(
   cursor : @decode.Cursor,
   body : Bytes,
   funding : ((Int64, Int64) -> Bool)?,
-) -> @local.InstalledDuckDBPlanning raise NativeLocalOperatorSettingsIssue {
+) -> @duckdb_host.InstalledDuckDBPlanning raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalResidentSourceAcquisitionPlanning"
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
   let span = @decode.cursor_span(cursor)
@@ -973,7 +973,7 @@ fn local_resident_duckdb_planning(
   let policy = @json.parse(@utf8.decode(body[span.start_byte:span.end_byte])) catch {
     _ => operator_settings_stop(invalid)
   }
-  @local.check_installed_duckdb_planning(policy).unwrap_or_else(() => {
+  @duckdb_host.check_installed_duckdb_planning(policy).unwrap_or_else(() => {
     operator_settings_stop(invalid)
   })
 }

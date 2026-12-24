@@ -3878,7 +3878,7 @@ pub(all) struct NativeLocalResidentSourceBinding {
   memory_bytes : Int64
   database_schema : String
   table : String
-  acquisition_planning : @client_local_host.InstalledDuckDBPlanning?
+  acquisition_planning : @host.InstalledDuckDBPlanning?
 }
 pub fn NativeLocalResidentSourceBinding::physical_source(Self, NativeLocalResidentSourceSettings, @remote_resident_host.ResidentSourcePhysical, String, String) -> @remote_resident_host.ResidentSourceConfiguration
 

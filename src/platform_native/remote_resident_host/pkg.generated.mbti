@@ -966,7 +966,7 @@ pub(all) enum ResidentSourceIssue {
   UnsupportedSource
   ForeignInput
   Query(@client_local_host.ClientLocalQueryIssue)
-  Acquisition(@client_local_host.ClientDuckDBAcquisitionIssue)
+  Acquisition(@host.ClientDuckDBAcquisitionIssue)
   Binding(@host_native.NativeReadOnlySourceIssue)
   Task(@run_publication_host.ClientTaskDispatchIssue)
   Fragment(@run_publication_host.ClientTaskFragmentIssue)

@@ -40,7 +40,8 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     duckdb_source_ref=Some(source_ref),
   ).unwrap()
   let loader = publication_test_loader(publication_test_url())
-  let pending = prepare_client_duckdb_capture_capacity(
+  let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
+    @builtin.duckdb_source_compute_capability,
     requirement,
     "main",
     "records",
@@ -222,7 +223,8 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     None,
   ).unwrap()
   let loader = publication_test_loader(publication_test_url())
-  let pending = prepare_client_duckdb_capture_capacity(
+  let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
+    @builtin.duckdb_source_compute_capability,
     requirement,
     "main",
     "records",
@@ -356,7 +358,7 @@ test "installed DuckDB priority selects either eligible provider for the same ch
   let evidence = capture_parent_contract(
     loader, "actql-query-process-evidence.json",
   )
-  let profile : ClientInstalledDuckDBProfile = {
+  let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
     database_schema: "main",
     table: "records",
     query_contract_body: query,
@@ -369,8 +371,9 @@ test "installed DuckDB priority selects either eligible provider for the same ch
       ("broadQuery", "nativeQuery"),
     ] {
     let policy : Json = { "policy": "priority", "priority": [first, second] }
-    let planning = check_installed_duckdb_planning(policy).unwrap()
-    let chosen = select_installed_duckdb_acquisition(
+    let planning = @duckdb_host.check_installed_duckdb_planning(policy).unwrap()
+    let chosen = @duckdb_host.select_installed_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability,
       requirement,
       "records.duckdb",
       "main",
@@ -380,7 +383,10 @@ test "installed DuckDB priority selects either eligible provider for the same ch
       evidence,
       Some(planning),
     ).unwrap()
-    let fields = client_duckdb_selection_fields(chosen.selection)
+    guard @json.parse(@duckdb_host.installed_duckdb_selection_document(chosen))
+      is Object(fields) else {
+      fail("missing planning diagnostics")
+    }
     assert_eq(fields.get("status"), Some(Json::string("selected")))
     assert_eq(fields.get("selectedCandidate"), Some(Json::string(first)))
     assert_eq(
@@ -389,7 +395,8 @@ test "installed DuckDB priority selects either eligible provider for the same ch
     )
     assert_eq(fields.get("nativeSupported"), Some(Json::boolean(true)))
     assert_eq(fields.get("broadSupported"), Some(Json::boolean(true)))
-    let installed = prepare_client_resident_duckdb_acquisition(
+    let installed = @duckdb_host.prepare_client_resident_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability,
       requirement,
       profile,
       installed_planning=("records.duckdb", planning),
@@ -465,11 +472,12 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       103,
     )
     let candidates : Json = { "nativeQuery": native, "broadQuery": broad }
-    let policy = check_installed_duckdb_planning({
+    let policy = @duckdb_host.check_installed_duckdb_planning({
       "policy": "estimatedLatency",
       "candidates": candidates,
     }).unwrap()
-    let selected = select_installed_duckdb_acquisition(
+    let selected = @duckdb_host.select_installed_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability,
       requirement,
       "records.duckdb",
       "main",
@@ -479,7 +487,10 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       evidence,
       Some(policy),
     ).unwrap()
-    guard @json.parse(selected.document) is Object(fields) else {
+    guard @json.parse(
+        @duckdb_host.installed_duckdb_selection_document(selected),
+      )
+      is Object(fields) else {
       fail("missing planning diagnostics")
     }
     assert_eq(fields["requirementCid"], Json::string(requirement_cid))
@@ -499,7 +510,7 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       assert_eq(fields["status"], Json::string("deferred"))
       assert_eq(fields["reason"], Json::string("Deferred"))
       assert_eq(fields["selectedCandidate"], Json::null())
-      assert_true(installed_duckdb_dispatch(selected) is Deferred)
+      assert_true(@duckdb_host.installed_duckdb_dispatch(selected) is Deferred)
       guard fields["missing"] is Array(missing) else {
         fail("missing estimate gaps")
       }
@@ -519,9 +530,9 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       assert_eq(fields["missing"], Json::array([]))
       assert_true(
         if index == 0 {
-          installed_duckdb_dispatch(selected) is Native(_)
+          @duckdb_host.installed_duckdb_dispatch(selected) is Native(_)
         } else {
-          installed_duckdb_dispatch(selected) is Broad(_)
+          @duckdb_host.installed_duckdb_dispatch(selected) is Broad(_)
         },
       )
     }
@@ -544,11 +555,12 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
         ],
       ),
     ] {
-    let policy = check_installed_duckdb_planning({
+    let policy = @duckdb_host.check_installed_duckdb_planning({
       "policy": "estimatedLatency",
       "candidates": candidates,
     }).unwrap()
-    let selected = select_installed_duckdb_acquisition(
+    let selected = @duckdb_host.select_installed_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability,
       requirement,
       "records.duckdb",
       "main",
@@ -558,8 +570,11 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       evidence,
       Some(policy),
     ).unwrap()
-    assert_true(installed_duckdb_dispatch(selected) is Deferred)
-    guard @json.parse(selected.document) is Object(fields) &&
+    assert_true(@duckdb_host.installed_duckdb_dispatch(selected) is Deferred)
+    guard @json.parse(
+        @duckdb_host.installed_duckdb_selection_document(selected),
+      )
+      is Object(fields) &&
       fields["missing"] is Array(missing) else {
       fail("missing original estimate gaps")
     }
@@ -583,18 +598,22 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
   let evidence = capture_parent_contract(
     loader, "actql-query-process-evidence.json",
   )
-  let pending = prepare_client_duckdb_capture_capacity(
-    requirement, "main", "records", query, evidence,
+  let pending = @duckdb_host.prepare_client_duckdb_capture_capacity(
+    @builtin.duckdb_source_compute_capability, requirement, "main", "records", query,
+    evidence,
   ).unwrap()
   let selected = @duckdb_host.native_capture_configuration(
-    prepare_client_duckdb_acquisition(
-      requirement, "main", "records", query, evidence,
+    @duckdb_host.prepare_client_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability, requirement, "main", "records",
+      query, evidence,
     ).unwrap(),
   )
   let original = installed_pending_duckdb_capture_capacity(pending)
-  assert_true(client_duckdb_capture_capacity_accepts(pending, selected))
+  assert_true(
+    @duckdb_host.client_duckdb_capture_capacity_accepts(pending, selected),
+  )
   assert_true(installed_duckdb_capture_capacity_accepts(original, selected))
-  let profile : ClientInstalledDuckDBProfile = {
+  let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
     database_schema: "main",
     table: "records",
     query_contract_body: query,
@@ -640,11 +659,12 @@ test "installed DuckDB selects the only eligible Broad provider without estimate
   let requirement = original_row_requirement(prepared)
   let (source_ref, _) = @planning.query_requirement_source(requirement)
   let loader = publication_test_loader(publication_test_url())
-  let planning = check_installed_duckdb_planning({
+  let planning = @duckdb_host.check_installed_duckdb_planning({
     "policy": "estimatedLatency",
     "candidates": Json::empty_object(),
   }).unwrap()
-  let selected = select_installed_duckdb_acquisition(
+  let selected = @duckdb_host.select_installed_duckdb_acquisition(
+    @builtin.duckdb_source_compute_capability,
     requirement,
     "records.duckdb",
     "main",
@@ -654,7 +674,8 @@ test "installed DuckDB selects the only eligible Broad provider without estimate
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
     Some(planning),
   ).unwrap()
-  guard @json.parse(selected.document) is Object(fields) else {
+  guard @json.parse(@duckdb_host.installed_duckdb_selection_document(selected))
+    is Object(fields) else {
     fail("missing planning diagnostics")
   }
   assert_eq(fields["policy"], Json::string("estimatedLatency"))
@@ -664,7 +685,7 @@ test "installed DuckDB selects the only eligible Broad provider without estimate
   assert_eq(fields["selectedIndex"], Json::number(0.0))
   assert_eq(fields["nativeSupported"], Json::boolean(false))
   assert_eq(fields["broadSupported"], Json::boolean(true))
-  assert_true(installed_duckdb_dispatch(selected) is Broad(_))
+  assert_true(@duckdb_host.installed_duckdb_dispatch(selected) is Broad(_))
 }
 
 ///|

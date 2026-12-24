@@ -136,14 +136,14 @@ async fn check_resident_distinct_sources(
   let capture_execution_bytes : Array[Int64] = []
   let capacities = selected.map(input => {
     let (_, source, requirement) = input
-    let profile : @local.ClientInstalledDuckDBProfile = {
+    let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
       database_schema: source.database_schema,
       table: source.table,
       query_contract_body: source.query_contract_body,
       evidence_contract_body: source.evidence_contract_body,
     }
-    let choice = @local.prepare_client_resident_duckdb_acquisition(
-      requirement, profile,
+    let choice = @duckdb_host.prepare_client_resident_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability, requirement, profile,
     ).unwrap()
     assert_eq(
       @duckdb_host.configured_capture_owner(choice) is @duckdb_host.Broad(_),

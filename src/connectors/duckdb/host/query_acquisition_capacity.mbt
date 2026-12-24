@@ -26,6 +26,7 @@ struct ClientDuckDBCaptureCapacity {
 /// the later selector may exclude. No estimate, preference, candidate choice,
 /// permit or read is manufactured, and eligibility remains the selector's job.
 pub fn prepare_client_duckdb_capture_capacity(
+  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -34,22 +35,17 @@ pub fn prepare_client_duckdb_capture_capacity(
 ) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue] {
   match
     prepare_client_duckdb_acquisition_parts(
-      requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      declared, requirement, database_schema, table, query_contract_body, evidence_contract_body,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let width = checked_query_transport_width(requirement)
-  guard @duckdb_host.prepared_native_capacity(
-      client_duckdb_native_limits(width),
-    )
+  guard prepared_native_capacity(client_duckdb_native_limits(width))
     is Some(native) else {
     return Err(Preparation)
   }
-  guard @duckdb_host.prepared_broad_capacity(
-      requirement,
-      client_duckdb_broad_limits(width),
-    )
+  guard prepared_broad_capacity(requirement, client_duckdb_broad_limits(width))
     is Some(broad) else {
     return Err(Preparation)
   }
@@ -67,10 +63,25 @@ pub fn prepare_client_duckdb_capture_capacity(
 }
 
 ///|
+pub fn client_duckdb_capture_capacity_parts(
+  capacity : ClientDuckDBCaptureCapacity,
+) -> (@planning.QueryRequirement, Int64, Int64) {
+  (capacity.requirement, capacity.retained_bytes, capacity.execution_bytes)
+}
+
+///|
+pub fn client_duckdb_capture_capacity_size(
+  capacity : ClientDuckDBCaptureCapacity,
+) -> (Int64, Int64) {
+  (capacity.retained_bytes, capacity.execution_bytes)
+}
+
+///|
 pub fn client_duckdb_capture_capacity_values(
   capacity : ClientDuckDBCaptureCapacity,
 ) -> Array[Int64] {
-  [capacity.retained_bytes, capacity.execution_bytes]
+  let (retained, execution) = client_duckdb_capture_capacity_size(capacity)
+  [retained, execution]
 }
 
 ///|
@@ -88,7 +99,7 @@ pub fn client_duckdb_capture_capacity_matches_requirement(
 /// against the pending budget already used by the shared Run ledger.
 pub fn client_duckdb_capture_capacity_accepts(
   envelope : ClientDuckDBCaptureCapacity,
-  selected : @duckdb_host.CaptureConfiguration,
+  selected : CaptureConfiguration,
 ) -> Bool {
   duckdb_capture_capacity_accepts(
     envelope.requirement,
@@ -99,37 +110,17 @@ pub fn client_duckdb_capture_capacity_accepts(
 }
 
 ///|
-/// The installed Plan retains this original envelope; borrowing it must not
-/// recalculate a pending quote or turn a Row capacity into a DuckDB capacity.
-pub fn installed_duckdb_capture_capacity_accepts(
-  envelope : ClientInstalledCaptureCapacity,
-  selected : @duckdb_host.CaptureConfiguration,
-) -> Bool {
-  !envelope.original_input &&
-  envelope.acquisition is None &&
-  envelope.provider is None &&
-  duckdb_capture_capacity_accepts(
-    envelope.requirement,
-    envelope.retained_bytes,
-    envelope.execution_bytes,
-    selected,
-  )
-}
-
-///|
-fn duckdb_capture_capacity_accepts(
+pub fn duckdb_capture_capacity_accepts(
   requirement : @planning.QueryRequirement,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  selected : @duckdb_host.CaptureConfiguration,
+  selected : CaptureConfiguration,
 ) -> Bool {
   if @planning.query_requirement_cid(requirement) !=
-    @planning.query_requirement_cid(
-      @duckdb_host.configured_capture_requirement(selected),
-    ) {
+    @planning.query_requirement_cid(configured_capture_requirement(selected)) {
     return false
   }
-  guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
+  guard configured_capture_capacity(selected) is Some(capacity) else {
     return false
   }
   capacity.retained_bytes >= 0L &&
@@ -145,6 +136,7 @@ fn duckdb_capture_capacity_accepts(
 /// The trusted Host supplies the physical table and file grant separately;
 /// Program text cannot select a local file or replace evidence contracts.
 fn prepare_client_duckdb_acquisition_parts(
+  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -214,7 +206,6 @@ fn prepare_client_duckdb_acquisition_parts(
     Ok(value) => value
     Err(_) => return Err(Preparation)
   }
-  let declared = @builtin.duckdb_source_compute_capability
   guard @connector.prepare_capability_registry([declared], 1, 6) is Ok(registry) &&
     @connector.capability_registration_for_key(registry, declared.name)
     is Some(registration) else {
@@ -228,23 +219,23 @@ fn prepare_client_duckdb_acquisition_parts(
 /// capacity. They grant no Source authority and are enforced on actual evidence;
 /// callers must reserve the selected configuration before physical acquisition.
 pub fn prepare_client_duckdb_acquisition(
+  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  limits? : @duckdb_host.NativeHostLimits,
-) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
+  limits? : NativeHostLimits,
+) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
-      requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      declared, requirement, database_schema, table, query_contract_body, evidence_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @duckdb_host.prepare_native_source_evidence_context(requirement)
-    is Ok(context) &&
-    @duckdb_host.source_evidence_context_supports(
+  guard prepare_native_source_evidence_context(requirement) is Ok(context) &&
+    source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) else {
@@ -291,14 +282,12 @@ fn configure_client_duckdb_native(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBNativePreparation,
   ],
-  limits? : @duckdb_host.NativeHostLimits,
-) -> @duckdb_host.NativeHostConfiguration {
+  limits? : NativeHostLimits,
+) -> NativeHostConfiguration {
   let limits = limits.unwrap_or_else(() => {
     client_duckdb_native_limits(checked_query_transport_width(requirement))
   })
-  @duckdb_host.configure_native_host(
-    contracts, requirement, choice, candidate, limits,
-  )
+  configure_native_host(contracts, requirement, choice, candidate, limits)
 }
 
 ///|
@@ -316,12 +305,12 @@ fn checked_query_transport_width(
     .unwrap_or(0)
   Int32::max(
     input,
-    query_source_capture_schema_columns(requirement).unwrap_or(0),
+    @planning.query_source_capture_schema_columns(requirement).unwrap_or(0),
   )
 }
 
 ///|
-fn client_duckdb_receipt_nodes() -> Int32 {
+pub fn client_duckdb_receipt_nodes() -> Int32 {
   // Both physical receivers cumulatively charge nodes for every typed cell.
   // Queries admit a nonempty result schema, so this also bounds row indexes.
   1000
@@ -333,7 +322,7 @@ fn client_duckdb_received_wire_bytes() -> Int32 {
 }
 
 ///|
-fn client_duckdb_native_limits(width : Int32) -> @duckdb_host.NativeHostLimits {
+fn client_duckdb_native_limits(width : Int32) -> NativeHostLimits {
   let receipt_nodes = client_duckdb_receipt_nodes()
   let received_wire_bytes = client_duckdb_received_wire_bytes()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
@@ -395,15 +384,15 @@ fn client_duckdb_native_limits(width : Int32) -> @duckdb_host.NativeHostLimits {
 /// Prepare the existing bounded broad-receipt realization before any I/O.
 /// This is selection material, not an execution-time retry or read grant.
 pub fn prepare_client_duckdb_broad_acquisition(
+  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-) -> Result[@duckdb_host.BroadHostConfiguration, ClientDuckDBAcquisitionIssue] {
-  guard @duckdb_host.prepare_native_source_evidence_context(requirement)
-    is Ok(context) &&
-    @duckdb_host.source_evidence_context_supports(
+) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue] {
+  guard prepare_native_source_evidence_context(requirement) is Ok(context) &&
+    source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) else {
@@ -411,7 +400,7 @@ pub fn prepare_client_duckdb_broad_acquisition(
   }
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
-      requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      declared, requirement, database_schema, table, query_contract_body, evidence_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -449,8 +438,8 @@ fn configure_client_duckdb_broad(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBQueryPreparation,
   ],
-) -> @duckdb_host.BroadHostConfiguration {
-  @duckdb_host.configure_broad_host(
+) -> BroadHostConfiguration {
+  configure_broad_host(
     contracts,
     requirement,
     choice,
@@ -460,7 +449,7 @@ fn configure_client_duckdb_broad(
 }
 
 ///|
-fn client_duckdb_broad_limits(width : Int32) -> @duckdb_host.BroadHostLimits {
+fn client_duckdb_broad_limits(width : Int32) -> BroadHostLimits {
   let values : @execution.ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 100000,

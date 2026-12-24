@@ -258,7 +258,7 @@ fn installed_local_query_guard_rows(
       Some(source_ref) =>
         match @planning.query_acquisition_source_evidence_facts(query) {
           Some(facts) if facts.source_ref == source_ref =>
-            Some(client_duckdb_receipt_nodes())
+            Some(@duckdb_host.client_duckdb_receipt_nodes())
           _ => None
         }
     }

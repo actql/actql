@@ -306,7 +306,7 @@ test "durable source bridge keeps original observation binding and charged DAG c
     evidence_members=true,
   )
   let capacity = pending_capture_capacity(next_requirement)
-  let quantities = @client_local_host.client_duckdb_capture_capacity_values(
+  let quantities = @acquisition_host.client_duckdb_capture_capacity_values(
     capacity,
   )
   let ledger = @resources.create_ledger({

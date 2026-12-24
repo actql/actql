@@ -14,8 +14,8 @@ struct ClientDuckDBAcquisitionSelection {
   candidates : Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]]
   names : Array[String]
   outcome : @planning.AcquisitionSelection[@planning.QueryRequirement]
-  native : @duckdb_host.NativeHostConfiguration?
-  broad : @duckdb_host.BroadHostConfiguration?
+  native : NativeHostConfiguration?
+  broad : BroadHostConfiguration?
   native_supported : Bool
   broad_supported : Bool
   estimates : Json
@@ -49,6 +49,7 @@ struct ClientDuckDBAcquisitionOffers {
 /// excluded before comparison; malformed estimates fail instead of silently
 /// becoming capability absence. No I/O or execution-time fallback occurs here.
 pub fn prepare_client_duckdb_acquisition_offers(
+  declared : @connector.CapabilityDescription,
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -60,6 +61,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
+      declared,
       requirement,
       database_schema,
       table,
@@ -74,12 +76,11 @@ pub fn prepare_client_duckdb_acquisition_offers(
     validate_client_duckdb_estimate(broad_estimate, 8) else {
     return Err(Candidate)
   }
-  let context = match
-    @duckdb_host.prepare_native_source_evidence_context(requirement) {
+  let context = match prepare_native_source_evidence_context(requirement) {
     Ok(value) => value
     Err(_) => return Err(InvalidContracts)
   }
-  let native_candidate = if @duckdb_host.source_evidence_context_supports(
+  let native_candidate = if source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) {
@@ -98,7 +99,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
   } else {
     None
   }
-  let broad_candidate = if @duckdb_host.source_evidence_context_supports(
+  let broad_candidate = if source_evidence_context_supports(
       context,
       @planning.query_evidence_contract_identity(),
     ) {

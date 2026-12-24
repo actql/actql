@@ -379,7 +379,8 @@ fn prepare_resident_physical_source_input(
     Some(configuration) => configuration
     None =>
       match
-        @local.prepare_client_duckdb_acquisition(
+        @duckdb_host.prepare_client_duckdb_acquisition(
+          @builtin.duckdb_source_compute_capability,
           input.requirement,
           source.database_schema,
           source.table,
@@ -829,7 +830,7 @@ pub fn prepare_resident_catalog_query(
     is Ok(_) else {
     return Err(Source(ForeignInput))
   }
-  let profile : @local.ClientInstalledDuckDBProfile = {
+  let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
     database_schema: source.database_schema,
     table: source.table,
     query_contract_body: source.query_contract_body,

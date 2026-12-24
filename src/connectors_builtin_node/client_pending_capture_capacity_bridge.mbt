@@ -8,34 +8,35 @@ pub fn client_program_prepare_duckdb_capture_capacity(
   query_contract_body : String,
   evidence_contract_body : String,
 ) -> Result[
-  @client_local_host.ClientDuckDBCaptureCapacity,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
+  @duckdb_host.ClientDuckDBCaptureCapacity,
+  @duckdb_host.ClientDuckDBAcquisitionIssue,
 ] {
-  @client_local_host.prepare_client_duckdb_capture_capacity(
-    requirement, database_schema, table, query_contract_body, evidence_contract_body,
+  @duckdb_host.prepare_client_duckdb_capture_capacity(
+    @builtin.duckdb_source_compute_capability, requirement, database_schema, table,
+    query_contract_body, evidence_contract_body,
   )
 }
 
 ///|
 pub fn client_program_duckdb_capture_capacity_values(
-  capacity : @client_local_host.ClientDuckDBCaptureCapacity,
+  capacity : @duckdb_host.ClientDuckDBCaptureCapacity,
 ) -> Array[Int64] {
-  @client_local_host.client_duckdb_capture_capacity_values(capacity)
+  @duckdb_host.client_duckdb_capture_capacity_values(capacity)
 }
 
 ///|
 #export_name("clientProgramDuckDBCaptureCapacityAccepts")
 pub fn client_program_duckdb_capture_capacity_accepts(
-  capacity : @client_local_host.ClientDuckDBCaptureCapacity,
+  capacity : @duckdb_host.ClientDuckDBCaptureCapacity,
   selected : @duckdb_host.CaptureConfiguration,
 ) -> Bool {
-  @client_local_host.client_duckdb_capture_capacity_accepts(capacity, selected)
+  @duckdb_host.client_duckdb_capture_capacity_accepts(capacity, selected)
 }
 
 ///|
 pub fn client_program_prepare_multi_captured_effect_capacity_ledger(
   prepared : @publication_host.PreparedClientEffectComputation,
-  capacities : Array[@client_local_host.ClientDuckDBCaptureCapacity],
+  capacities : Array[@duckdb_host.ClientDuckDBCaptureCapacity],
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -52,7 +53,7 @@ pub fn client_program_prepare_multi_captured_effect_capacity_ledger(
 ///|
 pub fn client_program_prepare_multi_captured_local_capacity_ledger(
   prepared : @publication_host.PreparedClientProgram,
-  capacities : Array[@client_local_host.ClientDuckDBCaptureCapacity],
+  capacities : Array[@duckdb_host.ClientDuckDBCaptureCapacity],
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -80,7 +81,7 @@ pub fn client_program_installed_duckdb_capture_capacity_accepts(
 ///|
 #export_name("clientProgramDuckDBCaptureCapacityValues")
 pub fn client_program_duckdb_capture_capacity_values__js(
-  js_arg_0 : @client_local_host.ClientDuckDBCaptureCapacity,
+  js_arg_0 : @duckdb_host.ClientDuckDBCaptureCapacity,
 ) -> FixedArray[Int64] {
   let js_boundary_export_result = client_program_duckdb_capture_capacity_values(
     js_arg_0,
@@ -92,7 +93,7 @@ pub fn client_program_duckdb_capture_capacity_values__js(
 #export_name("clientProgramPrepareMultiCapturedEffectCapacityLedger")
 pub fn client_program_prepare_multi_captured_effect_capacity_ledger__js(
   js_arg_0 : @publication_host.PreparedClientEffectComputation,
-  js_arg_1 : FixedArray[@client_local_host.ClientDuckDBCaptureCapacity],
+  js_arg_1 : FixedArray[@duckdb_host.ClientDuckDBCaptureCapacity],
   js_arg_2 : FixedArray[Int64],
   js_arg_3 : FixedArray[Int64],
   js_arg_4 : @client_local_host.ClientInstalledSequenceContracts,
@@ -117,7 +118,7 @@ pub fn client_program_prepare_multi_captured_effect_capacity_ledger__js(
 #export_name("clientProgramPrepareMultiCapturedLocalCapacityLedger")
 pub fn client_program_prepare_multi_captured_local_capacity_ledger__js(
   js_arg_0 : @publication_host.PreparedClientProgram,
-  js_arg_1 : FixedArray[@client_local_host.ClientDuckDBCaptureCapacity],
+  js_arg_1 : FixedArray[@duckdb_host.ClientDuckDBCaptureCapacity],
   js_arg_2 : FixedArray[Int64],
   js_arg_3 : FixedArray[Int64],
   js_arg_4 : @client_local_host.ClientInstalledSequenceContracts,

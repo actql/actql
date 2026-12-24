@@ -1014,7 +1014,8 @@ pub fn[I] prepare_request_model_capture_module(
           // The same checked Query feeds its original native pending budget;
           // no RowDeclaration, RowAcquisition or provider is manufactured.
           let pending = match
-            prepare_client_duckdb_capture_capacity(
+            @duckdb_host.prepare_client_duckdb_capture_capacity(
+              @builtin.duckdb_source_compute_capability,
               requirement,
               native_database_schema.unwrap(),
               native_table.unwrap(),

@@ -367,7 +367,8 @@ test "resident joins two checked captures of one installed Source" {
     configuration.values_body,
   ).unwrap()
   let quotes = selected.map(input => {
-    @local.prepare_client_duckdb_capture_capacity(
+    @duckdb_host.prepare_client_duckdb_capture_capacity(
+      @builtin.duckdb_source_compute_capability,
       input.2,
       source.database_schema,
       source.table,
@@ -404,7 +405,8 @@ test "resident joins two checked captures of one installed Source" {
     is Err(Capacity(AttemptLimit)),
   )
   let retained_bytes = selected.map(input => {
-    let setup = @local.prepare_client_duckdb_acquisition(
+    let setup = @duckdb_host.prepare_client_duckdb_acquisition(
+      @builtin.duckdb_source_compute_capability,
       input.2,
       source.database_schema,
       source.table,

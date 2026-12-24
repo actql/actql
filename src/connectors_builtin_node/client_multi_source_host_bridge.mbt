@@ -44,7 +44,7 @@ pub fn client_program_installed_row_capture_capacity(
 ///|
 #export_name("clientProgramInstalledPendingDuckDBCaptureCapacity")
 pub fn client_program_installed_pending_duckdb_capture_capacity(
-  pending : @client_local_host.ClientDuckDBCaptureCapacity,
+  pending : @duckdb_host.ClientDuckDBCaptureCapacity,
 ) -> @client_local_host.ClientInstalledCaptureCapacity {
   @client_local_host.installed_pending_duckdb_capture_capacity(pending)
 }

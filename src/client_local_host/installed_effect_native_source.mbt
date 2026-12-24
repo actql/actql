@@ -228,8 +228,9 @@ fn prepare_installed_effect_source_inputs(
           return Err(ForeignOriginal)
         }
         let pending = match
-          prepare_client_duckdb_capture_capacity(
-            requirement, schema, table, query, evidence,
+          @duckdb_host.prepare_client_duckdb_capture_capacity(
+            @builtin.duckdb_source_compute_capability, requirement, schema, table,
+            query, evidence,
           ) {
           Ok(value) => value
           Err(_) => return Err(Unsupported)

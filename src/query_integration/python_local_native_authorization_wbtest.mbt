@@ -83,10 +83,11 @@ fn installed_native_source_candidate(
   prepared : @publication_host.PreparedClientProgram,
 ) -> Result[
   @acquisition_host.NativeHostConfiguration,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
+  @acquisition_host.ClientDuckDBAcquisitionIssue,
 ] raise {
   let (query, evidence) = query_evidence_test_bodies()
-  @client_local_host.prepare_client_duckdb_acquisition(
+  @acquisition_host.prepare_client_duckdb_acquisition(
+    @builtin.duckdb_source_compute_capability,
     installed_native_source_requirement(prepared),
     "main",
     "records",

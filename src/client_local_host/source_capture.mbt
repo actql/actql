@@ -195,23 +195,7 @@ pub fn client_source_capture_schema_columns(
   if !@query.captured_source_matches_query(source, original) {
     return None
   }
-  query_source_capture_schema_columns(requirement)
-}
-
-///|
-// Only the original checked Query requirement supplies receiving geometry.
-// Descriptor DATA and row contents cannot enlarge it.
-fn query_source_capture_schema_columns(
-  requirement : @planning.QueryRequirement,
-) -> Int32? {
-  let original = @planning.query_material_owner(
-    @planning.query_requirement_material(requirement),
-  )
-  let query = @query.query_sequence_requirement(original)
-  @lower.preparation_schema_at(
-    @lower.bound_preparation(@query.query_sequence_owner(original)),
-    @sourceviews.query_acquisition_capture(query),
-  ).map(schema => @schema.field_count(schema))
+  @planning.query_source_capture_schema_columns(requirement)
 }
 
 ///|

@@ -111,7 +111,7 @@ pub fn cooperative_join_sources_fixture(
     ).unwrap()
     let captures = selected.map(selection => {
       let (_, source, requirement) = selection
-      let profile : @local_host.ClientInstalledDuckDBProfile = {
+      let profile : @acquisition_host.ClientInstalledDuckDBProfile = {
         database_schema: source.database_schema,
         table: source.table,
         query_contract_body: query_wire,
@@ -122,7 +122,7 @@ pub fn cooperative_join_sources_fixture(
         Some(
           (
             source.database_path,
-            @local_host.check_installed_duckdb_planning(
+            @acquisition_host.check_installed_duckdb_planning(
               @json.parse(left_planning_wire),
             ).unwrap(),
           ),
@@ -130,7 +130,8 @@ pub fn cooperative_join_sources_fixture(
       } else {
         None
       }
-      let chosen = @local_host.prepare_client_resident_duckdb_acquisition(
+      let chosen = @acquisition_host.prepare_client_resident_duckdb_acquisition(
+        @builtin.duckdb_source_compute_capability,
         requirement,
         profile,
         installed_planning?=planning,

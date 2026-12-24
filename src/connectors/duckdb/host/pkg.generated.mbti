@@ -12,9 +12,11 @@ import {
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
+  "actql/actql/physical_cost",
   "actql/actql/query_planning",
   "actql/actql/run_publication",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -33,6 +35,8 @@ pub fn begin_broad_host_receipt(BroadHostRun, Array[(String, @adapter.PhysicalTy
 pub fn begin_native_host_receipt(NativeHostRun, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, NativeHostIssue]
 
 pub fn bind_broad_host_input(BroadHostRun, @acquisition.DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int32) -> Result[@execution_relation.BoundProducerInput, BroadHostIssue]
+
+pub fn bind_client_duckdb_acquisition_choice(ClientDuckDBAcquisitionOffers, @query_planning.AcquisitionSelection[@query_planning.QueryRequirement], Bool) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue]
 
 pub fn bind_native_host_input(NativeHostRun, @acquisition.DuckDBNativeObservation, @lowering_relation.BoundPrepared, Int32, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[@execution_relation.BoundProducerInput, NativeHostIssue]
 
@@ -60,11 +64,27 @@ pub fn capture_broad_host_source(BroadHostRun, @acquisition.DuckDBBroadObservati
 
 pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Bool, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[NativeHostSourceCapture, @execution_query.CapturedSourceIssue]
 
+pub fn check_installed_duckdb_planning(@json.Json) -> InstalledDuckDBPlanning?
+
 pub fn cleanup_broad_host_residual(BroadHostRun) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
 pub fn cleanup_client_broad_residual(ClientBroadResidual) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
 pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
+
+pub fn client_duckdb_acquisition_inventory(ClientDuckDBAcquisitionOffers) -> (@connector_sdk.CapabilityRegistry, @query_planning.QueryRequirement, Array[@query_planning.AcquisitionCandidate[@query_planning.QueryRequirement]], Array[String])
+
+pub fn client_duckdb_capture_capacity_accepts(ClientDuckDBCaptureCapacity, CaptureConfiguration) -> Bool
+
+pub fn client_duckdb_capture_capacity_matches_requirement(ClientDuckDBCaptureCapacity, @query_planning.QueryRequirement) -> Bool
+
+pub fn client_duckdb_capture_capacity_parts(ClientDuckDBCaptureCapacity) -> (@query_planning.QueryRequirement, Int64, Int64)
+
+pub fn client_duckdb_capture_capacity_size(ClientDuckDBCaptureCapacity) -> (Int64, Int64)
+
+pub fn client_duckdb_capture_capacity_values(ClientDuckDBCaptureCapacity) -> Array[Int64]
+
+pub fn client_duckdb_receipt_nodes() -> Int32
 
 pub fn close_broad_host(BroadHostRun) -> Unit
 
@@ -108,11 +128,17 @@ pub fn configured_native_host_source(NativeHostConfiguration) -> (String, String
 
 pub fn configured_retained_native_capacity(NativeHostConfiguration) -> NativeCapacity?
 
+pub fn duckdb_capture_capacity_accepts(@query_planning.QueryRequirement, Int64, Int64, CaptureConfiguration) -> Bool
+
 pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
 
 pub fn finish_broad_host_receipt(BroadHostRun) -> Result[Unit, BroadHostIssue]
 
 pub fn finish_native_host_receipt(NativeHostRun) -> Result[Unit, NativeHostIssue]
+
+pub fn installed_duckdb_dispatch(InstalledDuckDBAcquisition) -> InstalledDuckDBDispatch
+
+pub fn installed_duckdb_selection_document(InstalledDuckDBAcquisition) -> String
 
 pub fn issue_broad_host_source_evidence(BroadHostSourceCapture, NativeSourceEvidenceContext, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, NativeSourceEvidenceIssue]
 
@@ -146,11 +172,23 @@ pub fn prepare_broad_host_residual_input(BroadHostRun) -> Result[(@execution_que
 
 pub fn prepare_client_broad_residual(BroadHostRun, Int32) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue]
 
+pub fn prepare_client_duckdb_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String, limits? : NativeHostLimits) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
+
+pub fn prepare_client_duckdb_acquisition_offers(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, admitted? : @query_planning.QueryEvidenceContracts) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
+
+pub fn prepare_client_duckdb_broad_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String) -> Result[BroadHostConfiguration, ClientDuckDBAcquisitionIssue]
+
+pub fn prepare_client_duckdb_capture_capacity(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue]
+
+pub fn prepare_client_resident_duckdb_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, ClientInstalledDuckDBProfile, installed_planning? : (String, InstalledDuckDBPlanning), admitted? : @query_planning.QueryEvidenceContracts) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue]
+
 pub fn prepare_native_source_evidence_context(@query_planning.QueryRequirement) -> Result[NativeSourceEvidenceContext, NativeSourceEvidenceIssue]
 
 pub fn prepared_broad_capacity(@query_planning.QueryRequirement, BroadHostLimits) -> NativeCapacity?
 
 pub fn prepared_native_capacity(NativeHostLimits) -> NativeCapacity?
+
+pub fn select_installed_duckdb_acquisition(@connector_sdk.CapabilityDescription, @query_planning.QueryRequirement, String, String, String, String, String, String, InstalledDuckDBPlanning?, admitted? : @query_planning.QueryEvidenceContracts) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
 pub fn source_evidence_context_supports(NativeSourceEvidenceContext, String) -> Bool
 
@@ -206,6 +244,36 @@ pub(all) enum ClientBroadResidualPreparationIssue {
   Local(@local.ClientQueryResidualIssue)
 }
 
+pub(all) struct ClientDuckDBAcquisitionEstimate {
+  estimates : Array[@physical_cost.SerialEstimateLine]
+  quantities : @connector_sdk.QueryQuantities
+}
+
+pub(all) enum ClientDuckDBAcquisitionIssue {
+  InvalidSource
+  InvalidContracts
+  Preparation
+  Registration
+  Candidate
+  Selection
+  Deferred
+  NoCandidates
+}
+
+type ClientDuckDBAcquisitionOffers
+
+type ClientDuckDBAcquisitionSelection
+
+type ClientDuckDBCaptureCapacity
+
+#derive(Eq)
+pub(all) struct ClientInstalledDuckDBProfile {
+  database_schema : String
+  table : String
+  query_contract_body : String
+  evidence_contract_body : String
+}
+
 pub(all) struct CooperativeComputeObservation {
   completed : Bool
   stopped : Bool
@@ -242,6 +310,17 @@ pub(all) enum CooperativeSourceTransportFailure {
   Observed(String?)
   ReplyUnavailable
 }
+
+type InstalledDuckDBAcquisition
+
+pub(all) enum InstalledDuckDBDispatch {
+  Native(NativeHostConfiguration)
+  Broad(BroadHostConfiguration)
+  Deferred
+  Unavailable
+}
+
+type InstalledDuckDBPlanning
 
 pub struct NativeCapacity {
   retained_bytes : Int64
