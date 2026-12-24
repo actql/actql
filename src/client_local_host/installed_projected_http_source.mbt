@@ -125,6 +125,8 @@ fn admit_installed_projected_http_source_with_layout(
       0L,
       0,
       0,
+      prefix_nodes=0L,
+      largest_nodes=0,
     )
     is Some(capacity) else {
     return Err(Limits)
@@ -153,15 +155,25 @@ fn admit_installed_projected_http_source_with_layout(
       }
       codec(selection, projection).map(prepared => {
         let (codec, layout) = prepared
+        let mut prefix_nodes = 0L
+        let mut largest_nodes = 0
         {
           ..codec,
           quota_refusal: definition.quota_refusal,
           response_capacity: Some((_, reply) => {
+            let nodes = Int32::min(
+              limits.response_nodes,
+              @source.json_wire_node_upper(reply.body()),
+            )
+            prefix_nodes += nodes.to_int64()
+            largest_nodes = Int32::max(largest_nodes, nodes)
             installed_projected_http_response_capacity(
               limits,
               physical_columns,
               size.request_bytes,
               reply,
+              prefix_nodes,
+              largest_nodes,
               layout~,
             )
           }),
@@ -177,6 +189,8 @@ fn installed_projected_http_response_capacity(
   columns : Int32,
   request_bytes : Int32,
   reply : InstalledHttpSourceAcceptedReply,
+  prefix_nodes : Int64,
+  largest_nodes : Int32,
   layout~ : @execution.ExecutionCapacity? = None,
 ) -> Result[@execution.ExecutionCapacity, InstalledHttpSourceCodecIssue] {
   match
@@ -187,6 +201,8 @@ fn installed_projected_http_response_capacity(
       reply.received_bytes,
       reply.received_responses,
       reply.largest_received_body,
+      prefix_nodes~,
+      largest_nodes~,
     ) {
     Some(value) =>
       match layout {
@@ -209,6 +225,8 @@ fn installed_projected_http_capacity(
   received_bytes : Int64,
   received_responses : Int32,
   largest_body : Int32,
+  prefix_nodes~ : Int64,
+  largest_nodes~ : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard received_bytes <= limits.total_response_bytes &&
     received_responses <= limits.quoted_responses &&
@@ -238,6 +256,7 @@ fn installed_projected_http_capacity(
       received_responses,
       largest_body,
       fund_row_keys=true,
+      observed_response_nodes=Some(largest_nodes.max(1)),
     )
     is Some(reader) else {
     return None
@@ -250,10 +269,9 @@ fn installed_projected_http_capacity(
   // Reader's current parser, projected row wire and original byte buffers.
   guard received_bytes <= 2147483647L else { return None }
   let bytes = received_bytes.to_int()
-  let nodes = Int64::min(
-    received_bytes,
-    received_responses.to_int64() * limits.response_nodes.to_int64(),
-  ).to_int()
+  // Each body was counted while still in its original bytes. Structural
+  // tokens and string length are independent dimensions of the same prefix.
+  let nodes = Int64::min(received_bytes, prefix_nodes).to_int()
   guard installed_source_response_workspace(
       bytes.max(1),
       nodes.max(1),

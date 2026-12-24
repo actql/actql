@@ -532,6 +532,7 @@ fn installed_json_source_reader_capacity_for_limits(
   codec_identities~ : Bool = false,
   streamed~ : (Int64, Int32, Int32)? = None,
   fund_row_keys~ : Bool = false,
+  observed_response_nodes~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   let received = streamed.map(sample => (sample.0, sample.1))
   let response_bytes = match streamed {
@@ -557,10 +558,14 @@ fn installed_json_source_reader_capacity_for_limits(
     return None
   }
   let response = response_bytes.to_int64()
-  let response_nodes = if fund_row_keys {
-    Int32::min(limits.response_nodes, response_bytes)
-  } else {
-    limits.response_nodes
+  let response_nodes = match observed_response_nodes {
+    Some(nodes) => Int32::min(limits.response_nodes, nodes)
+    None =>
+      if fund_row_keys {
+        Int32::min(limits.response_nodes, response_bytes)
+      } else {
+        limits.response_nodes
+      }
   }
   let rows = limits.page_rows.to_int64()
   let fields = columns.to_int64()
@@ -1002,6 +1007,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
   responses : Int32,
   body : Int32,
   fund_row_keys~ : Bool = false,
+  observed_response_nodes~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   guard installed_json_source_reader_capacity_for_limits(
       limits,
@@ -1010,6 +1016,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
       installed_source_response_workspace,
       streamed=Some((received, responses, body)),
       fund_row_keys~,
+      observed_response_nodes~,
     )
     is Some(reader) &&
     @execution.execution_capacity(0L, request_bytes.to_int64()) is Some(request) else {

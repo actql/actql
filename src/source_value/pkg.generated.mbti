@@ -39,6 +39,8 @@ pub fn json_source_preflight_control_extent() -> JsonSourcePreflightControlExten
 
 pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64, keep_spans? : Bool) -> JsonLiteralConstructionExtent?
 
+pub fn json_wire_node_upper(Bytes) -> Int32
+
 pub fn parse_json(String, ParseLimits, source_path? : String) -> Result[Node, ParseError]
 
 pub fn parse_json_bytes(Bytes, ParseLimits, source_path? : String) -> Result[Node, ParseError]

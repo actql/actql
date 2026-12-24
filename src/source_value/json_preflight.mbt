@@ -71,30 +71,47 @@ pub enum JsonSourcePreflightPoll {
 }
 
 ///|
+fn empty_json_geometry() -> JsonGeometryState {
+  {
+    in_string: false,
+    escaped: false,
+    atom_open: false,
+    current_quoted: 0,
+    current_atom: 0,
+    depth: 0,
+    deepest: 0,
+    node_prefix: 0,
+    node_upper: 0,
+    objects: 0,
+    arrays: 0,
+    fields: 0,
+    quotes: 0,
+    quoted_units: 0,
+    longest_quote: 0,
+    atoms: 0,
+    longest_atom: 0,
+  }
+}
+
+///|
 fn make_json_source_preflight(cursor : JsonParse) -> JsonSourcePreflight {
   {
     cursor: Some(cursor),
     completed_geometry: None,
-    geometry: {
-      in_string: false,
-      escaped: false,
-      atom_open: false,
-      current_quoted: 0,
-      current_atom: 0,
-      depth: 0,
-      deepest: 0,
-      node_prefix: 0,
-      node_upper: 0,
-      objects: 0,
-      arrays: 0,
-      fields: 0,
-      quotes: 0,
-      quoted_units: 0,
-      longest_quote: 0,
-      atoms: 0,
-      longest_atom: 0,
-    },
+    geometry: empty_json_geometry(),
   }
+}
+
+///|
+/// Observe ASCII JSON structure in the original UTF-8 bytes, without
+/// decoding or allocating a value tree. The parser still validates the body.
+/// Non-ASCII bytes cannot act as structural punctuation, or reset an atom.
+pub fn json_wire_node_upper(body : Bytes) -> Int32 {
+  let state = empty_json_geometry()
+  for offset in 0..<body.length() {
+    observe_json_wire_scalar(state, None, body[offset].to_int(), 1, offset)
+  }
+  state.node_upper
 }
 
 ///|
