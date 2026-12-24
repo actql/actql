@@ -151,7 +151,10 @@ fn accept_site_dispatch(
   generation : Int32,
   queue : @resident.ResidentAcceptedQueue,
   admission : @resident_host.ResidentRunAdmission,
-  configuration : @resident_host.ResidentSourceComputeConfiguration?,
+  configuration : Result[
+    @resident_host.ResidentSourceComputeConfiguration?,
+    @resident_host.ResidentSourceIssue,
+  ],
   dispatch : @remote.RemotePollDispatch,
   now : String,
   placed_input_installed : Bool,
@@ -192,8 +195,10 @@ fn accept_site_dispatch(
         Ok(value) => value
         Err(issue) => return Err(Ordinary(Source(issue)))
       }
-      guard configuration is Some(configuration) else {
-        return Ok(Refused(@resident.ForeignSource))
+      let configuration = match configuration {
+        Ok(Some(value)) => value
+        Ok(None) => return Ok(Refused(@resident.ForeignSource))
+        Err(issue) => return Err(Ordinary(Source(issue)))
       }
       @resident_host.accept_resident_effect_source_dispatch(
         journal,

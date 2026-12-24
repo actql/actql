@@ -1670,9 +1670,12 @@ fn run_control(
     retained_input_delegation(matches) is Some(_) {
     let root = required(matches, "engine-root")
     let maximum = required_int64(matches, "max-file-bytes")
-    match environment.source_installation {
-      Ok(original) if source_configuration(matches, original)
-        is Ok({ configuration: source, receive, }) => {
+    let configured = match environment.source_installation {
+      Ok(original) => source_configuration(matches, original)
+      Err(issue) => Err(issue)
+    }
+    match configured {
+      Ok({ configuration: source, receive, }) => {
         let registry_body = load_text(root, "registry.json", maximum)
         let values_body = load_text(root, "values.json", maximum)
         match
@@ -1683,24 +1686,24 @@ fn run_control(
             None,
           ) {
           Ok(installed_contracts) =>
-            retained_consumer_configuration(
+            Ok(retained_consumer_configuration(
               source,
               receive,
               installed_contracts,
               values_body,
               required_int64(matches, "retained-consumer-engine-bytes"),
-            )
-          Err(_) => None
+            ))
+          Err(_) => Err(@resident_host.SourceInstallationInvalid)
         }
       }
-      _ => None
+      Err(issue) => Err(issue)
     }
   } else {
-    None
+    Ok(None)
   }
   // A placed input needs the same configured consumer to accept and start.
   let placed_input_ready = placed_input_installed &&
-    effect_configuration is Some(_)
+    effect_configuration is Ok(Some(_))
   let generation = required_int(matches, "site-generation")
   let custody_configuration = bundle_custody_configuration(
     matches, site_delegation, generation,
@@ -4394,29 +4397,28 @@ fn run_holder(
     Some(value) => value
     None => stop("holder saved journal unavailable")
   }
-  let admission = @resident_host.resident_saved_source_admission(
-    inspection, installed_admission, attempt,
-  ).unwrap_or(installed_admission)
-  let saved_claimant = @resident_host.resident_completed_holder_claimant(
+  let saved = @resident_host.resident_completed_holder_selection(
     inspection,
-    admission,
+    installed_admission,
     delegation(matches, budget(matches)),
     required_int(matches, "site-generation"),
     attempt,
     start_timestamp(matches),
   )
-  let selected_process_hold = match saved_claimant {
-    Ok(Some(value)) =>
-      @resident_host.resident_holder_process_hold_identity(
-        inspection, admission, attempt, value,
-      )
-    Ok(None) => Ok("runtime-process:resident-holder:" + claimant)
-    Err(issue) => Err(issue)
-  }
+  let selected_process_hold = saved.bind(selected => {
+    let identity = match selected.claimant {
+      Some(value) =>
+        @resident_host.resident_holder_process_hold_identity(
+          inspection, selected.admission, attempt, value,
+        )
+      None => Ok("runtime-process:resident-holder:" + claimant)
+    }
+    identity.map(hold => (selected.admission, hold))
+  })
   if !inspection.close() {
     stop("holder saved journal close pending")
   }
-  let process_hold_identity = match selected_process_hold {
+  let (admission, process_hold_identity) = match selected_process_hold {
     Ok(value) => value
     Err(issue) => {
       report("holder-restoration-refused", [("reason", host_code(issue))])

@@ -65,7 +65,7 @@ fn restore_completed_holder_successor(
       return false
     }
     let attempt = @remote.dispatch_request_attempt_identity(request).unwrap()
-    guard @resident_host.resident_completed_holder_claimant(
+    guard @resident_host.resident_completed_holder_selection(
         environment.journal,
         admission,
         delegation,
@@ -73,10 +73,10 @@ fn restore_completed_holder_successor(
         attempt,
         current_time(),
       )
-      is Ok(Some(claimant)) &&
+      is Ok({ admission: saved_admission, claimant: Some(claimant) }) &&
       @resident_host.resident_holder_process_hold_identity(
         environment.journal,
-        admission,
+        saved_admission,
         attempt,
         claimant,
       )
@@ -107,7 +107,7 @@ fn restore_completed_holder_successor(
       @resident_host.prepare_resident_completed_attempt(
         environment.journal,
         { ..execution, active_runtime: active, },
-        admission,
+        saved_admission,
         delegation,
         attempt,
         current_time,

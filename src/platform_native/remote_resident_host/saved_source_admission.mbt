@@ -59,9 +59,20 @@ pub fn resident_saved_source_admission(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  guard !@remote.remote_runtime_record_startable(record) else {
+  resident_saved_dispatch_source_admission(admission, dispatch, record)
+}
+
+///|
+fn resident_saved_dispatch_source_admission(
+  admission : ResidentRunAdmission,
+  dispatch : @remote.RemotePollDispatch,
+  record : @remote.DispatchRecord,
+) -> Result[ResidentRunAdmission, ResidentHostIssue] {
+  if admission.source is Some(_) ||
+    @remote.remote_runtime_record_startable(record) {
     return Ok(admission)
   }
+  let request = @remote.remote_poll_dispatch_request(dispatch)
   guard @remote.remote_poll_dispatch_run_materials(dispatch) is Some(body) else {
     return Err(EnvelopeMissing)
   }

@@ -78,17 +78,23 @@ fn admit_resident_completed_envelope(
 }
 
 ///|
+pub struct ResidentCompletedHolderSelection {
+  admission : ResidentRunAdmission
+  claimant : String?
+}
+
+///|
 /// Select the saved start claimant for an original completed holder before
 /// acquiring its runtime component. The caller must already hold the actual
 /// exclusive slot. This does not release a holding or create another claim.
-pub fn resident_completed_holder_claimant(
+pub fn resident_completed_holder_selection(
   journal : @journal.Journal,
   admission : ResidentRunAdmission,
   delegation : @resident.ResidentSiteDelegation,
   site_generation : Int32,
   attempt_identity : String,
   at : String,
-) -> Result[String?, ResidentHostIssue] {
+) -> Result[ResidentCompletedHolderSelection, ResidentHostIssue] {
   let envelope = match journal.dispatch_envelope(attempt_identity) {
     Ok(Some(value)) => value
     Ok(None) => return Err(EnvelopeMissing)
@@ -107,10 +113,10 @@ pub fn resident_completed_holder_claimant(
     Err(issue) => return Err(Journal(issue))
   }
   if @remote.dispatch_record_state_codes(record)[0] != 3 {
-    return Ok(None)
+    return Ok({ admission, claimant: None })
   }
   let admission = match
-    resident_saved_source_admission(journal, admission, attempt_identity) {
+    resident_saved_dispatch_source_admission(admission, dispatch, record) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -142,7 +148,7 @@ pub fn resident_completed_holder_claimant(
     Err(issue) => return Err(Protocol(issue))
   }
   match journal.start_claimant(request) {
-    Ok(Some(value)) => Ok(Some(value))
+    Ok(Some(value)) => Ok({ admission, claimant: Some(value) })
     Ok(None) => Err(Runtime(@runtime.CompletedRestorationPending))
     Err(issue) => Err(Journal(issue))
   }

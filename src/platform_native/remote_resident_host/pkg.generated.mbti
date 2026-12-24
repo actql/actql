@@ -138,7 +138,7 @@ pub fn reclaim_stopped_resident_source_output(@remote_journal.Journal, ResidentR
 
 pub fn resident_completed_consumer_producer_identity(@remote_journal.Journal, ResidentRunAdmission, @remote_site_protocol.DispatchRequest, String) -> Result[String, ResidentHostIssue]
 
-pub fn resident_completed_holder_claimant(@remote_journal.Journal, ResidentRunAdmission, @remote_resident_site.ResidentSiteDelegation, Int32, String, String) -> Result[String?, ResidentHostIssue]
+pub fn resident_completed_holder_selection(@remote_journal.Journal, ResidentRunAdmission, @remote_resident_site.ResidentSiteDelegation, Int32, String, String) -> Result[ResidentCompletedHolderSelection, ResidentHostIssue]
 
 pub fn resident_dispatch_execution_family(ResidentRunAdmission, @remote_site_protocol.RemotePollDispatch) -> Result[@run_publication_host.ClientRunExecutionFamily, ResidentHostIssue]
 
@@ -190,6 +190,11 @@ pub struct ResidentCompletedAttempt {
 }
 pub fn ResidentCompletedAttempt::advance(Self) -> ResidentCompletedRestoration
 pub fn ResidentCompletedAttempt::runtime(Self) -> @remote_runtime.NativeRemoteRuntime
+
+pub struct ResidentCompletedHolderSelection {
+  admission : ResidentRunAdmission
+  claimant : String?
+}
 
 pub(all) enum ResidentCompletedRestoration {
   ResidentCompletedReady(ResidentExecuted)
