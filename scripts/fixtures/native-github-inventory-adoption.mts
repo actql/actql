@@ -15,9 +15,6 @@ export type GitHubInventoryAdoption = Readonly<{
   environment: string;
 }>;
 
-type InstalledSite = Readonly<{apiOrigin: string; owner: string; repo: string}> &
-  Readonly<Record<string, unknown>>;
-
 // Both installations use the normal finite Operator setup and Native adopter.
 async function adoptGitHubInventory({directory, packageDirectory, sourcePath, effectPath, sitePath,
   publicationPath, environment}: GitHubInventoryAdoption) {
@@ -25,14 +22,27 @@ async function adoptGitHubInventory({directory, packageDirectory, sourcePath, ef
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const principal = 'operator';
   const connection = 'cli';
-  const repository = JSON.parse(await readFile(sitePath, 'utf8')) as InstalledSite;
-  const profile = JSON.parse(await readFile(sourcePath, 'utf8')) as object;
+  const repository = JSON.parse(await readFile(sitePath, 'utf8')) as object;
+  const profile = JSON.parse(await readFile(sourcePath, 'utf8')) as Readonly<{connectorId: string}>;
+  const publication = await readFile(publicationPath);
   const sourceDirectory = join(directory, 'adopted-source');
+  const sourceConfiguration = join(sourceDirectory, 'source');
+  const sourcePublication = 'github-publication.json';
   const sourceAccount = await adoptHttpsSiteForTest({
-    directory: sourceDirectory, artifactDirectory, profile, site: repository,
+    directory: sourceDirectory, artifactDirectory, site: repository,
+    profile: {...profile, siteProfilePath: join(sourceConfiguration, 'site.json'),
+      publicationPath: join(sourceConfiguration, sourcePublication)},
     environment, realization: 'row-source-acquired',
-    sourceConnection: `github:${new URL(repository.apiOrigin).host}/${repository.owner}/${repository.repo}`,
+    sourceConnection: `github:${profile.connectorId}`,
     resources: ['issues'], results: ['issues'], principal, siteFile: 'site.json',
+    async prepareOperator(source) {
+      const path = join(source, 'config.json');
+      const config = JSON.parse(await readFile(path, 'utf8'));
+      config.native.local.installation_files.push(sourcePublication);
+      config.native.local.installation_files.sort();
+      await writeFile(join(source, sourcePublication), publication, {flag: 'wx'});
+      await writeFile(path, canonicalJson(config));
+    },
   });
 
   const effectDirectory = join(directory, 'adopted-effect');
@@ -48,7 +58,6 @@ async function adoptGitHubInventory({directory, packageDirectory, sourcePath, ef
     ...config.native.local.installation_files, ...Object.values(declarations),
   ].sort();
   const effect = JSON.parse(await readFile(effectPath, 'utf8'));
-  const publication = await readFile(publicationPath);
   await Promise.all([
     writeFile(configFile, canonicalJson(config)),
     writeFile(join(source, declarations.profile_file), canonicalJson({...effect,

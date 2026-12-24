@@ -62,9 +62,9 @@ const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declarati
 const baseEnvironment = await readFile(join(root, 'spec/local-check-environment.json'), 'utf8');
 const environment = rowSourceCheckEnvironment(baseEnvironment.trimEnd(), declared).wire;
 const directory = join(process.cwd(), 'installed-fixture');
-await mkdir(directory);
+await mkdir(directory, {mode: 0o700});
 const keys = generateKeyPairSync('ed25519');
-await writeFile(join(directory, 'fixture.key'), keys.privateKey.export({type: 'pkcs8', format: 'pem'}));
+await writeFile(join(directory, 'fixture.key'), keys.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
 const sitePath = join(directory, 'site.json'), publicationPath = join(directory, 'publication.json');
 const apiOrigin = 'https://github.fixture.invalid';
 await writeFile(sitePath, JSON.stringify({
@@ -90,7 +90,14 @@ const accountConfigurationWire = canonicalJson({
 const common = {siteProfilePath: sitePath, publicationPath,
   connectorId: 'gh-fixture', accountConfigurationWire};
 const sourcePath = join(directory, 'source.json'), effectPath = join(directory, 'effect.json');
-await writeFile(sourcePath, JSON.stringify({version: 'actql-installed-github-source/0.1', ...common}));
+await writeFile(sourcePath, JSON.stringify({version: 'actql-installed-github-source/0.1', ...common,
+  limits: {maxResponseBytes: 65_536, maxTotalResponseBytes: 262_144, maxNodes: 4_096, maxDepth: 32,
+    maxRows: 3, maxPages: 3, maxRequests: 4, perPage: 1, maxRequestBytes: 16_384,
+    maxCursorBytes: 3_072, maxIdentityBytes: 65_536, maxTargetBytes: 1_024,
+    maxValueNodes: 4_096, maxValueTextBytes: 65_536,
+    maxRowsWireBytes: 65_536, maxRowsWireNodes: 4_096, maxRowsWireDepth: 32,
+    maxDeclarationBytes: 12_288, maxDeclarationNodes: 16_384, maxSecretBytes: 128, maxCaBytes: 16_384},
+}));
 await writeFile(effectPath, JSON.stringify({version: 'actql-installed-github-effect/0.1', ...common,
   writes: [{resource: 'issue_comments', sources: [
     {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
