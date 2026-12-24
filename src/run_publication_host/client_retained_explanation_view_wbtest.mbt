@@ -232,6 +232,11 @@ test "retained explanation refuses foreign original bindings and never disguises
   let definition_cid = @publication.publication_contract_identity(definition)
   let foreign = "sha256:" + "9".repeat(64)
   for selected in 0..<5 {
+    let expected = if selected == 1 {
+      ClientRetainedExplanationIssue::ForeignFacts
+    } else {
+      ForeignOriginal
+    }
     assert_true(
       retained_client_run_explanation_view(
         definition,
@@ -267,7 +272,8 @@ test "retained explanation refuses foreign original bindings and never disguises
         100000,
         100,
       )
-      is Err(ForeignOriginal),
+      is Err(actual) &&
+      actual == expected,
     )
   }
   assert_true(

@@ -2,6 +2,7 @@
 #derive(Eq, Debug)
 pub(all) enum ClientRetainedExplanationIssue {
   ForeignOriginal
+  ForeignFacts
   InvalidReadLimits
   Contract(@publication.PublicationContractIssue)
   Evidence(@publication.RunEvidenceValueIssue)
@@ -331,6 +332,7 @@ fn read_retained_explanation_original(
     parse_retained_explanation_shape(
       "explanation_facts", facts_wire, max_bytes, max_nodes, max_depth,
     ) {
+    Err(InvalidField("self_cid")) => return Err(ForeignFacts)
     Err(issue) => return Err(Contract(issue))
     Ok(value) => value
   }
@@ -342,7 +344,7 @@ fn read_retained_explanation_original(
       ("logical_map_cid", @publication.run_evidence_value_identity(map)),
     ] {
     if retained_explanation_text(facts, field) != Some(original) {
-      return Err(ForeignOriginal)
+      return Err(ForeignFacts)
     }
   }
   if view_out is Some(retained) {

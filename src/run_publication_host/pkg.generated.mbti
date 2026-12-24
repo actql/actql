@@ -9237,6 +9237,7 @@ pub struct ClientRetainedExplanationContext {
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientRetainedExplanationIssue {
   ForeignOriginal
+  ForeignFacts
   InvalidReadLimits
   Contract(@run_publication.PublicationContractIssue)
   Evidence(@run_publication.RunEvidenceValueIssue)

@@ -170,7 +170,7 @@ fn local_publisher_journal_issue_code(
       } else {
         "Physical"
       }
-    Encoding => "Encoding"
+    Encoding | ExplanationProjection(_) => "Encoding"
     Physical(issue) =>
       "Physical(" + local_publisher_sqlite_issue_code(issue, depth + 1) + ")"
     Start(_) => "Start"

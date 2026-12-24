@@ -1427,6 +1427,50 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
       selected.plan,
     )
     let other_cid = "sha256:" + "e".repeat(64)
+    let foreign_facts = selected.facts.replace(
+      old="\"parameter_values_cid\":\"" + same_parameters + "\"",
+      new="\"parameter_values_cid\":\"" + other_cid + "\"",
+    )
+    assert_true(foreign_facts != selected.facts)
+    assert_eq(foreign_facts.length(), selected.facts.length())
+    guard @json.parse(foreign_facts) is Object(foreign_fields) else {
+      fail("Effect Facts must be an object")
+    }
+    foreign_fields.remove("self_cid")
+    let sealed_foreign = @publication.run_evidence_value_json(
+      @publication.seal_run_evidence_value(
+        "explanation_facts",
+        Json::object(foreign_fields).stringify(),
+        65536,
+        8192,
+        64,
+      ).unwrap(),
+    )
+    assert_eq(sealed_foreign.length(), selected.facts.length())
+    for wire in [foreign_facts, sealed_foreign] {
+      let refused = @publication_host.retained_client_run_explanation_view(
+        equal_wire,
+        Some(original_plan),
+        identity.program_definition_cid,
+        same_parameters,
+        Some(selected.plan),
+        Some(wire),
+        "scope",
+        "sha256:" + "a".repeat(64),
+        definition_cid,
+        65536,
+        8192,
+        64,
+        before_binding=Some(admit_binding),
+      )
+      guard refused is Err(ForeignFacts) else {
+        fail("foreign Effect Facts must retain their projection refusal")
+      }
+    }
+    assert_eq(
+      request_explanation_read_issue_code(Projection(ForeignFacts)),
+      "RunExplanationEncodingRejected",
+    )
     let environment = @publication_host.prepared_client_effect_computation_environment_cid(
       prepared,
     )

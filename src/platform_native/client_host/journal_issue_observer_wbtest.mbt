@@ -232,6 +232,7 @@ fn test_observe_run(
     RunIdIndexIncomplete => emit(523)
     RuntimeBinding(_) => emit(524)
     RequestCancelled => emit(525)
+    ExplanationProjection(_) => emit(526)
   }
 }
 

@@ -65,6 +65,7 @@ fn selected_policy_journal_issue(issue : NativeClientRunJournalIssue) -> String 
     CancellationIdentity(_) => "CancellationIdentity"
     CancellationOperation(_) => "CancellationOperation"
     PublicationObservation(_) => "PublicationObservation"
+    ExplanationProjection(_) => "ExplanationProjection"
     RunIdIndexIncomplete => "RunIdIndexIncomplete"
     RuntimeBinding(_) => "RuntimeBinding"
   }

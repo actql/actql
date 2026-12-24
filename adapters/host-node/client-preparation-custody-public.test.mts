@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -234,64 +235,121 @@ test('a refused combined Run Write rolls back its original plan and admission to
 });
 
 test('cold Explanation refuses foreign Facts and bounds the physical read before copying', async t => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'actql-retained-facts-read-'));
-  const path = join(realpathSync(stateDir), 'state/client.sqlite3');
-  const namespace = 'client_run_explanation_originals';
-  let host = await open({stateDir});
-  t.after(async () => {await host.close(); await rm(stateDir, {recursive: true, force: true});});
+  const {stateDir, cleanup} = await adoptPreparationFixture('actql-retained-facts-read-');
+  let host: Awaited<ReturnType<typeof open>> | undefined;
+  let journal: DatabaseSync | undefined;
+  t.after(async () => {
+    try { await host?.close(); }
+    finally {
+      journal?.close();
+      await cleanup();
+    }
+  });
+  host = await open({stateDir});
   const original = await host.start(program(7));
-  assert.equal((await original.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
+  const initial = await original.wait({signal: AbortSignal.timeout(10000)});
+  assert.equal(initial.status, 'succeeded');
   const expected = await original.explain();
   const plan = await original.plan();
+  const description = await original.result('answer').describe();
   assert.equal(expected.explanation.state, 'projected');
   await host.close();
 
-  const sqlite = new DatabaseSync(path);
-  t.after(() => sqlite.close());
+  const sqlite = journal = new DatabaseSync(join(stateDir, 'state/client.sqlite3'));
+  const namespace = 'client_run_explanation_originals';
   const select = sqlite.prepare('SELECT record_key AS key, revision, body FROM actql_records WHERE namespace=?');
   const retained = select.get(namespace);
   assert(typeof retained?.key === 'string' && retained.body instanceof Uint8Array && select.all(namespace).length === 1);
-  const facts = JSON.parse(Buffer.from(retained.body).toString('utf8'));
+  const originalBody = Buffer.from(retained.body);
+  const facts = JSON.parse(originalBody.toString('utf8'));
   const foreign = 'sha256:' + 'f'.repeat(64);
   assert.match(facts.parameter_values_cid, /^sha256:[0-9a-f]{64}$/u);
   assert.notEqual(facts.parameter_values_cid, foreign);
-  const substituted = Buffer.from(canonicalJson({...facts, parameter_values_cid: foreign}, {dataKeys: true}));
-  assert.equal(substituted.length, retained.body.length, 'the substitution passes the length check');
+  const foreignFacts = {...facts, parameter_values_cid: foreign};
+  const substituted = Buffer.from(canonicalJson(foreignFacts, {dataKeys: true}));
+  const {self_cid: _selfCid, ...foreignBody} = foreignFacts;
+  const foreignCid = 'sha256:' + createHash('sha256').update(canonicalJson(foreignBody, {dataKeys: true})).digest('hex');
+  const sealedForeign = Buffer.from(canonicalJson({...foreignBody, self_cid: foreignCid}, {dataKeys: true}));
+  assert.equal(substituted.length, originalBody.length, 'the substitution passes the length check');
+  assert.equal(sealedForeign.length, originalBody.length);
   const {key} = retained;
-  const replace = (body: Uint8Array) => {
-    assert.equal(sqlite.prepare('UPDATE actql_records SET body=? WHERE namespace=? AND record_key=?')
-      .run(body, namespace, key).changes, 1);
-  };
+  const update = sqlite.prepare('UPDATE actql_records SET body=? WHERE namespace=? AND record_key=?');
+  const replace = (body: Uint8Array) => assert.equal(update.run(body, namespace, key).changes, 1);
+  const savedRows = sqlite.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+    WHERE namespace IN ('client_runs', 'committed_result', 'public_index', 'result_schema')
+    ORDER BY namespace, record_key`);
+  const originals = savedRows.all();
+  assert.deepEqual(originals.map(row => row.namespace), ['client_runs', 'committed_result', 'public_index', 'result_schema']);
 
-  const get = StatementSync.prototype.get;
-  const reads: string[] = [];
-  t.mock.method(StatementSync.prototype, 'get', function(this: StatementSync, ...params: Parameters<StatementSync['get']>) {
-    const first = params[0];
-    const selected = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
-    if (selected === namespace && this.sourceSQL === localSqliteFormat.observeRecord) reads.push('size');
-    if (selected === namespace && this.sourceSQL === localSqliteFormat.copyExactRecord) reads.push('body');
-    return Reflect.apply(get, this, params);
+  const iterate = StatementSync.prototype.iterate;
+  let readingExplanation = false;
+  const reads: {kind: 'size' | 'body'; bytes: number}[] = [];
+  t.mock.method(StatementSync.prototype, 'iterate', function(this: StatementSync,
+    ...params: Parameters<StatementSync['iterate']>) {
+    const cursor: ReturnType<StatementSync['iterate']> = Reflect.apply(iterate, this, params);
+    if (!readingExplanation || !params.includes(namespace) || !params.includes(key)) return cursor;
+    const kind = this.sourceSQL.startsWith('SELECT revision, length(body),') ? 'size'
+      : this.sourceSQL === localSqliteFormat.copyExactRecord ? 'body' : undefined;
+    assert(kind, this.sourceSQL);
+    const next = cursor.next;
+    cursor.next = (...args) => {
+      const result = Reflect.apply(next, cursor, args);
+      if (!result.done) {
+        const values = Object.values(result.value);
+        const body = values.find(value => value instanceof Uint8Array);
+        if (kind === 'size') {
+          assert.equal(body, undefined);
+          reads.push({kind, bytes: Number(values[1])});
+        } else {
+          assert(body instanceof Uint8Array);
+          reads.push({kind, bytes: body.byteLength});
+        }
+      }
+      return result;
+    };
+    return cursor;
   });
-  for (const [body, expectedReads, code] of [
-    [substituted, ['size', 'body'], 'RunExplanationEncodingRejected'],
-    [Buffer.alloc(1_000_001, 0x20), ['size'], 'ClientHostFailure'],
+
+  for (const [body, copies, code] of [
+    [originalBody, 1, undefined],
+    [substituted, 1, 'RunExplanationEncodingRejected'],
+    [sealedForeign, 1, 'RunExplanationEncodingRejected'],
+    [Buffer.alloc(1_000_000, 0x20), 1, 'RunExplanationReadLimit'],
+    [Buffer.alloc(1_000_001, 0x20), 0, 'RunExplanationReadLimit'],
   ] as const) {
     replace(body);
     host = await open({stateDir});
+    const saved = await host.attach(original.ref);
+    reads.length = 0;
+    readingExplanation = true;
     try {
-      const saved = await host.attach(original.ref);
-      reads.length = 0;
-      await assert.rejects(saved.explain(), {code});
-      assert.deepEqual(reads, expectedReads);
-      assert.deepEqual(await saved.plan(), plan);
-      const observed = select.get(namespace);
-      assert.equal(observed?.revision, retained.revision);
-      assert.deepEqual(Buffer.from(observed?.body as Uint8Array), body);
-    } finally {await host.close();}
+      if (code === undefined) assert.deepEqual(await saved.explain(), expected);
+      else await assert.rejects(saved.explain(), {code});
+    } finally {
+      readingExplanation = false;
+    }
+    assert.deepEqual(reads, [{kind: 'size', bytes: body.length},
+      ...(copies === 1 ? [{kind: 'body', bytes: body.length}] : [])]);
+    assert.deepEqual(saved.ref, original.ref);
+    const state = await saved.status();
+    assert.equal(state.run_id, initial.run_id);
+    assert.equal(state.status, initial.status);
+    assert.deepEqual(state.control, initial.control);
+    assert.deepEqual(await saved.plan(), plan);
+    const result = saved.result('answer');
+    assert.deepEqual(await result.describe(), description);
+    assert.deepEqual(await result.all(), [{x: 7}]);
+    assert.deepEqual(savedRows.all(), originals);
+    const observed = select.get(namespace);
+    assert.equal(observed?.revision, retained.revision);
+    assert.deepEqual(Buffer.from(observed?.body as Uint8Array), body);
+    t.diagnostic(JSON.stringify({code: code ?? 'projected', bytes: body.length, copies, sameRun: true, sameResult: true}));
+    await host.close();
   }
-  replace(retained.body);
+  replace(originalBody);
   host = await open({stateDir});
   const reopened = await host.attach(original.ref);
   assert.deepEqual(await reopened.explain(), expected);
   assert.deepEqual(await reopened.result('answer').all(), [{x: 7}]);
+  assert.deepEqual(savedRows.all(), originals);
 });

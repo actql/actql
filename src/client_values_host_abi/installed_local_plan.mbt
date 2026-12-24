@@ -129,6 +129,8 @@ fn explain_installed_run(
     match issue {
       Adoption(Journal(CapacityExceeded | Physical(BodyTooLarge))) =>
         "RunExplanationReadLimit"
+      Adoption(Journal(ExplanationProjection(projection))) =>
+        @client.request_explanation_read_issue_code(Projection(projection))
       _ => installed_local_plan_failure(issue)
     }
   })

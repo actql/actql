@@ -228,6 +228,7 @@ fn native_saved_run_explanation(
       | Encoding(_)
       | Contract(InvalidWire | InvalidLimits)
       | ConstructionUnavailable => CapacityExceeded
+      ForeignFacts => ExplanationProjection(issue)
       _ => CustodyLost
     }
   })

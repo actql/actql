@@ -99,6 +99,7 @@ pub(all) enum NativeClientRunJournalIssue {
   CancellationIdentity(@host.ClientCancellationIdentityIssue)
   CancellationOperation(@host.ClientCancellationOperationIssue)
   PublicationObservation(@publication_store.NativePublicationStoreIssue)
+  ExplanationProjection(@host.ClientRetainedExplanationIssue)
   RunIdIndexIncomplete
 }
 

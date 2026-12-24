@@ -1372,6 +1372,7 @@ pub(all) enum NativeClientRunJournalIssue {
   CancellationIdentity(@run_publication_host.ClientCancellationIdentityIssue)
   CancellationOperation(@run_publication_host.ClientCancellationOperationIssue)
   PublicationObservation(@publication_store.NativePublicationStoreIssue)
+  ExplanationProjection(@run_publication_host.ClientRetainedExplanationIssue)
   RunIdIndexIncomplete
 }
 pub fn NativeClientRunJournalIssue::requires_transaction_reconciliation(Self) -> Bool
