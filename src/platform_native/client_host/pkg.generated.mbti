@@ -4403,6 +4403,7 @@ pub enum NativeLocalSourceReadFailure {
   ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied
+  ComputeUnsupported
 }
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {

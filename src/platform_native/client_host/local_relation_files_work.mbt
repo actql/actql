@@ -1230,6 +1230,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
+      let diagnostic = match (diagnostic, model_graphs is None, issue) {
+        (None, true, LocalExecution(Compute(@native_engine.Strategy(physical)))) =>
+          if physical.is_missing_task_offer() {
+            Some(NativeLocalSourceReadFailure::ComputeUnsupported)
+          } else {
+            None
+          }
+        _ => diagnostic
+      }
       return Err(
         relation_file_work_failure(
           issue,
@@ -1289,8 +1298,7 @@ fn original_source_compute_failed(
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
   if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
-    return physical is Dispatch(Search(MissingTask(_))) ||
-      physical.is_data_rejection()
+    return physical.is_missing_task_offer() || physical.is_data_rejection()
   }
   guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
     return false

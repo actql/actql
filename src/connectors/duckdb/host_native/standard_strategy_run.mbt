@@ -102,6 +102,13 @@ pub fn NativeStandardStrategyRunIssue::is_data_rejection(self : Self) -> Bool {
 }
 
 ///|
+pub fn NativeStandardStrategyRunIssue::is_missing_task_offer(
+  self : Self,
+) -> Bool {
+  self is Dispatch(Search(issue)) && issue.is_missing_task_offer()
+}
+
+///|
 /// One exact task completed by the configured standard Host. The selected
 /// Connector remains private to the Host; remote and publication adapters
 /// receive only the checked task index and its admitted output.

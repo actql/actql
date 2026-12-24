@@ -1949,6 +1949,7 @@ pub(all) enum SearchIssue {
   Cost(@physical_cost.CostIssue)
   Ledger(@physical_resources.LedgerIssue)
 }
+pub fn SearchIssue::is_missing_task_offer(Self) -> Bool
 
 pub(all) struct SearchLimits {
   max_offers : Int32

@@ -18,6 +18,7 @@ pub enum NativeLocalSourceReadFailure {
   ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied
+  ComputeUnsupported
 }
 
 ///|
@@ -85,6 +86,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       )
     AccountDenied =>
       (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Source read")
+    ComputeUnsupported => {
+      let (code, _) = @publication.unpublished_run_diagnostic()
+      (code, "The selected Compute engine does not support this operation")
+    }
   }
 }
 

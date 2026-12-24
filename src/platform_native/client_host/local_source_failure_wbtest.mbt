@@ -24,6 +24,12 @@ test "Source terminal retention requires the running task's Compute failure" {
 
 ///|
 test "Source terminal retention separates row rejection from unavailable execution" {
+  assert_eq(
+    NativeLocalSourceReadFailure::ComputeUnsupported.diagnostic(),
+    (
+      "ACTQL_E_UNPUBLISHED_RUN", "The selected Compute engine does not support this operation",
+    ),
+  )
   assert_true(
     original_source_compute_failed(
       LocalExecution(

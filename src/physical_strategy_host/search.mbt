@@ -197,6 +197,11 @@ pub(all) enum SearchIssue {
 }
 
 ///|
+pub fn SearchIssue::is_missing_task_offer(self : Self) -> Bool {
+  self is MissingTask(_)
+}
+
+///|
 pub enum StrategyDecision {
   Selected(StrategyRevision)
   Deferred
