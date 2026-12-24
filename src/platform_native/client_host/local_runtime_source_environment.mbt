@@ -535,8 +535,8 @@ pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(
 
 ///|
 /// The physical Site returns its own Environment. For a mixed installation
-/// the signed Environment may add only the independently selected resident
-/// sources to that original.
+/// the signed Environment may add only the independently adopted Source
+/// bindings to that original.
 pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
   self : Self,
   adopted : NativeLocalAdoptedRequestEnvironment,
@@ -550,9 +550,12 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
   }
   guard adopted.source is Some(sources) &&
     sources.https_site() is Some(_) &&
-    (sources.resident() is Some(_) || !shared_sources.is_empty()) &&
     self.retained_operator_settings() is Some((_, name, _)) &&
     self.selected_configuration_in_original_read(name) is Ok(bytes) else {
+    return false
+  }
+  let selected = sources.catalog_source_bindings()
+  if selected.is_empty() && shared_sources.is_empty() {
     return false
   }
   let bytes_extent = bytes.length().to_int64()
@@ -583,16 +586,6 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
       is Some(site_environment) else {
       return Err(Journal(RuntimeBinding(EnvironmentMismatch)))
     }
-    let selected = sources
-      .resident()
-      .map(resident => {
-        let binding = resident.binding
-        [
-          (binding.source_ref, binding.source_contract_cid),
-          ..resident.additional,
-        ]
-      })
-      .unwrap_or([])
     let common_connectors = shared_sources.map(source => {
       source.definition.declaration.connector_id
     })

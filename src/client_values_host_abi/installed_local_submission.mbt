@@ -1211,11 +1211,14 @@ async fn InstalledLocalSubmission::run_computation(
         }
       })
     }
-    let catalog_registration = @builtin.duckdb_source_compute_capability.name
-    let catalog_read = node_catalog_engine_read(
-      physical.engine,
-      catalog_registration,
-    )
+    let catalog_read = registration => {
+      node_catalog_engine_read(physical.engine, registration)
+    }
+    let cooperative_read = registration => {
+      @duckdb_node.node_installed_cooperative_source_read(
+        catalog_read(registration),
+      )
+    }
     let model = if selected is Some(Model(source)) {
       Some(
         require_installed_local_submission(
@@ -1363,14 +1366,13 @@ async fn InstalledLocalSubmission::run_computation(
           return Err(Environment)
         }
         let contracts = source.settings.installed_contracts
-        let read = @duckdb_node.node_installed_cooperative_source_read(
-          catalog_read,
-        )
+        let registration = source.engine_registration()
+        let read = cooperative_read(registration)
         let readers = self.file.request_source_readers(
           adopted_sources,
           journal,
           None,
-          cooperative=Some(read),
+          cooperative=Some(cooperative_read),
         )
         let (configuration, installations) = require_installed_local_submission(
           source
@@ -1404,7 +1406,7 @@ async fn InstalledLocalSubmission::run_computation(
           },
           compute: Some(
             @duckdb_node.node_installed_cooperative_compute(
-              node_catalog_engine_compute(physical.engine, catalog_registration),
+              node_catalog_engine_compute(physical.engine, registration),
             ),
           ),
           original: self.resident,
@@ -1425,9 +1427,7 @@ async fn InstalledLocalSubmission::run_computation(
           adopted_sources,
           journal,
           physical.site,
-          cooperative=Some(
-            @duckdb_node.node_installed_cooperative_source_read(catalog_read),
-          ),
+          cooperative=Some(cooperative_read),
         )
         (
           contracts,

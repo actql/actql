@@ -20,13 +20,13 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   prepared : @host.PreparedClientProgram,
   contracts : @client.ClientInstalledSequenceContracts,
   source : @installed_host.NativeLocalModelSource?,
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
+  read : (String) -> @duckdb_node.NodeInstalledCooperativeSourceRead,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
-  let catalog = if source is Some(ResidentModelSource(_)) {
+  let catalog = if source is Some(ResidentModelSource(selected)) {
     guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
       return Err(Environment)
     }
-    Some((root, read))
+    Some((root, read(selected.engine_registration())))
   } else {
     None
   }

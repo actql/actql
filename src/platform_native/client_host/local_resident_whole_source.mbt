@@ -203,7 +203,7 @@ fn prepare_resident_whole_input(
       prepared,
       original,
       contracts,
-      "duckdb",
+      settings.engine_registration(),
       physical_limits.max_rows,
       {
         max_bytes: frame.max_bytes,

@@ -587,6 +587,21 @@ pub fn NativeLocalInstalledSources::resident(
 }
 
 ///|
+fn NativeLocalInstalledSources::catalog_source_bindings(
+  self : Self,
+) -> Array[(String, String)] {
+  let bindings = []
+  for source in self.originals {
+    if source is Resident(original) {
+      let binding = original.binding
+      bindings.push((binding.source_ref, binding.source_contract_cid))
+      bindings.append(original.additional)
+    }
+  }
+  bindings
+}
+
+///|
 pub fn LocalHostSettings::admit_source_originals(
   self : Self,
   configuration_name : String,
@@ -1249,6 +1264,20 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
     })
     (settings.physical_configuration(sources[0]), sources)
   })
+}
+
+///|
+pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(
+  self : Self,
+) -> String {
+  self.settings.engine_registration()
+}
+
+///|
+fn NativeLocalResidentSourceSettings::engine_registration(
+  _self : Self,
+) -> String {
+  @builtin.duckdb_source_compute_capability.name
 }
 
 ///|

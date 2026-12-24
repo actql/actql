@@ -85,7 +85,7 @@ pub fn NativeLocalFileRun::request_source_readers(
   adopted : NativeLocalInstalledSources?,
   journal : NativeLocalJournalCapture,
   site : NativeLocalSiteSources?,
-  cooperative~ : @resident.ResidentCooperativeSourceRead? = None,
+  cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> NativeLocalRequestSourceReaders {
   let readers = native_local_declared_request_readers(
     self.declared_sources(),
@@ -114,12 +114,14 @@ pub fn NativeLocalFileRun::request_source_readers(
                 Ok(None) => return Err(Installation)
                 Err(issue) => return Err(Authority(issue))
               }
-              resident_whole_source_physical(original.settings, cooperative).map(port => {
-                  let ready = (port, path)
-                  physical.val = Some(ready)
-                  ready
-                },
-              )
+              let read = cooperative.map(lend => {
+                lend(original.engine_registration())
+              })
+              resident_whole_source_physical(original.settings, read).map(port => {
+                let ready = (port, path)
+                physical.val = Some(ready)
+                ready
+              })
             }),
           }),
         )
@@ -262,18 +264,7 @@ pub fn[I] prepare_native_local_file_request_module(
       @local.MissingQueryContracts(direct) => direct
       @local.QuerySourceInputs(_, _) => raise FilePreparationStop(Selection)
     }
-    let first = readers.select_query_occurrence(direct, 0)
-    let original_contracts = match first.1 {
-      SelectedCatalog(port, _) =>
-        Some(
-          (
-            port.original.settings.query_contract_body,
-            port.original.settings.evidence_contract_body,
-          ),
-        )
-      _ => bodies
-    }
-    guard original_contracts is Some((query, evidence)) else {
+    guard bodies is Some((query, evidence)) else {
       raise FilePreparationStop(MissingQueryContracts)
     }
     let (sources, capacities, transport, executing) = native_local_file_preparation_result(
@@ -289,7 +280,6 @@ pub fn[I] prepare_native_local_file_request_module(
             prepared,
             readers,
             direct,
-            first,
             protocols,
             (query, evidence),
             contracts,
@@ -352,7 +342,6 @@ fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,
   direct : @host.ClientDirectAcquisitionOccurrences,
-  first : (@planning.QuerySourceEvidenceFacts, NativeLocalSelectedReader),
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
@@ -370,11 +359,7 @@ fn collect_native_query_capture_inputs(
   let resident_demands : Array[@resident.ResidentSourceInstallationDemand] = []
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
-    let (facts, selected) = if index == 0 {
-      first
-    } else {
-      readers.select_query_occurrence(direct, index)
-    }
+    let (facts, selected) = readers.select_query_occurrence(direct, index)
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
         prepared,
@@ -396,20 +381,21 @@ fn collect_native_query_capture_inputs(
         raise FilePreparationStop(Selection)
       }
       let (physical, root) = native_local_file_preparation_result(open())
-      let source = binding.physical_source(
+      let original = binding.physical_source(
         port.original.settings,
         physical,
         root,
       )
+      let source = {
+        ..original,
+        query_contract_body: protocol_bodies.0,
+        evidence_contract_body: protocol_bodies.1,
+      }
       let profile : @local.ClientInstalledDuckDBProfile = {
         database_schema: source.database_schema,
         table: source.table,
         query_contract_body: source.query_contract_body,
         evidence_contract_body: source.evidence_contract_body,
-      }
-      guard (source.query_contract_body, source.evidence_contract_body) ==
-        protocol_bodies else {
-        raise FilePreparationStop(MissingQueryContracts)
       }
       let chosen = match
         @local.prepare_client_resident_duckdb_acquisition(
