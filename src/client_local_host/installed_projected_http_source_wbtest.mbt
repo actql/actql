@@ -111,3 +111,51 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
     is Err(ResponseCapacity),
   )
 }
+
+///|
+test "an adopted projected reader funds received data without prepaying its key limits" {
+  let limits : InstalledJsonSourceReaderLimits = {
+    response_bytes: 4000000,
+    response_nodes: 400000,
+    response_depth: 32,
+    total_response_bytes: 48000000L,
+    page_rows: 100,
+    max_rows: 100,
+    quoted_responses: 11,
+    page_size: 2000,
+    cursor_bytes: 2048L,
+    identity_bytes: 4000000,
+    target_bytes: 24000000,
+    value_nodes: 400000,
+    value_text_bytes: 4000000,
+    wire_bytes: 4000000,
+    wire_nodes: 400000,
+    wire_depth: 32,
+  }
+  let first = installed_projected_http_capacity(limits, 3, 0, 0L, 0, 0).unwrap()
+  let reply = accepted_list_fixture(b"{\"records\":[{\"Id\":\"001A\"}]}")
+  let received = installed_projected_http_response_capacity(limits, 3, 0, reply).unwrap()
+  // The adopted ID limit is unchanged. Key storage uses the actual key on
+  // the same RowRun, so its multi-megabyte ceiling is not multiplied by rows.
+  assert_eq(limits.identity_bytes, 4000000)
+  assert_eq(
+    installed_projected_http_capacity(
+      { ..limits, identity_bytes: 4, },
+      3,
+      0,
+      0L,
+      0,
+      0,
+    ).unwrap().execution_bytes,
+    first.execution_bytes,
+  )
+  assert_true(first.execution_bytes < received.execution_bytes)
+  assert_true(received.execution_bytes < client_local_execution_byte_ceiling())
+  assert_true(
+    installed_projected_http_response_capacity(limits, 3, 0, {
+      ..reply,
+      largest_received_body: limits.response_bytes + 1,
+    })
+    is Err(ResponseCapacity),
+  )
+}
