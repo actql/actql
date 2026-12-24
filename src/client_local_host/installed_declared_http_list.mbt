@@ -218,18 +218,34 @@ fn[B] installed_declared_http_list_view(
   fields : Array[(String, @contract.Contract)],
   size : InstalledHttpSourceDimensions,
 ) -> Result[@row_source_host.RowRelationViewSpec, @list.ListIssue] {
+  installed_http_source_relation_view(
+    {
+      resource: list.resource,
+      resource_kind,
+      fields,
+      facts_wire: @list.facts_wire(list),
+    },
+    size,
+  )
+}
+
+///|
+fn installed_http_source_relation_view(
+  definition : InstalledHttpSourceRelationView,
+  size : InstalledHttpSourceDimensions,
+) -> Result[@row_source_host.RowRelationViewSpec, @list.ListIssue] {
   @list.declared_schema_wire(
-    fields,
+    definition.fields,
     size.declaration_bytes,
     size.declaration_nodes,
     size.response_depth,
   ).map(schema_wire => {
-    resource: list.resource,
-    resource_kind,
+    resource: definition.resource,
+    resource_kind: definition.resource_kind,
     schema_wire,
     schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema_wire)),
     request_schema_wire: None,
-    facts_wire: Some(@list.facts_wire(list)),
+    facts_wire: Some(definition.facts_wire),
     acquisition_wire: None,
   })
 }

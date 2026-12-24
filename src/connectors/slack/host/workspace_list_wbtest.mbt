@@ -38,7 +38,7 @@ test "each regular Slack list requires the same first workspace observation" {
 }
 
 ///|
-test "the adopted Slack list profile declares the three regular resources and their original operations" {
+fn slack_catalog_adoption_fixture() -> @local.InstalledHttpSourceAdoption {
   let original = @source.parse_json_bytes(
     b"{\"version\":\"actql-installed-slack-list-source/0.1\",\"connectorId\":\"workspace\",\"workspaceId\":\"T-original\",\"limits\":{\"maxResponseBytes\":8192,\"maxTotalResponseBytes\":24576,\"maxNodes\":512,\"maxDepth\":16,\"maxRows\":20,\"maxPages\":4,\"maxRequests\":5,\"perPage\":10,\"maxRequestBytes\":2,\"maxCursorBytes\":128,\"maxIdentityBytes\":128,\"maxTargetBytes\":1024,\"maxValueNodes\":100,\"maxValueTextBytes\":4096,\"maxRowsWireBytes\":8192,\"maxRowsWireNodes\":200,\"maxRowsWireDepth\":8,\"maxDeclarationBytes\":4096,\"maxDeclarationNodes\":1000}}",
     { max_input_bytes: 8192, max_nodes: 128, max_depth: 16, },
@@ -49,13 +49,18 @@ test "the adopted Slack list profile declares the three regular resources and th
     max_string_bytes: 8192,
     max_total_string_bytes: 8192,
   }).unwrap()
-  let adoption : @local.InstalledHttpSourceAdoption = {
+  {
     profile: @local.installed_http_source_profile(cursor),
     origin: "https://127.0.0.1:12345",
     site_fields: Map([]),
     files: Map([]),
     fund: (_, _) => true,
   }
+}
+
+///|
+test "the adopted Slack list profile declares the three regular resources and their original operations" {
+  let adoption = slack_catalog_adoption_fixture()
   assert_true(
     admit_slack_list_source_definition({ ..adoption, fund: (_, _) => false, })
     is Err(Limits),
@@ -78,4 +83,71 @@ test "the adopted Slack list profile declares the three regular resources and th
     ["slack:workspace:identity", "slack:users:list", "slack:channels:list"],
   )
   assert_true(definition.operations[0].verb is JsonPost)
+}
+
+///|
+test "one funded Slack Catalog keeps the four original views and five operations" {
+  let adoption = slack_catalog_adoption_fixture()
+  let original = admit_slack_list_source_definition(adoption).unwrap()
+  let funding = []
+  let definition = slack_source_catalog({
+    ..adoption,
+    fund: (retained, work) => {
+      funding.push((retained, work))
+      true
+    },
+  }).unwrap()
+  guard definition.catalog is AdoptedDeclaration(catalog) else {
+    fail("the views must share the retained adoption original")
+  }
+  assert_true(
+    !funding.is_empty() &&
+    funding.iter().all(quote => quote.0 > 0L && quote.1 == quote.0),
+  )
+  assert_true(
+    slack_source_catalog({ ..adoption, fund: (_, _) => false, }) is Err(Limits),
+  )
+  assert_eq(catalog.views.length(), 4)
+  let views = Map::from_array(catalog.views.map(view => (view.resource, view)))
+  for view in original.declaration.views {
+    let current = views.get(view.resource).unwrap()
+    assert_eq(current.carrier_schema_cid, view.carrier_schema_cid)
+    assert_eq(current.fields, view.fields)
+  }
+  let messages = views.get("messages").unwrap()
+  assert_eq(
+    messages.fields.length(),
+    @catalog.slack_message_column_names().length(),
+  )
+  assert_true(messages.fields.contains("reply_count"))
+  let limits = adoption.profile.dimensions.unwrap()
+  assert_eq(
+    @list.declared_schema_wire(
+      @catalog.slack_message_fields(),
+      limits.declaration_bytes,
+      limits.declaration_nodes,
+      limits.response_depth,
+    ).unwrap(),
+    @catalog.slack_message_schema_wire(
+      limits.declaration_bytes,
+      limits.declaration_nodes,
+      limits.response_depth,
+    ).unwrap(),
+  )
+  assert_eq(
+    definition.operations.iter().map(operation => operation.name).collect(),
+    [
+      "slack:workspace:identity", "slack:users:list", "slack:channels:list", "slack:messages:history",
+      "slack:messages:replies",
+    ],
+  )
+  assert_true(definition.operations[0].verb is JsonPost)
+  assert_true(
+    definition.operations[3].route
+    is FixedPath("/api/conversations.history", ExactPath),
+  )
+  assert_true(
+    definition.operations[4].route
+    is FixedPath("/api/conversations.replies", ExactPath),
+  )
 }

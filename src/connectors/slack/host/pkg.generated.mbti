@@ -21,6 +21,8 @@ pub fn slack_message_followup_operations() -> FixedArray[@client_local_host.Inst
 
 pub fn slack_replies_followup_request(@catalog.SlackMessageReplies, @catalog.SlackMessageRepliesRequest, Int32, Int32) -> Result[@client_local_host.InstalledHttpSourceRequest, @catalog.SlackMessagePageIssue]
 
+pub fn slack_source_catalog(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledProjectedHttpSource, @client_local_host.InstalledHttpSourceInstallationIssue]
+
 pub fn slack_workspace_identity_operation() -> @client_local_host.InstalledHttpSourceOperation
 
 pub fn slack_workspace_list(String, String) -> Result[@client_local_host.InstalledHttpIdentityList, @client_local_host.InstalledHttpSourceCodecIssue]

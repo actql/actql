@@ -90,6 +90,11 @@ pub fn slack_message_column_names() -> Array[String] {
 }
 
 ///|
+pub fn slack_message_fields() -> Array[(String, @contract.Contract)] {
+  slack_message_column_names().map(name => (name, message_field_contract(name)))
+}
+
+///|
 fn message_field_contract(name : String) -> @contract.Contract {
   let string = @contract.primitive(@contract.StringType, nullable=false)
   match name {
@@ -648,9 +653,7 @@ pub fn slack_message_schema_wire(
     return Err(InvalidLimits)
   }
   let object = @contract.object_contract(
-    slack_message_column_names().map(name => {
-      (name, message_field_contract(name))
-    }),
+    slack_message_fields(),
     nullable=false,
     max_fields=11,
     max_name_bytes=96,

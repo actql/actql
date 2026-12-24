@@ -14,13 +14,8 @@ pub fn admit_slack_list_source_definition(
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  guard adoption.profile.fields(["connectorId", "queryAliases", "workspaceId"])
-    is Ok(fields) &&
-    @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
-    @decode.nonempty_text_field(fields, "workspaceId") is Some(workspace) &&
-    !workspace
-    .iter()
-    .any(character => character.to_int() < 32 || character.to_int() == 127) else {
+  guard slack_workspace_profile(adoption.profile)
+    is Ok((connector_id, workspace)) else {
     return Err(Profile)
   }
   @local.admit_installed_http_identity_list(
@@ -34,6 +29,51 @@ pub fn admit_slack_list_source_definition(
       }
       slack_workspace_list(resource, workspace)
     },
+  )
+}
+
+///|
+fn slack_workspace_profile(
+  profile : @local.InstalledHttpSourceProfile,
+) -> Result[(String, String), @local.InstalledHttpSourceInstallationIssue] {
+  guard profile.fields(["connectorId", "queryAliases", "workspaceId"])
+    is Ok(fields) &&
+    @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
+    @decode.nonempty_text_field(fields, "workspaceId") is Some(workspace) &&
+    !workspace
+    .iter()
+    .any(character => character.to_int() < 32 || character.to_int() == 127) else {
+    return Err(Profile)
+  }
+  Ok((connector_id, workspace))
+}
+
+///|
+/// Assemble all original Slack views for adoption before enabling the
+/// messages reader. This is a declaration builder, with no execution entry.
+pub fn slack_source_catalog(
+  adoption : @local.InstalledHttpSourceAdoption,
+) -> Result[
+  @local.InstalledProjectedHttpSource,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  guard slack_workspace_profile(adoption.profile) is Ok((connector_id, _)) else {
+    return Err(Profile)
+  }
+  @local.installed_http_list_catalog(
+    adoption,
+    connector_id,
+    @catalog.slack_http_list_definitions(),
+    slack_workspace_identity_operation(),
+    related_views=[
+      {
+        resource: "messages",
+        resource_kind: "slack_messages",
+        fields: @catalog.slack_message_fields(),
+        facts_wire: @catalog.slack_message_facts_wire(),
+      },
+    ],
+    related_operations=slack_message_followup_operations(),
   )
 }
 

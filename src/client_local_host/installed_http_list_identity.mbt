@@ -13,11 +13,22 @@ pub(all) struct InstalledHttpIdentityList {
 }
 
 ///|
-fn installed_http_list_catalog(
+pub(all) struct InstalledHttpSourceRelationView {
+  resource : String
+  resource_kind : String
+  fields : Array[(String, @contract.Contract)]
+  facts_wire : String
+}
+
+///|
+/// Build one adopted Catalog for regular lists and related projected views.
+pub fn installed_http_list_catalog(
   adoption : InstalledHttpSourceAdoption,
   connector_id : String,
   definitions : Array[@list.HttpListDefinition[Unit]],
   observation : InstalledHttpSourceOperation,
+  related_views~ : Array[InstalledHttpSourceRelationView] = [],
+  related_operations~ : FixedArray[InstalledHttpSourceOperation] = [],
 ) -> Result[InstalledProjectedHttpSource, InstalledHttpSourceInstallationIssue] {
   guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
   guard !definitions.is_empty() else { return Err(Profile) }
@@ -50,6 +61,15 @@ fn installed_http_list_catalog(
         response_headers: definition.response_headers,
       })
     }
+  }
+  for definition in related_views {
+    guard installed_http_source_relation_view(definition, size) is Ok(view) else {
+      return Err(Profile)
+    }
+    views.push(view)
+  }
+  for operation in related_operations {
+    operations.push(operation)
   }
   @row_source_host.generate_funded_relation_row_declaration(
     connector_id,

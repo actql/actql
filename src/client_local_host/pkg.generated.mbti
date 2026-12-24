@@ -892,6 +892,8 @@ pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @ru
 
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
 
+pub fn installed_http_list_catalog(InstalledHttpSourceAdoption, String, Array[@declared_list.HttpListDefinition[Unit]], InstalledHttpSourceOperation, related_views? : Array[InstalledHttpSourceRelationView], related_operations? : FixedArray[InstalledHttpSourceOperation]) -> Result[InstalledProjectedHttpSource, InstalledHttpSourceInstallationIssue]
+
 pub fn installed_http_list_json_body(Array[(String, InstalledHttpListJsonField)], Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
@@ -3529,6 +3531,13 @@ pub(all) struct InstalledHttpSourceReaderSizing {
   declaration_bytes : Int32
   declaration_nodes : Int32
   followups : InstalledHttpSourceFollowupSizing?
+}
+
+pub(all) struct InstalledHttpSourceRelationView {
+  resource : String
+  resource_kind : String
+  fields : Array[(String, @value_contract.Contract)]
+  facts_wire : String
 }
 
 pub(all) struct InstalledHttpSourceRequest {

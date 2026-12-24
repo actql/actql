@@ -5,6 +5,7 @@ import {
   "actql/actql/connector_sdk/read_sequence/declared_list",
   "actql/actql/decode_core",
   "actql/actql/value_admission",
+  "actql/actql/value_contract",
   "moonbitlang/core/debug",
 }
 
@@ -66,6 +67,8 @@ pub fn slack_list_definitions() -> ArrayView[SlackListDefinition]
 pub fn slack_message_column_names() -> Array[String]
 
 pub fn slack_message_facts_wire() -> String
+
+pub fn slack_message_fields() -> Array[(String, @value_contract.Contract)]
 
 pub fn slack_message_history_matches_channel(SlackMessageHistory, SlackListPage, Int32) -> Bool
 
