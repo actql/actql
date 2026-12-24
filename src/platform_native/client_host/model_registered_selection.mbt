@@ -323,11 +323,9 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
     )
     .map_err(issue => NativeClientModelHttpIssue::Original(issue))
     .bind(original => {
-      let codec = if original.route.api_mode == "responses" {
-        "actql/openai-responses-envelope"
-      } else {
-        "actql/registered-sdk-output"
-      }
+      let codec = @model.registered_sdk_response_codec_id(
+        original.route.api_mode,
+      )
       let profile : @environment.ModelResponseProfileInstallation = {
         builder_id: "actql/registered-sdk",
         builder_revision: "1",

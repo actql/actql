@@ -33,6 +33,8 @@ pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredRes
 
 pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
 
+pub fn registered_sdk_response_codec_id(String) -> String
+
 // Errors
 
 // Types and methods

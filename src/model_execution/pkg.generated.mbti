@@ -514,6 +514,8 @@ pub fn register_model_physical_call_for_request(ModelCallEntry, ModelRequest, ()
 
 pub fn register_structured_model_capability(ModelProvider, @run_publication.RunEvidenceValue, String, ResolvedStructuredModel, @check_environment.ModelResponseProfile, Bool, Bool) -> Result[StructuredModelCapability, StructuredModelCapabilityIssue]
 
+pub fn registered_sdk_response_codec_id(String) -> String
+
 pub fn release_model_outcomes(ModelOutcomeRead) -> Bool
 
 pub fn release_model_slot_replay(ModelSlotReplayRead) -> Bool

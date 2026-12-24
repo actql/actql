@@ -24,3 +24,8 @@ pub fn portable_generation_http_profile_mode(
 pub fn portable_generation_http_providers() -> Iter[PortableGenerationHttp] {
   @llm_wire.portable_generation_http_providers()
 }
+
+///|
+pub fn registered_sdk_response_codec_id(api_mode : String) -> String {
+  @llm_wire.registered_sdk_response_codec_id(api_mode)
+}

@@ -337,3 +337,20 @@ test "portable provider registrations own unique modes and codecs" {
   assert_true(portable_generation_http_by_mode("unknown") is None)
   assert_true(portable_generation_http_by_codec("unknown") is None)
 }
+
+///|
+test "registered SDK response codecs preserve the bound envelope identity" {
+  assert_eq(
+    registered_sdk_response_codec_id("responses"),
+    "actql/openai-responses-envelope",
+  )
+  for
+    mode in [
+      "chat-completions", "anthropic-messages", "gemini-generate-content", "external-mode",
+    ] {
+    assert_eq(
+      registered_sdk_response_codec_id(mode),
+      "actql/registered-sdk-output",
+    )
+  }
+}
