@@ -24,7 +24,8 @@ pub fn client_http_request_body_lane(
 ) -> ClientHttpRequestBodyLane {
   match wire_operation {
     "submit-intent" | "submit-named-intent" | "restart-intent" => Submit
-    "lookup-request"
+    "connect"
+    | "lookup-request"
     | "lookup-submission"
     | "attach"
     | "status"

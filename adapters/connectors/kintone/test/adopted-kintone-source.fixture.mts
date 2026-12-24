@@ -76,7 +76,7 @@ async function environment() {
 
 type ReadCase = 'exact' | 'form-denied' | 'records-denied' | 'form-drift' | 'duplicate-id' |
   'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'lost-page' |
-  'provider-denied';
+  'provider-denied' | 'cancel-denied';
 
 async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdRecords?: () => Promise<void>,
   probe?: AdoptedHttpSourceProbe) {
@@ -159,7 +159,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
   };
   const account = await adoptHttpsSiteForTest({directory, artifactDirectory: runtime, environment: env, profile, siteFile,
     realization: 'row-source-acquired', sourceConnection: connection, resources, results: ['records'],
-    cancellation: holdRecords !== undefined,
+    cancellation: holdRecords !== undefined && scenario !== 'cancel-denied',
     site: {version: 'actql-installed-kintone-site/0.1', apiOrigin: provider.origin,
       credentialAuthorityId: 'kintone-fixture', credentialKeyId: 'key', credentialPrivateKeyPath,
       ...(probe?.siteCredential(credentialSecretPath) ?? {tokenEnvironment}), caPath: provider.caPath, environment: 'test',
@@ -227,7 +227,7 @@ async function openHttpsSdk(t: TestContext, fixture: Awaited<ReturnType<typeof a
   });
   const endpoint = 'https://127.0.0.1:' + (server.address() as AddressInfo).port + '/';
   const client = await connect({mode: 'remote', endpoint, token: bearer, durability: 'durable'});
-  return {client, stop};
+  return {client, stop, endpoint, bearer, tls};
 }
 
 function native(configuration: string, ...args: string[]) {
@@ -403,6 +403,103 @@ test('Adopted Kintone cancels the held original Records page without publishing 
   }
   scratch.passed();
 });
+
+for (const authorized of [true, false]) {
+  test(`Adopted HTTPS Native CLI ${authorized ? 'cancels' : 'cannot cancel'} a held Kintone Records response`, async t => {
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    const fixture = await adopt(t, authorized ? 'exact' : 'cancel-denied', false, async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    const {observed, form, records, scratch} = fixture;
+    const {client, stop, endpoint, bearer, tls} = await openHttpsSdk(t, fixture);
+    const directory = scratch.path;
+    const signal = AbortSignal.timeout(30000);
+    let submitted: ReturnType<typeof client.startSource> | undefined;
+    let verifyContinuedRun: (() => Promise<void>) | undefined;
+    try {
+      const manifest = JSON.parse(await readFile(join(runtime, nativeArtifact.localRuntime.path), 'utf8')) as
+        {libraries: {role: string; path: string}[]};
+      const httpLibrary = manifest.libraries.find(library => library.role === 'model-http');
+      assert(httpLibrary);
+      await Promise.all([
+        writeFile(join(directory, 'connection.json'), JSON.stringify({mode: 'remote', owner: 'remote',
+          durability: 'durable', consentRefs: [], runners: []}), {flag: 'wx'}),
+        writeFile(join(directory, 'bearer.txt'), bearer + '\n', {flag: 'wx', mode: 0o600}),
+      ]);
+      const connectionArgs = ['--mode', 'remote', '--endpoint', endpoint,
+        '--connection-root', directory, '--connection-file', 'connection.json',
+        '--token-root', directory, '--token-file', 'bearer.txt',
+        '--http-library', join(runtime, httpLibrary.path), '--ca', tls.caPath,
+        '--cert', join(directory, 'resource.crt'), '--key', join(directory, 'resource.key')];
+      const command = (...args: string[]) =>
+        invoke(process.execPath, [cli, ...connectionArgs, ...args], {cwd: directory, timeout: 12000, signal});
+      const submissionRef = client.newSubmission({nonce: 'kintone-https-native-cancel'});
+      const pending = client.startSource(sql, {format: 'sql', submissionRef, signal});
+      submitted = pending;
+      await Promise.race([entered.promise, pending.then(() => assert.fail('Records was not held')),
+        new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
+      const accepted = await client.lookupSubmission(submissionRef, {signal});
+      assert.equal(accepted.kind, 'ready');
+      const run = await client.attach(accepted.admission.ref, {signal});
+      const active = await run.status({signal});
+      assert.equal(active.status, 'running');
+      assert.equal(active.control?.physical_stop, 'unknown');
+      assert(active.control);
+      const refArgs = ['--ref-file', 'run.json'];
+      await writeFile(join(directory, 'run.json'), JSON.stringify(run.ref), {flag: 'wx'});
+      const liveStatus = command('status', ...refArgs);
+      assert.notEqual(liveStatus.child.pid, process.pid);
+      assert.equal(JSON.parse((await liveStatus).stdout).run_id, active.run_id);
+      const cancelArgs = [...refArgs, '--cancel-id', 'kintone-native-cancel',
+        '--expected-revision', String(active.control.revision)];
+      const cancellation = command('cancel', ...cancelArgs, '--operation-attempt-id', 'kintone-native-attempt');
+      assert.notEqual(cancellation.child.pid, liveStatus.child.pid);
+      const reply = JSON.parse((await cancellation).stdout);
+      if (authorized) {
+        assert.equal(reply.kind, 'accepted');
+        assert.equal(reply.cancellation.kind, 'accepted');
+        assert.deepEqual(reply.cancellation.ref, run.ref);
+        const terminal = await run.wait({until: 'terminal', signal});
+        assert.equal(terminal.run_id, active.run_id);
+        assert.equal(terminal.status, 'cancelled');
+        assert.equal(terminal.control?.physical_stop, 'confirmed');
+        assert.deepEqual((await pending).ref, run.ref);
+        await assert.rejects(run.result('records').all(), {code: 'ResultUnavailable'});
+        const lookup = JSON.parse((await command('lookup-cancellation', ...cancelArgs)).stdout);
+        assert.equal(lookup.kind, 'found');
+        assert.deepEqual(lookup.cancellation, reply.cancellation);
+      } else {
+        assert.equal(reply.kind, 'refused');
+        assert.equal(reply.reason, 'authorization');
+        assert.equal(reply.guarantee, 'attempt_uncommitted_unconsumed');
+        const live = await run.status({signal});
+        assert.equal(live.run_id, active.run_id);
+        assert.equal(live.status, 'running');
+        assert.deepEqual(live.control, active.control);
+        assert.equal(live.result_available, false);
+        verifyContinuedRun = async () => {
+          assert.deepEqual((await pending).ref, run.ref);
+          const terminal = await run.wait({until: 'terminal', signal});
+          assert.equal(terminal.run_id, active.run_id);
+          assert.equal(terminal.status, 'succeeded');
+          assert.deepEqual(await run.result('records').all(), expected);
+          assert.deepEqual(observed(), [form, records, form, records, form]);
+        };
+      }
+      assert.deepEqual(observed(), [form, records]);
+    } finally {
+      release.resolve();
+      try {
+        if (verifyContinuedRun) await verifyContinuedRun();
+        else if (submitted) await Promise.allSettled([submitted]);
+      } finally {
+        try {await client.close();} finally {await stop();}
+      }
+    }
+    scratch.passed();
+  });
+}
 
 test('Adopted Kintone Native Whole source publishes the same rows for cold SDK reads', async t => {
   const fixture = await adopt(t, 'exact');

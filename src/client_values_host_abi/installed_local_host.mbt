@@ -1208,10 +1208,12 @@ fn InstalledLocalRuntime::with_installed_connect_read(
   ],
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let recovery = Ref(None)
-  let reply = journal
-    .with_original_read(_ => connect(recovery))
-    .map_err(issue => Adoption(issue))
-    .bind(value => value)
+  let reply = if self.configured_https_scope is Some(_) {
+    self.with_installed_source_control_read(_ => connect(recovery))
+  } else {
+    journal.with_original_read(_ => connect(recovery))
+  }
+  let reply = reply.map_err(issue => Adoption(issue)).bind(value => value)
   match recovery.val {
     Some(read) => self.return_saved_read(read, reply)
     None => reply
@@ -1256,8 +1258,7 @@ pub fn client_installed_configured_https_connect(
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   guard original.journal is Some(journal) &&
-    original.configured_https_scope is Some(_) &&
-    original.foreground_submission() is None else {
+    original.configured_https_scope is Some(_) else {
     return Err(Adoption(Closed))
   }
   original.with_installed_connect_read(journal, recovery => {
