@@ -4,6 +4,7 @@ pub(all) struct InstalledHttpSourceRegistration {
   site_version : String
   site_fields : Array[String]
   connection_subject_field : String?
+  node_discovery : Bool
   selected_files : ((@local.InstalledHttpSourceProfile) -> Result[
     Array[String],
     @local.InstalledHttpSourceInstallationIssue,
@@ -26,6 +27,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-calendar-site/0.1",
         site_fields: [],
         connection_subject_field: None,
+        node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
           @local.admit_installed_declared_http_list(
@@ -43,6 +45,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-gmail-site/0.1",
         site_fields: [],
         connection_subject_field: None,
+        node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
           @gmail.admit_gmail_source_definition(adoption).map(
@@ -58,6 +61,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-github-site/0.1",
         site_fields: ["owner", "repo"],
         connection_subject_field: None,
+        node_discovery: false,
         selected_files: Some(@github.github_source_selected_files),
         admit: (adoption, _) => {
           @github.admit_github_source_definition(adoption).map(
@@ -73,6 +77,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-hubspot-site/0.1",
         site_fields: [],
         connection_subject_field: None,
+        node_discovery: false,
         selected_files: Some(@hubspot.hubspot_source_selected_files),
         admit: (adoption, _) => {
           @hubspot.admit_hubspot_source_definition(adoption).map(
@@ -88,6 +93,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-kintone-site/0.1",
         site_fields: ["guestSpaceId"],
         connection_subject_field: None,
+        node_discovery: false,
         selected_files: Some(@kintone.kintone_source_selected_files),
         admit: (adoption, _) => {
           @kintone.admit_kintone_source_definition(adoption).map(
@@ -103,6 +109,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-notion-site/0.1",
         site_fields: [],
         connection_subject_field: None,
+        node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
           @local.admit_installed_declared_http_list(
@@ -111,6 +118,20 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             (),
           ).map(@local.installed_http_source_admission)
         },
+      },
+    ),
+    (
+      @salesforce.salesforce_source_profile_version,
+      {
+        name: "salesforce",
+        site_version: "actql-installed-salesforce-site/0.1",
+        site_fields: [
+          "apiVersion", "cliAlias", "cliUsername", "connectionRevision", "orgId",
+        ],
+        connection_subject_field: Some("orgId"),
+        node_discovery: true,
+        selected_files: Some(@salesforce.salesforce_source_selected_files),
+        admit: @salesforce.admit_installed_salesforce_http_source,
       },
     ),
   ],

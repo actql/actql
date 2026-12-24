@@ -220,7 +220,7 @@ export function projectSalesforcePublication({generation, connectorId, resources
   const targets = targetSet(connectorId, resources);
   if (generation === null || typeof generation !== 'object' ||
       Array.isArray(generation) ||
-      Object.keys(generation).join('\0') !== keys.join('\0') ||
+      Object.keys(generation).sort().join('\0') !== keys.join('\0') ||
       generation.version !== SALESFORCE_PUBLICATION_VERSION ||
       generation.complete !== false ||
       !Array.isArray(generation.resource_states)) {

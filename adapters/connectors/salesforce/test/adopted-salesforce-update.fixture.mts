@@ -1,10 +1,11 @@
+import {salesforceReadLimits} from './adopted-salesforce-source-adoption.fixture.mjs';
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -207,6 +208,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   if (withSource) {
     const profilePath = join(source, 'salesforce-query.json');
     const sourceProfile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, connectorId: 'crm-main',
+      limits: salesforceReadLimits, metadataResources: {},
       siteProfilePath: join(source, siteFile), publicationPath: join(source, 'salesforce-query-publication.json'),
       resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
     const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
@@ -237,18 +239,11 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     material => material.environmentWire);
     await writeFile(join(source, 'environment.json'), environment);
     config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
+    config.native.local.installation_files.push(basename(sourceProfile.publicationPath));
     const selection = {kind: 'https_site', site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
-    if (conflictingSite) {
-      // The Operator document can select the Source without a separate locator file.
-      config.native.local.source_file = 'config.json';
-      config.native.source = selection;
-    } else {
-      const sourceFile = 'source-installation.json';
-      config.native.local.source_file = sourceFile;
-      config.native.local.installation_files.push(sourceFile);
-      await writeFile(join(source, sourceFile),
-        JSON.stringify({version: 'actql-config/0.1', native: {source: selection}}));
-    }
+    // The Operator document already lives in the adopted roster.
+    config.native.local.source_file = 'config.json';
+    config.native.source = selection;
     const retainedPath = join(source, 'read-installation.json');
     const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
     delete retained.native.result_read.data_policy_cids;

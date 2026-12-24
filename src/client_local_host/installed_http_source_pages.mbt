@@ -24,6 +24,7 @@ pub(all) enum InstalledHttpSourceMethod {
 pub(all) enum InstalledHttpSourceRoute {
   FixedPath(String, @http.CredentialReadRoute)
   SelectedExactPath(Map[String, String])
+  SelectedMetadataPath(Map[String, String])
 }
 
 ///|

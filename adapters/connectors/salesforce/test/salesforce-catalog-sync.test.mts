@@ -11,8 +11,6 @@ import * as commonMoon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import * as salesforceConformance from
-  '../../../../_build/js/release/build/connectors/salesforce/site_test/site_test.js';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from
@@ -27,8 +25,7 @@ import {syncSalesforceCatalog} from '../site/salesforce-catalog-sync.mjs';
 import {recoverRetainedSalesforceCatalog} from
   '../site/salesforce-catalog-recovery.mjs';
 import {createSalesforceCliSecretResolver} from '../site/salesforce-cli-secret.mjs';
-import {readSalesforceManagedQuery,
-  readSalesforceQuery} from
+import {readSalesforceQuery} from
   '../site/salesforce-query-read.mjs';
 import {projectSalesforceSingleObservation, sendRawSalesforceSingleRecord,
   writeSalesforceSingleRecord} from
@@ -40,7 +37,6 @@ import {writeSalesforceContinueCollection} from
 
 type CatalogRequest = Parameters<typeof syncSalesforceCatalog>[0];
 type QueryRequest = Parameters<typeof readSalesforceQuery>[0];
-type ManagedRequest = Parameters<typeof readSalesforceManagedQuery>[0];
 type QueryFixtureRequest = {-readonly [Key in keyof QueryRequest]: QueryRequest[Key]} & {refreshCatalog: CatalogRequest};
 type Scope = Parameters<typeof control.prepare>[0];
 type CatalogEntry = {outcome: string; use_cid: string | null};
@@ -58,7 +54,7 @@ type FixtureOptions = {
   queryFirstResponse?: string; writeStatus?: number; writeResponse?: string;
   collectionStatus?: number; collectionResponse?: string; targetStatus?: number; targetResponse?: string;
 };
-type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] & ManagedRequest['moon'] &
+type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] &
   Parameters<typeof recoverRetainedSalesforceCatalog>[0]['moon'] &
   Parameters<typeof writeSalesforceSingleRecord>[0]['moon'] &
   Parameters<typeof writeSalesforceContinueCollection>[0]['moon'] &
@@ -1637,11 +1633,8 @@ const queryLimits = Object.freeze({maxBytes: 4096, maxNodes: 100,
   maxDepth: 10, maxRows: 2, maxLocatorUnits: 128,
   maxPages: 3, maxTotalRows: 4});
 
-function queryRequest(setup: Setup, plan: unknown, overrides: Partial<QueryFixtureRequest> &
-  {values: unknown; moon: GeneratedRuntime}): ManagedRequest;
-function queryRequest(setup: Setup, plan: unknown, overrides?: Partial<QueryFixtureRequest>): QueryFixtureRequest;
 function queryRequest(setup: Setup, plan: unknown,
-  overrides: Partial<QueryFixtureRequest> & {values?: unknown} = {}): QueryFixtureRequest | ManagedRequest {
+  overrides: Partial<QueryFixtureRequest> = {}): QueryFixtureRequest {
   return {
     moon: salesforceMoon,
     plan,
@@ -2051,96 +2044,6 @@ test('terminal page consumer failure cannot report a completed read',
       },
     })), {code: 'TerminalConsumerFailed'});
     assert.equal(delivered, 1);
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-  });
-
-test('managed physical driver fills the real MoonBit output owner',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    const result = await readSalesforceManagedQuery(queryRequest(setup, plan, {
-      moon: salesforceMoon,
-      values: salesforceConformance.salesforceSiteTestOutputValues(),
-    }));
-    assert.equal(salesforceConformance.salesforceSiteTestReceiptRows(
-      result.receipt), 2);
-    assert.equal(result.rowCount, 2n);
-    assert.equal(result.pages.length, 2);
-    assert.ok(result.pages.every(page =>
-      setup.journal.inspect(page.useCid)!.outcome === 'succeeded'));
-    assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-      '/services/data/v62.0/query/01gABC-2000',
-    ]);
-  });
-
-test('managed output rejects a locator before excess HTTP and credential use',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceManagedQuery(queryRequest(setup, plan, {
-      moon: salesforceMoon,
-      values: salesforceConformance.salesforceSiteTestOutputValues(),
-      limits: {...queryLimits, maxPages: 1},
-    })), {code: 'MoonBitHostFailure'});
-    assert.deepEqual(setup.seen.filter(entry =>
-      entry.path?.includes('/query')).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-    ]);
-    assert.deepEqual(setup.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).map(entry => entry.useId),
-    ['query-initial']);
-  });
-
-test('managed output rejects a foreign continuation before credential use',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceManagedQuery(queryRequest(setup, plan, {
-      moon: salesforceMoon,
-      values: salesforceConformance.salesforceSiteTestOutputValues(),
-      authorizationForPage: async () => ({...setup.query,
-        useId: 'foreign-managed-continuation',
-        scope: {...setup.query.scope, siteGeneration: 5}}),
-    })), {code: 'InvalidSalesforceQueryAuthorization'});
-    assert.deepEqual(setup.seen.filter(entry =>
-      entry.path?.includes('/query')).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-    ]);
-    assert.deepEqual(setup.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).map(entry => entry.useId),
-    ['query-initial']);
-  });
-
-test('managed output cannot append a fresh query after locator failure',
-  async t => {
-    const setup = await fixture(t, {querySecondStatus: 503});
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceManagedQuery(queryRequest(setup, plan, {
-      moon: salesforceMoon,
-      values: salesforceConformance.salesforceSiteTestOutputValues(),
-    })), {code: 'SalesforceQueryResourceRejected'});
-    assert.deepEqual(setup.seen.filter(entry =>
-      entry.path?.includes('/query')).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-      '/services/data/v62.0/query/01gABC-2000',
-    ]);
-    assert.deepEqual(setup.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).map(entry => entry.useId),
-    ['query-initial', 'query-continuation']);
-  });
-
-test('managed physical driver rejects a wrong typed value before receipt',
-  async t => {
-    const setup = await fixture(t, {queryFirstResponse: JSON.stringify({
-      totalSize: 1, done: true, records: [{Id: 42}],
-    })});
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceManagedQuery(queryRequest(setup, plan, {
-      moon: salesforceMoon,
-      values: salesforceConformance.salesforceSiteTestOutputValues(),
-    })), {code: 'MoonBitHostFailure'});
     assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
       .length, 1);
   });

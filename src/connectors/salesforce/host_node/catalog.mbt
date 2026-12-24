@@ -17,7 +17,6 @@ pub(all) suberror SalesforceCatalogBridgeIssue {
   WriteCollectionRequest(@catalog.WriteCollectionRequestIssue)
   WriteCollectionResponse(@catalog.WriteCollectionResponseIssue)
   QueryRead(@catalog.QueryReadIssue)
-  ManagedQuery(@salesforce_host.ManagedQueryIssue)
   InvalidResource
   PreviewRows
 }
@@ -664,93 +663,6 @@ pub fn salesforce_query_page_response_sha256(
   page : @catalog.QueryPage,
 ) -> String {
   @catalog.query_page_response_sha256(page)
-}
-
-///|
-#export_name("salesforcePrepareManagedQuery")
-pub fn salesforce_prepare_managed_query(
-  plan : @catalog.ReadProjection,
-  api_version : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-  max_locator_units : Int32,
-  max_pages : Int32,
-  max_total_rows : Int64,
-  values : @execution.ManagedOutputValues,
-) -> @salesforce_host.ManagedQuery raise SalesforceCatalogBridgeIssue {
-  match
-    @salesforce_host.prepare_managed_query(
-      plan,
-      api_version,
-      { max_bytes, max_nodes, max_depth, max_rows, max_locator_units, },
-      max_pages,
-      max_total_rows,
-      values,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise ManagedQuery(issue)
-  }
-}
-
-///|
-#export_name("salesforceManagedQueryNextPath")
-pub fn salesforce_managed_query_next_path(
-  query : @salesforce_host.ManagedQuery,
-) -> String? raise SalesforceCatalogBridgeIssue {
-  match @salesforce_host.managed_query_next_path(query) {
-    Ok(path) => path
-    Err(issue) => raise ManagedQuery(issue)
-  }
-}
-
-///|
-#export_name("salesforceManagedQueryAcceptPage")
-pub fn salesforce_managed_query_accept_page(
-  query : @salesforce_host.ManagedQuery,
-  path : String,
-  body : Bytes,
-) -> @catalog.QueryPage raise SalesforceCatalogBridgeIssue {
-  match @salesforce_host.accept_managed_query_page(query, path, body) {
-    Ok(value) => value
-    Err(issue) => raise ManagedQuery(issue)
-  }
-}
-
-///|
-#export_name("salesforceManagedQueryCancel")
-pub fn salesforce_managed_query_cancel(
-  query : @salesforce_host.ManagedQuery,
-) -> Bool {
-  @salesforce_host.cancel_managed_query(query)
-}
-
-///|
-#export_name("salesforceManagedQueryComplete")
-pub fn salesforce_managed_query_complete(
-  query : @salesforce_host.ManagedQuery,
-) -> Bool {
-  @salesforce_host.managed_query_complete(query)
-}
-
-///|
-#export_name("salesforceManagedQueryRowCount")
-pub fn salesforce_managed_query_row_count(
-  query : @salesforce_host.ManagedQuery,
-) -> Int64 {
-  @salesforce_host.managed_query_row_count(query)
-}
-
-///|
-#export_name("salesforceManagedQueryFinish")
-pub fn salesforce_managed_query_finish(
-  query : @salesforce_host.ManagedQuery,
-) -> @execution.ManagedOutputValueReceipt raise SalesforceCatalogBridgeIssue {
-  match @salesforce_host.finish_managed_query(query) {
-    Ok(value) => value
-    Err(issue) => raise ManagedQuery(issue)
-  }
 }
 
 ///|

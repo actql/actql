@@ -28,7 +28,7 @@ pub fn installed_salesforce_query_routes(
     operations: [
       {
         name: salesforce_describe_operation,
-        route: SelectedExactPath(describe_paths),
+        route: SelectedMetadataPath(describe_paths),
         verb: Get,
         metadata: true,
         request_headers: [],

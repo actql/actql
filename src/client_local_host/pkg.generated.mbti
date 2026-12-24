@@ -3481,6 +3481,7 @@ pub(all) struct InstalledHttpSourceRequest {
 pub(all) enum InstalledHttpSourceRoute {
   FixedPath(String, @connector_io.CredentialReadRoute)
   SelectedExactPath(Map[String, String])
+  SelectedMetadataPath(Map[String, String])
 }
 
 pub(all) enum InstalledHttpSourceSecret {

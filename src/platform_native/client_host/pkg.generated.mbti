@@ -1755,6 +1755,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   principal : String
   // private fields
 }
+pub fn NativeLocalAdoptedHttpsSiteDocuments::keeps_http_source_discovery(Self) -> Bool
 pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(Self) -> Bool
 
 pub struct NativeLocalAdoptedRequestEnvironment {
@@ -2913,6 +2914,7 @@ pub struct NativeLocalHttpSourceOriginal {
   describe : NativeLocalSiteProfile
   credential_capacity : @execution_relation.ExecutionCapacity
   command : @client_local_host.InstalledHttpSourceCommandCredential?
+  discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   // private fields
 }
 pub fn NativeLocalHttpSourceOriginal::describe_source(Self, String) -> NativeLocalSiteProfile?
@@ -2938,6 +2940,11 @@ pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise
   codec_failure : (CodecIssue) -> NativeLocalSourceReadFailure
   exchange_failure : (ExchangeIssue) -> NativeLocalSourceReadFailure
+}
+
+pub(all) struct NativeLocalHttpSourceSelectedDocument {
+  path : String
+  bytes : Bytes
 }
 
 pub(all) struct NativeLocalHttpSourceToken {

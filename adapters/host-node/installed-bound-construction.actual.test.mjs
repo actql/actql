@@ -173,8 +173,9 @@ for (const role of ['source', 'effect']) {
     const adapter = await f.load(selected);
     assert.equal(adapter.connectorBindings[0].connectorId, selected.value.connectorId);
     if (role === 'source') {
-      for (const name of ['prepare', 'open', 'close', 'retirePreparedSource', 'prepareRetained']) {
-        assert.equal(typeof adapter[name], 'function');
+      for (const name of ['discovery', 'close']) assert.equal(typeof adapter[name], 'function');
+      for (const name of ['prepare', 'open', 'openPhysicalCapture', 'prepareRetained']) {
+        assert.equal(Object.hasOwn(adapter, name), false);
       }
       assert.equal(typeof adapter.environmentWire, 'string');
       assert(adapter.environmentOriginal, 'the funded checked Environment is retained');
@@ -182,7 +183,7 @@ for (const role of ['source', 'effect']) {
         assert.equal(Object.hasOwn(adapter, name), false, 'private construction authority is not exposed');
       }
       assert.equal(adapter.realizationKey, 'salesforce-acquired');
-      assert.equal(adapter.supportsRetainedRelationOutput, true);
+      assert.equal(adapter.discoveryOnly, true);
     } else {
       assert.equal(typeof adapter.prepareManagedPlan, 'function');
       assert.ok(adapter.effectSelectors.length > 0);

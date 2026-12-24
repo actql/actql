@@ -576,7 +576,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // when the approved read is this installation's: the requesting principal,
   // org, connection revision, Site key and generation, origin and Resource.
   // The approval authorizes that Resource's data query (`issueGrant`) and,
-  // for the same read, its metadata describe (`describeForAcquisition`);
+  // for the same read and its metadata describe;
   // nothing else. It is decided current by the Checkpoint when returned.
   function admitCheckpointReadApproval(decision: Decision) {
     ensureOpen();
@@ -1010,30 +1010,6 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     return restored;
   }
 
-  // A describe of exactly `resource` for one acquisition dispatch, under its
-  // own metadata read decision. The describe responses are retained so the
-  // runtime that owns the acquisition reprojects the observation itself.
-  async function describeForAcquisition({resource, runInvocationCid,
-    dispatchRequestCid, occurrence, approval, signal, readChild, controlConstruction}: DescribeScope &
-      Readonly<{resource: string}> = {} as DescribeScope & {resource: string}) {
-    ensureOpen();
-    if (!text(resource) || !text(occurrence) ||
-        !cidPattern.test(runInvocationCid ?? '') ||
-        !cidPattern.test(dispatchRequestCid ?? '')) {
-      fail('InvalidSalesforceCredentialGrantRequest');
-    }
-    const catalog = await describeNamed({resources: [resource], occurrence,
-      runInvocationCid, dispatchRequestCid, retainEvidence: true,
-      maxRetainedBytes: DEFAULT_SALESFORCE_CATALOG_LIMITS.maxObservationBytes,
-      approval, signal, readChild, controlConstruction});
-    if (catalog.status === 'interrupted') {
-      fail(catalog.interruptionCode === 'SalesforceCatalogCancelled'
-        ? 'SalesforceCatalogCancelled' : 'SalesforceCatalogRefreshInterrupted');
-    }
-    return Object.freeze({observationCid: catalog.observationCid,
-      evidence: catalog.evidence});
-  }
-
   // A describe of exactly `resources` for one Effect dispatch, under their
   // own metadata read decisions: the Catalog observation its writes are
   // projected from and rechecked against, with the retained describe
@@ -1190,7 +1166,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   const site = Object.freeze({...siteFacts, authorization, credential, callResource: callHttpsCredentialResource,
     referenceCurrent: custody.referenceCurrent,
     issueGrant, bindRecordAcquisition, attestEffectCapability, refreshCatalog, declareCatalog,
-    restoreDeclaration, describeForAcquisition, describeEffectCatalog,
+    restoreDeclaration, describeEffectCatalog,
     admitCheckpointReadApproval,
     admitCheckpointEffectTargetRead, assertEffectTargetReadCurrent,
     prepareExecutionMapping, peek,

@@ -312,7 +312,8 @@ async function loadInstalledSourceMember(selection: string | AdoptedSourceSelect
   } else {
     if (configurationReader === undefined) throw new TypeError('InstalledConfigurationReaderUnavailable');
     const construction = configurationReader.readAdoptedProfile(
-      wire => snapshotAliasProfile(JSON.parse(wire)), value => value.profile.siteProfilePath);
+      wire => snapshotAliasProfile(JSON.parse(wire)), value => value.profile.siteProfilePath,
+      value => value.profile.publicationPath);
     profileOriginal = Object.freeze({...construction.value, construction: construction as ProfileConstruction});
   }
   const {profile, providerProfile, queryAliases, construction} = profileOriginal;

@@ -1,4 +1,10 @@
 ///|
+pub(all) struct NativeLocalHttpSourceSelectedDocument {
+  path : String
+  bytes : Bytes
+}
+
+///|
 pub struct NativeLocalHttpSourceOriginal {
   principal : String
   site : @local.InstalledHttpSourceSite
@@ -12,6 +18,7 @@ pub struct NativeLocalHttpSourceOriginal {
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
   command : @local.InstalledHttpSourceCommandCredential?
+  discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
 }
 
 ///|
@@ -107,19 +114,22 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         }
         let routes = []
         for operation in operations {
-          let (path, route) = match operation.route {
-            FixedPath(path, route) => (path, route)
-            SelectedExactPath(paths) => {
-              guard selection
-                .target_resource()
-                .bind(resource => paths.get(resource))
-                is Some(path) else {
+          let (path, route, metadata_resource) = match operation.route {
+            FixedPath(path, route) => (path, route, operation.metadata_resource)
+            SelectedExactPath(paths) | SelectedMetadataPath(paths) => {
+              guard selection.target_resource() is Some(resource) &&
+                paths.get(resource) is Some(path) else {
                 return Err(Some(HttpInvalidResponse))
               }
-              (path, @connector_io.CredentialReadRoute::ExactPath)
+              let metadata = if operation.route is SelectedMetadataPath(_) {
+                Some(resource)
+              } else {
+                operation.metadata_resource
+              }
+              (path, @connector_io.CredentialReadRoute::ExactPath, metadata)
             }
           }
-          routes.push((operation, path, route))
+          routes.push((operation, path, route, metadata_resource))
         }
         let codec = {
           ..codec,
@@ -142,7 +152,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
         let exchanges = Map([])
         for selected_route in routes {
-          let (operation, path, route) = selected_route
+          let (operation, path, route, metadata_resource) = selected_route
           let scope = self.read_scope(
             invocation_cid,
             runtime_bundle_cid,
@@ -160,7 +170,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             // including retries of the same request under this operation.
             self.budget.bounds.max_responses,
             input,
-            metadata=operation.metadata_resource.map(resource => {
+            metadata=metadata_resource.map(resource => {
               connection: self.describe.connection,
               resource,
               account: self.describe.account,
@@ -253,7 +263,7 @@ fn admissible_http_source_route(
   }
   match route {
     FixedPath(path, _) => exact(path)
-    SelectedExactPath(paths) =>
+    SelectedExactPath(paths) | SelectedMetadataPath(paths) =>
       !paths.is_empty() &&
       paths.iter().all(entry => !entry.0.is_empty() && exact(entry.1))
   }
@@ -451,6 +461,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       }
   }
   let selected_files = Map([])
+  let discovery_files = []
   let prefix = host.session.source_path + "/"
   for path in files {
     guard path.strip_prefix(prefix) is Some(name) &&
@@ -481,6 +492,9 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
         "LocalCommandPreparationLayoutUnavailable",
       ) => return Err(ConfigurationLimit)
       _ => return Err(HttpSourceConfiguration(Profile))
+    }
+    if registration.node_discovery {
+      discovery_files.push({ path, bytes, })
     }
     selected_files[path] = @local.InstalledHttpSourceSelectedFile::{
       wire,
@@ -556,6 +570,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     definition,
     credential_capacity,
     command,
+    discovery_files: FixedArray::from_array(discovery_files),
     describe: {
       connection: registration.name + ":" + connection_subject,
       account: Some(account),
@@ -676,6 +691,17 @@ pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
 ) -> Bool {
   self.profile_version.bind(@http_sources.installed_http_source_registration)
   is Some(_)
+}
+
+///|
+pub fn NativeLocalAdoptedHttpsSiteDocuments::keeps_http_source_discovery(
+  self : Self,
+) -> Bool {
+  match
+    self.profile_version.bind(@http_sources.installed_http_source_registration) {
+    Some(registration) => registration.node_discovery
+    None => false
+  }
 }
 
 ///|

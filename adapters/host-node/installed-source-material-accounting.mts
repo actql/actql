@@ -41,6 +41,7 @@ export type AdoptedSourceDocuments = Readonly<{
   profile: string;
   siteFile: string;
   site: Uint8Array;
+  selectedFiles?: readonly Readonly<{path: string; bytes: Uint8Array}>[];
   current(): void;
 }>;
 export type AdoptedEffectDocuments = AdoptedSourceDocuments & Readonly<{
@@ -674,8 +675,9 @@ export function createInstalledSourceMaterialAccounting(
         const effect = adopted !== undefined && 'publication' in adopted.documents ? adopted.documents : undefined;
         const linked = effect?.linkedSource;
         const document = adopted?.sitePath === path ? adopted?.documents.site
-          : adopted?.publicationPath === path ? effect?.publication
-          : linked?.path === path ? linked?.profile : undefined;
+          : effect !== undefined && adopted?.publicationPath === path ? effect.publication
+          : linked?.path === path ? linked?.profile
+          : adopted?.documents.selectedFiles?.find(file => file.path === path)?.bytes;
         if (linked !== undefined && document === undefined) fail('ForeignAdoptedSourceSite');
         if (document !== undefined) {
           if (profile) fail('ForeignAdoptedSourceSite');
@@ -843,6 +845,14 @@ export function createInstalledSourceMaterialAccounting(
           if (typeof publicationPath !== 'string' || !isAbsolute(publicationPath) ||
               basename(publicationPath) !== documents.publicationFile || publicationPath === path) {
             fail('ForeignAdoptedEffectPublication');
+          }
+          adopted.publicationPath = publicationPath;
+        }
+        if (documents.selectedFiles?.length) {
+          const publicationPath = readPublicationPath?.(value);
+          if (typeof publicationPath !== 'string' ||
+              !documents.selectedFiles.some(file => file.path === publicationPath)) {
+            fail('ForeignAdoptedSourceSite');
           }
           adopted.publicationPath = publicationPath;
         }
