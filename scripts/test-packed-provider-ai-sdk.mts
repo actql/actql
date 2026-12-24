@@ -77,9 +77,11 @@ const registeredTerminalFailures = Object.freeze({
   'registered-openai-filter': 'safety_rejected', 'registered-google-recitation': 'safety_rejected',
   'registered-google-blocklist': 'safety_rejected',
 });
-const registeredBindingRefusals: Readonly<Record<string, {rejected: string; bindingIssue?: string}>> = Object.freeze({
-  'registered-foreign-model': {rejected: 'MoonBitHostFailure', bindingIssue: 'ForeignConfiguration'},
-  'registered-missing-routes': {rejected: 'InvalidInstalledModelSdkInstallation'},
+const registeredBindingRefusals: Readonly<Record<string, {
+  rejected: string; bindingIssue?: string; bindingProjections?: number; registrationCalls?: number;
+}>> = Object.freeze({
+  'registered-foreign-model': {rejected: 'MoonBitHostFailure', bindingIssue: 'ForeignConfiguration', bindingProjections: 1},
+  'registered-missing-routes': {rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0},
 });
 const registeredCredentialRefusals = Object.freeze(['registered-credential-reference', 'registered-credential-header']);
 const registeredStartupRefusals = Object.freeze(['registered-too-late', 'registered-invalid']);
@@ -282,7 +284,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   const bindingRefusal = registeredBindingRefusals[caseId];
   if (bindingRefusal !== undefined) {
     assert.equal(phase, caseId);
-    assert.deepEqual(value, {phase, pid, ...bindingRefusal, bindingProjections: 1, credentialReads: 0,
+    assert.deepEqual(value, {phase, pid, ...bindingRefusal, credentialReads: 0,
       egressChecks: 0, tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0,
       modelAttempts: 0, aliveScopedFD0: true, usageAuthorizations: 0, usageCaptures: 0});
     return;

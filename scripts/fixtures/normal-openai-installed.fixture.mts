@@ -71,7 +71,9 @@ const credentialMismatch = phase.startsWith('registered-credential-');
 const startupRefusal = phase === 'registered-invalid' || phase === 'registered-too-late';
 const warmCampaign = fresh ? phase === 'warm' : savedSelection.warmCampaign === true;
 const adoptedState = phase === 'registered-too-late' ? '.initial-state' : '.state';
-const bindingRefusal = phase === 'registered-foreign-model' || phase === 'registered-missing-routes';
+const foreignBindingRefusal = phase === 'registered-foreign-model';
+const missingRoutesRefusal = phase === 'registered-missing-routes';
+const bindingRefusal = foreignBindingRefusal || missingRoutesRefusal;
 const responsesOverLimit = phase === 'registered-openai-responses-over-limit';
 const modules = resolve(realpathSync(process.cwd()), 'node_modules');
 assert.equal(realpathSync(modules), modules, 'The fresh node_modules must not redirect to another installation');
@@ -577,8 +579,9 @@ const fixtureHandling = {schema: 'actql.contract/0.1', id: 'registered-sdk-fixtu
   cid: 'sha256:45514e22d8ea4714fb2d6a4bfac3a963f51fd8ef0b5c5e12229f053b9f8955aa'};
 const dataHandlingContractWire = JSON.stringify(fixtureHandling);
 const responsesSampling = Object.freeze({temperature: 0.25, topP: 0.5});
-let bindingProjections = 0;
+let bindingProjections = 0, registrationCalls = 0;
 async function registerSdkProviders(runtime: unknown, context: RegisteringContext) {
+  registrationCalls++;
   for (const original of routes) assert.equal(context.registeredSdkSelected(original.providerId), true);
   const provider: typeof import('../../packages/provider-ai-sdk/index.d.ts') = await import(providerModule!);
   assert.deepEqual(Object.keys(provider).sort(), ['createRegisteredSdkProvider', 'createRegisteredSdkProviders']);
@@ -587,7 +590,7 @@ async function registerSdkProviders(runtime: unknown, context: RegisteringContex
       ...(responses ? {modelGeneration: Object.freeze([Object.freeze({selector: selectedRoute.selector,
         ...responsesSampling, maxOutputTokens: 80, taskMaxOutputTokens: 100})])} : {}),
       dataHandlingContractWire});
-    if (!bindingRefusal) return register(runtime, context);
+    if (!foreignBindingRefusal) return register(runtime, context);
     // Supply one invalid DATA projection to the ordinary funded constructor.
     // The selected, preloaded registration and capability stay untouched.
     return register(runtime, {...context, prepareBindingOriginals(project: BindingProjection) {
@@ -595,14 +598,9 @@ async function registerSdkProviders(runtime: unknown, context: RegisteringContex
         const [revision, contract, wire] = project();
         const configuration = JSON.parse(wire);
         bindingProjections++;
-        if (phase === 'registered-foreign-model') {
-          const route = configuration.structured_routes[selectedRoute.selector];
-          assert.equal(route.model_id, selectedRoute.resolvedModelId);
-          route.model_id = 'foreign-fixture-model';
-        } else {
-          assert(Object.hasOwn(configuration, 'structured_routes'));
-          delete configuration.structured_routes;
-        }
+        const route = configuration.structured_routes[selectedRoute.selector];
+        assert.equal(route.model_id, selectedRoute.resolvedModelId);
+        route.model_id = 'foreign-fixture-model';
         return [revision, contract, JSON.stringify(configuration)];
       });
     }});
@@ -806,7 +804,7 @@ async function startupModelJournalCounts() {
 if (credentialMismatch || responsesOverLimit || bindingRefusal) {
   const env = process.env, connect = tls.connect;
   let credentialReads = 0, tlsAttempts = 0, peerConnections = 0;
-  const rejected = phase === 'registered-missing-routes' ? 'InvalidInstalledModelSdkInstallation'
+  const rejected = missingRoutesRefusal ? 'InvalidInstalledModelSdkInstallation'
     : credentialMismatch ? 'RegisteredSdkCredentialMismatch' : 'MoonBitHostFailure';
   let bindingIssue;
   server.on('connection', () => {peerConnections++;});
@@ -819,13 +817,23 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
     throw Error('ExpectedPreparationRefusalReachedTls');
   };
   try {
-    const opening = await open(openOptions).then((client: Client) => ({client}), (error: ModelIssue) => ({error}));
+    // Native adoption has already used the original registration. Remove the
+    // routes from the input that the installed package actually reads at open.
+    const options = missingRoutesRefusal ? {
+      ...openOptions,
+      installation: {
+        ...openOptions.installation,
+        modelSdkRegistrations: Object.freeze(modelSdkRegistrations.map(original =>
+          Object.freeze({...original, routes: Object.freeze([])}))),
+      },
+    } : openOptions;
+    const opening = await open(options).then((client: Client) => ({client}), (error: ModelIssue) => ({error}));
     if ('client' in opening) {
       await opening.client.close();
       assert.fail('Expected Host preparation to reject before returning a client');
     }
     assert.equal(opening.error?.code, rejected);
-    if (phase === 'registered-foreign-model') {
+    if (foreignBindingRefusal) {
       // StructuredModelCapabilityIssue::ForeignConfiguration from the pinned
       // Common JS runtime. The Host has no public client at this boundary.
       assert.equal(opening.error.cause?.$tag, 1);
@@ -850,14 +858,16 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
   assert.equal(modelStarts, 0);
   assert.equal(usageCaptures, 0);
   if (bindingRefusal) {
-    assert.equal(bindingProjections, 1);
+    if (missingRoutesRefusal) assert.equal(registrationCalls, 0);
+    else assert.equal(bindingProjections, 1);
     assert.equal(egressChecks, 0);
     assert.equal(usageAuthorizations, 0);
     await assertPublicationOwnerAvailable();
   }
   console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, peerConnections, calls,
     modelStarts, ...journal, aliveScopedFD0, usageCaptures,
-    ...(bindingRefusal ? {pid: process.pid, bindingProjections, egressChecks, usageAuthorizations,
+    ...(bindingRefusal ? {pid: process.pid, egressChecks, usageAuthorizations,
+      ...(missingRoutesRefusal ? {registrationCalls} : {bindingProjections}),
       ...(bindingIssue === undefined ? {} : {bindingIssue})} : {})}));
   process.exit(0);
 }
