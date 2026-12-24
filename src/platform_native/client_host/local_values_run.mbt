@@ -368,8 +368,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   }
   if reopened is None &&
     managed is Some(owner) &&
-    file.bind(original => original.prepared_sources()) is Some(sources) &&
-    !(resident && sources is Query(_)) {
+    file.bind(original => original.prepared_sources()) is Some(sources) {
     let source = match sources {
       Query(inputs) =>
         NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
@@ -1060,8 +1059,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     let prepare = (run, operation, store, source_delegation) => {
       if source_delegation is None &&
         inputs.file is Some(file) &&
-        file.original.prepared_sources() is Some(sources) &&
-        (inputs.resident is None || sources is WholeSet(_)) {
+        file.original.prepared_sources() is Some(_) {
         return Ok(NativeLocalRunWork::File(file))
       }
       guard inputs.resident is Some(resident) else {
