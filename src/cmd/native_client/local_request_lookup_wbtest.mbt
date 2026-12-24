@@ -114,7 +114,7 @@ fn request_lookup_fixture(
     snapshot_bytes: 8388608L,
     installation_files: [],
     source_file: None,
-    inline_https_with_resident: false,
+    source_configurations: [],
     run_file: None,
     read_file: None,
     run_policy_profile_file: None,

@@ -11,9 +11,7 @@ priv struct LocalCommandConfiguration {
   environment_body : Bytes
   environment : @checked.CheckEnvironment?
   run_original : LocalCommandRunInstallationOriginal?
-  declared_file_source : @local_host.NativeLocalDeclaredFileSourceOriginal?
-  resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
-  https_source : @local_host.NativeLocalHttpsSiteSourceOriginal?
+  sources : @local_host.NativeLocalInstalledSources
   model_authorization : @local_host.NativeLocalModelAuthorizationOriginal?
 }
 
@@ -41,7 +39,7 @@ fn LocalCommandConfiguration::declared_file_source_current(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
 ) -> Bool {
-  guard self.declared_file_source is Some(original) else { return true }
+  guard self.sources.declared_file() is Some(original) else { return true }
   self.settings.source_file == Some(original.name) &&
   capture.declared_file_source_current(original)
 }

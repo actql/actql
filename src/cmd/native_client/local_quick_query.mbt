@@ -205,9 +205,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
         installation: { ..adopted.run, source_free: Some(values), },
         sdk: Some(adopted),
       }),
-      declared_file_source: None,
-      resident_source: None,
-      https_source: None,
+      sources: @local_host.NativeLocalInstalledSources::empty(),
       model_authorization: None,
     }
   }

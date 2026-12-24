@@ -83,11 +83,11 @@ pub fn NativeLocalFileRun::prepare_installation(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
-  installation : NativeLocalSourceInstallation?,
+  installation : NativeLocalInstalledSources?,
   principal : String,
   environment : @checked.CheckEnvironment,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
-  guard installation is Some(DeclaredFile(original)) else {
+  guard installation.bind(source => source.declared_file()) is Some(original) else {
     return Ok(environment)
   }
   self
@@ -108,7 +108,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
-  installation : NativeLocalSourceInstallation?,
+  installation : NativeLocalInstalledSources?,
   principal : String,
   connection : String,
   environment : @checked.CheckEnvironment,
@@ -123,44 +123,21 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   ),
   NativeLocalFilePreparationIssue,
 ] {
-  if installation is Some(HttpsSite(source)) {
-    let visible = if checking {
-      let allowed = https_visibility.unwrap_or((connection, resource) => {
-        journal.authorize_in_original_read({
-          principal,
-          connection,
-          resource,
-          operation: "read",
-        })
-        is Ok(@authorization.Allow(_))
-      })
-      Some((journal, allowed, describe_site))
-    } else {
-      None
-    }
-    return native_local_https_site_source_publication(
-      environment,
-      source,
-      journal=Some(journal),
-      checking=visible,
-    ).map(pair => (environment, pair.0, pair.1))
-  }
   self
   .prepare_installation(journal, runtime, installation, principal, environment)
   .bind(environment => {
     native_local_request_source_publication(
       environment,
       self.declared_sources(),
-      resident=match installation {
-        Some(Resident(settings)) => Some(settings)
-        _ => None
-      },
+      installed=installation,
+      journal=Some(journal),
       checking=if checking {
         Some((journal, principal, connection))
       } else {
         None
       },
       https_visibility~,
+      describe_site~,
     ).map(pair => (environment, pair.0, pair.1))
   })
 }

@@ -131,12 +131,14 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     environment,
     settings.principal,
     scope,
-    eligible=configuration.resident_source is None &&
-      configuration.https_source is None,
+    eligible=configuration.sources.resident() is None &&
+      configuration.sources.https_site() is None,
   )
-  let (http_context, http_ports) = if configuration.https_source is Some(_) {
+  let (http_context, http_ports) = if configuration.sources.https_site()
+    is Some(_) {
     let context = local_host_result(
       capture.adopted_operator_https_source_in_original_read(
+        configuration.sources,
         settings.principal,
         environment,
       ),
@@ -165,19 +167,18 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       environment,
     ).environment
   let source_publication = match http_context {
-    Some({ source: Some(HttpsSite(source)), .. }) if http_ports is Some(_) =>
+    Some(context) if http_ports is Some(_) =>
       Some(
-        source
-        .prepare_publication(capture, environment)
-        .unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")),
+        @local_host.native_local_request_source_publication(
+          environment,
+          self.file.declared_sources(),
+          installed=context.source,
+          journal=Some(capture),
+        ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
       )
     _ => project.map(value => value.0)
   }
-  let source_selection = if http_ports is Some(_) {
-    configuration.https_source.map(original => @local_host.HttpsSite(original))
-  } else {
-    configuration.resident_source.map(original => @local_host.Resident(original))
-  }
+  let source_selection = Some(configuration.sources)
   let producer : LocalCommandBusinessInput = {
     root: input_root,
     operation,
@@ -200,7 +201,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     capture,
     intent,
     environment,
-    configuration.resident_source,
+    configuration.sources,
     source_publication,
     run_installation.source_free.bind(values => values.values_max_rows),
   )

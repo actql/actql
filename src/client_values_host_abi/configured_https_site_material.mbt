@@ -196,7 +196,7 @@ fn borrow_effect_check_context(
   guard site is Some(site) &&
     (
       context.source is None ||
-      context.source is Some(@installed_host.HttpsSite(_))
+      context.source.bind(source => source.https_site()) is Some(_)
     ) else {
     return Ok(context)
   }
@@ -447,10 +447,20 @@ async fn InstalledLocalRuntime::initialize_site_material(
       Ok(cid) => cid
       Err(issue) => return Err(issue)
     }
+    let publish_sources = (environment, sources) => {
+      @installed_host.native_local_request_source_publication(
+        environment,
+        None,
+        installed=sources,
+        journal=Some(journal),
+      )
+      .map(pair => pair.0)
+      .map_err(_ => "InvalidPublicSourcePublication")
+    }
     let (physical_input, base_environment, prepare_publication) = match
       (context, sources, effect) {
       (Some(adopted), [first, ..], _) => {
-        guard adopted.source is Some(@installed_host.HttpsSite(selection)) else {
+        guard adopted.source.bind(source => source.https_site()) is Some(_) else {
           return Err("InvalidInstalledSourceProfile")
         }
         let catalog = borrow_source_catalog()
@@ -487,16 +497,14 @@ async fn InstalledLocalRuntime::initialize_site_material(
           ) else {
             return Err("ForeignInstalledEnvironmentOriginal")
           }
-          selection
-          .prepare_publication(
-            journal,
+          publish_sources(
             if shared.is_empty() {
               loaded
             } else {
               adopted.environment
             },
+            adopted.source,
           )
-          .map_err(_ => "InvalidPublicSourcePublication")
         }
         (
           NodeConfiguredHttpsSiteMaterialInput::from_sources(
@@ -515,16 +523,14 @@ async fn InstalledLocalRuntime::initialize_site_material(
         let prepare = (loaded, _, _) => {
           match context {
             Some(adopted) if !shared.is_empty() &&
-              adopted.source is Some(@installed_host.HttpsSite(selection)) => {
+              adopted.source.bind(source => source.https_site()) is Some(_) => {
               guard @environment.shared_connector_catalogs_match(
                 @checked.checking_environment_wire(adopted.environment),
                 @checked.checking_environment_wire(loaded),
               ) else {
                 return Err("InstalledCheckEnvironmentConflict")
               }
-              selection
-              .prepare_publication(journal, adopted.environment)
-              .map_err(_ => "InvalidPublicSourcePublication")
+              publish_sources(adopted.environment, adopted.source)
             }
             _ =>
               @installed_host.native_local_file_source_publication(loaded, [], [])

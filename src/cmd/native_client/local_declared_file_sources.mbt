@@ -7,7 +7,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
   configuration : LocalCommandConfiguration,
   capture : @local_host.NativeLocalJournalCapture,
 ) -> Unit raise ClientStop {
-  guard configuration.declared_file_source is Some(original) else { return }
+  guard configuration.sources.declared_file() is Some(original) else { return }
   guard !self.closing &&
     !self.closed &&
     self.primary is None &&

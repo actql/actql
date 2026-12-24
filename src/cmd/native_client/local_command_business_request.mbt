@@ -155,7 +155,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   capture : @local_host.NativeLocalJournalCapture,
   intent : @run_host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
-  resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
+  sources : @local_host.NativeLocalInstalledSources,
   project : @source_publication.PreparedPublishedQueryEnvironment?,
   values_max_rows : Int32?,
 ) -> (
@@ -183,7 +183,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
       )
     }
     let publication = project.unwrap_or_else(() => {
-      local_command_project_publication(environment, resident~).0
+      local_command_project_publication(environment, installed=Some(sources)).0
     })
     match
       @local_host.prepare_native_client_authored_request_input(

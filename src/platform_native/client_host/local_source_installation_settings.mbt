@@ -513,7 +513,6 @@ pub struct NativeLocalHttpsSiteSourceOriginal {
   name : String
   body : Bytes
   sites : Array[NativeLocalHttpsSiteSelection]
-  resident : NativeLocalResidentSourceSettingsOriginal?
 }
 
 ///|
@@ -533,27 +532,88 @@ pub(all) enum NativeLocalSourceInstallation {
 }
 
 ///|
-/// Join only the two independently selected operator originals.
-pub fn NativeLocalHttpsSiteSourceOriginal::with_resident(
-  self : Self,
-  resident : NativeLocalResidentSourceSettingsOriginal,
-) -> Self raise NativeLocalOperatorSettingsIssue {
-  let file = resident.binding.name
-  if file == self.name || self.sites.any(site => site.site_file == file) {
-    operator_settings_stop("LocalSourceOriginalNotSelected")
-  }
-  { ..self, resident: Some(resident), }
+/// Keep every selected Source original in its own entry. The entry owns only
+/// the adopted data; physical capabilities are borrowed from the current Read.
+pub struct NativeLocalInstalledSources {
+  priv originals : Array[NativeLocalSourceInstallation]
 }
 
 ///|
-pub fn NativeLocalSourceInstallation::resident_original(
+pub fn NativeLocalInstalledSources::empty() -> Self {
+  { originals: [], }
+}
+
+///|
+pub fn NativeLocalInstalledSources::configuration_originals(
+  self : Self,
+) -> Array[(String, Bytes)] {
+  self.originals.map(source => source.original_configuration())
+}
+
+///|
+pub fn NativeLocalInstalledSources::declared_file(
+  self : Self,
+) -> NativeLocalDeclaredFileSourceOriginal? {
+  for source in self.originals {
+    if source is DeclaredFile(original) {
+      return Some(original)
+    }
+  }
+  None
+}
+
+///|
+pub fn NativeLocalInstalledSources::https_site(
+  self : Self,
+) -> NativeLocalHttpsSiteSourceOriginal? {
+  for source in self.originals {
+    if source is HttpsSite(original) {
+      return Some(original)
+    }
+  }
+  None
+}
+
+///|
+pub fn NativeLocalInstalledSources::resident(
   self : Self,
 ) -> NativeLocalResidentSourceSettingsOriginal? {
-  match self {
-    Resident(source) => Some(source)
-    HttpsSite(site) => site.resident
-    DeclaredFile(_) => None
+  for source in self.originals {
+    if source is Resident(original) {
+      return Some(original)
+    }
   }
+  None
+}
+
+///|
+pub fn LocalHostSettings::admit_source_originals(
+  self : Self,
+  configuration_name : String,
+  read : (String) -> Bytes raise,
+  funding? : (Int64, Int64) -> Bool,
+) -> NativeLocalInstalledSources raise {
+  let originals = []
+  for name in self.source_configurations {
+    let original = admit_native_local_source_original(
+      name,
+      read(name),
+      operator_configuration=name == configuration_name,
+      funding?,
+    )
+    if !original.site_file_is_selected(self.installation_files) {
+      operator_settings_stop("LocalSourceOriginalNotSelected")
+    }
+    originals.push(original)
+  }
+  if originals.length() == 2 {
+    guard originals[0] is Resident(resident) &&
+      originals[1] is HttpsSite(site) &&
+      !site.sites.any(selection => selection.site_file == resident.binding.name) else {
+      operator_settings_stop("LocalSourceOriginalNotSelected")
+    }
+  }
+  { originals, }
 }
 
 ///|
@@ -657,7 +717,6 @@ fn prepare_native_local_source_installation(
         name,
         body,
         sites: native_https_site_selections(source, name, funding),
-        resident: None,
       })
     Some(_) =>
       operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")

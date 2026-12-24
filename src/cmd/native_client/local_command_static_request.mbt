@@ -176,16 +176,17 @@ fn LocalCheckContext::project_request(
   let scope = local_host_result(
     capture.authority_scope_cid_in_original_read(self.audience, self.connection),
   )
-  let resident = configuration.resident_source
+  let resident = configuration.sources.resident()
   let (environment, project) = original.project_directory_context(
     capture,
     self.environment,
     self.audience,
     scope,
-    eligible=configuration.https_source is None && resident is None,
+    eligible=configuration.sources.https_site() is None && resident is None,
   )
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(
+      configuration.sources,
       self.audience,
       environment,
     ),
@@ -193,8 +194,10 @@ fn LocalCheckContext::project_request(
   let (environment, publication, publication_wire) = match
     (project, http, original.runtime) {
     (Some((publication, wire)), _, _) => (environment, publication, wire)
-    (None, Some(context), Some(runtime)) if context.source
-      is Some(@local_host.HttpsSite(_)) => {
+    (None, Some(context), Some(runtime)) if context.source.bind(source => {
+        source.https_site()
+      })
+      is Some(_) => {
       let originals = local_host_result(
         capture.prepare_shared_http_sources_in_original_read(context),
       )
@@ -229,7 +232,7 @@ fn LocalCheckContext::project_request(
         } else {
           Some((capture, self.audience, self.connection))
         },
-        resident~,
+        installed=Some(configuration.sources),
       )
       (environment, publication, wire)
     }

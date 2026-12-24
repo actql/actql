@@ -96,8 +96,10 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
       is HttpsSite(site) else {
       fail("adopted HTTPS Site")
     }
-    let publication = native_local_https_site_source_publication(
-      environment, site,
+    let publication = native_local_request_source_publication(
+      environment,
+      None,
+      installed=Some({ originals: [HttpsSite(site)], }),
     )
     if source_ref == view.source_ref {
       let (prepared, _) = publication.unwrap()
@@ -223,7 +225,9 @@ test "adopted HTTPS inventory retains both exact Site selections" {
   let mixed_settings = admit_native_local_operator_settings(
     native_local_operator_settings_cursor(None, mixed),
   )
-  assert_true(mixed_settings.inline_https_with_resident)
+  assert_eq(mixed_settings.source_configurations, [
+    "source-installation.json", "config.json",
+  ])
   let mixed_files = mixed_settings.selected_configuration_names(
     "config.json", "environment.json",
   )

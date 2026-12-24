@@ -459,13 +459,17 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       )
     // A declared parameter is caller input even when a resident Source
     // appears in the Program. Host-owned requirements remain unresolved.
-    Request(CheckOutcome(NeedsInputs(requests))) if environment.source
-      is Some(Resident(_)) &&
+    Request(CheckOutcome(NeedsInputs(requests))) if environment.source.bind(source => {
+        source.resident()
+      })
+      is Some(_) &&
       @checked.input_request_at(requests, 0)
       is Some({ kind: ParameterValue(_), .. }) =>
       Some(("ClientProgramNeedsInputs", "requirements"))
-    Request(CheckOutcome(Rejected(diagnostic))) if environment.source
-      is Some(Resident(_)) &&
+    Request(CheckOutcome(Rejected(diagnostic))) if environment.source.bind(source => {
+        source.resident()
+      })
+      is Some(_) &&
       @checked.diagnostic_category(diagnostic) is InvalidInput &&
       @checked.diagnostic_cause(diagnostic)
       is Source(SourceView(Binding(Binding(BindingInput(Supplied, _))))) =>
@@ -515,7 +519,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           match environment.source {
             None =>
               Some((@host.client_authored_query_input_problem, "invalid_input"))
-            Some(DeclaredFile(_)) =>
+            Some(source) if source.declared_file() is Some(_) =>
               Some(("ClientProgramInvalidInput", "invalid_input"))
             _ => None
           }
@@ -549,8 +553,11 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           Some((@host.client_authored_query_input_problem, "invalid_input"))
         _ => None
       }
-    Request(QueryLowering(Request(SourceInput(Source(Frontend(issue)))))) if environment.source
-      is Some(Resident(_)) &&
+    Request(QueryLowering(Request(SourceInput(Source(Frontend(issue)))))) if environment.source.bind(source => {
+          source.resident()
+        },
+      )
+      is Some(_) &&
       @local_input.client_query_frontend_submission_problem(issue) ==
       Some(("ClientProgramInvalidInput", "invalid_input")) =>
       // The caller must still prove current alias visibility and project the

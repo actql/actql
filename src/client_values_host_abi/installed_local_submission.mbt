@@ -443,7 +443,7 @@ fn InstalledLocalSubmission::prepare(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  source : @installed_host.NativeLocalSourceInstallation?,
+  source : @installed_host.NativeLocalInstalledSources?,
   owner : InstalledLocalRuntime,
   installation : @client.ClientLocalRunInstallationData,
   site : Bool,
@@ -2120,8 +2120,10 @@ async fn run_installed_local_submission(
           physical.site is Some(_),
         )
         let refusal = match prepared {
-          Err(Preparation(Request(CheckOutcome(_)))) if context.source
-            is Some(HttpsSite(_)) &&
+          Err(Preparation(Request(CheckOutcome(_)))) if context.source.bind(source => {
+              source.https_site()
+            })
+            is Some(_) &&
             physical.site is Some(site) &&
             submission.parent is Some(parent) &&
             @client.original_source_field_refusal_visible(
@@ -2160,7 +2162,8 @@ async fn run_installed_local_submission(
                   code,
                 ),
               )
-            Some(Resident(_)) if code == "ClientProgramInvalidInput" =>
+            Some(source) if source.resident() is Some(_) &&
+              code == "ClientProgramInvalidInput" =>
               (
                 refusal,
                 original.authored_submit_refusal_report(
@@ -2168,7 +2171,8 @@ async fn run_installed_local_submission(
                   code,
                 ),
               )
-            Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
+            Some(source) if source.declared_file() is Some(_) &&
+              code == "ClientProgramInvalidInput" => {
               let visible = submission.parent is Some(owner) &&
                 @client.reserve_request_native_static_observation(
                   owner, input, publication_wire, 0L,
@@ -2208,8 +2212,10 @@ async fn run_installed_local_submission(
           .resume_original_read_after_preparation()
           .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
         if resumed is Ok(_) && refusal is Some(problem) {
-          let (problem, refusal_report) = if context.source
-            is Some(Resident(source)) &&
+          let (problem, refusal_report) = if context.source.bind(source => {
+              source.resident()
+            })
+            is Some(source) &&
             problem.0 == "ClientProgramInvalidInput" {
             let visible = policy.source_diagnostic_visibility(journal)
             let disclosed = refusal_report is Some(_) &&
@@ -2328,11 +2334,10 @@ async fn run_installed_local_submission(
             scope,
             now,
             input_problem~,
-            mixed_resident=match context.source {
-              Some(HttpsSite(_)) =>
-                context.source.bind(original => original.resident_original())
-              _ => None
-            },
+            mixed_resident=context.source.bind(original => {
+              guard original.https_site() is Some(_) else { return None }
+              original.resident()
+            }),
           ) {
           Err(Journal(Journal(RequestCancelled))) =>
             installed_local_preparation_problem_reply(

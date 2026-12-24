@@ -156,7 +156,7 @@ pub(all) struct LocalHostSettings {
   snapshot_bytes : Int64
   installation_files : Array[String]
   source_file : String?
-  inline_https_with_resident : Bool
+  source_configurations : Array[String]
   run_file : String?
   read_file : String?
   run_policy_profile_file : String?
@@ -837,12 +837,15 @@ fn admit_native_local_operator_with_effect_review_readers(
     Some(_) => Some(local_settings_text(fields, "source_file"))
   }
   let inline_source = @decode.lookup(native, "source")
-  let inline_https_with_resident = match (source_file, inline_source) {
-    (Some(file), Some(source)) if file != configuration_name =>
-      installation_files.contains(file) &&
+  let source_configurations = match (source_file, inline_source) {
+    (None, None) => []
+    (Some(file), None) if file != configuration_name &&
+      installation_files.contains(file) => [file]
+    (Some(file), Some(_)) if file == configuration_name => [file]
+    (Some(file), Some(source)) if installation_files.contains(file) &&
       @decode.lookup_original_field(source, "kind").map(@decode.text)
-      is Some(Ok("https_site"))
-    _ => false
+      is Some(Ok("https_site")) => [file, configuration_name]
+    _ => operator_settings_stop("LocalSourceOriginalNotSelected")
   }
   let settings : LocalHostSettings = {
     account_file: local_settings_text(root, "account_config"),
@@ -895,11 +898,7 @@ fn admit_native_local_operator_with_effect_review_readers(
       Some(_) => Some(local_settings_text(fields, "run_file"))
     },
     source_file,
-    inline_https_with_resident,
-  }
-  if !inline_https_with_resident &&
-    (source_file == Some(configuration_name)) != (inline_source is Some(_)) {
-    operator_settings_stop("LocalSourceOriginalNotSelected")
+    source_configurations,
   }
   if settings.principal.length() > 512 || settings.connection.length() > 512 {
     operator_settings_stop("InvalidLocalHostConfiguration")

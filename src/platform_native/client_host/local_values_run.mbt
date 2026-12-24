@@ -956,7 +956,7 @@ fn select_native_local_source_inputs(
 pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   self : Self,
   prepared : @host.PreparedClientProgram,
-  source : NativeLocalSourceInstallation?,
+  source : NativeLocalInstalledSources?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   contracts : @local.ClientInstalledSequenceContracts,
@@ -976,10 +976,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     return Err(ModelUnavailable)
   }
   if has_sources {
-    let resident = match source {
-      Some(Resident(original)) => Some(original)
-      _ => None
-    }
+    let resident = source.bind(original => original.resident())
     let selected = select_native_local_source_inputs(
       prepared,
       resident,
@@ -987,7 +984,8 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       normalization,
       contracts,
       model,
-      (site && source is Some(HttpsSite(_))) || project_listing,
+      (site && source.bind(original => original.https_site()) is Some(_)) ||
+      project_listing,
     )
     return match selected {
       Some(original) => Ok(original)

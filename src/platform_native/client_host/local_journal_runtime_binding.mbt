@@ -347,7 +347,7 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
 
 ///|
 pub struct NativeLocalAdoptedRequestEnvironment {
-  source : NativeLocalSourceInstallation?
+  source : NativeLocalInstalledSources?
   environment : @checked.CheckEnvironment
   https_sites : Array[NativeLocalAdoptedHttpsSiteDocuments]?
 }
@@ -382,18 +382,19 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
 }
 
 ///|
-/// An explicit Operator command already admits its Check Environment. Its
-/// Session holds the selected Site original even without a retained Product.
+/// An explicit Operator command already admits its Check Environment.
 pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read(
   self : Self,
+  source : NativeLocalInstalledSources,
   principal : String,
   environment : @checked.CheckEnvironment,
 ) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
-    host.session.https_source is Some(selected) else {
+    host.session.https_source is Some(selected) &&
+    source.https_site() is Some(original) &&
+    physical_equal(selected, original) else {
     return Ok(None)
   }
-  let source : NativeLocalSourceInstallation = HttpsSite(selected)
   self
   .read_adopted_source_material(source, principal, true)
   .map(https_sites => Some({ source: Some(source), environment, https_sites, }))
@@ -402,60 +403,51 @@ pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read
 ///|
 fn NativeLocalJournalCapture::read_adopted_source_material(
   self : Self,
-  source : NativeLocalSourceInstallation,
+  source : NativeLocalInstalledSources,
   principal : String,
   site_material : Bool,
 ) -> Result[
   Array[NativeLocalAdoptedHttpsSiteDocuments]?,
   NativeLocalAdoptionIssue,
 ] {
-  let (source_name, source_body) = source.original_configuration()
-  self
-  .selected_configuration_in_original_read(source_name)
-  .bind(body => {
-    if body != source_body {
-      return Err(SourceChanged)
+  for original in source.originals {
+    let (name, bytes) = original.original_configuration()
+    match self.selected_configuration_in_original_read(name) {
+      Ok(body) if body == bytes => ()
+      Ok(_) => return Err(SourceChanged)
+      Err(issue) => return Err(issue)
     }
-    if source is HttpsSite(site) && site.resident is Some(resident) {
-      let binding = resident.binding
-      match self.selected_configuration_in_original_read(binding.name) {
-        Ok(body) if body == binding.body => ()
-        Ok(_) => return Err(SourceChanged)
-        Err(issue) => return Err(issue)
-      }
+  }
+  guard site_material && source.https_site() is Some(selection) else {
+    return Ok(None)
+  }
+  let count = selection.sites.length().to_int64()
+  if count > 1L {
+    let metadata = operator_metadata_price(
+      operator_metadata_units(count + 2L, 8L * count, 0L, 0L),
+    ) catch {
+      _ => return Err(ConfigurationLimit)
     }
-    if site_material && source is HttpsSite(selection) {
-      let count = selection.sites.length().to_int64()
-      if count > 1L {
-        let metadata = operator_metadata_price(
-          operator_metadata_units(count + 2L, 8L * count, 0L, 0L),
-        ) catch {
-          _ => return Err(ConfigurationLimit)
-        }
-        guard self.fund_saved_result_read_metadata(metadata, metadata) else {
-          return Err(ConfigurationLimit)
-        }
-      }
-      let sites = Array(capacity=selection.sites.length())
-      for selected in selection.sites {
-        match self.selected_configuration_in_original_read(selected.site_file) {
-          Err(issue) => return Err(issue)
-          Ok(site) =>
-            sites.push({
-              profile: selected.profile_wire,
-              profile_version: selected.profile_version,
-              site_file: selected.site_file,
-              site,
-              principal,
-              capture: self,
-            })
-        }
-      }
-      Ok(Some(sites))
-    } else {
-      Ok(None)
+    guard self.fund_saved_result_read_metadata(metadata, metadata) else {
+      return Err(ConfigurationLimit)
     }
-  })
+  }
+  let sites = Array(capacity=selection.sites.length())
+  for selected in selection.sites {
+    match self.selected_configuration_in_original_read(selected.site_file) {
+      Err(issue) => return Err(issue)
+      Ok(site) =>
+        sites.push({
+          profile: selected.profile_wire,
+          profile_version: selected.profile_version,
+          site_file: selected.site_file,
+          site,
+          principal,
+          capture: self,
+        })
+    }
+  }
+  Ok(Some(sites))
 }
 
 ///|

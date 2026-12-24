@@ -237,61 +237,23 @@ async fn execute_native_local_adoption(
   ) catch {
     @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
   }
-  let (selected_source, declared_file_source, resident_source, https_source) = match
-    settings.source_file {
-    None => (None, None, None, None)
-    Some(file) => {
-      let text = if file == name {
-        configuration
+  let configuration_body = @utf8.encode(configuration)
+  let failure = Ref(None)
+  let sources = settings.admit_source_originals(
+    name,
+    file => {
+      if file == name {
+        configuration_body
       } else {
-        if !settings.installation_files.contains(file) {
-          stop("LocalSourceOriginalNotSelected")
-        }
-        text_file(root, file, 65536L)
+        @utf8.encode(text_file(root, file, 65536L))
       }
-      let installation = local_prepare_source_installation(
-        file,
-        text,
-        operator_configuration=file == name,
-      )
-      if settings.inline_https_with_resident {
-        let inline = local_prepare_source_installation(
-          name,
-          configuration,
-          operator_configuration=true,
-        )
-        guard installation is Resident(resident) &&
-          inline is HttpsSite(site) &&
-          inline.site_file_is_selected(settings.installation_files) else {
-          stop("LocalSourceOriginalNotSelected")
-        }
-        let site = site.with_resident(resident) catch {
-          @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
-        }
-        (
-          Some((resident.binding.name, resident.binding.body)),
-          None,
-          Some(resident),
-          Some(site),
-        )
-      } else if !installation.site_file_is_selected(settings.installation_files) {
-        stop("LocalSourceOriginalNotSelected")
-      } else {
-        match installation {
-          DeclaredFile(original) =>
-            (Some((original.name, original.body)), Some(original), None, None)
-          Resident(original) =>
-            (
-              Some((original.binding.name, original.binding.body)),
-              None,
-              Some(original),
-              None,
-            )
-          HttpsSite(original) =>
-            (Some((original.name, original.body)), None, None, Some(original))
-        }
-      }
-    }
+    },
+    funding?=local_operator_settings_funding(failure),
+  ) catch {
+    @local_host.NativeLocalOperatorSettingsIssue(issue) =>
+      local_operator_settings_failure(failure, issue)
+    ClientStop(_) as issue => raise issue
+    _ => stop("LocalInputNotAdmitted")
   }
   let (selected_run, run_original) = match settings.run_file {
     None => (None, None)
@@ -329,10 +291,9 @@ async fn execute_native_local_adoption(
     ) {
     stop("LocalCommandPreparationOperationUnavailable")
   }
-  let additional : Array[(String, Bytes)] = []
+  let additional = sources.configuration_originals()
   for
     selected in [
-      selected_source,
       selected_run,
       selected_read,
       selected_reviewer,
@@ -347,16 +308,14 @@ async fn execute_native_local_adoption(
     root,
     {
       configuration_name: name,
-      configuration_body: @utf8.encode(configuration),
+      configuration_body,
       settings,
       environment_name: environment_file,
       environment_evidence: evidence_cid,
       environment_body: @utf8.encode(environment),
       environment: check_environment,
       run_original,
-      declared_file_source,
-      resident_source,
-      https_source,
+      sources,
       model_authorization,
     },
     selected_files,
