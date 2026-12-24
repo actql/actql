@@ -393,6 +393,8 @@ pub(all) enum InstalledHttpSourceProjection {
     InstalledHttpSourcePosition,
   )
   ContinueFollowup(InstalledHttpSourceFollowupContinuation)
+  /// The original rows inspected before projection, including repeated rows.
+  ObservedRows(Int32, InstalledHttpSourceProjection)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -637,6 +639,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   let funded_capacity = Ref(initial_capacity)
   let mut retained_keys = 0L
   let mut retained_key_units = 0L
+  let mut remaining_observed_rows = bounds.max_rows.to_int64()
   let mut received_bytes = 0L
   let mut largest_received_body = 0
   let fund = fn(
@@ -804,6 +807,17 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       (codec.consume)(evidence.request, reply, position.remaining_rows)
       .map_err(issue => Codec(issue))
       .bind(projected => {
+        let projected = match projected {
+          ObservedRows(rows, projection) => {
+            let count = rows.to_int64()
+            guard count >= 0L && count <= remaining_observed_rows else {
+              return Err(RowLimit)
+            }
+            remaining_observed_rows -= count
+            projection
+          }
+          _ => projected
+        }
         let keys = match projected {
           TypedRows(page) if codec.response_capacity is Some(_) =>
             Some(page.row_keys)
@@ -848,6 +862,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             bind_followups(followups).map(requests => {
               @reader.ContinueFollowup(Children(requests))
             })
+          ObservedRows(_, _) => Err(ForeignResponse)
           TypedRows(page) =>
             bind_position(page.position).map(position => {
               @reader.Rows(

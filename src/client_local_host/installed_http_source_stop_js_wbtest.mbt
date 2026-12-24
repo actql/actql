@@ -565,7 +565,17 @@ async test "original RowRun settles continued children before sending siblings a
       position,
     })
   }
-  for max_responses in [8, 5] {
+  for
+    (max_responses, too_many_observations) in [
+      (8, false),
+      (5, false),
+      (8, true),
+    ] {
+    let expected_exchanges = if too_many_observations {
+      5
+    } else {
+      max_responses
+    }
     let provider = installed_json_source_reader_capacity(
       [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
       1,
@@ -630,33 +640,39 @@ async test "original RowRun settles continued children before sending siblings a
             return Err("unexpected original response")
           }
           accepted.push(requested.path)
-          match ordinal {
+          let projection = match ordinal {
             0 =>
-              Ok(
-                Followups(
-                  [
-                    { request: request(paths[1]), key: "first", },
-                    { request: request(paths[6]), key: "sibling", },
-                  ],
-                  Cursor("next"),
-                ),
+              Followups(
+                [
+                  { request: request(paths[1]), key: "first", },
+                  { request: request(paths[6]), key: "sibling", },
+                ],
+                Cursor("next"),
               )
-            1 => Ok(ContinueFollowup(Next(request(paths[2]))))
-            2 => Ok(ContinueFollowup(Next(request(paths[3]))))
+            1 => ContinueFollowup(Next(request(paths[2])))
+            2 => ContinueFollowup(Next(request(paths[3])))
             3 =>
-              Ok(
-                ContinueFollowup(
-                  Children([
-                    { request: request(paths[4]), key: "first/replies", },
-                  ]),
-                ),
+              ContinueFollowup(
+                Children([{ request: request(paths[4]), key: "first/replies", }]),
               )
-            4 => Ok(ContinueFollowup(Next(request(paths[5]))))
-            5 => Ok(rows(1, Done))
-            6 => Ok(rows(2, Done))
-            7 => Ok(rows(3, Done))
-            _ => Err("unexpected extra response")
+            4 => ContinueFollowup(Next(request(paths[5])))
+            5 => rows(1, Done)
+            6 => rows(2, Done)
+            7 => rows(3, Done)
+            _ => return Err("unexpected extra response")
           }
+          let observed = match ordinal {
+            0 | 2 | 3 => 1
+            4 if too_many_observations => 1
+            _ => 0
+          }
+          Ok(
+            if observed == 0 {
+              projection
+            } else {
+              ObservedRows(observed, projection)
+            },
+          )
         },
       },
       request => {
@@ -705,22 +721,26 @@ async test "original RowRun settles continued children before sending siblings a
       _ => Err("unexpected retry"),
       () => true,
     )
-    assert_eq(sent, paths[:max_responses].to_owned())
+    assert_eq(sent, paths[:expected_exchanges].to_owned())
     assert_eq(accepted, sent)
     let spent = @resources.ledger_usage(ledger)
     assert_eq(spent.attempts, before.attempts + 1)
     assert_eq(
       spent.transferred_bytes - before.transferred_bytes,
-      max_responses.to_int64() * 4L,
+      expected_exchanges.to_int64() * 4L,
     )
-    if max_responses == 8 {
+    if expected_exchanges == paths.length() {
       guard capture is Ok(captured) else {
         fail("the original RowRun must capture after its final transport ACK")
       }
       let original_rows = @row_source_host.row_capture_original_read(captured).unwrap()
       assert_eq(@execution.supplied_relation_read_row_count(original_rows), 3)
     } else {
-      assert_true(capture is Err(RequestLimit))
+      if too_many_observations {
+        assert_true(capture is Err(RowLimit))
+      } else {
+        assert_true(capture is Err(RequestLimit))
+      }
       let held = read.run.unwrap()
       assert_true(retire_installed_source_read(read) is Err(_))
       assert_true(read.run is Some(run) && physical_equal(run, held))

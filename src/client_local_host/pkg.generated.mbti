@@ -3496,6 +3496,7 @@ pub(all) enum InstalledHttpSourceProjection {
   ObservationAfter(Int64)
   Followups(FixedArray[InstalledHttpSourceFollowup], InstalledHttpSourcePosition)
   ContinueFollowup(InstalledHttpSourceFollowupContinuation)
+  ObservedRows(Int32, InstalledHttpSourceProjection)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
