@@ -432,7 +432,8 @@ fn installed_source_reader_retained_inventory(
 // Shared original reader frame; protocol-specific inventories add only DATA.
 fn installed_source_reader_fixed_retention_inventory() -> @execution.PreparationRepresentationUnits {
   // Source-owned reader frame, handle/custody/binding envelopes, captured
-  // methods and callback environments, provider invocation context/limits,
+  // methods and callback environments (including the codec request, consume,
+  // and retire callbacks), provider invocation context/limits,
   // prepared reader/state, two projected-name vectors and two protocol-state
   // headers. Legacy JSON uses identity/cursor Sets. Portable cursor mode
   // reuses the cursor-Set header for its one progress record; its fields,
@@ -781,16 +782,18 @@ fn installed_threaded_source_capacity(
     is Some(text) else {
     return None
   }
-  // Sequence frame/closures, provider operations, sets, and original page/id vectors. Per control: the <=20-field Catalog control,
-  // page/comparison limits, pending Option/request and cursor/id maps. Per
+  // The shared Reader already retains the codec callbacks. The installed
+  // operation descriptors are borrowed; the continuation has no separate
+  // table of provider functions. Keep the sequence state, sets and original
+  // page/id vectors here. Per control: the <=20-field Catalog control, page
+  // and comparison limits, pending Option/request and cursor/id maps. Per
   // page: original response hash/rows/cursor/facts and request associations.
   // Three row/field reference views cover original, replies and coalescence;
   // checked values are retained once while all views overlap. Only declared
   // composite cells need the full value-node allowance in addition to a cell.
   let retained : @execution.PreparationRepresentationUnits = {
-    record_headers: 24L + 39L + 12L * controls + 8L * pages + 8L * rows,
+    record_headers: 24L + 12L * controls + 8L * pages + 8L * rows,
     reference_slots: 70L +
-    39L +
     60L * controls +
     24L * pages +
     20L * rows +
