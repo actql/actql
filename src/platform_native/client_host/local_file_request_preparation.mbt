@@ -91,7 +91,11 @@ pub fn NativeLocalFileRun::request_source_readers(
     self.declared_sources(),
     site,
   )
-  if adopted is Some(adopted) {
+  if adopted is Some(adopted) &&
+    adopted.originals.any(source => source is Resident(_)) {
+    // Request preparation suspends the original Journal Read. Lend the
+    // checked root now and leave the physical opening to the selected reader.
+    let root = journal.managed_root_path_in_original_read()
     for source in adopted.originals {
       if source is Resident(original) {
         let physical = Ref(None)
@@ -102,12 +106,13 @@ pub fn NativeLocalFileRun::request_source_readers(
               if physical.val is Some(ready) {
                 return Ok(ready)
               }
-              guard journal.managed_root_path_in_original_read()
-                is Ok(Some(root)) else {
-                return Err(Installation)
+              let path = match root {
+                Ok(Some(path)) => path
+                Ok(None) => return Err(Installation)
+                Err(issue) => return Err(Authority(issue))
               }
               resident_whole_source_physical(original.settings, cooperative).map(port => {
-                  let ready = (port, root)
+                  let ready = (port, path)
                   physical.val = Some(ready)
                   ready
                 },
