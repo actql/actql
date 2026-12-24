@@ -718,7 +718,8 @@ fn original_values_terminal_failure(
       | GraphDeltaRejected(_)
       | GraphNumericPropertyInput
       | GraphOutputLimit
-      | GraphSubgraphSelectionRejected,
+      | GraphSubgraphSelectionRejected
+      | GraphDuplicateNodeKey,
     ) {
     return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
   }

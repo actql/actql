@@ -1626,6 +1626,7 @@ fn installed_original_filter_driver_case(
               "FixedCompute.GraphNumericPropertyInput"
             GraphSubgraphSelectionRejected =>
               "FixedCompute.GraphSubgraphSelectionRejected"
+            GraphDuplicateNodeKey => "FixedCompute.GraphDuplicateNodeKey"
             Cost(_) => "FixedCompute.Cost"
             Guard(_) => "FixedCompute.Guard"
           }

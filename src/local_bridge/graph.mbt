@@ -22,6 +22,7 @@ pub(all) enum GraphBridgeIssue {
   InvalidGraphKernel
   GraphInputUnavailable
   InvalidGraphRecord(Int32)
+  DuplicateGraphNodeKey(Int32)
   GraphWorkspaceLimit
   GraphControlWorkLimit
   GraphRelationOutput(@execution.CaptureIssue)

@@ -1024,8 +1024,14 @@ fn advance_execution(
               return Ok(poll)
             }
           }
-          Ok(@bridge.Failed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+          Ok(@bridge.Failed(cause, progress~, work~)) => {
+            let failure = match cause {
+              @bridge.DuplicateGraphNodeKey(_) =>
+                @connector.GraphDuplicateNodeKey
+              _ => issue()
+            }
+            guard terminal_poll(value, progress, work, false, failure~)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)

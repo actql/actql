@@ -174,6 +174,12 @@ fn graph_step(
           )
         }
         match appended {
+          Err(Storage(DuplicateNodeKey)) =>
+            return @bounded.Failed(
+              DuplicateGraphNodeKey(state.row),
+              progress,
+              used,
+            )
           Err(_) =>
             return @bounded.Failed(
               InvalidGraphRecord(state.row),

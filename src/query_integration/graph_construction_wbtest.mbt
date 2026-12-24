@@ -2245,7 +2245,7 @@ test "keyed constructor rejects identical duplicate nodes" {
   ).unwrap()
   assert_true(
     keyed_bridge_terminal(active)
-    is @local_bridge.Failed(@local_bridge.InvalidGraphRecord(1), ..),
+    is @local_bridge.Failed(@local_bridge.DuplicateGraphNodeKey(1), ..),
   )
   assert_true(@local_bridge.cleanup_rows_to_graph(active).unwrap())
   assert_false(@local_bridge.rows_to_graph_cleanup_pending(active))

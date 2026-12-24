@@ -1731,6 +1731,8 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-graph-numeric-property-input"
     GraphSubgraphSelectionRejected =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-graph-subgraph-selection-rejected"
+    GraphDuplicateNodeKey =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-duplicate-node-key"
     GraphWorkLimit =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-graph-work-limit"
     GraphWorkspaceLimit =>

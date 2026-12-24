@@ -85,6 +85,7 @@ fn local_managed_compute_failure_cause(
         "compute.graph_numeric_property_input"
       @connector.GraphSubgraphSelectionRejected =>
         "compute.graph_subgraph_selection_rejected"
+      @connector.GraphDuplicateNodeKey => "compute.graph_duplicate_node_key"
       @connector.GraphWorkLimit => "compute.graph_work_limit"
       @connector.GraphWorkspaceLimit => "compute.graph_workspace_limit"
       @connector.GraphOutputLimit => "compute.graph_output_limit"

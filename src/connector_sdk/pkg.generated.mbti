@@ -389,6 +389,7 @@ pub(all) enum FixedComputeIssue {
   GraphOutputLimit
   GraphNumericPropertyInput
   GraphSubgraphSelectionRejected
+  GraphDuplicateNodeKey
 }
 pub fn FixedComputeIssue::is_data_rejection(Self) -> Bool
 
