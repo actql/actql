@@ -3,7 +3,7 @@ priv struct InstalledLocalModelRequest {
   plan : @installed_host.NativeLocalModelCompilationPlan
   approval : @installed_host.NativeLocalModelApproval?
   source : @installed_host.NativeLocalModelSource?
-  catalog : (String, @duckdb_node.NodeInstalledCooperativeSourceRead)?
+  catalog : (String, @engine.InstalledEngineSourceRead)?
 }
 
 ///|
@@ -20,7 +20,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   prepared : @host.PreparedClientProgram,
   contracts : @client.ClientInstalledSequenceContracts,
   source : @installed_host.NativeLocalModelSource?,
-  read : (String) -> @duckdb_node.NodeInstalledCooperativeSourceRead,
+  read : (String) -> @engine.InstalledEngineSourceRead,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
   let catalog = if source is Some(ResidentModelSource(selected)) {
     guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {

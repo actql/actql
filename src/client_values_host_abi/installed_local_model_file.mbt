@@ -34,9 +34,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       component_factory,
       components_factory,
       managed_root=original.catalog.map(pair => pair.0),
-      cooperative=original.catalog.map(pair => {
-        @duckdb_node.node_installed_cooperative_source_read(pair.1)
-      }),
+      cooperative=original.catalog.map(pair => pair.1),
     )
     .map_err(issue => {
       match issue {

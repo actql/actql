@@ -32,29 +32,10 @@ priv struct InstalledLocalSubmissionRestart {
 }
 
 ///|
-#external
-pub type NodeInstalledEngine
+pub type NodeInstalledEngine = @engine.NodeInstalledEngine
 
 ///|
-pub type NodeInstalledEngineLoader = (String) -> @js_async.Promise[
-  NodeInstalledEngine,
-]
-
-///|
-extern "js" fn node_catalog_engine_read(
-  load : NodeInstalledEngineLoader,
-  registration : String,
-) -> @duckdb_node.NodeInstalledCooperativeSourceRead =
-  #| (load, registration) => limits => async (...args) =>
-  #|   (await load(registration)).read(limits)(...args)
-
-///|
-extern "js" fn node_catalog_engine_compute(
-  load : NodeInstalledEngineLoader,
-  registration : String,
-) -> @duckdb_node.NodeInstalledCooperativeCompute =
-  #| (load, registration) => limits => async (...args) =>
-  #|   (await load(registration)).compute(limits)(...args)
+pub type NodeInstalledEngineLoader = @engine.NodeInstalledEngineLoader
 
 ///|
 priv struct InstalledLocalSourcePorts {
@@ -1211,13 +1192,8 @@ async fn InstalledLocalSubmission::run_computation(
         }
       })
     }
-    let catalog_read = registration => {
-      node_catalog_engine_read(physical.engine, registration)
-    }
     let cooperative_read = registration => {
-      @duckdb_node.node_installed_cooperative_source_read(
-        catalog_read(registration),
-      )
+      @engine.installed_engine_read(physical.engine, registration)
     }
     let model = if selected is Some(Model(source)) {
       Some(
@@ -1232,7 +1208,7 @@ async fn InstalledLocalSubmission::run_computation(
             prepared,
             runtime_assets.1,
             source,
-            catalog_read,
+            cooperative_read,
           ),
         ),
       )
@@ -1406,9 +1382,7 @@ async fn InstalledLocalSubmission::run_computation(
             .map_err(issue => SourceWork(issue))
           },
           compute: Some(
-            @duckdb_node.node_installed_cooperative_compute(
-              node_catalog_engine_compute(physical.engine, registration),
-            ),
+            @engine.installed_engine_compute(physical.engine, registration),
           ),
           original: self.resident,
         }
