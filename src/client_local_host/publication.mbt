@@ -52,13 +52,19 @@ pub fn LocalValuesExecution::prepare_result_export(
     return Err(UnknownResult)
   }
   guard self.publication_original_for_task(task) is Some(producer) else {
-    guard read_physical_result is Some(read) else { return Err(MissingOutput) }
-    return read(task, limits).bind(output => {
+    let output = match read_physical_result {
+      Some(read) => read(task, limits)
+      // A captured Source owns its original relation, outside the Local
+      // Compute producer inventory.
+      None if task < @strategy.captured_compute_first_task(self.run) => Ok(None)
+      None => return Err(MissingOutput)
+    }
+    return output.bind(converted => {
       @publication_host.prepare_captured_result_publication_export(
         self.run,
         result_index,
         limits,
-        converted_output?=output,
+        converted_output?=converted,
       )
       .map_err(issue => LocalValuesResultExportIssue::Export(issue))
       .map(stream => { stream, bridge: None, closed: false, })
