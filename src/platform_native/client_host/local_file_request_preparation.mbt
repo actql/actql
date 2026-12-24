@@ -85,10 +85,11 @@ pub fn NativeLocalFileRun::request_source_readers(
   adopted : NativeLocalInstalledSources?,
   journal : NativeLocalJournalCapture,
   site : NativeLocalSiteSources?,
+  declarations~ : NativeLocalDeclaredFileSources?,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> NativeLocalRequestSourceReaders {
   let readers = native_local_declared_request_readers(
-    self.declared_sources(),
+    declarations,
     self.project_site,
   )
   if site is Some(adopted_site) {

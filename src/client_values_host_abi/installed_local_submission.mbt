@@ -1372,6 +1372,7 @@ async fn InstalledLocalSubmission::run_computation(
           adopted_sources,
           journal,
           None,
+          declarations=self.file.declared_sources(),
           cooperative=Some(cooperative_read),
         )
         let (configuration, installations) = require_installed_local_submission(
@@ -1427,6 +1428,7 @@ async fn InstalledLocalSubmission::run_computation(
           adopted_sources,
           journal,
           physical.site,
+          declarations=self.file.declared_sources(),
           cooperative=Some(cooperative_read),
         )
         (
