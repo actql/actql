@@ -2817,7 +2817,7 @@ pub(all) struct ClientLocalRunInstallationData {
   retention : @run_publication.PublicationContract
   retention_policy_wire : String
   source_free : ClientLocalValuesInstallationData?
-  compute_registration : String?
+  compute_engine : @decode_core.Cursor?
 }
 
 #derive(Eq, @debug.Debug)

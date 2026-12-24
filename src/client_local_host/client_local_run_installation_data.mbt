@@ -30,7 +30,7 @@ pub(all) struct ClientLocalRunInstallationData {
   retention : @publication.PublicationContract
   retention_policy_wire : String
   source_free : ClientLocalValuesInstallationData?
-  compute_registration : String?
+  compute_engine : @decode.Cursor?
 }
 
 ///|
@@ -129,7 +129,7 @@ fn local_run_installation_data(
   let run = @decode.closed_object(local_run_data_setting(native, "run"), [
     "namespace_id", "store_name", "store_authority_cid", "store_capacity_bytes",
     "store_objects", "store_record_bytes", "result_payload_bytes", "retention_policy_wire",
-    "source_free", "compute_registration",
+    "source_free", "compute_engine",
   ]).unwrap_or_else(() => {
     raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
   })
@@ -186,9 +186,7 @@ fn local_run_installation_data(
         raise LocalRunInstallationDataStop(InvalidLocalValuesInstallation)
       None => None
     },
-    compute_registration: @decode.lookup(run, "compute_registration").map(_ => {
-      local_run_data_text(run, "compute_registration", maximum=128)
-    }),
+    compute_engine: @decode.lookup(run, "compute_engine"),
   }
 }
 
@@ -351,6 +349,6 @@ pub fn admit_client_local_standard_saved_store(
     retention,
     retention_policy_wire,
     source_free: None,
-    compute_registration: None,
+    compute_engine: None,
   })
 }

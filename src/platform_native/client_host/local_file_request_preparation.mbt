@@ -54,8 +54,8 @@ priv struct NativeLocalCatalogReadPort {
 
 ///|
 pub struct NativeLocalFileCompute {
-  settings : NativeLocalResidentSourceSettings
-  physical : @resident.ResidentCooperativeCompute?
+  priv settings : NativeLocalRegisteredComputeSettings
+  priv physical : @resident.ResidentCooperativeCompute?
 }
 
 ///|
@@ -100,22 +100,25 @@ pub fn NativeLocalFileRun::request_source_readers(
   site : NativeLocalSiteSources?,
   declarations~ : NativeLocalDeclaredFileSources?,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
-  compute_registration~ : String? = None,
+  compute_engine~ : @decode.Cursor? = None,
   cooperative_compute~ : ((String) -> @resident.ResidentCooperativeCompute)? = None,
 ) -> NativeLocalRequestSourceReaders {
-  let compute = match compute_registration {
+  let compute = match compute_engine {
     None => Ok(None)
-    Some(registration) =>
-      match
-        adopted.bind(originals => originals.compute_settings(registration)) {
-        None => Err(NativeLocalFilePreparationIssue::Installation)
-        Some(settings) =>
-          Ok(
-            Some({
-              settings,
-              physical: cooperative_compute.map(lend => lend(registration)),
+    Some(original) =>
+      try {
+        let settings = native_local_registered_compute_settings(original)
+        Ok(
+          Some({
+            settings,
+            physical: cooperative_compute.map(lend => {
+              lend(settings.engine_registration)
             }),
-          )
+          }),
+        )
+      } catch {
+        NativeLocalOperatorSettingsIssue(_) =>
+          Err(NativeLocalFilePreparationIssue::Installation)
       }
   }
   let readers = native_local_declared_request_readers(

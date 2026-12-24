@@ -597,22 +597,6 @@ pub fn NativeLocalInstalledSources::resident(
 }
 
 ///|
-fn NativeLocalInstalledSources::compute_settings(
-  self : Self,
-  registration : String,
-) -> NativeLocalResidentSourceSettings? {
-  let mut selected = None
-  for source in self.originals {
-    if source is Resident(original) &&
-      original.settings.engine_registration == registration {
-      guard selected is None else { return None }
-      selected = Some(original.settings)
-    }
-  }
-  selected
-}
-
-///|
 fn NativeLocalInstalledSources::catalog_source_bindings(
   self : Self,
 ) -> Array[(String, String)] {
@@ -1081,13 +1065,7 @@ fn local_resident_source_installation(
   ).unwrap_or_else(() => {
     operator_settings_stop("InvalidLocalSourceInstallation")
   })
-  let engine = source_object(source, "engine", ["registration", "library"])
-  let engine_registration = source_text(engine, "registration")
-  guard @native_engine.installed_native_source_engine(engine_registration)
-    is Some(_) else {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  }
-  let engine_library = source_text(engine, "library")
+  let (engine_registration, engine_library) = source_registered_engine(source)
   let sources = [local_resident_source_binding(source, body, funding)]
   if @decode.lookup(source, "additional_sources") is Some(additional) {
     let count = @decode.array_length(additional).unwrap_or_else(() => {
@@ -1133,6 +1111,72 @@ fn local_resident_source_installation(
     retained_bytes: source_bytes(ledger, "retained_bytes"),
     execution_bytes: source_bytes(ledger, "execution_bytes"),
   }
+  let compute = source_registered_compute_policy(
+    source,
+    engine_registration,
+    engine_library,
+    ledger.planning_work,
+  )
+  let installed_contracts = @local.prepare_installed_sequence_contracts(
+    registry,
+    values_body,
+    Some(fragment_contract_body),
+    None,
+  ).unwrap_or_else(() => {
+    operator_settings_stop("InvalidLocalSourceInstalledContracts")
+  })
+  {
+    sources,
+    query_aliases: local_resident_source_query_aliases(source, sources, funding),
+    engine_registration,
+    engine_library,
+    query_contract_body,
+    evidence_contract_body,
+    fragment_contract_body,
+    installed_contracts,
+    values_body,
+    ledger,
+    dispatch: compute.dispatch,
+    estimates: compute.estimates,
+    search: compute.search,
+    imports: compute.imports,
+    transfer_bytes: compute.transfer_bytes,
+    execution_bytes: compute.execution_bytes,
+  }
+}
+
+///|
+priv struct NativeLocalRegisteredComputeSettings {
+  engine_registration : String
+  engine_library : String
+  dispatch : @dispatch.TaskDispatchLimits
+  estimates : Array[@dispatch.DispatchEstimateProfile]
+  search : @strategy.SearchLimits
+  imports : @source_native.NativeComputeImportLimits
+  transfer_bytes : Int64
+  execution_bytes : Int64
+}
+
+///|
+fn source_registered_engine(
+  source : @decode.ObjectView,
+) -> (String, String) raise NativeLocalOperatorSettingsIssue {
+  let engine = source_object(source, "engine", ["registration", "library"])
+  let engine_registration = source_text(engine, "registration")
+  guard @native_engine.installed_native_source_engine(engine_registration)
+    is Some(_) else {
+    operator_settings_stop("InvalidLocalSourceInstallation")
+  }
+  (engine_registration, source_text(engine, "library"))
+}
+
+///|
+fn source_registered_compute_policy(
+  source : @decode.ObjectView,
+  engine_registration : String,
+  engine_library : String,
+  planning_work : Int32,
+) -> NativeLocalRegisteredComputeSettings raise NativeLocalOperatorSettingsIssue {
   let dispatch = source_dispatch_limits(
     source_object(source, "dispatch", [
       "input_entries", "input_name_bytes", "candidate_work", "capacity", "local_execution",
@@ -1147,9 +1191,7 @@ fn local_resident_source_installation(
   let search = source_object(source, "search", [
     "max_offers", "max_strategies", "max_work", "max_revisions",
   ])
-  let defaults = @strategy.SearchLimits::from_planning_work(
-    ledger.planning_work,
-  )
+  let defaults = @strategy.SearchLimits::from_planning_work(planning_work)
   let limit = (field, fallback) => {
     match @decode.field(search, field) {
       Missing | ExplicitNull => fallback
@@ -1174,25 +1216,9 @@ fn local_resident_source_installation(
   }
   let transfer_bytes = source_bytes(source, "transfer_bytes")
   let execution_bytes = source_bytes(source, "execution_bytes")
-  let installed_contracts = @local.prepare_installed_sequence_contracts(
-    registry,
-    values_body,
-    Some(fragment_contract_body),
-    None,
-  ).unwrap_or_else(() => {
-    operator_settings_stop("InvalidLocalSourceInstalledContracts")
-  })
   {
-    sources,
-    query_aliases: local_resident_source_query_aliases(source, sources, funding),
     engine_registration,
     engine_library,
-    query_contract_body,
-    evidence_contract_body,
-    fragment_contract_body,
-    installed_contracts,
-    values_body,
-    ledger,
     dispatch,
     estimates,
     search,
@@ -1200,6 +1226,29 @@ fn local_resident_source_installation(
     transfer_bytes,
     execution_bytes,
   }
+}
+
+///|
+fn native_local_registered_compute_settings(
+  original : @decode.Cursor,
+) -> NativeLocalRegisteredComputeSettings raise NativeLocalOperatorSettingsIssue {
+  let fields = @decode.closed_object(original, [
+    "engine", "dispatch", "estimates", "search", "imports", "transfer_bytes", "execution_bytes",
+  ]).unwrap_or_else(() => {
+    operator_settings_stop("InvalidLocalComputeInstallation")
+  })
+  let (registration, library) = source_registered_engine(fields)
+  let policy = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap_or_else(() => {
+    operator_settings_stop("InvalidLocalComputeInstallation")
+  })
+  source_registered_compute_policy(
+    fields,
+    registration,
+    library,
+    policy.planning_work,
+  )
 }
 
 ///|

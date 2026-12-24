@@ -1404,7 +1404,7 @@ async fn InstalledLocalSubmission::run_computation(
           physical.site,
           declarations=self.file.declared_sources(),
           cooperative=Some(cooperative_read),
-          compute_registration=installation.compute_registration,
+          compute_engine=installation.compute_engine,
           cooperative_compute=Some(registration => {
             @engine.installed_engine_compute(physical.engine, registration)
           }),
