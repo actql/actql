@@ -171,17 +171,32 @@ fn NativeLocalSiteReadRequest::metadata_current(
   journal : NativeLocalJournalCapture,
   metadata : NativeLocalSiteReadMetadata,
 ) -> Bool {
-  let check = authorized => authorized() && (self.current)()
   guard self.read_scope is Some(scope) &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return false
   }
+  let check = authorized => {
+    match authorized() {
+      Ok(_) => (self.current)()
+      Err(NativeClientValuesWorkIssue::AuthorizationDenied as issue) => {
+        // The physical guard only sees false. Keep this Read's Account denial
+        // on the original Work so its terminal report preserves the cause.
+        scope.access.base.retain(issue) |> ignore
+        false
+      }
+      Err(_) => false
+    }
+  }
   match scope.phase {
     SourceExecution =>
-      self.with_original_read(journal, check, metadata=Some(metadata))
+      self.with_original_read_authorization(
+        journal,
+        check,
+        metadata=Some(metadata),
+      )
       is Ok(true)
     OriginalReadBorrowed =>
-      scope.access.base.in_original_read(
+      scope.access.base.in_original_read_with_authorization(
         (_, authorized) => Ok(check(authorized)),
         source=scope.access.source,
         metadata=Some(metadata),
