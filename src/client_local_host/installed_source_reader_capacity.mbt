@@ -22,9 +22,23 @@ fn installed_source_response_workspace(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
+  installed_source_response_workspace_with_key_extent(
+    bytes, nodes, depth, bytes, bytes,
+  )
+}
+
+///|
+fn installed_source_response_workspace_with_key_extent(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  key_bytes : Int32,
+  largest_key_bytes : Int32,
+) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_literal_construction_extent(bytes, nodes, depth)
     is Some(literal) &&
-    scalar_snapshot_name_normalization_layout(bytes) is Some(normalization) else {
+    scalar_snapshot_name_normalization_layout(largest_key_bytes)
+    is Some(normalization) else {
     return None
   }
   // Reuse ONLY the decoder's structural families. Each category is separately
@@ -60,7 +74,7 @@ fn installed_source_response_workspace(
     reference_slots: 0L,
     scalar_words: 0L,
     owned_utf16_units: bytes.to_int64() +
-    @canonical.nfc_lf_retained_output_units(bytes.to_int64()).unwrap(),
+    @canonical.nfc_lf_retained_output_units(key_bytes.to_int64()).unwrap(),
     owned_wire_bytes: 0L,
   }
   @execution.compose_preparation_representation([
@@ -1008,12 +1022,13 @@ fn installed_streamed_source_sequence_capacity_for_limits(
   body : Int32,
   fund_row_keys~ : Bool = false,
   observed_response_nodes~ : Int32? = None,
+  response_workspace~ : (Int32, Int32, Int32) -> @execution.PreparationRepresentationUnits? = installed_source_response_workspace,
 ) -> @execution.ExecutionCapacity? {
   guard installed_json_source_reader_capacity_for_limits(
       limits,
       columns,
       secret_bytes,
-      installed_source_response_workspace,
+      response_workspace,
       streamed=Some((received, responses, body)),
       fund_row_keys~,
       observed_response_nodes~,

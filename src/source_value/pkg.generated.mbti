@@ -39,7 +39,7 @@ pub fn json_source_preflight_control_extent() -> JsonSourcePreflightControlExten
 
 pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64, keep_spans? : Bool) -> JsonLiteralConstructionExtent?
 
-pub fn json_wire_node_upper(Bytes) -> Int32
+pub fn observe_json_wire_structure(Bytes, Int32) -> JsonWireStructure
 
 pub fn parse_json(String, ParseLimits, source_path? : String) -> Result[Node, ParseError]
 
@@ -192,6 +192,13 @@ pub enum JsonSourcePreflightPoll {
   JsonSourceContinue(work~ : Int32)
   JsonSourceReady(JsonSourceGeometry, work~ : Int32)
   JsonSourceFailed(ParseError, work~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsonWireStructure {
+  node_upper : Int32
+  key_bytes : Int32
+  largest_key_bytes : Int32
 }
 
 #derive(@debug.Debug)

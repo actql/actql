@@ -90,17 +90,24 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
     received_bytes: first.received_bytes * 2L,
     received_responses: 2,
   }
-  let nodes = @source.json_wire_node_upper(first.body())
-  let single_nodes = nodes.to_int64()
-  let prefix_nodes = 2L * single_nodes
+  let single_structure = empty_projected_response_structure.observe(
+    first.body(),
+    limits.response_nodes,
+    limits.response_depth,
+  )
+  let prefix_structure = single_structure.observe(
+    first.body(),
+    limits.response_nodes,
+    limits.response_depth,
+  )
   let single = installed_projected_http_response_capacity(
-    limits, 2, 256, first, single_nodes, nodes,
+    limits, 2, 256, first, single_structure,
   ).unwrap()
   let prefix = installed_projected_http_response_capacity(
-    limits, 2, 256, two, prefix_nodes, nodes,
+    limits, 2, 256, two, prefix_structure,
   ).unwrap()
   let output_only = installed_projected_http_response_capacity(
-    limits, 1, 256, two, prefix_nodes, nodes,
+    limits, 1, 256, two, prefix_structure,
   ).unwrap()
   let layout = installed_projected_list_column_capacity([
     @list.column("id", StringType, ["id"], nullable=false),
@@ -112,8 +119,7 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
     2,
     256,
     two,
-    prefix_nodes,
-    nodes,
+    prefix_structure,
     layout=Some(layout),
   ).unwrap()
   assert_eq(
@@ -138,8 +144,7 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
       2,
       256,
       { ..two, received_bytes: limits.total_response_bytes + 1L, },
-      prefix_nodes,
-      nodes,
+      prefix_structure,
       layout=Some(layout),
     )
     is Err(ResponseCapacity),
@@ -167,24 +172,16 @@ test "an adopted projected reader funds received data without prepaying its key 
     wire_depth: 32,
   }
   let first = installed_projected_http_capacity(
-    limits,
-    3,
-    0,
-    0L,
-    0,
-    0,
-    prefix_nodes=0L,
-    largest_nodes=0,
+    limits, 3, 0, 0L, 0, 0, empty_projected_response_structure,
   ).unwrap()
   let reply = accepted_list_fixture(b"{\"records\":[{\"Id\":\"001A\"}]}")
-  let nodes = @source.json_wire_node_upper(reply.body())
+  let short_structure = empty_projected_response_structure.observe(
+    reply.body(),
+    limits.response_nodes,
+    limits.response_depth,
+  )
   let received = installed_projected_http_response_capacity(
-    limits,
-    3,
-    0,
-    reply,
-    nodes.to_int64(),
-    nodes,
+    limits, 3, 0, reply, short_structure,
   ).unwrap()
   // The adopted ID limit is unchanged. Key storage uses the actual key on
   // the same RowRun, so its multi-megabyte ceiling is not multiplied by rows.
@@ -197,8 +194,7 @@ test "an adopted projected reader funds received data without prepaying its key 
       0L,
       0,
       0,
-      prefix_nodes=0L,
-      largest_nodes=0,
+      empty_projected_response_structure,
     ).unwrap().execution_bytes,
     first.execution_bytes,
   )
@@ -209,15 +205,21 @@ test "an adopted projected reader funds received data without prepaying its key 
     "{\"records\":[{\"Id\":\"001A\",\"Note\":\"" + text + "\"}]}",
   )
   let reply_with_text = accepted_list_fixture(body)
-  let text_nodes = @source.json_wire_node_upper(body)
-  assert_eq(text_nodes, 5)
+  let text_structure = empty_projected_response_structure.observe(
+    body,
+    limits.response_nodes,
+    limits.response_depth,
+  )
+  assert_eq(text_structure.largest_nodes, 5)
+  assert_eq(text_structure.key_bytes, 13L)
+  assert_eq(text_structure.largest_key_bytes, 7)
+  let incomplete = @source.observe_json_wire_structure(
+    b"{\"a\":[\"not a key\",\"nor this\"],\"unterminated member\"", 3,
+  )
+  assert_eq(incomplete.key_bytes, 20)
+  assert_eq(incomplete.largest_key_bytes, 19)
   let text_capacity = installed_projected_http_response_capacity(
-    limits,
-    3,
-    0,
-    reply_with_text,
-    text_nodes.to_int64(),
-    text_nodes,
+    limits, 3, 0, reply_with_text, text_structure,
   ).unwrap()
   assert_true(text_capacity.retained_bytes > received.retained_bytes)
   assert_true(text_capacity.retained_bytes < 512L * 1024L * 1024L)
@@ -228,8 +230,7 @@ test "an adopted projected reader funds received data without prepaying its key 
       3,
       0,
       { ..reply, largest_received_body: limits.response_bytes + 1, },
-      nodes.to_int64(),
-      nodes,
+      short_structure,
     )
     is Err(ResponseCapacity),
   )
