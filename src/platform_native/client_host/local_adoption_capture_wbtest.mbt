@@ -96,9 +96,18 @@ test "adoption capture snapshots bounded input before I/O and abandonment never 
   let root = open_private_host_test_root(path~)
   assert_true(root.inspect_directory(input.state_name).unwrap() is None)
   root.close().unwrap()
+  let selected = Array::makei(11, index => "selected-\{index}.json")
+  let bounded = prepare_native_local_existing_adoption_capture(
+    { ..input, configuration_files: selected, },
+    epoch_test_crypto(),
+  ).unwrap()
+  assert_eq(bounded.input.configuration_files, selected)
+  assert_true(bounded.original_session() is None)
+  adoption_capture_test_close(bounded)
+  // These entries cannot fit in the manifest even at its minimum entry size.
   let excessive = {
     ..input,
-    configuration_files: Array::make(11, "unused.json"),
+    configuration_files: Array::makei(160, index => "unused-\{index}.json"),
   }
   assert_true(
     prepare_native_local_existing_adoption_capture(
