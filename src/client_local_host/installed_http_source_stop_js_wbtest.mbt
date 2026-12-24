@@ -544,3 +544,190 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     assert_eq(retired.transferred_bytes, spent.transferred_bytes)
   }
 }
+
+///|
+#cfg(target="js")
+async test "original RowRun settles continued children before sending siblings and returning to the list" {
+  let paths = [
+    "/list", "/verify-first", "/history", "/history?cursor=two", "/replies", "/replies?cursor=two",
+    "/sibling", "/list?cursor=next",
+  ]
+  let request = path => InstalledHttpSourceRequest::{
+    operation: "read",
+    path,
+    body: b"",
+  }
+  let rows = (id : Int32, position : InstalledHttpSourcePosition) => {
+    InstalledHttpSourceProjection::Rows({
+      rows_wire: "[{\"id\":\{id}}]",
+      row_count: 1,
+      row_keys: [id.to_string()],
+      position,
+    })
+  }
+  for max_responses in [8, 5] {
+    let provider = installed_json_source_reader_capacity(
+      [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+      1,
+      3,
+    ).unwrap()
+    let plan = effect_operation_source_plan_fixture(
+      whole_inputs=true,
+      provider=Some(provider),
+    )
+    let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+      plan,
+      prepared_installed_effect_managed_requirements(plan),
+    )
+    let owner = begin_preparation_owned_installed_effect_managed_run(
+      initial,
+      input,
+      capacity,
+      plan.prepared,
+      plan.request,
+      plan,
+    ).unwrap()
+    let (declaration, _) = plan.whole_sources[0].unwrap()
+    let (read, original, acquisition, source) = begin_installed_effect_managed_whole_source_read(
+      owner,
+      plan.prepared,
+      plan.request,
+      declaration,
+      0,
+    ).unwrap()
+    let sent = []
+    let accepted = []
+    let can_stop = Ref(false)
+    let before = @resources.ledger_usage(ledger)
+    let capture = capture_installed_http_source(
+      OriginalWholeRead(read, original, acquisition, source),
+      ledger,
+      "continue-original-http-source",
+      {
+        page: { max_bytes: 128, max_nodes: 1000, max_depth: 20, max_rows: 3, },
+        max_rows: 3,
+        max_pages: 2,
+        max_responses,
+        transfer_bytes: 1024L,
+        execution_bytes: 2048L,
+      },
+      {
+        request: (cursor, _) => {
+          Ok(
+            Some(
+              request(if cursor is Some("next") { paths[7] } else { paths[0] }),
+            ),
+          )
+        },
+        retire: None,
+        quota_refusal: None,
+        response_capacity: None,
+        consume: (requested, reply, _) => {
+          let ordinal = accepted.length()
+          guard reply.receipt.use_cid == "original-\{ordinal}" &&
+            reply.received_responses == ordinal + 1 &&
+            requested.path == paths[ordinal] else {
+            return Err("unexpected original response")
+          }
+          accepted.push(requested.path)
+          match ordinal {
+            0 =>
+              Ok(
+                Followups(
+                  [
+                    { request: request(paths[1]), key: "first", },
+                    { request: request(paths[6]), key: "sibling", },
+                  ],
+                  Cursor("next"),
+                ),
+              )
+            1 => Ok(ContinueFollowup(Next(request(paths[2]))))
+            2 => Ok(ContinueFollowup(Next(request(paths[3]))))
+            3 =>
+              Ok(
+                ContinueFollowup(
+                  Children([
+                    { request: request(paths[4]), key: "first/replies", },
+                  ]),
+                ),
+              )
+            4 => Ok(ContinueFollowup(Next(request(paths[5]))))
+            5 => Ok(rows(1, Done))
+            6 => Ok(rows(2, Done))
+            7 => Ok(rows(3, Done))
+            _ => Err("unexpected extra response")
+          }
+        },
+      },
+      request => {
+        Some({
+          operation: request.operation,
+          verb: Get,
+          path: request.path,
+          headers: [],
+          response_headers: [],
+          body: request.body,
+          max_request_bytes: 0,
+          max_response_bytes: 128,
+        })
+      },
+      (request, ordinal, enter, charge) => {
+        guard ordinal == sent.length() &&
+          sent.length() == accepted.length() &&
+          enter() else {
+          return Err("response was not settled before the next physical use")
+        }
+        sent.push(request.path)
+        let body = b"page"
+        guard charge(body) is Ok(response_charge) else {
+          return Err("previous response still owns the RowRun")
+        }
+        if ordinal == paths.length() - 1 {
+          can_stop.val = true
+        }
+        Ok(
+          (
+            {
+              response: {
+                response: { accepted: true, status: 200, headers: [], body, },
+                use_cid: "original-\{ordinal}",
+              },
+              retry_after: None,
+              observed_at_ms: 1L,
+              authorised_until_ms: 99L,
+            },
+            response_charge,
+          ),
+        )
+      },
+      () => can_stop.val,
+      () => true,
+      _ => Err("unexpected retry"),
+      () => true,
+    )
+    assert_eq(sent, paths[:max_responses].to_owned())
+    assert_eq(accepted, sent)
+    let spent = @resources.ledger_usage(ledger)
+    assert_eq(spent.attempts, before.attempts + 1)
+    assert_eq(
+      spent.transferred_bytes - before.transferred_bytes,
+      max_responses.to_int64() * 4L,
+    )
+    if max_responses == 8 {
+      guard capture is Ok(captured) else {
+        fail("the original RowRun must capture after its final transport ACK")
+      }
+      let original_rows = @row_source_host.row_capture_original_read(captured).unwrap()
+      assert_eq(@execution.supplied_relation_read_row_count(original_rows), 3)
+    } else {
+      assert_true(capture is Err(RequestLimit))
+      let held = read.run.unwrap()
+      assert_true(retire_installed_source_read(read) is Err(_))
+      assert_true(read.run is Some(run) && physical_equal(run, held))
+    }
+    can_stop.val = true
+    retire_installed_source_read(read).unwrap()
+    retire_installed_managed_run(owner).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
+}

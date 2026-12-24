@@ -361,6 +361,12 @@ pub(all) struct InstalledHttpSourceFollowup {
 }
 
 ///|
+pub(all) enum InstalledHttpSourceFollowupContinuation {
+  Next(InstalledHttpSourceRequest)
+  Children(FixedArray[InstalledHttpSourceFollowup])
+}
+
+///|
 pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
@@ -386,6 +392,7 @@ pub(all) enum InstalledHttpSourceProjection {
     FixedArray[InstalledHttpSourceFollowup],
     InstalledHttpSourcePosition,
   )
+  ContinueFollowup(InstalledHttpSourceFollowupContinuation)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -668,6 +675,16 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       None => Err(InvalidRequest)
     }
   }
+  let bind_followups = (followups : FixedArray[InstalledHttpSourceFollowup]) => {
+    let requests : Array[@reader.ReadFollowup] = []
+    for followup in followups {
+      match bind(followup.request) {
+        Ok(request) => requests.push({ request, key: followup.key, })
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok(FixedArray::from_array(requests))
+  }
   let bind_position = (position : InstalledHttpSourcePosition) => {
     match position {
       Cursor(cursor) => Ok(@reader.Position::Cursor(cursor))
@@ -819,21 +836,18 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           ObservationAfter(delay) if delay > 0L && delay < remaining_ms =>
             Ok(@reader.RetryAfter(delay))
           ObservationAfter(_) => Err(SourceNotCurrent)
-          Followups(followups, after) => {
-            let requests : Array[@reader.ReadFollowup] = []
-            for followup in followups {
-              match bind(followup.request) {
-                Ok(request) => requests.push({ request, key: followup.key, })
-                Err(issue) => return Err(issue)
-              }
-            }
-            bind_position(after).map(after => {
-              @reader.Followups({
-                requests: FixedArray::from_array(requests),
-                after,
+          Followups(followups, after) =>
+            bind_followups(followups).bind(requests => {
+              bind_position(after).map(after => {
+                @reader.Followups({ requests, after, })
               })
             })
-          }
+          ContinueFollowup(Next(request)) =>
+            bind(request).map(request => @reader.ContinueFollowup(Next(request)))
+          ContinueFollowup(Children(followups)) =>
+            bind_followups(followups).map(requests => {
+              @reader.ContinueFollowup(Children(requests))
+            })
           TypedRows(page) =>
             bind_position(page.position).map(position => {
               @reader.Rows(

@@ -677,3 +677,58 @@ async test "a common Source read stopped after receipt discloses no page and sen
   assert_eq(sent, [(0, b"")])
   assert_true(delivered.is_empty())
 }
+
+///|
+async test "a continued child cannot replace the leading page receipt" {
+  let observed = []
+  let declaration : ReadDeclaration[Unit, Int32, Unit, Unit] = {
+    next: _ => Ok(Some(fixture_request(None))),
+    inspect: _ => Ok(()),
+    exhausted: _ => false,
+    keys: _ => None,
+    accept: (receipt, ordinal, _, _) => {
+      match ordinal {
+        0 => Ok(ContinuePage)
+        1 =>
+          Ok(
+            Followups({
+              requests: [{ request: fixture_request(None), key: "child", }],
+              after: Done,
+            }),
+          )
+        2 => Ok(ContinueFollowup(Next(fixture_request(None))))
+        _ => Ok(Rows((), 1, Done, receipt.use_cid))
+      }
+    },
+  }
+  let readout = read_with_evidence(
+    declaration,
+    { max_requests: 4, max_rows: 1L, },
+    (_, ordinal) => {
+      Ok(
+        (
+          {
+            use_cid: ordinal.to_string(),
+            response: { accepted: true, status: 200, headers: [], body: b"", },
+          },
+          ordinal,
+        ),
+      )
+    },
+    {
+      current: () => Ok(()),
+      observe: (ordinal, _) => {
+        observed.push(ordinal)
+        Ok(())
+      },
+      consume: (_, ordinal, _) => {
+        guard ordinal == 3 && observed == [0, 1, 2] else {
+          return Err("response order")
+        }
+        Ok(())
+      },
+    },
+  )
+  guard readout is Ok(pages) else { fail("expected a captured page") }
+  assert_eq(pages.map(page => page.use_cid), ["0"])
+}

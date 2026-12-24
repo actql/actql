@@ -21,6 +21,7 @@ pub(all) enum Page[Payload] {
   Verified
   RetryAfter(Int64)
   Followups(ReadFollowups)
+  ContinueFollowup(FollowupContinuation)
   Rows(Payload, Int32, Position, String)
 }
 
@@ -37,10 +38,19 @@ pub(all) struct ReadFollowups {
 }
 
 ///|
+/// Continue the same original child or drain its dependent reads before
+/// completing it. Each response still returns to the same custody.
+pub(all) enum FollowupContinuation {
+  Next(@http.Request)
+  Children(FixedArray[ReadFollowup])
+}
+
+///|
 priv struct PendingReadFollowups {
   requests : FixedArray[ReadFollowup]
-  after : Position
+  after : Position?
   mut index : Int32
+  mut next : @http.Request?
 }
 
 ///|
@@ -198,7 +208,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let accepted = []
   let keys = Set([])
   let child_keys = Set([])
-  let mut followups : PendingReadFollowups? = None
+  let followups : Array[PendingReadFollowups] = []
   let mut verification : (@http.Request, VerificationContinuation)? = None
   let mut after = None
   let mut page = 1
@@ -210,7 +220,7 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
     cursor: after,
     remaining_rows: sequence.remaining_rows(),
     page,
-    followup_key: followups.map(batch => batch.requests[batch.index].key),
+    followup_key: followups.last().map(batch => batch.requests[batch.index].key),
   }
   let cursor = position => {
     match position {
@@ -229,6 +239,31 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         page += 1
       }
     }
+  }
+  let finish_followup = () => {
+    while followups.last() is Some(batch) {
+      batch.index += 1
+      batch.next = None
+      if batch.index < batch.requests.length() {
+        break
+      }
+      ignore(followups.pop())
+      if batch.after is Some(after) {
+        advance(after)
+      }
+    }
+  }
+  let check_children = (requests : FixedArray[ReadFollowup], remaining) => {
+    guard requests.length() <= remaining else {
+      return Err(stop(Allowance(RequestLimit)))
+    }
+    for child in requests {
+      if child_keys.contains(child.key) {
+        return Err(stop(DuplicateKey))
+      }
+      child_keys.insert(child.key)
+    }
+    Ok(())
   }
   let next_page_refusal = allow_empty => {
     if max_pages is Some(limit) && page >= limit {
@@ -255,12 +290,12 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
     if done {
       return Ok(None)
     }
-    let request = match followups {
+    let request = match followups.last() {
       Some(batch) => {
         if (custody.current)() is Err(cause) {
           return Err(stop(Exchange(cause)))
         }
-        batch.requests[batch.index].request
+        batch.next.unwrap_or_else(() => batch.requests[batch.index].request)
       }
       None if verification is Some((request, _)) => {
         if (custody.current)() is Err(cause) {
@@ -337,18 +372,12 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           }
         }
       }
-      Ok(Followups(_) | Rows(_, _, _, _)) if verification is Some(_) =>
-        return Err(stop(VerificationMismatch))
+      Ok(Followups(_) | ContinueFollowup(_) | Rows(_, _, _, _)) if verification
+        is Some(_) => return Err(stop(VerificationMismatch))
       Ok(Followups(next)) => {
-        guard followups is None else { return Err(stop(NestedFollowups)) }
-        guard next.requests.length() <= spend.remaining_requests else {
-          return Err(stop(Allowance(RequestLimit)))
-        }
-        for child in next.requests {
-          if child_keys.contains(child.key) {
-            return Err(stop(DuplicateKey))
-          }
-          child_keys.insert(child.key)
+        guard followups.is_empty() else { return Err(stop(NestedFollowups)) }
+        if check_children(next.requests, spend.remaining_requests) is Err(issue) {
+          return Err(issue)
         }
         if admit_page(0, next.after) is Err(issue) {
           return Err(issue)
@@ -362,20 +391,47 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
         if next.requests.is_empty() {
           advance(next.after)
         } else {
-          followups = Some({
+          followups.push({
             requests: next.requests.copy(),
-            after: next.after,
+            after: Some(next.after),
             index: 0,
+            next: None,
           })
         }
       }
+      Ok(ContinueFollowup(step)) => {
+        guard followups.last() is Some(batch) else {
+          return Err(stop(NestedFollowups))
+        }
+        if step is Children(requests) &&
+          check_children(requests, spend.remaining_requests) is Err(issue) {
+          return Err(issue)
+        }
+        if (custody.observe)(evidence, None) is Err(cause) {
+          return Err(stop(Observation(cause)))
+        }
+        if (custody.current)() is Err(cause) {
+          return Err(stop(Observation(cause)))
+        }
+        match step {
+          Next(request) => batch.next = Some(request)
+          Children(requests) if requests.is_empty() => finish_followup()
+          Children(requests) =>
+            followups.push({
+              requests: requests.copy(),
+              after: None,
+              index: 0,
+              next: None,
+            })
+        }
+      }
       Ok(Rows(payload, rows, position, use_cid)) => {
-        if followups is Some(_) && position is Verify(_, _) {
+        if !followups.is_empty() && position is Verify(_, _) {
           return Err(stop(VerificationMismatch))
         }
         // The listing owns the cursor and page position while a child's data
         // owns only the row allowance for its original response.
-        let admitted = if followups is Some(_) {
+        let admitted = if !followups.is_empty() {
           admit_page(rows, Done)
         } else {
           admit_page(rows, position)
@@ -406,15 +462,10 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
           accepted.push({ page, use_cid: leading_use.unwrap_or(use_cid), rows, })
         }
         leading_use = None
-        match followups {
-          Some(batch) => {
-            batch.index += 1
-            if batch.index == batch.requests.length() {
-              followups = None
-              advance(batch.after)
-            }
-          }
-          None => advance(position)
+        if followups.is_empty() {
+          advance(position)
+        } else {
+          finish_followup()
         }
       }
     }

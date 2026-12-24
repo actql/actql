@@ -3404,6 +3404,11 @@ pub(all) struct InstalledHttpSourceFollowup {
   key : String
 }
 
+pub(all) enum InstalledHttpSourceFollowupContinuation {
+  Next(InstalledHttpSourceRequest)
+  Children(FixedArray[InstalledHttpSourceFollowup])
+}
+
 pub(all) struct InstalledHttpSourceFollowupSizing {
   max_children_per_page : Int32
   max_body_bytes : Int32
@@ -3488,6 +3493,7 @@ pub(all) enum InstalledHttpSourceProjection {
   Verified
   ObservationAfter(Int64)
   Followups(FixedArray[InstalledHttpSourceFollowup], InstalledHttpSourcePosition)
+  ContinueFollowup(InstalledHttpSourceFollowupContinuation)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }

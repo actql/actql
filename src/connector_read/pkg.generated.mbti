@@ -33,12 +33,18 @@ pub(all) struct Declaration[Payload, Issue, Quota] {
   exhausted : (Quota) -> Bool
 }
 
+pub(all) enum FollowupContinuation {
+  Next(@connector_io.Request)
+  Children(FixedArray[ReadFollowup])
+}
+
 pub(all) enum Page[Payload] {
   Observation
   ContinuePage
   Verified
   RetryAfter(Int64)
   Followups(ReadFollowups)
+  ContinueFollowup(FollowupContinuation)
   Rows(Payload, Int32, Position, String)
 }
 
