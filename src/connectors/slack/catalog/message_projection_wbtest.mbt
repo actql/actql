@@ -11,7 +11,7 @@ fn projection_limits() -> SlackMessageProjectionLimits {
 ///|
 fn projection_history(rows : String) -> (SlackMessageHistory, SlackMessagePage) {
   let history = message_history()
-  let request = begin_slack_message_history(history).unwrap()
+  let request = begin_slack_message_history(history)
   let page = history_admit(history, request, rows, ",\"has_more\":false").unwrap()
   guard next_slack_message_history_request(history, page).unwrap() is None else {
     abort("history incomplete")
@@ -25,7 +25,7 @@ fn projection_replies(
   rows : String,
 ) -> SlackMessageReplies {
   let replies = prepare_slack_message_replies(page, 0, replies_limits()).unwrap()
-  let request = begin_slack_message_replies(replies).unwrap()
+  let request = begin_slack_message_replies(replies)
   let received = reply_page(replies, request, rows, ",\"has_more\":false").unwrap()
   guard next_slack_message_replies_request(replies, received).unwrap() is None else {
     abort("replies incomplete")
@@ -49,8 +49,6 @@ test "Slack coalescence retains first original checked row and appends new origi
     projection_parent(",\"user\":\"U1\"") +
     ",{\"type\":\"message\",\"ts\":\"2.000001\",\"thread_ts\":\"1.000001\",\"text\":\"child\"}]",
   )
-  close_slack_message_history(history)
-  close_slack_message_replies(replies)
   let result = coalesce_slack_message_originals(
     history,
     [replies],
@@ -221,13 +219,13 @@ test "Slack coalescence preserves derived zero but refuses an actual distinct ch
 }
 
 ///|
-test "Slack coalescence requires original successful completions and refuses equal foreign selection" {
+test "Slack coalescence requires complete history and replies" {
   let history = message_history()
   assert_true(
     coalesce_slack_message_originals(history, [], projection_limits())
     is Err(HistoryUnavailable),
   )
-  let request = begin_slack_message_history(history).unwrap()
+  let request = begin_slack_message_history(history)
   let _page = history_admit(
     history,
     request,
@@ -238,25 +236,11 @@ test "Slack coalescence requires original successful completions and refuses equ
     coalesce_slack_message_originals(history, [], projection_limits())
     is Err(HistoryUnavailable),
   )
-  close_slack_message_history(history)
-  assert_true(
-    coalesce_slack_message_originals(history, [], projection_limits())
-    is Err(HistoryUnavailable),
-  )
   let (history, page) = projection_history("[" + projection_parent("") + "]")
   let pending = prepare_slack_message_replies(page, 0, replies_limits()).unwrap()
   assert_true(
     coalesce_slack_message_originals(history, [pending], projection_limits())
-    is Err(ForeignRepliesRequest),
-  )
-  let (_, equal_page) = projection_history("[" + projection_parent("") + "]")
-  let foreign = projection_replies(
-    equal_page,
-    "[" + projection_parent("") + "]",
-  )
-  assert_true(
-    coalesce_slack_message_originals(history, [foreign], projection_limits())
-    is Err(ForeignRepliesRequest),
+    is Err(HistoryUnavailable),
   )
   // A generic matching page never obtains an original history request.
   let generic = message_project(
@@ -303,7 +287,7 @@ test "Slack coalescence bounds every occurrence and comparison without changing 
 ///|
 test "Slack coalescence retains every original history page and unique child keys across protocols" {
   let history = message_history()
-  let request = begin_slack_message_history(history).unwrap()
+  let request = begin_slack_message_history(history)
   let first = history_admit(
     history, request, "[{\"type\":\"message\",\"ts\":\"3.000001\",\"text\":\"later\"}]",
     ",\"has_more\":true,\"response_metadata\":{\"next_cursor\":\"next\"}",

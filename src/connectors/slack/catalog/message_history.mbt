@@ -1,26 +1,10 @@
 ///|
-#derive(Eq)
-priv enum SlackMessageHistoryPhase {
-  Ready
-  Pending
-  Page
-  Complete
-  Failed
-  Closed
-}
-
-///|
 // A bounded Catalog protocol original. Its construction, request parameters
 // and terminal state do not issue an Account use, physical observation,
 // complete Source capture, custody acknowledgement or Resource capacity.
 pub struct SlackMessageHistory {
   priv channel : String
-  priv mut channel_origin : (SlackListPage, Int32)?
-  priv limits : SlackMessagePageLimits
-  priv max_pages : Int32
-  priv mut phase : SlackMessageHistoryPhase
-  priv mut pending : SlackMessageHistoryRequest?
-  priv mut last_page : SlackMessagePage?
+  priv limits : @list.DecodeLimits
   priv pages : Array[SlackMessagePage]
   priv mut completed : Bool
   priv seen_cursors : Map[String, Bool]
@@ -28,11 +12,9 @@ pub struct SlackMessageHistory {
 }
 
 ///|
-// Only this original history control issues this pending occurrence. A
-// similarly shaped request/selection or equal channel String cannot consume it.
+// Provider pagination parameters for the current conversation.
 pub struct SlackMessageHistoryRequest {
-  priv history : SlackMessageHistory
-  priv ordinal : Int32
+  priv channel : String
   priv cursor : String?
   priv latest : String?
 }
@@ -40,31 +22,15 @@ pub struct SlackMessageHistoryRequest {
 ///|
 pub fn prepare_slack_message_history(
   channel : String,
-  limits : SlackMessagePageLimits,
-  max_pages : Int32,
+  limits : @list.DecodeLimits,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
-  if max_pages <= 0 ||
-    limits.max_bytes <= 0 ||
-    limits.max_nodes <= 0 ||
-    limits.max_depth <= 0 ||
-    limits.max_rows <= 0 ||
-    limits.max_cursor_bytes <= 0 ||
-    limits.max_value_nodes <= 0 ||
-    limits.max_value_text_bytes <= 0 {
-    return Err(InvalidLimits)
-  }
   if channel.is_empty() ||
     @scalar.admit_utf8_length(channel, limits.max_value_text_bytes) is Err(_) {
     return Err(InvalidCell("channel"))
   }
   Ok({
     channel,
-    channel_origin: None,
     limits,
-    max_pages,
-    phase: Ready,
-    pending: None,
-    last_page: None,
     pages: [],
     completed: false,
     seen_cursors: Map([]),
@@ -75,28 +41,15 @@ pub fn prepare_slack_message_history(
 ///|
 pub fn begin_slack_message_history(
   history : SlackMessageHistory,
-) -> Result[SlackMessageHistoryRequest, SlackMessagePageIssue] {
-  if history.phase != Ready {
-    return Err(ForeignHistoryRequest)
-  }
-  let request = { history, ordinal: 0, cursor: None, latest: None, }
-  history.pending = Some(request)
-  history.phase = Pending
-  Ok(request)
+) -> SlackMessageHistoryRequest {
+  { channel: history.channel, cursor: None, latest: None, }
 }
 
 ///|
 pub fn slack_message_history_request_channel(
   request : SlackMessageHistoryRequest,
 ) -> String {
-  request.history.channel
-}
-
-///|
-pub fn slack_message_history_request_ordinal(
-  request : SlackMessageHistoryRequest,
-) -> Int32 {
-  request.ordinal
+  request.channel
 }
 
 ///|
@@ -114,32 +67,11 @@ pub fn slack_message_history_request_latest(
 }
 
 ///|
-pub fn slack_message_history_request_matches(
-  history : SlackMessageHistory,
-  request : SlackMessageHistoryRequest,
-) -> Bool {
-  if history.phase != Pending || !physical_equal(history, request.history) {
-    return false
-  }
-  match history.pending {
-    Some(original) => physical_equal(original, request)
-    None => false
-  }
-}
-
-///|
 pub fn admit_slack_message_history_page(
   history : SlackMessageHistory,
   request : SlackMessageHistoryRequest,
   bytes : Bytes,
 ) -> Result[SlackMessagePage, SlackMessagePageIssue] {
-  if !slack_message_history_request_matches(history, request) {
-    return Err(ForeignHistoryRequest)
-  }
-  // Consume before decoding; malformed/partial input cannot replay an original
-  // pending occurrence. Physical response/charge/Unknown custody stays outside.
-  history.phase = Failed
-  history.pending = None
   let page = match
     project_message_page(bytes, history.channel, history.limits, Some(request)) {
     Ok(page) => page
@@ -159,7 +91,6 @@ pub fn admit_slack_message_history_page(
       return Err(InvalidPagination)
     }
   }
-  history.last_page = Some(page)
   for id in slack_message_page_ids(page) {
     if history.seen_ids.contains(id) {
       return Err(DuplicateMessage)
@@ -167,7 +98,6 @@ pub fn admit_slack_message_history_page(
     history.seen_ids[id] = true
   }
   history.pages.push(page)
-  history.phase = Page
   Ok(page)
 }
 
@@ -187,26 +117,17 @@ pub fn next_slack_message_history_request(
   history : SlackMessageHistory,
   page : SlackMessagePage,
 ) -> Result[SlackMessageHistoryRequest?, SlackMessagePageIssue] {
-  guard history.phase == Page &&
-    history.last_page is Some(original) &&
-    physical_equal(original, page) &&
-    page.history_request is Some(previous) &&
-    physical_equal(previous.history, history) else {
-    return Err(ForeignHistoryRequest)
-  }
-  history.phase = Failed
   // A retention-limited observation is valid DATA but cannot silently establish
   // complete history. The caller still owns its raw response and actual charge.
   if page.history_limited {
     return Err(HistoryUnavailable)
   }
+  guard page.history_request is Some(previous) else {
+    return Err(InvalidPagination)
+  }
   if page.next_cursor is None && !page.has_more {
     history.completed = true
-    history.phase = Complete
     return Ok(None)
-  }
-  if previous.ordinal >= history.max_pages - 1 {
-    return Err(BudgetExceeded)
   }
   let cursor = page.next_cursor
   let latest = match cursor {
@@ -249,50 +170,5 @@ pub fn next_slack_message_history_request(
       Some(last)
     }
   }
-  let request = { history, ordinal: previous.ordinal + 1, cursor, latest, }
-  history.pending = Some(request)
-  history.phase = Pending
-  Ok(Some(request))
-}
-
-///|
-pub fn close_slack_message_history(history : SlackMessageHistory) -> Unit {
-  // Stop admission while retaining outstanding originals. This is not transport
-  // closure, a reservation return, escaped-alias retirement or a physical ACK.
-  history.phase = Closed
-}
-
-///|
-// Keep the admitted channel occurrence, not merely its equal id text. The
-// physical caller still owes the original list request/response prefix,
-// current workspace, operation-specific authority and whole reader capacity.
-pub fn prepare_slack_message_history_from_channel(
-  page : SlackListPage,
-  index : Int32,
-  limits : SlackMessagePageLimits,
-  max_pages : Int32,
-) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
-  guard channel_list_key(page, index) is Some(channel) else {
-    return Err(InvalidSelection("original channel row"))
-  }
-  match prepare_slack_message_history(channel, limits, max_pages) {
-    Ok(history) => {
-      history.channel_origin = Some((page, index))
-      Ok(history)
-    }
-    Err(issue) => Err(issue)
-  }
-}
-
-///|
-pub fn slack_message_history_matches_channel(
-  history : SlackMessageHistory,
-  page : SlackListPage,
-  index : Int32,
-) -> Bool {
-  match history.channel_origin {
-    Some((original, selected)) =>
-      physical_equal(original, page) && selected == index
-    None => false
-  }
+  Ok(Some({ channel: history.channel, cursor, latest, }))
 }

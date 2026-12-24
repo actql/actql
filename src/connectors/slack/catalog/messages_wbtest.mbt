@@ -1,5 +1,5 @@
 ///|
-fn message_limits() -> SlackMessagePageLimits {
+fn message_limits() -> @list.DecodeLimits {
   {
     max_bytes: 16384,
     max_nodes: 512,

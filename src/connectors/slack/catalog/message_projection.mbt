@@ -238,25 +238,7 @@ pub fn coalesce_slack_message_originals_view(
     if !projection_spend(work, 1) {
       return Err(BudgetExceeded)
     }
-    // Pointer membership is the original page/row selection, not matching wire.
-    guard protocol.completed &&
-      protocol.source_page.history_request is Some(request) &&
-      physical_equal(request.history, history) else {
-      return Err(ForeignRepliesRequest)
-    }
-    let mut original = false
-    for page in history.pages {
-      if !projection_spend(work, 1) {
-        return Err(BudgetExceeded)
-      }
-      if physical_equal(page, protocol.source_page) {
-        original = true
-        break
-      }
-    }
-    if !original {
-      return Err(ForeignRepliesRequest)
-    }
+    guard protocol.completed else { return Err(HistoryUnavailable) }
     for page in protocol.pages {
       if !projection_spend(work, 1) || pages.length() >= limits.max_occurrences {
         return Err(BudgetExceeded)

@@ -4,7 +4,7 @@ test "Slack replies compare complete repeated admitted text without halving its 
   let rows = "[{\"type\":\"message\",\"ts\":\"1.000001\",\"text\":\"" +
     "x".repeat(9000) +
     "\"}]"
-  let request = begin_slack_message_replies(replies).unwrap()
+  let request = begin_slack_message_replies(replies)
   let first = reply_page(
     replies, request, rows, ",\"has_more\":true,\"response_metadata\":{\"next_cursor\":\"next\"}",
   ).unwrap()
@@ -21,13 +21,13 @@ test "Slack replies compare complete repeated admitted text without halving its 
 }
 
 ///|
-test "Slack replies comparison exhaustion consumes the original pending request" {
+test "Slack replies reject comparisons outside the admitted text bound" {
   let (source, _) = replies_parent()
   let replies = prepare_slack_message_replies(source, 0, {
     ..replies_limits(),
     comparison: { max_nodes: 2048, max_depth: 16, max_text_bytes: 8, },
   }).unwrap()
-  let request = begin_slack_message_replies(replies).unwrap()
+  let request = begin_slack_message_replies(replies)
   let rows = "[{\"type\":\"message\",\"ts\":\"1.000001\",\"text\":\"parent\"}]"
   let first = reply_page(
     replies, request, rows, ",\"has_more\":true,\"response_metadata\":{\"next_cursor\":\"next\"}",
@@ -39,11 +39,6 @@ test "Slack replies comparison exhaustion consumes the original pending request"
     reply_page(replies, next, rows, ",\"has_more\":false")
     is Err(BudgetExceeded),
   )
-  assert_false(slack_message_replies_request_matches(replies, next))
-  assert_true(
-    reply_page(replies, next, rows, ",\"has_more\":false")
-    is Err(ForeignRepliesRequest),
-  )
 }
 
 ///|
@@ -52,7 +47,7 @@ test "Slack replies recover the actual parent from an originally unthreaded memb
     let (_, replies) = replies_source(
       "[{\"type\":\"message\",\"ts\":\"2.000001\"}]", 0,
     )
-    let request = begin_slack_message_replies(replies).unwrap()
+    let request = begin_slack_message_replies(replies)
     assert_eq(slack_message_replies_request_ts(request), "2.000001")
     let rows = if include_member {
       "[{\"type\":\"message\",\"ts\":\"1.000001\",\"thread_ts\":\"1.000001\"},{\"type\":\"message\",\"ts\":\"2.000001\",\"thread_ts\":\"1.000001\"}]"
@@ -71,4 +66,32 @@ test "Slack replies recover the actual parent from an originally unthreaded memb
       )
     }
   }
+}
+
+///|
+test "Slack replies accept a complete page with more bytes than the decode node limit" {
+  let parent = projection_parent("")
+  let (history, source) = projection_history("[" + parent + "]")
+  let limits = replies_limits()
+  let replies = prepare_slack_message_replies(source, 0, limits).unwrap()
+  let request = begin_slack_message_replies(replies)
+  let body = @utf8.encode(
+    "{\"ok\":true,\"has_more\":false,\"messages\":[" +
+    parent +
+    ",{\"type\":\"message\",\"ts\":\"2.000001\",\"thread_ts\":\"1.000001\",\"text\":\"" +
+    "x".repeat(900) +
+    "\"}]}",
+  )
+  assert_true(body.length() > limits.page.max_nodes)
+  assert_true(body.length() <= limits.page.max_bytes)
+  let page = admit_slack_message_replies_page(replies, request, body).unwrap()
+  assert_true(
+    next_slack_message_replies_request(replies, page).unwrap() is None,
+  )
+  let result = coalesce_slack_message_originals(history, [replies], {
+    ..projection_limits(),
+    max_work: limits.page.max_nodes,
+  }).unwrap()
+  let (_, keys) = slack_message_projection_values(result)
+  assert_eq(keys, ["C1:1.000001", "C1:2.000001"])
 }

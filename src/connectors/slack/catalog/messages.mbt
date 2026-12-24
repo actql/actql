@@ -1,15 +1,4 @@
 ///|
-pub(all) struct SlackMessagePageLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_bytes : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-///|
 #derive(Eq, Debug)
 pub(all) enum SlackMessagePageIssue {
   InvalidLimits
@@ -19,9 +8,7 @@ pub(all) enum SlackMessagePageIssue {
   InvalidSelection(String)
   InvalidCell(String)
   DuplicateMessage
-  ForeignHistoryRequest
   HistoryUnavailable
-  ForeignRepliesRequest
   InconsistentThread
 }
 
@@ -355,7 +342,7 @@ fn ordinary_history_without_thread(row : @decode.ObjectView) -> Bool {
 pub fn project_slack_message_page(
   bytes : Bytes,
   channel : String,
-  limits : SlackMessagePageLimits,
+  limits : @list.DecodeLimits,
 ) -> Result[SlackMessagePage, SlackMessagePageIssue] {
   // Generic/partial/thread DATA cannot declare the original history context.
   project_message_page(bytes, channel, limits, None)
@@ -365,7 +352,7 @@ pub fn project_slack_message_page(
 fn project_message_page(
   bytes : Bytes,
   channel : String,
-  limits : SlackMessagePageLimits,
+  limits : @list.DecodeLimits,
   original_history : SlackMessageHistoryRequest?,
 ) -> Result[SlackMessagePage, SlackMessagePageIssue] {
   if limits.max_bytes <= 0 ||
@@ -376,9 +363,6 @@ fn project_message_page(
     limits.max_value_nodes <= 0 ||
     limits.max_value_text_bytes <= 0 {
     return Err(InvalidLimits)
-  }
-  if bytes.length() > limits.max_bytes {
-    return Err(BudgetExceeded)
   }
   if channel.is_empty() ||
     @scalar.admit_utf8_length(channel, limits.max_value_text_bytes) is Err(_) {

@@ -62,14 +62,10 @@ fn slack_message_followup_target(
 
 ///|
 pub fn slack_history_followup_request(
-  history : @catalog.SlackMessageHistory,
   original : @catalog.SlackMessageHistoryRequest,
   page_size : Int32,
   target_bytes : Int32,
 ) -> Result[@local.InstalledHttpSourceRequest, @catalog.SlackMessagePageIssue] {
-  guard @catalog.slack_message_history_request_matches(history, original) else {
-    return Err(ForeignHistoryRequest)
-  }
   let query = [
     ("channel", @catalog.slack_message_history_request_channel(original)),
     ("limit", Int32::min(page_size, 999).to_string()),
@@ -86,14 +82,10 @@ pub fn slack_history_followup_request(
 
 ///|
 pub fn slack_replies_followup_request(
-  replies : @catalog.SlackMessageReplies,
   original : @catalog.SlackMessageRepliesRequest,
   page_size : Int32,
   target_bytes : Int32,
 ) -> Result[@local.InstalledHttpSourceRequest, @catalog.SlackMessagePageIssue] {
-  guard @catalog.slack_message_replies_request_matches(replies, original) else {
-    return Err(ForeignRepliesRequest)
-  }
   let query = [
     ("channel", @catalog.slack_message_replies_request_channel(original)),
     ("ts", @catalog.slack_message_replies_request_ts(original)),
@@ -130,10 +122,9 @@ pub fn slack_accept_history_followup(
     match @catalog.next_slack_message_history_request(history, page) {
       Ok(None) => Ok((page, None))
       Ok(Some(next)) =>
-        slack_history_followup_request(history, next, page_size, target_bytes).map(request => {
-            (page, Some((next, ContinueFollowup(Next(request)))))
-          },
-        )
+        slack_history_followup_request(next, page_size, target_bytes).map(request => {
+          (page, Some((next, ContinueFollowup(Next(request)))))
+        })
       Err(issue) => Err(issue)
     }
   })
@@ -157,10 +148,9 @@ pub fn slack_accept_replies_followup(
     match @catalog.next_slack_message_replies_request(replies, page) {
       Ok(None) => Ok((page, None))
       Ok(Some(next)) =>
-        slack_replies_followup_request(replies, next, page_size, target_bytes).map(request => {
-            (page, Some((next, ContinueFollowup(Next(request)))))
-          },
-        )
+        slack_replies_followup_request(next, page_size, target_bytes).map(request => {
+          (page, Some((next, ContinueFollowup(Next(request)))))
+        })
       Err(issue) => Err(issue)
     }
   })

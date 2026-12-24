@@ -2,20 +2,16 @@
 // Check the public predicate after bounded readmission of the Catalog's
 // projected values.
 test "original Slack ordinary history executes the public int64 zero predicate" {
-  let history = @slack.prepare_slack_message_history(
-    "C1",
-    {
-      max_bytes: 16384,
-      max_nodes: 512,
-      max_depth: 16,
-      max_rows: 16,
-      max_cursor_bytes: 128,
-      max_value_nodes: 1024,
-      max_value_text_bytes: 16384,
-    },
-    4,
-  ).unwrap()
-  let request = @slack.begin_slack_message_history(history).unwrap()
+  let history = @slack.prepare_slack_message_history("C1", {
+    max_bytes: 16384,
+    max_nodes: 512,
+    max_depth: 16,
+    max_rows: 16,
+    max_cursor_bytes: 128,
+    max_value_nodes: 1024,
+    max_value_text_bytes: 16384,
+  }).unwrap()
+  let request = @slack.begin_slack_message_history(history)
   let page = @slack.admit_slack_message_history_page(
     history,
     request,

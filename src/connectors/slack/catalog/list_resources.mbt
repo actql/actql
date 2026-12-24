@@ -10,7 +10,6 @@ pub struct SlackListDefinition {
 ///|
 pub struct SlackListPage {
   data : @list.Page
-  priv operation : String
 }
 
 ///|
@@ -148,18 +147,7 @@ pub fn project_slack_list(
     limits.max_depth,
   ).bind(input => {
     slack_response_envelope(input.root).bind(_ => {
-      @list.read_page(definition.spec, (), input, limits).map(data => {
-        data,
-        operation: definition.spec.request.operation,
-      })
+      @list.read_page(definition.spec, (), input, limits).map(data => { data, })
     })
   })
-}
-
-///|
-fn channel_list_key(page : SlackListPage, index : Int32) -> String? {
-  guard index >= 0 && page.operation == slack_channels.spec.request.operation else {
-    return None
-  }
-  @list.page_keys(page.data).get(index)
 }

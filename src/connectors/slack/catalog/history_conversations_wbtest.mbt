@@ -189,31 +189,16 @@ test "Slack history conversation budgets duplicate ids and ordinary channel byte
 }
 
 ///|
-test "Slack history conversation is an exact original history selection not a copied identity" {
+test "Slack history uses the admitted direct-message conversation key" {
   let bytes = @utf8.encode(
     (
       #|{"ok":true,"channels":[{"id":"D-original","is_im":true}]}
     ),
   )
   let page = project_slack_list(history_channels, bytes, conversation_limits()).unwrap()
-  let copy = project_slack_list(history_channels, bytes, conversation_limits()).unwrap()
-  let history = prepare_slack_message_history_from_channel(
-    page,
-    0,
-    {
-      max_bytes: 8192,
-      max_nodes: 512,
-      max_depth: 16,
-      max_rows: 10,
-      max_cursor_bytes: 64,
-      max_value_nodes: 100,
-      max_value_text_bytes: 4096,
-    },
-    4,
-  ).unwrap()
-  assert_true(slack_message_history_matches_channel(history, page, 0))
-  assert_false(slack_message_history_matches_channel(history, copy, 0))
-  let request = begin_slack_message_history(history).unwrap()
+  let channel = @list.page_keys(page.data)[0]
+  let history = prepare_slack_message_history(channel, conversation_limits()).unwrap()
+  let request = begin_slack_message_history(history)
   assert_eq(slack_message_history_request_channel(request), "D-original")
 }
 

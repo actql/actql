@@ -1,11 +1,4 @@
 ///|
-priv struct SlackConversationSelection {
-  page : @catalog.SlackListPage
-  index : Int32
-  key : String
-}
-
-///|
 priv struct SlackConversationRead {
   history : @catalog.SlackMessageHistory
   originals : Array[@catalog.SlackMessagePage]
@@ -34,7 +27,8 @@ priv struct SlackMessagesCodec {
   identity : @local.InstalledHttpIdentityList
   conversations : @catalog.SlackListDefinition
   limits : @catalog.SlackMessageRepliesLimits
-  channels : Array[SlackConversationSelection]
+  projection_limits : @catalog.SlackMessageProjectionLimits
+  channels : Array[String]
   channel_keys : Set[String]
   mut next_channel : Int32
   mut phase : SlackMessagesPhase
@@ -65,29 +59,24 @@ fn slack_messages_codec(
     return Err(InvalidResponse)
   }
   let limits = read.decode_limits()
+  let reply_limits : @catalog.SlackMessageRepliesLimits = {
+    page: limits,
+    comparison: {
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+      max_text_bytes: limits.max_value_text_bytes,
+    },
+  }
   let state : SlackMessagesCodec = {
     read,
     identity,
     conversations,
-    limits: {
-      page: {
-        max_bytes: limits.max_bytes,
-        max_nodes: limits.max_nodes,
-        max_depth: limits.max_depth,
-        max_rows: limits.max_rows,
-        max_cursor_bytes: limits.max_cursor_bytes,
-        max_value_nodes: limits.max_value_nodes,
-        max_value_text_bytes: limits.max_value_text_bytes,
-      },
-      comparison: {
-        max_nodes: limits.max_nodes,
-        max_depth: limits.max_depth,
-        max_text_bytes: limits.max_value_text_bytes,
-      },
-      max_pages: read.bounds.max_requests,
-      max_total_rows: read.bounds.max_rows,
-      max_total_bytes: read.total_response_bytes(),
+    limits: reply_limits,
+    projection_limits: {
+      max_rows: read.bounds.max_rows,
+      max_occurrences: read.bounds.max_rows,
       max_work: limits.max_nodes,
+      comparison: reply_limits.comparison,
     },
     channels: [],
     channel_keys: Set([]),
@@ -164,12 +153,12 @@ fn SlackMessagesCodec::accept_conversations(
   )
   guard decoded is Ok(page) else { return Err(InvalidResponse) }
   let keys = @list.page_keys(page.data)
-  for index, key in keys {
+  for key in keys {
     guard !self.channel_keys.contains(key) else {
       return Err(DuplicateIdentity)
     }
     self.channel_keys.insert(key)
-    self.channels.push({ page, index, key, })
+    self.channels.push(key)
   }
   let projection = match page.data.next_cursor {
     Some(cursor) =>
@@ -183,7 +172,7 @@ fn SlackMessagesCodec::accept_conversations(
     None => {
       self.phase = ChannelIdentity(true)
       Followups(
-        [{ request: self.identity.request, key: self.channels[0].key, }],
+        [{ request: self.identity.request, key: self.channels[0], }],
         More,
       )
     }
@@ -202,21 +191,15 @@ fn SlackMessagesCodec::begin_conversation(
   guard self.channels.get(self.next_channel) is Some(selection) else {
     return Err(InvalidResponse)
   }
-  let plan = @catalog.prepare_slack_message_history_from_channel(
-    selection.page,
-    selection.index,
-    self.limits.page,
-    self.limits.max_pages,
-  ).bind(history => {
-    @catalog.begin_slack_message_history(history).bind(original => {
+  let plan = @catalog.prepare_slack_message_history(selection, self.limits.page).bind(history => {
+      let original = @catalog.begin_slack_message_history(history)
       slack_history_followup_request(
-        history,
         original,
         self.read.bounds.page_size,
         self.read.target_bytes(),
       ).map(request => (history, original, request))
-    })
-  })
+    },
+  )
   plan
   .map_err(slack_message_page_issue)
   .map(start => {
@@ -228,7 +211,7 @@ fn SlackMessagesCodec::begin_conversation(
     if in_child {
       ContinueFollowup(Next(request))
     } else {
-      Followups([{ request, key: selection.key, }], More)
+      Followups([{ request, key: selection, }], More)
     }
   })
 }
@@ -287,19 +270,15 @@ fn SlackMessagesCodec::next_replies(
     }
     return @catalog.prepare_slack_message_replies(page, index, self.limits)
       .bind(replies => {
-        @catalog.begin_slack_message_replies(replies).bind(original => {
-          slack_replies_followup_request(
-            replies,
-            original,
-            self.read.bounds.page_size,
-            self.read.target_bytes(),
-          ).map(request => {
-            conversation.replies.push(replies)
-            self.phase = Replies(conversation, replies, original)
-            @local.InstalledHttpSourceProjection::ContinueFollowup(
-              Next(request),
-            )
-          })
+        let original = @catalog.begin_slack_message_replies(replies)
+        slack_replies_followup_request(
+          original,
+          self.read.bounds.page_size,
+          self.read.target_bytes(),
+        ).map(request => {
+          conversation.replies.push(replies)
+          self.phase = Replies(conversation, replies, original)
+          @local.InstalledHttpSourceProjection::ContinueFollowup(Next(request))
         })
       })
       .map_err(slack_message_page_issue)
@@ -307,12 +286,7 @@ fn SlackMessagesCodec::next_replies(
   let completed = @catalog.coalesce_slack_message_originals(
     conversation.history,
     conversation.replies,
-    {
-      max_rows: self.limits.max_total_rows,
-      max_occurrences: self.limits.max_total_rows,
-      max_work: self.limits.max_work,
-      comparison: self.limits.comparison,
-    },
+    self.projection_limits,
   )
   completed
   .map_err(slack_message_page_issue)

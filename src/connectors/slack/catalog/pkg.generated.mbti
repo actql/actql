@@ -14,13 +14,9 @@ pub fn admit_slack_message_history_page(SlackMessageHistory, SlackMessageHistory
 
 pub fn admit_slack_message_replies_page(SlackMessageReplies, SlackMessageRepliesRequest, Bytes) -> Result[SlackMessageRepliesPage, SlackMessagePageIssue]
 
-pub fn begin_slack_message_history(SlackMessageHistory) -> Result[SlackMessageHistoryRequest, SlackMessagePageIssue]
+pub fn begin_slack_message_history(SlackMessageHistory) -> SlackMessageHistoryRequest
 
-pub fn begin_slack_message_replies(SlackMessageReplies) -> Result[SlackMessageRepliesRequest, SlackMessagePageIssue]
-
-pub fn close_slack_message_history(SlackMessageHistory) -> Unit
-
-pub fn close_slack_message_replies(SlackMessageReplies) -> Unit
+pub fn begin_slack_message_replies(SlackMessageReplies) -> SlackMessageRepliesRequest
 
 pub fn coalesce_slack_message_originals(SlackMessageHistory, Array[SlackMessageReplies], SlackMessageProjectionLimits) -> Result[SlackMessageProjection, SlackMessagePageIssue]
 
@@ -32,15 +28,13 @@ pub fn next_slack_message_replies_request(SlackMessageReplies, SlackMessageRepli
 
 pub fn prepare_slack_command_request(SlackCommandKind, @value_admission.CheckedValue, String, String?, SlackCommandRequestLimits) -> Result[SlackCommandRequest, SlackCommandRequestIssue]
 
-pub fn prepare_slack_message_history(String, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
-
-pub fn prepare_slack_message_history_from_channel(SlackListPage, Int32, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
+pub fn prepare_slack_message_history(String, @declared_list.DecodeLimits) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
 pub fn prepare_slack_message_replies(SlackMessagePage, Int32, SlackMessageRepliesLimits) -> Result[SlackMessageReplies, SlackMessagePageIssue]
 
 pub fn project_slack_list(SlackListDefinition, Bytes, @declared_list.DecodeLimits) -> Result[SlackListPage, @declared_list.ListIssue]
 
-pub fn project_slack_message_page(Bytes, String, SlackMessagePageLimits) -> Result[SlackMessagePage, SlackMessagePageIssue]
+pub fn project_slack_message_page(Bytes, String, @declared_list.DecodeLimits) -> Result[SlackMessagePage, SlackMessagePageIssue]
 
 pub fn project_slack_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[SlackWorkspaceIdentity, @declared_list.ListIssue]
 
@@ -70,17 +64,11 @@ pub fn slack_message_facts_wire() -> String
 
 pub fn slack_message_fields() -> Array[(String, @value_contract.Contract)]
 
-pub fn slack_message_history_matches_channel(SlackMessageHistory, SlackListPage, Int32) -> Bool
-
 pub fn slack_message_history_request_channel(SlackMessageHistoryRequest) -> String
 
 pub fn slack_message_history_request_cursor(SlackMessageHistoryRequest) -> String?
 
 pub fn slack_message_history_request_latest(SlackMessageHistoryRequest) -> String?
-
-pub fn slack_message_history_request_matches(SlackMessageHistory, SlackMessageHistoryRequest) -> Bool
-
-pub fn slack_message_history_request_ordinal(SlackMessageHistoryRequest) -> Int32
 
 pub fn slack_message_history_row_is_history_only(SlackMessagePage, Int32) -> Bool
 
@@ -92,8 +80,6 @@ pub fn slack_message_projection_row_count(SlackMessageProjection) -> Int32
 
 pub fn slack_message_projection_values(SlackMessageProjection) -> (Array[Array[@value_admission.CheckedValue]], Array[String])
 
-pub fn slack_message_replies_matches_original(SlackMessageReplies, SlackMessagePage, Int32) -> Bool
-
 pub fn slack_message_replies_page_has_next(SlackMessageRepliesPage) -> Bool
 
 pub fn slack_message_replies_page_response_sha256(SlackMessageRepliesPage) -> String
@@ -104,11 +90,7 @@ pub fn slack_message_replies_request_channel(SlackMessageRepliesRequest) -> Stri
 
 pub fn slack_message_replies_request_cursor(SlackMessageRepliesRequest) -> String?
 
-pub fn slack_message_replies_request_matches(SlackMessageReplies, SlackMessageRepliesRequest) -> Bool
-
 pub fn slack_message_replies_request_oldest(SlackMessageRepliesRequest) -> String?
-
-pub fn slack_message_replies_request_ordinal(SlackMessageRepliesRequest) -> Int32
 
 pub fn slack_message_replies_request_ts(SlackMessageRepliesRequest) -> String
 
@@ -163,7 +145,6 @@ pub struct SlackListDefinition {
 
 pub struct SlackListPage {
   data : @declared_list.Page
-  // private fields
 }
 
 pub struct SlackMessageHistory {
@@ -191,20 +172,8 @@ pub(all) enum SlackMessagePageIssue {
   InvalidSelection(String)
   InvalidCell(String)
   DuplicateMessage
-  ForeignHistoryRequest
   HistoryUnavailable
-  ForeignRepliesRequest
   InconsistentThread
-}
-
-pub(all) struct SlackMessagePageLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_bytes : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
 }
 
 pub struct SlackMessageProjection {
@@ -223,12 +192,8 @@ pub struct SlackMessageReplies {
 }
 
 pub(all) struct SlackMessageRepliesLimits {
-  page : SlackMessagePageLimits
+  page : @declared_list.DecodeLimits
   comparison : @value_admission.Limits
-  max_pages : Int32
-  max_total_rows : Int32
-  max_total_bytes : Int64
-  max_work : Int32
 }
 
 pub struct SlackMessageRepliesPage {
