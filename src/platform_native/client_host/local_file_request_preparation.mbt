@@ -971,7 +971,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
 ///|
 /// Select the same Whole inputs and physical port as ordinary acquisition.
 /// The retained serialization component owns the suffix and its output demand.
-pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(
+fn[I] NativeLocalFileRun::prepare_terminal_source_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,

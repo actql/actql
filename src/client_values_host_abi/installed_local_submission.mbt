@@ -1252,40 +1252,27 @@ async fn InstalledLocalSubmission::run_computation(
       contracts : @client.ClientInstalledSequenceContracts,
       readers : @installed_host.NativeLocalRequestSourceReaders,
     ) {
-      let query_contracts = runtime.query_contract_assets()
       (parent, compiled) => {
-        if @host.client_compiled_run_serialization(compiled) is Some(component) {
-          return self.file
-            .prepare_terminal_source_request(
-              parent, input, prepared, request, component, contracts, readers,
-            )
-            .map(value => Some(value))
-            .map_err(issue => FilePreparation(issue))
-        }
-        guard query_contracts is Ok(query_contracts) else {
-          return Err(Environment)
-        }
-        self.file
-        .prepare_request(
+        self.file.prepare_compiled_request(
           parent,
           input,
           prepared,
           request,
+          compiled,
           contracts,
           runtime_assets.0,
-          query_contracts,
           readers,
+          () => runtime.query_contract_assets().map_err(_ => Environment),
+          issue => {
+            match issue {
+              ResidentInstallationCapacity(original) =>
+                SourceInstallationCapacity(original)
+              AcquisitionDeferred => SourceAcquisitionDeferred
+              AcquisitionUnsupported => SourceAcquisitionUnsupported
+              _ => FilePreparation(issue)
+            }
+          },
         )
-        .map(_ => None)
-        .map_err(issue => {
-          match issue {
-            ResidentInstallationCapacity(original) =>
-              SourceInstallationCapacity(original)
-            AcquisitionDeferred => SourceAcquisitionDeferred
-            AcquisitionUnsupported => SourceAcquisitionUnsupported
-            _ => FilePreparation(issue)
-          }
-        })
       }
     }
     let prepared_inputs : (

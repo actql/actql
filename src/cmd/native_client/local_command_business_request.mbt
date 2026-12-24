@@ -326,19 +326,21 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       stop("LocalBusinessOriginalUnavailable")
     }
     let captured = @run_host.prepared_client_has_checked_sources(prepared)
-    if captured {
+    let whole_plan = if captured {
       match
-        business.file.prepare_request(
+        business.file.prepare_compiled_request(
           parent,
           input,
           prepared,
           request,
+          selected.compiled,
           self.installed_contracts,
           self.assets,
-          query_contracts,
           readers,
+          () => Ok(query_contracts),
+          issue => issue,
         ) {
-        Ok(_) => ()
+        Ok(value) => value
         Err(ResidentInstallationCapacity(issue)) =>
           return Err(InstallationCapacity(issue))
         Err(AcquisitionDeferred) => return Err(AcquisitionDeferred)
@@ -346,6 +348,8 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         Err(issue) =>
           local_command_file_preparation_failure(self.original, issue)
       }
+    } else {
+      None
     }
     let run = match
       selected.adopt_computation_request(
@@ -353,9 +357,10 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         input,
         self.installed_contracts,
         request,
-        captured,
+        captured && whole_plan is None,
         business.request_body,
         () => business.request_body = None,
+        whole_plan~,
       ) {
       Ok(run) => run
       Err(ComputationCaptureRequest(BodyReturn(_))) =>

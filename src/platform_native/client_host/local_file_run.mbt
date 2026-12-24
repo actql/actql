@@ -404,19 +404,35 @@ pub fn NativeLocalFileRun::file_diagnostic_publication(
 }
 
 ///|
-pub fn[I] NativeLocalFileRun::prepare_request(
+/// Prepare the compiled Source request on its original owner. Only terminal
+/// serialization needs its Whole Plan passed on to adoption.
+pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  query_contracts : (String, String)?,
   readers : NativeLocalRequestSourceReaders,
-) -> Result[Unit, NativeLocalFilePreparationIssue] {
+  query_contracts : () -> Result[(String, String)?, Issue],
+  refuse : (NativeLocalFilePreparationIssue) -> Issue,
+) -> Result[@local.ClientInstalledManagedCapturePlan?, Issue] {
+  if @host.client_compiled_run_serialization(compiled) is Some(component) {
+    return self
+      .prepare_terminal_source_request(
+        parent, input, prepared, request, component, contracts, readers,
+      )
+      .map(value => Some(value))
+      .map_err(refuse)
+  }
   if self.sources is Some(_) {
-    return Err(InputOriginalUnavailable)
+    return Err(refuse(InputOriginalUnavailable))
+  }
+  let contracts_wire = match query_contracts() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let dispatch_materials = match self.dispatch {
     Some(Request(compiled, definition, placement)) =>
@@ -437,9 +453,14 @@ pub fn[I] NativeLocalFileRun::prepare_request(
     readers,
     contracts,
     assets,
-    query_contracts,
+    contracts_wire,
     dispatch_materials~,
-  ).map(sources => self.sources = Some(sources))
+  )
+  .map(sources => {
+    self.sources = Some(sources)
+    None
+  })
+  .map_err(refuse)
 }
 
 ///|
