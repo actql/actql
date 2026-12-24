@@ -1289,7 +1289,8 @@ fn original_source_compute_failed(
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
   if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
-    return physical.is_data_rejection()
+    return physical is Dispatch(Search(MissingTask(_))) ||
+      physical.is_data_rejection()
   }
   guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
     return false

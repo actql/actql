@@ -24,6 +24,22 @@ test "Source terminal retention requires the running task's Compute failure" {
 
 ///|
 test "Source terminal retention separates row rejection from unavailable execution" {
+  assert_true(
+    original_source_compute_failed(
+      LocalExecution(
+        Compute(@native_engine.Strategy(Dispatch(Search(MissingTask(0))))),
+      ),
+      None,
+    ),
+  )
+  assert_false(
+    original_source_compute_failed(
+      LocalExecution(
+        Compute(@native_engine.Strategy(Dispatch(Search(StrategyLimit)))),
+      ),
+      None,
+    ),
+  )
   let rejections : Array[@execution.RowIssue] = [
     AssertionPredicate(1),
     AssertionNullKey(1, 0),
