@@ -114,7 +114,8 @@ async ({root, directory, run, recordTarball}) => {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }
       const expected = modes.map(mode => ({mode, transport}));
-      return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'duckdb'}] : expected;
+      // The DuckDB case records the verified provider input in the ledger.
+      return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'urgent'}] : expected;
     });
     if (JSON.stringify(calls.map(({mode, transport, input}) => ({mode, transport, input}))) !==
         JSON.stringify(expectedCalls)) {
