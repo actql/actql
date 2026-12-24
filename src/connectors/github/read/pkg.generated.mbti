@@ -27,7 +27,6 @@ pub struct GitHubRead {
   limits : Limits
   mut pending : String?
   mut comments : @catalog.IssueCommentsRead?
-  retirements : Array[() -> Unit]
   // private fields
 }
 pub fn GitHubRead::new(@catalog.GraphqlRepository, Resource, Limits) -> Self

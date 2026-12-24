@@ -48,7 +48,6 @@ pub struct GitHubRead {
   priv mut child : Decoder?
   mut pending : String?
   mut comments : @catalog.IssueCommentsRead?
-  retirements : Array[() -> Unit]
   priv mut lifecycle : Lifecycle
 }
 
@@ -65,7 +64,6 @@ pub fn GitHubRead::new(
     child: None,
     pending: None,
     comments: None,
-    retirements: [],
     lifecycle: Unused,
   }
 }
@@ -113,9 +111,6 @@ fn GitHubRead::outer_request(
             Err(issue) => return Err(Decode(issue))
             Ok(original) => {
               self.comments = Some(original)
-              self.retirements.push(() => {
-                @catalog.issue_comments_read_close(original)
-              })
               original
             }
           }
@@ -261,7 +256,7 @@ fn GitHubRead::accept(
       match self.start_decoder(receipt.response.body, remaining) {
         Err(issue) => return Err(Decode(issue))
         Ok(decoder) => {
-          self.retirements.push(decoder.retire)
+          self.child = Some(decoder)
           decoder
         }
       }
@@ -269,15 +264,14 @@ fn GitHubRead::accept(
   match (decoder.next)() {
     Err(issue) => Err(Decode(issue))
     Ok(Some(body)) => {
-      self.child = Some(decoder)
       self.pending = Some(body)
       Ok(ContinuePage)
     }
-    Ok(None) => {
-      self.child = None
+    Ok(None) =>
       (decoder.finish)()
       .map_err(issue => Decode(issue))
       .map(page => {
+        self.child = None
         Rows(
           page.0,
           page.0.length(),
@@ -285,7 +279,6 @@ fn GitHubRead::accept(
           receipt.use_cid,
         )
       })
-    }
   }
 }
 
@@ -315,10 +308,12 @@ pub fn GitHubRead::retire(self : Self) -> Bool {
     return false
   }
   self.lifecycle = Retired
-  for retire in self.retirements.rev() {
-    retire()
+  if self.child is Some(decoder) {
+    (decoder.retire)()
   }
-  self.retirements.clear()
+  if self.comments is Some(original) {
+    @catalog.issue_comments_read_close(original)
+  }
   self.child = None
   self.pending = None
   self.comments = None

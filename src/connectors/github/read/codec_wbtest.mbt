@@ -303,6 +303,7 @@ async test "GitHub retains the listing receipt when a child exhausts quota" {
   assert_eq(unfetched.after, Some("next-page"))
   assert_eq(unfetched.page, 2)
   assert_eq(returned.length(), 1)
+  assert_true(reader.child is None)
   assert_true(
     Json(returned[0]).stringify().contains("\"labels\":[\"first\",\"second\"]"),
   )
