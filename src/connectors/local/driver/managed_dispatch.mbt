@@ -1147,12 +1147,33 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
   // consume the streaming policy's wider cumulative extent.
   let (execution, measurement) = if installed.preparation.meters_input_transfers() &&
     metered_retention {
+    // The page-size preparation quote prepays the original operation slots.
+    // A metered row constructor grows that same workspace as it consumes its
+    // captured input, including scratch such as the sort's merge indices.
+    let operation_entries = if output_funding is MeteredRows(_) {
+      let slot_bytes = @execution.execution_capacity_inventory_add(
+        0L,
+        @execution.CursorRootSlots,
+        1L,
+        1,
+      ).unwrap()
+      let ledger = @strategy.captured_dag_ledger(installed.run)
+      let slots = @resources.ledger_admission_limits(ledger).execution_bytes /
+        slot_bytes
+      Int32::max(
+        execution.rows.operation_entries,
+        Int64::min(slots, 2147483647L).to_int(),
+      )
+    } else {
+      execution.rows.operation_entries
+    }
     (
       {
         ..execution,
         rows: {
           ..execution.rows,
           max_rows: imports.max_rows,
+          operation_entries,
           input_values: imports.values,
           output_values: imports.values,
         },
