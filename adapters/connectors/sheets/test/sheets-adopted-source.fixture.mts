@@ -4,7 +4,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import {checked} from '../../../host-common/runtime-result.mjs';
+import type {checked as checkRuntimeResult} from '../../../host-common/runtime-result.mjs';
 import type {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
 import type {AdoptPublishedSheetsSite} from './sheets-public-acceptance.fixture.mjs';
 
@@ -23,11 +23,13 @@ export function createPublishedSheetsSiteAdopter(adopter: string | undefined): A
     let environment: string | undefined;
     if (!sheetsProfile.rangeCommand) {
       const at = (relative: string) => pathToFileURL(join(packageDirectory, relative));
-      const [moon, base, builder] = await Promise.all([
+      const [moon, base, builder, {checked}] = await Promise.all([
         import(at('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js').href),
         readFile(at('spec/local-check-environment.json'), 'utf8'),
         import(at('adapters/host-node/installed-row-source-environment.mjs').href) as
           Promise<{rowSourceCheckEnvironment: typeof rowSourceCheckEnvironment}>,
+        import(at('adapters/host-common/runtime-result.mjs').href) as
+          Promise<{checked: typeof checkRuntimeResult}>,
       ]);
       const declaration = checked(moon.clientProgramRowSourceRestoreDeclaration(
         sheetsProfile.connectorId, 'sheets', 'sheets/0.1',
