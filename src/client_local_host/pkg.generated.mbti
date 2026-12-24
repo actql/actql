@@ -100,7 +100,7 @@ pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @decla
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
-pub fn admit_installed_http_identity_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpIdentityList, InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_http_identity_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpIdentityList, InstalledHttpSourceCodecIssue], continued? : (InstalledHttpSourceRelationView, (InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue])?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
@@ -900,6 +900,8 @@ pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> S
 
 pub fn installed_http_source_admission(InstalledHttpSourceDefinition) -> InstalledHttpSourceAdmission
 
+pub fn installed_http_source_consumed(InstalledHttpSourceProjection) -> InstalledHttpSourceConsumed
+
 pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> Int32?
 
 pub fn installed_http_source_profile(@decode_core.Cursor) -> InstalledHttpSourceProfile
@@ -1091,8 +1093,6 @@ pub fn installed_sequence_bodies(ClientInstalledSequenceContracts) -> (String, S
 pub fn installed_single_whole_publication_source(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, @client_row_source_host.RowSourceCapture, @execution_query.CapturedSourceRelationIdentity) -> Result[(@physical_strategy_host.CapturedDAG, String), ClientInstalledManagedRunIssue]
 
 pub fn installed_site_transfer_statistics(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32) -> @execution_query.CapturedSourceStatistics?
-
-pub fn installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_source_child_grant_construction_capacity() -> @execution_relation.ExecutionCapacity?
 
@@ -3355,7 +3355,7 @@ pub(all) struct InstalledHttpSourceCodec[Issue] {
   retire : (() -> Bool)?
   quota_refusal : InstalledHttpQuotaRefusal?
   response_capacity : ((InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue])?
-  consume : (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpSourceProjection, Issue]
+  consume : (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpSourceConsumed, Issue]
 }
 
 pub(all) enum InstalledHttpSourceCodecIssue {
@@ -3364,6 +3364,7 @@ pub(all) enum InstalledHttpSourceCodecIssue {
   ResponseCapacity
   InvalidResponse
   DuplicateIdentity
+  IdentityMismatch
 }
 
 pub(all) struct InstalledHttpSourceCommandCredential {
@@ -3375,6 +3376,11 @@ pub(all) struct InstalledHttpSourceCommandCredential {
   read_token : (@decode_core.Cursor) -> String?
 }
 pub async fn InstalledHttpSourceCommandCredential::refresh(Self, async (String, ArrayView[String], Map[String, String]) -> Bytes? noraise, (Bytes) -> Unit) -> String? noraise
+
+pub(all) struct InstalledHttpSourceConsumed {
+  projection : InstalledHttpSourceProjection
+  observed_rows : Int32
+}
 
 pub(all) struct InstalledHttpSourceDefinition {
   connector_id : String
@@ -3496,7 +3502,6 @@ pub(all) enum InstalledHttpSourceProjection {
   ObservationAfter(Int64)
   Followups(FixedArray[InstalledHttpSourceFollowup], InstalledHttpSourcePosition)
   ContinueFollowup(InstalledHttpSourceFollowupContinuation)
-  ObservedRows(Int32, InstalledHttpSourceProjection)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -3651,7 +3656,13 @@ pub struct InstalledProjectedHttpRead {
   bounds : @declared_list.ProjectedReadBounds
   // private fields
 }
+pub fn InstalledProjectedHttpRead::check_identity(Self, InstalledHttpSourceAcceptedReply, InstalledHttpIdentityList) -> Result[Unit, InstalledHttpSourceCodecIssue]
+pub fn InstalledProjectedHttpRead::checked_rows(Self, Array[String], Array[Array[@value_admission.CheckedValue]], Array[String]) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
+pub fn InstalledProjectedHttpRead::decode_limits(Self) -> @declared_list.DecodeLimits
+pub fn InstalledProjectedHttpRead::list_request(Self, @declared_list.RequestSpec, String?, Int64) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue]
 pub fn InstalledProjectedHttpRead::project_page(Self, @connector_read.Page[Array[@json.Json]], String, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
+pub fn InstalledProjectedHttpRead::target_bytes(Self) -> Int32
+pub fn InstalledProjectedHttpRead::total_response_bytes(Self) -> Int64
 
 pub(all) struct InstalledProjectedHttpSource {
   catalog : InstalledProjectedHttpCatalog

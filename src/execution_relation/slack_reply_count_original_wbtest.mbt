@@ -1,6 +1,6 @@
 ///|
-// Actual Catalog -> original typed RowRun capture -> checked/lowered predicate.
-// These explicit component bounds do not supply a normal Host ReaderLoan.
+// Check the public predicate after bounded readmission of the Catalog's
+// projected values.
 test "original Slack ordinary history executes the public int64 zero predicate" {
   let history = @slack.prepare_slack_message_history(
     "C1",
@@ -50,13 +50,17 @@ test "original Slack ordinary history executes the public int64 zero predicate" 
     max_work: 4096,
     comparison: { max_nodes: 2048, max_depth: 32, max_text_bytes: 16384, },
   }).unwrap()
-  let rows_wire = @slack.slack_message_projection_rows_wire(
-    projection,
-    @slack.slack_message_column_names(),
-    16384,
-    2048,
-    32,
-  ).unwrap()
+  let (rows, _) = @slack.slack_message_projection_values(projection)
+  let names = @slack.slack_message_column_names()
+  let supplied = rows.map(row => {
+    assert_eq(row.length(), names.length())
+    let fields = Array::makei(names.length(), index => {
+      (names[index], row[index].value)
+    })
+    let writer = @encode.writer(16384, 2048, 32)
+    @admitted.emit_wire_value(@admitted.object_value(fields).unwrap(), writer)
+    input_cursor(@encode.finish(writer))
+  })
   for
     predicate in [
       "thread_ts IS NULL AND reply_count = 0", "thread_ts IS NULL AND 0 = reply_count",
@@ -89,7 +93,7 @@ test "original Slack ordinary history executes the public int64 zero predicate" 
     let captured = capture_input(
       owner,
       0,
-      @decode.elements(input_cursor(rows_wire)).unwrap(),
+      supplied,
       max_rows=8,
       run_limits().input_values,
     ).unwrap()
