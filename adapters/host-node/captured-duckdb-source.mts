@@ -87,6 +87,10 @@ function admittedTransportPolicy(limits: TransportLimits, moon: Runtime) {
   return Object.freeze(Object.fromEntries(transportLimitKeys.map(key => [key, validated[key]])));
 }
 
+function sourceQueryRows(sourceRef: string, limits: ReturnType<typeof admittedTransportPolicy>) {
+  return Object.freeze({source_ref: sourceRef, max_rows: Math.min(limits.maxRows!, 2_147_483_647)});
+}
+
 // This pure authorization check precedes comparison. The provider still
 // checks the current gate again immediately before opening its read session.
 async function currentReadDecision(database: string, access: SourceAccess | undefined, signal?: AbortSignal): Promise<ReadDecision> {
@@ -149,10 +153,11 @@ export function prepareRetainedCapturedDuckDBSource({moon, preparedProgram, requ
         Number.isSafeInteger(occurrence[name as keyof Occurrence]) && occurrence[name as keyof Occurrence] >= 0)) {
     throw new Error('InstalledSourcePreparationMismatch');
   }
-  const requirement = checked(moon.clientProgramPrepareLocalQueryRequirement(preparedProgram,
-    occurrence.stage, occurrence.input, registry, values, fragment, ordered, sourceAccess.sourceRef));
-  const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
   const admittedLimits = admittedTransportPolicy(transportLimits, moon);
+  const requirement = checked(moon.clientProgramPrepareLocalQueryRequirement(preparedProgram,
+    occurrence.stage, occurrence.input, registry, values, fragment, ordered,
+    sourceQueryRows(sourceAccess.sourceRef, admittedLimits)));
+  const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
   const planning = acquisitionPlanning === undefined ? undefined
     : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
   const prepared = describeCapturedSource(checkedSource, undefined, admittedLimits, planning?.data,
@@ -186,17 +191,16 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
   // This installed profile has one captured source at the first task. The
   // owner rejects a different checked source rather than using file settings
   // as a substitute for the Program's source declaration.
+  const admittedLimits = admittedTransportPolicy(transportLimits, moon);
   const {requirement} = originalCapture ?? prepareOriginalSourceQuery({moon,
     preparedProgram, preparedEffect, stage: occurrence.stage, input: occurrence.input,
-    registry, values, fragment, ordered, queryTimePreparation, requestIdentity, duckdbSourceRef: sourceAccess.sourceRef});
+    registry, values, fragment, ordered, queryTimePreparation, requestIdentity,
+    registeredRows: sourceQueryRows(sourceAccess.sourceRef, admittedLimits)});
   const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
   const sourceRef = checkedSource.sourceRef;
   checked(moon.clientProgramPrepareDuckDBSourceEvidenceContext(requirement));
   const contracts = originalContracts ?? await Promise.all(contractFiles.map(name =>
     readFile(new URL(name, contractRoot), 'utf8'))) as [...SelectionInputs['contracts']];
-  // Mandatory physical limits are actual Host policy, independent of all
-  // optional cost/quantity evidence. Validate them before any comparison.
-  const admittedLimits = admittedTransportPolicy(transportLimits, moon);
   const planning = acquisitionPlanning === undefined ? undefined
     : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
   const selectionInputs = {moon, requirement, contracts,

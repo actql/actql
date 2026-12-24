@@ -70,16 +70,19 @@ test "planner fixture requirements retain complete original preimages" {
     )
     let held = client_program_borrow_request_program_plan_input(parent, receipt).unwrap()
     let prepared = client_program_preparation_borrow_read(held).unwrap()
-    let requirement = client_program_prepare_local_query_requirement(
-      prepared,
-      0,
-      0,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      Some("connector://crm/main/r#v"),
-    ).unwrap()
+    let prepare_requirement = rows => {
+      client_program_prepare_local_query_requirement(
+        prepared,
+        0,
+        0,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+        Some({ source_ref: "connector://crm/main/r#v", max_rows: rows, }),
+      )
+    }
+    let requirement = prepare_requirement(1000).unwrap()
     assert_eq(
       @encode.document_text(@planning.query_requirement_document(requirement)),
       planner_fixture_requirement_expected(loader, filter, "requirement"),
@@ -88,6 +91,8 @@ test "planner fixture requirements retain complete original preimages" {
       @planning.query_requirement_cid(requirement),
       planner_fixture_requirement_expected(loader, filter, "cid"),
     )
+    let expanded = prepare_requirement(1101).unwrap()
+    assert_eq(@planning.query_requirement_guards(expanded).max_rows, 1101)
     assert_eq(
       client_program_definition_json(prepared).unwrap(),
       planner_fixture_requirement_expected(loader, filter, "programDefinition"),

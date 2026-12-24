@@ -2251,7 +2251,7 @@ pub fn client_program_prepare_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref : String?,
+  registered_rows : @client_local_host.ClientQueryRowBound?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
@@ -2264,10 +2264,7 @@ pub fn client_program_prepare_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    registered_rows=duckdb_source_ref.map(source_ref => {
-      source_ref,
-      max_rows: @duckdb_host.capture_receipt_row_bound(),
-    }),
+    registered_rows~,
   )
 }
 
@@ -2281,7 +2278,7 @@ pub fn client_program_effect_prepare_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref : String?,
+  registered_rows : @client_local_host.ClientQueryRowBound?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
@@ -2294,10 +2291,7 @@ pub fn client_program_effect_prepare_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
-    registered_rows=duckdb_source_ref.map(source_ref => {
-      source_ref,
-      max_rows: @duckdb_host.capture_receipt_row_bound(),
-    }),
+    registered_rows~,
   )
 }
 
@@ -2313,7 +2307,7 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref : String?,
+  registered_rows : @client_local_host.ClientQueryRowBound?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
@@ -2328,10 +2322,7 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
-    registered_rows=duckdb_source_ref.map(source_ref => {
-      source_ref,
-      max_rows: @duckdb_host.capture_receipt_row_bound(),
-    }),
+    registered_rows~,
   )
 }
 
@@ -2347,7 +2338,7 @@ pub fn client_program_effect_prepare_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  duckdb_source_ref : String?,
+  registered_rows : @client_local_host.ClientQueryRowBound?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
@@ -2362,10 +2353,7 @@ pub fn client_program_effect_prepare_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
-    registered_rows=duckdb_source_ref.map(source_ref => {
-      source_ref,
-      max_rows: @duckdb_host.capture_receipt_row_bound(),
-    }),
+    registered_rows~,
   )
 }
 
