@@ -23,7 +23,7 @@ pub fn accept_charged_projected_relation_input(
     physical_equal(view, original.view) &&
     prepared.resource == view.resource &&
     run.input_progress is Some(progress) &&
-    progress.projected_retained is None &&
+    progress.materialized_rows is None &&
     read.pages == 0L &&
     read.listing is None &&
     read.keyed is None &&
@@ -53,9 +53,7 @@ pub fn accept_charged_projected_relation_input(
         error.val = Some(Physical(InvalidLimits))
         return false
       }
-      let prior = progress.projected_retained
-        .map(value => value.0)
-        .unwrap_or(0L)
+      let prior = progress.materialized_rows.map(value => value.0).unwrap_or(0L)
       match
         fund_projected_relation_input_row(
           run,
@@ -164,7 +162,7 @@ pub fn accept_charged_projected_relation_input(
             raise RelationDocumentStop(InvalidPage)
           }
           row_workspace.val = needed
-          let prior = progress.projected_retained
+          let prior = progress.materialized_rows
             .map(value => value.0)
             .unwrap_or(0L)
           match
@@ -255,8 +253,8 @@ pub fn accept_charged_projected_relation_input(
         raise RelationDocumentStop(InvalidInputSchema)
       }
     }
-    if progress.projected_retained is None {
-      progress.projected_retained = Some((0L, 0))
+    if progress.materialized_rows is None {
+      progress.materialized_rows = Some((0L, 0))
     }
     // A decoded field can borrow an original UTF-16 slice. Keep the backing
     // charged after the parser and physical Bytes leave the reader.
@@ -328,7 +326,7 @@ fn fund_projected_relation_input_row(
   if !row_input_read_current(run, read) {
     return Err(InvalidState)
   }
-  let largest = progress.projected_retained.map(prior => prior.1).unwrap_or(0)
-  progress.projected_retained = Some((retained, Int32::max(largest, nodes)))
+  let largest = progress.materialized_rows.map(prior => prior.1).unwrap_or(0)
+  progress.materialized_rows = Some((retained, Int32::max(largest, nodes)))
   Ok(())
 }

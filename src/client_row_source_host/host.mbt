@@ -1492,7 +1492,7 @@ pub fn accept_charged_row_run_values(
     }
   }
   if run.configuration is InputConfiguration(_) && run.physical is Some(_) {
-    match fund_row_input_values(run, read, rows) {
+    match fund_row_input_values(run, read, rows, charge.received_bytes) {
       Ok(_) => ()
       Err(issue) => {
         abort_row_run(run)

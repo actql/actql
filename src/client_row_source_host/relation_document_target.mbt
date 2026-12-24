@@ -1777,7 +1777,7 @@ fn accept_charged_relation_document_original(
         Ok(value) => value
         Err(issue) => raise RelationDocumentStop(issue)
       }
-      match fund_row_input_values(run, read, rows) {
+      match fund_row_input_values(run, read, rows, charge.received_bytes) {
         Ok(_) => ()
         Err(issue) => {
           abort_row_run(run)

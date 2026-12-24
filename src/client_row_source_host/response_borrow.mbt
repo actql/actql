@@ -467,7 +467,7 @@ fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool 
         physical.holding is Some(_)
       } else {
         acquisition.preparation.projected_document &&
-        progress.projected_retained is Some(_)
+        progress.materialized_rows is Some(_)
       })
     _ => false
   }

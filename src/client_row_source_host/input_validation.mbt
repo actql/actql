@@ -58,8 +58,8 @@ fn begin_input_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
     Ok(value) => value
     Err(_) => return Err(InvalidState)
   }
-  let admitted = if run.input_progress
-    is Some({ projected_retained: Some(_), .. }) {
+  let admitted = if original.projected_document &&
+    run.input_progress is Some({ materialized_rows: Some(_), .. }) {
     // The original decoder already bounded its work; retained text and
     // nodes are funded separately. Validation spends its actual work below.
     0

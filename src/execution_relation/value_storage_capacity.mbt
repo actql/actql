@@ -15,7 +15,7 @@ priv struct ValueStorageCoefficients {
 }
 
 ///|
-fn estimated_row_storage_bytes(width : Int32) -> Int64 {
+pub fn estimated_row_storage_bytes(width : Int32) -> Int64 {
   // Charge both the row's cell array and its place in the relation's row array.
   // This storage is present even when every cell contains an immediate Null.
   let sizes = value_storage_coefficients
@@ -23,7 +23,7 @@ fn estimated_row_storage_bytes(width : Int32) -> Int64 {
 }
 
 ///|
-fn estimated_text_storage_bytes(length : Int32) -> Int64 {
+pub fn estimated_text_storage_bytes(length : Int32) -> Int64 {
   let sizes = value_storage_coefficients
   sizes.text_header + length.to_int64() * sizes.text_unit
 }
@@ -44,7 +44,7 @@ fn estimated_number_storage_bytes(number : Double) -> Int64 {
 ///|
 /// Only the current value's storage. The existing bounded traversal accounts
 /// for child values. Container estimates include their own entry storage.
-fn estimated_admitted_value_storage_bytes(value : @admitted.Value) -> Int64 {
+pub fn estimated_admitted_value_storage_bytes(value : @admitted.Value) -> Int64 {
   let sizes = value_storage_coefficients
   match value {
     @admitted.Null => 0L

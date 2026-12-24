@@ -4,12 +4,19 @@ test "typed page local counters do not cross funding boundary within a frame win
   let value = @admitted.checked_number_value(1.0, contract).unwrap()
   let rows = Array::make(4096, [value])
   let calls = Ref(0)
-  let (nodes, text, frames) = count_row_input_values(rows, 16, _ => {
+  let (bytes, nodes, frames) = count_row_input_values(rows, 16, _ => {
     calls.val += 1
     Ok(())
   }).unwrap()
-  assert_eq(nodes, 8192L)
-  assert_eq(text, 0L)
+  assert_eq(nodes, 2)
+  assert_eq(
+    bytes,
+    4096L *
+    (
+      @execution.estimated_row_storage_bytes(1) +
+      @execution.estimated_admitted_value_storage_bytes(value.value)
+    ),
+  )
   assert_eq(frames, 16)
   assert_eq(calls.val, 0)
 }

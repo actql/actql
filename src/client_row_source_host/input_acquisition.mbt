@@ -465,7 +465,7 @@ pub fn start_row_input_acquisition(
       rows: 0L,
       tokens: 0L,
       working_frames: 0,
-      projected_retained: None,
+      materialized_rows: None,
       projected_backing_bytes: 0L,
       preflight: None,
       parser: None,

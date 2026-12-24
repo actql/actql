@@ -11,7 +11,7 @@ priv struct RowInputProgress {
   mut preflight : @source.JsonSourcePreflight?
   mut parser : @source.JsonParse?
   mut listing_report : RowListingReports?
-  mut projected_retained : (Int64, Int32)?
+  mut materialized_rows : (Int64, Int32)?
   mut projected_backing_bytes : Int64
 }
 
@@ -73,8 +73,15 @@ fn fund_row_input_page(
     is Some(capacity) else {
     return Err(Physical(InvalidLimits))
   }
+  let materialized = progress.materialized_rows
+    .map(rows => rows.0)
+    .unwrap_or(0L)
   let capacity = match
-    row_input_working_capacity(capacity, progress.working_frames) {
+    add_row_input_materialized_capacity(
+      capacity,
+      materialized,
+      progress.projected_backing_bytes,
+    ).bind(base => row_input_working_capacity(base, progress.working_frames)) {
     Some(value) => value
     None => return Err(Physical(InvalidLimits))
   }
@@ -179,32 +186,26 @@ fn fund_row_input_capture(
   let usage = @execution.captured_usage(rows)
   let count = @execution.captured_row_count(rows).to_int64()
   let width = @schema.field_count(acquisition.preparation.schema).to_int64()
-  let key_width = if progress.projected_retained is Some(_) {
+  let measured_only = progress.materialized_rows is Some(_) &&
+    progress.rows == 0L &&
+    progress.nodes == 0L
+  let key_width = if measured_only {
     @execution.captured_input_validation_key_width(rows).to_int64()
   } else {
     width
   }
   let key_rows = if key_width == 0L { 0L } else { count }
-  progress.nodes = Int64::max(progress.nodes, usage.nodes.to_int64())
-  progress.text = Int64::max(progress.text, usage.text_bytes.to_int64())
-  progress.rows = Int64::max(progress.rows, count)
-  let observed_capacity = match progress.projected_retained {
-    Some((retained, _)) =>
-      row_input_projection_capacity(
-        acquisition.preparation,
-        retained + progress.projected_backing_bytes,
-      )
-    None =>
-      row_input_phase_capacity(
-        acquisition.preparation,
-        progress.nodes,
-        progress.text,
-        progress.rows,
-        progress.tokens,
-        0,
-        None,
-      )
+  if progress.materialized_rows is None {
+    progress.nodes = Int64::max(progress.nodes, usage.nodes.to_int64())
+    progress.text = Int64::max(progress.text, usage.text_bytes.to_int64())
+    progress.rows = Int64::max(progress.rows, count)
   }
+  let retained = progress.materialized_rows.map(rows => rows.0).unwrap_or(0L)
+  let observed_capacity = row_input_progress_capacity(
+    acquisition.preparation,
+    progress,
+    retained,
+  )
   guard observed_capacity is Some(base) &&
     @shape.collection_construction_extent({
       // Same validation control, key cursor, current tuple and Map entries;
@@ -230,12 +231,12 @@ fn fund_row_input_capture(
     is Some(validation_bytes) else {
     return Err(Physical(InvalidLimits))
   }
-  let keys = match progress.projected_retained {
-    Some((_, largest_row)) =>
+  let keys = match progress.materialized_rows {
+    Some((_, largest_row)) if measured_only =>
       // The identity writer serializes one row at a time. Tagged values
       // contribute at most two live key slots per admitted syntax node.
       largest_row.to_int64() * 2L + width * 4L + 32L
-    None => usage.nodes.to_int64() + width + 16L
+    _ => usage.nodes.to_int64() + width + 16L
   }
   if keys > 2147483647L {
     return Err(Physical(InvalidLimits))
@@ -282,25 +283,14 @@ fn row_input_capture_retained(run : RowRun) -> Int64? {
     run.input_progress is Some(progress) else {
     return None
   }
-  let capacity = match progress.projected_retained {
-    Some((bytes, _)) =>
-      row_input_projection_capacity(
-        acquisition.preparation,
-        bytes + progress.projected_backing_bytes,
-      )
-    None =>
-      row_input_phase_capacity(
-        acquisition.preparation,
-        progress.nodes,
-        progress.text,
-        progress.rows,
-        progress.tokens,
-        0,
-        None,
-        retain_wire=acquisition.preparation.file_listing is Some(_) ||
-          acquisition.preparation.listing_rows is Some(_),
-      )
-  }
+  let retained = progress.materialized_rows.map(rows => rows.0).unwrap_or(0L)
+  let capacity = row_input_progress_capacity(
+    acquisition.preparation,
+    progress,
+    retained,
+    retain_wire=acquisition.preparation.file_listing is Some(_) ||
+      acquisition.preparation.listing_rows is Some(_),
+  )
   capacity.map(@execution.execution_capacity_retained_bytes)
 }
 
@@ -309,16 +299,61 @@ fn row_input_projection_capacity(
   preparation : RowInputPreparation,
   observed_retained : Int64,
 ) -> @execution.ExecutionCapacity? {
-  guard row_input_initial_capacity(preparation) is Some(initial) &&
+  row_input_initial_capacity(preparation).bind(initial => {
+    add_row_input_materialized_capacity(initial, observed_retained, 0L)
+  })
+}
+
+///|
+fn row_input_progress_capacity(
+  preparation : RowInputPreparation,
+  progress : RowInputProgress,
+  retained : Int64,
+  retain_wire~ : Bool = true,
+) -> @execution.ExecutionCapacity? {
+  row_input_phase_capacity(
+    preparation,
+    progress.nodes,
+    progress.text,
+    progress.rows,
+    progress.tokens,
+    0,
+    None,
+    retain_wire~,
+  ).bind(base => {
+    add_row_input_materialized_capacity(
+      base,
+      retained,
+      progress.projected_backing_bytes,
+    )
+  })
+}
+
+///|
+fn add_row_input_materialized_capacity(
+  base : @execution.ExecutionCapacity,
+  observed_retained : Int64,
+  backing_bytes : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard @execution.checked_preparation_add_product(
+      observed_retained, backing_bytes, 1L,
+    )
+    is Some(observed_retained) &&
     @execution.checked_preparation_add_product(
-      @execution.execution_capacity_retained_bytes(initial),
+      @execution.execution_capacity_retained_bytes(base),
       observed_retained,
       1L,
     )
-    is Some(retained) else {
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_execution_bytes(base),
+      observed_retained,
+      1L,
+    )
+    is Some(execution) else {
     return None
   }
-  @execution.execution_capacity(retained, retained)
+  @execution.execution_capacity(retained, execution)
 }
 
 ///|
@@ -336,21 +371,26 @@ fn count_row_input_values(
   rows : Array[Array[@admitted.CheckedValue]],
   initial_frames : Int32,
   grow_frames : (Int32) -> Result[Unit, RowHostIssue],
-) -> Result[(Int64, Int64, Int32), RowHostIssue] {
+) -> Result[(Int64, Int32, Int32), RowHostIssue] {
   if initial_frames < 1 {
     return Err(InvalidState)
   }
   let mut window = initial_frames
-  let mut nodes = 0L
-  let mut text = 0L
+  let mut largest = 0
+  let mut retained = 0L
   let pending : Array[RowInputValueFrame] = []
   for row in rows {
+    let mut nodes = 1L
+    guard @execution.checked_preparation_add_product(
+        retained,
+        @execution.estimated_row_storage_bytes(row.length()),
+        1L,
+      )
+      is Some(next) else {
+      return Err(Physical(InvalidLimits))
+    }
+    retained = next
     for checked in row {
-      guard @execution.checked_preparation_add_product(nodes, 2L, 1L)
-        is Some(next_nodes) else {
-        return Err(Physical(InvalidLimits))
-      }
-      nodes = next_nodes
       pending.push(Value(checked.value))
       while pending.pop() is Some(frame) {
         let pushes = match frame {
@@ -391,85 +431,59 @@ fn count_row_input_values(
             Err(issue) => return Err(issue)
           }
         }
-        let (more_nodes, more_text, next) = match frame {
-          Value(value) =>
-            match value {
-              @admitted.Null
-              | @admitted.Boolean(_)
-              | @admitted.Number(_)
-              | @admitted.Signed64(_) => (0L, 0L, None)
-              @admitted.Text(text)
-              | @admitted.Date(text)
-              | @admitted.Timestamp(text) =>
-                (0L, text.length().to_int64() * 3L, None)
-              @admitted.Binary(value) =>
-                (1L, @admitted.bytes_wire_text(value).length().to_int64(), None)
-              @admitted.Decimal(value) =>
-                (0L, value.coefficient.length().to_int64() * 3L, None)
-              @admitted.Reference(value) =>
-                (
-                  0L,
-                  @admitted.reference_wire(value).length().to_int64() * 3L,
-                  None,
-                )
+        let (count, bytes) = match frame {
+          Value(value) => {
+            let count = match value {
+              @admitted.Array(values) if @admitted.element_count(values) > 0 => {
+                pending.push(ArrayNext(values, 0))
+                1L
+              }
+              @admitted.Object(values) if @admitted.element_count(values) > 0 => {
+                pending.push(ObjectNext(values, 0))
+                1L
+              }
+              @admitted.JsonData(payload) => {
+                pending.push(Value(payload))
+                1L
+              }
               @admitted.Vector(values) =>
-                (@admitted.element_count(values).to_int64() * 2L, 0L, None)
-              @admitted.Array(values) => {
-                let count = @admitted.element_count(values)
-                (
-                  count.to_int64() * 2L,
-                  0L,
-                  if count == 0 {
-                    None
-                  } else {
-                    Some(ArrayNext(values, 0))
-                  },
-                )
-              }
-              @admitted.Object(values) => {
-                let count = @admitted.element_count(values)
-                (
-                  count.to_int64() * 3L,
-                  0L,
-                  if count == 0 {
-                    None
-                  } else {
-                    Some(ObjectNext(values, 0))
-                  },
-                )
-              }
-              @admitted.JsonData(value) => (2L, 0L, Some(Value(value)))
+                1L + @admitted.element_count(values).to_int64()
+              _ => 1L
             }
+            (count, @execution.estimated_admitted_value_storage_bytes(value))
+          }
           ArrayNext(values, index) => {
-            let value = @admitted.element_at(values, index).unwrap()
             if index + 1 < @admitted.element_count(values) {
               pending.push(ArrayNext(values, index + 1))
             }
-            (0L, 0L, Some(Value(value)))
+            pending.push(Value(@admitted.element_at(values, index).unwrap()))
+            (0L, 0L)
           }
           ObjectNext(values, index) => {
             let (name, value) = @admitted.element_at(values, index).unwrap()
             if index + 1 < @admitted.element_count(values) {
               pending.push(ObjectNext(values, index + 1))
             }
-            (0L, name.length().to_int64() * 3L, Some(Value(value)))
+            pending.push(Value(value))
+            (1L, @execution.estimated_text_storage_bytes(name.length()))
           }
         }
-        guard @execution.checked_preparation_add_product(nodes, more_nodes, 1L)
+        guard @execution.checked_preparation_add_product(nodes, count, 1L)
           is Some(next_nodes) &&
-          @execution.checked_preparation_add_product(text, more_text, 1L)
-          is Some(next_text) else {
+          @execution.checked_preparation_add_product(retained, bytes, 1L)
+          is Some(next_retained) else {
           return Err(Physical(InvalidLimits))
         }
         nodes = next_nodes
-        text = next_text
-        if next is Some(frame) {
-          pending.push(frame)
-        }
+        retained = next_retained
       }
     }
+    if nodes > 2147483647L {
+      return Err(Physical(InvalidLimits))
+    }
+    largest = Int32::max(largest, nodes.to_int())
   }
-  Ok((nodes, text, window))
+  Ok((retained, largest, window))
 }
 
 ///|
@@ -531,15 +545,8 @@ fn fund_row_input_value_window(
   if frames <= progress.working_frames {
     return Ok(())
   }
-  guard row_input_phase_capacity(
-      acquisition.preparation,
-      progress.nodes,
-      progress.text,
-      progress.rows,
-      progress.tokens,
-      0,
-      None,
-    )
+  let retained = progress.materialized_rows.map(rows => rows.0).unwrap_or(0L)
+  guard row_input_progress_capacity(acquisition.preparation, progress, retained)
     is Some(base) &&
     row_input_working_capacity(base, frames) is Some(capacity) else {
     return Err(Physical(InvalidLimits))
@@ -560,22 +567,9 @@ fn fund_row_input_values(
   run : RowRun,
   read : RowSourceRead,
   rows : Array[Array[@admitted.CheckedValue]],
+  received_bytes : Int64,
 ) -> Result[Unit, RowHostIssue] {
-  let width = read.columns.length().to_int64()
-  match
-    fund_row_input_page(
-      run,
-      read,
-      rows.length().to_int64() * (2L * width + 1L),
-      0L,
-      rows.length().to_int64(),
-      0,
-      None,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  if rows.is_empty() || read.columns.is_empty() {
+  if rows.is_empty() {
     return Ok(())
   }
   match fund_row_input_value_window(run, read, 16) {
@@ -583,13 +577,35 @@ fn fund_row_input_values(
     Err(issue) => return Err(issue)
   }
   let progress = run.input_progress.unwrap()
-  let (nodes, text, _) = match
+  let (bytes, nodes, _) = match
     count_row_input_values(rows, progress.working_frames, frames => {
       fund_row_input_value_window(run, read, frames)
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // Only this completed page total crosses the expensive layout/current edge.
-  fund_row_input_page(run, read, nodes, text, 0L, 0, None)
+  guard run.configuration is InputConfiguration(acquisition) &&
+    row_input_read_current(run, read) else {
+    return Err(InvalidState)
+  }
+  let (previous, largest) = progress.materialized_rows.unwrap_or((0L, 0))
+  // Typed values can borrow decoded text from the accepted response.
+  guard @execution.checked_preparation_add_product(previous, bytes, 1L)
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(retained, received_bytes, 2L)
+    is Some(retained) &&
+    row_input_progress_capacity(acquisition.preparation, progress, retained)
+    is Some(base) &&
+    row_input_working_capacity(base, progress.working_frames) is Some(capacity) else {
+    return Err(Physical(InvalidLimits))
+  }
+  match grow_row_input_capacity(run, acquisition, capacity) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  if !row_input_read_current(run, read) {
+    return Err(InvalidState)
+  }
+  progress.materialized_rows = Some((retained, Int32::max(largest, nodes)))
+  Ok(())
 }
