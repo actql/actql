@@ -91,27 +91,55 @@ pub fn NativeLocalFileRun::request_source_readers(
     self.declared_sources(),
     site,
   )
-  if adopted.bind(source => source.resident()) is Some(original) {
-    let root = journal.managed_root_path_in_original_read()
-    let physical = Ref(None)
-    readers.ports.push(
-      CatalogRows({
-        original,
-        physical: () => {
-          if physical.val is Some(ready) {
-            return Ok(ready)
-          }
-          guard root is Ok(Some(root)) else { return Err(Installation) }
-          resident_whole_source_physical(original.settings, cooperative).map(port => {
-            let ready = (port, root)
-            physical.val = Some(ready)
-            ready
-          })
-        },
-      }),
-    )
+  if adopted is Some(adopted) {
+    for source in adopted.originals {
+      if source is Resident(original) {
+        let physical = Ref(None)
+        readers.ports.push(
+          CatalogRows({
+            original,
+            physical: () => {
+              if physical.val is Some(ready) {
+                return Ok(ready)
+              }
+              guard journal.managed_root_path_in_original_read()
+                is Ok(Some(root)) else {
+                return Err(Installation)
+              }
+              resident_whole_source_physical(original.settings, cooperative).map(port => {
+                  let ready = (port, root)
+                  physical.val = Some(ready)
+                  ready
+                },
+              )
+            },
+          }),
+        )
+      }
+    }
   }
   readers
+}
+
+///|
+fn NativeLocalRequestSourceReaders::installed_capture_inputs(
+  self : Self,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  bodies : (String, String)?,
+) -> (@host.ClientLocalProductAssets, (String, String)?) {
+  guard self.ports[:] is [CatalogRows(port)] else { return (assets, bodies) }
+  let settings = port.original.settings
+  let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
+  (
+    {
+      ..assets,
+      values,
+      fragment: fragment.unwrap_or(settings.fragment_contract_body),
+      ordered,
+    },
+    Some((settings.query_contract_body, settings.evidence_contract_body)),
+  )
 }
 
 ///|
@@ -221,6 +249,9 @@ pub fn[I] prepare_native_local_file_request_module(
   bodies : (String, String)?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
+  let (assets, bodies) = readers.installed_capture_inputs(
+    contracts, assets, bodies,
+  )
   try {
     let selected = match
       @local.prepare_request_native_file_source_inputs(
@@ -373,16 +404,23 @@ fn collect_native_query_capture_inputs(
         protocol_bodies else {
         raise FilePreparationStop(MissingQueryContracts)
       }
-      guard @local.prepare_client_resident_duckdb_acquisition(
+      let chosen = match
+        @local.prepare_client_resident_duckdb_acquisition(
           requirement,
           profile,
           installed_planning?=binding.acquisition_planning.map(plan => {
             (source.database_path, plan)
           }),
           admitted=protocols,
-        )
-        is Ok(chosen) &&
-        @local.installed_duckdb_capture_capacity(chosen, profile~)
+        ) {
+        Ok(chosen) => chosen
+        Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
+        Err(NoCandidates) => raise FilePreparationStop(AcquisitionUnsupported)
+        Err(InvalidContracts) =>
+          raise FilePreparationStop(MissingQueryContracts)
+        Err(_) => raise FilePreparationStop(Selection)
+      }
+      guard @local.installed_duckdb_capture_capacity(chosen, profile~)
         is Some(capacity) &&
         @resident.prepare_resident_catalog_query(
           index, source, requirement, capacity,

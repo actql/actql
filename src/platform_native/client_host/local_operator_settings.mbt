@@ -842,9 +842,8 @@ fn admit_native_local_operator_with_effect_review_readers(
     (Some(file), None) if file != configuration_name &&
       installation_files.contains(file) => [file]
     (Some(file), Some(_)) if file == configuration_name => [file]
-    (Some(file), Some(source)) if installation_files.contains(file) &&
-      @decode.lookup_original_field(source, "kind").map(@decode.text)
-      is Some(Ok("https_site")) => [file, configuration_name]
+    (Some(file), Some(_)) if installation_files.contains(file) =>
+      [file, configuration_name]
     _ => operator_settings_stop("LocalSourceOriginalNotSelected")
   }
   let settings : LocalHostSettings = {

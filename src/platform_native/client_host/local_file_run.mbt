@@ -87,20 +87,23 @@ pub fn NativeLocalFileRun::prepare_installation(
   principal : String,
   environment : @checked.CheckEnvironment,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
-  guard installation.bind(source => source.declared_file()) is Some(original) else {
-    return Ok(environment)
-  }
+  guard installation is Some(installation) else { return Ok(environment) }
   self
-  .prepare_declarations(
+  .prepare_installed_declarations(
     journal,
-    original,
+    installation,
     principal,
     (retained, working) => {
       journal.fund_saved_result_read_metadata(retained, working)
     },
     effect_runtime=Some(runtime),
   )
-  .bind(declarations => declarations.prepare_check_environment(environment))
+  .bind(declarations => {
+    match declarations {
+      Some(original) => original.prepare_check_environment(environment)
+      None => Ok(environment)
+    }
+  })
 }
 
 ///|
@@ -298,6 +301,43 @@ pub fn NativeLocalFileRun::prepare_declarations(
   }
   self.declarations = Some(declarations)
   Ok(declarations)
+}
+
+///|
+/// Prepare every adopted File declaration on the same Read. The declaration
+/// owner checks the selected data and retains its providers as one collection.
+pub fn NativeLocalFileRun::prepare_installed_declarations(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  installation : NativeLocalInstalledSources,
+  principal : String,
+  fund : (Int64, Int64) -> Bool,
+  effect_runtime~ : NativeLocalPackagedRuntime? = None,
+) -> Result[NativeLocalDeclaredFileSources?, NativeLocalFilePreparationIssue] {
+  let originals = installation.originals.filter_map(source => {
+    if source is DeclaredFile(original) {
+      Some(original)
+    } else {
+      None
+    }
+  })
+  if originals.is_empty() {
+    return Ok(None)
+  }
+  if !originals.all(original => journal.declared_file_source_current(original)) {
+    return Err(OriginalUnavailable)
+  }
+  journal
+  .prepare_selected_declared_file_sources(
+    originals,
+    principal,
+    fund,
+    effect_runtime~,
+  )
+  .map(declarations => {
+    self.declarations = Some(declarations)
+    Some(declarations)
+  })
 }
 
 ///|

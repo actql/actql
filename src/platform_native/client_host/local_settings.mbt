@@ -491,7 +491,7 @@ fn select_native_local_configuration(
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   selected_calendar~ : Bool = false,
-  selected_http_source~ : (NativeLocalHttpsSiteSourceOriginal, String)? = None,
+  selected_sources~ : (NativeLocalInstalledSources, String)? = None,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_count_supported(
       names,
@@ -630,26 +630,33 @@ fn select_native_local_configuration(
     ) {
     return Err(ConfigurationLimit)
   }
-  let additional = match (selected_http_source, construction) {
-    (Some((site, path)), Some(prepare)) => {
-      let fund = (retained, execution) => {
-        prepare({
-          retained: {
-            ..local_account_construction_zero,
-            owned_wire_bytes: retained,
-          },
-          execution: {
-            ..local_account_construction_zero,
-            owned_wire_bytes: execution,
-          },
-        })
-      }
-      match site.additional_configuration_names(path, names, fund) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+  let additional : Array[String] = []
+  if (selected_sources, construction) is (Some((sources, path)), Some(prepare)) {
+    let fund = (retained, execution) => {
+      prepare({
+        retained: {
+          ..local_account_construction_zero,
+          owned_wire_bytes: retained,
+        },
+        execution: {
+          ..local_account_construction_zero,
+          owned_wire_bytes: execution,
+        },
+      })
+    }
+    for original in sources.originals {
+      if original is HttpsSite(site) {
+        match site.additional_configuration_names(path, names, fund) {
+          Ok(value) =>
+            for name in value {
+              if !additional.contains(name) {
+                additional.push(name)
+              }
+            }
+          Err(issue) => return Err(issue)
+        }
       }
     }
-    _ => []
   }
   let files = Array(capacity=names.length())
   for name in names {

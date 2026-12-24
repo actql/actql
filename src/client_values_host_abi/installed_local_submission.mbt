@@ -113,7 +113,6 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelApproval(@installed_host.NativeLocalModelApprovalIssue)
   ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
-  SourcePlan(@client.ClientRequestCapturePlanIssue)
   SourceAcquisitionDeferred
   SourceAcquisitionUnsupported
   FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
@@ -1249,6 +1248,46 @@ async fn InstalledLocalSubmission::run_computation(
         },
       }
     }
+    let prepare_sources = fn(
+      contracts : @client.ClientInstalledSequenceContracts,
+      readers : @installed_host.NativeLocalRequestSourceReaders,
+    ) {
+      let query_contracts = runtime.query_contract_assets()
+      (parent, compiled) => {
+        if @host.client_compiled_run_serialization(compiled) is Some(component) {
+          return self.file
+            .prepare_terminal_source_request(
+              parent, input, prepared, request, component, contracts, readers,
+            )
+            .map(value => Some(value))
+            .map_err(issue => FilePreparation(issue))
+        }
+        guard query_contracts is Ok(query_contracts) else {
+          return Err(Environment)
+        }
+        self.file
+        .prepare_request(
+          parent,
+          input,
+          prepared,
+          request,
+          contracts,
+          runtime_assets.0,
+          query_contracts,
+          readers,
+        )
+        .map(_ => None)
+        .map_err(issue => {
+          match issue {
+            ResidentInstallationCapacity(original) =>
+              SourceInstallationCapacity(original)
+            AcquisitionDeferred => SourceAcquisitionDeferred
+            AcquisitionUnsupported => SourceAcquisitionUnsupported
+            _ => FilePreparation(issue)
+          }
+        })
+      }
+    }
     let prepared_inputs : (
       @client.ClientInstalledSequenceContracts,
       ((
@@ -1355,43 +1394,7 @@ async fn InstalledLocalSubmission::run_computation(
         }
         (
           contracts,
-          Some((parent, compiled) => {
-            if @host.client_compiled_run_serialization(compiled)
-              is Some(component) {
-              return self.file
-                .prepare_terminal_source_request(
-                  parent, input, prepared, request, component, contracts, readers,
-                )
-                .map(value => Some(value))
-                .map_err(issue => FilePreparation(issue))
-            }
-            self.file
-            .prepare_resident_request(
-              parent,
-              input,
-              prepared,
-              request,
-              source,
-              root,
-              runtime_assets.0,
-              cooperative=Some(read),
-            )
-            .map(_ => None)
-            .map_err(issue => {
-              match issue {
-                QueryPlan(_, Some(InstallationCapacity(issue))) =>
-                  SourceInstallationCapacity(issue)
-                QueryPlan(_, Some(AcquisitionDeferred)) =>
-                  SourceAcquisitionDeferred
-                QueryPlan(_, Some(AcquisitionUnsupported)) =>
-                  SourceAcquisitionUnsupported
-                QueryPlan(issue, _) => SourcePlan(issue)
-                WholePlan(issue) => FilePreparation(issue)
-                WholeInstallationCapacity(issue) =>
-                  SourceInstallationCapacity(issue)
-              }
-            })
-          }),
+          Some(prepare_sources(contracts, readers)),
           {
             values: None,
             resident: Some(inputs),
@@ -1405,7 +1408,7 @@ async fn InstalledLocalSubmission::run_computation(
           physical.site,
           physical.site_stop,
         )
-        let (assets, contracts) = runtime_assets
+        let (_, contracts) = runtime_assets
         let readers = self.file.request_source_readers(
           adopted_sources,
           journal,
@@ -1414,35 +1417,9 @@ async fn InstalledLocalSubmission::run_computation(
             @duckdb_node.node_installed_cooperative_source_read(physical.read),
           ),
         )
-        let query_contracts = require_installed_local_submission(
-          runtime.query_contract_assets().map_err(_ => Environment),
-        )
         (
           contracts,
-          Some((parent, compiled) => {
-            if @host.client_compiled_run_serialization(compiled)
-              is Some(component) {
-              return self.file
-                .prepare_terminal_source_request(
-                  parent, input, prepared, request, component, contracts, readers,
-                )
-                .map(value => Some(value))
-                .map_err(issue => FilePreparation(issue))
-            }
-            self.file
-            .prepare_request(
-              parent, input, prepared, request, contracts, assets, query_contracts,
-              readers,
-            )
-            .map(_ => None)
-            .map_err(issue => {
-              match issue {
-                ResidentInstallationCapacity(original) =>
-                  SourceInstallationCapacity(original)
-                _ => FilePreparation(issue)
-              }
-            })
-          }),
+          Some(prepare_sources(contracts, readers)),
           {
             values: None,
             resident: None,

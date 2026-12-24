@@ -15,7 +15,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
     self.journal is Some(journal) &&
     physical_equal(journal, capture) &&
     self.journal_read_open &&
-    configuration.settings.source_file == Some(original.name) else {
+    configuration.settings.source_configurations.contains(original.name) else {
     stop("LocalDeclaredFileSourceOriginalUnavailable")
   }
   if self.project.bind(project => project.mock_declarations) is Some(project) {
@@ -32,9 +32,9 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
     return
   }
   let mut funding_failure = None
-  let prepared = self.file.prepare_declarations(
+  let prepared = self.file.prepare_installed_declarations(
     capture,
-    original,
+    configuration.sources,
     configuration.settings.principal,
     (retained, working) => {
       try {

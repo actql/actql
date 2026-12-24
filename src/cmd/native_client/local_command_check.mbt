@@ -779,14 +779,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     self.prepare_adoption(
       input,
       operation == "adopt" || self.initial_product_selected,
-      resident_source=configuration.sources
-        .resident()
-        .map(original => original.binding),
-      https_source=configuration.sources.https_site(),
-      additional_resident_sources=configuration.sources
-        .resident()
-        .map(original => original.additional)
-        .unwrap_or([]),
+      source_originals=Some(configuration.sources),
       initialization=@local_host.WithOperationCustody,
       effect_http=settings.effect_http_installation,
       model_configurations=settings.selected_model_configurations(

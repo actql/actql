@@ -3011,7 +3011,6 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelApproval(@client_host.NativeLocalModelApprovalIssue)
   ModelRead(@run_publication_host.ClientModelReadPreparationIssue)
   SourceSave(@client_host.NativeLocalSourceSavePreparationIssue)
-  SourcePlan(@client_local_host.ClientRequestCapturePlanIssue)
   SourceAcquisitionDeferred
   SourceAcquisitionUnsupported
   FilePreparation(@client_host.NativeLocalFilePreparationIssue)

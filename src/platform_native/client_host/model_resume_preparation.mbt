@@ -949,7 +949,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       self
-      .prepare_selected_declared_file_sources(source, settings.principal, (
+      .prepare_selected_declared_file_sources([source], settings.principal, (
         retained,
         working,
       ) => self.fund_saved_result_read_metadata(retained, working))

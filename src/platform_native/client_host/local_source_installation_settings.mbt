@@ -594,24 +594,28 @@ pub fn LocalHostSettings::admit_source_originals(
   funding? : (Int64, Int64) -> Bool,
 ) -> NativeLocalInstalledSources raise {
   let originals = []
+  let seen : Set[String] = Set([])
   for name in self.source_configurations {
+    if seen.contains(name) {
+      operator_settings_stop("LocalSourceOriginalNotSelected")
+    }
+    seen.insert(name)
     let original = admit_native_local_source_original(
       name,
       read(name),
       operator_configuration=name == configuration_name,
       funding?,
     )
-    if !original.site_file_is_selected(self.installation_files) {
+    if !original.site_file_is_selected(self.installation_files) ||
+      (
+        original is HttpsSite(site) &&
+        site.sites.any(selection => {
+          self.source_configurations.contains(selection.site_file)
+        })
+      ) {
       operator_settings_stop("LocalSourceOriginalNotSelected")
     }
     originals.push(original)
-  }
-  if originals.length() == 2 {
-    guard originals[0] is Resident(resident) &&
-      originals[1] is HttpsSite(site) &&
-      !site.sites.any(selection => selection.site_file == resident.binding.name) else {
-      operator_settings_stop("LocalSourceOriginalNotSelected")
-    }
   }
   { originals, }
 }

@@ -40,7 +40,7 @@ fn LocalCommandConfiguration::declared_file_source_current(
   capture : @local_host.NativeLocalJournalCapture,
 ) -> Bool {
   guard self.sources.declared_file() is Some(original) else { return true }
-  self.settings.source_file == Some(original.name) &&
+  self.settings.source_configurations.contains(original.name) &&
   capture.declared_file_source_current(original)
 }
 
@@ -51,7 +51,7 @@ fn LocalCommandConfiguration::resident_source_current(
   original : @local_host.NativeLocalResidentSourceSettingsOriginal,
 ) -> Bool {
   let binding = original.binding
-  self.settings.source_file == Some(binding.name) &&
+  self.settings.source_configurations.contains(binding.name) &&
   capture.selected_configuration_in_original_read(binding.name) is Ok(body) &&
   body == binding.body
 }

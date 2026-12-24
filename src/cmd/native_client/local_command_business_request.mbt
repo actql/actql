@@ -315,23 +315,18 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
     None => stop("PackagedLocalRuntimeChanged")
   }
-  let resident_root = if self.file_source is None &&
-    self.resident_source is Some(_) {
-    local_host_result(self.capture.managed_root_path_in_original_read())
-  } else {
-    None
-  }
   let readers = business.file.request_source_readers(
     Some(self.configuration.sources),
     self.capture,
     self.site,
   )
   self.original.with_business_request(self.capture, () => {
-    let captured = if self.file_source is Some(_) || self.site is Some(_) {
-      guard @local_host.native_client_submitted_preparation(self.preparation)
-        is Computation(prepared) else {
-        stop("LocalBusinessOriginalUnavailable")
-      }
+    guard @local_host.native_client_submitted_preparation(self.preparation)
+      is Computation(prepared) else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    let captured = @run_host.prepared_client_has_checked_sources(prepared)
+    if captured {
       match
         business.file.prepare_request(
           parent,
@@ -344,21 +339,13 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           readers,
         ) {
         Ok(_) => ()
+        Err(ResidentInstallationCapacity(issue)) =>
+          return Err(InstallationCapacity(issue))
+        Err(AcquisitionDeferred) => return Err(AcquisitionDeferred)
+        Err(AcquisitionUnsupported) => return Err(AcquisitionUnsupported)
         Err(issue) =>
           local_command_file_preparation_failure(self.original, issue)
       }
-      true
-    } else if self.resident_source is Some(_) {
-      guard resident_root is Some(root) else {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      match
-        self.prepare_resident_request_capture(parent, input, request, root) {
-        Ok(_) => true
-        Err(issue) => return Err(issue)
-      }
-    } else {
-      false
     }
     let run = match
       selected.adopt_computation_request(

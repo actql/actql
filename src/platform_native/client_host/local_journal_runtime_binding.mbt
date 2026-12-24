@@ -390,9 +390,8 @@ pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read
   environment : @checked.CheckEnvironment,
 ) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
-    host.session.https_source is Some(selected) &&
-    source.https_site() is Some(original) &&
-    physical_equal(selected, original) else {
+    host.session.source_originals is Some(selected) &&
+    physical_equal(selected, source) else {
     return Ok(None)
   }
   self
@@ -418,11 +417,21 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
       Err(issue) => return Err(issue)
     }
   }
-  guard site_material && source.https_site() is Some(selection) else {
+  if !site_material {
     return Ok(None)
   }
-  let count = selection.sites.length().to_int64()
-  if count > 1L {
+  let count = source.originals.fold(init=0, (count, original) => {
+    if original is HttpsSite(selection) {
+      count + selection.sites.length()
+    } else {
+      count
+    }
+  })
+  if count == 0 {
+    return Ok(None)
+  }
+  if count > 1 {
+    let count = count.to_int64()
     let metadata = operator_metadata_price(
       operator_metadata_units(count + 2L, 8L * count, 0L, 0L),
     ) catch {
@@ -432,19 +441,23 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
       return Err(ConfigurationLimit)
     }
   }
-  let sites = Array(capacity=selection.sites.length())
-  for selected in selection.sites {
-    match self.selected_configuration_in_original_read(selected.site_file) {
-      Err(issue) => return Err(issue)
-      Ok(site) =>
-        sites.push({
-          profile: selected.profile_wire,
-          profile_version: selected.profile_version,
-          site_file: selected.site_file,
-          site,
-          principal,
-          capture: self,
-        })
+  let sites = Array(capacity=count)
+  for original in source.originals {
+    if original is HttpsSite(selection) {
+      for selected in selection.sites {
+        match self.selected_configuration_in_original_read(selected.site_file) {
+          Err(issue) => return Err(issue)
+          Ok(site) =>
+            sites.push({
+              profile: selected.profile_wire,
+              profile_version: selected.profile_version,
+              site_file: selected.site_file,
+              site,
+              principal,
+              capture: self,
+            })
+        }
+      }
     }
   }
   Ok(Some(sites))

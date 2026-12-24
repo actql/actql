@@ -234,6 +234,51 @@ test "adopted HTTPS inventory retains both exact Site selections" {
   assert_eq(mixed_files.length(), files.length())
   assert_true(mixed_files.contains("source-installation.json"))
   assert_true(mixed_files.contains("github-site.json"))
+  let file : Json = {
+    "kind": "declared_file",
+    "connections": "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"files\":{\"connector\":\"local-file\"}}}",
+    "catalog": "{\"connections\":{\"files\":{}}}",
+    "data_file": "/test/local/source/files.json",
+  }
+  let file_document : Json = {
+    "version": "actql-config/0.1",
+    "native": { "source": file },
+  }
+  let file_bytes = @utf8.encode(file_document.stringify())
+  let operator_bytes = @utf8.encode(mixed)
+  let combined = mixed_settings.admit_source_originals("config.json", name => {
+    if name == "config.json" {
+      operator_bytes
+    } else {
+      file_bytes
+    }
+  })
+  assert_eq(combined.configuration_originals(), [
+    ("source-installation.json", file_bytes),
+    ("config.json", operator_bytes),
+  ])
+  let inline_site : Json = { "kind": "https_site", "sites": [first] }
+  let reversed = mixed.replace(
+    old=inline_site.stringify(),
+    new=file.stringify(),
+  )
+  let reversed_settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, reversed),
+  )
+  let combined = reversed_settings.admit_source_originals("config.json", name => {
+    if name == "config.json" {
+      @utf8.encode(reversed)
+    } else {
+      @utf8.encode(configured([first]))
+    }
+  })
+  assert_true(
+    combined.declared_file() is Some(file) && file.name == "config.json",
+  )
+  assert_true(
+    combined.https_site() is Some(site) &&
+    site.name == "source-installation.json",
+  )
   let missing = mixed.replace(
     old="\"source_file\":\"source-installation.json\"",
     new="\"source_file\":\"missing.json\"",

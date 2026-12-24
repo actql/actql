@@ -1170,22 +1170,13 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
       Err(issue) => return Err(issue)
     }
     retain(adoption)
-    let resident = operator
-      .bind(value => value.source)
-      .bind(source => source.resident())
     if adoption
       .open(
         construction~,
         operator_host~,
         canonical_journal=true,
         journal_open=Some(self.journal_open),
-        resident_source=resident.map(value => value.binding),
-        https_source=operator
-          .bind(value => value.source)
-          .bind(source => source.https_site()),
-        additional_resident_sources=resident
-          .map(value => value.additional)
-          .unwrap_or([]),
+        source_originals=operator.bind(value => value.source),
         retained_sdk_read=operator is None && configured_account is None,
         read_effective_account~,
         retained_product=Some(self),

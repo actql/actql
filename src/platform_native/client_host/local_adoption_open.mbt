@@ -21,9 +21,7 @@ fn begin_native_local_host_adoption_original(
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal~ : Bool = false,
   journal_open~ : NativeLocalJournalOpen? = None,
-  resident_source~ : NativeLocalRuntimeSourceOriginal? = None,
-  https_source~ : NativeLocalHttpsSiteSourceOriginal? = None,
-  additional_resident_sources~ : Array[(String, String)] = [],
+  source_originals~ : NativeLocalInstalledSources? = None,
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
@@ -33,8 +31,7 @@ fn begin_native_local_host_adoption_original(
   if !local_adoption_name(state_name) ||
     !local_adoption_name(source_name) ||
     account_id.is_empty() ||
-    source_path.length() > 4096 ||
-    (resident_source is None && !additional_resident_sources.is_empty()) {
+    source_path.length() > 4096 {
     return Err(InvalidInput)
   }
   if canonical_journal &&
@@ -192,7 +189,7 @@ fn begin_native_local_host_adoption_original(
       model_authorization~,
       construction~,
       selected_calendar~,
-      selected_http_source=https_source.map(site => (site, source_path)),
+      selected_sources=source_originals.map(sources => (sources, source_path)),
     )
   }
   // Fresh legacy adoption can select settings and open any supplied managed
@@ -437,9 +434,7 @@ fn begin_native_local_host_adoption_original(
     configuration,
     settings,
     linked_effect_sources,
-    resident_source,
-    https_source,
-    additional_resident_sources,
+    source_originals,
     existing_only,
     initial_signing_eligible: Ref(original is None),
     initial_signing_failure: Ref(None),

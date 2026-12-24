@@ -159,74 +159,6 @@ async fn NativeLocalResidentWholeSource::read(
 }
 
 ///|
-pub enum NativeLocalResidentRequestIssue {
-  QueryPlan(
-    @local.ClientRequestCapturePlanIssue,
-    NativeLocalResidentCaptureSelectionIssue?,
-  )
-  WholePlan(NativeLocalFilePreparationIssue)
-  WholeInstallationCapacity(@resources.LedgerIssue)
-}
-
-///|
-/// Use the existing Source selector under the submitted Request before either
-/// plan is compiled. A failed Query never falls through to a Whole read.
-pub fn[I] NativeLocalFileRun::prepare_resident_request(
-  self : Self,
-  parent : @local.ClientRequestPreparation[I],
-  input : I,
-  prepared : @host.PreparedClientProgram,
-  request : @host.ClientRequestIdentity,
-  installed : NativeLocalResidentSourceSettingsOriginal,
-  root : String,
-  assets : @host.ClientLocalProductAssets,
-  cooperative~ : @resident.ResidentCooperativeSourceRead? = None,
-) -> Result[Unit, NativeLocalResidentRequestIssue] {
-  let settings = installed.settings
-  let contracts = settings.installed_contracts
-  match
-    @local.prepare_request_native_file_source_inputs(
-      parent,
-      input,
-      request,
-      None,
-    ) {
-    Err(issue) => Err(WholePlan(FileInputs(issue)))
-    Ok(MissingQueryContracts(_)) =>
-      prepare_native_local_resident_capture_module(
-        parent,
-        input,
-        prepared,
-        request,
-        settings.sources.map(source => NativeLocalResidentSourceDeclaration::{
-          source_ref: source.source_ref,
-          source_contract_cid: source.source_contract_cid,
-          database_schema: source.database_schema,
-          table: source.table,
-          memory_bytes: source.memory_bytes,
-          ledger: settings.ledger,
-          installed_duckdb_planning: source.acquisition_planning.map(planning => {
-            (root + "/" + source.database_file, planning)
-          }),
-        }),
-        contracts,
-        settings.query_contract_body,
-        settings.evidence_contract_body,
-      ).map_err(issue => QueryPlan(issue.0, issue.1))
-    Ok(WholeSourceInputs(_, originals)) =>
-      resident_whole_source_physical(settings, cooperative)
-      .map_err(issue => WholePlan(issue))
-      .bind(physical => {
-        self.prepare_resident_whole_inputs(
-          parent, input, prepared, request, settings, physical, root, originals,
-          assets, contracts,
-        )
-      })
-    Ok(QuerySourceInputs(_, _)) => Err(WholePlan(Selection))
-  }
-}
-
-///|
 fn resident_whole_source_physical(
   settings : NativeLocalResidentSourceSettings,
   cooperative : @resident.ResidentCooperativeSourceRead?,
@@ -237,63 +169,6 @@ fn resident_whole_source_physical(
       @duckdb.load_library(settings.duckdb_library)
       .map(@resident.native_resident_source_physical)
       .map_err(_ => Installation)
-  }
-}
-
-///|
-fn[I] NativeLocalFileRun::prepare_resident_whole_inputs(
-  self : Self,
-  parent : @local.ClientRequestPreparation[I],
-  input : I,
-  prepared : @host.PreparedClientProgram,
-  request : @host.ClientRequestIdentity,
-  settings : NativeLocalResidentSourceSettings,
-  physical : @resident.ResidentSourcePhysical,
-  root : String,
-  originals : Array[@sourceviews.SourceAcquisition],
-  assets : @host.ClientLocalProductAssets,
-  contracts : @local.ClientInstalledSequenceContracts,
-) -> Result[Unit, NativeLocalResidentRequestIssue] {
-  try {
-    let (sources, capacities, transfer, scratch) = match
-      @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
-        prepare_resident_whole_inputs(
-          prepared,
-          settings,
-          Some((physical, root)),
-          originals,
-          contracts,
-          issue => WholePlan(issue),
-          issue => WholeInstallationCapacity(issue),
-        )
-      }) {
-      Ok(inputs) => inputs
-      Err(@local.CaptureInputRead(issue)) => return Err(issue)
-      Err(_) => return Err(WholePlan(InputOriginalUnavailable))
-    }
-    let (_, _, ordered) = @local.installed_sequence_bodies(contracts)
-    let source_assets = {
-      ..assets,
-      values: settings.values_body,
-      fragment: settings.fragment_contract_body,
-      ordered,
-    }
-    prepare_native_installed_capture_module(
-      parent,
-      input,
-      prepared,
-      request,
-      @local.CaptureWholeInputs(capacities),
-      transfer,
-      scratch,
-      contracts,
-      source_assets,
-      true,
-    )
-    self.sources = Some(WholeSet(sources))
-    Ok(())
-  } catch {
-    FilePreparationStop(issue) => Err(WholePlan(issue))
   }
 }
 
