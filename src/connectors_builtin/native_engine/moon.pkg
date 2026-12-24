@@ -17,6 +17,7 @@ import {
   "actql/actql/pipeline_check_context" @context,
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/query_planning" @planning,
   "actql/actql/platform_native/remote_resident_host" @source,
   "actql/actql/relation_schema" @schema,
   "actql/actql/run_publication_host" @publication,

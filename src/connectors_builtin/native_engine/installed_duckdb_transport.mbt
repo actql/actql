@@ -39,14 +39,21 @@ pub fn installed_native_whole_transport(
 }
 
 ///|
+pub struct InstalledNativeWholeTransportLimits {
+  max_sql_bytes : Int32
+  max_rows : Int32
+  transfer_bytes : Int64
+}
+
+///|
 pub fn InstalledNativeWholeTransport::limits(
   self : Self,
-) -> (Int32, Int32, Int64) {
-  (
-    self.bounds.max_sql_bytes,
-    self.bounds.result.max_rows,
-    self.bounds.transfer_bytes,
-  )
+) -> InstalledNativeWholeTransportLimits {
+  {
+    max_sql_bytes: self.bounds.max_sql_bytes,
+    max_rows: self.bounds.result.max_rows,
+    transfer_bytes: self.bounds.transfer_bytes,
+  }
 }
 
 ///|

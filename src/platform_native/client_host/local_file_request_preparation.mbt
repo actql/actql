@@ -434,35 +434,20 @@ fn collect_native_query_capture_inputs(
         query_contract_body: protocol_bodies.0,
         evidence_contract_body: protocol_bodies.1,
       }
-      let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
-        database_schema: source.database_schema,
-        table: source.table,
-        query_contract_body: source.query_contract_body,
-        evidence_contract_body: source.evidence_contract_body,
-      }
-      let chosen = match
-        @duckdb_host.prepare_client_resident_duckdb_acquisition(
+      let (capacity, physical) = match
+        (port.original.settings.source_engine.select_query)(
+          index,
+          source,
           requirement,
-          profile,
-          installed_planning?=binding.acquisition_planning.map(plan => {
-            (source.database_path, plan)
-          }),
-          admitted=protocols,
+          protocols,
+          binding.acquisition_planning,
         ) {
-        Ok(chosen) => chosen
+        Ok(selection) => selection
         Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
-        Err(NoCandidates) => raise FilePreparationStop(AcquisitionUnsupported)
+        Err(Unsupported) => raise FilePreparationStop(AcquisitionUnsupported)
         Err(InvalidContracts) =>
           raise FilePreparationStop(MissingQueryContracts)
-        Err(_) => raise FilePreparationStop(Selection)
-      }
-      guard @local.installed_duckdb_capture_capacity(chosen, profile~)
-        is Some(capacity) &&
-        @resident.prepare_resident_catalog_query(
-          index, source, requirement, capacity,
-        )
-        is Ok(physical) else {
-        raise FilePreparationStop(Selection)
+        Err(Selection) => raise FilePreparationStop(Selection)
       }
       let amounts = @local.installed_capture_capacity_values(capacity)
       resident_demands.push({

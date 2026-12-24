@@ -5,6 +5,17 @@ pub struct RegisteredNativeSourceEngine {
   registration : String
   query_max_rows : Int32
   load : (String) -> @source.ResidentSourcePhysical?
+  admit_query_planning : (Json) -> RegisteredNativeQueryPlanning?
+  select_query : (
+    Int32,
+    @source.ResidentSourceConfiguration,
+    @planning.QueryRequirement,
+    @planning.QueryEvidenceContracts,
+    RegisteredNativeQueryPlanning?,
+  ) -> Result[
+    (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
+    RegisteredNativeQueryIssue,
+  ]
 }
 
 ///|
@@ -16,6 +27,12 @@ let registered_native_source_engine : RegisteredNativeSourceEngine = {
     .to_option()
     .map(@source.native_resident_source_physical)
   },
+  admit_query_planning: wire => {
+    @physical.check_installed_duckdb_planning(wire).map(original => {
+      original,
+    })
+  },
+  select_query: select_registered_native_query,
 }
 
 ///|

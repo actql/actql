@@ -13,7 +13,9 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/remote_resident_host",
+  "actql/actql/query_planning",
   "actql/actql/run_publication_host",
+  "moonbitlang/core/json",
   "moonbitlang/core/ref",
 }
 
@@ -67,13 +69,32 @@ pub struct InstalledNativeWholeTransport {
   // private fields
 }
 pub fn InstalledNativeWholeTransport::acquisition_label(Self, Int32) -> String
-pub fn InstalledNativeWholeTransport::limits(Self) -> (Int32, Int32, Int64)
+pub fn InstalledNativeWholeTransport::limits(Self) -> InstalledNativeWholeTransportLimits
 pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool]) -> (Bool, @host_native.CooperativeSourceFailure?) noraise
+
+pub struct InstalledNativeWholeTransportLimits {
+  max_sql_bytes : Int32
+  max_rows : Int32
+  transfer_bytes : Int64
+}
+
+pub(all) enum RegisteredNativeQueryIssue {
+  Deferred
+  Unsupported
+  InvalidContracts
+  Selection
+}
+
+pub struct RegisteredNativeQueryPlanning {
+  original : @host.InstalledDuckDBPlanning
+}
 
 pub struct RegisteredNativeSourceEngine {
   registration : String
   query_max_rows : Int32
   load : (String) -> @remote_resident_host.ResidentSourcePhysical?
+  admit_query_planning : (@json.Json) -> RegisteredNativeQueryPlanning?
+  select_query : (Int32, @remote_resident_host.ResidentSourceConfiguration, @query_planning.QueryRequirement, @query_planning.QueryEvidenceContracts, RegisteredNativeQueryPlanning?) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
 }
 
 // Type aliases

@@ -420,7 +420,7 @@ pub(all) struct NativeLocalResidentSourceBinding {
   memory_bytes : Int64
   database_schema : String
   table : String
-  acquisition_planning : @duckdb_host.InstalledDuckDBPlanning?
+  acquisition_planning : @native_engine.RegisteredNativeQueryPlanning?
 }
 
 ///|
@@ -912,6 +912,7 @@ fn native_https_site_profile_selection(
 ///|
 fn local_resident_source_binding(
   source : @decode.ObjectView,
+  source_engine : @native_engine.RegisteredNativeSourceEngine,
   body : Bytes,
   funding : ((Int64, Int64) -> Bool)?,
 ) -> NativeLocalResidentSourceBinding raise NativeLocalOperatorSettingsIssue {
@@ -925,7 +926,7 @@ fn local_resident_source_binding(
   let table = source_text(source, "table")
   let memory_bytes = source_bytes(source, "memory_bytes")
   let acquisition_planning = @decode.lookup(source, "acquisition_planning").map(cursor => {
-      local_resident_duckdb_planning(cursor, body, funding)
+      local_resident_source_planning(cursor, body, source_engine, funding)
     },
   )
   {
@@ -940,11 +941,12 @@ fn local_resident_source_binding(
 }
 
 ///|
-fn local_resident_duckdb_planning(
+fn local_resident_source_planning(
   cursor : @decode.Cursor,
   body : Bytes,
+  source_engine : @native_engine.RegisteredNativeSourceEngine,
   funding : ((Int64, Int64) -> Bool)?,
-) -> @duckdb_host.InstalledDuckDBPlanning raise NativeLocalOperatorSettingsIssue {
+) -> @native_engine.RegisteredNativeQueryPlanning raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalResidentSourceAcquisitionPlanning"
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
   let span = @decode.cursor_span(cursor)
@@ -962,8 +964,8 @@ fn local_resident_duckdb_planning(
   // Reserve the projection and typed records before decoding the original span.
   let retained = operator_metadata_price(
     operator_metadata_units(
-      tree.record_headers + nodes,
-      tree.reference_slots + 3L * nodes,
+      tree.record_headers + nodes + 1L,
+      tree.reference_slots + 3L * nodes + 1L,
       tree.scalar_words + 2L * nodes,
       tree.owned_utf16_units,
     ),
@@ -973,7 +975,7 @@ fn local_resident_duckdb_planning(
   let policy = @json.parse(@utf8.decode(body[span.start_byte:span.end_byte])) catch {
     _ => operator_settings_stop(invalid)
   }
-  @duckdb_host.check_installed_duckdb_planning(policy).unwrap_or_else(() => {
+  (source_engine.admit_query_planning)(policy).unwrap_or_else(() => {
     operator_settings_stop(invalid)
   })
 }
@@ -1044,7 +1046,9 @@ fn local_resident_source_installation(
     is Some(source_engine) else {
     operator_settings_stop("InvalidLocalSourceInstallation")
   }
-  let sources = [local_resident_source_binding(source, body, funding)]
+  let sources = [
+    local_resident_source_binding(source, source_engine, body, funding),
+  ]
   if @decode.lookup(source, "additional_sources") is Some(additional) {
     let count = @decode.array_length(additional).unwrap_or_else(() => {
       operator_settings_stop("InvalidLocalSourceInstallation")
@@ -1066,7 +1070,9 @@ fn local_resident_source_installation(
       ]).unwrap_or_else(() => {
         operator_settings_stop("InvalidLocalSourceInstallation")
       })
-      sources.push(local_resident_source_binding(binding, body, funding))
+      sources.push(
+        local_resident_source_binding(binding, source_engine, body, funding),
+      )
     }
   }
   let contracts = source_object(source, "contracts", ["query", "evidence"])

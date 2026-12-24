@@ -24,12 +24,12 @@ async fn NativeLocalResidentWholeSource::read(
     stopped: true,
     failure: None,
   }
-  let (max_sql_bytes, max_rows, transfer_bytes) = self.transport.limits()
+  let transport_limits = self.transport.limits()
   guard @local.render_installed_catalog_source_sql(
       capacity,
       self.source.database_schema,
       self.source.table,
-      max_sql_bytes,
+      transport_limits.max_sql_bytes,
     )
     is Ok(sql) &&
     @local.begin_installed_managed_catalog_whole_source_read(
@@ -51,12 +51,17 @@ async fn NativeLocalResidentWholeSource::read(
       acquisition,
       self.transport.acquisition_label(occurrence),
       _ => settled.val,
-      transfer_bytes,
+      transport_limits.transfer_bytes,
       self.source.memory_bytes,
       expected_ledger=Some(ledger),
     )
     is Ok(run) &&
-    @rows.begin_row_run_with_page_limits(run, limits.page, max_rows) is Ok(_) &&
+    @rows.begin_row_run_with_page_limits(
+      run,
+      limits.page,
+      transport_limits.max_rows,
+    )
+    is Ok(_) &&
     @local.InstalledWholeSourceResponses::open(run, acquisition, () => {
       (stopped.val)()
     })
