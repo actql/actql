@@ -239,34 +239,19 @@ test "JSON Source reader inventory uses shared tariff and separate retained work
 }
 
 ///|
-test "Slack original prefix composes retained scalar composite and protocol inventories" {
-  let limits = [4, 6, 3, 4, 2, 3, 3, 2, 5, 7, 8, 2, 9, 10, 11, 4]
-  let capacity = installed_slack_source_reader_capacity(limits, 11, 3, 2).unwrap()
-  let json = installed_json_source_reader_capacity(limits, 11, 3).unwrap()
-  // Independent vector: 183 headers, 700 refs, 258 words, 1122 UTF16 units,
-  // 45 checked nodes. Workspace: 21 headers, 163 refs, 28 words, 370 UTF16.
-  assert_eq(
-    @execution.execution_capacity_retained_bytes(capacity) -
-    @execution.execution_capacity_retained_bytes(json),
-    24356L,
-  )
-  assert_eq(
-    @execution.execution_capacity_execution_bytes(capacity) -
-    @execution.execution_capacity_execution_bytes(json),
-    26962L,
-  )
-  assert_true(installed_slack_source_reader_capacity(limits, 8, 3, 2) is None)
-  assert_true(installed_slack_source_reader_capacity(limits, 11, 3, 1) is None)
-  assert_true(installed_slack_source_reader_capacity(limits, 11, 0, 2) is None)
-  assert_true(
-    installed_slack_source_reader_capacity(
-      Array::make(16, 2147483647),
-      11,
-      2147483647,
-      2147483646,
-    )
-    is None,
-  )
+test "a continued reader funds retained originals and projection workspace" {
+  let limits = InstalledJsonSourceReaderLimits::from_legacy_fields(
+    [4, 6, 3, 4, 2, 3, 3, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+  ).unwrap()
+  let capacity = installed_threaded_source_capacity(limits, 11, 2).unwrap()
+  // Same 183 record headers, 700 reference slots, 258 scalar words,
+  // 1,122 UTF16 units and 45 checked nodes as the old retained prefix.
+  assert_eq(capacity.retained_bytes, 24356L)
+  assert_eq(capacity.execution_bytes, 26962L)
+  let overflow = InstalledJsonSourceReaderLimits::from_legacy_fields(
+    Array::make(16, 2147483647),
+  ).unwrap()
+  assert_true(installed_threaded_source_capacity(overflow, 11, 2) is None)
 }
 
 ///|

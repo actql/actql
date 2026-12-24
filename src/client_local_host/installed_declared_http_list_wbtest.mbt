@@ -63,7 +63,7 @@ test "a declared HTTP list caps each request and projects the original rows and 
   assert_true((codec.request)(None, 0L) is Err(InvalidResponse))
   let body =
     #| {"entries":[{"id":"one"}],"more":true,"cursor":"next"}
-  guard (codec.consume)(request, accepted_list_fixture(@utf8.encode(body)), 1L)
+  guard (codec.consume)(request, accepted_list_fixture(@utf8.encode(body)), 1L).map(result => result.projection)
     is Ok(TypedRows(page)) else {
     fail("The original response was not projected")
   }
@@ -73,14 +73,14 @@ test "a declared HTTP list caps each request and projects the original rows and 
   assert_true(page.rows[0][0].value is @admitted.Text("one"))
   assert_true(page.position is Cursor("next"))
   let end = b"{\"entries\":[],\"more\":false,\"cursor\":null}"
-  guard (codec.consume)(request, accepted_list_fixture(end), 1L)
+  guard (codec.consume)(request, accepted_list_fixture(end), 1L).map(result => result.projection)
     is Ok(TypedRows(last)) else {
     fail("The terminal empty page was not accepted")
   }
   assert_true(last.position is Done)
   assert_true(last.rows.is_empty())
   assert_true(
-    (codec.consume)(request, accepted_list_fixture(b"{}"), 1L)
+    (codec.consume)(request, accepted_list_fixture(b"{}"), 1L).map(result => result.projection)
     is Err(InvalidResponse),
   )
 }
@@ -124,7 +124,7 @@ test "a declared HTTP list names exact child requests and binds each body to its
   let body =
     #|{"entries":[{"id":"a/+"},{"id":"b"}],"more":true,"cursor":"next/+ ="}
   let reply = accepted_list_fixture(@utf8.encode(body))
-  guard (codec.consume)(request, reply, 2L)
+  guard (codec.consume)(request, reply, 2L).map(result => result.projection)
     is Ok(Followups(children, Cursor(cursor))) else {
     fail("Expected the dependent requests and exact cursor")
   }
@@ -139,22 +139,22 @@ test "a declared HTTP list names exact child requests and binds each body to its
     children[0].request.path,
     "/v1/entries/a%2F%2B?format=metadata&header=Subject&header=Date",
   )
-  assert_true((codec.consume)(request, reply, 1L) is Err(ResponseCapacity))
+  assert_true((codec.consume)(request, reply, 1L).map(result => result.projection) is Err(ResponseCapacity))
   let empty = accepted_list_fixture(
     b"{\"entries\":[],\"more\":false,\"cursor\":null}",
   )
-  guard (codec.consume)(request, empty, 0L) is Ok(Followups(last, Done)) else {
+  guard (codec.consume)(request, empty, 0L).map(result => result.projection) is Ok(Followups(last, Done)) else {
     fail("A final empty page must remain admissible after the last child row")
   }
   assert_true(last.is_empty())
-  assert_true((codec.consume)(request, reply, 0L) is Err(ResponseCapacity))
+  assert_true((codec.consume)(request, reply, 0L).map(result => result.projection) is Err(ResponseCapacity))
   let body =
     #|{"id":"a/+","subject":"Original é"}
   let reply = accepted_list_fixture(
     @utf8.encode(body),
     followup_key=Some(children[0].key),
   )
-  guard (codec.consume)(children[0].request, reply, 2L) is Ok(Rows(page)) else {
+  guard (codec.consume)(children[0].request, reply, 2L).map(result => result.projection) is Ok(Rows(page)) else {
     fail("Expected the selected child row")
   }
   assert_eq(page.row_keys, ["a/+"])
@@ -164,7 +164,7 @@ test "a declared HTTP list names exact child requests and binds each body to its
       children[1].request,
       { ..reply, followup_key: Some(children[1].key), },
       2L,
-    )
+    ).map(result => result.projection)
     is Err(InvalidResponse),
   )
 }

@@ -90,9 +90,7 @@ pub fn slack_message_page_row_count(SlackMessagePage) -> Int32
 
 pub fn slack_message_projection_row_count(SlackMessageProjection) -> Int32
 
-pub fn slack_message_projection_rows_wire(SlackMessageProjection, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
-
-pub fn slack_message_projection_rows_wire_view(SlackMessageProjection, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+pub fn slack_message_projection_values(SlackMessageProjection) -> (Array[Array[@value_admission.CheckedValue]], Array[String])
 
 pub fn slack_message_replies_matches_original(SlackMessageReplies, SlackMessagePage, Int32) -> Bool
 
@@ -229,7 +227,7 @@ pub(all) struct SlackMessageRepliesLimits {
   comparison : @value_admission.Limits
   max_pages : Int32
   max_total_rows : Int32
-  max_total_bytes : Int32
+  max_total_bytes : Int64
   max_work : Int32
 }
 

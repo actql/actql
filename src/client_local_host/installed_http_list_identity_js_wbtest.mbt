@@ -64,6 +64,7 @@ async fn capture_workspace_list_fixture(
   }
   let projected : InstalledProjectedHttpRead = {
     columns: ["id"],
+
     column_contract: _ => Some(number),
     limits,
     bounds: installed_projected_read_bounds(limits, 2),
@@ -86,7 +87,7 @@ async fn capture_workspace_list_fixture(
     ..original_codec,
     consume: (request, reply, remaining) => {
       let page = (original_codec.consume)(request, reply, remaining)
-      if lose_current && page is Ok(TypedRows(_)) {
+      if lose_current && page is Ok({ projection: TypedRows(_), .. }) {
         current.val = false
       }
       page

@@ -168,7 +168,7 @@ fn prepared_http_list_codec(
     quota_refusal: None,
     response_capacity: None,
     consume: (_, reply, remaining) => {
-      match state.val {
+      (match state.val {
         Observing(index, binding) =>
           observations[index]
           .accept(reply, bounds, keys)
@@ -179,7 +179,7 @@ fn prepared_http_list_codec(
             } else {
               Observing(next, binding)
             }
-            Observation
+            InstalledHttpSourceProjection::Observation
           })
         Preparing(binding) =>
           binding
@@ -194,7 +194,7 @@ fn prepared_http_list_codec(
           })
           .map(original => {
             state.val = Reading(original, None)
-            Observation
+            InstalledHttpSourceProjection::Observation
           })
         Reading(original, prior) => {
           let (seek, value_depth) : (@list.OrderedSeek?, Int32?) = match
@@ -257,7 +257,7 @@ fn prepared_http_list_codec(
             Verified
           })
         Retired => Err(InvalidResponse)
-      }
+      }).map(installed_http_source_consumed)
     },
   }
 }

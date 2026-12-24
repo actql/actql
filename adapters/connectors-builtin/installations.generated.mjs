@@ -210,26 +210,6 @@ export const installedConnectors = Object.freeze([
     }),
   }),
   Object.freeze({
-    name: "slack", registration: "slack",
-    revision: "slack/0.1",
-    implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/slack/host/installed-slack-source.mjs", href: new URL("../connectors/slack/host/installed-slack-source.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/slack/site/message-history-read.mjs", href: new URL("../connectors/slack/site/message-history-read.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/slack/site/slack-source-read.mjs", href: new URL("../connectors/slack/site/slack-source-read.mjs", import.meta.url).href}),
-      Object.freeze({path: "src/connectors/slack/channels-list.json", href: new URL("../../src/connectors/slack/channels-list.json", import.meta.url).href}),
-      Object.freeze({path: "src/connectors/slack/conversations-list.json", href: new URL("../../src/connectors/slack/conversations-list.json", import.meta.url).href}),
-      Object.freeze({path: "src/connectors/slack/users-list.json", href: new URL("../../src/connectors/slack/users-list.json", import.meta.url).href}),
-    ]),
-    providerBundle: "connectors/slack/host_node",
-    responseHeaders: Object.freeze(["retry-after"]),
-    source: Object.freeze({
-      profileVersion: "actql-installed-slack-source/0.1",
-      effectCapture: "row",
-      load: () => import("../connectors/slack/host/installed-slack-source.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledSlackSourceProfile, identityParts: module.installedSlackSourceIdentityParts, load: module.loadInstalledSlackSource})),
-    }),
-  }),
-  Object.freeze({
     name: "snowflake", registration: "snowflake",
     revision: "snowflake/0.1",
     implementationFiles: Object.freeze([

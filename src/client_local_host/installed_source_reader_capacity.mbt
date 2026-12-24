@@ -751,27 +751,13 @@ fn installed_json_source_reader_capacity_for_limits(
 }
 
 ///|
-/// Slack's installed reader retains the original conversation pages and the
-/// Catalog history/reply controls through coalescence, including failed child
-/// prefixes. Compose this selected inventory with the existing JSON/HTTP
-/// recipe; neither amount issues an Account grant or a new Resource owner.
-pub fn installed_slack_source_reader_capacity(
-  limits : Array[Int32],
+fn installed_threaded_source_capacity(
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
-  secret_bytes : Int32,
-  protocol_pages : Int32,
+  compounds : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard limits.length() == 16 &&
-    columns == 11 &&
-    protocol_pages > 0 &&
-    protocol_pages < 2147483647 &&
-    limits[6] == protocol_pages + 1 &&
-    installed_json_source_reader_capacity(limits, columns, secret_bytes)
-    is Some(json) else {
-    return None
-  }
-  let pages = limits[6].to_int64()
-  let rows = limits[5].to_int64()
+  let pages = limits.quoted_responses.to_int64()
+  let rows = limits.max_rows.to_int64()
   let fields = columns.to_int64()
   // The messages caller counts conversation, history AND reply rows against
   // the same total before retaining them. One history per selected channel,
@@ -782,27 +768,25 @@ pub fn installed_slack_source_reader_capacity(
     @execution.checked_preparation_add_product(
       0L,
       rows,
-      fields + 2L * limits[11].to_int64(),
+      fields + compounds.to_int64() * limits.value_nodes.to_int64(),
     )
     is Some(values) &&
-    @execution.checked_preparation_add_product(0L, cells, limits[12].to_int64())
+    @execution.checked_preparation_add_product(0L, cells, limits.value_text_bytes.to_int64())
     is Some(value_text) &&
     @execution.checked_preparation_add_product(
       value_text,
       pages,
-      limits[8].to_int64() + 2L * limits[9].to_int64() + 256L,
+      limits.cursor_bytes + 2L * limits.identity_bytes.to_int64() + 256L,
     )
     is Some(text) else {
     return None
   }
-  // Sequence frame/closures, captured 39 provider functions, two sets and
-  // original page/id vectors. Per control: the <=20-field Catalog control,
+  // Sequence frame/closures, provider operations, sets, and original page/id vectors. Per control: the <=20-field Catalog control,
   // page/comparison limits, pending Option/request and cursor/id maps. Per
   // page: original response hash/rows/cursor/facts and request associations.
   // Three row/field reference views cover original, replies and coalescence;
-  // checked values are retained once while all views overlap. The existing
-  // 11-field message schema has two composite cells (reactions/files); the
-  // other cells and both list schemas are scalar, not columns * valueNodes.
+  // checked values are retained once while all views overlap. Only declared
+  // composite cells need the full value-node allowance in addition to a cell.
   let retained : @execution.PreparationRepresentationUnits = {
     record_headers: 24L + 39L + 12L * controls + 8L * pages + 8L * rows,
     reference_slots: 70L +
@@ -822,12 +806,12 @@ pub fn installed_slack_source_reader_capacity(
     record_headers: 12L + 3L * rows,
     reference_slots: 40L + 8L * rows + 3L * cells,
     scalar_words: 16L + 4L * rows,
-    owned_utf16_units: 6L * (limits[8].to_int64() + 2L * limits[9].to_int64()) +
+    owned_utf16_units: 6L * (limits.cursor_bytes + 2L * limits.identity_bytes.to_int64()) +
     256L,
     // The original auth.test POST body is exactly the two UTF8 bytes {}.
     owned_wire_bytes: 2L,
   }
-  guard @execution.preparation_execution_capacity({
+  @execution.preparation_execution_capacity({
       retained,
       workspace,
       retained_nodes: values,
@@ -835,10 +819,6 @@ pub fn installed_slack_source_reader_capacity(
       retained_bytes: 0L,
       workspace_bytes: 0L,
     })
-    is Some(sequence) else {
-    return None
-  }
-  @execution.add_execution_capacity(json, sequence)
 }
 
 ///|

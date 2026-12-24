@@ -130,6 +130,7 @@ fn github_installed_codec(
       .accept(response.receipt, response.remaining_requests)
       .map_err(github_codec_issue)
       .bind(page => projection.project_page(page, identity, remaining))
+      .map(@local.installed_http_source_consumed)
     },
   })
 }

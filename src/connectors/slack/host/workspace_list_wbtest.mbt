@@ -40,7 +40,7 @@ test "each regular Slack list requires the same first workspace observation" {
 ///|
 fn slack_catalog_adoption_fixture() -> @local.InstalledHttpSourceAdoption {
   let original = @source.parse_json_bytes(
-    b"{\"version\":\"actql-installed-slack-list-source/0.1\",\"connectorId\":\"workspace\",\"workspaceId\":\"T-original\",\"limits\":{\"maxResponseBytes\":8192,\"maxTotalResponseBytes\":24576,\"maxNodes\":512,\"maxDepth\":16,\"maxRows\":20,\"maxPages\":4,\"maxRequests\":5,\"perPage\":10,\"maxRequestBytes\":2,\"maxCursorBytes\":128,\"maxIdentityBytes\":128,\"maxTargetBytes\":1024,\"maxValueNodes\":100,\"maxValueTextBytes\":4096,\"maxRowsWireBytes\":8192,\"maxRowsWireNodes\":200,\"maxRowsWireDepth\":8,\"maxDeclarationBytes\":4096,\"maxDeclarationNodes\":1000}}",
+    b"{\"version\":\"actql-installed-slack-source/0.1\",\"connectorId\":\"workspace\",\"workspaceId\":\"T-original\",\"limits\":{\"maxResponseBytes\":8192,\"maxTotalResponseBytes\":24576,\"maxNodes\":512,\"maxDepth\":16,\"maxRows\":20,\"maxPages\":4,\"maxRequests\":5,\"perPage\":10,\"maxRequestBytes\":2,\"maxCursorBytes\":128,\"maxIdentityBytes\":128,\"maxTargetBytes\":1024,\"maxValueNodes\":100,\"maxValueTextBytes\":4096,\"maxRowsWireBytes\":8192,\"maxRowsWireNodes\":200,\"maxRowsWireDepth\":8,\"maxDeclarationBytes\":4096,\"maxDeclarationNodes\":1000}}",
     { max_input_bytes: 8192, max_nodes: 128, max_depth: 16, },
   ).unwrap()
   let cursor = @decode.admit(original, {
@@ -59,28 +59,28 @@ fn slack_catalog_adoption_fixture() -> @local.InstalledHttpSourceAdoption {
 }
 
 ///|
-test "the adopted Slack list profile declares the three regular resources and their original operations" {
+test "the adopted Slack list profile declares the four resources and their original operations" {
   let adoption = slack_catalog_adoption_fixture()
   assert_true(
-    admit_slack_list_source_definition({ ..adoption, fund: (_, _) => false, })
+    admit_slack_source_definition({ ..adoption, fund: (_, _) => false, })
     is Err(Limits),
   )
-  let admitted = admit_slack_list_source_definition(adoption)
+  let admitted = admit_slack_source_definition(adoption)
   let definition = match admitted {
     Ok(definition) => definition
     Err(Profile) => fail("Slack profile or catalogue refused")
     Err(Limits) => fail("Slack reader limits refused")
     Err(Site) => fail("Slack Site refused")
   }
-  assert_eq(definition.declaration.views.length(), 3)
-  for name in ["channels", "conversations", "users"] {
+  assert_eq(definition.declaration.views.length(), 4)
+  for name in ["channels", "conversations", "messages", "users"] {
     assert_true(
       definition.declaration.views.iter().any(view => view.resource == name),
     )
   }
   assert_eq(
     definition.operations.iter().map(operation => operation.name).collect(),
-    ["slack:workspace:identity", "slack:users:list", "slack:channels:list"],
+    ["slack:workspace:identity", "slack:users:list", "slack:channels:list", "slack:messages:history", "slack:messages:replies"],
   )
   assert_true(definition.operations[0].verb is JsonPost)
 }
@@ -88,7 +88,7 @@ test "the adopted Slack list profile declares the three regular resources and th
 ///|
 test "one funded Slack Catalog keeps the four original views and five operations" {
   let adoption = slack_catalog_adoption_fixture()
-  let original = admit_slack_list_source_definition(adoption).unwrap()
+  let original = admit_slack_source_definition(adoption).unwrap()
   let funding = []
   let definition = slack_source_catalog({
     ..adoption,

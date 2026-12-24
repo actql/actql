@@ -1,16 +1,17 @@
-import {installedSlackChannelsFixture,slackConversationSiteFixture} from './installed-slack-channels.fixture.mjs';
+import type {TestContext} from 'node:test';
+import {slackListAdoption, type SlackSourceResource} from './adopted-slack-list.fixture.mjs';
+import {channelListFixture} from './channel-list-read.fixture.mjs';
 
-export async function installedSlackMessagesFixture(t: Parameters<typeof installedSlackChannelsFixture>[0],{account='allow',resource='messages'}={}){
-  const f=await installedSlackChannelsFixture(t,{account,resource});
-  programSlackMessageResponses(f);
-  return f;
-}
+type MessageState = Awaited<ReturnType<typeof channelListFixture>>['state'] & {
+  conversations: unknown[];
+  messages: Record<string, unknown[]>;
+  replies: Record<string, unknown[]>;
+};
 
-function programSlackMessageResponses(f: Awaited<ReturnType<typeof slackConversationSiteFixture>>){
+function programSlackMessageResponses(f: Awaited<ReturnType<typeof slackListAdoption>> & {state: MessageState}) {
   // Seven actual exchanges: identity/list, identity/history for each selected
   // conversation, and replies for one thread. This explicit bound is not normal
   // physical funding or proof of escaped raw/callback retirement.
-  f.profile.limits={...f.profile.limits,maxPages:7};
   f.state.conversations=[{id:'C1',is_im:false,is_mpim:false},{id:'D1',is_im:true,is_mpim:false}];
   f.state.messages={C1:[{type:'message',ts:'1.000001',text:'parent',reply_count:1}],
     D1:[{type:'message',ts:'3.000000001',text:'direct'}]};
@@ -24,12 +25,15 @@ function programSlackMessageResponses(f: Awaited<ReturnType<typeof slackConversa
     if(url.pathname==='/api/conversations.replies')body={ok:true,messages:f.state.replies[url.searchParams.get('channel')!],
       has_more:false,response_metadata:{next_cursor:null}};
     if(body!==undefined){response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(body));}
-    await f.state.afterResponse?.(request,response);
   };
 }
 
-export async function slackMessageSiteFixture(t: Parameters<typeof slackConversationSiteFixture>[0]){
-  const f=await slackConversationSiteFixture(t,{resource:'messages'});
-  programSlackMessageResponses(f);
-  return f;
+export async function slackMessageSiteFixture(t: TestContext, {
+  maxRequests = 7, resources = ['messages'],
+}: {maxRequests?: number; resources?: readonly SlackSourceResource[]} = {}) {
+  const transport = await channelListFixture(t);
+  const adopted = await slackListAdoption(transport, {resources, maxRequests});
+  const fixture = {...adopted, state: adopted.state as MessageState};
+  programSlackMessageResponses(fixture);
+  return fixture;
 }

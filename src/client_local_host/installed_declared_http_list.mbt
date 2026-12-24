@@ -274,7 +274,7 @@ fn[B] installed_declared_http_list_codec(
     quota_refusal: None,
     response_capacity: None,
     consume: (_, reply, remaining) => {
-      match followup {
+      (match followup {
         None =>
           installed_declared_http_list_page(
             definition.list,
@@ -288,7 +288,7 @@ fn[B] installed_declared_http_list_codec(
           installed_declared_http_followup_page(
             definition, binding, detail, limits, columns, reply, remaining,
           )
-      }
+      }).map(installed_http_source_consumed)
     },
   }
 }

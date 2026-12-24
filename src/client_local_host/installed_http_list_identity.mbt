@@ -94,35 +94,44 @@ pub fn installed_http_list_catalog(
 }
 
 ///|
-pub fn admit_installed_http_identity_list(
+/// Select the admitted resource's codec on the same adopted declaration.
+/// A continued resource retains its original history and children until it
+/// yields the coalesced rows; the shared reader funds that overlap.
+pub fn admit_installed_http_identity_source(
   adoption : InstalledHttpSourceAdoption,
-  connector_id : String,
-  definitions : Array[@list.HttpListDefinition[Unit]],
-  observation : InstalledHttpSourceOperation,
+  definition : InstalledProjectedHttpSource,
   setup : (InstalledHttpSourceReadSelection) -> Result[
     InstalledHttpIdentityList,
     InstalledHttpSourceCodecIssue,
   ],
+  continued~ : (InstalledHttpSourceRelationView, (InstalledProjectedHttpRead) -> Result[
+    InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+    InstalledHttpSourceCodecIssue,
+  ])? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  installed_http_list_catalog(adoption, connector_id, definitions, observation).bind(definition => {
-      admit_installed_projected_http_source_with_layout(adoption, definition, (
-        selection,
-        read,
-      ) => {
-        setup(selection).bind(preparation => {
-          guard installed_projected_list_column_capacity(
-              preparation.list.columns,
-            )
-            is Some(layout) else {
-            return Err(ResponseCapacity)
-          }
-          installed_http_identity_list_codec(read, preparation).map(codec => {
-            (codec, Some(layout))
-          })
+  admit_installed_projected_http_source_with_layout(adoption, definition, (selection, read) => {
+    if continued is Some((view, codec)) && selection.target_resource() == Some(view.resource) {
+      let compounds = view.fields
+          .iter()
+          .fold(init=0, (count, field) => {
+          if field.1.shape is (Array(_, ..) | Object(_) | Vector(..) | Json) { count + 1 } else { count }
         })
+        guard installed_threaded_source_capacity(read.limits, view.fields.length(), compounds)
+        is Some(layout) else {
+        return Err(ResponseCapacity)
+      }
+      return codec(read).map(codec => (codec, Some(layout)))
+    }
+    setup(selection).bind(preparation => {
+      guard installed_projected_list_column_capacity(preparation.list.columns)
+        is Some(layout) else {
+        return Err(ResponseCapacity)
+      }
+      installed_http_identity_list_codec(read, preparation).map(codec => {
+        (codec, Some(layout))
       })
-    },
-  )
+    })
+  })
 }
 
 ///|
@@ -133,28 +142,35 @@ fn installed_http_identity_list_codec(
   InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
   InstalledHttpSourceCodecIssue,
 ] {
+  installed_http_identity_observation(read, preparation).map(observation => {
+    prepared_http_list_codec(
+      read,
+      prepare_installed_http_list(
+        observation.request,
+        AdoptedColumns(preparation.list, observation.observe),
+      ),
+    )
+  })
+}
+
+///|
+fn installed_http_identity_observation(
+  read : InstalledProjectedHttpRead,
+  preparation : InstalledHttpIdentityList,
+) -> Result[InstalledHttpListObservation, InstalledHttpSourceCodecIssue] {
   guard !preparation.identity.is_empty() &&
     @scalar.admit_utf8_length(preparation.identity, read.limits.identity_bytes)
     is Ok(_) else {
     return Err(InvalidResponse)
   }
-  Ok(
-    prepared_http_list_codec(
-      read,
-      prepare_installed_http_list(
-        preparation.request,
-        AdoptedColumns(preparation.list, input => {
-          (preparation.observe)(preparation.identity, input, name => {
-            @list.bounded_identity_field(
-              input.root,
-              name,
-              read.limits.identity_bytes,
-            )
-          })
-          .map_err(declared_http_list_issue)
-          .bind(matches => if matches { Ok(()) } else { Err(IdentityMismatch) })
-        }),
-      ),
-    ),
-  )
+  Ok({
+    request: preparation.request,
+    observe: input => {
+      (preparation.observe)(preparation.identity, input, name => {
+        @list.bounded_identity_field(input.root, name, read.limits.identity_bytes)
+      })
+      .map_err(declared_http_list_issue)
+      .bind(matches => if matches { Ok(()) } else { Err(IdentityMismatch) })
+    },
+  })
 }

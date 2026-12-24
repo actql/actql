@@ -135,7 +135,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       },
     ),
     (
-      @slack.slack_list_source_profile_version,
+      @slack.slack_source_profile_version,
       {
         name: "slack",
         site_version: "actql-installed-slack-site/0.1",
@@ -144,7 +144,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
-          @slack.admit_slack_list_source_definition(adoption).map(
+          @slack.admit_slack_source_definition(adoption).map(
             @local.installed_http_source_admission,
           )
         },

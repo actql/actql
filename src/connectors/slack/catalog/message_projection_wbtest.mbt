@@ -359,3 +359,63 @@ test "Slack coalescence refuses a positive parent count smaller than distinct or
     is Err(InconsistentThread),
   )
 }
+
+///|
+fn message_rows_wire(
+  rows : Array[Array[@admitted.CheckedValue]],
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackMessagePageIssue] {
+  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
+    return Err(InvalidLimits)
+  }
+  let columns = slack_message_column_names()
+  let selected : Array[(String, Int32)] = []
+  for name in names {
+    if selected.any(entry => entry.0 == name) {
+      return Err(InvalidSelection(name))
+    }
+    let mut matched = None
+    for index, column in columns {
+      if column == name {
+        matched = Some(index)
+      }
+    }
+    guard matched is Some(index) else { return Err(InvalidSelection(name)) }
+    selected.push((name, index))
+  }
+  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(BudgetExceeded)
+  }
+  try {
+    @encode.begin_array(writer)
+    for row in rows {
+      @encode.begin_object(writer)
+      for (name, index) in selected {
+        @encode.key(writer, name)
+        @admitted.emit_checked_wire_value(row[index], writer)
+      }
+      @encode.end_object(writer)
+    }
+    @encode.end_array(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => {
+      @encode.cancel_writer(writer)
+      Err(BudgetExceeded)
+    }
+  }
+}
+
+///|
+fn slack_message_projection_rows_wire(
+  projection : SlackMessageProjection,
+  names : Array[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackMessagePageIssue] {
+  message_rows_wire(projection.rows, names[:], max_bytes, max_nodes, max_depth)
+}

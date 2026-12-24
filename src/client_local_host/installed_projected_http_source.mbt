@@ -423,3 +423,97 @@ fn InstalledProjectedHttpRead::rows(
     Rows({ rows_wire, row_count: rows.length(), row_keys: keys, position, })
   })
 }
+
+///|
+/// Bind an internal listing, such as the parents of a projected view, to
+/// the same admitted targets and page limits as the public listing path.
+pub fn InstalledProjectedHttpRead::list_request(
+  self : Self,
+  request : @list.RequestSpec,
+  cursor : String?,
+  remaining : Int64,
+) -> Result[InstalledHttpSourceRequest, InstalledHttpSourceCodecIssue] {
+  installed_declared_http_list_query_target(
+    request,
+    self.limits,
+    cursor,
+    remaining,
+  )
+}
+
+///|
+pub fn InstalledProjectedHttpRead::decode_limits(
+  self : Self,
+) -> @list.DecodeLimits {
+  let limits = self.limits
+  {
+    max_bytes: limits.response_bytes,
+    max_nodes: limits.response_nodes,
+    max_depth: limits.response_depth,
+    max_rows: limits.page_rows,
+    max_cursor_bytes: limits.cursor_bytes.to_int(),
+    max_value_nodes: limits.value_nodes,
+    max_value_text_bytes: limits.value_text_bytes,
+  }
+}
+
+///|
+pub fn InstalledProjectedHttpRead::target_bytes(self : Self) -> Int32 {
+  self.limits.target_bytes
+}
+
+///|
+pub fn InstalledProjectedHttpRead::total_response_bytes(self : Self) -> Int64 {
+  self.limits.total_response_bytes
+}
+
+///|
+pub fn InstalledProjectedHttpRead::check_identity(
+  self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
+  preparation : InstalledHttpIdentityList,
+) -> Result[Unit, InstalledHttpSourceCodecIssue] {
+  installed_http_identity_observation(self, preparation).bind(observation => {
+    observation.accept(
+      reply,
+      {
+        max_input_bytes: self.bounds.max_bytes,
+        max_nodes: self.bounds.max_nodes,
+        max_depth: self.bounds.max_depth,
+      },
+      @list.NormalizeKeys,
+    )
+  })
+}
+
+///|
+/// Keep the original typed values and keys when selecting the checked
+/// acquisition's columns from a coalesced provider page.
+pub fn InstalledProjectedHttpRead::checked_rows(
+  self : Self,
+  columns : Array[String],
+  rows : Array[Array[@admitted.CheckedValue]],
+  keys : Array[String],
+) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  guard rows.length() == keys.length() else { return Err(InvalidResponse) }
+  let indices = []
+  for name in self.columns {
+    guard columns.search(name) is Some(index) else {
+      return Err(InvalidResponse)
+    }
+    indices.push(index)
+  }
+  let projected = []
+  for row in rows {
+    guard row.length() == columns.length() else { return Err(InvalidResponse) }
+    projected.push(indices.map(index => row[index]))
+  }
+  Ok(
+    TypedRows({
+      columns: self.columns,
+      rows: projected,
+      row_keys: keys,
+      position: Done,
+    }),
+  )
+}

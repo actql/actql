@@ -3393,10 +3393,6 @@ pub fn client_program_installed_row_input_policy(Int32, Int32, Int32, Int32, Int
 
 pub fn client_program_installed_serialization_output_ceilings() -> (Int32, Int32)
 
-pub fn client_program_installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_slack_source_reader_capacity__js(FixedArray[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_program_installed_source_construction_capacity(Int64, Int64, Int64, Int64, Int64, Int64) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
 
 pub fn client_program_installed_source_inspection_construction_capacity(@execution_relation.ExecutionCapacity?) -> Result[@execution_relation.ExecutionCapacity?, @physical_resources.PreparationCapacityIssue]

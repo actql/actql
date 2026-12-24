@@ -2,8 +2,9 @@
   "installation": {
     "registration": "slack",
     "revision": "slack/0.1",
-    "providerBundle": "connectors/slack/host_node",
-    "responseHeaders": ["retry-after"],
+    "responseHeaders": [
+      "retry-after"
+    ],
     "assets": [
       "src/connectors/slack/users-list.json",
       "src/connectors/slack/channels-list.json",
@@ -12,17 +13,7 @@
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-slack-list-source/0.1"
-    },
-    "node": {
-      "profileVersion": "actql-installed-slack-source/0.1",
-      "effectCapture": "row",
-      "module": "adapters/connectors/slack/host/installed-slack-source.mjs",
-      "exports": {
-        "check": "checkInstalledSlackSourceProfile",
-        "identityParts": "installedSlackSourceIdentityParts",
-        "load": "loadInstalledSlackSource"
-      }
+      "profileVersion": "actql-installed-slack-source/0.1"
     }
   }
 }

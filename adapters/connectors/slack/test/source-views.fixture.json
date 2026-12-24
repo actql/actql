@@ -1,0 +1,32 @@
+{
+  "views": [
+    {
+      "resource": "users",
+      "resource_kind": "slack_users",
+      "schema_wire": "{\"deleted\":{\"nullable\":true,\"type\":\"boolean\"},\"display_name\":{\"nullable\":true,\"type\":\"string\"},\"email\":{\"nullable\":true,\"type\":\"string\"},\"id\":{\"nullable\":false,\"type\":\"string\"},\"is_bot\":{\"nullable\":true,\"type\":\"boolean\"},\"name\":{\"nullable\":true,\"type\":\"string\"},\"real_name\":{\"nullable\":true,\"type\":\"string\"},\"tz\":{\"nullable\":true,\"type\":\"string\"}}",
+      "schema_cid": "sha256:f8f0590fac3543e47b21a676b4c025be6f4566fe8342988015a28aca1d46b267",
+      "facts_wire": "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+    },
+    {
+      "resource": "channels",
+      "resource_kind": "slack_channels",
+      "schema_wire": "{\"created\":{\"nullable\":true,\"type\":\"timestamp\"},\"id\":{\"nullable\":false,\"type\":\"string\"},\"is_archived\":{\"nullable\":true,\"type\":\"boolean\"},\"is_private\":{\"nullable\":true,\"type\":\"boolean\"},\"member_count\":{\"nullable\":true,\"type\":\"int64\"},\"name\":{\"nullable\":true,\"type\":\"string\"},\"purpose\":{\"nullable\":true,\"type\":\"string\"},\"topic\":{\"nullable\":true,\"type\":\"string\"}}",
+      "schema_cid": "sha256:406753cce239a596490a50973d70ae7220a43b43fc85dd6e75ff5fcf99d5ff6b",
+      "facts_wire": "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+    },
+    {
+      "resource": "conversations",
+      "resource_kind": "slack_conversations",
+      "schema_wire": "{\"created\":{\"nullable\":true,\"type\":\"timestamp\"},\"id\":{\"nullable\":false,\"type\":\"string\"},\"is_archived\":{\"nullable\":true,\"type\":\"boolean\"},\"is_private\":{\"nullable\":true,\"type\":\"boolean\"},\"kind\":{\"nullable\":true,\"type\":\"string\"},\"member_count\":{\"nullable\":true,\"type\":\"int64\"},\"name\":{\"nullable\":true,\"type\":\"string\"},\"purpose\":{\"nullable\":true,\"type\":\"string\"},\"topic\":{\"nullable\":true,\"type\":\"string\"},\"user\":{\"nullable\":true,\"type\":\"string\"}}",
+      "schema_cid": "sha256:bd7a56a3c2c5183c11c555c7069a5cc632b025ff6cd7015d40a5b38bc608565c",
+      "facts_wire": "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+    },
+    {
+      "resource": "messages",
+      "resource_kind": "slack_messages",
+      "schema_wire": "{\"channel\":{\"nullable\":false,\"type\":\"string\"},\"edited\":{\"nullable\":true,\"type\":\"timestamp\"},\"files\":{\"items\":{\"nullable\":false,\"type\":\"string\"},\"nullable\":true,\"type\":\"array\"},\"id\":{\"nullable\":false,\"type\":\"string\"},\"posted_at\":{\"nullable\":false,\"type\":\"timestamp\"},\"reactions\":{\"items\":{\"additional_properties\":false,\"fields\":{\"count\":{\"nullable\":false,\"type\":\"int64\"},\"name\":{\"nullable\":false,\"type\":\"string\"},\"users\":{\"items\":{\"nullable\":false,\"type\":\"string\"},\"nullable\":true,\"type\":\"array\"}},\"nullable\":false,\"type\":\"object\"},\"nullable\":true,\"type\":\"array\"},\"reply_count\":{\"nullable\":true,\"type\":\"int64\"},\"text\":{\"nullable\":true,\"type\":\"string\"},\"thread_ts\":{\"nullable\":true,\"type\":\"string\"},\"ts\":{\"nullable\":false,\"type\":\"string\"},\"user\":{\"nullable\":true,\"type\":\"string\"}}",
+      "schema_cid": "sha256:d02b9dce30528665ca8fe08be845f697e2d483fa1054098ceda9b1f01bf7133e",
+      "facts_wire": "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+    }
+  ]
+}

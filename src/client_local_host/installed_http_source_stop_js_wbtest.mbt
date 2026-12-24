@@ -125,7 +125,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
           )
         }
         pages_seen.val += 1
-        Ok(
+        Ok(installed_http_source_consumed(
           Rows({
             rows_wire: wire,
             row_count: rows_per_page,
@@ -136,7 +136,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
               Cursor(pages_seen.val.to_string())
             },
           }),
-        )
+        ))
       },
     },
     request => {
@@ -330,8 +330,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         },
         consume: (_, _, _) => {
           decoded.val += 1
-          match scenario {
-            AfterObservation | AfterFundedObservation => Ok(Observation)
+          (match scenario {
+            AfterObservation | AfterFundedObservation => Ok(InstalledHttpSourceProjection::Observation)
             AfterDelayedObservation => Ok(ObservationAfter(12L))
             ExpiredObservation => Ok(ObservationAfter(98L))
             ExhaustedQuotaAfterChild | ExhaustedAllowanceAfterChild if decoded.val ==
@@ -364,7 +364,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                 }),
               )
             _ => Err("unexpected disclosure")
-          }
+          }).map(installed_http_source_consumed)
         },
       },
       request => {
@@ -666,13 +666,7 @@ async test "original RowRun settles continued children before sending siblings a
             4 if too_many_observations => 1
             _ => 0
           }
-          Ok(
-            if observed == 0 {
-              projection
-            } else {
-              ObservedRows(observed, projection)
-            },
-          )
+          Ok({ projection, observed_rows: observed, })
         },
       },
       request => {

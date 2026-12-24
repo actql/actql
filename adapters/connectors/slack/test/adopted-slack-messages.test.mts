@@ -1,22 +1,23 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {once} from 'node:events';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {basename, dirname, join} from 'node:path';
+import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import test, {type TestContext} from 'node:test';
 import {connect} from '@actql/node';
+import {getSubmissionOutcome} from '@actql/sdk';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from
+import {adoptHttpsSiteForTest} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {slackMessageSiteFixture} from './installed-slack-messages.fixture.mjs';
 
 const invoke = promisify(execFile);
 const replayFromAnotherProcess = `
   import {connect} from '@actql/node';
+import {getSubmissionOutcome} from '@actql/sdk';
   const [settings, source, original] = process.argv.slice(1).map(value => JSON.parse(value));
   const client = await connect(settings);
   try {
@@ -29,10 +30,12 @@ const replayFromAnotherProcess = `
   }
 `;
 
-async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuation: boolean) {
-  const f = await slackMessageSiteFixture(t);
+async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuation: boolean, denyMessages = false) {
+  const f = await slackMessageSiteFixture(t, {
+    maxRequests: exhaustReplyContinuation ? 5 : 7,
+    resources: denyMessages ? ['channels'] : ['messages'],
+  });
   if (exhaustReplyContinuation) {
-    f.profile.limits = {...f.profile.limits, maxPages: 5};
     const before = f.state.beforeResponse;
     f.state.beforeResponse = async (request, response) => {
       const target = new URL(request.url!, f.scope.resourceOrigin);
@@ -45,30 +48,12 @@ async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuati
       }
     };
   }
-  const profilePath = join(f.root, 'installed-source.json');
-  const packageDirectory = dirname(fileURLToPath(import.meta.resolve('@actql/local-node')));
-  const declaration = {profilePath, packageDirectory, resolveSecret: f.resolveSecret};
-  await writeFile(profilePath, JSON.stringify(f.profile));
-  const queryAlias = await withHttpsSiteSourceFixture(declaration, source => {
-    const access = source.sourceReadAccesses?.find(value => value.resource === 'messages');
-    assert.ok(access);
-    const environment = JSON.parse(source.environmentWire) as {schema_snapshots: {
-      source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
-    }[]};
-    const view = environment.schema_snapshots.find(candidate => candidate.source_ref === access.sourceRef);
-    assert.ok(view);
-    return {name: 'slack.messages', sourceRef: view.source_ref,
-      sourceViewContractCid: view.source_view_contract_cid,
-      schemaContractCid: view.carrier_schema_contract_cid};
-  });
-  const profile = {...f.profile, queryAliases: [queryAlias]};
-  await writeFile(profilePath, JSON.stringify(profile));
-  const environment = await withHttpsSiteSourceFixture(declaration, source => source.environmentWire);
-  const directory = join(f.root, 'adopted-host');
   const realization = 'row-source-acquired';
-  const account = await adoptHttpsSiteForTest({directory, profile, site: f.site,
-    siteFile: basename(f.profile.siteProfilePath), environment, realization,
-    sourceConnection: 'slack:workspace', resources: ['messages'], results: ['messages']});
+  const account = await adoptHttpsSiteForTest({
+    directory: f.directory, profile: f.profile, site: f.site, siteFile: f.siteFile,
+    environment: f.environment, realization, sourceConnection: 'slack:workspace',
+    resources: ['messages'], results: ['messages'],
+  });
   const key = await readFile(join(f.root, 'server.key'));
   const cert = await readFile(join(f.root, 'server.crt'));
   const ca = getCACertificates('default');
@@ -77,7 +62,8 @@ async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuati
   let server: ReturnType<typeof createServer> | undefined;
   let client: Awaited<ReturnType<typeof connect>> | undefined;
   try {
-    host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: f.resolveSecret,
+    host = await openInstalledRemoteHttpHost({directory: f.directory,
+      resolveSourceSecret: async () => {f.state.resolutions++; return f.state.secret;},
       authenticate: header => header === 'Bearer slack-fixture' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization,
         currentAccount: principal => principal === 'operator' ? account : undefined}});
@@ -92,6 +78,21 @@ async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuati
     const source = 'SELECT id, channel, text FROM slack.messages WHERE TRUE |> RESULT messages';
     const original = {format: 'sql', submissionRef: client.newSubmission()} as const;
     assert.equal(f.state.requests.length, 0);
+    if (denyMessages) {
+      let refused;
+      await assert.rejects(client.startSource(source, original), error => {
+        refused = getSubmissionOutcome(error);
+        assert.partialDeepStrictEqual(refused, {
+          kind: 'preparation_failed', problem: {code: 'ACTQL_E_ACCOUNT_DENIED'},
+          submissionRef: original.submissionRef,
+        });
+        return true;
+      });
+      assert.deepEqual(await client.lookupSubmission(original.submissionRef), refused);
+      assert.deepEqual(f.state.requests, []);
+      assert.equal(f.state.resolutions, 0);
+      return;
+    }
     const run = await client.startSource(source, original);
     const terminal = await run.wait();
     assert.equal(terminal.control?.physical_stop, 'confirmed');
@@ -156,3 +157,6 @@ test('adopted Slack reads identity, channels, history and replies once for the s
 
 test('adopted Slack stops an original reply continuation at the total request ceiling',
   t => assertAdoptedSlackMessages(t, true));
+
+test('adopted Slack channels permission cannot authorize messages on the same profile',
+  t => assertAdoptedSlackMessages(t, false, true));

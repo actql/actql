@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn admit_slack_list_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
+pub fn admit_slack_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn slack_accept_history_followup(@catalog.SlackMessageHistory, @catalog.SlackMessageHistoryRequest, Bytes, Int32, Int32) -> Result[(@catalog.SlackMessagePage, (@catalog.SlackMessageHistoryRequest, @client_local_host.InstalledHttpSourceProjection)?), @catalog.SlackMessagePageIssue]
 
@@ -15,13 +15,13 @@ pub fn slack_accept_replies_followup(@catalog.SlackMessageReplies, @catalog.Slac
 
 pub fn slack_history_followup_request(@catalog.SlackMessageHistory, @catalog.SlackMessageHistoryRequest, Int32, Int32) -> Result[@client_local_host.InstalledHttpSourceRequest, @catalog.SlackMessagePageIssue]
 
-pub let slack_list_source_profile_version : String
-
 pub fn slack_message_followup_operations() -> FixedArray[@client_local_host.InstalledHttpSourceOperation]
 
 pub fn slack_replies_followup_request(@catalog.SlackMessageReplies, @catalog.SlackMessageRepliesRequest, Int32, Int32) -> Result[@client_local_host.InstalledHttpSourceRequest, @catalog.SlackMessagePageIssue]
 
-pub fn slack_source_catalog(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledProjectedHttpSource, @client_local_host.InstalledHttpSourceInstallationIssue]
+pub fn slack_source_catalog(@client_local_host.InstalledHttpSourceAdoption, messages? : @client_local_host.InstalledHttpSourceRelationView) -> Result[@client_local_host.InstalledProjectedHttpSource, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub let slack_source_profile_version : String
 
 pub fn slack_workspace_identity_operation() -> @client_local_host.InstalledHttpSourceOperation
 

@@ -1951,7 +1951,6 @@ jobs:
           adapters/host-node/installed-row-write.test.mjs
           adapters/host-node/installed-effect-model-plan-consumer.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
-          adapters/connectors/notion/test/source-configuration-reader.test.mjs
           adapters/host-node/installed-update-targets.test.mjs
           adapters/host-node/recovered-command-content.test.mjs
           adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs

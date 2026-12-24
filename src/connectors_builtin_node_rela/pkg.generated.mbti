@@ -1540,10 +1540,6 @@ pub fn client_program_installed_row_capture_capacity(@client_row_source_host.Row
 
 pub fn client_program_installed_row_input_policy(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowInputLimits
 
-pub fn client_program_installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_installed_slack_source_reader_capacity__js(FixedArray[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_program_installed_source_reader_policy() -> Array[Int32]
 
 pub fn client_program_installed_source_reader_policy__js() -> FixedArray[Int32]

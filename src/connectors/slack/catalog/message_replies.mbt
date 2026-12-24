@@ -4,7 +4,7 @@ pub(all) struct SlackMessageRepliesLimits {
   comparison : @admitted.Limits
   max_pages : Int32
   max_total_rows : Int32
-  max_total_bytes : Int32
+  max_total_bytes : Int64
   max_work : Int32
 }
 
@@ -27,7 +27,7 @@ pub struct SlackMessageReplies {
   priv mut root_ts : String?
   priv mut source_seen : Bool
   priv mut parent_seen : Bool
-  priv mut bytes : Int32
+  priv mut bytes : Int64
   priv mut work : Int32
 }
 
@@ -248,11 +248,11 @@ pub fn admit_slack_message_replies_page(
   }
   replies.phase = Failed
   replies.pending = None
-  if bytes.length() > replies.limits.max_total_bytes - replies.bytes ||
+  if bytes.length().to_int64() > replies.limits.max_total_bytes - replies.bytes ||
     !replies_spend(replies, bytes.length()) {
     return Err(BudgetExceeded)
   }
-  replies.bytes += bytes.length()
+  replies.bytes += bytes.length().to_int64()
   let original = match
     project_slack_message_page(bytes, replies.channel, replies.limits.page) {
     Ok(value) => value

@@ -393,10 +393,22 @@ pub(all) enum InstalledHttpSourceProjection {
     InstalledHttpSourcePosition,
   )
   ContinueFollowup(InstalledHttpSourceFollowupContinuation)
-  /// The original rows inspected before projection, including repeated rows.
-  ObservedRows(Int32, InstalledHttpSourceProjection)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
+}
+
+///|
+pub(all) struct InstalledHttpSourceConsumed {
+  projection : InstalledHttpSourceProjection
+  /// The original rows inspected before projection, including repeated rows.
+  observed_rows : Int32
+}
+
+///|
+pub fn installed_http_source_consumed(
+  projection : InstalledHttpSourceProjection,
+) -> InstalledHttpSourceConsumed {
+  { projection, observed_rows: 0 }
 }
 
 ///|
@@ -477,7 +489,7 @@ pub(all) struct InstalledHttpSourceCodec[Issue] {
     InstalledHttpSourceRequest,
     InstalledHttpSourceAcceptedReply,
     Int64,
-  ) -> Result[InstalledHttpSourceProjection, Issue]
+  ) -> Result[InstalledHttpSourceConsumed, Issue]
 }
 
 ///|
@@ -705,7 +717,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   ] = {
     next: position => {
       check().bind(_ => {
-        (codec.request)(position.cursor, position.remaining_rows)
+        (codec.request)(
+          position.cursor,
+          Int64::min(position.remaining_rows, remaining_observed_rows),
+        )
         .map_err(issue => Codec(issue))
         .bind(request => {
           match request {
@@ -806,18 +821,13 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       }
       (codec.consume)(evidence.request, reply, position.remaining_rows)
       .map_err(issue => Codec(issue))
-      .bind(projected => {
-        let projected = match projected {
-          ObservedRows(rows, projection) => {
-            let count = rows.to_int64()
-            guard count >= 0L && count <= remaining_observed_rows else {
-              return Err(RowLimit)
-            }
-            remaining_observed_rows -= count
-            projection
-          }
-          _ => projected
+      .bind(consumed => {
+        let count = consumed.observed_rows.to_int64()
+        guard count >= 0L && count <= remaining_observed_rows else {
+          return Err(RowLimit)
         }
+        remaining_observed_rows -= count
+        let projected = consumed.projection
         let keys = match projected {
           TypedRows(page) if codec.response_capacity is Some(_) =>
             Some(page.row_keys)
@@ -862,7 +872,6 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             bind_followups(followups).map(requests => {
               @reader.ContinueFollowup(Children(requests))
             })
-          ObservedRows(_, _) => Err(ForeignResponse)
           TypedRows(page) =>
             bind_position(page.position).map(position => {
               @reader.Rows(

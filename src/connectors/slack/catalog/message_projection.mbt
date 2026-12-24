@@ -350,29 +350,14 @@ pub fn slack_message_projection_row_count(
 }
 
 ///|
-pub fn slack_message_projection_rows_wire(
+pub fn slack_message_projection_values(
   projection : SlackMessageProjection,
-  names : Array[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, SlackMessagePageIssue] {
-  slack_message_projection_rows_wire_view(
-    projection,
-    names[:],
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-pub fn slack_message_projection_rows_wire_view(
-  projection : SlackMessageProjection,
-  names : ArrayView[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, SlackMessagePageIssue] {
-  message_rows_wire(projection.rows, names, max_bytes, max_nodes, max_depth)
+) -> (Array[Array[@admitted.CheckedValue]], Array[String]) {
+  let keys = projection.rows.map(row => {
+    match row[0].value {
+      @admitted.Text(id) => id
+      _ => abort("checked Slack message id")
+    }
+  })
+  (projection.rows, keys)
 }

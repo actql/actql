@@ -5,31 +5,33 @@ const WORKSPACE_OPERATION = "slack:workspace:identity"
 const WORKSPACE_PATH = "/api/auth.test"
 
 ///|
-pub let slack_list_source_profile_version : String = "actql-installed-slack-list-source/0.1"
+pub let slack_source_profile_version : String = "actql-installed-slack-source/0.1"
 
 ///|
-pub fn admit_slack_list_source_definition(
+pub fn admit_slack_source_definition(
   adoption : @local.InstalledHttpSourceAdoption,
 ) -> Result[
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
   guard slack_workspace_profile(adoption.profile)
-    is Ok((connector_id, workspace)) else {
+    is Ok((_, workspace)) else {
     return Err(Profile)
   }
-  @local.admit_installed_http_identity_list(
-    adoption,
-    connector_id,
-    @catalog.slack_http_list_definitions(),
-    slack_workspace_identity_operation(),
-    selection => {
-      guard selection.target_resource() is Some(resource) else {
-        return Err(InvalidResponse)
-      }
-      slack_workspace_list(resource, workspace)
-    },
-  )
+  let messages = slack_message_view()
+  slack_source_catalog(adoption, messages~).bind(definition => {
+    @local.admit_installed_http_identity_source(
+      adoption,
+      definition,
+      selection => {
+        guard selection.target_resource() is Some(resource) else {
+          return Err(InvalidResponse)
+        }
+        slack_workspace_list(resource, workspace)
+      },
+      continued=Some((messages, read => slack_messages_codec(read, workspace))),
+    )
+  })
 }
 
 ///|
@@ -49,10 +51,10 @@ fn slack_workspace_profile(
 }
 
 ///|
-/// Assemble all original Slack views for adoption before enabling the
-/// messages reader. This is a declaration builder, with no execution entry.
+/// Assemble the four views from the same adopted original.
 pub fn slack_source_catalog(
   adoption : @local.InstalledHttpSourceAdoption,
+  messages~ : @local.InstalledHttpSourceRelationView = slack_message_view(),
 ) -> Result[
   @local.InstalledProjectedHttpSource,
   @local.InstalledHttpSourceInstallationIssue,
@@ -65,16 +67,19 @@ pub fn slack_source_catalog(
     connector_id,
     @catalog.slack_http_list_definitions(),
     slack_workspace_identity_operation(),
-    related_views=[
-      {
-        resource: "messages",
-        resource_kind: "slack_messages",
-        fields: @catalog.slack_message_fields(),
-        facts_wire: @catalog.slack_message_facts_wire(),
-      },
-    ],
+    related_views=[messages],
     related_operations=slack_message_followup_operations(),
   )
+}
+
+///|
+fn slack_message_view() -> @local.InstalledHttpSourceRelationView {
+  {
+    resource: "messages",
+    resource_kind: "slack_messages",
+    fields: @catalog.slack_message_fields(),
+    facts_wire: @catalog.slack_message_facts_wire(),
+  }
 }
 
 ///|
