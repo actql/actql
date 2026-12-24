@@ -243,8 +243,8 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
   const instance = await createRequire(join(consumer!, 'package.json'))('@duckdb/node-api').DuckDBInstance.create(database);
   const client = await instance.connect();
   try {
-    await client.run('CREATE TABLE records(id DOUBLE NOT NULL)');
-    await client.run('INSERT INTO records VALUES (1), (3)');
+    await client.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+    await client.run('INSERT INTO records VALUES (1, 10), (3, NULL)');
   } finally {
     client.closeSync();
     instance.closeSync();
