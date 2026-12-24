@@ -57,10 +57,7 @@ type SourceProvider = {
     maxIdentityBytes: number): unknown;
   slackWorkspaceIdentityMatches(identity: unknown, workspaceId: string): boolean;
   slackStartListRead(resource: string, maxPages: number, maxRows: number, pageSize: number): unknown;
-  slackListColumnNames(resource: string): unknown;
   slackReadListPage: SlackListPageAdmission;
-  slackListRowsWire: RowsWire;
-  slackListPageRowCount(page: unknown): number;
   slackSpendListRequest(read: unknown): unknown;
   slackPlanFirstListRequest(read: unknown): unknown;
   slackNextListRequest(read: unknown): unknown;
@@ -102,8 +99,8 @@ const checkedList = <Value,>(result: unknown) => {
   if(runtimeIsError(result))fail(runtimeField(result,0) as string);
   return checked(result) as Value;
 };
-const providerNames=['slackStartListRead','slackListColumnNames','slackReadListPage',
-  'slackListRowsWire','slackListPageRowCount','slackSpendListRequest','slackPlanFirstListRequest','slackNextListRequest','slackSourceStatusAccepted',
+const providerNames=['slackStartListRead','slackReadListPage',
+  'slackSpendListRequest','slackPlanFirstListRequest','slackNextListRequest','slackSourceStatusAccepted',
   'slackProjectWorkspaceIdentity','slackWorkspaceIdentityMatches',
   'slackPrepareMessageHistoryFromChannel','slackMessageHistoryMatchesChannel',
   'slackAdmitMessageHistoryPage','slackMessageHistoryRequestMatches','slackMessagePageRowCount',
@@ -116,14 +113,13 @@ const providerNames=['slackStartListRead','slackListColumnNames','slackReadListP
   'slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire'] as const;
 
 export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,limits}: SourceOptions, applySynchronousProjection: Project){
-  if(typeof applySynchronousProjection!=='function'||typeof resource!=='string'||
+  if(typeof applySynchronousProjection!=='function'||resource!=='messages'||
       !Array.isArray(names))fail('InvalidInstalledSlackRead');
   let provider: SourceProvider | undefined = Object.freeze(Object.fromEntries(providerNames.map(name=>{
     const field=Object.getOwnPropertyDescriptor(moon??{},name);
     if(!field||!Object.hasOwn(field,'value')||typeof field.value!=='function')fail('InvalidInstalledSlackProvider');
     return[name,(...args: unknown[])=>applySynchronousProjection(field.value,moon,args)];
   }))) as SourceProvider;
-  const messages=resource==='messages';
   const bound=Object.freeze({...limits});
   let started=false,pending=false,retired=false,chargePending=false,requestCount=0,observedRows=0,outputRows=0;
   let histories: unknown[] | undefined = [], replies: unknown[] | undefined = [],
@@ -145,7 +141,6 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     }};
   }});
   const spendMessageRequest=()=>{
-    if(!messages)return;
     if(requestCount>=bound.maxPages)fail('InstalledSlackMessagesRequestLimit');
     requestCount++;
   };
@@ -193,16 +188,11 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
         const accepted=checked(result);
         const original=runtimeField(accepted,0);
         const done=runtimeField(accepted,1)===undefined;
-        if(messages){
-          const ids=runtimeField(accepted,2) as readonly string[];
-          accountRows(ids.length);channelPages!.push({original,ids});return {done};
-        }
-        const wire=checked(provider!.slackListRowsWire(original,names!,
-          bound.maxRowsWireBytes,bound.maxRowsWireNodes,bound.maxRowsWireDepth)) as string;
-        return {done,rowsWire:wire,rowCount:provider!.slackListPageRowCount(original)};
-      },undefined,undefined,messages?[]:['retry-after']);
+        const ids=runtimeField(accepted,2) as readonly string[];
+        accountRows(ids.length);channelPages!.push({original,ids});return {done};
+      });
     });
-    chargePending=messages;
+    chargePending=true;
   };
   const readReplies=async(context: ReadContext, page: unknown, index: number, channel: string)=>{
     const control=context.project(()=>{
@@ -296,8 +286,7 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
       const read=context.project(()=>{
         const begun=provider!.slackStartListRead(resource,bound.maxPages,bound.maxTotalRows,bound.pageSize);
         if(runtimeIsError(begun))fail('InvalidInstalledSlackRead');
-        const columns=messages?provider!.slackMessageColumnNames():
-          checked(provider!.slackListColumnNames(resource)) as readonly string[];
+        const columns=provider!.slackMessageColumnNames();
         if(new Set(names).size!==names!.length||names!.some(name=>!columns.includes(name)))fail('InvalidInstalledSlackRead');
         // Capture the complete declared row; SELECT remains the checked Program.
         names=Object.freeze(columns.slice());
@@ -306,10 +295,8 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
         return read;
       },undefined,[]);
       await list(context,read);
-      if(messages){
-        for(const page of channelPages!)for(let index=0;index<page.ids.length;index++)await readHistory(context,page,index);
-        if(histories!.length===0)await append(context,[]);
-      }
+      for(const page of channelPages!)for(let index=0;index<page.ids.length;index++)await readHistory(context,page,index);
+      if(histories!.length===0)await append(context,[]);
     }finally{pending=false;}
   },retire(){
     if(pending)return false;if(retired)return true;

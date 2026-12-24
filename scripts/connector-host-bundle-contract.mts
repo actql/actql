@@ -141,7 +141,11 @@ export function checkHostBundle(root: string, name: string, path: string, option
       if (!/^export function bindEffect\b/m.test(moduleText)) throw invalid('effect bindEffect export');
       return {profileVersion: declared.profileVersion, module, exports: {}, compiled: true, ...location};
     }
-    if (label === 'source' && commonSourceProfile !== undefined) {
+    const sharedPublication = label === 'source' && commonSourceProfile !== undefined &&
+      (declared.profileVersion === commonSourceProfile ||
+        (section!.exports !== null && typeof section!.exports === 'object' &&
+          Object.hasOwn(section!.exports, 'publish')));
+    if (sharedPublication) {
       if (declared.profileVersion !== commonSourceProfile || effectCapture !== undefined ||
           !sameKeys(section!.exports, ['check', 'identityParts', 'publish'])) {
         throw invalid('shared source publication exports');
@@ -203,7 +207,10 @@ export function checkHostBundle(root: string, name: string, path: string, option
   }
   const checkedSource = source === undefined ? undefined : checkSection(source, 'source');
   const checkedEffect = effect === undefined ? undefined : checkSection(effect, 'effect');
-  if (checkedEffect !== undefined && checkedEffect.profileVersion === (checkedSource?.profileVersion ?? commonSourceProfile)) throw invalid('effect profileVersion');
+  if (checkedEffect !== undefined &&
+      [checkedSource?.profileVersion, commonSourceProfile].includes(checkedEffect.profileVersion)) {
+    throw invalid('effect profileVersion');
+  }
   return {name, registration, revision, providerBundle, responseHeaders: [...responseHeaders as string[]], assets: [...assets as string[]],
     ...(options.resolveFile === undefined ? {} : {assetSources}),
     ...(checkedSource === undefined ? {} : {source: checkedSource}),
@@ -213,14 +220,17 @@ export function checkHostBundle(root: string, name: string, path: string, option
 }
 
 export function checkHostProfiles(installations: readonly HostEntry[]) {
-  const versions = installations.flatMap(entry => {
-    const profile = entry.source?.profileVersion ?? entry.commonSourceProfile;
-    return profile === undefined ? [] : [profile];
-  });
+  const versions = installations.flatMap(entry => installedSourceProfiles(entry));
   if (new Set(versions).size !== versions.length) throw new Error('Duplicate installed source profile version');
   const effectVersions = installations.filter(entry => entry.effect !== undefined)
     .map(entry => entry.effect!.profileVersion);
   if (new Set(effectVersions).size !== effectVersions.length) throw new Error('Duplicate installed Effect profile version');
+}
+
+export function installedSourceProfiles(entry: HostEntry): string[] {
+  return [...new Set([entry.source?.profileVersion, entry.commonSourceProfile])]
+    .filter((profile): profile is string => profile !== undefined)
+    .sort();
 }
 
 // Resolve concrete module paths at generation time. A distribution can map

@@ -33,3 +33,12 @@ test "installed HTTP Source retains separate public provider quota and Host allo
     ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its request limit"),
   )
 }
+
+///|
+test "a refused Source identity keeps the published unpublished-run diagnostic" {
+  let failure = installed_http_source_codec_failure(@local.IdentityMismatch)
+  assert_eq(
+    failure.diagnostic(),
+    ("ACTQL_E_UNPUBLISHED_RUN", "Run ended before publication"),
+  )
+}

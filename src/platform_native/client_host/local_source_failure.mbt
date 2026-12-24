@@ -11,6 +11,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpCursorRepeated
   HttpDuplicateKey
   HttpInvalidResponse
+  HttpIdentityMismatch
   HttpCredentialDenied
   SourceUnavailable
   HttpRetryWaitFailed
@@ -61,6 +62,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       (
         "ACTQL_E_SOURCE_INVALID_RESPONSE", "The Source response did not match its declaration",
       )
+    HttpIdentityMismatch => @publication.unpublished_run_diagnostic()
     HttpCredentialDenied =>
       (
         "ACTQL_E_SOURCE_CREDENTIAL_DENIED", "The Source read credential was refused",

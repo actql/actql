@@ -216,7 +216,7 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
     return Object.freeze({version:definition[3],apiOrigin:siteProfile.apiOrigin,workspaceId:installed.workspaceId,
       workspaceBytesCid:binding.workspaceBytesCid,resource:selected,fields:Object.freeze([...fields])});
   };
-  const admitsApprovalTarget=(value: Readonly<{workspaceId?: unknown; fields?: unknown}> | null | undefined, selected: string)=>declared.views.some(view=>view.resource===selected)&&value?.workspaceId===installed.workspaceId&&
+  const admitsApprovalTarget=(value: Readonly<{workspaceId?: unknown; fields?: unknown}> | null | undefined, selected: string)=>selected==='messages'&&declared.views.some(view=>view.resource===selected)&&value?.workspaceId===installed.workspaceId&&
     Array.isArray(value?.fields)&&new Set(value.fields).size===value.fields.length&&
     value.fields.every(name=>declared.views.find(view=>view.resource===selected)!.fields.includes(name))&&
     canonicalJson(value)===canonicalJson(target(selected,value.fields));
@@ -231,7 +231,6 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
       prepareReadSequence({resource,columns}: Selection,applySynchronousProjection: SourceSequence[1]){
         const sequence=prepareSlackSourceReadSequence({moon:provider,workspaceId:installed.workspaceId,
           resource,names:columns,limits},applySynchronousProjection);
-        if(resource!=='messages')return Object.freeze({...sequence,streamQuote:listQuote(listColumns.get(resource)!)});
         const messageCapacity=Reflect.apply(capacityPort,moon,[capacityLimits,messageColumns,limits.maxSecretBytes,limits.maxPages]);
         if(messageCapacity===undefined||messageCapacity===null)fail('InstalledSourceReaderCapacityUnavailable');
         return Object.freeze({...sequence,streamQuote:()=>messageCapacity});

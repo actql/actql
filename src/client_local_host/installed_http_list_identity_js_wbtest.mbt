@@ -138,7 +138,7 @@ async test "a workspace observation spends the original Source allowance before 
     )
     let identity_send = (0, identity_path, "POST", b"{}")
     let expected_bytes = if workspace == "other" {
-      assert_true(captured is Err(Codec(InvalidResponse)))
+      assert_true(captured is Err(Codec(IdentityMismatch)))
       assert_eq(sent, [identity_send])
       identity_body.length()
     } else if max_requests == 1 {

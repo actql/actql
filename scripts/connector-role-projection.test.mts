@@ -8,6 +8,7 @@ import test, {type TestContext} from 'node:test';
 import {checkNodeAssembly, checkHostBundle, readHostBundles, generateInstallations} from './connector-node-bundles.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import {installedSourceProfiles} from './connector-host-bundle-contract.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {installedConnectorTable, installedEffectTable, installedConnectorFor,
   loadInstalledConnectorModule, loadInstalledEffectModule} from '../adapters/host-node/installed-connectors.mjs';
@@ -141,6 +142,22 @@ test('a shared Source keeps explicit publication without a Node execution loader
     put(root, manifestPath, JSON.stringify({...manifest, acquisition: {...acquisition, node: invalid}}));
     assert.throws(() => checkNodeAssembly(root, true, options(['reader'])), /shared source publication exports/);
   }
+});
+
+test('separate shared and Node Source profiles keep both registrations', async t => {
+  const root = fixture(t);
+  const installation = host(root, 'reader', ['source']);
+  const legacy = installation.source!;
+  const shared = {profileVersion: 'actql-installed-reader-list-source/0.1'};
+  put(root, 'src/connectors/reader/connector-bundle.json', JSON.stringify({
+    ...hostBundleInput(installation), acquisition: {moonbit: shared, node: legacy},
+  }));
+  assert.equal(checkNodeAssembly(root, true, options(['reader'])), 0);
+  assert.equal(checkNodeAssembly(root, false, options(['reader'])), 0);
+  const [entry] = readHostBundles(root, {names: ['reader']});
+  assert(entry);
+  assert.deepEqual(installedSourceProfiles(entry), [shared.profileVersion, legacy.profileVersion]);
+  assert.equal(entry.source?.profileVersion, legacy.profileVersion);
 });
 
 test('explicit empty selection generates empty role projections without reading other manifests', async t => {

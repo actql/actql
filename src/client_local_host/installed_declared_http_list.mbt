@@ -141,28 +141,18 @@ pub fn[B] admit_installed_declared_http_list(
     is Ok(capacity) else {
     return Err(Limits)
   }
-  guard @list.declared_schema_wire(
+  guard installed_declared_http_list_view(
+      list,
+      definition.resource_kind,
       fields,
-      size.declaration_bytes,
-      size.declaration_nodes,
-      size.response_depth,
+      size,
     )
-    is Ok(schema_wire) &&
+    is Ok(view) &&
     @row_source_host.generate_relation_row_declaration(
       connector_id,
       definition.registration,
       definition.revision,
-      [
-        {
-          resource: list.resource,
-          resource_kind: definition.resource_kind,
-          schema_wire,
-          schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema_wire)),
-          request_schema_wire: None,
-          facts_wire: Some(@list.facts_wire(list)),
-          acquisition_wire: None,
-        },
-      ],
+      [view],
       {
         max_bytes: size.declaration_bytes,
         max_nodes: size.declaration_nodes,
@@ -218,6 +208,29 @@ pub fn[B] admit_installed_declared_http_list(
         )
       })
     },
+  })
+}
+
+///|
+fn[B] installed_declared_http_list_view(
+  list : @list.ListSpec[B],
+  resource_kind : String,
+  fields : Array[(String, @contract.Contract)],
+  size : InstalledHttpSourceDimensions,
+) -> Result[@row_source_host.RowRelationViewSpec, @list.ListIssue] {
+  @list.declared_schema_wire(
+    fields,
+    size.declaration_bytes,
+    size.declaration_nodes,
+    size.response_depth,
+  ).map(schema_wire => {
+    resource: list.resource,
+    resource_kind,
+    schema_wire,
+    schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema_wire)),
+    request_schema_wire: None,
+    facts_wire: Some(@list.facts_wire(list)),
+    acquisition_wire: None,
   })
 }
 

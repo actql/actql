@@ -12,6 +12,7 @@ import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {checkDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
+import {installedSourceProfiles} from './connector-host-bundle-contract.mjs';
 export {checkHostBundle, readHostBundles, generateInstallations, generateInstallationTypes} from './connector-host-bundles.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -188,9 +189,10 @@ const profiles = profilesOutput === undefined ? undefined : [
     `pub fn installed_${role}_registration(version : String) -> String? {`,
     '  match version {',
     ...installations.flatMap(entry => {
-      const profile = entry[role]?.profileVersion ?? (role === 'source' ? entry.commonSourceProfile : undefined);
-      return profile === undefined ? [] :
-        [`    ${JSON.stringify(profile)} => Some(${JSON.stringify(entry.registration)})`];
+      const versions = role === 'source' ? installedSourceProfiles(entry) :
+        entry.effect === undefined ? [] : [entry.effect.profileVersion];
+      return versions.map(profile =>
+        `    ${JSON.stringify(profile)} => Some(${JSON.stringify(entry.registration)})`);
     }),
     '    _ => None',
     '  }',

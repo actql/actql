@@ -134,6 +134,22 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         admit: @salesforce.admit_installed_salesforce_http_source,
       },
     ),
+    (
+      @slack.slack_list_source_profile_version,
+      {
+        name: "slack",
+        site_version: "actql-installed-slack-site/0.1",
+        site_fields: [],
+        connection_subject_field: None,
+        node_discovery: false,
+        selected_files: None,
+        admit: (adoption, _) => {
+          @slack.admit_slack_list_source_definition(adoption).map(
+            @local.installed_http_source_admission,
+          )
+        },
+      },
+    ),
   ],
 )
 

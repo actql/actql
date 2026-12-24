@@ -57,6 +57,8 @@ pub fn slack_command_request_path(SlackCommandRequest) -> String
 
 pub fn slack_http_list_definition(String) -> Result[@declared_list.HttpListDefinition[Unit], @declared_list.ListIssue]
 
+pub fn slack_http_list_definitions() -> Array[@declared_list.HttpListDefinition[Unit]]
+
 pub fn slack_list_definition(String) -> Result[SlackListDefinition, @declared_list.ListIssue]
 
 pub fn slack_list_definitions() -> ArrayView[SlackListDefinition]

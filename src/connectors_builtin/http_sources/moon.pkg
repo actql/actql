@@ -9,6 +9,7 @@ import {
   "actql/actql/connectors/kintone/host" @kintone,
   "actql/actql/connectors/notion/host" @notion,
   "actql/actql/connectors/salesforce/host" @salesforce,
+  "actql/actql/connectors/slack/host" @slack,
 }
 
 import {

@@ -14,6 +14,7 @@ pub fn installed_source_registration(version : String) -> String? {
     "actql-installed-notion-source/0.1" => Some("notion")
     "actql-installed-salesforce-source/0.1" => Some("salesforce")
     "actql-installed-sheets-source/0.1" => Some("sheets")
+    "actql-installed-slack-list-source/0.1" => Some("slack")
     "actql-installed-slack-source/0.1" => Some("slack")
     "actql-installed-snowflake-source/0.1" => Some("snowflake")
     _ => None

@@ -94,7 +94,19 @@ fn slack_regular_list_definition(
 pub fn slack_http_list_definition(
   resource : String,
 ) -> Result[@list.HttpListDefinition[Unit], @list.ListIssue] {
-  slack_regular_list_definition(resource).map(definition => {
+  slack_regular_list_definition(resource).map(slack_declared_http_list)
+}
+
+///|
+pub fn slack_http_list_definitions() -> Array[@list.HttpListDefinition[Unit]] {
+  slack_lists.map(slack_declared_http_list)
+}
+
+///|
+fn slack_declared_http_list(
+  definition : SlackListDefinition,
+) -> @list.HttpListDefinition[Unit] {
+  {
     registration: "slack",
     revision: "slack/0.1",
     resource_kind: definition.resource_kind,
@@ -106,7 +118,7 @@ pub fn slack_http_list_definition(
     max_page_size: Some(999),
     request_headers: [("accept", "application/json")],
     response_headers: ["retry-after"],
-  })
+  }
 }
 
 ///|
