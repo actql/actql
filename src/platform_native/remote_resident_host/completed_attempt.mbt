@@ -179,7 +179,7 @@ pub fn prepare_resident_completed_attempt(
   }
   let { request, binding, materials, .. } = completed
   guard execution.source is Some(source) &&
-    source.retained_output_root is Some(root) else {
+    source.configuration.retained_output_root is Some(root) else {
     return Err(failed(Source(UnsupportedSource)))
   }
   // Cleanup custody survives Run expiry/cancellation and use-authority loss.
@@ -250,7 +250,6 @@ pub fn prepare_resident_completed_attempt(
       journal,
       execution,
       completed,
-      current_time,
       retained_cleanup.map(value => value.2).unwrap_or(0L),
     ) {
     Ok(value) => value

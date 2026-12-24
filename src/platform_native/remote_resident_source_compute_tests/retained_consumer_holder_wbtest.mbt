@@ -329,7 +329,7 @@ fn retained_consumer_holder_case(
     per_row_ms: 0L,
     per_wire_byte_ms: 0L,
     per_pair_ms: 0L,
-    source: Some(configuration.source),
+    source: Some(resident_query_source(configuration)),
     limits: {
       finalization_quantum: 256,
       max_finalization_rounds: 100,

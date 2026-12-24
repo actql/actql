@@ -155,6 +155,7 @@ fn accept_site_dispatch(
   dispatch : @remote.RemotePollDispatch,
   now : String,
   placed_input_installed : Bool,
+  query_source_ready : () -> Result[Unit, @resident_host.ResidentSourceIssue],
 ) -> Result[@resident_host.ResidentAcceptance, HolderExecutionIssue] {
   if @remote.remote_poll_dispatch_run_materials(dispatch) is None {
     return Ok(Refused(@resident.MaterialsMissing))
@@ -178,6 +179,7 @@ fn accept_site_dispatch(
         dispatch,
         now,
         placed_input_installed~,
+        query_source_ready~,
       ).map_err(issue => Ordinary(issue))
     EffectComputation => {
       guard configuration is Some(configuration) else {

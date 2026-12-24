@@ -102,8 +102,9 @@ pub struct RegisteredNativeQueryPlanning {
 }
 
 pub struct RegisteredNativeQueryReceive {
-  original : @host.ClientDuckDBQueryReceiveLimits
+  original : @host.ClientQueryReceiveLimits
 }
+pub fn RegisteredNativeQueryReceive::limits(Self) -> @host.ClientQueryReceiveLimits
 pub fn RegisteredNativeQueryReceive::max_rows(Self) -> Int32
 
 pub struct RegisteredNativeSourceEngine {

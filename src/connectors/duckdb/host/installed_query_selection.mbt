@@ -302,7 +302,7 @@ pub fn prepare_client_resident_duckdb_acquisition(
   profile : ClientInstalledDuckDBProfile,
   installed_planning? : (String, InstalledDuckDBPlanning),
   admitted? : @planning.QueryEvidenceContracts,
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> Result[CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
   if installed_planning is Some((database, planning)) {
     let (source_ref, _) = @planning.query_requirement_source(requirement)
@@ -365,7 +365,7 @@ pub fn select_installed_duckdb_acquisition(
   evidence_contract : String,
   planning : InstalledDuckDBPlanning?,
   admitted? : @planning.QueryEvidenceContracts,
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue] {
   let priority = planning.bind(value => value.priority)
   let missing : Array[(String, String)] = []

@@ -5,26 +5,32 @@ fn open_resident_completed_runtime(
   journal : @journal.Journal,
   execution : ResidentExecution,
   completed : ResidentCompletedDispatch,
-  current_time : () -> String,
   input_max_bytes : Int64,
 ) -> Result[(@runtime.NativeRemoteRuntime, String?), ResidentExecutionFailure] {
   let { materials, binding, request, task, retained_input, } = completed
-  if !retained_input {
-    return open_resident_attempt_runtime(
-      journal,
-      execution,
-      materials,
-      binding,
-      request,
-      current_time,
-      None,
-    )
-  }
-  if resident_retained_task_route_at(
-      materials, request, binding, task, input_max_bytes,
-    )
-    is Err(_) {
-    return Err(failed(Refused(@resident.ForeignSource)))
+  if retained_input {
+    if resident_retained_task_route_at(
+        materials, request, binding, task, input_max_bytes,
+      )
+      is Err(_) {
+      return Err(failed(Refused(@resident.ForeignSource)))
+    }
+  } else {
+    let input = match
+      admit_resident_acquisition_binding(
+        materials.prepared,
+        task,
+        request,
+        binding,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(failed(Source(issue)))
+    }
+    guard execution.source is Some({ configuration: source, .. }) &&
+      input.source_ref == source.source_ref &&
+      input.source_contract_cid == source.source_contract_cid else {
+      return Err(failed(Source(ForeignInput)))
+    }
   }
   let scope = @remote.dispatch_request_task_scope(request)
   let factory = match

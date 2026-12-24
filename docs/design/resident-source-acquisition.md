@@ -41,6 +41,14 @@ expression-fragment contract admits the same filter/select sequence used by the
 existing Local query-requirement owner. These files and the physical mapping
 are operator configuration, never dispatch authority.
 
+For a DuckDB Query the engine root also holds the operator's
+`source-installation.json` in the existing Native Source installation format.
+Its single Source must match the configured Source reference, contract, database
+filename, schema, table, library and installed acquisition contracts. The same
+`native.source.dispatch` bounds the checked Query output and its physical row,
+cell, transport and retention admission. The Site's dispatch and output
+budgets remain independent limits.
+
 Run materials reuse the bounded materials codec and reconstruct the original
 checked compilation, authorization, Run identity and lifetime. Source-free
 Values keeps its existing compilation. Both enter the same resident admission,

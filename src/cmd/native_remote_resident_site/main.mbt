@@ -77,13 +77,20 @@ fn load_text(
 }
 
 ///|
+fn resident_source_library(
+  matches : @argparse.Matches,
+) -> String raise CommandStop {
+  required(matches, "duckdb-library")
+}
+
+///|
 /// A local operator configures the physical Source. No Program, Run
 /// materials or Cloud dispatch can supply a path, table or library here.
 fn source_configuration(
   matches : @argparse.Matches,
   engine_root : String,
   max_file_bytes : Int64,
-) -> @resident_host.ResidentSourceConfiguration? raise CommandStop {
+) -> @resident_host.ResidentQuerySource? raise CommandStop {
   let names = [
     "source-ref", "source-contract-cid", "source-database", "source-schema", "source-table",
     "duckdb-library",
@@ -95,12 +102,12 @@ fn source_configuration(
   for name in names {
     required(matches, name) |> ignore
   }
-  let library = match
-    @duckdb.load_library(required(matches, "duckdb-library")) {
+  let library_path = resident_source_library(matches)
+  let library = match @duckdb.load_library(library_path) {
     Ok(value) => value
     Err(_) => stop("failed to load configured DuckDB library")
   }
-  Some({
+  let configuration : @resident_host.ResidentSourceConfiguration = {
     retained_output_root: optional(matches, "retained-input-root"),
     source_ref: required(matches, "source-ref"),
     source_contract_cid: required(matches, "source-contract-cid"),
@@ -125,6 +132,20 @@ fn source_configuration(
       transfer_bytes: required_int64(matches, "max-output-bytes"),
       retained_bytes: required_int64(matches, "budget-retained-bytes"),
       execution_bytes: required_int64(matches, "budget-execution-bytes"),
+    },
+  }
+  Some({
+    configuration,
+    receive: () => {
+      resident_query_source_receive(
+        matches,
+        engine_root,
+        max_file_bytes,
+        contracts=(
+          configuration.query_contract_body,
+          configuration.evidence_contract_body,
+        ),
+      )
     },
   })
 }
@@ -1714,6 +1735,7 @@ fn run_control(
   let site_delegation = delegation(matches, dispatch_budget)
   let placed_input_installed = holder_placed_input_installed(matches)
   let admission = run_admission(matches)
+  let query_source_ready = () => resident_query_source_ready(matches)
   // Only operator configuration is read here; physical acquisition belongs
   // to the exclusive holder after durable acceptance and a protected claim.
   let effect_configuration = if admission.source is Some(_) &&
@@ -1721,7 +1743,7 @@ fn run_control(
     let root = required(matches, "engine-root")
     let maximum = required_int64(matches, "max-file-bytes")
     match source_configuration(matches, root, maximum) {
-      Some(source) => {
+      Some({ configuration: source, .. }) => {
         let registry_body = load_text(root, "registry.json", maximum)
         let values_body = load_text(root, "values.json", maximum)
         match
@@ -2361,6 +2383,7 @@ fn run_control(
             dispatch,
             start_timestamp(matches),
             placed_input_ready,
+            query_source_ready,
           ) {
           Ok(Accepted(attempt, request)) =>
             report("accepted", [
@@ -4498,7 +4521,9 @@ fn run_holder(
   let values_body = load_text(values_root, "values.json", max_file_bytes)
   let output_bytes = required_int64(matches, "max-output-bytes")
   let source = source_configuration(matches, values_root, max_file_bytes)
-  let fragment_body = source.map(source => source.fragment_contract_body)
+  let fragment_body = source.map(source => {
+    source.configuration.fragment_contract_body
+  })
   let installed_contracts = match
     @local_values.prepare_installed_sequence_contracts(
       registry_body,
@@ -4582,7 +4607,7 @@ fn run_holder(
     None => None
     Some(_) => {
       let configured = match execution.source {
-        Some(source) =>
+        Some({ configuration: source, .. }) =>
           retained_consumer_configuration(
             source, installed_contracts, values_body, retained_engine_bytes,
           )

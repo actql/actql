@@ -7,7 +7,7 @@ pub struct RegisteredNativeQueryPlanning {
 ///|
 /// Receiving limits borrowed from the selected Source's adopted dispatch settings.
 pub struct RegisteredNativeQueryReceive {
-  original : @physical.ClientDuckDBQueryReceiveLimits
+  original : @physical.ClientQueryReceiveLimits
 }
 
 ///|
@@ -16,21 +16,25 @@ fn registered_native_query_receive(
 ) -> RegisteredNativeQueryReceive {
   let dispatch = settings.dispatch
   {
-    original: {
-      max_rows: Int32::min(
-        dispatch.capacity.max_rows,
-        dispatch.native.physical.max_rows,
-      ),
-      physical: dispatch.native.physical,
-      transport: dispatch.transport,
-      retention: dispatch.native.retention,
-    },
+    original: @physical.ClientQueryReceiveLimits::from_source(
+      dispatch.capacity.max_rows,
+      dispatch.native.physical,
+      dispatch.transport,
+      dispatch.native.retention,
+    ),
   }
 }
 
 ///|
 pub fn RegisteredNativeQueryReceive::max_rows(self : Self) -> Int32 {
   self.original.max_rows
+}
+
+///|
+pub fn RegisteredNativeQueryReceive::limits(
+  self : Self,
+) -> @physical.ClientQueryReceiveLimits {
+  self.original
 }
 
 ///|

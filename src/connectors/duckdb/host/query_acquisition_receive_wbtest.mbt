@@ -1,26 +1,11 @@
 ///|
 test "adopted Query uses the same Native and Broad receipt and frame limits" {
-  let receive : ClientDuckDBQueryReceiveLimits = {
-    max_rows: 1100,
-    physical: {
-      max_rows: 1200,
-      max_cells: 2500,
-      max_nodes: 4500,
-      max_text_bytes: 64000,
-    },
-    transport: {
-      max_rows: 256,
-      max_bytes: 65536,
-      max_nodes: 5000,
-      max_text_bytes: 64000,
-    },
-    retention: {
-      max_nodes: 8000,
-      max_text_bytes: 80000,
-      max_depth: 32,
-      max_work: 120000,
-    },
-  }
+  let receive = ClientQueryReceiveLimits::from_source(
+    1100,
+    { max_rows: 1200, max_cells: 2500, max_nodes: 4500, max_text_bytes: 64000, },
+    { max_rows: 256, max_bytes: 65536, max_nodes: 5000, max_text_bytes: 64000, },
+    { max_nodes: 8000, max_text_bytes: 80000, max_depth: 32, max_work: 120000, },
+  )
   let native = client_duckdb_native_limits(2, receive~)
   let broad = client_duckdb_broad_limits(2, receive~)
   assert_eq(native.output_rows, 1100)

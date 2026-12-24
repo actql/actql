@@ -145,6 +145,7 @@ fn acquisition_runtime_case(
   let (bundles, active, journal) = retained_runtime_owners(
     sqlite, site, root_path, name,
   )
+  let query_source = resident_query_source(configuration)
   let execution : @resident.ResidentExecution = {
     site,
     active_runtime: active,
@@ -171,7 +172,7 @@ fn acquisition_runtime_case(
         transfer_chunk_target: 4,
       },
     },
-    source: Some(source),
+    source: Some(query_source),
   }
   let acquisitions = Ref(0)
   let captures = Ref(0)
@@ -183,8 +184,16 @@ fn acquisition_runtime_case(
         compilation,
         binding,
         dispatch,
-        execution,
-        { ..source, source_ref: "connector://another/source#v", },
+        {
+          ..execution,
+          source: Some({
+            ..query_source,
+            configuration: {
+              ..source,
+              source_ref: "connector://another/source#v",
+            },
+          }),
+        },
         () => "2026-10-05T00:00:00.000Z",
       )
       is Err(@resident.ForeignInput),
@@ -732,7 +741,6 @@ fn acquisition_runtime_case(
       binding,
       dispatch,
       execution,
-      source,
       () => "2026-10-05T00:00:00.000Z",
       observe=event => {
         match event {

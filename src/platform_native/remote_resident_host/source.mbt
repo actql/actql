@@ -17,6 +17,16 @@ pub(all) struct ResidentSourceConfiguration {
 }
 
 ///|
+/// The holder's selected Source and the Query bounds from that installation.
+pub(all) struct ResidentQuerySource {
+  configuration : ResidentSourceConfiguration
+  receive : () -> Result[
+    @duckdb_host.ClientQueryReceiveLimits,
+    ResidentSourceIssue,
+  ]
+}
+
+///|
 pub(all) enum ResidentSourcePhysical {
   Native(@duckdb_native.NativeSourceOperations)
   Cooperative(ResidentCooperativeSourceRead)
@@ -210,7 +220,6 @@ fn install_resident_source_executor(
   binding : @remote.RemoteInputBinding,
   request : @remote.DispatchRequest,
   execution : ResidentExecution,
-  source : ResidentSourceConfiguration,
   current_time : () -> String,
   observe? : (ResidentSourceComputeEvent) -> Bool,
 ) -> Result[
@@ -224,7 +233,6 @@ fn install_resident_source_executor(
       binding,
       request,
       execution,
-      source,
       current_time,
       observe,
     ).map(executor => (executor, bound.result_definition_cid))
@@ -241,7 +249,6 @@ pub fn install_resident_acquisition_task_executor(
   binding : @remote.RemoteInputBinding,
   request : @remote.DispatchRequest,
   execution : ResidentExecution,
-  source : ResidentSourceConfiguration,
   current_time : () -> String,
   observe? : (ResidentSourceComputeEvent) -> Bool,
 ) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
@@ -252,7 +259,6 @@ pub fn install_resident_acquisition_task_executor(
       binding,
       request,
       execution,
-      source,
       current_time,
       observe,
     )
@@ -266,10 +272,13 @@ fn install_bound_resident_acquisition_task_executor(
   binding : @remote.RemoteInputBinding,
   request : @remote.DispatchRequest,
   execution : ResidentExecution,
-  source : ResidentSourceConfiguration,
   current_time : () -> String,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
 ) -> Result[@output.NativeRemoteStandardTaskExecutor, ResidentSourceIssue] {
+  guard execution.source
+    is Some({ configuration: source, receive: borrow_limits, }) else {
+    return Err(UnsupportedSource)
+  }
   let graph = @host.prepared_client_graph(prepared)
   // A dependent consumer must not rely on a process-local capture surviving
   // holder recreation. This is trusted Site configuration, not Run materials.
@@ -294,6 +303,10 @@ fn install_bound_resident_acquisition_task_executor(
     input.source_contract_cid == source.source_contract_cid else {
     return Err(ForeignInput)
   }
+  let receive = match borrow_limits() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let requirement = match
     @local.prepare_local_query_requirement(
       prepared,
@@ -305,7 +318,7 @@ fn install_bound_resident_acquisition_task_executor(
       None,
       registered_rows=Some({
         source_ref: source.source_ref,
-        max_rows: @duckdb_host.capture_receipt_row_bound(),
+        max_rows: receive.max_rows,
       }),
     ) {
     Ok(value) => value
@@ -318,6 +331,7 @@ fn install_bound_resident_acquisition_task_executor(
       source.table,
       source.query_contract_body,
       source.evidence_contract_body,
+      receive~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Acquisition(issue))

@@ -205,6 +205,27 @@ fn resident_compute_configuration(
 }
 
 ///|
+fn resident_query_source(
+  configuration : @resident.ResidentSourceComputeConfiguration,
+) -> @resident.ResidentQuerySource {
+  let dispatch = configuration.dispatch
+  {
+    configuration: configuration.source,
+    receive: () => {
+      Ok({
+        max_rows: Int32::min(
+          dispatch.capacity.max_rows,
+          dispatch.native.physical.max_rows,
+        ),
+        physical: dispatch.native.physical,
+        transport: dispatch.transport,
+        retention: dispatch.native.retention,
+      })
+    },
+  }
+}
+
+///|
 fn resident_compute_database(
   library : @duckdb.Library,
   path : String,

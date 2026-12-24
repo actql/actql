@@ -14,11 +14,11 @@ import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
 import {once} from 'node:events';
 import {request as httpsRequest} from 'node:https';
-import {chmod, mkdir, mkdtemp, open, readdir, readFile, rm, rmdir, stat, writeFile} from
+import {chmod, cp, mkdir, mkdtemp, open, readdir, readFile, rename, rm, rmdir, stat, writeFile} from
   'node:fs/promises';
 import {existsSync, readFileSync} from 'node:fs';
 import {createServer, type AddressInfo} from 'node:net';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
@@ -739,15 +739,17 @@ try {
     publication = join(root, 'publication'),
     siteJournal = join(root, 'journal.sqlite3'),
     bundleRoot = runtimeRoot,
+    installedEngineRoot = engineRoot,
     site = {siteKey, siteGeneration: 1},
     usePlacedCertificate = false,
   }: {origin?: string; controlOrigin?: string; observationOrigin?: string; transferJournal?: string;
-    publication?: string; siteJournal?: string; bundleRoot?: string;
+    publication?: string; siteJournal?: string; bundleRoot?: string; installedEngineRoot?: string;
     site?: typeof placedSite; usePlacedCertificate?: boolean} = {}): ResidentSite => {
     const configured = [...common];
     configured[configured.indexOf('--publication-root') + 1] = publication;
     configured[configured.indexOf('--journal') + 1] = siteJournal;
     configured[configured.indexOf('--runtime-root') + 1] = bundleRoot;
+    configured[configured.indexOf('--engine-root') + 1] = installedEngineRoot;
     configured[configured.indexOf('--site-key') + 1] = site.siteKey;
     configured[configured.indexOf('--site-generation') + 1] = String(site.siteGeneration);
     if (usePlacedCertificate) {
@@ -1227,10 +1229,26 @@ try {
     ]) {
       await writeFile(join(engineRoot, name), await readFile(join(repository, 'spec/contracts', contract)));
     }
+    const selectedSourceContractCid = effectComputationMode ? residentEffectSourceContractCid : sourceContractCid;
     const extra = ['--duckdb-library', duckdbLibrary, '--source-ref', sourceRef,
-      '--source-contract-cid', effectComputationMode ? residentEffectSourceContractCid
-        : sourceContractCid, '--source-database', databasePath,
+      '--source-contract-cid', selectedSourceContractCid, '--source-database', databasePath,
       '--source-schema', 'main', '--source-table', 'records'];
+    const installQuerySource = async (directory: string, table: string, maxCells?: number) => {
+      const original = JSON.parse(await readFile(join(repository,
+        'scripts/fixtures/native-local-cli/source-installation.json'), 'utf8'));
+      Object.assign(original.native.source, {
+        source_ref: sourceRef, source_contract_cid: selectedSourceContractCid,
+        engine: {registration: original.native.source.engine.registration, library: duckdbLibrary},
+        database_file: basename(databasePath), schema: 'main', table,
+        contracts: {
+          query: await readFile(join(directory, 'query-contract.json'), 'utf8'),
+          evidence: await readFile(join(directory, 'query-evidence-contract.json'), 'utf8'),
+        },
+      });
+      if (maxCells !== undefined) original.native.source.dispatch.native.physical.max_cells = maxCells;
+      await writeFile(join(directory, 'source-installation.json'), JSON.stringify(original));
+    };
+    if (!effectComputationMode) await installQuerySource(engineRoot, 'records');
     const configured = (changes: Record<string, string> = {}) => {
       const args = [...extra];
       for (const [flag, value] of Object.entries(changes)) args[args.indexOf(flag) + 1] = value;
@@ -1448,7 +1466,7 @@ try {
         'checked producer start precedes the real Site exclusive claim');
       await within(gateway.dispatch({dispatch: producerDispatch, inputBindingBody: bindingBody,
         dispatchEnvelope: materialsEnvelope(producerDispatch)}), 'retained producer');
-      await settledQuery(producerDispatch, 'retained producer');
+      const producerTerminal = await settledQuery(producerDispatch, 'retained producer');
       if (retainedProducerHolderRecreation) {
         await waitFor(() => site.lines.some(line => line.kind === 'holder-killed' &&
           line.point === 'completed-producer'), 'durable producer holder interruption');
@@ -1491,10 +1509,26 @@ try {
         transferAttempt: 'retained-input-1', transferMaxBytes: 1048576n,
         transferExpiresUnixMs: BigInt(Date.parse(validUntil)),
       }, placement);
-      let plan = await within(gateway.retainedPlan({dispatch: producerDispatch,
+      const planRetainedInput = () => within(gateway.retainedPlan({dispatch: producerDispatch,
         intent, current, limits: {maxChunks: limits.maxChunks,
           maxManifestBytes: limits.maxManifestBytes,
           maxReferencedBytes: limits.maxReferencedBytes}}), 'retained input plan');
+      const installedSource = join(engineRoot, 'source-installation.json');
+      const parkedSource = join(root, 'parked-source-installation.json');
+      if (retainedProducerHolderRecreation) await rename(installedSource, parkedSource);
+      let plan: Awaited<ReturnType<typeof planRetainedInput>>;
+      try {
+        if (retainedProducerHolderRecreation) {
+          const replay = await within(gateway.dispatch({dispatch: producerDispatch,
+            inputBindingBody: bindingBody, dispatchEnvelope: materialsEnvelope(producerDispatch)}),
+          'completed producer redelivery without Source settings');
+          assert.equal(replay.state[0], producerTerminal.state[0]);
+          assert.equal((await entries()).length, 1);
+        }
+        plan = await planRetainedInput();
+      } finally {
+        if (retainedProducerHolderRecreation) await rename(parkedSource, installedSource);
+      }
       if (retainedChainMode) {
         const {chunks} = JSON.parse(runHost.retainedInputPlanFacts(plan).manifest.wire);
         assert.deepEqual(chunks.map((chunk: {row_count: number}) => chunk.row_count),
@@ -2038,6 +2072,24 @@ try {
     assert.deepEqual(runHost.taskExecutionShape(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation),
       {taskCount: 1, acquisitionCount: 1});
     assert.deepEqual(runHost.taskResultSchema(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, 'answer').fields, ['id']);
+    const missingInstallationRoot = join(root, 'missing-source-installation-engine');
+    await cp(engineRoot, missingInstallationRoot, {recursive: true});
+    await rm(join(missingInstallationRoot, 'source-installation.json'));
+    const unconfigured = startSite(extra, {installedEngineRoot: missingInstallationRoot});
+    currentSite = unconfigured;
+    const unconfiguredDispatch = dispatchFor('source-installation-missing', 92);
+    const unconfiguredOutcome = gateway.dispatch({dispatch: unconfiguredDispatch,
+      inputBindingBody: bindingBody,
+      dispatchEnvelope: materialsEnvelope(unconfiguredDispatch)}).catch(error => error);
+    await waitFor(() => unconfigured.lines.some(line => line.kind === 'accept-failed' &&
+      line.reason === 'source-acquisition-source'), 'missing adopted Source settings');
+    assert.equal(gateway.withdraw({dispatch: unconfiguredDispatch}), true);
+    assert.equal((await within(unconfiguredOutcome, 'missing Source installation')).code,
+      'RemoteDispatchWithdrawn');
+    assert.equal((await entries()).length, 0);
+    assert.equal(unconfigured.lines.some(line => line.kind === 'holder-started'), false);
+    unconfigured.child.kill('SIGTERM');
+    await unconfigured.exited;
     const site = startSite(extra);
     currentSite = site;
     const request = runHost.prepareTaskRequest(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
@@ -2113,7 +2165,11 @@ try {
       publicClientAcceptance: false}));
     // Missing physical table is an acquisition failure after the ordinary
     // exclusive start claim. Query/release never retry the provider.
-    const failing = startSite(configured({'--source-table': 'not_created'}));
+    const failingEngineRoot = join(root, 'missing-table-engine');
+    await cp(engineRoot, failingEngineRoot, {recursive: true});
+    await installQuerySource(failingEngineRoot, 'not_created');
+    const failing = startSite(configured({'--source-table': 'not_created'}),
+      {installedEngineRoot: failingEngineRoot});
     currentSite = failing;
     const failed = dispatchFor('source-acquisition-failed', 3);
     await within(gateway.dispatch({dispatch: failed, inputBindingBody: bindingBody,
@@ -2133,6 +2189,30 @@ try {
       cleanupPendingRecovered: true, reservedPayloadBytes: 0, pendingIntents: 0}));
     failing.child.kill('SIGTERM');
     await failing.exited;
+
+    // The same checked query and table return two cells with the original
+    // settings. A Site admitting only one physical cell must fail that receipt.
+    const boundedEngineRoot = join(root, 'bounded-source-engine');
+    await cp(engineRoot, boundedEngineRoot, {recursive: true});
+    await installQuerySource(boundedEngineRoot, 'records', 1);
+    const bounded = startSite(extra, {installedEngineRoot: boundedEngineRoot});
+    currentSite = bounded;
+    const overCapacity = dispatchFor('source-adopted-cell-bound', 4);
+    await within(gateway.dispatch({dispatch: overCapacity, inputBindingBody: bindingBody,
+      dispatchEnvelope: materialsEnvelope(overCapacity)}), 'Source adopted cell bound');
+    await waitFor(async () => (await within(gateway.query({dispatch: overCapacity}),
+      'bounded Source query')).state[0] === 4, 'Source adopted cell bound failure');
+    assert.equal((await entries()).length, 3);
+    await within(gateway.release({dispatch: overCapacity}), 'bounded Source release');
+    const boundedState = await within(gateway.query({dispatch: overCapacity}), 'bounded Source final state');
+    assert.equal(boundedState.state[0], 4);
+    assert.equal(boundedState.state[2], 2);
+    assert.equal(boundedState.subject, undefined);
+    assert.equal((await entries()).length, 3);
+    assert.equal(reservedPayloadBytes(), 0);
+    assert.equal(pendingIntents().length, 0);
+    bounded.child.kill('SIGTERM');
+    await bounded.exited;
     }
   } else if (restartReclaimMode) {
     await verifyRestartReclamation();

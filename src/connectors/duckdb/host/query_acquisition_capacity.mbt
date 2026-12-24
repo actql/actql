@@ -239,6 +239,7 @@ pub fn prepare_client_duckdb_acquisition(
   query_contract_body : String,
   evidence_contract_body : String,
   limits? : NativeHostLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> Result[NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
@@ -282,6 +283,7 @@ pub fn prepare_client_duckdb_acquisition(
       choice,
       candidate,
       limits?,
+      receive?,
     ),
   )
 }
@@ -296,7 +298,7 @@ fn configure_client_duckdb_native(
     @duckdb_query.DuckDBNativePreparation,
   ],
   limits? : NativeHostLimits,
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> NativeHostConfiguration {
   let limits = limits.unwrap_or_else(() => {
     client_duckdb_native_limits(
@@ -336,7 +338,7 @@ pub fn capture_receipt_row_bound() -> Int32 {
 ///|
 /// The selected Source supplies the limits for both acquisition receivers.
 /// Transport bounds describe one frame; physical limits charge the whole receipt.
-pub(all) struct ClientDuckDBQueryReceiveLimits {
+pub(all) struct ClientQueryReceiveLimits {
   max_rows : Int32
   physical : @duckdb.PhysicalResultLimits
   transport : @duckdb.TransportFrameBudget
@@ -344,7 +346,24 @@ pub(all) struct ClientDuckDBQueryReceiveLimits {
 }
 
 ///|
-fn client_duckdb_query_receive_defaults() -> ClientDuckDBQueryReceiveLimits {
+/// The output requirement and receipt share the selected Source's limits.
+/// The receipt still counts every physical row and cell before projection.
+pub fn ClientQueryReceiveLimits::from_source(
+  output_rows : Int32,
+  physical : @duckdb.PhysicalResultLimits,
+  transport : @duckdb.TransportFrameBudget,
+  retention : @execution.ValueLimits,
+) -> Self {
+  {
+    max_rows: Int32::min(output_rows, physical.max_rows),
+    physical,
+    transport,
+    retention,
+  }
+}
+
+///|
+fn client_duckdb_query_receive_defaults() -> ClientQueryReceiveLimits {
   let rows = capture_receipt_row_bound()
   {
     max_rows: rows,
@@ -370,7 +389,7 @@ fn client_duckdb_query_receive_defaults() -> ClientDuckDBQueryReceiveLimits {
 }
 
 ///|
-fn ClientDuckDBQueryReceiveLimits::row_wire(
+fn ClientQueryReceiveLimits::row_wire(
   self : Self,
   width : Int32,
 ) -> @execution.RowWireLimits {
@@ -386,7 +405,7 @@ fn ClientDuckDBQueryReceiveLimits::row_wire(
 ///|
 fn client_duckdb_native_limits(
   width : Int32,
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> NativeHostLimits {
   let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
   let wire = receive.row_wire(width)
@@ -432,7 +451,7 @@ fn configure_client_duckdb_broad(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBQueryPreparation,
   ],
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> BroadHostConfiguration {
   configure_broad_host(
     contracts,
@@ -449,7 +468,7 @@ fn configure_client_duckdb_broad(
 ///|
 fn client_duckdb_broad_limits(
   width : Int32,
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> BroadHostLimits {
   let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
   let wire = receive.row_wire(width)

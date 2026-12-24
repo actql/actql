@@ -42,7 +42,7 @@ struct ClientDuckDBAcquisitionOffers {
   ]?
   estimates : Json
   missing : Array[String]
-  receive : ClientDuckDBQueryReceiveLimits?
+  receive : ClientQueryReceiveLimits?
 }
 
 ///|
@@ -58,7 +58,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
   admitted? : @planning.QueryEvidenceContracts,
-  receive? : ClientDuckDBQueryReceiveLimits,
+  receive? : ClientQueryReceiveLimits,
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(

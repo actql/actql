@@ -129,6 +129,7 @@ pub fn accept_resident_dispatch(
   dispatch : @remote.RemotePollDispatch,
   now : String,
   placed_input_installed~ : Bool = false,
+  query_source_ready? : () -> Result[Unit, ResidentSourceIssue],
 ) -> Result[ResidentAcceptance, ResidentHostIssue] {
   let request = @remote.remote_poll_dispatch_request(dispatch)
   let binding = @remote.remote_poll_dispatch_input_binding(dispatch)
@@ -143,7 +144,18 @@ pub fn accept_resident_dispatch(
     Err(refusal) => return Ok(Refused(refusal))
   }
   match admit_materials(admission, request, materials, binding, now) {
-    Ok(_) => ()
+    Ok(rebuilt) =>
+      if rebuilt.compilation is @host.Tasks(_) &&
+        query_source_ready is Some(ready) &&
+        ready() is Err(issue) {
+        // An exact redelivery can still report a saved attempt that cannot
+        // start. Missing acquisition material must prevent a new start.
+        match journal.require(request) {
+          Ok(record) if !@remote.remote_runtime_record_startable(record) => ()
+          Ok(_) | Err(MissingDispatch) => return Err(Source(issue))
+          Err(saved) => return Err(Journal(saved))
+        }
+      }
     Err(refusal) =>
       if !placed_input_installed ||
         !(resident_placed_retained_route(
@@ -359,7 +371,7 @@ pub(all) struct ResidentExecution {
   per_wire_byte_ms : Int64
   per_pair_ms : Int64
   limits : @values.NativeRemoteValuesTaskLimits
-  source : ResidentSourceConfiguration?
+  source : ResidentQuerySource?
 }
 
 ///|
@@ -398,8 +410,7 @@ fn failed_after_runtime(
 }
 
 ///|
-/// Install the existing checked executor and Runtime without entering it.
-/// Ordinary execution and completed-output restoration use this same registry.
+/// Install the checked executor and Runtime before the exclusive start claim.
 fn open_resident_attempt_runtime(
   journal : @journal.Journal,
   execution : ResidentExecution,
@@ -415,9 +426,6 @@ fn open_resident_attempt_runtime(
       // An enclosing Effect Run needs the installed Effect owner instead.
       @host.Effects(_) => return Err(failed(Refused(@resident.UnsupportedTask)))
       @host.Tasks(compilation) => {
-        guard execution.source is Some(source) else {
-          return Err(failed(Source(UnsupportedSource)))
-        }
         let (executor, result_definition_cid) = match
           install_resident_source_executor(
             rebuilt,
@@ -425,7 +433,6 @@ fn open_resident_attempt_runtime(
             binding,
             request,
             execution,
-            source,
             current_time,
             observe=event => {
               match source_observe {
