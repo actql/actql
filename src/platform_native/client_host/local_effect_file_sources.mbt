@@ -538,8 +538,7 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   namespace_id : String,
   physical : NativeLocalRegisteredEffectSourcePorts,
   stop : () -> Unit,
-  authorize : (String, String) -> Unit raise Error,
-  progress : () -> Unit raise Error,
+  owner_current : () -> Bool,
 ) -> Unit raise Error {
   let request = self.first.request
   guard operation.registered_effect_original_access(
@@ -559,10 +558,6 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
-    let authorize_source = fn() raise Error {
-      authorize(source.profile.connection, source.resource)
-    }
-    authorize_source()
     let ledger = match
       @local.installed_effect_source_acquisition_ledger(
         run,
@@ -572,25 +567,30 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
+    let access : NativeLocalRelationOriginalAccess = {
+      base,
+      source: RegisteredEffectSources([source]),
+    }
     let read_scope : NativeLocalSiteReadScope = {
-      access: { base, source: RegisteredEffectSources([source]), },
+      access,
       phase: SourceExecution,
     }
-    let current_authority = () => {
-      try {
-        authorize_source()
-        true
-      } catch {
-        _ => false
+    let require_current = () => {
+      if !owner_current() {
+        return Err(NativeClientSourceWorkIssue::AuthorizationDenied)
       }
-    }
-    let source_current = () => {
-      if read_scope.phase is OriginalReadBorrowed {
-        current_authority()
-      } else {
-        operation.with_original_source_control_read(_ => current_authority())
-        is Ok(true)
-      }
+      // Describe can reauthorize during the Source Read flight. The same
+      // access borrows that flight or enters it from Business between requests.
+      access
+      .require_start_current(start, observe_fresh_run=true)
+      .map_err(issue => {
+        match issue {
+          AuthorizationDenied =>
+            NativeClientSourceWorkIssue::AuthorizationDenied
+          Start(issue) => issue
+          issue => OriginalOperation(issue)
+        }
+      })
     }
     let observed = match
       operation.with_original_controlled_work(
@@ -598,6 +598,9 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
         @host.client_request_authority_scope_cid(request),
         @publication.publication_contract_identity(self.first.definition),
         async fn() noraise {
+          if require_current() is Err(issue) {
+            return Err(NativeLocalDirectFileEffectIssue::Authority(issue))
+          }
           let obtained = (physical.read_source)({
             source: source.source_ref,
             occurrence: EffectSourceRead(
@@ -611,12 +614,14 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
             owner: run,
             ledger,
             live: physical.live,
-            current: source_current,
+            current: () => require_current() is Ok(_),
             read_scope: Some(read_scope),
             retain_returned_credential: None,
           })
           self.acquisition.site_returns.push(obtained.close)
-          Ok(obtained)
+          require_current()
+          .map(_ => obtained)
+          .map_err(issue => NativeLocalDirectFileEffectIssue::Authority(issue))
         },
         issue => NativeLocalDirectFileEffectIssue::Store(issue),
         stop=Some(stop),
@@ -624,8 +629,6 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
       Ok(value) => value
       Err(issue) => raise issue
     }
-    progress()
-    authorize_source()
     if observed.failure is Some(issue) {
       raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
     }

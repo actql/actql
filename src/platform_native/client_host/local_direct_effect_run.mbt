@@ -750,8 +750,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       installation.namespace_id,
       site,
       physical.stop,
-      authorize,
-      progress,
+      current,
     )
     (started, (ports.clock)())
   } else {
