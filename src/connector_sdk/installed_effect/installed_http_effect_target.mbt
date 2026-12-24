@@ -59,7 +59,6 @@ pub(all) struct InstalledHttpEffectCreateInput {
   profile : @decode.Cursor
   site : InstalledHttpEffectCreateSite
   publication : @decode.Cursor
-  account : Bytes
   installation_root : String
   registration : String
   principal : String
@@ -118,7 +117,6 @@ pub(all) struct InstalledHttpEffectCreate {
   revision : String
   binding_cid : String
   resource : String
-  connection : String
   footprint : Json
   recipe : InstalledHttpEffectSavedCreateRecipe
   recovery_binding : Json

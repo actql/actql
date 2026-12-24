@@ -400,8 +400,7 @@ pub fn admit_installed_comment_create(
     site.fields.get("repo").bind(value => @decode.text(value).to_option())
     is Some(repo) &&
     repository_access_valid(owner, repo) &&
-    read_installed_comment_profile(input.profile, input.account)
-    is Some(profile) &&
+    read_comment_profile(input.profile) is Some(profile) &&
     input.selected_target ==
     "connector://" + profile.connector_id + "/" + resource &&
     profile.owns_create_mapping(resource, input.mapping) &&
@@ -455,7 +454,6 @@ pub fn admit_installed_comment_create(
   }
   let write = comment_http_exchange(CreateComment)
   let target_read = comment_http_exchange(CheckSubject)
-  let connection = github_repository_connection(site.origin, owner, repo)
   let repository : GraphqlRepository = {
     node_id: publication.node_id,
     database_id: publication.database_id,
@@ -465,7 +463,6 @@ pub fn admit_installed_comment_create(
     revision: "github/0.1",
     binding_cid,
     resource,
-    connection,
     footprint: {
       "kind": "opaque",
       "provider_boundary_cid": Json(boundary),
@@ -479,7 +476,7 @@ pub fn admit_installed_comment_create(
       write,
       target_read,
       metadata_units: comment_saved_metadata_units(
-        site, connection, profile, boundary, write, target_read,
+        site, profile, boundary, write, target_read,
       ),
     },
     recovery_binding: comment_recovery_binding(
@@ -546,7 +543,6 @@ pub fn admit_installed_comment_create(
 /// and target paths which borrow the same declared GraphQL request.
 fn comment_saved_metadata_units(
   site : @installed_effect.InstalledHttpEffectCreateSite,
-  connection : String,
   profile : InstalledCommentProfile,
   boundary : String,
   write : @http.Request,
@@ -569,7 +565,6 @@ fn comment_saved_metadata_units(
   "issue_comment".length() +
   boundary.length() +
   profile.connector_id.length() +
-  connection.length() +
   site.authority.length() +
   COMMENT_STAMP_SEPARATOR.length() +
   COMMENT_STAMP_PREFIX.length() +

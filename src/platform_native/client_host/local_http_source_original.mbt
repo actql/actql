@@ -662,14 +662,29 @@ fn adopted_http_source_connection_subject(
   match rule {
     ConnectorId => Some(connector_id)
     SiteField(name) => field(name)
-    HttpsAuthorityAndSiteField(name) => {
-      guard site.origin.strip_prefix("https://") is Some(authority) &&
-        field(name) is Some(value) else {
-        return None
-      }
-      Some(authority.to_owned() + "/" + value)
-    }
+    HttpsAuthorityAndSiteField(name) =>
+      adopted_https_site_authority_path(site.origin, fields, [name])
   }
+}
+
+///|
+fn adopted_https_site_authority_path(
+  origin : String,
+  fields : Map[String, @decode.Cursor],
+  path_fields : Array[String],
+) -> String? {
+  guard origin.strip_prefix("https://") is Some(authority) else { return None }
+  let path = StringBuilder()
+  path.write_view(authority)
+  for name in path_fields {
+    guard fields.get(name).bind(value => @decode.text(value).to_option())
+      is Some(value) && !value.is_empty() else {
+      return None
+    }
+    path.write_char('/')
+    path.write_string(value)
+  }
+  Some(path.to_string())
 }
 
 ///|

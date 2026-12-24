@@ -476,6 +476,7 @@ fn registered_publication_members_match(
 ///|
 priv struct NativeRegisteredCreateSite {
   origin : String
+  connection : String
   credential : @credential.InstalledCredentialSite
   certificate_authority_path : String?
   credential_environment : String
@@ -528,6 +529,12 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
     )
     mapping.bind(mapping => {
       local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
+        guard @decode.lookup_original_field(profile, "accountConfigurationWire")
+            .bind(value => @decode.text(value).to_option())
+          is Some(account) && !account.is_empty() &&
+          @utf8.encode(account) == host.session.source_body else {
+          return Ok(None)
+        }
         local_operator_http_effect_cursor(site.body, fund).bind(site => {
           let admitted = match
             @local.admit_installed_http_source_site_with_fields(
@@ -548,6 +555,10 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
             }
             fields[name] = value
           }
+          guard adopted_https_site_authority_path(
+              admitted.origin, fields, create.site_fields,
+            ) is Some(subject) else { return Ok(None) }
+          let connection = documents.registration + ":" + subject
           let credential = admitted.credential
           local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
             match
@@ -564,7 +575,6 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
                   fields,
                 },
                 publication,
-                account: host.session.source_body,
                 installation_root,
                 registration: documents.registration,
                 principal: documents.principal,
@@ -575,6 +585,7 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
                 let recipe = {
                   ..codec.recipe,
                   metadata_units: codec.recipe.metadata_units +
+                  connection.length().to_int64() +
                   credential_environment.length().to_int64(),
                 }
                 Ok(
@@ -583,6 +594,7 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
                     codec: { ..codec, recipe, },
                     site: {
                       origin: admitted.origin,
+                      connection,
                       credential,
                       certificate_authority_path: admitted.ca_path,
                       credential_environment,

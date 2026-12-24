@@ -143,6 +143,16 @@ pub fn read_installed_comment_profile(
   cursor : @decode.Cursor,
   current_account : Bytes,
 ) -> InstalledCommentProfile? {
+  guard installed_repository_field_text(cursor, "accountConfigurationWire")
+    is Some(account) && !account.is_empty() &&
+    @utf8.encode(account) == current_account else {
+    return None
+  }
+  read_comment_profile(cursor)
+}
+
+///|
+fn read_comment_profile(cursor : @decode.Cursor) -> InstalledCommentProfile? {
   guard @decode.closed_object(cursor, [
       "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
       "writes",
@@ -152,10 +162,6 @@ pub fn read_installed_comment_profile(
     Some(installed_comment_profile_version) &&
     installed_repository_text(object, "connectorId") is Some(connector_id) &&
     !connector_id.is_empty() &&
-    installed_repository_text(object, "accountConfigurationWire")
-    is Some(account) &&
-    !account.is_empty() &&
-    @utf8.encode(account) == current_account &&
     installed_repository_text(object, "siteProfilePath") is Some(site_path) &&
     installed_repository_text(object, "publicationPath")
     is Some(publication_path) &&

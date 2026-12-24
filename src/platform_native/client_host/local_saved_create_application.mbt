@@ -351,7 +351,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     codec.revision,
     material.runtime_bundle_cid,
     self.selected_effect.binding_cid,
-    codec.connection,
+    material.site.connection,
     codec.resource,
     self.selected_effect.mapping_cid,
     codec.recipe.write.operation,
@@ -408,7 +408,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
           {
             authority: material.site.credential.issuer,
             registration: material.registration,
-            connection: codec.connection,
+            connection: material.site.connection,
             revision: codec.revision,
             resource: codec.resource,
             request_cid: row.request_cid,
@@ -522,7 +522,7 @@ fn NativeRegisteredCreatePlan::capture_rows(
     codec.revision,
     runtime_cid,
     codec.binding_cid,
-    codec.connection,
+    self.site.connection,
     codec.resource,
     self.mapping_cid,
     codec.recipe.write.operation,
@@ -538,7 +538,7 @@ fn NativeRegisteredCreatePlan::capture_rows(
     rows,
     preview: {
       binding: codec.binding_cid,
-      connection: codec.connection,
+      connection: self.site.connection,
       resource: codec.resource,
       permissions: @environment.mapping_permission_names(self.mapping_policy),
       approval: Some(
@@ -627,7 +627,6 @@ fn NativeRegisteredCreateSubmission::target_current(
 ) -> Bool {
   let journal = operation.receiver.capture
   operation.with_original_source_control_read(capture => {
-    let codec = self.plan.codec
     let account = match policy.https_write {
       Some(write) => {
         if !write.matches_original_read(
@@ -650,7 +649,7 @@ fn NativeRegisteredCreateSubmission::target_current(
     guard account is Some(account) && (input.current)() else { return false }
     let tuple : @authorization.AccessTuple = {
       principal: policy.principal,
-      connection: codec.connection,
+      connection: self.plan.site.connection,
       resource,
       operation: "read",
     }

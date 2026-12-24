@@ -25,7 +25,6 @@ pub(all) struct InstalledHttpEffectCreate {
   revision : String
   binding_cid : String
   resource : String
-  connection : String
   footprint : @json.Json
   recipe : InstalledHttpEffectSavedCreateRecipe
   recovery_binding : @json.Json
@@ -43,7 +42,6 @@ pub(all) struct InstalledHttpEffectCreateInput {
   profile : @decode_core.Cursor
   site : InstalledHttpEffectCreateSite
   publication : @decode_core.Cursor
-  account : Bytes
   installation_root : String
   registration : String
   principal : String
