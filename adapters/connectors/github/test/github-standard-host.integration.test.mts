@@ -143,7 +143,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {secondSource = false, mixedSource = false, issueComments = false,
-  beforeIssueReply, requestMemory, adoptedReadResource}: ParametersAtInstall = {}) {
+  beforeIssueReply, requestMemory, adoptedReadResource = 'issues'}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
   const state: FixtureWorld = {
@@ -169,7 +169,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   t.after(() => cleanUpGitHubSourceFixture(closers, root));
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}), {mode: adoptedReadResource === undefined ? undefined : 0o600});
+    type: 'pkcs8', format: 'pem'}), {mode: 0o600});
   const site = {version: INSTALLED_GITHUB_SITE_VERSION, apiOrigin: api.origin,
     owner: 'octocat', repo: 'hello', namespaceId: 'namespace-a',
     environment: 'test', siteKey: 'github-site', siteGeneration: 1,
@@ -245,15 +245,14 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   }
   const hostRoot = join(root, 'state');
   const sourceRoot = join(hostRoot, 'source');
-  const adoptedProfile = (input: typeof profile, directory: string) => ({...input,
-    ...(adoptedReadResource !== undefined && {
-      accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
-        account_id: 'github-source-account', entries: [{
-          entry_id: 'read-original', outcome: 'allow', exclusions: [],
-          principal: {any_of: [owner]}, connection: {any_of: [connection]},
-          resource: {any_of: [adoptedReadResource]}, operation: {any_of: ['read']},
-        }]}),
-    }),
+  const adoptedProfile = (input: typeof profile, directory: string, sourceConnection: string,
+    resource = adoptedReadResource) => ({...input,
+    accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
+      account_id: 'github-source-account', entries: [{
+        entry_id: 'read-original', outcome: 'allow', exclusions: [],
+        principal: {any_of: [owner]}, connection: {any_of: [sourceConnection]},
+        resource: {any_of: [resource]}, operation: {any_of: ['read']},
+      }]}),
     siteProfilePath: join(directory, basename(input.siteProfilePath)),
     publicationPath: join(directory, basename(input.publicationPath)),
     limits: {maxResponseBytes: 4_000_000, maxTotalResponseBytes: 40_000_000, maxNodes: 400_000,
@@ -297,14 +296,14 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     const environment = githubPair
       ? composeInstalledCheckEnvironment(commonMoon, base, primary, await sourceEnvironment(secondProfile, base))
       : primary;
-    const account = await adoptHttpsSiteForTest({directory: hostRoot, profile: adoptedProfile(profile, sourceRoot),
+    const account = await adoptHttpsSiteForTest({directory: hostRoot, profile: adoptedProfile(profile, sourceRoot, connection),
       site: selectedSite, environment, sourceInOperatorConfig: true,
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
       siteFile: basename(sitePath), principal: owner, cancellation,
       prepareOperator: directory => adoptPublications(directory, githubPair ? [profile, secondProfile] : [profile]),
       ...(githubPair ? {
-        additionalSources: [{profile: adoptedProfile(secondProfile, sourceRoot), site: secondSite,
+        additionalSources: [{profile: adoptedProfile(secondProfile, sourceRoot, secondConnection, 'issues'), site: secondSite,
         siteFile: basename(secondProfile.siteProfilePath), sourceConnection: secondConnection,
         resources: ['issues']}]} : {}),
     });
@@ -357,7 +356,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     config.native.local.installation_files.sort();
     assert.equal(config.native.local.installation_files.length, 8);
     config.native.source = {kind: 'https_site',
-      profile_wire: JSON.stringify(adoptedProfile(profile, configurationDirectory)), site_file: siteFile};
+      profile_wire: JSON.stringify(adoptedProfile(profile, configurationDirectory, connection)), site_file: siteFile};
     const retained = await read('read-installation.json');
     retained.native.result_read.principal = owner;
     const account = await read('account.json');
@@ -394,7 +393,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     return {client, close, host};
   };
   return {api, state, root, site, profile, publish, adopt, adoptMixed, openAdopted, duckdb,
-    connection, adoptedPublicationPath: adoptedProfile(profile, sourceRoot).publicationPath};
+    connection, adoptedPublicationPath: join(sourceRoot, basename(profile.publicationPath))};
 }
 
 const listings = (api: Api) => issueReads(api);
@@ -592,7 +591,7 @@ testAdopted('GitHub Issues refuses an unpublished repository binding before prov
   });
 
 testAdopted('public Client reads published GitHub Issues to a Named Result', async (t, mode) => {
-  const setup = await installation(t, {adoptedReadResource: 'issues'});
+  const setup = await installation(t);
   const published = await setup.publish();
   // The publication stores the node ID in the form the reads compare.
   assert.deepEqual(published.repository, {id: repositoryId,
