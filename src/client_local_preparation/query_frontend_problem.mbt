@@ -99,7 +99,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
 
 ///|
 fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String {
-  // These field failures are decided by the pipeline against the original
+  // These expression failures are decided by the pipeline against the original
   // admitted Catalog. An unresolved Catalog or failed admission is separate.
   if issue
     is SourceProgram(
@@ -111,7 +111,10 @@ fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String 
             | Operation(
               Expression(
                 UnknownField(_)
-                | TypeMismatch("closed object receiver"),
+                | TypeMismatch(
+                  "closed object receiver"
+                  | "key-comparable operands",
+                ),
               ),
             ),
             ..
