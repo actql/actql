@@ -252,7 +252,11 @@ pub fn admit_response(
   if bytes.length() > max_bytes {
     return Err(BudgetExceeded)
   }
-  let bounds : @source.ParseLimits = { max_input_bytes: max_bytes, max_nodes, max_depth }
+  let bounds : @source.ParseLimits = {
+    max_input_bytes: max_bytes,
+    max_nodes,
+    max_depth,
+  }
   let parsed = match keys {
     NormalizeKeys => @source.parse_json_bytes(bytes, bounds)
     PreserveKeys => @source.parse_json_bytes_preserving(bytes, bounds)
@@ -446,8 +450,11 @@ fn read_cell(
       read_converted_cell(column, row, path, limits, cursor => {
         guard @decode.open_object(cursor) is Ok(object) &&
           @decode.lookup(object, field) is Some(value) &&
-          @decode.text(value) is Ok(text) && !text.is_empty() &&
-          @decode.lookup(object, companion).bind(value => @decode.text(value).to_option())
+          @decode.text(value) is Ok(text) &&
+          !text.is_empty() &&
+          @decode.lookup(object, companion).bind(value => {
+            @decode.text(value).to_option()
+          })
           is Some(_) else {
           return Err(InvalidCell(column.name))
         }
@@ -455,7 +462,14 @@ fn read_cell(
       })
     ObjectFields(path, members) | ObjectProjection(path, members) =>
       read_converted_cell(column, row, path, limits, cursor => {
-        read_object_fields(column, row, cursor, members, limits, closed=column.source is ObjectFields(_, _))
+        read_object_fields(
+          column,
+          row,
+          cursor,
+          members,
+          limits,
+          closed=column.source is ObjectFields(_, _),
+        )
       })
     ArrayElements(path, item) =>
       read_converted_cell(column, row, path, limits, cursor => {
@@ -480,7 +494,8 @@ fn read_cell(
             column.contract,
             value_limits,
           ) {
-          Some((_, nodes, text)) => Ok((value, nodes, text - label_bytes))
+          Some((checked, nodes, text)) =>
+            Ok((checked, nodes, text - label_bytes))
           None => Err(BudgetExceeded)
         }
       })
@@ -552,7 +567,8 @@ pub fn[B] read_page(
     }
     if seek is Some(original) {
       guard at_path(row, original.key_path[:]) is Ok(Some(key)) &&
-        @decode.text(key) is Ok(id) && !id.is_empty() else {
+        @decode.text(key) is Ok(id) &&
+        !id.is_empty() else {
         return Err(InvalidCursor)
       }
       if max_key_text_bytes is Some(limit) &&
@@ -572,7 +588,9 @@ pub fn[B] read_page(
     let input_row = { object: row, cursor, bytes: input.bytes, }
     let values = []
     for column in spec.columns {
-      let is_key = seek is None && spec.unique_key is Some(key) && column.name == key
+      let is_key = seek is None &&
+        spec.unique_key is Some(key) &&
+        column.name == key
       let cell_text_bytes = match max_key_text_bytes {
         Some(limit) if is_key => text_bytes.min(limit)
         _ => text_bytes
@@ -639,19 +657,24 @@ pub fn[B] read_response(
   seek~ : OrderedSeek? = None,
   value_depth~ : Int32? = None,
 ) -> Result[Page, ListIssue] {
-  admit_response(body, limits.max_bytes, limits.max_nodes, limits.max_depth, keys~).bind(page => {
-      read_page(
-        spec,
-        binding,
-        page,
-        limits,
-        max_key_text_bytes~,
-        provider_page_limit~,
-        seek~,
-        value_depth~,
-      )
-    },
-  )
+  admit_response(
+    body,
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    keys~,
+  ).bind(page => {
+    read_page(
+      spec,
+      binding,
+      page,
+      limits,
+      max_key_text_bytes~,
+      provider_page_limit~,
+      seek~,
+      value_depth~,
+    )
+  })
 }
 
 ///|

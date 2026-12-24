@@ -198,15 +198,25 @@ pub fn[B] admit_installed_declared_http_list(
         @list.select_columns(columns[:], names[:]) is Ok(_) else {
         return Err(InvalidResponse)
       }
-      Ok(
+      let selected = if followup is None {
+        bind_installed_declared_http_list(
+          list,
+          names[:],
+          index => selection.column_contract(index),
+          limits.value_nodes,
+        )
+      } else {
+        Ok(list)
+      }
+      selected.map(list => {
         installed_declared_http_list_codec(
-          definition,
+          { ..definition, list, },
           binding,
           limits,
           names,
           followup~,
-        ),
-      )
+        )
+      })
     },
   })
 }
@@ -283,6 +293,31 @@ fn installed_declared_http_list_target(
     return Err(InvalidResponse)
   }
   Ok({ operation, path: target.text(), body: b"", })
+}
+
+///|
+/// Use the contracts of this original acquisition when constructing typed
+/// cells. The definition still owns the projection and unselected columns.
+fn[B] bind_installed_declared_http_list(
+  list : @list.ListSpec[B],
+  names : ArrayView[String],
+  contract : (Int32) -> @contract.Contract?,
+  max_pairs : Int32,
+) -> Result[@list.ListSpec[B], InstalledHttpSourceCodecIssue] {
+  let columns = list.columns.copy()
+  guard @list.select_columns(@list.column_names(list)[:], names) is Ok(selected) else {
+    return Err(InvalidResponse)
+  }
+  for index, entry in selected {
+    let column = columns[entry.1]
+    guard contract(index) is Some(original) else { return Err(InvalidResponse) }
+    let matches = @contract.type_equal(column.contract, original, max_pairs) catch {
+      _ => return Err(ResponseCapacity)
+    }
+    guard matches else { return Err(InvalidResponse) }
+    columns[entry.1] = { ..column, contract: original, }
+  }
+  Ok({ ..list, columns, })
 }
 
 ///|

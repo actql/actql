@@ -282,7 +282,9 @@ fn read_object_fields(
     if !names.contains(path[0]) {
       names.push(path[0])
     }
-    selected.push(({ name: field.name, contract: field.contract, source, }, path))
+    selected.push(
+      ({ name: field.name, contract: field.contract, source, }, path),
+    )
   }
   guard !closed || @decode.object_has_only_fields(object, names) else {
     return Err(InvalidCell(column.name))

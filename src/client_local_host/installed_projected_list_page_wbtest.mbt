@@ -15,9 +15,10 @@ test "a projected query retains the original child path and selected rows" {
     ..installed_json_source_reader_policy(0, 0).unwrap().limits,
     target_bytes: 64,
   }
+  let original_title = @contract.primitive(StringType, nullable=true)
   let read : InstalledProjectedHttpRead = {
     columns: ["title"],
-    column_contract: _ => Some(@contract.primitive(StringType, nullable=true)),
+    column_contract: _ => Some(original_title),
     limits,
     bounds: installed_projected_read_bounds(limits, 1024),
   }
@@ -79,6 +80,7 @@ test "a projected query retains the original child path and selected rows" {
     fail("The original data page was not projected")
   }
   assert_true(title.value is @admitted.Text("visible"))
+  assert_true(physical_equal(title.contract, original_title))
   assert_eq(row_keys, ["one"])
   let next = (codec.request)(Some(locator), 1L).unwrap().unwrap()
   assert_eq(next.path, "/v1/entries/child%2B?x=%2b")
@@ -200,11 +202,7 @@ test "projected lists observe preparation before rows and verify at the declared
     guard (codec.consume)(next, empty_page, 0L)
       is Ok(
         TypedRows(
-          {
-            rows: [],
-            position: Verify(request, FinishAfterVerification),
-            ..
-          },
+          { rows: [], position: Verify(request, FinishAfterVerification), .. },
         ),
       ) else {
       fail("the empty terminal page still requires verification")
@@ -324,7 +322,7 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
   }
   let read : InstalledProjectedHttpRead = {
     columns: ["id"],
-    column_contract: _ => None,
+    column_contract: _ => Some(@contract.primitive(StringType, nullable=false)),
     limits,
     bounds: installed_projected_read_bounds(limits, 0),
   }

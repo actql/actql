@@ -118,10 +118,22 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
   ]).unwrap()
   assert_true(nested_layout.retained_bytes > raw_array_layout.retained_bytes)
   let nested_prefix = installed_projected_http_response_capacity(
-    limits, 2, 256, two, layout=Some(nested_layout),
+    limits,
+    2,
+    256,
+    two,
+    prefix_nodes,
+    nodes,
+    layout=Some(nested_layout),
   ).unwrap()
-  assert_eq(nested_prefix.retained_bytes, prefix.retained_bytes + nested_layout.retained_bytes)
-  assert_eq(nested_prefix.execution_bytes, prefix.execution_bytes + nested_layout.execution_bytes)
+  assert_eq(
+    nested_prefix.retained_bytes,
+    prefix.retained_bytes + nested_layout.retained_bytes,
+  )
+  assert_eq(
+    nested_prefix.execution_bytes,
+    prefix.execution_bytes + nested_layout.execution_bytes,
+  )
   assert_true(layout.retained_bytes > 0L)
   let with_layout = installed_projected_http_response_capacity(
     limits,

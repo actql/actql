@@ -101,8 +101,8 @@ pub fn admit_installed_prepared_http_list(
 
 ///|
 priv enum PreparedHttpListState {
-  Observing(Int32)
-  Preparing
+  Observing(Int32, InstalledHttpListBinding)
+  Preparing(InstalledHttpListBinding)
   Reading(@list.ListSpec[Unit], String?)
   Verifying(@list.ListSpec[Unit], String?, InstalledHttpListObservation)
   Retired
@@ -113,11 +113,12 @@ fn prepared_http_list_codec(
   read : InstalledProjectedHttpRead,
   preparation : InstalledHttpListPreparation,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
+  let { observations, verification, request, binding, pagination, keys, } = preparation
   let state : Ref[PreparedHttpListState] = Ref(
-    if preparation.observations.is_empty() {
-      Preparing
+    if observations.is_empty() {
+      Preparing(binding)
     } else {
-      Observing(0)
+      Observing(0, binding)
     },
   )
   let bounds : @source.ParseLimits = {
@@ -128,13 +129,13 @@ fn prepared_http_list_codec(
   {
     request: (locator, remaining) => {
       match state.val {
-        Observing(index) => Ok(Some(preparation.observations[index].request))
-        Preparing => Ok(Some(preparation.request))
+        Observing(index, _) => Ok(Some(observations[index].request))
+        Preparing(_) => Ok(Some(request))
         Reading(original, _) =>
           read
           .prepared_list_request(
             original.request,
-            preparation.pagination,
+            pagination,
             locator,
             remaining,
           )
@@ -150,28 +151,36 @@ fn prepared_http_list_codec(
     response_capacity: None,
     consume: (_, reply, remaining) => {
       match state.val {
-        Observing(index) =>
-          preparation.observations[index]
-          .accept(reply, bounds, preparation.keys)
+        Observing(index, binding) =>
+          observations[index]
+          .accept(reply, bounds, keys)
           .map(_ => {
             let next = index + 1
-            state.val = if next == preparation.observations.length() {
-              Preparing
+            state.val = if next == observations.length() {
+              Preparing(binding)
             } else {
-              Observing(next)
+              Observing(next, binding)
             }
             Observation
           })
-        Preparing =>
-          preparation.binding
-          .admit(reply, bounds, preparation.keys)
+        Preparing(binding) =>
+          binding
+          .admit(reply, bounds, keys)
+          .bind(list => {
+            bind_installed_declared_http_list(
+              list,
+              read.columns[:],
+              read.column_contract,
+              read.limits.value_nodes,
+            )
+          })
           .map(original => {
             state.val = Reading(original, None)
             Observation
           })
         Reading(original, prior) => {
           let (seek, value_depth) : (@list.OrderedSeek?, Int32?) = match
-            preparation.pagination {
+            pagination {
             DeclaredTarget => (None, None)
             OrderedJsonBody(_, strictly_after, key_path~, value_depth~) =>
               (
@@ -193,7 +202,7 @@ fn prepared_http_list_codec(
             } else {
               None
             },
-            keys=preparation.keys,
+            keys~,
             seek~,
             value_depth~,
           )
@@ -202,7 +211,7 @@ fn prepared_http_list_codec(
               Cursor(cursor) if seek is Some(_) => Some(cursor)
               _ => prior
             }
-            match (page.position, preparation.verification) {
+            match (page.position, verification) {
               (
                 Done as position,
                 Some(AfterFinalPage(observation) | AfterEveryPage(observation)),
@@ -223,7 +232,7 @@ fn prepared_http_list_codec(
         }
         Verifying(original, prior, observation) =>
           observation
-          .accept(reply, bounds, preparation.keys)
+          .accept(reply, bounds, keys)
           .map(_ => {
             state.val = Reading(original, prior)
             Verified
