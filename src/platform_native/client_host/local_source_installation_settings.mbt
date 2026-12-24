@@ -1066,6 +1066,10 @@ fn local_resident_source_installation(
     operator_settings_stop("InvalidLocalSourceInstallation")
   })
   let (engine_registration, engine_library) = source_registered_engine(source)
+  guard @native_engine.installed_native_source_engine(engine_registration)
+    is Some(_) else {
+    operator_settings_stop("InvalidLocalSourceInstallation")
+  }
   let sources = [local_resident_source_binding(source, body, funding)]
   if @decode.lookup(source, "additional_sources") is Some(additional) {
     let count = @decode.array_length(additional).unwrap_or_else(() => {
@@ -1162,12 +1166,7 @@ fn source_registered_engine(
   source : @decode.ObjectView,
 ) -> (String, String) raise NativeLocalOperatorSettingsIssue {
   let engine = source_object(source, "engine", ["registration", "library"])
-  let engine_registration = source_text(engine, "registration")
-  guard @native_engine.installed_native_source_engine(engine_registration)
-    is Some(_) else {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  }
-  (engine_registration, source_text(engine, "library"))
+  (source_text(engine, "registration"), source_text(engine, "library"))
 }
 
 ///|
@@ -1238,6 +1237,10 @@ fn native_local_registered_compute_settings(
     operator_settings_stop("InvalidLocalComputeInstallation")
   })
   let (registration, library) = source_registered_engine(fields)
+  guard @native_engine.installed_compute_engine_capability(registration)
+    is Some(_) else {
+    operator_settings_stop("InvalidLocalComputeInstallation")
+  }
   let policy = @local.client_local_preparation_initial_limits(
     @local.client_local_resource_policy(),
   ).unwrap_or_else(() => {

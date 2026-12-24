@@ -126,11 +126,10 @@ fn local_run_installation_data(
   ]).unwrap_or_else(() => {
     raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
   })
-  let run = @decode.closed_object(local_run_data_setting(native, "run"), [
-    "namespace_id", "store_name", "store_authority_cid", "store_capacity_bytes",
-    "store_objects", "store_record_bytes", "result_payload_bytes", "retention_policy_wire",
-    "source_free", "compute_engine",
-  ]).unwrap_or_else(() => {
+  let run = @decode.closed_object(
+    local_run_data_setting(native, "run"),
+    @publication_host.client_local_run_installation_fields(),
+  ).unwrap_or_else(() => {
     raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
   })
   let component = local_run_data_text(run, "store_name", maximum=128)

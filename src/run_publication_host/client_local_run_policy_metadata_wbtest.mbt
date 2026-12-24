@@ -22,16 +22,21 @@ fn local_policy_metadata_at(
 ///|
 test "policy projection accepts the adopted Values row limit and keeps policy originals" {
   let original = local_policy_metadata_old109_run_wire()
+  let compute = "X".repeat(8193)
   let selected = original.replace(
     old="\"source_free\":{",
-    new="\"source_free\":{\"values_max_rows\":121,",
+    new="\"compute_engine\":{\"engine\":{\"library\":\"" +
+      compute +
+      "\"}},\"source_free\":{\"values_max_rows\":121,",
   )
   let run_policy = fn(wire : String) {
     let projection = client_local_run_policy_metadata_cursor(@utf8.encode(wire)).unwrap()
-    local_policy_metadata_at(projection, ["native", "run", "source_free"])
+    @decode.open_object(local_policy_metadata_at(projection, ["native", "run"])).unwrap()
   }
-  let original = run_policy(original)
-  let selected = run_policy(selected)
+  let original = @decode.lookup(run_policy(original), "source_free").unwrap()
+  let selected_run = run_policy(selected)
+  assert_true(@decode.lookup(selected_run, "compute_engine") is None)
+  let selected = @decode.lookup(selected_run, "source_free").unwrap()
   assert_eq(@decode.object_field_names(selected).unwrap(), [
     "result_policy_cid", "result_policy_wire",
   ])

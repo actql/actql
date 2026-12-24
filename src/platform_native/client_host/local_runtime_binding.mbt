@@ -49,11 +49,10 @@ fn local_runtime_original_assets(
       @decode.closed_object(read_policy_field(root, "native"), ["run"]),
     )
     let fields = read_policy_decoded(
-      @decode.closed_object(read_policy_field(native, "run"), [
-        "namespace_id", "store_name", "store_authority_cid", "store_capacity_bytes",
-        "store_objects", "store_record_bytes", "result_payload_bytes", "retention_policy_wire",
-        "source_free",
-      ]),
+      @decode.closed_object(
+        read_policy_field(native, "run"),
+        @host.client_local_run_installation_fields(),
+      ),
     )
     let values = read_policy_decoded(
       @decode.closed_object(
