@@ -80,189 +80,6 @@ fn source_cid(
 }
 
 ///|
-fn source_value_limits(
-  object : @decode.ObjectView,
-) -> @execution.ValueLimits raise NativeLocalOperatorSettingsIssue {
-  {
-    max_nodes: source_count(object, "max_nodes"),
-    max_text_bytes: source_count(object, "max_text_bytes"),
-    max_depth: source_count(object, "max_depth"),
-    max_work: source_count(object, "max_work"),
-  }
-}
-
-///|
-fn source_rates(
-  cursor : @decode.Cursor,
-) -> Array[@cost.WorkRate] raise NativeLocalOperatorSettingsIssue {
-  guard @decode.elements(cursor) is Ok(elements) else {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  }
-  elements.map(element => {
-    let object = @decode.closed_object(element, [
-      "work_slots", "fixed_ms", "per_row_ms", "per_wire_byte_ms", "per_pair_ms",
-    ]).unwrap_or_else(() => {
-      operator_settings_stop("InvalidLocalSourceInstallation")
-    })
-    guard @decode.elements(source_setting(object, "work_slots")) is Ok(slots) &&
-      slots.length() <= 8 else {
-      operator_settings_stop("InvalidLocalSourceInstallation")
-    }
-    let numbers : Array[Int32] = []
-    for slot in slots {
-      guard @decode.safe_integer(slot) is Ok(value) &&
-        value >= 0L &&
-        value < 8L &&
-        !numbers.contains(value.to_int()) else {
-        operator_settings_stop("InvalidLocalSourceInstallation")
-      }
-      numbers.push(value.to_int())
-    }
-    let coefficient = fn(
-      name : String,
-    ) -> Int64? raise NativeLocalOperatorSettingsIssue {
-      match @decode.lookup(object, name) {
-        None => None
-        Some(value) if @decode.is_null(value) => None
-        Some(_) => Some(source_integer(object, name, maximum=9007199254740991L))
-      }
-    }
-    {
-      work_slots: numbers,
-      fixed_ms: coefficient("fixed_ms"),
-      per_row_ms: coefficient("per_row_ms"),
-      per_wire_byte_ms: coefficient("per_wire_byte_ms"),
-      per_pair_ms: coefficient("per_pair_ms"),
-    }
-  })
-}
-
-///|
-fn source_dispatch_limits(
-  object : @decode.ObjectView,
-) -> @dispatch.TaskDispatchLimits raise NativeLocalOperatorSettingsIssue {
-  let capacity = source_object(object, "capacity", [
-    "contract_cid", "max_rows", "max_value_bytes",
-  ])
-  let execution = source_object(object, "local_execution", [
-    "rows", "max_work", "max_frames",
-  ])
-  let rows = source_object(execution, "rows", [
-    "max_rows", "metadata_entries", "retained_entries", "operation_entries", "input_values",
-    "output_values",
-  ])
-  let value_keys = ["max_nodes", "max_text_bytes", "max_depth", "max_work"]
-  let guards = source_object(object, "guards", [
-    "max_work", "max_bytes", "max_nodes", "max_depth",
-  ])
-  let query = source_object(object, "native_query", [
-    "max_entries", "max_sql_bytes", "expressions",
-  ])
-  let expressions = source_object(query, "expressions", [
-    "max_nodes", "max_work", "max_depth", "max_literal_nodes", "max_literal_text_bytes",
-  ])
-  let join = source_object(object, "join_validation", [
-    "max_rows", "max_work", "max_entries",
-  ])
-  let native = source_object(object, "native", [
-    "values", "demand", "physical", "retention", "metadata_work", "completion_entries",
-    "completion_name_bytes",
-  ])
-  let wire_keys = ["max_work", "max_bytes", "max_nodes", "max_depth"]
-  let values = source_object(native, "values", wire_keys)
-  let demand = source_object(native, "demand", wire_keys)
-  let physical = source_object(native, "physical", [
-    "max_rows", "max_cells", "max_nodes", "max_text_bytes",
-  ])
-  let transport = source_object(object, "transport", [
-    "max_bytes", "max_nodes", "max_rows", "max_text_bytes",
-  ])
-  {
-    input_entries: source_count(object, "input_entries"),
-    input_name_bytes: source_count(object, "input_name_bytes"),
-    candidate_work: source_count(object, "candidate_work"),
-    capacity: {
-      contract_cid: source_cid(capacity, "contract_cid"),
-      max_rows: source_count(capacity, "max_rows"),
-      max_value_bytes: source_count(capacity, "max_value_bytes"),
-      common_fragment: None,
-    },
-    local_execution: {
-      rows: {
-        max_rows: source_count(rows, "max_rows"),
-        metadata_entries: source_count(rows, "metadata_entries"),
-        retained_entries: source_count(rows, "retained_entries"),
-        operation_entries: source_count(rows, "operation_entries"),
-        input_values: source_value_limits(
-          source_object(rows, "input_values", value_keys),
-        ),
-        output_values: source_value_limits(
-          source_object(rows, "output_values", value_keys),
-        ),
-      },
-      max_work: source_count(execution, "max_work"),
-      max_frames: source_count(execution, "max_frames"),
-    },
-    guards: {
-      max_work: source_count(guards, "max_work"),
-      max_bytes: source_count(guards, "max_bytes"),
-      max_nodes: source_count(guards, "max_nodes"),
-      max_depth: source_count(guards, "max_depth"),
-    },
-    native_query: {
-      max_entries: source_count(query, "max_entries"),
-      max_sql_bytes: source_count(query, "max_sql_bytes"),
-      expressions: {
-        max_nodes: source_count(expressions, "max_nodes"),
-        max_work: source_count(expressions, "max_work"),
-        max_depth: source_count(expressions, "max_depth"),
-        max_literal_nodes: source_count(expressions, "max_literal_nodes"),
-        max_literal_text_bytes: source_count(
-          expressions, "max_literal_text_bytes",
-        ),
-      },
-    },
-    join_validation: {
-      max_rows: source_count(join, "max_rows"),
-      max_work: source_count(join, "max_work"),
-      max_entries: source_count(join, "max_entries"),
-    },
-    native: {
-      values: {
-        max_work: source_count(values, "max_work"),
-        max_bytes: source_count(values, "max_bytes"),
-        max_nodes: source_count(values, "max_nodes"),
-        max_depth: source_count(values, "max_depth"),
-      },
-      demand: {
-        max_work: source_count(demand, "max_work"),
-        max_bytes: source_count(demand, "max_bytes"),
-        max_nodes: source_count(demand, "max_nodes"),
-        max_depth: source_count(demand, "max_depth"),
-      },
-      physical: {
-        max_rows: source_count(physical, "max_rows"),
-        max_cells: source_count(physical, "max_cells"),
-        max_nodes: source_count(physical, "max_nodes"),
-        max_text_bytes: source_count(physical, "max_text_bytes"),
-      },
-      retention: source_value_limits(
-        source_object(native, "retention", value_keys),
-      ),
-      metadata_work: source_count(native, "metadata_work"),
-      completion_entries: source_count(native, "completion_entries"),
-      completion_name_bytes: source_count(native, "completion_name_bytes"),
-    },
-    transport: {
-      max_bytes: source_count(transport, "max_bytes"),
-      max_nodes: source_count(transport, "max_nodes"),
-      max_rows: source_count(transport, "max_rows"),
-      max_text_bytes: source_count(transport, "max_text_bytes"),
-    },
-  }
-}
-
-///|
 fn local_source_installation_cursor(
   body : String,
   funding : ((Int64, Int64) -> Bool)?,
@@ -436,16 +253,10 @@ pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]
   query_aliases : Array[NativeLocalSourceQueryAlias]
   source_engine : @native_engine.RegisteredNativeSourceEngine
-  engine_library : String
   query_contract_body : String
   evidence_contract_body : String
   ledger : @resources.LedgerLimits
-  dispatch : @dispatch.TaskDispatchLimits
-  estimates : Array[@dispatch.DispatchEstimateProfile]
-  search : @strategy.SearchLimits
-  imports : @source_native.NativeComputeImportLimits
-  transfer_bytes : Int64
-  execution_bytes : Int64
+  compute : @native_engine.RegisteredNativeComputeSettings
 }
 
 ///|
@@ -1100,29 +911,11 @@ fn local_resident_source_installation(
     sources,
     query_aliases: local_resident_source_query_aliases(source, sources, funding),
     source_engine,
-    engine_library,
     query_contract_body,
     evidence_contract_body,
     ledger,
-    dispatch: compute.dispatch,
-    estimates: compute.estimates,
-    search: compute.search,
-    imports: compute.imports,
-    transfer_bytes: compute.transfer_bytes,
-    execution_bytes: compute.execution_bytes,
+    compute,
   }
-}
-
-///|
-priv struct NativeLocalRegisteredComputeSettings {
-  engine_registration : String
-  engine_library : String
-  dispatch : @dispatch.TaskDispatchLimits
-  estimates : Array[@dispatch.DispatchEstimateProfile]
-  search : @strategy.SearchLimits
-  imports : @source_native.NativeComputeImportLimits
-  transfer_bytes : Int64
-  execution_bytes : Int64
 }
 
 ///|
@@ -1136,65 +929,23 @@ fn source_registered_engine(
 ///|
 fn source_registered_compute_policy(
   source : @decode.ObjectView,
-  engine_registration : String,
-  engine_library : String,
+  registration : String,
+  library : String,
   planning_work : Int32,
-) -> NativeLocalRegisteredComputeSettings raise NativeLocalOperatorSettingsIssue {
-  let dispatch = source_dispatch_limits(
-    source_object(source, "dispatch", [
-      "input_entries", "input_name_bytes", "candidate_work", "capacity", "local_execution",
-      "guards", "native_query", "join_validation", "native", "transport",
-    ]),
-  )
-  let profiles = @decode.elements(source_setting(source, "estimates")).unwrap_or_else(() => {
+) -> @native_engine.RegisteredNativeComputeSettings raise NativeLocalOperatorSettingsIssue {
+  @native_engine.read_registered_native_compute_settings(
+    source, registration, library, planning_work,
+  ) catch {
+    InvalidInstallation =>
       operator_settings_stop("InvalidLocalSourceInstallation")
-    },
-  )
-  let estimates = profiles.map(local_source_dispatch_estimate)
-  let search = source_object(source, "search", [
-    "max_offers", "max_strategies", "max_work", "max_revisions",
-  ])
-  let defaults = @strategy.SearchLimits::from_planning_work(planning_work)
-  let limit = (field, fallback) => {
-    match @decode.field(search, field) {
-      Missing | ExplicitNull => fallback
-      Present(_) => source_count(search, field)
-    }
-  }
-  let search : @strategy.SearchLimits = {
-    max_offers: limit("max_offers", defaults.max_offers),
-    max_strategies: limit("max_strategies", defaults.max_strategies),
-    max_work: limit("max_work", defaults.max_work),
-    max_revisions: limit("max_revisions", defaults.max_revisions),
-  }
-  let imports = source_object(source, "imports", [
-    "max_rows", "max_cells", "max_parameters", "max_sql_bytes", "max_batch_rows",
-  ])
-  let imports : @source_native.NativeComputeImportLimits = {
-    max_rows: source_count(imports, "max_rows"),
-    max_cells: source_count(imports, "max_cells"),
-    max_parameters: source_count(imports, "max_parameters"),
-    max_sql_bytes: source_count(imports, "max_sql_bytes"),
-    max_batch_rows: source_count(imports, "max_batch_rows"),
-  }
-  let transfer_bytes = source_bytes(source, "transfer_bytes")
-  let execution_bytes = source_bytes(source, "execution_bytes")
-  {
-    engine_registration,
-    engine_library,
-    dispatch,
-    estimates,
-    search,
-    imports,
-    transfer_bytes,
-    execution_bytes,
+    InvalidLimits => operator_settings_stop("InvalidLocalSourceLimits")
   }
 }
 
 ///|
 fn native_local_registered_compute_settings(
   original : @decode.Cursor,
-) -> NativeLocalRegisteredComputeSettings raise NativeLocalOperatorSettingsIssue {
+) -> @native_engine.RegisteredNativeComputeSettings raise NativeLocalOperatorSettingsIssue {
   let fields = @decode.closed_object(original, [
     "engine", "dispatch", "estimates", "search", "imports", "transfer_bytes", "execution_bytes",
   ]).unwrap_or_else(() => {
@@ -1216,39 +967,6 @@ fn native_local_registered_compute_settings(
     library,
     policy.planning_work,
   )
-}
-
-///|
-fn local_source_dispatch_estimate(
-  profile : @decode.Cursor,
-) -> @dispatch.DispatchEstimateProfile raise NativeLocalOperatorSettingsIssue {
-  let profile = @decode.closed_object(profile, [
-    "local_rates", "native_rates", "native_capacity", "output_rows_per_mille",
-  ]).unwrap_or_else(() => {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  })
-  let capacity = source_object(profile, "native_capacity", [
-    "transfer_bytes", "retained_bytes", "execution_bytes",
-  ])
-  let output_rows_per_mille = match
-    @decode.lookup(profile, "output_rows_per_mille") {
-    None => None
-    Some(value) if @decode.is_null(value) => None
-    Some(_) =>
-      Some(
-        source_integer(profile, "output_rows_per_mille", maximum=1000L).to_int(),
-      )
-  }
-  {
-    local_rates: source_rates(source_setting(profile, "local_rates")),
-    native_rates: source_rates(source_setting(profile, "native_rates")),
-    native_capacity: {
-      transfer_bytes: source_bytes(capacity, "transfer_bytes"),
-      retained_bytes: source_bytes(capacity, "retained_bytes"),
-      execution_bytes: source_bytes(capacity, "execution_bytes"),
-    },
-    output_rows_per_mille,
-  }
 }
 
 ///|
@@ -1276,27 +994,6 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
 }
 
 ///|
-pub fn NativeLocalResidentSourceSettings::physical_configuration(
-  self : Self,
-  source : @resident.ResidentSourceConfiguration,
-  contracts : @local.ClientInstalledSequenceContracts,
-) -> @resident.ResidentSourceComputeConfiguration {
-  let (values_body, _, _) = @local.installed_sequence_bodies(contracts)
-  {
-    source,
-    installed_contracts: contracts,
-    values_body,
-    dispatch: self.dispatch,
-    estimates: self.estimates,
-    search: self.search,
-    imports: self.imports,
-    transfer_bytes: self.transfer_bytes,
-    execution_bytes: self.execution_bytes,
-    retained: None,
-  }
-}
-
-///|
 /// Build the selected installation's physical Source ports on the Host.
 fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
   self : Self,
@@ -1312,13 +1009,13 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
   let settings = self.settings
   let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
   guard fragment is Some(fragment) &&
-    (settings.source_engine.load)(settings.engine_library) is Some(physical) else {
+    (settings.source_engine.load)(settings.compute.library) is Some(physical) else {
     return Err(())
   }
   let sources = settings.sources.map(source => {
     source.physical_source(settings, physical, root, fragment)
   })
-  Ok((settings.physical_configuration(sources[0], contracts), sources))
+  Ok((settings.compute.resident_configuration(sources[0], contracts), sources))
 }
 
 ///|
@@ -1360,11 +1057,14 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
           source_contract_cid: source_settings.source_contract_cid,
         },
         source,
+        settings.source_engine,
       ) {
       Ok(binding) => bindings.push(binding)
       Err(issue) => return Err(issue)
     }
   }
   guard bindings.get(0) is Some(first) else { return Err(Configuration) }
-  Ok((settings.physical_configuration(first.source, contracts), bindings))
+  Ok(
+    (settings.compute.resident_configuration(first.source, contracts), bindings),
+  )
 }

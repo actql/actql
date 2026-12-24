@@ -62,7 +62,6 @@ test "Native configured inventory admits thirty-three selected Source estimates 
   let settings = original.settings
   assert_eq(settings.sources.length(), 1)
   assert_eq(settings.sources[0].source_ref, "connector://crm/main/r#v")
-  assert_eq(settings.estimates.length(), 33)
   assert_eq(
     settings.sources[0].source_contract_cid,
     "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",

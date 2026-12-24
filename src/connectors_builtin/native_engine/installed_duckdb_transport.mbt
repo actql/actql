@@ -6,32 +6,45 @@ pub struct InstalledNativeWholeTransport {
 }
 
 ///|
-pub fn installed_native_whole_page_limits(
-  dispatch : @dispatch.TaskDispatchLimits,
-) -> @row_source_host.RowPageLimits {
-  let frame = dispatch.transport
+pub struct InstalledNativeWholeInputLimits {
+  max_rows : Int32
+  page : @row_source_host.RowPageLimits
+  transfer_bytes : Int64
+}
+
+///|
+pub fn RegisteredNativeComputeSettings::whole_input_limits(
+  self : Self,
+  ledger_transfer_bytes : Int64,
+) -> InstalledNativeWholeInputLimits {
+  let frame = self.dispatch.transport
   {
-    max_bytes: frame.max_bytes,
-    max_nodes: frame.max_nodes,
-    max_depth: @duckdb_input.transport_column_frame_depth(),
-    max_rows: frame.max_rows,
+    max_rows: self.dispatch.native.physical.max_rows,
+    page: {
+      max_bytes: frame.max_bytes,
+      max_nodes: frame.max_nodes,
+      max_depth: @duckdb_input.transport_column_frame_depth(),
+      max_rows: frame.max_rows,
+    },
+    transfer_bytes: Int64::min(self.transfer_bytes, ledger_transfer_bytes),
   }
 }
 
 ///|
-pub fn installed_native_whole_transport(
-  dispatch : @dispatch.TaskDispatchLimits,
-  max_rows : Int32,
-  max_sql_bytes : Int32,
+pub fn RegisteredNativeComputeSettings::whole_transport(
+  self : Self,
+  input_rows : Int32,
   transfer_bytes : Int64,
   width : Int32,
 ) -> InstalledNativeWholeTransport {
+  let physical = self.dispatch.native.physical
+  let max_rows = Int32::min(input_rows, physical.max_cells / width)
   {
-    frame: dispatch.transport.for_width(width),
+    frame: self.dispatch.transport.for_width(width),
     bounds: {
-      result: { ..dispatch.native.physical, max_rows, },
+      result: { ..physical, max_rows, },
       max_parameters: 0,
-      max_sql_bytes,
+      max_sql_bytes: self.imports.max_sql_bytes,
       transfer_bytes,
     },
     width,

@@ -54,7 +54,7 @@ priv struct NativeLocalCatalogReadPort {
 
 ///|
 pub struct NativeLocalFileCompute {
-  priv settings : NativeLocalRegisteredComputeSettings
+  priv settings : @native_engine.RegisteredNativeComputeSettings
   priv physical : @resident.ResidentCooperativeCompute?
 }
 
@@ -112,7 +112,7 @@ pub fn NativeLocalFileRun::request_source_readers(
           Some({
             settings,
             physical: cooperative_compute.map(lend => {
-              lend(settings.engine_registration)
+              lend(settings.registration)
             }),
           }),
         )
@@ -662,7 +662,7 @@ fn NativeLocalRequestSourceReaders::compute_capability(
   .bind(value => value)
   .bind(compute => {
     @native_engine.installed_compute_engine_capability(
-      compute.settings.engine_registration,
+      compute.settings.registration,
     )
   })
 }

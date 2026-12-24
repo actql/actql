@@ -157,18 +157,8 @@ fn configured_resident_source_acquisition_original(
     is Some(read_tuple_cid) else {
     return None
   }
-  let physical : Json = {
-    "database": Json::string(source.database_path),
-    "schema": Json::string(source.database_schema),
-    "table": Json::string(source.table),
-  }
-  let physical_binding_cid = @canonical.cid_value(
-    @canonical.from_json(physical, 16, 4, 65536, data_keys=true),
-    65536,
-    16,
-    4,
-  ) catch {
-    _ => return None
+  guard (installation.engine.binding_cid)(source) is Some(physical_binding_cid) else {
+    return None
   }
   let binding_cid = "sha256:" + @sha.hex(binding.body)
   let (stage, input, task) = coordinates
@@ -191,7 +181,7 @@ fn configured_resident_source_acquisition_original(
     ],
     read_tuple_cid,
     physical_binding_cid,
-    connector_id: "duckdb",
+    connector_id: installation.engine.connector_id,
     connector_registration: binding.name,
     connector_revision: binding_cid,
     binding_cid,

@@ -118,7 +118,7 @@ fn resident_whole_source_physical(
   match cooperative {
     Some(read) => Ok(@resident.Cooperative(read))
     None => {
-      guard (settings.source_engine.load)(settings.engine_library)
+      guard (settings.source_engine.load)(settings.compute.library)
         is Some(physical) else {
         return Err(Installation)
       }
@@ -145,11 +145,7 @@ fn prepare_resident_whole_input(
   ),
   NativeLocalFilePreparationIssue,
 ] {
-  let physical_limits = settings.dispatch.native.physical
-  // Use the installed physical limits. The standard accepted Row codec applies
-  // its own prepared retention and schema bounds after each measured frame.
-  let read_bytes = Int64::min(
-    settings.transfer_bytes,
+  let limits = settings.compute.whole_input_limits(
     settings.ledger.transfer_bytes,
   )
   let capacity = match
@@ -158,8 +154,8 @@ fn prepare_resident_whole_input(
       original,
       contracts,
       settings.source_engine.registration,
-      physical_limits.max_rows,
-      @native_engine.installed_native_whole_page_limits(settings.dispatch),
+      limits.max_rows,
+      limits.page,
       input_only~,
       serialization~,
     ) {
@@ -171,10 +167,6 @@ fn prepare_resident_whole_input(
     @rows.row_input_acquisition_schema(acquisition),
   )
   guard width > 0 else { return Err(Capacity) }
-  let max_rows = Int32::min(
-    @rows.row_input_acquisition_limits(acquisition).max_rows,
-    physical_limits.max_cells / width,
-  )
   let port = match physical {
     Some((physical, root)) => {
       let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
@@ -183,11 +175,9 @@ fn prepare_resident_whole_input(
       }
       CatalogInput({
         source: source.physical_source(settings, physical, root, fragment),
-        transport: @native_engine.installed_native_whole_transport(
-          settings.dispatch,
-          max_rows,
-          settings.imports.max_sql_bytes,
-          read_bytes,
+        transport: settings.compute.whole_transport(
+          @rows.row_input_acquisition_limits(acquisition).max_rows,
+          limits.transfer_bytes,
           width,
         ),
       })
@@ -200,7 +190,7 @@ fn prepare_resident_whole_input(
   Ok(
     (
       { declaration: None, capacity, physical: port, },
-      read_bytes,
+      limits.transfer_bytes,
       {
         source_ref: source.source_ref,
         source_contract_cid: source.source_contract_cid,

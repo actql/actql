@@ -811,7 +811,7 @@ pub(all) enum ClientInstalledPendingCaptureIssue {
 }
 
 ///|
-/// Borrow the exact installed DuckDB choice at one checked acquisition slot.
+/// Borrow the exact selected Catalog Query capacity at one checked acquisition slot.
 pub fn prepared_installed_catalog_query_capacity(
   plan : ClientInstalledManagedCapturePlan,
   occurrence : Int32,

@@ -912,8 +912,6 @@ pub fn installed_managed_catalog_query_plan_original(ClientInstalledManagedRun, 
 
 pub fn installed_managed_catalog_query_requirements_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Array[@query_planning.QueryRequirement]?
 
-pub fn installed_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
-
 pub fn installed_managed_file_work_graph(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> @physical_strategy.CheckedDAG?
 
 pub fn installed_managed_keyed_content_output_demand(ClientInstalledManagedKeyedPreparation) -> ClientSerializationOutputDemand?
@@ -921,6 +919,8 @@ pub fn installed_managed_keyed_content_output_demand(ClientInstalledManagedKeyed
 pub fn installed_managed_keyed_content_requirements(ClientInstalledManagedKeyedPreparation) -> Array[Int64]
 
 pub fn installed_managed_keyed_content_requirements_fixed(ClientInstalledManagedKeyedPreparation) -> FixedArray[Int64]
+
+pub fn installed_managed_pending_catalog_query(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_preparation_admission_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> @physical_resources.PreparedRunAdmission[@run_publication_host.PreparedClientProgram]?
 

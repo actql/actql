@@ -12,7 +12,7 @@ pub fn client_program_installed_managed_duckdb_capture(
   ),
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.installed_managed_duckdb_capture(
+  @client_local_host.installed_managed_pending_catalog_query(
     owner, prepared, request, occurrence,
   )
 }

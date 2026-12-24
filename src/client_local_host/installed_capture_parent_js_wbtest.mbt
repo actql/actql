@@ -255,7 +255,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   complete_request_capture_preparation(parent, input, plan).unwrap()
   let run = begin_request_capture_managed_run(parent, request).unwrap()
   let before = calls.val
-  let (original_requirement, original_capacity) = installed_managed_duckdb_capture(
+  let (original_requirement, original_capacity) = installed_managed_pending_catalog_query(
     run, prepared, request, 0,
   ).unwrap()
   assert_eq(calls.val - before, 1)
@@ -310,7 +310,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   assert_eq(returned.reserved_execution_bytes, before.reserved_execution_bytes)
   assert_eq(returned.live_reservations, before.live_reservations)
   assert_true(
-    installed_managed_duckdb_capture(run, prepared, request, 1)
+    installed_managed_pending_catalog_query(run, prepared, request, 1)
     is Err(ForeignOriginal),
   )
   let foreign = @publication_host.prepare_source_free_client_request_identity(
@@ -319,7 +319,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     "other-DuckDB-plan",
   ).unwrap()
   assert_true(
-    installed_managed_duckdb_capture(run, prepared, foreign, 0)
+    installed_managed_pending_catalog_query(run, prepared, foreign, 0)
     is Err(ForeignOriginal),
   )
   assert_true(
@@ -332,7 +332,8 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
   )
   retire_installed_managed_run(run).unwrap()
   assert_true(
-    installed_managed_duckdb_capture(run, prepared, request, 0) is Err(Retired),
+    installed_managed_pending_catalog_query(run, prepared, request, 0)
+    is Err(Retired),
   )
   assert_true(
     installed_managed_catalog_query_plan_original(run, prepared, request)

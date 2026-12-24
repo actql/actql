@@ -722,21 +722,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let bind_compute : @local.ClientInstalledCaptureComputeBinding? = registered.map(selected => {
       (plan, run) => {
         let compute = selected.compute
-        let settings = compute.settings
-        match
-          @native_engine.bind_installed_compute_engine(
-            settings.engine_registration,
-            settings.engine_library,
-            compute.physical,
-            plan,
-            run,
-            settings.dispatch,
-            settings.estimates,
-            settings.search,
-            settings.imports,
-            settings.transfer_bytes,
-            settings.execution_bytes,
-          ) {
+        match compute.settings.bind_run(compute.physical, plan, run) {
           Ok(engine) => {
             selected.installed = Some(engine)
             retain_physical_child(() => engine.close())

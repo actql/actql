@@ -997,7 +997,7 @@ test "single native Model retains original Request Query capacity without a Row 
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
-  let (requirement, same_capture) = installed_managed_duckdb_capture(
+  let (requirement, same_capture) = installed_managed_pending_catalog_query(
     run,
     f.prepared,
     f.request,

@@ -3,6 +3,8 @@
 /// The caller retains the selected library path and the lifetime of the Read.
 pub struct RegisteredNativeSourceEngine {
   registration : String
+  connector_id : String
+  binding_cid : (@source.ResidentSourceConfiguration) -> String?
   query_max_rows : Int32
   load : (String) -> @source.ResidentSourcePhysical?
   admit_query_planning : (Json) -> RegisteredNativeQueryPlanning?
@@ -21,6 +23,8 @@ pub struct RegisteredNativeSourceEngine {
 ///|
 let registered_native_source_engine : RegisteredNativeSourceEngine = {
   registration: @physical.duckdb_source_compute_capability.name,
+  connector_id: "duckdb",
+  binding_cid: registered_source_binding_cid,
   query_max_rows: @physical.capture_receipt_row_bound(),
   load: path => {
     @library.load_library(path)
@@ -43,4 +47,25 @@ pub fn installed_native_source_engine(
     return None
   }
   Some(registered_native_source_engine)
+}
+
+///|
+fn registered_source_binding_cid(
+  source : @source.ResidentSourceConfiguration,
+) -> String? {
+  let physical : Json = {
+    "database": Json::string(source.database_path),
+    "schema": Json::string(source.database_schema),
+    "table": Json::string(source.table),
+  }
+  Some(
+    @canonical.cid_value(
+      @canonical.from_json(physical, 16, 4, 65536, data_keys=true),
+      65536,
+      16,
+      4,
+    ) catch {
+      _ => return None
+    },
+  )
 }
