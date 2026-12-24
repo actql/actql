@@ -50,7 +50,9 @@ const pullRows = [{node_id: 'PR_9', title: 'Review', labels: []}];
 const githubProgram = (resource: string, selected: string[]) => JSON.stringify({
   version: 'actql/0.1', id: 'adopted-github-' + resource.replaceAll('_', '-'), stages: [{
     id: 'scan', inputs: {records: {connector: connectorId, resource}},
-    steps: [{select: selected, as: 'selected'}],
+    // Keep the declared key available for the Result's order even when it
+    // is absent from the published projection.
+    steps: [{select: selected.includes('id') ? selected : [...selected, 'number'], as: 'selected'}],
     results: {records: {from: 'selected', fields: selected}},
   }], results: {main: {from: {stage: 'scan', result: 'records'}}},
 });
