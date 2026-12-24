@@ -192,22 +192,33 @@ pub fn record_page_next_cursor(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if ids.length() > per_page {
-    return refuse_record_read(read, InvalidPageOrder)
+  match record_seek_after_page(ids[:], prior, per_page, id => id) {
+    Ok((_, true)) => Ok(None)
+    Ok((cursor, false)) => Ok(cursor)
+    Err(issue) => refuse_record_read(read, issue)
+  }
+}
+
+///|
+fn[T] record_seek_after_page(
+  records : ArrayView[T],
+  prior : String?,
+  per_page : Int32,
+  record_id : (T) -> String,
+) -> Result[(String?, Bool), RecordReadIssue] {
+  if records.length() > per_page {
+    return Err(InvalidPageOrder)
   }
   let mut cursor = prior
-  for id in ids {
+  for record in records {
+    let id = record_id(record)
     if !record_request_id(id) {
-      return refuse_record_read(read, InvalidPageOrder)
+      return Err(InvalidPageOrder)
     }
     if cursor is Some(previous) && !record_id_after(id, previous) {
-      return refuse_record_read(read, InvalidPageOrder)
+      return Err(InvalidPageOrder)
     }
     cursor = Some(id)
   }
-  if ids.length() < per_page {
-    Ok(None)
-  } else {
-    Ok(cursor)
-  }
+  Ok((cursor, records.length() < per_page))
 }

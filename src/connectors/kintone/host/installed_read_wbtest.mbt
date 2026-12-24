@@ -3,6 +3,10 @@ let installed_kintone_profile : String =
   #| {"version":"actql-installed-kintone-source/0.1","connectorId":"kintone","appId":"12","resource":"inquiries","metadataResources":{"kintone:form:read":"form"},"fieldCodes":["Subject"],"metadataPath":"/adopted/form.json","siteProfilePath":"/adopted/site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":8192,"maxTotalResponseBytes":40960,"maxNodes":2000,"maxDepth":20,"maxFields":16,"maxNameUnits":512,"maxColumns":8,"maxCells":64,"maxTableRows":16,"maxValueNodes":1000,"maxValueDepth":16,"maxValueTextBytes":8192,"maxContractPairs":100,"maxRequestBytes":4096,"maxRequests":5,"maxPages":2,"perPage":2,"maxSecretBytes":128,"maxRows":3,"maxDeclarationBytes":200000,"maxDeclarationNodes":20000}}
 
 ///|
+let installed_kintone_form : String =
+  #| {"revision":"7","properties":{"Subject":{"code":"Subject","type":"SINGLE_LINE_TEXT"}}}
+
+///|
 fn installed_kintone_cursor(wire : String) -> @decode.Cursor {
   let parsed = @source.parse_json_bytes(@utf8.encode(wire), {
     max_input_bytes: 8192,
@@ -23,9 +27,7 @@ fn installed_kintone_adoption(
   fund : (Int64, Int64) -> Bool,
   profile~ : String = installed_kintone_profile,
 ) -> @local.InstalledHttpSourceAdoption {
-  let form =
-    #| {"revision":"7","properties":{"Subject":{"code":"Subject","type":"SINGLE_LINE_TEXT"}}}
-  let encoded = @base64.encode(@utf8.encode(form).exact_view())
+  let encoded = @base64.encode(@utf8.encode(installed_kintone_form).exact_view())
   let wire =
     $| {"version":"actql-kintone-record-metadata/0.1","connectorId":"kintone","appId":"\{app}","apiOrigin":"https://kintone.invalid","formBody":"\{encoded}"}
   {
@@ -146,4 +148,55 @@ test "Kintone Form verification preserves a seek and also follows a terminal pag
   }
   assert_eq(terminal_request.operation, form.operation)
   assert_eq(terminal_request.body, form.body)
+}
+
+///|
+test "original Records decoder requires Form after an empty terminal page" {
+  let adoption = installed_kintone_adoption("12", (_, _) => true)
+  let profile = kintone_source_read_profile(adoption.profile).unwrap()
+  let original = kintone_source_declaration(adoption, profile, adoption.origin).unwrap()
+  let read : ManagedRecordRead = {
+    selection: Installed(
+      @local.installed_http_source_read_selection(
+        SourceOccurrenceMismatch, "inquiries", "probe",
+      ),
+    ),
+    original,
+    columns: ["$id", "Subject"],
+    names: ["Subject"],
+    contracts: [
+      @contract.primitive(StringType, nullable=false),
+      @contract.primitive(StringType, nullable=false),
+    ],
+    page_limits: profile.page,
+    value_limits: profile.values,
+    max_contract_pairs: profile.max_contract_pairs,
+    per_page: profile.page.max_rows,
+    cursor: None,
+    needs_form: true,
+    terminal_page: false,
+    retired: false,
+    failed: false,
+    observed_form: None,
+    page: None,
+  }
+  let form = @utf8.encode(installed_kintone_form)
+  let first =
+    #|{"records":[{"$id":{"type":"__ID__","value":"9007199254740992"},"$revision":{"type":"__REVISION__","value":"9"},"Subject":{"type":"SINGLE_LINE_TEXT","value":"one"}},{"$id":{"type":"__ID__","value":"9007199254740993"},"$revision":{"type":"__REVISION__","value":"9"},"Subject":{"type":"SINGLE_LINE_TEXT","value":"two"}}],"totalCount":"999999"}
+  let empty =
+    #|{"records":[],"totalCount":"999999"}
+  managed_record_recheck_form(read, form, profile.form).unwrap()
+  assert_eq(managed_record_project_page(read, @utf8.encode(first)).unwrap().length(), 2)
+  assert_true(managed_record_page_request(read, profile.max_request_bytes) is Err(Closed))
+  managed_record_recheck_form(read, form, profile.form).unwrap()
+  let expected =
+    #|{"app":"12","fields":["$id","$revision","Subject"],"query":"$id > 9007199254740993 order by $id asc limit 2"}
+  assert_eq(managed_record_page_request(read, profile.max_request_bytes).unwrap(), expected)
+  assert_true(managed_record_project_page(read, @utf8.encode(empty)).unwrap().is_empty())
+  assert_eq(read.cursor, Some("9007199254740993"))
+  assert_false(managed_record_complete(read))
+  assert_eq(managed_record_form_request(read, profile.max_request_bytes).unwrap(), "{\"app\":\"12\"}")
+  managed_record_recheck_form(read, form, profile.form).unwrap()
+  assert_true(managed_record_complete(read))
+  assert_true(managed_record_page_request(read, profile.max_request_bytes) is Err(Closed))
 }

@@ -263,19 +263,12 @@ pub fn managed_record_project_page(
   }
   read.page = Some(page)
   let records = @catalog.record_page_records(page)
-  if records.length() > read.per_page {
-    return refuse_managed_record(read, InvalidPageOrder)
-  }
-  let mut cursor = read.cursor
-  for record in records {
-    let id = record.record_id
-    if !record_request_id(id) {
-      return refuse_managed_record(read, InvalidPageOrder)
-    }
-    if cursor is Some(prior) && !record_id_after(id, prior) {
-      return refuse_managed_record(read, InvalidPageOrder)
-    }
-    cursor = Some(id)
+  let (cursor, terminal) = match
+    record_seek_after_page(records[:], read.cursor, read.per_page, record => {
+      record.record_id
+    }) {
+    Ok(position) => position
+    Err(issue) => return refuse_managed_record(read, issue)
   }
   let values = match
     @catalog.admit_record_page_contracts(
@@ -290,7 +283,7 @@ pub fn managed_record_project_page(
     Err(issue) => return refuse_managed_record(read, Catalog(issue))
   }
   read.cursor = cursor
-  read.terminal_page = records.length() < read.per_page
+  read.terminal_page = terminal
   read.needs_form = true
   Ok(values)
 }
