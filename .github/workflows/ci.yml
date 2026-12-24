@@ -2763,7 +2763,16 @@ jobs:
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Prepare Local adapters for adopted Salesforce tests
         if: matrix.scope != 'provider-recovery'
-        run: node scripts/build-local-node-adapters.mjs
+        run: |
+          node scripts/build-local-node-adapters.mjs
+          node --input-type=module <<'EOF'
+          import {fileURLToPath} from 'node:url';
+          import {stageNodeRuntime} from './scripts/stage-node-runtime.mjs';
+          const build = new URL('./_build/js/release/build/', import.meta.resolve('@actql/local-node'));
+          stageNodeRuntime('connectors_builtin_node', fileURLToPath(import.meta.resolve('@actql/local-node/runtime')));
+          stageNodeRuntime('platform_node/sqlite_scope',
+            fileURLToPath(new URL('platform_node/sqlite_scope/sqlite_scope.js', build)));
+          EOF
       - name: Test Run budget diagnostic observation
         if: matrix.scope == 'adopted-approval'
         env:
