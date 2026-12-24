@@ -218,8 +218,10 @@ export function renderDeclaredList(value: unknown, functionName: string): string
   ].join('\n');
 }
 
-export function checkDeclaredList(input: string, output: string, name: string, write: boolean) {
-  const generated = renderDeclaredList(JSON.parse(readFileSync(input, 'utf8')), name);
+export function checkDeclaredList(
+  input: string, output: string, name: string, write: boolean, format: (source: string) => string,
+) {
+  const generated = format(renderDeclaredList(JSON.parse(readFileSync(input, 'utf8')), name));
   if (write) writeFileSync(output, generated);
   else if (readFileSync(output, 'utf8') !== generated) throw new Error(`StaleDeclaredList: ${output}`);
 }

@@ -20,9 +20,7 @@ fn declared_gmail_threads(
     },
     rows_at: MissingIsEmpty(["threads"]),
     cursor: PresentTokenAt(["nextPageToken"], empty_ends=true),
-    columns: [
-      @list.column("id", StringType, ["id"], nullable=false),
-    ],
+    columns: [@list.column("id", StringType, ["id"], nullable=false)],
     unique_key: Some("id"),
     errors: Map([]),
     envelope_fields: Some(["threads", "nextPageToken", "resultSizeEstimate"]),

@@ -10,9 +10,7 @@ fn declared_gmail_labels(
     request: {
       path: "/gmail/v1/users/" + encoded_segment + "/labels",
       operation: "gmail:labels:list",
-      fixed: [
-        ("fields", "labels(id,name,type)"),
-      ],
+      fixed: [("fields", "labels(id,name,type)")],
       size_arg: None,
       cursor_arg: None,
     },
