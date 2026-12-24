@@ -132,10 +132,9 @@ Store with its evidence for the retention period, so you can compare.
 
 ## The environment
 
-The current Native CLI does not implement `doctor` or the `catalog` commands.
-Those are [v0.1 target interfaces](../cli.md#discovery), not available
-environment probes. The help output describes syntax; it does not inspect
-configuration, Store files, keys or provider connectivity.
+Use `actql --help` to inspect command syntax. To diagnose configuration,
+Store files, keys or provider connectivity, start with the
+[Catalog selected by the project](../cli.md#discovery).
 
 Inspect `actql.config.json` and the connector/model files it actually names.
 For example, an initialized `churn-risk-mock` project selects its independent

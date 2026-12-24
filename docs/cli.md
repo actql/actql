@@ -2,9 +2,8 @@
 
 `actql` drives Programs from the command line: check them, see their plan, run
 them, approve what they want to write, and follow the Run until it ends. This
-page describes the workflow and the target discovery interface. The `catalog`
-and `doctor` entries below are not installed Native CLI commands; use
-`actql --help` to see the commands available in your installation.
+page describes that workflow. Use `actql --help` to see the commands available
+in your installation.
 For a guided first run, start with the
 [Quickstart](getting-started/quickstart.md).
 
@@ -61,8 +60,7 @@ Program syntax rather than Result row encoding.
 Embedded Local state has one active Host owner. A second Embedded Local command
 that tries to open the same project's state concurrently receives an ownership
 refusal. Let the current owner finish and close before opening that state from
-another Embedded Local command. Keep the lock and any original Run references
-for recovery.
+another Embedded Local command. Keep the original Run references for recovery.
 
 ### Share one authenticated Remote Host
 
@@ -236,7 +234,6 @@ parents. Paths in it are relative to the file:
   "version": "actql-config/0.1",
   "connectors": "./connectors.json",
   "model_tasks": "./model-tasks.json",
-  "lock": "./actql.lock.json",
   "state_dir": "./.actql",
   "profile": "mock"
 }
@@ -246,7 +243,6 @@ parents. Paths in it are relative to the file:
 | --- | --- |
 | `connectors` | Connections to external systems and their credentials references ([Connectors](connectors/README.md)) |
 | `model_tasks` | Path of the model task registry, `model-tasks.json` ([Models and INFER](guides/models.md)) |
-| `lock` | Lock file pinning the Connector and model task versions a Program was checked against |
 | `state_dir` | The Store: Runs, observations, Checkpoints, Results. Keep it out of version control |
 | `profile` | `mock` replaces every Connector and model with stand-ins that answer from the `mock` fixture files |
 | `mock` | The fixture files: records per Connector and answers per model task |
@@ -440,27 +436,8 @@ $ actql result run_… --result updates --format jsonl
 
 ## Discovery
 
-What the configured Connectors expose:
-
-`catalog` commands are v0.1 targets, unavailable in the current Native CLI.
-The forms below describe that target interface, not commands to use for
-current troubleshooting. Inspect the Catalog files selected by the project's
-configuration and use `check` or `explain` with the same Program to diagnose
-its visible resources; these do not replace Catalog inspection or refresh.
-
-```text
-actql catalog list [--json]
-actql catalog show [<connector-id>] [--json]
-actql catalog refresh <connector-id> [--json]
-```
-
-The target `catalog show salesforce` command would print everything a Program can rely on for a
-connection: its sources with columns, types and keys, the Effects per
-resource with their preview strength, the operations with their inputs, the
-Capabilities, and the permissions each read and write needs
-([Connectors](connectors/README.md#what-catalog-show-tells-you)). That interface reads
-the Catalog the Host has stored; the target `catalog refresh <connector-id>` asks the
-external system for its current metadata.
+Inspect the Catalog files selected by the project's configuration. Run
+`check` or `explain` with the same Program to diagnose its visible resources.
 
 To inspect the Program schema:
 
