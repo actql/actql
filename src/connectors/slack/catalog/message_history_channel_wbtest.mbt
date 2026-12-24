@@ -29,7 +29,11 @@ test "Slack history uses the selected admitted channel key" {
   let raw = "{\"ok\":true,\"channels\":[{\"id\":\"C1\"},{\"id\":\"C2\"}]}"
   let page = history_channel_page(raw)
   let channel = @list.page_keys(page.data)[1]
-  let history = prepare_slack_message_history(channel, history_channel_limits(), field_contract=_ => None).unwrap()
+  let history = prepare_slack_message_history(
+    channel,
+    history_channel_limits(),
+    field_contract=_ => None,
+  ).unwrap()
   let request = begin_slack_message_history(history)
   assert_eq(slack_message_history_request_channel(request), "C2")
   assert_eq(slack_message_history_request_latest(request), None)
@@ -38,10 +42,11 @@ test "Slack history uses the selected admitted channel key" {
 ///|
 test "Slack history rejects a channel outside its decode text bound" {
   assert_true(
-    prepare_slack_message_history("C1", {
-      ..history_channel_limits(),
-      max_value_text_bytes: 1,
-    }, field_contract=_ => None)
+    prepare_slack_message_history(
+      "C1",
+      { ..history_channel_limits(), max_value_text_bytes: 1, },
+      field_contract=_ => None,
+    )
     is Err(InvalidCell("channel")),
   )
 }
