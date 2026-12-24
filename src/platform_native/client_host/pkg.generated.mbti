@@ -22,6 +22,7 @@ import {
   "actql/actql/connectors/mock/review",
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors_builtin",
+  "actql/actql/connectors_builtin/native_engine",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/encode_core",
@@ -3917,10 +3918,7 @@ pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(Self) -> S
 
 pub struct NativeLocalResidentWholeSource {
   source : @remote_resident_host.ResidentSourceConfiguration
-  frame : @adapter.TransportColumnLimits
-  bounds : @host.CooperativePhysicalBounds
-  execution_bytes : Int64
-  width : Int32
+  transport : @native_engine.InstalledNativeWholeTransport
 }
 
 pub(all) struct NativeLocalResidentWorkInputs[Failure] {

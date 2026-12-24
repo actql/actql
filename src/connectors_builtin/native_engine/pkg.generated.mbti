@@ -14,6 +14,7 @@ import {
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/remote_resident_host",
   "actql/actql/run_publication_host",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -37,6 +38,10 @@ pub fn installed_duckdb_static_source_order(@client_local_host.ClientInstalledWh
 
 pub fn installed_native_source_engine(String) -> ((String) -> @remote_resident_host.ResidentSourcePhysical?)?
 
+pub fn installed_native_whole_page_limits(@standard_host.TaskDispatchLimits) -> @client_row_source_host.RowPageLimits
+
+pub fn installed_native_whole_transport(@standard_host.TaskDispatchLimits, Int32, Int32, Int64, Int32) -> InstalledNativeWholeTransport
+
 pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
 // Errors
@@ -57,6 +62,13 @@ pub fn InstalledNativeComputeRun::close(Self) -> Bool
 pub fn InstalledNativeComputeRun::configured(Self) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 pub fn InstalledNativeComputeRun::read_result(Self, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[@execution_relation.CompletedOutput?, @client_local_host.LocalValuesResultExportIssue]
 pub fn InstalledNativeComputeRun::tasks(Self, () -> Bool) -> @client_local_host.LocalCapturedCompute
+
+pub struct InstalledNativeWholeTransport {
+  // private fields
+}
+pub fn InstalledNativeWholeTransport::acquisition_label(Self, Int32) -> String
+pub fn InstalledNativeWholeTransport::limits(Self) -> (Int32, Int32, Int64)
+pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool]) -> (Bool, @host_native.CooperativeSourceFailure?) noraise
 
 // Type aliases
 
