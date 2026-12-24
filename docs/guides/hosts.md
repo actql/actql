@@ -43,11 +43,9 @@ Local installation; a matching path alone does not connect them to this Host.
 | `connectors` | The connections file: which Connectors are installed and how they authenticate. |
 | `model_tasks` | The model task registry: task definitions and model providers. See [Models and INFER](models.md). |
 | `state_dir` | Where the Store lives. Default `./.actql`. |
-| `lock` | The lock file that pins the resolved Connector and model task contracts. |
 | `mock` | Fixture files for the mock profile. |
 
-Command flags such as `--config`, `--connectors` and `--model-tasks` override
-the discovered file for one command. The full field list is in
+`--config` selects a project configuration for one command. The full field list is in
 [Configuration](../reference/configuration.md).
 
 Finding a file and trusting it are different things. The project file is

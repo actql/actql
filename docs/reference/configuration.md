@@ -21,7 +21,6 @@ cannot change.
   "version": "actql-config/0.1",
   "connectors": "./connectors.json",
   "model_tasks": "./model-tasks.json",
-  "lock": "./actql.lock.json",
   "state_dir": "./.actql",
   "profile": "mock",
   "mock": {
@@ -37,10 +36,9 @@ cannot change.
 | `version` | string | Always `actql-config/0.1`. | required |
 | `connectors` | path | The [connectors file](#connectors-file). | none; Programs that read or write need it |
 | `model_tasks` | path | The [model tasks file](#model-tasks-file), the registry of tasks and providers. | none; `INFER` needs it |
-| `lock` | path | The [lock file](#lock-file) that pins Connector and model task contracts. | none |
 | `state_dir` | path | The Store: Runs, observations, Results, Checkpoints, keys. Keep it out of version control. | `./.actql` |
 | `profile` | string | Default profile name. Native CLI precedence is `--profile`, then `ACTQL_PROFILE`, then this field. | none |
-| `profiles` | object | Named project locators. Each entry supplies its own `connectors`, `model_tasks`, `lock`, `state_dir`, and, for `mock`, the `mock` inputs. | none |
+| `profiles` | object | Named project locators. Each entry supplies its own `connectors`, `model_tasks`, `state_dir`, and, for `mock`, the `mock` inputs. | none |
 | `mock` | object | Inputs for the mock profile: `catalog`, the explicit Connector declarations; `data`, the records each mock Connector serves (with each source's `key`); and `answers`, one answer file per model task. Nothing is discovered by file name. | none; no declaration, record or answer file is selected |
 
 A project with `profiles` keeps its locators in the named entries. For example,
@@ -356,14 +354,6 @@ match" rather than as an explicit deny. An invalid file is refused, never
 read as allow. No file at all means the Host's standard policy
 ([Local and remote Hosts](../guides/hosts.md#policy-who-may-do-what)), which
 needs no configuration to read, infer and hold Effects for approval.
-
-## Lock file
-
-`actql lock` writes `actql.lock.json`: the exact Connector contracts, catalog
-snapshots and model task definitions the Host resolved, each with its
-identity. `actql verify lock` checks that they still match. A Run records the
-lock it ran under, so a changed Connector contract is detected rather than
-silently used.
 
 ## Environment variables
 

@@ -277,11 +277,11 @@ the physical path of an existing Host configuration with `--host-config`.
 ## Core commands
 
 ```text
-actql check <program> [--params <file>] [--bindings <file>] [--json]
-actql explain [<program>] [--params <file>] [--input <name=file>] [--stop-before <boundary>] [--verbose] [--json]
+actql check <program> [--params <file>] [--json]
+actql explain [<program>] [--params <file>] [--verbose] [--json]
 actql explain --run <run> [--verbose] [--json]
 actql explain <program> --explanation-json
-actql run <program> [--params <file>] [--input <name=file>] [--stop-before <boundary>]
+actql run <program> [--params <file>] [--stop-before <boundary>]
                     [--deliver <result=format:file>] [--output <file>] [--receipt <file>] [--json]
 ```
 
@@ -328,7 +328,6 @@ it does not invent runtime choices absent from that record.
 | Option | Meaning |
 | --- | --- |
 | `--params <file>` | JSON values for `@name` parameters |
-| `--input <name=file>` | A local file bound as a table input |
 | `--stop-before commit` | Stop at a Checkpoint before the first Effect is applied, even if policy would allow it. Use it to see what would be written. `commit` is the boundary name; it is the only one in 0.1 |
 | `--deliver <result=format:file>` | Write a named Result to a file as `json`, `jsonl` or `csv` (repeatable) |
 | `--output <file>` | Write the sole Result to a file |
@@ -342,9 +341,6 @@ Result as JSONL; repeated `--deliver` entries select their own formats.
 receipts. Existing destinations are not replaced. If export or delivery fails
 after admission, inspect the reported original Run instead of resubmitting the
 Program; files already delivered are not rolled back.
-
-All three commands accept `--connectors`, `--model-tasks` and `--lock` to
-override the configured files, and `--bindings <file>` for pre-bound inputs.
 
 ## Operations on a Run
 
@@ -442,19 +438,9 @@ $ actql result run_… --result updates --format jsonl
 {"id":"001Acme","notes":"Evaluating a competitor; usage down since June.","active_users":4,"trend":"down","risk":{"outcome":"ok","value":{"level":"high","reason":"falling usage and a competitor evaluation"}}}
 ```
 
-## Individual operations
-
-For an Effect whose outcome needs attention on its own:
-
-```text
-actql operation status <operation> [--json]
-actql operation reconcile <receipt> [--effect <name>] [--output <file>]
-actql operation cancel <operation> [--json]
-```
-
 ## Discovery
 
-What the configured Connectors and model tasks expose:
+What the configured Connectors expose:
 
 `catalog` commands are v0.1 targets, unavailable in the current Native CLI.
 The forms below describe that target interface, not commands to use for
@@ -466,11 +452,6 @@ its visible resources; these do not replace Catalog inspection or refresh.
 actql catalog list [--json]
 actql catalog show [<connector-id>] [--json]
 actql catalog refresh <connector-id> [--json]
-actql model-task list [--json]
-actql model-task show <model-task-id> [--json]
-actql discovery describe [--json]
-actql discovery list --snapshot <cid> [--kind <kind>] [--selector <selector>] [--cursor <cursor>] [--page-size <count>] [--json]
-actql discovery read --snapshot <cid> --kind <kind> --selector <selector> --content-cid <cid> [--json]
 ```
 
 The target `catalog show salesforce` command would print everything a Program can rely on for a
@@ -481,22 +462,11 @@ Capabilities, and the permissions each read and write needs
 the Catalog the Host has stored; the target `catalog refresh <connector-id>` asks the
 external system for its current metadata.
 
-The language itself:
+To inspect the Program schema:
 
 ```text
-actql op list [--family <family>] [--output <carrier>] [--json]
-actql op show <operation> [--json]
-actql op search <words...> [--json]
-actql expr list [--category <category>] [--json]
-actql expr show <expression> [--json]
-actql expr search <words...> [--json]
-actql grammar [--json]
 actql schema
 ```
-
-`op` covers the pipe operations, `expr` the functions, `grammar` the accepted
-syntax and `schema` the JSON schema of the Program model. Agents use these
-instead of guessing.
 
 `schema` writes the registered Program JSON Schema as one JSON object followed
 by a newline. It does not inspect a database, select a project, initialize a
@@ -505,16 +475,11 @@ Local Host or create a Run. It works in an empty directory without credentials.
 ## Integrity
 
 ```text
-actql lock [--output <file>]
-actql verify lock <lock> [--json]
 actql verify output <receipt> <output> [--json]
 actql version
 ```
 
-**`lock`** writes `actql.lock.json`, pinning the versions of every Connector
-and model task the project uses; `verify lock` confirms the installed ones
-still match. **`verify output`** checks a delivered Result file against its
-receipt. The receipt file accepts one closed Result delivery receipt object or
+**`verify output`** checks a delivered Result file against its receipt. The receipt file accepts one closed Result delivery receipt object or
 an array of at most 16 such objects (64 KiB total). Every supplied object and
 self-CID must validate, including nonmatching members. The explicit output is
 read with a 512 MiB limit and must match both its byte count and SHA256. An empty
