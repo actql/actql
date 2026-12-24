@@ -127,7 +127,7 @@ test "Slack channel whole page refuses malformed unselected fields and duplicate
     channel_project(
       "{\"ok\":true,\"channels\":[{\"id\":\"C\"},{\"id\":\"C\"}]}",
     )
-    is Err(DuplicateKey),
+    is Err(DuplicateKey("C")),
   )
   for
     raw in [

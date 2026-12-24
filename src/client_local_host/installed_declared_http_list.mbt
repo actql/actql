@@ -51,11 +51,15 @@ pub fn[B] admit_installed_declared_http_list(
   binding : B,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   let profile = adoption.profile
-  guard profile.fields(["connectorId"]) is Ok(fields) &&
+  guard profile.fields(["connectorId", "queryAliases"]) is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) else {
     return Err(Profile)
   }
-  guard profile.dimensions is Some(size) else { return Err(Limits) }
+  guard profile.dimensions is Some(size) &&
+    installed_json_source_reader_policy(0, adoption.origin.length())
+    is Some(policy) else {
+    return Err(Limits)
+  }
   let limits = match
     installed_declared_http_list_limits(profile, size, definition.max_page_size) {
     Ok(value) => value
@@ -63,9 +67,7 @@ pub fn[B] admit_installed_declared_http_list(
   }
   let list = definition.list
   let columns = @list.column_names(list)
-  guard installed_json_source_reader_policy(0, adoption.origin.length())
-    is Some(policy) &&
-    policy.capacity({
+  guard policy.capacity({
       limits,
       columns: columns.length(),
       declaration_bytes: size.declaration_bytes,
@@ -178,6 +180,7 @@ fn[B] installed_declared_http_list_page(
   columns : Array[String],
   body : Bytes,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  let flagged = definition.list.cursor is FlaggedToken(..)
   @list.read_response(
     definition.list,
     binding,
@@ -192,35 +195,42 @@ fn[B] installed_declared_http_list_page(
       max_value_text_bytes: limits.value_text_bytes,
     },
     max_key_text_bytes=Some(limits.identity_bytes),
-    provider_page_limit=Some(definition.max_page_size),
+    provider_page_limit=if flagged {
+      Some(definition.max_page_size)
+    } else {
+      None
+    },
   )
   .bind(page => {
-    @list.checked_page_metadata(
-      page,
-      limits.wire_bytes,
-      limits.wire_nodes,
-      limits.wire_depth,
-    ).bind(metadata => {
-      let (row_count, next_cursor) = metadata
-      @list.rows_wire(
+    if flagged &&
+      @list.checked_page_metadata(
         page,
-        columns[:],
         limits.wire_bytes,
         limits.wire_nodes,
         limits.wire_depth,
-      ).map(rows_wire => {
-        InstalledHttpSourceProjection::Rows({
-          rows_wire,
-          row_count,
-          row_keys: @list.page_keys(page).to_owned(),
-          position: next_cursor.map_or(Done, cursor => Cursor(cursor)),
-        })
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+    @list.rows_wire(
+      page,
+      columns[:],
+      limits.wire_bytes,
+      limits.wire_nodes,
+      limits.wire_depth,
+    ).map(rows_wire => {
+      InstalledHttpSourceProjection::Rows({
+        rows_wire,
+        row_count: @list.row_count(page),
+        row_keys: @list.page_keys(page).to_owned(),
+        position: page.next_cursor.map_or(Done, cursor => Cursor(cursor)),
       })
     })
   })
   .map_err(issue => {
     match issue {
       BudgetExceeded => ResponseCapacity
+      DuplicateKey(_) if !flagged => DuplicateIdentity
       _ => InvalidResponse
     }
   })

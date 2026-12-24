@@ -1,19 +1,27 @@
 ///|
-fn calendar_limits() -> CalendarListLimits {
+fn calendar_limits() -> @list.DecodeLimits {
   {
     max_bytes: 8192,
     max_nodes: 1024,
     max_depth: 16,
     max_rows: 10,
-    max_cursor_units: 128,
+    max_cursor_bytes: 128,
     max_value_nodes: 100,
     max_value_text_bytes: 4096,
   }
 }
 
 ///|
-fn list_page(text : String) -> Result[CalendarListPage, CalendarListIssue] {
-  project_calendar_list(@utf8.encode(text), calendar_limits())
+fn read_calendar_list(
+  bytes : Bytes,
+  limits : @list.DecodeLimits,
+) -> Result[@list.Page, @list.ListIssue] {
+  @list.read_response(calendar_list_definition(), (), bytes, limits)
+}
+
+///|
+fn list_page(text : String) -> Result[@list.Page, @list.ListIssue] {
+  read_calendar_list(@utf8.encode(text), calendar_limits())
 }
 
 ///|
@@ -28,13 +36,13 @@ test "Calendar list preserves original string identities fields empty summary an
   let original = original_list()
   let page = list_page(original).unwrap()
   assert_eq(page.response_sha256, @sha.hex(@utf8.encode(original)))
-  assert_eq(page.next_page_token, Some("opaque/+ ="))
-  assert_eq(calendar_list_row_count(page), 2)
-  assert_eq(calendar_list_ids(page), ["sales@example.test", "private"])
+  assert_eq(page.next_cursor, Some("opaque/+ ="))
+  assert_eq(@list.row_count(page), 2)
+  assert_eq(@list.page_keys(page).to_owned(), ["sales@example.test", "private"])
   assert_eq(
-    calendar_list_rows_wire(
+    @list.rows_wire(
       page,
-      ["id", "summary", "time_zone", "access_role"],
+      ["id", "summary", "time_zone", "access_role"][:],
       8192,
       100,
       8,
@@ -44,7 +52,7 @@ test "Calendar list preserves original string identities fields empty summary an
     ),
   )
   assert_eq(
-    calendar_list_rows_wire(page, ["summary"], 8192, 100, 8).unwrap(),
+    @list.rows_wire(page, ["summary"][:], 8192, 100, 8).unwrap(),
     (
       #|[{"summary":"売上 📅"},{"summary":""}]
     ),
@@ -63,9 +71,9 @@ test "Calendar list empty items may be omitted but null malformed and foreign co
       ),
     ] {
     let page = list_page(body).unwrap()
-    assert_eq(calendar_list_row_count(page), 0)
-    assert_eq(page.next_page_token, None)
-    assert_eq(calendar_list_rows_wire(page, ["id"], 100, 10, 4).unwrap(), "[]")
+    assert_eq(@list.row_count(page), 0)
+    assert_eq(page.next_cursor, None)
+    assert_eq(@list.rows_wire(page, ["id"][:], 100, 10, 4).unwrap(), "[]")
   }
   for
     body in [
@@ -121,7 +129,7 @@ test "Calendar list rejects duplicate keys empty identity and unexpected tombsto
         new="\"id\":\"sales@example.test\"",
       ),
     )
-    is Err(DuplicateCalendar("sales@example.test")),
+    is Err(DuplicateKey("sales@example.test")),
   )
   assert_true(
     list_page(original.replace(old="\"id\":\"private\"", new="\"id\":\"\""))
@@ -158,10 +166,10 @@ test "Calendar list bounds cursor response row and admitted value budgets separa
       { ..calendar_limits(), max_value_nodes: 7, },
       { ..calendar_limits(), max_value_text_bytes: 1, },
     ] {
-    assert_true(project_calendar_list(bytes, limits) is Err(BudgetExceeded))
+    assert_true(read_calendar_list(bytes, limits) is Err(BudgetExceeded))
   }
   assert_true(
-    project_calendar_list(bytes, { ..calendar_limits(), max_rows: 0, })
+    read_calendar_list(bytes, { ..calendar_limits(), max_rows: 0, })
     is Err(InvalidLimits),
   )
   for value in ["null", "false", "7", "[]", "\"\""] {
@@ -176,38 +184,52 @@ test "Calendar list bounds cursor response row and admitted value budgets separa
     )
   }
   assert_true(
-    project_calendar_list(bytes, { ..calendar_limits(), max_cursor_units: 1, })
-    is Err(InvalidCursor),
+    read_calendar_list(bytes, { ..calendar_limits(), max_cursor_bytes: 1, })
+    is Err(BudgetExceeded),
   )
+  let unicode = @utf8.encode(
+    original_list().replace(old="opaque/+ =", new="📅"),
+  )
+  assert_true(
+    read_calendar_list(unicode, { ..calendar_limits(), max_cursor_bytes: 3, })
+    is Err(BudgetExceeded),
+  )
+  let exact = read_calendar_list(unicode, {
+    ..calendar_limits(),
+    max_cursor_bytes: 4,
+  }).unwrap()
+  assert_eq(exact.next_cursor, Some("📅"))
 }
 
 ///|
 test "Calendar list output schema facts and projection use existing Common contracts and bounds" {
-  assert_eq(calendar_list_column_names(), [
+  assert_eq(@list.column_names(calendar_list_definition()), [
     "id", "summary", "time_zone", "access_role",
   ])
   assert_eq(
-    calendar_list_schema_wire(1024, 64, 8).unwrap(),
+    @list.schema_wire(calendar_list_definition(), 1024, 64, 8).unwrap(),
     (
       #|{"access_role":{"nullable":false,"type":"string"},"id":{"nullable":false,"type":"string"},"summary":{"nullable":false,"type":"string"},"time_zone":{"nullable":false,"type":"string"}}
     ),
   )
   assert_eq(
-    calendar_list_facts_wire(),
+    @list.facts_wire(calendar_list_definition()),
     "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
   )
   let page = list_page(original_list()).unwrap()
   for names in [["missing"], ["id", "id"]] {
     assert_true(
-      calendar_list_rows_wire(page, names, 8192, 100, 8)
-      is Err(InvalidSelection(_)),
+      @list.rows_wire(page, names[:], 8192, 100, 8) is Err(InvalidSelection(_)),
     )
   }
   for (bytes, nodes, depth) in [(1, 100, 8), (8192, 1, 8), (8192, 100, 1)] {
     assert_true(
-      calendar_list_rows_wire(page, ["id"], bytes, nodes, depth)
+      @list.rows_wire(page, ["id"][:], bytes, nodes, depth)
       is Err(BudgetExceeded),
     )
   }
-  assert_true(calendar_list_schema_wire(1, 64, 8) is Err(BudgetExceeded))
+  assert_true(
+    @list.schema_wire(calendar_list_definition(), 1, 64, 8)
+    is Err(BudgetExceeded),
+  )
 }

@@ -2,6 +2,7 @@
 pub(all) enum InstalledHttpSourceCodecIssue {
   ResponseCapacity
   InvalidResponse
+  DuplicateIdentity
 }
 
 ///|

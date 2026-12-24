@@ -3,11 +3,9 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/connectors/calendar/catalog",
   "actql/actql/connector_io" @http,
-  "actql/actql/decode_core" @decode,
   "actql/actql/connector_sdk/read_sequence/declared_list" @list,
-  "actql/actql/client_local_host" @local,
-  "actql/actql/client_row_source_host" @rows,
-  "actql/actql/execution_relation" @execution,
-  "actql/actql/sha256" @sha,
-  "moonbitlang/core/encoding/utf8",
 }
+
+import {
+  "moonbitlang/core/encoding/utf8",
+} for "wbtest"

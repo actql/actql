@@ -20,6 +20,7 @@ test('declared lists reserve cursor parameters and accept only typed projection 
   const read = (path: string) => admitDeclaredList(JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')));
   const notion = read('../src/connectors/notion/user-list-request.json');
   const slack = read('../src/connectors/slack/conversations-list.json');
+  assert(notion.pagination.kind === 'cursor' && slack.pagination.kind === 'cursor');
   assert.deepEqual(notion.pagination.flag, ['has_more']);
   assert.equal(slack.pagination.flag, undefined);
   assert.throws(() => admitDeclaredList({

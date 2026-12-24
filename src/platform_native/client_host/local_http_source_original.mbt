@@ -548,6 +548,7 @@ fn installed_http_source_codec_failure(
   match issue {
     ResponseCapacity => HttpResponseLimit
     InvalidResponse => HttpInvalidResponse
+    DuplicateIdentity => HttpDuplicateKey
   }
 }
 

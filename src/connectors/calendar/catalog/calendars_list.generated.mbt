@@ -16,11 +16,12 @@ fn declared_calendar_list(
           "fields", "kind,items(id,summary,timeZone,accessRole,deleted),nextPageToken",
         ),
       ],
-      size_arg: "maxResults",
-      cursor_arg: "pageToken",
+      size_arg: Some("maxResults"),
+      cursor_arg: Some("pageToken"),
+      size_first: true,
     },
-    rows_at: ["items"],
-    cursor: TokenAt(["nextPageToken"]),
+    rows_at: MissingIsEmpty(["items"]),
+    cursor: PresentTokenAt(["nextPageToken"], empty_ends=false),
     columns: [
       @list.column("id", StringType, ["id"], nullable=false),
       @list.column("summary", StringType, ["summary"], nullable=false),
@@ -34,3 +35,6 @@ fn declared_calendar_list(
   }
   spec
 }
+
+///|
+let declared_calendar_list_page_limit : Int32 = 250

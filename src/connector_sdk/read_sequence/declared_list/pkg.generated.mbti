@@ -67,7 +67,9 @@ pub(all) enum ColumnSource {
 
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
+  PresentTokenAt(Array[String], empty_ends~ : Bool)
   FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
+  Single
 }
 
 pub(all) struct DecodeLimits {
@@ -98,7 +100,7 @@ pub(all) enum ListIssue {
   InvalidResponse
   InvalidCursor
   InvalidSelection(String)
-  DuplicateKey
+  DuplicateKey(String)
   InvalidCell(String)
   ProviderError(String)
 }
@@ -106,7 +108,7 @@ pub(all) enum ListIssue {
 pub(all) struct ListSpec[B] {
   resource : String
   request : RequestSpec
-  rows_at : Array[String]
+  rows_at : RowsSpec
   cursor : CursorSpec
   columns : Array[Column]
   unique_key : String?
@@ -158,13 +160,19 @@ pub(all) struct RequestSpec {
   path : String
   operation : String
   fixed : Array[(String, String)]
-  size_arg : String
-  cursor_arg : String
+  size_arg : String?
+  cursor_arg : String?
+  size_first : Bool
 }
 
 pub struct RowInput {
   object : @decode_core.ObjectView
   // private fields
+}
+
+pub(all) enum RowsSpec {
+  Required(Array[String])
+  MissingIsEmpty(Array[String])
 }
 
 // Type aliases

@@ -56,7 +56,8 @@ const fixedQuery = 'showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2
 const targets = [`${listPath}?maxResults=2&${fixedQuery}`,
   `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`];
 const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 512, maxDepth: 16,
-  maxPages: 2, maxRows: 2, maxRequests: 2, perPage: 2, maxCursorUnits: 128,
+  maxPages: 2, maxRows: 2, maxRequests: 2, perPage: 2, maxCursorBytes: 128,
+  maxIdentityBytes: 4096, maxTargetBytes: 1024,
   maxValueNodes: 100, maxValueTextBytes: 4096, maxRowsWireBytes: 4096,
   maxRowsWireNodes: 100, maxRowsWireDepth: 8,
   maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};

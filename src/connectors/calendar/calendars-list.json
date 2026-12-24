@@ -6,6 +6,7 @@
     "method": "GET",
     "path": "/calendar/v3/users/me/calendarList",
     "sizeParameter": "maxResults",
+    "sizeFirst": true,
     "fixed": [
       ["showHidden", "true"],
       ["showDeleted", "false"],
@@ -15,7 +16,10 @@
   "pagination": {
     "kind": "cursor",
     "items": ["items"],
+    "itemsOptional": true,
     "next": ["nextPageToken"],
+    "token": "present-nonempty",
+    "pageLimit": 250,
     "parameter": "pageToken"
   },
   "fields": [

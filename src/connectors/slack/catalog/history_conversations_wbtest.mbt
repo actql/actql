@@ -184,7 +184,7 @@ test "Slack history conversation budgets duplicate ids and ordinary channel byte
       ),
       conversation_limits(),
     )
-    is Err(DuplicateKey),
+    is Err(DuplicateKey(_)),
   )
 }
 

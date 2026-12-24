@@ -86,7 +86,7 @@ pub fn rest_bearer_auth() -> RestAuth
 
 pub fn rest_check_success_fields(@decode_core.ObjectView, String, String) -> Result[Unit, RestPageIssue]
 
-pub fn rest_cursor_value((Array[String]) -> Result[@decode_core.Cursor?, RestPageIssue], Array[String], Array[String]?, Int32) -> Result[String?, RestPageIssue]
+pub fn rest_cursor_value((Array[String]) -> Result[@decode_core.Cursor?, RestPageIssue], Array[String], Array[String]?, Int32, form? : RestCursorTokenForm) -> Result[String?, RestPageIssue]
 
 pub fn rest_first_position(RestPagination) -> RestPagePosition
 
@@ -426,6 +426,11 @@ pub struct RestAuth {
   prefix : String
 }
 pub fn RestAuth::header(Self) -> (String, String)
+
+pub(all) enum RestCursorTokenForm {
+  Nullable
+  PresentText(empty_ends~ : Bool)
+}
 
 pub(all) enum RestOffsetEnd {
   ShortPage

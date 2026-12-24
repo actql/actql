@@ -39,6 +39,12 @@ pub(all) enum RestPagePosition {
 }
 
 ///|
+pub(all) enum RestCursorTokenForm {
+  Nullable
+  PresentText(empty_ends~ : Bool)
+}
+
+///|
 fn rest_response_at(
   original : @decode.Cursor,
   path : Array[String],
@@ -60,6 +66,7 @@ pub fn rest_cursor_value(
   path : Array[String],
   more_at : Array[String]?,
   max_bytes : Int32,
+  form~ : RestCursorTokenForm = Nullable,
 ) -> Result[String?, RestPageIssue] {
   let more = if more_at is Some(flag_path) {
     guard field(flag_path) is Ok(Some(flag)) &&
@@ -73,13 +80,18 @@ pub fn rest_cursor_value(
   guard field(path) is Ok(found) else { return Err(InvalidContinuation) }
   match found {
     None if more is None => Ok(None)
-    Some(value) if @decode.is_null(value) && !(more is Some(true)) => Ok(None)
+    Some(value) if form is Nullable &&
+      @decode.is_null(value) &&
+      !(more is Some(true)) => Ok(None)
     Some(value) if !(more is Some(false)) => {
       guard @decode.text(value) is Ok(text) else {
         return Err(InvalidContinuation)
       }
       if text.is_empty() {
-        return if more is None { Ok(None) } else { Err(InvalidContinuation) }
+        return match form {
+          Nullable | PresentText(empty_ends=true) if more is None => Ok(None)
+          _ => Err(InvalidContinuation)
+        }
       }
       if rest_text_fits(text, max_bytes) {
         Ok(Some(text))

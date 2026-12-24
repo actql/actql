@@ -54,27 +54,15 @@ pub fn calendar_free_busy_rows_wire(CalendarFreeBusyPage, Array[String], Int32, 
 
 pub fn calendar_free_busy_schema_wire(Int32, Int32, Int32) -> Result[String, CalendarFreeBusyIssue]
 
-pub fn calendar_list_column_names() -> Array[String]
+pub fn calendar_list_definition() -> @declared_list.ListSpec[Unit]
 
-pub fn calendar_list_facts_wire() -> String
-
-pub fn calendar_list_ids(CalendarListPage) -> Array[String]
-
-pub fn calendar_list_request() -> @declared_list.RequestSpec
-
-pub fn calendar_list_row_count(CalendarListPage) -> Int32
-
-pub fn calendar_list_rows_wire(CalendarListPage, Array[String], Int32, Int32, Int32) -> Result[String, CalendarListIssue]
-
-pub fn calendar_list_schema_wire(Int32, Int32, Int32) -> Result[String, CalendarListIssue]
+pub fn calendar_list_page_size_limit() -> Int32
 
 pub fn calendar_respond_body(CalendarRespondRequest) -> String
 
 pub fn calendar_respond_info(CalendarRespondRequest) -> CalendarRespondInfo
 
 pub fn calendar_respond_matches_target(CalendarRespondRequest, Bytes) -> Bool
-
-pub fn decode_calendar_list_page(Bytes, CalendarListLimits) -> Result[CalendarListPage, CalendarListIssue]
 
 pub fn prepare_calendar_events_query(String, String, String, String, @calendar_profile.Profile, CalendarEventsLimits) -> Result[CalendarEventsQuery, CalendarEventsIssue]
 
@@ -93,8 +81,6 @@ pub fn project_calendar_events(Bytes, CalendarEventsQuery, CalendarEventsLimits)
 pub fn project_calendar_events_envelope(Bytes, CalendarEventsQuery, CalendarEventsLimits) -> Result[CalendarEventsEnvelope, CalendarEventsIssue]
 
 pub fn project_calendar_free_busy(Bytes, CalendarFreeBusyQuery, CalendarFreeBusyLimits) -> Result[CalendarFreeBusyPage, CalendarFreeBusyIssue]
-
-pub fn project_calendar_list(Bytes, CalendarListLimits) -> Result[CalendarListPage, CalendarListIssue]
 
 // Errors
 
@@ -201,33 +187,6 @@ pub struct CalendarFreeBusyPage {
 }
 
 pub struct CalendarFreeBusyQuery {
-  // private fields
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum CalendarListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-  InvalidCursor
-  InvalidSelection(String)
-  DuplicateCalendar(String)
-  InvalidCell(String)
-}
-
-pub(all) struct CalendarListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_units : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-pub struct CalendarListPage {
-  response_sha256 : String
-  next_page_token : String?
   // private fields
 }
 

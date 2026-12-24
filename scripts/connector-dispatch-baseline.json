@@ -25,12 +25,6 @@
         "source_value": 1
       }
     },
-    "src/connectors/calendar/host/moon.pkg": {
-      "imports": {
-        "client_row_source_host": 1,
-        "execution_relation": 1
-      }
-    },
     "src/connectors/duckdb/acquisition/moon.pkg": {
       "imports": {
         "execution_relation": 1,

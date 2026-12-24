@@ -109,10 +109,18 @@ pub fn request_query(
   size : Int32,
   cursor : String?,
 ) -> Array[(String, String)] {
-  let query = request.fixed.copy()
-  query.push((request.size_arg, size.to_string()))
-  if cursor is Some(cursor) {
-    query.push((request.cursor_arg, cursor))
+  let query = []
+  if !request.size_first {
+    query.append(request.fixed)
+  }
+  if request.size_arg is Some(parameter) {
+    query.push((parameter, size.to_string()))
+  }
+  if request.size_first {
+    query.append(request.fixed)
+  }
+  if request.cursor_arg is Some(parameter) && cursor is Some(cursor) {
+    query.push((parameter, cursor))
   }
   query
 }

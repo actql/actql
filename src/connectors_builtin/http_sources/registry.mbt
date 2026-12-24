@@ -22,7 +22,13 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_version: "actql-installed-calendar-site/0.1",
         site_fields: [],
         selected_files: None,
-        admit: @calendar.admit_calendar_source_definition,
+        admit: adoption => {
+          @local.admit_installed_declared_http_list(
+            adoption,
+            @calendar.calendar_http_list(),
+            (),
+          )
+        },
       },
     ),
     (

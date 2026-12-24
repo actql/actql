@@ -3284,6 +3284,7 @@ pub(all) struct InstalledHttpSourceCodec[Issue] {
 pub(all) enum InstalledHttpSourceCodecIssue {
   ResponseCapacity
   InvalidResponse
+  DuplicateIdentity
 }
 
 pub(all) struct InstalledHttpSourceDefinition {

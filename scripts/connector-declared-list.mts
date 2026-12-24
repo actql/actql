@@ -11,16 +11,21 @@ const primitives = {
 type Column = {name: string; type: keyof typeof primitives; nullable: boolean} &
   ({at: string[]} | {derived: true});
 type Pair = [string, string];
-type ListRead = {method: 'GET'; path: string; fixed?: Pair[]} & (
-  {sizeParameter: string} |
+type ListRead = {method: 'GET'; path: string; fixed?: Pair[]; sizeFirst?: true} & (
+  {sizeParameter?: string; pageSize?: undefined} |
   {pageSize: {parameter: string; limit: number}; versionHeader: {name: string; value: string}}
+);
+type ListPagination = {items: string[]; itemsOptional?: true} & (
+  {kind: 'single'} |
+  {kind: 'cursor'; next: string[]; parameter: string; flag?: string[];
+    token?: 'present-nonempty' | 'present-empty-ends'; pageLimit?: number}
 );
 type Definition = {
   version: 'actql-rest-connector/0.1';
   resource: string;
   operation: string;
   read: ListRead;
-  pagination: {kind: 'cursor'; items: string[]; next: string[]; parameter: string; flag?: string[]};
+  pagination: ListPagination;
   fields: Column[];
   uniqueKey: string;
   errors?: Pair[];
@@ -55,21 +60,37 @@ function uniquePairs(value: unknown): value is Pair[] {
   return true;
 }
 
-function sizeParameter(read: ListRead): string {
-  return 'sizeParameter' in read ? read.sizeParameter : read.pageSize.parameter;
+function sizeParameter(read: ListRead): string | undefined {
+  return read.pageSize?.parameter ?? ('sizeParameter' in read ? read.sizeParameter : undefined);
 }
 
 function admittedRead(read: unknown): read is ListRead {
-  if (!(fields(read, ['method', 'path', 'sizeParameter'], ['fixed']) ||
-    fields(read, ['method', 'path', 'pageSize', 'versionHeader'], ['fixed'])) ||
+  if (!(fields(read, ['method', 'path'], ['sizeParameter', 'fixed', 'sizeFirst']) ||
+    fields(read, ['method', 'path', 'pageSize', 'versionHeader'], ['fixed', 'sizeFirst'])) ||
     read.method !== 'GET' || !text(read.path) || !fixedPath.test(read.path) ||
+    (Object.hasOwn(read, 'sizeFirst') && read.sizeFirst !== true) ||
     (Object.hasOwn(read, 'fixed') && !uniquePairs(read.fixed))) return false;
   if (Object.hasOwn(read, 'sizeParameter')) return text(read.sizeParameter) && identifier.test(read.sizeParameter);
+  if (!Object.hasOwn(read, 'pageSize')) return true;
   const {pageSize, versionHeader} = read;
   return fields(pageSize, ['parameter', 'limit']) && text(pageSize.parameter) && identifier.test(pageSize.parameter) &&
     typeof pageSize.limit === 'number' && Number.isSafeInteger(pageSize.limit) && pageSize.limit > 0 &&
     pageSize.limit <= 2147483647 &&
     fields(versionHeader, ['name', 'value']) && text(versionHeader.name) && text(versionHeader.value);
+}
+
+function admittedPagination(pagination: unknown): pagination is ListPagination {
+  if (fields(pagination, ['kind', 'items'], ['itemsOptional']) && pagination.kind === 'single') {
+    return path(pagination.items) && (!Object.hasOwn(pagination, 'itemsOptional') || pagination.itemsOptional === true);
+  }
+  return fields(pagination, ['kind', 'items', 'next', 'parameter'], ['flag', 'itemsOptional', 'token', 'pageLimit']) &&
+    pagination.kind === 'cursor' && path(pagination.items) && path(pagination.next) &&
+    (!Object.hasOwn(pagination, 'itemsOptional') || pagination.itemsOptional === true) &&
+    (!Object.hasOwn(pagination, 'flag') || (path(pagination.flag) && !Object.hasOwn(pagination, 'token'))) &&
+    (!Object.hasOwn(pagination, 'token') || pagination.token === 'present-nonempty' || pagination.token === 'present-empty-ends') &&
+    (!Object.hasOwn(pagination, 'pageLimit') || typeof pagination.pageLimit === 'number' &&
+      Number.isSafeInteger(pagination.pageLimit) && pagination.pageLimit > 0 && pagination.pageLimit <= 2147483647) &&
+    text(pagination.parameter) && identifier.test(pagination.parameter);
 }
 
 function admitted(definition: unknown): definition is Definition {
@@ -83,14 +104,15 @@ function admitted(definition: unknown): definition is Definition {
         !metadata.every(key => text(definition[key])))) ||
       (Object.hasOwn(definition, 'errors') && !uniquePairs(definition.errors)) ||
       !admittedRead(read) ||
-      !fields(pagination, ['kind', 'items', 'next', 'parameter'], ['flag']) || pagination.kind !== 'cursor' ||
-      !path(pagination.items) || !path(pagination.next) ||
-      (Object.hasOwn(pagination, 'flag') && !path(pagination.flag)) ||
-      !text(pagination.parameter) || !identifier.test(pagination.parameter) ||
-      pagination.parameter === sizeParameter(read) ||
-      read.fixed?.some(([name]) => !identifier.test(name) ||
-        name === sizeParameter(read) || name === pagination.parameter) ||
+      !admittedPagination(pagination) ||
       !Array.isArray(columns) || columns.length === 0) return false;
+  const size = sizeParameter(read);
+  const cursor = pagination.kind === 'cursor' ? pagination.parameter : undefined;
+  if ((size === undefined) !== (cursor === undefined) ||
+      cursor !== undefined && cursor === size ||
+      read.sizeFirst === true && size === undefined ||
+      read.pageSize !== undefined && pagination.kind === 'cursor' && pagination.pageLimit !== undefined ||
+      read.fixed?.some(([name]) => !identifier.test(name) || name === size || name === cursor)) return false;
   const seen = new Set<string>();
   let keyAdmitted = false;
   for (const column of columns) {
@@ -119,8 +141,12 @@ export function renderDeclaredList(value: unknown, functionName: string): string
   const pair = ([name, value]: Pair) => `(${quoted(name)}, ${quoted(value)})`;
   const {pagination} = original;
   const hooks = original.fields.filter(field => 'derived' in field);
-  const cursor = pagination.flag === undefined ? `TokenAt(${array(pagination.next)})` :
-    `FlaggedToken(flag_at=${array(pagination.flag)}, token_at=${array(pagination.next)})`;
+  const cursor = pagination.kind === 'single' ? 'Single' :
+    pagination.flag !== undefined ? `FlaggedToken(flag_at=${array(pagination.flag)}, token_at=${array(pagination.next)})` :
+    pagination.token !== undefined ? `PresentTokenAt(${array(pagination.next)}, empty_ends=${pagination.token === 'present-empty-ends'})` :
+    `TokenAt(${array(pagination.next)})`;
+  const someText = (value: string | undefined) => value === undefined ? 'None' : `Some(${quoted(value)})`;
+  const pageLimit = original.read.pageSize?.limit ?? (pagination.kind === 'cursor' ? pagination.pageLimit : undefined);
   const withInstallation = original.resourceKind !== undefined;
   return [
     '// Generated by connector-declared-list.mjs. Edit the connector definition.',
@@ -144,10 +170,11 @@ export function renderDeclaredList(value: unknown, functionName: string): string
       }),
       '      ],',
     ] : ['      fixed: [],']),
-    `      size_arg: ${quoted(sizeParameter(original.read))},`,
-    `      cursor_arg: ${quoted(pagination.parameter)},`,
+    `      size_arg: ${someText(sizeParameter(original.read))},`,
+    `      cursor_arg: ${someText(pagination.kind === 'cursor' ? pagination.parameter : undefined)},`,
+    `      size_first: ${original.read.sizeFirst === true},`,
     '    },',
-    `    rows_at: ${array(pagination.items)},`,
+    `    rows_at: ${pagination.itemsOptional ? 'MissingIsEmpty' : 'Required'}(${array(pagination.items)}),`,
     `    cursor: ${cursor},`,
     '    columns: [',
     ...original.fields.map(field => {
@@ -169,10 +196,12 @@ export function renderDeclaredList(value: unknown, functionName: string): string
       '  (spec, resource_kind, target_version, error_prefix, duplicate_error)',
     ] : ['  spec']),
     '}',
-    ...('pageSize' in original.read ? [
+    ...(pageLimit === undefined ? [] : [
       '',
       '///|',
-      `let ${functionName}_page_limit : Int32 = ${original.read.pageSize.limit}`,
+      `let ${functionName}_page_limit : Int32 = ${pageLimit}`,
+    ]),
+    ...('versionHeader' in original.read ? [
       '',
       '///|',
       `let ${functionName}_version_header : (String, String) = (`,

@@ -3,8 +3,9 @@ pub(all) struct RequestSpec {
   path : String
   operation : String
   fixed : Array[(String, String)]
-  size_arg : String
-  cursor_arg : String
+  size_arg : String?
+  cursor_arg : String?
+  size_first : Bool
 }
 
 ///|
@@ -57,14 +58,22 @@ pub fn derived_column(
 ///|
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
+  PresentTokenAt(Array[String], empty_ends~ : Bool)
   FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
+  Single
+}
+
+///|
+pub(all) enum RowsSpec {
+  Required(Array[String])
+  MissingIsEmpty(Array[String])
 }
 
 ///|
 pub(all) struct ListSpec[B] {
   resource : String
   request : RequestSpec
-  rows_at : Array[String]
+  rows_at : RowsSpec
   cursor : CursorSpec
   columns : Array[Column]
   unique_key : String?
@@ -127,7 +136,7 @@ pub(all) enum ListIssue {
   InvalidResponse
   InvalidCursor
   InvalidSelection(String)
-  DuplicateKey
+  DuplicateKey(String)
   InvalidCell(String)
   ProviderError(String)
 }
@@ -256,15 +265,20 @@ fn read_cursor(
   spec : CursorSpec,
   max_bytes : Int32,
 ) -> Result[String?, ListIssue] {
-  let (token, flag) = match spec {
-    TokenAt(path) => (path, None)
-    FlaggedToken(flag_at~, token_at~) => (token_at, Some(flag_at))
+  let (token, flag, form) = match spec {
+    Single => return Ok(None)
+    TokenAt(path) => (path, None, @http.Nullable)
+    PresentTokenAt(path, empty_ends~) =>
+      (path, None, @http.PresentText(empty_ends~))
+    FlaggedToken(flag_at~, token_at~) =>
+      (token_at, Some(flag_at), @http.Nullable)
   }
   @http.rest_cursor_value(
     path => at_path(root, path[:]).map_err(_ => @http.InvalidContinuation),
     token,
     flag,
     max_bytes,
+    form~,
   ).map_err(issue => {
     match issue {
       InvalidResponse => InvalidResponse
@@ -348,9 +362,14 @@ pub fn[B] read_page(
   if spec.check_page is Some(check) && check(binding, input.root) is Err(issue) {
     return Err(issue)
   }
-  guard at_path(input.root, spec.rows_at[:]) is Ok(Some(members)) &&
-    @decode.array_length(members) is Some(count) else {
-    return Err(InvalidResponse)
+  let rows_path = match spec.rows_at {
+    Required(path) | MissingIsEmpty(path) => path
+  }
+  let (members, count) = match at_path(input.root, rows_path[:]) {
+    Ok(Some(members)) if @decode.array_length(members) is Some(count) =>
+      (Some(members), count)
+    Ok(None) if spec.rows_at is MissingIsEmpty(_) => (None, 0)
+    _ => return Err(InvalidResponse)
   }
   if provider_page_limit is Some(limit) && count > limit {
     return Err(InvalidResponse)
@@ -369,7 +388,7 @@ pub fn[B] read_page(
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
   for index in 0..<count {
-    let cursor = @decode.element_at(members, index).unwrap()
+    let cursor = @decode.element_at(members.unwrap(), index).unwrap()
     guard @decode.open_object(cursor) is Ok(row) else {
       return Err(InvalidResponse)
     }
@@ -398,7 +417,7 @@ pub fn[B] read_page(
           return Err(InvalidCell(column.name))
         }
         if seen.contains(id) {
-          return Err(DuplicateKey)
+          return Err(DuplicateKey(id))
         }
         seen[id] = true
         keys.push(id)

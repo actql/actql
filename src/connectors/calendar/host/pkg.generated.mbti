@@ -2,55 +2,17 @@
 package "actql/actql/connectors/calendar/host"
 
 import {
-  "actql/actql/client_local_host",
-  "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk/read_sequence/declared_list",
-  "actql/actql/connectors/calendar/catalog",
-  "actql/actql/execution_relation",
 }
 
 // Values
-pub fn admit_calendar_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
-
-pub fn admit_calendar_source_profile(@client_local_host.InstalledHttpSourceProfile) -> Result[CalendarSourceProfile, @client_local_host.InstalledHttpSourceInstallationIssue]
-
-pub fn calendar_list_operation_route() -> @declared_list.RequestSpec
+pub fn calendar_http_list() -> @declared_list.HttpListDefinition[Unit]
 
 pub let calendar_source_profile_version : String
 
 // Errors
 
 // Types and methods
-pub struct CalendarInstalledList {
-  declaration : @client_row_source_host.RowDeclaration
-  capacity : @execution_relation.ExecutionCapacity
-  config : CalendarListReadLimits
-  target_bytes : Int32
-}
-pub fn CalendarInstalledList::codec(Self, @client_local_host.InstalledHttpSourceReadSelection) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
-pub fn CalendarInstalledList::prepare(CalendarSourceProfile, String) -> Result[Self, @client_local_host.InstalledHttpSourceInstallationIssue]
-
-pub(all) struct CalendarListPageRequest {
-  operation : String
-  path : String
-  query : Array[(String, String)]
-}
-
-pub(all) struct CalendarListReadLimits {
-  response : @catalog.CalendarListLimits
-  progress : @declared_list.PageReadLimits
-  wire_bytes : Int32
-  wire_nodes : Int32
-  wire_depth : Int32
-}
-
-pub struct CalendarSourceProfile {
-  connector_id : String
-  total_response_bytes : Int64
-  read : CalendarListReadLimits
-  max_declaration_bytes : Int32
-  max_declaration_nodes : Int32
-}
 
 // Type aliases
 

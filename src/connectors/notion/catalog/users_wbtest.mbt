@@ -174,7 +174,7 @@ test "Notion duplicate identities and page bounds cannot become truncated succes
     "," +
     row +
     "]}"
-  assert_eq(issue(body, limits()), DuplicateKey)
+  assert_eq(issue(body, limits()), DuplicateKey("original"))
   let body = "{\"object\":\"list\",\"type\":\"user\",\"user\":{},\"has_more\":false,\"next_cursor\":null,\"results\":[" +
     row +
     "]}"
