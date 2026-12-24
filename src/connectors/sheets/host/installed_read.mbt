@@ -4,7 +4,10 @@ pub let sheets_source_profile_version : String = "actql-installed-sheets-source/
 ///|
 fn sheets_source_profile(
   profile : @local.InstalledHttpSourceProfile,
-) -> Result[(String, String, Bool?), @local.InstalledHttpSourceInstallationIssue] {
+) -> Result[
+  (String, String, Bool?),
+  @local.InstalledHttpSourceInstallationIssue,
+] {
   guard profile.fields(["connectorId", "publicationPath", "rangeCommand"])
     is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
@@ -14,8 +17,10 @@ fn sheets_source_profile(
   }
   let command = match @decode.field(fields, "rangeCommand") {
     Missing => None
-    Present(value) if @decode.boolean(value).to_option() == Some(true) => Some(false)
-    Present(value) if @decode.text(value).to_option() == Some("clear") => Some(true)
+    Present(value) if @decode.boolean(value).to_option() == Some(true) =>
+      Some(false)
+    Present(value) if @decode.text(value).to_option() == Some("clear") =>
+      Some(true)
     _ => return Err(Profile)
   }
   Ok((connector_id, path, command))
@@ -63,7 +68,8 @@ pub fn admit_sheets_source(
     return Err(Profile)
   }
   let command = clear_choice is Some(_)
-  let catalog : @local.InstalledProjectedHttpCatalog = if clear_choice is Some(clear) {
+  let catalog : @local.InstalledProjectedHttpCatalog = if clear_choice
+    is Some(clear) {
     match
       @local.restore_installed_http_relation_views(
         adoption,
@@ -74,8 +80,12 @@ pub fn admit_sheets_source(
       ) {
       Ok(AdoptedDeclaration(base)) => {
         guard publication.matches_range_catalog(
-            connector_id, base.catalog, base.contracts, clear, limits,
-          ) else {
+          connector_id,
+          base.catalog,
+          base.contracts,
+          clear,
+          limits,
+        ) else {
           return Err(Profile)
         }
         AdoptedDeclaration(base)
@@ -94,13 +104,15 @@ pub fn admit_sheets_source(
   }
   let reference = if command {
     guard original.managed_root is Some(root) &&
-      @catalog.range_source_account_context(root, original.principal, limits) is Ok(context) else {
+      @catalog.range_source_account_context(root, original.principal, limits)
+      is Ok(context) else {
       return Err(Site)
     }
     guard @catalog.range_reference_construction_bounds(
         @utf8.encode(adoption.origin).length(),
         @utf8.encode(publication.spreadsheet_id).length(),
-      ) is Some(reference_bounds) &&
+      )
+      is Some(reference_bounds) &&
       @local.installed_source_construction_capacity(
         reference_bounds.reference_nodes.to_int64(),
         reference_bounds.reference_bytes.to_int64(),
@@ -108,7 +120,8 @@ pub fn admit_sheets_source(
         reference_bounds.identity_nodes.to_int64(),
         2L * reference_bounds.identity_bytes.to_int64(),
         2L * reference_bounds.identity_bytes.to_int64(),
-      ) is Some(reference_budget) &&
+      )
+      is Some(reference_budget) &&
       (adoption.fund)(
         reference_budget.retained_bytes,
         reference_budget.execution_bytes,
@@ -117,20 +130,36 @@ pub fn admit_sheets_source(
     }
     let credential = original.site.credential
     guard @catalog.range_site_binding_cid(
-        context, publication.range_binding(adoption.origin), credential.site_key,
-        credential.site_generation, credential.namespace_id, credential.environment,
-        credential.issuer, credential.signing_key, limits,
-      ) is Ok(binding) &&
+        context,
+        publication.range_binding(adoption.origin),
+        credential.site_key,
+        credential.site_generation,
+        credential.namespace_id,
+        credential.environment,
+        credential.issuer,
+        credential.signing_key,
+        limits,
+      )
+      is Ok(binding) &&
       @catalog.range_reference(
-        adoption.origin, publication.spreadsheet_id, publication.range,
-        publication.catalog_cid, binding, limits,
-      ) is Ok(Object(value)) &&
+        adoption.origin,
+        publication.spreadsheet_id,
+        publication.range,
+        publication.catalog_cid,
+        binding,
+        limits,
+      )
+      is Ok(Object(value)) &&
       value.get("identity_cid") is Some(String(identity)) &&
-      @catalog.canonical_range_reference(Json::object(value), limits) is Ok(wire) else {
+      @catalog.canonical_range_reference(Json::object(value), limits)
+      is Ok(wire) else {
       return Err(Site)
     }
     Some(@local.InstalledHttpSourceReference::{
-      resource: "range_target", column: "target", kind: "sheet_range", wire,
+      resource: "range_target",
+      column: "target",
+      kind: "sheet_range",
+      wire,
       identity,
     })
   } else {
@@ -150,9 +179,13 @@ pub fn admit_sheets_source(
       match selection.target_resource() {
         Some("range_target") if command =>
           sheets_range_target_codec(publication, selection, projection)
-        Some("rows") => sheets_grid_read_codec(
-          publication.spreadsheet_id, publication.range, publication.columns, projection,
-        )
+        Some("rows") =>
+          sheets_grid_read_codec(
+            publication.spreadsheet_id,
+            publication.range,
+            publication.columns,
+            projection,
+          )
         _ => Err(InvalidResponse)
       }
     },
@@ -160,7 +193,12 @@ pub fn admit_sheets_source(
     ..@local.installed_http_source_admission(definition),
     published_catalog_cid: publication.catalog_cid,
     resource_operations: if command {
-      Map([("range_target", [sheets_range_target_operation(publication.spreadsheet_id)])])
+      Map([
+        (
+          "range_target",
+          [sheets_range_target_operation(publication.spreadsheet_id)],
+        ),
+      ])
     } else {
       Map([])
     },

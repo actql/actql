@@ -160,12 +160,15 @@ pub fn range_source_account_context(
   principal : String,
   limits : Limits,
 ) -> Result[String, RangeFailure] {
-  range_content_cid({
-    "version": "actql-installed-row-source-context/0.1",
-    "root": Json(root),
-    "principalId": Json(principal),
-    "connectorRegistration": "sheets",
-  }, limits)
+  range_content_cid(
+    {
+      "version": "actql-installed-row-source-context/0.1",
+      "root": Json(root),
+      "principalId": Json(principal),
+      "connectorRegistration": "sheets",
+    },
+    limits,
+  )
 }
 
 ///|
@@ -180,17 +183,20 @@ pub fn range_site_binding_cid(
   key_id : String,
   limits : Limits,
 ) -> Result[String, RangeFailure] {
-  range_content_cid({
-    "version": "actql-installed-sheets-binding/0.1",
-    "context_cid": Json(context_cid),
-    "binding": binding,
-    "site_key": Json(site_key),
-    "site_generation": Json(site_generation),
-    "namespace_id": Json(namespace_id),
-    "environment": Json(environment),
-    "credential_authority_id": Json(authority),
-    "credential_key_id": Json(key_id),
-  }, limits)
+  range_content_cid(
+    {
+      "version": "actql-installed-sheets-binding/0.1",
+      "context_cid": Json(context_cid),
+      "binding": binding,
+      "site_key": Json(site_key),
+      "site_generation": Json(site_generation),
+      "namespace_id": Json(namespace_id),
+      "environment": Json(environment),
+      "credential_authority_id": Json(authority),
+      "credential_key_id": Json(key_id),
+    },
+    limits,
+  )
 }
 
 ///|
@@ -205,11 +211,12 @@ pub fn range_site_binding_wire_cid(
   key_id : String,
   limits : Limits,
 ) -> Result[String, RangeFailure] {
-  range_parse(binding_wire, limits, "InvalidInstalledSheetsSite")
-  .bind(binding => range_site_binding_cid(
-    context_cid, binding, site_key, site_generation, namespace_id, environment,
-    authority, key_id, limits,
-  ))
+  range_parse(binding_wire, limits, "InvalidInstalledSheetsSite").bind(binding => {
+    range_site_binding_cid(
+      context_cid, binding, site_key, site_generation, namespace_id, environment,
+      authority, key_id, limits,
+    )
+  })
 }
 
 ///|

@@ -144,7 +144,8 @@ pub fn read_installed_comment_profile(
   current_account : Bytes,
 ) -> InstalledCommentProfile? {
   guard installed_repository_field_text(cursor, "accountConfigurationWire")
-    is Some(account) && !account.is_empty() &&
+    is Some(account) &&
+    !account.is_empty() &&
     @utf8.encode(account) == current_account else {
     return None
   }

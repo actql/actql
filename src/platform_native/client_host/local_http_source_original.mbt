@@ -678,7 +678,8 @@ fn adopted_https_site_authority_path(
   path.write_view(authority)
   for name in path_fields {
     guard fields.get(name).bind(value => @decode.text(value).to_option())
-      is Some(value) && !value.is_empty() else {
+      is Some(value) &&
+      !value.is_empty() else {
       return None
     }
     path.write_char('/')

@@ -85,13 +85,16 @@ pub fn sheets_source_grid_limits(
   origin : String,
 ) -> (Int32, @catalog.Limits)? {
   @local.installed_http_source_profile(
-    original, default_origin_units=Some(origin.length()),
+    original,
+    default_origin_units=Some(origin.length()),
   ).dimensions.map(size => {
     (
       Int32::min(size.rows, size.page_size),
       {
-        max_bytes: size.declaration_bytes, max_nodes: size.declaration_nodes,
-        max_depth: size.response_depth, max_cells: 2147483647,
+        max_bytes: size.declaration_bytes,
+        max_nodes: size.declaration_nodes,
+        max_depth: size.response_depth,
+        max_cells: 2147483647,
       },
     )
   })
@@ -118,7 +121,10 @@ fn sheets_range_target_operation(
 ) -> @local.InstalledHttpSourceOperation {
   {
     name: sheets_grid_read_name,
-    route: FixedPath(@catalog.range_target_http_read_path(spreadsheet_id), ExactPath),
+    route: FixedPath(
+      @catalog.range_target_http_read_path(spreadsheet_id),
+      ExactPath,
+    ),
     verb: Get,
     metadata: NoMetadataAuthorization,
     request_headers: [("accept", "application/json")],
@@ -131,16 +137,23 @@ fn sheets_range_target_codec(
   publication : @catalog.SheetsSourcePublication,
   selection : @local.InstalledHttpSourceReadSelection,
   projection : @local.InstalledProjectedHttpRead,
-) -> Result[@local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue], @local.InstalledHttpSourceCodecIssue] {
+) -> Result[
+  @local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue],
+  @local.InstalledHttpSourceCodecIssue,
+] {
   let limits = projection.decode_limits()
   let grid_limits : @catalog.Limits = {
     max_bytes: limits.max_bytes,
     max_nodes: limits.max_nodes,
     max_depth: limits.max_depth,
-    max_cells: sheets_read_cell_limit(limits.max_rows, publication.columns.length()),
+    max_cells: sheets_read_cell_limit(
+      limits.max_rows,
+      publication.columns.length(),
+    ),
   }
   let (_, path, _) = @catalog.range_target_http_read(publication.spreadsheet_id)
-  guard @http.credential_query_target(path, [], projection.target_bytes()) is Some(target) else {
+  guard @http.credential_query_target(path, [], projection.target_bytes())
+    is Some(target) else {
     return Err(InvalidResponse)
   }
   Ok({
@@ -148,7 +161,13 @@ fn sheets_range_target_codec(
       if after is Some(_) {
         Err(InvalidResponse)
       } else {
-        Ok(Some({ operation: sheets_grid_read_name, path: target.text(), body: b"", }))
+        Ok(
+          Some({
+            operation: sheets_grid_read_name,
+            path: target.text(),
+            body: b"",
+          }),
+        )
       }
     },
     retire: None,

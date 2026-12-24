@@ -304,12 +304,18 @@ pub fn sheets_check_source_grid(
 ) -> Result[Unit, SheetsPageFailure] {
   let invalid = ("InvalidInstalledSourceLimits", None)
   guard @source.parse_json(source_profile_wire, {
-      max_input_bytes: 65536, max_nodes: 65536, max_depth: 32,
-    }) is Ok(original) &&
+      max_input_bytes: 65536,
+      max_nodes: 65536,
+      max_depth: 32,
+    })
+    is Ok(original) &&
     @decode.admit(original, {
-      max_nodes: 65536, max_depth: 32, max_string_bytes: 65536,
+      max_nodes: 65536,
+      max_depth: 32,
+      max_string_bytes: 65536,
       max_total_string_bytes: 65536,
-    }) is Ok(original) &&
+    })
+    is Ok(original) &&
     @sheets_host.sheets_source_grid_limits(original, origin)
     is Some((page_rows, declaration_bounds)) else {
     return Err(invalid)
@@ -318,11 +324,13 @@ pub fn sheets_check_source_grid(
     return Err(sheets_contract_failure(InvalidSchema))
   }
   @catalog.check_range(
-    { sheet_id, start_row, end_row, start_column, end_column, }, columns,
+    { sheet_id, start_row, end_row, start_column, end_column, },
+    columns,
     {
       ..declaration_bounds,
       max_cells: @sheets_host.sheets_read_cell_limit(
-        page_rows, columns.length(),
+        page_rows,
+        columns.length(),
       ),
     },
   ).map_err(sheets_contract_failure)

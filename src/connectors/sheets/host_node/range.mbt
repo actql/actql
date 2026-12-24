@@ -76,8 +76,15 @@ pub fn sheets_range_site_binding_cid(
   max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_site_binding_wire_cid(
-    context_cid, binding_wire, site_key, site_generation, namespace_id,
-    environment, authority, key_id, { max_bytes, max_nodes, max_depth, max_cells, },
+    context_cid,
+    binding_wire,
+    site_key,
+    site_generation,
+    namespace_id,
+    environment,
+    authority,
+    key_id,
+    { max_bytes, max_nodes, max_depth, max_cells, },
   )
 }
 

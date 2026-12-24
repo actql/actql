@@ -4526,7 +4526,10 @@ fn start_bounded_binding_rows_with_input(
     }
   }
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  let workspace = { ..working_row_workspace(generated, max_entries), after_reservation, }
+  let workspace = {
+    ..working_row_workspace(generated, max_entries),
+    after_reservation,
+  }
   // The scope retains every admitted input root alongside the unchanged
   // transient expression allowance. max_entries alone is not a row ceiling.
   let scope_limit = if logical is Some(_) {

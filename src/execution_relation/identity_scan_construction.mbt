@@ -368,7 +368,10 @@ pub fn completed_relation_identity_scan_slice_capacity(
     let remaining_rows = (IndexedRows::row_count(stream.rows) - stream.row).to_int64()
     let columns = Int64::max(1L, stream.order.columns.length().to_int64())
     let quantum = Int64::min(8192L, remaining_rows * columns).to_int()
-    let quantum = Int32::max(1, Int32::min(quantum, value.max_work - value.work))
+    let quantum = Int32::max(
+      1,
+      Int32::min(quantum, value.max_work - value.work),
+    )
     identity_scan_next_capacity(value, slice=quantum).map(capacity => {
       (capacity, quantum)
     })

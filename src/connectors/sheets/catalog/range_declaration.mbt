@@ -241,8 +241,10 @@ fn range_catalog_with_command(
   range_command_wire : String,
   limits : Limits,
 ) -> Result[RangePublishedCatalog, RangeFailure] {
-  guard range_parse(catalog_wire, limits, "InvalidSheetsRangeInput") is Ok(Object(catalog)) &&
-    range_parse(range_command_wire, limits, "InvalidSheetsRangeInput") is Ok(Object(range_command)) &&
+  guard range_parse(catalog_wire, limits, "InvalidSheetsRangeInput")
+    is Ok(Object(catalog)) &&
+    range_parse(range_command_wire, limits, "InvalidSheetsRangeInput")
+    is Ok(Object(range_command)) &&
     range_command.get("contracts") is Some(Array(additional)) &&
     range_command.get("command") is Some(command) else {
     return Err(range_failure("InvalidSheetsRangeInput"))
@@ -284,9 +286,10 @@ pub fn range_catalog_json(
     declared.get("contracts") is Some(Array(original_contracts)) else {
     return Err(range_failure("InvalidSheetsRangeInput"))
   }
-  let { catalog, command, contracts, cid, } = match range_catalog_with_command(
-    catalog_wire, original_contracts, range_command_wire, limits,
-  ) {
+  let { catalog, command, contracts, cid, } = match
+    range_catalog_with_command(
+      catalog_wire, original_contracts, range_command_wire, limits,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

@@ -57,7 +57,8 @@ pub fn SheetsSourcePublication::views(self : Self, command : Bool) -> Json {
 fn source_site_grid(original : @decode.Cursor) -> GridRange? {
   guard @decode.closed_object(original, [
       "sheetId", "startRow", "endRow", "startColumn", "endColumn",
-    ]) is Ok(fields) else {
+    ])
+    is Ok(fields) else {
     return None
   }
   let integer = name => {
@@ -75,10 +76,14 @@ fn source_site_grid(original : @decode.Cursor) -> GridRange? {
 
 ///|
 fn source_site_column(original : @decode.Cursor) -> Column? {
-  guard @decode.closed_object(original, ["name", "type", "nullable"]) is Ok(fields) &&
+  guard @decode.closed_object(original, ["name", "type", "nullable"])
+    is Ok(fields) &&
     @decode.nonempty_text_field(fields, "name") is Some(name) &&
-    @decode.nonempty_text_field(fields, "type").bind(range_column_type) is Some(cell_type) &&
-    @decode.lookup(fields, "nullable").bind(value => @decode.boolean(value).to_option())
+    @decode.nonempty_text_field(fields, "type").bind(range_column_type)
+    is Some(cell_type) &&
+    @decode.lookup(fields, "nullable").bind(value => {
+      @decode.boolean(value).to_option()
+    })
     is Some(nullable) else {
     return None
   }
@@ -94,7 +99,8 @@ fn source_site_columns_match(
     return false
   }
   for index, column in columns {
-    guard @decode.element_at(original, index).bind(source_site_column) == Some(column) else {
+    guard @decode.element_at(original, index).bind(source_site_column) ==
+      Some(column) else {
       return false
     }
   }
@@ -132,7 +138,8 @@ pub fn read_sheets_source_publication(
         max_page_rows.to_int64() * columns.length().to_int64(),
         limits.max_cells.to_int64(),
       ).to_int(),
-    }) is Ok(_) &&
+    })
+    is Ok(_) &&
     document.get("publication_cid") is Some(String(publication_cid)) else {
     return None
   }
@@ -141,7 +148,9 @@ pub fn read_sheets_source_publication(
     site.get("appendSheetId").bind(value => @decode.int32(value).to_option()) ==
     Some(append_sheet_id) &&
     site.get("gridRange").bind(source_site_grid) == Some(range) &&
-    site.get("columns").map_or(false, value => source_site_columns_match(value, columns)) else {
+    site
+    .get("columns")
+    .map_or(false, value => source_site_columns_match(value, columns)) else {
     return None
   }
   document.remove("publication_cid") |> ignore
@@ -172,8 +181,12 @@ pub fn SheetsSourcePublication::matches_range_catalog(
   }
   guard command is Ok(command) else { return false }
   guard range_catalog_with_command(
-      base_catalog, base_contracts.map(Json::string), command, limits,
-    ) is Ok(restored) else {
+      base_catalog,
+      base_contracts.map(Json::string),
+      command,
+      limits,
+    )
+    is Ok(restored) else {
     return false
   }
   restored.cid == self.catalog_cid
