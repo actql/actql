@@ -11,6 +11,7 @@ pub struct LocalValuesResultExport {
 pub(all) enum LocalValuesResultExportIssue {
   MissingOutput
   UnknownResult
+  Compute(Error)
   Bridge(@execution.ManagedProducerBridgeIssue)
   Export(@publication_host.PublicationOutputExportIssue)
   Transformation(@publication_host.CapturedClientResultTransformationIssue)

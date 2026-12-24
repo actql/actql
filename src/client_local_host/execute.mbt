@@ -95,6 +95,7 @@ pub(all) enum LocalValuesExecutionIssue {
   Estimate(@host_driver.AdaptiveEstimateIssue[@strategy.RunIssue])
   FinalizationLimit
   MissingOutput
+  Compute(Error)
 }
 
 ///|

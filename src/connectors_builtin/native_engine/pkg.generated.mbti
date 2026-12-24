@@ -23,6 +23,10 @@ pub fn installed_compute_engine_capability(String) -> @connector_sdk.CapabilityD
 pub fn installed_native_source_engine(String) -> ((String) -> @remote_resident_host.ResidentSourcePhysical?)?
 
 // Errors
+pub(all) suberror InstalledNativeComputeFailure {
+  Strategy(@host_native.NativeStandardStrategyRunIssue)
+  ResultRead(@host_native.NativeStandardRunPublicationIssue)
+}
 
 // Types and methods
 pub struct InstalledNativeComputeRun {
@@ -30,8 +34,8 @@ pub struct InstalledNativeComputeRun {
 }
 pub fn InstalledNativeComputeRun::close(Self) -> Bool
 pub fn InstalledNativeComputeRun::configured(Self) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
-pub fn InstalledNativeComputeRun::read_result(Self, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[@execution_relation.CompletedOutput?, @host_native.NativeStandardRunPublicationIssue]
-pub fn InstalledNativeComputeRun::tasks(Self, () -> Bool, (@host_native.NativeStandardStrategyRunIssue) -> @client_local_host.LocalValuesExecutionIssue) -> @client_local_host.LocalCapturedCompute
+pub fn InstalledNativeComputeRun::read_result(Self, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[@execution_relation.CompletedOutput?, @client_local_host.LocalValuesResultExportIssue]
+pub fn InstalledNativeComputeRun::tasks(Self, () -> Bool) -> @client_local_host.LocalCapturedCompute
 
 // Type aliases
 

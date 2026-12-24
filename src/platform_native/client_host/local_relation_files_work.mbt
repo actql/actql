@@ -58,7 +58,6 @@ fn close_managed_file_children(held : Array[() -> Bool]) -> Bool {
 priv struct NativeLocalFileComputeBinding {
   compute : NativeLocalFileCompute
   mut installed : @native_engine.InstalledNativeComputeRun?
-  mut failure : NativeClientSourceWorkIssue?
 }
 
 ///|
@@ -719,7 +718,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let registered : NativeLocalFileComputeBinding? = compute_engine.map(compute => {
     compute,
     installed: None,
-    failure: None,
   })
   let bind_compute : @local.ClientInstalledCaptureComputeBinding? = registered.map(selected => {
       (plan, run) => {
@@ -742,12 +740,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           Ok(engine) => {
             selected.installed = Some(engine)
             retain_physical_child(() => engine.close())
-            Some(engine.configured())
+            Ok(engine.configured())
           }
-          Err(primary) => {
-            selected.failure = Some(Work(Compute(primary)))
-            None
-          }
+          Err(primary) => Err(@native_engine.Strategy(primary))
         }
       }
     },
@@ -774,12 +769,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         )
       },
     ) catch {
-      issue =>
-        return refuse(
-          registered
-          .bind(selected => selected.failure)
-          .unwrap_or(InstalledCapture(issue)),
-        )
+      issue => return refuse(InstalledCapture(issue))
     }
   }
   let capture_at = fn(
@@ -1157,13 +1147,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       returned_source_credentials,
     })
   }
-  let selected_compute = registered.bind(selected => {
-    selected.installed.map(compute => {
-      compute.tasks(() => current(true) is Ok(_), issue => {
-        selected.failure = Some(Work(Compute(issue)))
-        @local.Fenced
-      })
-    })
+  let selected_compute = owner.compute.map(compute => {
+    compute.tasks(() => current(true) is Ok(_))
   })
   let tasks = if pre_captured is Some(_) {
     @local.prepare_installed_whole_source_values_scope(
@@ -1235,17 +1220,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         (None, Some(failure)) => failure
         (None, None) =>
           (
-            registered
-            .bind(selected => selected.failure)
-            .unwrap_or_else(() => {
-              model_failure_holder
-              .bind(value => value.val)
-              .unwrap_or(
-                LocalExecution(
-                  @local.local_values_execution_failure_issue(failure),
-                ),
-              )
-            }),
+            model_failure_holder
+            .bind(value => value.val)
+            .unwrap_or(
+              LocalExecution(
+                @local.local_values_execution_failure_issue(failure),
+              ),
+            ),
             None,
           )
       }
@@ -1307,7 +1288,7 @@ fn original_source_compute_failed(
   issue : NativeClientSourceWorkIssue,
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
-  if issue is Work(Compute(physical)) {
+  if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
     return physical.is_data_rejection()
   }
   guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {

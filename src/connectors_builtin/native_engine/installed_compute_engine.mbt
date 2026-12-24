@@ -1,4 +1,10 @@
 ///|
+pub(all) suberror InstalledNativeComputeFailure {
+  Strategy(@driver.NativeStandardStrategyRunIssue)
+  ResultRead(@driver.NativeStandardRunPublicationIssue)
+}
+
+///|
 /// An installed Compute engine bound to the Run's original strategy and
 /// Local module. It does not own or reopen a Source.
 pub struct InstalledNativeComputeRun {
@@ -83,8 +89,10 @@ pub fn InstalledNativeComputeRun::configured(
 pub fn InstalledNativeComputeRun::tasks(
   self : Self,
   current : () -> Bool,
-  refuse : (@driver.NativeStandardStrategyRunIssue) -> @local.LocalValuesExecutionIssue,
 ) -> @local.LocalCapturedCompute {
+  let refuse = issue => {
+    @local.LocalValuesExecutionIssue::Compute(Strategy(issue))
+  }
   {
     select: (task, borrow) => {
       guard @driver.native_standard_strategy_original_task(self.driver, task)
@@ -125,10 +133,7 @@ pub fn InstalledNativeComputeRun::read_result(
   self : Self,
   task : Int32,
   limits : @publication.PublicationOutputExportLimits,
-) -> Result[
-  @execution.CompletedOutput?,
-  @driver.NativeStandardRunPublicationIssue,
-] {
+) -> Result[@execution.CompletedOutput?, @local.LocalValuesResultExportIssue] {
   if task < @strategy.captured_compute_first_task(self.run) {
     return Ok(None)
   }
@@ -139,7 +144,11 @@ pub fn InstalledNativeComputeRun::read_result(
     limits.values,
     limits.payload_wire,
     limits.max_batch_bytes,
-  ).map(output => Some(output))
+  )
+  .map(output => Some(output))
+  .map_err(issue => {
+    @local.LocalValuesResultExportIssue::Compute(ResultRead(issue))
+  })
 }
 
 ///|

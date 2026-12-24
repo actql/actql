@@ -627,6 +627,7 @@ pub suberror ClientInstalledCaptureHostIssue {
   Managed(ClientInstalledManagedRunIssue)
   Run(@strategy.RunIssue)
   Keyed(@publication_host.ClientKeyedRequestIssue)
+  Compute(Error)
   Configuration
 }
 
@@ -636,7 +637,7 @@ pub suberror ClientInstalledCaptureHostIssue {
 pub type ClientInstalledCaptureComputeBinding = (
   ClientInstalledManagedCapturePlan,
   @strategy.CapturedDAG,
-) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]?
+) -> Result[@builtin.ConfiguredComputeHost[@strategy.RunIssue], Error]
 
 ///|
 pub fn open_installed_managed_capture_host(
@@ -1002,9 +1003,17 @@ fn bind_retained_installed_capture_host(
     raise Configuration
   }
   value.source_free_captured = Some(run)
-  let host = match bind_compute {
-    Some(bind) => bind(plan, run)
-    None => bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L)
+  let host : Result[
+    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+    ClientInstalledCaptureHostIssue,
+  ] = match bind_compute {
+    Some(bind) => bind(plan, run).map_err(issue => Compute(issue))
+    None =>
+      match
+        bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L) {
+        Some(host) => Ok(host)
+        None => Err(Configuration)
+      }
   }
   match require_installed_managed_run(value) {
     Err(issue) => {
@@ -1018,11 +1027,11 @@ fn bind_retained_installed_capture_host(
       }
   }
   match host {
-    None => {
+    Err(issue) => {
       ignore(reject_client_local_run(run))
-      raise Configuration
+      raise issue
     }
-    Some(host) => (host, run, plan.sequences)
+    Ok(host) => (host, run, plan.sequences)
   }
 }
 
