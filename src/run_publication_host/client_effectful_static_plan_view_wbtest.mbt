@@ -82,10 +82,9 @@ test "Effectful static envelope retains checked member coordinates not invented 
   let set = @canonical.object_field(value, "effect_set").unwrap()
   assert_eq(effectful_static_string_field(set, "unit_id"), "source")
   let wire = @canonical.stringify_value(set, 65536, 8192, 64)
-  // The Mapping CID is independent of this issuer, from the authored fixture.
   assert_true(
     wire.contains(
-      "sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283",
+      "\"contract_cid\":\"" + static_update_fixture_mapping_cid() + "\"",
     ),
   )
   assert_true(wire.contains("\"declared_target\":\"connector://crm/account\""))

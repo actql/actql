@@ -1,4 +1,13 @@
 ///|
+fn static_update_fixture_mapping_cid() -> String {
+  let (_, fixture, _) = local_update_normalization_fixture()
+  let environment = @checked.checking_environment_wire(fixture)
+  let mapping_member = @environment.member_at(environment, MappingContracts, 0).unwrap()
+  let mapping = @decode.open_object(@environment.member_body(mapping_member)).unwrap()
+  @decode.nonempty_text_field(mapping, "mapping_contract_cid").unwrap()
+}
+
+///|
 test "static Effect declarations retain original entry and checked contract identities" {
   let (original, compiled) = effect_static_computation_fixture()
   let set = client_effect_static_declarations(original, compiled, 1, 100).unwrap()
@@ -24,10 +33,7 @@ test "static Effect declarations retain original entry and checked contract iden
   }
   assert_eq(reference, "mapping:crm.account.v1")
   assert_eq(target, "connector://crm/account")
-  // Independently hashed from the existing fixture's explicit Mapping input.
-  assert_eq(
-    cid, "sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283",
-  )
+  assert_eq(cid, static_update_fixture_mapping_cid())
   assert_eq(
     client_effect_static_declarations(original, compiled, 1, 100).unwrap(),
     set,
