@@ -74,7 +74,9 @@ test "a projected query retains the original child path and selected rows" {
     short.declared_query_request(list.request, Some(locator))
     is Err(InvalidResponse),
   )
-  let empty = accepted_list_fixture(b"{\"entries\":[],\"more\":false,\"cursor\":null}")
+  let empty = accepted_list_fixture(
+    b"{\"entries\":[],\"more\":false,\"cursor\":null}",
+  )
   guard (codec.consume)(next, empty, 1L)
     is Ok(Rows({ rows_wire: "[]", row_count: 0, row_keys, position: Done, })) else {
     fail("the terminal empty page must retain an empty result")
