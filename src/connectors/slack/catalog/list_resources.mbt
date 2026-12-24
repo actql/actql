@@ -73,12 +73,40 @@ pub fn slack_list_definition(
   if resource == "messages" {
     return Ok(history_channels)
   }
+  slack_regular_list_definition(resource)
+}
+
+///|
+fn slack_regular_list_definition(
+  resource : String,
+) -> Result[SlackListDefinition, @list.ListIssue] {
   for definition in slack_lists {
     if definition.spec.resource == resource {
       return Ok(definition)
     }
   }
   Err(InvalidSelection("resource"))
+}
+
+///|
+/// The regular lists share their original generated schema and provider checks.
+/// The workspace observation still precedes this list on the same Reader.
+pub fn slack_http_list_definition(
+  resource : String,
+) -> Result[@list.HttpListDefinition[Unit], @list.ListIssue] {
+  slack_regular_list_definition(resource).map(definition => {
+    registration: "slack",
+    revision: "slack/0.1",
+    resource_kind: definition.resource_kind,
+    authentication: @http.rest_bearer_auth(),
+    list: {
+      ..definition.spec,
+      check_page: Some((_, root) => slack_response_envelope(root)),
+    },
+    max_page_size: Some(999),
+    request_headers: [("accept", "application/json")],
+    response_headers: ["retry-after"],
+  })
 }
 
 ///|

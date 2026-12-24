@@ -8,25 +8,27 @@ pub struct SlackWorkspaceIdentity {
 }
 
 ///|
-fn workspace_identity_text(
+fn slack_workspace_identity_fields(
   root : @decode.ObjectView,
-  name : String,
-  max_text_bytes : Int32,
-) -> Result[String, @list.ListIssue] {
-  guard @decode.lookup(root, name) is Some(cursor) &&
-    @decode.text(cursor) is Ok(text) &&
-    !text.is_empty() else {
-    return Err(InvalidCell(name))
+  read_identity : (String) -> Result[String, @list.ListIssue],
+) -> Result[(String, String), @list.ListIssue] {
+  if slack_response_envelope(root) is Err(_) {
+    return Err(InvalidResponse)
   }
-  match
-    @admitted.admit_usage(
-      @contract.primitive(@contract.StringType, nullable=false),
-      cursor,
-      { max_nodes: 1, max_depth: 1, max_text_bytes, },
-    ) {
-    Ok(_) => Ok(text)
-    Err(_) => Err(BudgetExceeded)
-  }
+  read_identity("team_id").bind(team_id => {
+    read_identity("user_id").map(user_id => (team_id, user_id))
+  })
+}
+
+///|
+pub fn slack_workspace_observation_matches(
+  root : @decode.ObjectView,
+  workspace_id : String,
+  read_identity : (String) -> Result[String, @list.ListIssue],
+) -> Result[Bool, @list.ListIssue] {
+  slack_workspace_identity_fields(root, read_identity).map(identity => {
+    identity.0 == workspace_id
+  })
 }
 
 ///|
@@ -45,20 +47,13 @@ pub fn project_slack_workspace_identity(
     Ok(input) => input.root
     Err(issue) => return Err(issue)
   }
-  if slack_response_envelope(root) is Err(_) {
-    return Err(InvalidResponse)
-  }
-  let team_id = match
-    workspace_identity_text(root, "team_id", max_identity_bytes) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let user_id = match
-    workspace_identity_text(root, "user_id", max_identity_bytes) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok({ team_id, user_id, response_sha256: @sha.hex(bytes), })
+  slack_workspace_identity_fields(root, name => {
+    @list.bounded_identity_field(root, name, max_identity_bytes)
+  }).map(identity => {
+    team_id: identity.0,
+    user_id: identity.1,
+    response_sha256: @sha.hex(bytes),
+  })
 }
 
 ///|

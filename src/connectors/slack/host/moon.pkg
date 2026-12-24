@@ -1,0 +1,10 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/connectors/slack/catalog" @catalog,
+}
+
+import {
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
+} for "wbtest"

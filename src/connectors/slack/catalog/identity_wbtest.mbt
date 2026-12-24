@@ -43,3 +43,28 @@ test "Slack identity checks actual byte tree and original identity bounds withou
     )
   }
 }
+
+///|
+test "Slack workspace observation uses the original text and admits both identities" {
+  let check = fn(payload : Bytes, selected : String, max_bytes : Int32) {
+    let input = @list.admit_response(payload, 1024, 64, 8).unwrap()
+    slack_workspace_observation_matches(input.root, selected, name => {
+      @list.bounded_identity_field(input.root, name, max_bytes)
+    })
+  }
+  let original = @utf8.encode(
+    (
+      #|{"ok":true,"team_id":"é","user_id":"U1"}
+    ),
+  )
+  assert_true(check(original, "é", 2) is Ok(true))
+  assert_true(check(original, "e\u{0301}", 2) is Ok(false))
+  assert_true(check(original, "é", 1) is Err(BudgetExceeded))
+  let wide_user = @utf8.encode(
+    (
+      #|{"ok":true,"team_id":"é","user_id":"東京"}
+    ),
+  )
+  assert_true(check(wide_user, "é", 5) is Err(BudgetExceeded))
+  assert_true(check(wide_user, "é", 6) is Ok(true))
+}

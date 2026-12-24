@@ -33,6 +33,37 @@ fn issue(bytes : Bytes, bound : @list.DecodeLimits) -> @list.ListIssue raise {
 }
 
 ///|
+test "declared Slack lists keep original IDs and opaque cursors on empty pages" {
+  for
+    (resource, field) in [
+      ("users", "members"),
+      ("channels", "channels"),
+      ("conversations", "channels"),
+    ] {
+    let spec = slack_http_list_definition(resource).unwrap().list
+    assert_eq(spec.unique_key, Some("id"))
+    let empty = @utf8.encode(
+      "{\"ok\":true,\"" +
+      field +
+      "\":[],\"response_metadata\":{\"next_cursor\":\"opaque+/=\"}}",
+    )
+    let input = @list.admit_response(empty, 8192, 512, 16).unwrap()
+    let page = @list.read_page(spec, (), input, limits()).unwrap()
+    assert_eq(page.next_cursor, Some("opaque+/="))
+    assert_true(@list.page_keys(page).is_empty())
+    let body = @utf8.encode(
+      "{\"ok\":false,\"error\":\"ratelimited\",\"" + field + "\":[]}",
+    )
+    let input = @list.admit_response(body, 8192, 512, 16).unwrap()
+    assert_true(
+      @list.read_page(spec, (), input, limits())
+      is Err(ProviderError("ratelimited")),
+    )
+  }
+  assert_true(slack_http_list_definition("messages") is Err(_))
+}
+
+///|
 test "Slack user page retains exact identity profile values nullable absence and opaque continuation" {
   let body =
     #|{"ok":true,"members":[{"id":"U1","name":"original","real_name":"legacy copy","profile":{"real_name":"観測 é","display_name":"","email":null,"title":"bounded vendor extra"},"tz":"Asia/Tokyo","is_bot":false,"deleted":true},{"id":"U2","profile":null}],"response_metadata":{"next_cursor":"a+/= é"},"cache_ts":123}

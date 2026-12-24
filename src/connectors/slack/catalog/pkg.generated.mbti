@@ -3,6 +3,7 @@ package "actql/actql/connectors/slack/catalog"
 
 import {
   "actql/actql/connector_sdk/read_sequence/declared_list",
+  "actql/actql/decode_core",
   "actql/actql/value_admission",
   "moonbitlang/core/debug",
 }
@@ -53,6 +54,8 @@ pub fn slack_command_request_kind(SlackCommandRequest) -> SlackCommandKind
 pub fn slack_command_request_marker(SlackCommandRequest) -> String?
 
 pub fn slack_command_request_path(SlackCommandRequest) -> String
+
+pub fn slack_http_list_definition(String) -> Result[@declared_list.HttpListDefinition[Unit], @declared_list.ListIssue]
 
 pub fn slack_list_definition(String) -> Result[SlackListDefinition, @declared_list.ListIssue]
 
@@ -111,6 +114,8 @@ pub fn slack_message_replies_retained_page_count(SlackMessageReplies) -> Int32
 pub fn slack_message_schema_wire(Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_workspace_identity_matches(SlackWorkspaceIdentity, String) -> Bool
+
+pub fn slack_workspace_observation_matches(@decode_core.ObjectView, String, (String) -> Result[String, @declared_list.ListIssue]) -> Result[Bool, @declared_list.ListIssue]
 
 // Errors
 

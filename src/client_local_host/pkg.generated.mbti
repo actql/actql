@@ -100,6 +100,8 @@ pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @decla
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
+pub fn admit_installed_http_identity_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpIdentityList, InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String]) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
@@ -3275,6 +3277,13 @@ pub(all) enum InstalledEffectResultCaptureIssue {
 type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
+
+pub(all) struct InstalledHttpIdentityList {
+  identity : String
+  request : InstalledHttpSourceRequest
+  list : @declared_list.ListSpec[Unit]
+  observe : (String, @declared_list.PageInput, (String) -> Result[String, @declared_list.ListIssue]) -> Result[Bool, @declared_list.ListIssue]
+}
 
 pub(all) enum InstalledHttpListBinding {
   ProjectResponse((InstalledHttpSourceAcceptedReply, @source_value.ParseLimits) -> Result[@declared_list.ListSpec[Unit], InstalledHttpSourceCodecIssue])
