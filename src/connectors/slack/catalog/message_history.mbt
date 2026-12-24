@@ -24,7 +24,7 @@ pub struct SlackMessageHistoryRequest {
 pub fn prepare_slack_message_history(
   channel : String,
   limits : @list.DecodeLimits,
-  field_contract~ : (String) -> @contract.Contract? = _ => None,
+  field_contract~ : (String) -> @contract.Contract?,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
   if channel.is_empty() ||
     @scalar.admit_utf8_length(channel, limits.max_value_text_bytes) is Err(_) {

@@ -197,7 +197,7 @@ test "Slack history uses the admitted direct-message conversation key" {
   )
   let page = project_slack_list(history_channels, bytes, conversation_limits()).unwrap()
   let channel = @list.page_keys(page.data)[0]
-  let history = prepare_slack_message_history(channel, conversation_limits()).unwrap()
+  let history = prepare_slack_message_history(channel, conversation_limits(), field_contract=_ => None).unwrap()
   let request = begin_slack_message_history(history)
   assert_eq(slack_message_history_request_channel(request), "D-original")
 }

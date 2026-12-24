@@ -1,6 +1,6 @@
 ///|
 fn message_history() -> SlackMessageHistory {
-  prepare_slack_message_history("C1", message_limits()).unwrap()
+  prepare_slack_message_history("C1", message_limits(), field_contract=_ => None).unwrap()
 }
 
 ///|

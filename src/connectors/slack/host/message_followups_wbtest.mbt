@@ -16,6 +16,7 @@ test "Slack history lends the accepted page's opaque cursor then its exclusive t
   let history = @catalog.prepare_slack_message_history(
     "C1",
     followup_message_limits(),
+    field_contract=_ => None,
   ).unwrap()
   let first = @catalog.begin_slack_message_history(history)
   let initial = slack_history_followup_request(first, 1000, 2048).unwrap()
@@ -56,7 +57,7 @@ test "Slack history lends the accepted page's opaque cursor then its exclusive t
 ///|
 test "Slack replies lend the original parent and an exclusive oldest timestamp" {
   let page_limits = followup_message_limits()
-  let history = @catalog.prepare_slack_message_history("C1", page_limits).unwrap()
+  let history = @catalog.prepare_slack_message_history("C1", page_limits, field_contract=_ => None).unwrap()
   let original = @catalog.begin_slack_message_history(history)
   let (page, done) = slack_accept_history_followup(
     history, original, b"{\"ok\":true,\"messages\":[{\"type\":\"message\",\"ts\":\"1.000001\",\"thread_ts\":\"1.000001\",\"text\":\"parent\",\"reply_count\":2}],\"has_more\":false}",
