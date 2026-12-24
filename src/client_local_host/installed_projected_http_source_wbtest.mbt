@@ -95,6 +95,26 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
   let output_only = installed_projected_http_response_capacity(
     limits, 1, 256, two,
   ).unwrap()
+  let layout = installed_projected_list_column_capacity([
+    @list.column("id", StringType, ["id"], nullable=false),
+    @list.column("title", StringType, ["fields", "title"]),
+  ]).unwrap()
+  assert_true(layout.retained_bytes > 0L)
+  let with_layout = installed_projected_http_response_capacity(
+    limits,
+    2,
+    256,
+    two,
+    layout=Some(layout),
+  ).unwrap()
+  assert_eq(
+    with_layout.retained_bytes,
+    prefix.retained_bytes + layout.retained_bytes,
+  )
+  assert_eq(
+    with_layout.execution_bytes,
+    prefix.execution_bytes + layout.execution_bytes,
+  )
   assert_true(
     @execution.execution_capacity_retained_bytes(prefix) >
     @execution.execution_capacity_retained_bytes(single),
@@ -104,10 +124,13 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
     @execution.execution_capacity_execution_bytes(output_only),
   )
   assert_true(
-    installed_projected_http_response_capacity(limits, 2, 256, {
-      ..two,
-      received_bytes: limits.total_response_bytes + 1L,
-    })
+    installed_projected_http_response_capacity(
+      limits,
+      2,
+      256,
+      { ..two, received_bytes: limits.total_response_bytes + 1L, },
+      layout=Some(layout),
+    )
     is Err(ResponseCapacity),
   )
 }

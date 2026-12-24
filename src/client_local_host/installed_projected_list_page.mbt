@@ -1,10 +1,7 @@
 ///|
 pub(all) struct InstalledHttpListObservation {
   request : InstalledHttpSourceRequest
-  observe : (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
-    Unit,
-    InstalledHttpSourceCodecIssue,
-  ]
+  observe : (@list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue]
 }
 
 ///|
@@ -14,18 +11,28 @@ pub(all) enum InstalledHttpListVerification {
 }
 
 ///|
-/// The preparation codec receives an accepted original response and the same
-/// body parser limits the projected reader reserves for each response.
+pub(all) enum InstalledHttpListBinding {
+  ProjectResponse(
+    (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
+      @list.ListSpec[Unit],
+      InstalledHttpSourceCodecIssue,
+    ],
+  )
+  AdoptedColumns(
+    @list.ListSpec[Unit],
+    (@list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue],
+  )
+}
+
+///|
+/// The same Reader binds the list after accepting its preparation reply.
 pub(all) struct InstalledHttpListPreparation {
   observations : Array[InstalledHttpListObservation]
   verification : InstalledHttpListVerification?
   /// Supplying query arguments keeps the cursor opaque on the original path.
   page_query : ((Int32, String?) -> Array[(String, String)])?
   request : InstalledHttpSourceRequest
-  prepare : (InstalledHttpSourceAcceptedReply, @source.ParseLimits) -> Result[
-    @list.ListSpec[Unit],
-    InstalledHttpSourceCodecIssue,
-  ]
+  binding : InstalledHttpListBinding
 }
 
 ///|
@@ -39,9 +46,20 @@ pub fn admit_installed_prepared_http_list(
     InstalledHttpSourceCodecIssue,
   ],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  admit_installed_projected_http_source(adoption, definition, (selection, read) => {
-    setup(selection).map(preparation => {
-      prepared_http_list_codec(read, preparation)
+  admit_installed_projected_http_source_with_layout(adoption, definition, (
+    selection,
+    read,
+  ) => {
+    setup(selection).bind(preparation => {
+      let layout = match preparation.binding {
+        ProjectResponse(_) => None
+        AdoptedColumns(list, _) =>
+          match installed_projected_list_column_capacity(list.columns) {
+            Some(capacity) => Some(capacity)
+            None => return Err(ResponseCapacity)
+          }
+      }
+      Ok((prepared_http_list_codec(read, preparation), layout))
     })
   })
 }
@@ -98,7 +116,9 @@ fn prepared_http_list_codec(
     consume: (_, reply, _) => {
       match state.val {
         Observing(index) =>
-          (preparation.observations[index].observe)(reply, bounds).map(_ => {
+          preparation.observations[index]
+          .accept(reply, bounds)
+          .map(_ => {
             let next = index + 1
             state.val = if next == preparation.observations.length() {
               Preparing
@@ -108,7 +128,9 @@ fn prepared_http_list_codec(
             Observation
           })
         Preparing =>
-          (preparation.prepare)(reply, bounds).map(original => {
+          preparation.binding
+          .admit(reply, bounds)
+          .map(original => {
             state.val = Reading(original)
             Observation
           })
@@ -144,7 +166,9 @@ fn prepared_http_list_codec(
             }
           })
         Verifying(original, observation) =>
-          (observation.observe)(reply, bounds).map(_ => {
+          observation
+          .accept(reply, bounds)
+          .map(_ => {
             state.val = Reading(original)
             Verified
           })
@@ -152,6 +176,44 @@ fn prepared_http_list_codec(
       }
     },
   }
+}
+
+///|
+fn InstalledHttpListBinding::admit(
+  self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
+  bounds : @source.ParseLimits,
+) -> Result[@list.ListSpec[Unit], InstalledHttpSourceCodecIssue] {
+  match self {
+    ProjectResponse(project) => project(reply, bounds)
+    AdoptedColumns(list, observe) =>
+      admit_prepared_http_list_observation(reply, bounds, observe).map(_ => list)
+  }
+}
+
+///|
+fn InstalledHttpListObservation::accept(
+  self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
+  bounds : @source.ParseLimits,
+) -> Result[Unit, InstalledHttpSourceCodecIssue] {
+  admit_prepared_http_list_observation(reply, bounds, self.observe)
+}
+
+///|
+fn admit_prepared_http_list_observation(
+  reply : InstalledHttpSourceAcceptedReply,
+  bounds : @source.ParseLimits,
+  observe : (@list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue],
+) -> Result[Unit, InstalledHttpSourceCodecIssue] {
+  @list.admit_response(
+    reply.body(),
+    bounds.max_input_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
+  )
+  .map_err(declared_http_list_issue)
+  .bind(observe)
 }
 
 ///|

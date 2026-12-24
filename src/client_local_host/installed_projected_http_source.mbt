@@ -53,6 +53,24 @@ pub fn admit_installed_projected_http_source(
     InstalledHttpSourceCodecIssue,
   ],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  admit_installed_projected_http_source_with_layout(adoption, definition, (
+    selection,
+    read,
+  ) => codec(selection, read).map(original => (original, None)))
+}
+
+///|
+fn admit_installed_projected_http_source_with_layout(
+  adoption : InstalledHttpSourceAdoption,
+  definition : InstalledProjectedHttpSource,
+  codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[
+    (
+      InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+      @execution.ExecutionCapacity?,
+    ),
+    InstalledHttpSourceCodecIssue,
+  ],
+) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
   let limits = match
     installed_declared_http_list_limits(
@@ -131,17 +149,21 @@ pub fn admit_installed_projected_http_source(
         limits,
         bounds: installed_projected_read_bounds(limits, size.request_bytes),
       }
-      codec(selection, projection).map(codec => {
-        ..codec,
-        quota_refusal: definition.quota_refusal,
-        response_capacity: Some((_, reply) => {
-          installed_projected_http_response_capacity(
-            limits,
-            physical_columns,
-            size.request_bytes,
-            reply,
-          )
-        }),
+      codec(selection, projection).map(prepared => {
+        let (codec, layout) = prepared
+        {
+          ..codec,
+          quota_refusal: definition.quota_refusal,
+          response_capacity: Some((_, reply) => {
+            installed_projected_http_response_capacity(
+              limits,
+              physical_columns,
+              size.request_bytes,
+              reply,
+              layout~,
+            )
+          }),
+        }
       })
     },
   })
@@ -153,6 +175,7 @@ fn installed_projected_http_response_capacity(
   columns : Int32,
   request_bytes : Int32,
   reply : InstalledHttpSourceAcceptedReply,
+  layout~ : @execution.ExecutionCapacity? = None,
 ) -> Result[@execution.ExecutionCapacity, InstalledHttpSourceCodecIssue] {
   match
     installed_projected_http_capacity(
@@ -163,7 +186,15 @@ fn installed_projected_http_response_capacity(
       reply.received_responses,
       reply.largest_received_body,
     ) {
-    Some(value) => Ok(value)
+    Some(value) =>
+      match layout {
+        None => Ok(value)
+        Some(layout) =>
+          match @execution.add_execution_capacity(value, layout) {
+            Some(required) => Ok(required)
+            None => Err(ResponseCapacity)
+          }
+      }
     None => Err(ResponseCapacity)
   }
 }

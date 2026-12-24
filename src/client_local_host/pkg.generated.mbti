@@ -3270,9 +3270,14 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub(all) enum InstalledHttpListBinding {
+  ProjectResponse((InstalledHttpSourceAcceptedReply, @source_value.ParseLimits) -> Result[@declared_list.ListSpec[Unit], InstalledHttpSourceCodecIssue])
+  AdoptedColumns(@declared_list.ListSpec[Unit], (@declared_list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue])
+}
+
 pub(all) struct InstalledHttpListObservation {
   request : InstalledHttpSourceRequest
-  observe : (InstalledHttpSourceAcceptedReply, @source_value.ParseLimits) -> Result[Unit, InstalledHttpSourceCodecIssue]
+  observe : (@declared_list.PageInput) -> Result[Unit, InstalledHttpSourceCodecIssue]
 }
 
 pub(all) struct InstalledHttpListPreparation {
@@ -3280,7 +3285,7 @@ pub(all) struct InstalledHttpListPreparation {
   verification : InstalledHttpListVerification?
   page_query : ((Int32, String?) -> Array[(String, String)])?
   request : InstalledHttpSourceRequest
-  prepare : (InstalledHttpSourceAcceptedReply, @source_value.ParseLimits) -> Result[@declared_list.ListSpec[Unit], InstalledHttpSourceCodecIssue]
+  binding : InstalledHttpListBinding
 }
 
 pub(all) enum InstalledHttpListVerification {

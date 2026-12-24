@@ -82,7 +82,7 @@ pub fn installed_salesforce_query_preparation(
     verification: None,
     page_query: None,
     request,
-    prepare: (reply, bounds) => {
+    binding: ProjectResponse((reply, bounds) => {
       let describe_limits = {
         ..describe_limits,
         max_bytes: describe_limits.max_bytes.min(bounds.max_input_bytes),
@@ -98,6 +98,6 @@ pub fn installed_salesforce_query_preparation(
           _ => @local.InstalledHttpSourceCodecIssue::InvalidResponse
         }
       })
-    },
+    }),
   })
 }

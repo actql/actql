@@ -24,14 +24,14 @@ test "a projected query retains the original child path and selected rows" {
     verification: None,
     page_query: None,
     request: describe,
-    prepare: (response, bounds) => {
+    binding: ProjectResponse((response, bounds) => {
       if response.body() != b"original description" {
         return Err(InvalidResponse)
       }
       metadata_bounds.val = Some(bounds)
       descriptions.val += 1
       Ok(list)
-    },
+    }),
   })
   let metadata = (codec.request)(None, 2L).unwrap().unwrap()
   assert_eq(metadata.path, describe.path)
@@ -108,22 +108,26 @@ test "projected lists observe preparation before rows and verify at the declared
   let empty_page = accepted_list_fixture(
     b"{\"entries\":[],\"more\":false,\"cursor\":null}",
   )
-  let original_schema = accepted_list_fixture(b"original schema")
+  let original_schema = accepted_list_fixture(b"{\"original\":\"schema\"}")
   for every_page in [false, true] {
     let trace : Array[String] = []
     let observation = fn(name, expected) -> InstalledHttpListObservation {
       {
         request: { operation: name, path: "/v1/" + name, body: b"", },
-        observe: (reply, _) => {
-          guard reply.body() == expected else { return Err(InvalidResponse) }
+        observe: input => {
+          guard @decode.nonempty_text_field(input.root, "original")
+            is Some(value) &&
+            value == expected else {
+            return Err(InvalidResponse)
+          }
           trace.push(name)
           Ok(())
         },
       }
     }
-    let verify = observation("verify", b"original schema")
+    let verify = observation("verify", "schema")
     let codec = prepared_http_list_codec(read, {
-      observations: [observation("account", b"original account")],
+      observations: [observation("account", "account")],
       page_query: None,
       request: { operation: "schema", path: "/v1/schema", body: b"", },
       verification: Some(
@@ -133,13 +137,14 @@ test "projected lists observe preparation before rows and verify at the declared
           AfterFinalPage(verify)
         },
       ),
-      prepare: (reply, _) => {
-        guard reply.body() == b"original schema" else {
+      binding: AdoptedColumns(list, input => {
+        guard @decode.nonempty_text_field(input.root, "original")
+          is Some("schema") else {
           return Err(InvalidResponse)
         }
         trace.push("schema")
-        Ok(list)
-      },
+        Ok(())
+      }),
     })
     let account = (codec.request)(None, 1L).unwrap().unwrap()
     assert_eq(account.operation, "account")
@@ -149,7 +154,11 @@ test "projected lists observe preparation before rows and verify at the declared
     )
     assert_eq(trace, [])
     assert_true(
-      (codec.consume)(account, accepted_list_fixture(b"original account"), 1L)
+      (codec.consume)(
+        account,
+        accepted_list_fixture(b"{\"original\":\"account\"}"),
+        1L,
+      )
       is Ok(Observation),
     )
     let schema = (codec.request)(None, 1L).unwrap().unwrap()
@@ -186,7 +195,11 @@ test "projected lists observe preparation before rows and verify at the declared
       fail("the empty terminal page still requires verification")
     }
     assert_true(
-      (codec.consume)(request, accepted_list_fixture(b"changed schema"), 0L)
+      (codec.consume)(
+        request,
+        accepted_list_fixture(b"{\"original\":\"wrong schema\"}"),
+        0L,
+      )
       is Err(InvalidResponse),
     )
     assert_true((codec.consume)(request, original_schema, 0L) is Ok(Verified))
@@ -220,7 +233,7 @@ test "prepared list keeps an ordered query and an opaque cursor on the original 
     observations: [],
     verification: None,
     request: metadata,
-    prepare: (_, _) => Ok(list),
+    binding: ProjectResponse((_, _) => Ok(list)),
     page_query: Some((size, cursor) => {
       let arguments = [
         ("filter", "first"),

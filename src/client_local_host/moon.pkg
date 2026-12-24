@@ -6,6 +6,7 @@ import {
   "actql/actql/capacity_policy" @capacity,
   "actql/actql/capacity_arithmetic" @counts,
   "actql/actql/decode_shape" @shape,
+  "actql/actql/map_capacity",
   "actql/actql/parameter_binding" @parameters,
   "actql/actql/client_source_publication" @source_publication,
   "actql/actql/client_local_preparation" @local_preparation,
