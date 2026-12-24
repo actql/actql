@@ -349,6 +349,7 @@ test "Salesforce registers the adopted publication without resolving the Site co
   let admitted = admit_installed_salesforce_http_source(adoption, {
     principal: "principal-a",
     site,
+    managed_root: None,
   }).unwrap()
   assert_eq(admitted.definition.connector_id, "salesforce")
   assert_eq(
@@ -364,6 +365,7 @@ test "Salesforce registers the adopted publication without resolving the Site co
     admit_installed_salesforce_http_source(adoption, {
       principal: "different-principal",
       site,
+      managed_root: None,
     })
     is Err(Profile),
   )
@@ -371,6 +373,7 @@ test "Salesforce registers the adopted publication without resolving the Site co
     admit_installed_salesforce_http_source({ ..adoption, files: Map([]), }, {
       principal: "principal-a",
       site,
+      managed_root: None,
     })
     is Err(Profile),
   )
