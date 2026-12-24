@@ -78,7 +78,6 @@ pub(all) struct InstalledHttpSourceCompanion {
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
-  connection_subject : String?
   companion : InstalledHttpSourceCompanion?
 }
 
@@ -86,5 +85,5 @@ pub(all) struct InstalledHttpSourceAdmission {
 pub fn installed_http_source_admission(
   definition : InstalledHttpSourceDefinition,
 ) -> InstalledHttpSourceAdmission {
-  { definition, command: None, connection_subject: None, companion: None, }
+  { definition, command: None, companion: None, }
 }

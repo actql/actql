@@ -11,11 +11,18 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 // Errors
 
 // Types and methods
+pub(all) enum InstalledHttpSourceConnection {
+  ConnectorId
+  SiteField(String)
+  HttpsAuthorityAndSiteField(String)
+}
+
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
   site_version : String
   site_fields : Array[String]
-  connection_subject_field : String?
+  connection : InstalledHttpSourceConnection
+  keyless_resource : String?
   node_discovery : Bool
   selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   admit : (@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]

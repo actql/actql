@@ -41,8 +41,7 @@ pub fn admit_sheets_source(
     Err(issue) => return Err(issue)
   }
   guard adoption.profile.dimensions is Some(size) &&
-    adoption.files.get(path) is Some(file) &&
-    adoption.origin.strip_prefix("https://") is Some(authority) else {
+    adoption.files.get(path) is Some(file) else {
     return Err(Profile)
   }
   let limits : @catalog.Limits = {
@@ -105,9 +104,6 @@ pub fn admit_sheets_source(
     },
   ).map(definition => {
     ..@local.installed_http_source_admission(definition),
-    connection_subject: Some(
-      authority.to_owned() + "/" + publication.spreadsheet_id,
-    ),
     companion: if command {
       Some({ catalog_cid: publication.catalog_cid, shared_resources: ["rows"], })
     } else {

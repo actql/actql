@@ -75,7 +75,14 @@ pub fn InstalledHttpSourceReadSelection::columns(self : Self) -> Array[String]? 
 pub fn InstalledHttpSourceReadSelection::target_resource(
   self : Self,
 ) -> String? {
-  match self.selected {
+  installed_http_source_target_resource(self.selected)
+}
+
+///|
+fn installed_http_source_target_resource(
+  selected : ClientInstalledOriginalSourceRead,
+) -> String? {
+  match selected {
     OriginalQueryRead(_, _, acquisition, _) =>
       Some(@row_source_host.row_query_acquisition_target_resource(acquisition))
     OriginalWholeRead(_, _, acquisition, _) =>
@@ -527,10 +534,13 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   still_current : () -> Bool,
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise,
   yield_turn : async () -> Bool noraise,
+  keyless_resource? : String,
 ) -> Result[
   @row_source_host.RowSourceCapture,
   InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
 ] noraise {
+  let keys_required = !(keyless_resource is Some(resource) &&
+    installed_http_source_target_resource(selected) == Some(resource))
   let settled = Ref(false)
   let stop = _ => settled.val || transport_closed()
   let (read, started, borrow, provider) = match selected {
@@ -593,6 +603,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   match
     drive_installed_http_source_pages(
       responses, codec, bind_request, exchange, bounds, provider, current, wait,
+      keys_required,
     ) {
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
@@ -635,6 +646,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   initial_capacity : @execution.ExecutionCapacity?,
   current : () -> Bool,
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise,
+  keys_required : Bool,
 ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
   let (run, _) = match @row_source_host.row_run_response_original(borrow) {
     Ok(value) => value
@@ -816,12 +828,18 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       (codec.consume)(evidence.request, reply, position.remaining_rows)
       .map_err(issue => Codec(issue))
       .bind(consumed => {
+        let projected = consumed.projection
+        let has_keys = match projected {
+          Rows(page) => page.row_keys is Some(_)
+          TypedRows(page) => page.row_keys is Some(_)
+          _ => keys_required
+        }
+        guard has_keys == keys_required else { return Err(ForeignResponse) }
         let count = consumed.observed_rows.to_int64()
         guard count >= 0L && count <= remaining_observed_rows else {
           return Err(RowLimit)
         }
         remaining_observed_rows -= count
-        let projected = consumed.projection
         let keys = match projected {
           TypedRows(page) if codec.response_capacity is Some(_) => page.row_keys
           Rows(page) if codec.response_capacity is Some(_) => page.row_keys

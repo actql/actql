@@ -30,6 +30,51 @@ test "HTTP Source has one adopted budget independent of the protocol" {
 }
 
 ///|
+test "HTTP Source connection uses the registered shape and the same adopted Site" {
+  let original = native_local_operator_settings_cursor(
+    None,
+    (
+      #|{"version":"test-site/0.1","apiOrigin":"https://service.example:8443","credentialAuthorityId":"authority","credentialKeyId":"key","credentialPrivateKeyPath":"/original/key","environment":"test","journalRoot":"/original/journal","namespaceId":"ns","siteKey":"site","siteGeneration":1,"book":"original-book"}
+    ),
+  )
+  let site = @local.admit_installed_http_source_site_with_fields(
+    original,
+    "test-site/0.1",
+    ["book"],
+  ).unwrap()
+  let fields = Map([
+    ("book", @decode.lookup_original_field(original, "book").unwrap()),
+  ])
+  assert_eq(
+    adopted_http_source_connection_subject(
+      HttpsAuthorityAndSiteField("book"),
+      site,
+      fields,
+      "other-connector",
+    ),
+    Some("service.example:8443/original-book"),
+  )
+  assert_eq(
+    adopted_http_source_connection_subject(
+      SiteField("book"),
+      site,
+      fields,
+      "other-connector",
+    ),
+    Some("original-book"),
+  )
+  assert_true(
+    adopted_http_source_connection_subject(
+      HttpsAuthorityAndSiteField("missing"),
+      site,
+      fields,
+      "other-connector",
+    )
+    is None,
+  )
+}
+
+///|
 test "HTTP Source metadata operations require their own adopted resources" {
   let declaration = relation_snapshot_fixture_declaration()
   let operation = (name, metadata) => @local.InstalledHttpSourceOperation::{

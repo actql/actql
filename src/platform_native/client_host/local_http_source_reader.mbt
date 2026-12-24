@@ -31,6 +31,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
   prepare : NativeLocalHttpSourceReaderPrepare[CodecIssue, ExchangeIssue],
   yield_turn : async () -> Bool noraise,
   describe_source? : (String) -> NativeLocalSiteProfile?,
+  keyless_resource? : String,
 ) -> NativeLocalSiteSources {
   let describe = describe_source.unwrap_or(source => {
     @rows.row_declaration_view(profile.declaration, source).map(_ => profile)
@@ -102,6 +103,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         live,
         reader.wait,
         yield_turn,
+        keyless_resource?,
       )
       {
         failure: match capture {

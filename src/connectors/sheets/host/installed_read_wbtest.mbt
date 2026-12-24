@@ -16,7 +16,7 @@ fn sheets_adoption_cursor(wire : String) -> @decode.Cursor {
 }
 
 ///|
-test "Sheets ordinary Source retains the published Catalog and Account subject" {
+test "Sheets ordinary, update, and clear Sources retain their published Catalogs" {
   let columns =
     #|[{"name":"text","nullable":false,"type":"string"},{"name":"amount","nullable":true,"type":"number"}]
   let grid =
@@ -75,7 +75,6 @@ test "Sheets ordinary Source retains the published Catalog and Account subject" 
   }
   assert_eq(admitted.definition.declaration.catalog, original.catalog)
   assert_eq(admitted.definition.declaration.view_bodies, original.view_bodies)
-  assert_eq(admitted.connection_subject, Some("sheet.example:8443/book"))
   assert_true(admitted.companion is None)
   assert_true(
     admit_sheets_source({ ..adoption, origin: "https://foreign.example", })
@@ -150,6 +149,5 @@ test "Sheets ordinary Source retains the published Catalog and Account subject" 
     assert_eq(range.definition.declaration.view_bodies, range_base.view_bodies)
     assert_eq(range.companion.unwrap().catalog_cid, final_cid)
     assert_eq(range.companion.unwrap().shared_resources, ["rows"])
-    assert_eq(range.connection_subject, admitted.connection_subject)
   }
 }

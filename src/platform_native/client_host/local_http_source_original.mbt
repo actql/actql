@@ -20,6 +20,7 @@ pub struct NativeLocalHttpSourceOriginal {
   command : @local.InstalledHttpSourceCommandCredential?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   companion : @local.InstalledHttpSourceCompanion?
+  priv keyless_resource : String?
 }
 
 ///|
@@ -256,6 +257,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       },
       yield_turn,
       describe_source=source => self.describe_source(source),
+      keyless_resource?=self.keyless_resource,
     ),
   )
 }
@@ -521,19 +523,14 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
   let definition = admitted.definition
-  let connection_subject = match
-    (admitted.connection_subject, registration.connection_subject_field) {
-    (Some(subject), None) if !subject.is_empty() => subject
-    (Some(_), _) => return Err(HttpSourceConfiguration(Site))
-    (None, None) => definition.connector_id
-    (None, Some(name)) => {
-      guard site_fields.get(name) is Some(field) &&
-        @decode.text(field) is Ok(subject) &&
-        !subject.is_empty() else {
-        return Err(HttpSourceConfiguration(Site))
-      }
-      subject
-    }
+  guard adopted_http_source_connection_subject(
+      registration.connection,
+      site,
+      site_fields,
+      definition.connector_id,
+    )
+    is Some(connection_subject) else {
+    return Err(HttpSourceConfiguration(Site))
   }
   let command = if site.secret is Resolver { admitted.command } else { None }
   guard native_local_http_source_metadata_resources(profile_cursor, definition)
@@ -580,6 +577,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     command,
     discovery_files: FixedArray::from_array(discovery_files),
     companion: admitted.companion,
+    keyless_resource: registration.keyless_resource,
     describe: {
       connection: registration.name + ":" + connection_subject,
       account: Some(account),
@@ -591,6 +589,34 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       execution_bytes: budget.bounds.execution_bytes,
     },
   })
+}
+
+///|
+/// Connection facts come from the admitted Site cursor, before a reader can
+/// choose any operation. The registration supplies only the assembly rule.
+fn adopted_http_source_connection_subject(
+  rule : @http_sources.InstalledHttpSourceConnection,
+  site : @local.InstalledHttpSourceSite,
+  fields : Map[String, @decode.Cursor],
+  connector_id : String,
+) -> String? {
+  let field = name => {
+    fields
+    .get(name)
+    .bind(value => @decode.text(value).to_option())
+    .filter(value => !value.is_empty())
+  }
+  match rule {
+    ConnectorId => Some(connector_id)
+    SiteField(name) => field(name)
+    HttpsAuthorityAndSiteField(name) => {
+      guard site.origin.strip_prefix("https://") is Some(authority) &&
+        field(name) is Some(value) else {
+        return None
+      }
+      Some(authority.to_owned() + "/" + value)
+    }
+  }
 }
 
 ///|

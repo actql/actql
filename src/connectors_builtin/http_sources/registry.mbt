@@ -1,9 +1,17 @@
 ///|
+pub(all) enum InstalledHttpSourceConnection {
+  ConnectorId
+  SiteField(String)
+  HttpsAuthorityAndSiteField(String)
+}
+
+///|
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
   site_version : String
   site_fields : Array[String]
-  connection_subject_field : String?
+  connection : InstalledHttpSourceConnection
+  keyless_resource : String?
   node_discovery : Bool
   selected_files : ((@local.InstalledHttpSourceProfile) -> Result[
     Array[String],
@@ -26,7 +34,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "calendar",
         site_version: "actql-installed-calendar-site/0.1",
         site_fields: [],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
@@ -44,7 +53,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "gmail",
         site_version: "actql-installed-gmail-site/0.1",
         site_fields: [],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
@@ -60,7 +70,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "github",
         site_version: "actql-installed-github-site/0.1",
         site_fields: ["owner", "repo"],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@github.github_source_selected_files),
         admit: (adoption, _) => {
@@ -76,7 +87,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "hubspot",
         site_version: "actql-installed-hubspot-site/0.1",
         site_fields: [],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@hubspot.hubspot_source_selected_files),
         admit: (adoption, _) => {
@@ -92,7 +104,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "kintone",
         site_version: "actql-installed-kintone-site/0.1",
         site_fields: ["guestSpaceId"],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@kintone.kintone_source_selected_files),
         admit: (adoption, _) => {
@@ -108,7 +121,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "notion",
         site_version: "actql-installed-notion-site/0.1",
         site_fields: [],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {
@@ -128,7 +142,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [
           "apiVersion", "cliAlias", "cliUsername", "connectionRevision", "orgId",
         ],
-        connection_subject_field: Some("orgId"),
+        connection: SiteField("orgId"),
+        keyless_resource: None,
         node_discovery: true,
         selected_files: Some(@salesforce.salesforce_source_selected_files),
         admit: @salesforce.admit_installed_salesforce_http_source,
@@ -140,7 +155,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "sheets",
         site_version: "actql-installed-sheets-site/0.1",
         site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
-        connection_subject_field: None,
+        connection: HttpsAuthorityAndSiteField("spreadsheetId"),
+        keyless_resource: Some("rows"),
         node_discovery: false,
         selected_files: Some(@sheets.sheets_source_selected_files),
         admit: (adoption, _) => @sheets.admit_sheets_source(adoption),
@@ -152,7 +168,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         name: "slack",
         site_version: "actql-installed-slack-site/0.1",
         site_fields: [],
-        connection_subject_field: None,
+        connection: ConnectorId,
+        keyless_resource: None,
         node_discovery: false,
         selected_files: None,
         admit: (adoption, _) => {

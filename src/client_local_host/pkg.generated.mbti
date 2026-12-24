@@ -324,7 +324,7 @@ pub fn cancel_program_validation(ClientProgramValidation) -> Unit
 
 pub fn capture_client_whole_source_snapshot(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, (Int64) -> Bool) -> Result[Bytes, ClientSourceCaptureIssue]
 
-pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
+pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise, keyless_resource? : String) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
 
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
@@ -3220,7 +3220,6 @@ pub fn InstalledHttpSourceAcceptedReply::body(Self) -> Bytes
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
-  connection_subject : String?
   companion : InstalledHttpSourceCompanion?
 }
 

@@ -14,6 +14,8 @@ priv enum HttpSourceStopFixture {
   ProviderQuotaOn403
   ProviderPlain403
   DuplicateTypedKey
+  MissingJsonKeys
+  MissingTypedKeys
   ExhaustedQuotaAfterChild
   ExhaustedAllowanceAfterChild
 }
@@ -237,6 +239,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       ProviderQuotaOn403,
       ProviderPlain403,
       DuplicateTypedKey,
+      MissingJsonKeys,
+      MissingTypedKeys,
       ExhaustedQuotaAfterChild,
       ExhaustedAllowanceAfterChild,
     ] {
@@ -348,6 +352,24 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                   row_count: 1,
                   row_keys: Some(["first-row"]),
                   position: Cursor("unfetched"),
+                }),
+              )
+            MissingJsonKeys =>
+              Ok(
+                Rows({
+                  rows_wire: "[{\"id\":1}]",
+                  row_count: 1,
+                  row_keys: None,
+                  position: Done,
+                }),
+              )
+            MissingTypedKeys =>
+              Ok(
+                TypedRows({
+                  columns: ["id"],
+                  rows: [[]],
+                  row_keys: None,
+                  position: Done,
                 }),
               )
             DuplicateTypedKey if decoded.val == 1 =>
@@ -462,6 +484,11 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         Ok(())
       },
       () => true,
+      keyless_resource?=if scenario is MissingTypedKeys {
+        Some("different-resource")
+      } else {
+        None
+      },
     )
     match captured {
       Err(Row(Physical(RetentionLimit | ExecutionLimit))) if scenario
@@ -471,6 +498,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         is (ProviderQuotaOn429 | ProviderQuotaOn403) => ()
       Err(HttpStatus(403)) if scenario is ProviderPlain403 => ()
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
+      Err(ForeignResponse) if scenario is (MissingJsonKeys | MissingTypedKeys) =>
+        ()
       Err(ProviderQuotaExhausted) if scenario is ExhaustedQuotaAfterChild => ()
       Err(RequestLimit) if scenario is ExhaustedAllowanceAfterChild => ()
       Err(SourceNotCurrent) if scenario is (AfterReceipt | ExpiredObservation) =>
@@ -512,7 +541,14 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       )
     } else {
       assert_eq(sent, [(0, "/read")])
-      assert_eq(decoded.val, if scenario is ExpiredObservation { 1 } else { 0 })
+      assert_eq(
+        decoded.val,
+        if scenario is (ExpiredObservation | MissingJsonKeys | MissingTypedKeys) {
+          1
+        } else {
+          0
+        },
+      )
     }
     assert_eq(
       delays,
@@ -562,20 +598,26 @@ async test "original RowRun settles sequential continuations before sending sibl
     path,
     body: b"",
   }
-  let rows = (id : Int32, position : InstalledHttpSourcePosition) => {
-    InstalledHttpSourceProjection::Rows({
-      rows_wire: "[{\"id\":\{id}}]",
-      row_count: 1,
-      row_keys: Some([id.to_string()]),
-      position,
-    })
-  }
   for
-    (max_responses, too_many_observations) in [
-      (8, false),
-      (5, false),
-      (8, true),
+    (max_responses, too_many_observations, keyless) in [
+      (8, false, false),
+      (5, false, false),
+      (8, true, false),
+      (8, false, true),
     ] {
+    let rows = (id : Int32, position : InstalledHttpSourcePosition) => {
+      let value = if keyless { 1 } else { id }
+      InstalledHttpSourceProjection::Rows({
+        rows_wire: "[{\"id\":\{value}}]",
+        row_count: 1,
+        row_keys: if keyless {
+          None
+        } else {
+          Some([id.to_string()])
+        },
+        position,
+      })
+    }
     let expected_exchanges = if too_many_observations {
       5
     } else {
@@ -716,6 +758,13 @@ async test "original RowRun settles sequential continuations before sending sibl
       () => true,
       _ => Err("unexpected retry"),
       () => true,
+      keyless_resource?=if keyless {
+        Some(
+          @row_source_host.row_input_acquisition_target_resource(acquisition),
+        )
+      } else {
+        None
+      },
     )
     assert_eq(sent, paths[:expected_exchanges].to_owned())
     assert_eq(accepted, sent)
