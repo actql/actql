@@ -56,7 +56,10 @@ fn installed_projected_column_source_extent(
     ObjectText(path, ..) => (path, 0L, 2L, 0L)
     TaggedValue(tag, _) => (tag.path, 1L, 5L, 1L)
     KeyedArrayElements(path, _, _) => (path, 1L, 5L, 1L)
-    Derived(_) => return None
+    // The variant retains one callback reference. The declared Contract is
+    // borrowed by the reader when it checks the projected cell.
+    Derived(_) =>
+      return Some({ record_headers: 1L, reference_slots: 1L, scalar_words: 0L, })
   }
   guard @shape.reference_array_retained_extent(1L, path.capacity().to_int64())
     is Some(array) else {

@@ -86,7 +86,7 @@ pub(all) enum ColumnSource {
   ArrayElements(Array[String], ColumnSource)
   TaggedValue(TaggedListValue, ColumnSource)
   KeyedArrayElements(Array[String], ColumnSource, ListArrayKey)
-  Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
+  Derived((RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue])
 }
 
 pub(all) enum CursorSpec {

@@ -112,6 +112,7 @@ test "projected HTTP capacity counts prior received bodies and rejects a prefix 
   let layout = installed_projected_list_column_capacity([
     @list.column("id", StringType, ["id"], nullable=false),
     @list.column("title", StringType, ["fields", "title"]),
+    @list.derived_column("kind", StringType, (_, _) => Err(InvalidCell("kind"))),
   ]).unwrap()
   let text = @contract.primitive(StringType, nullable=false)
   let nested : @list.Column = {

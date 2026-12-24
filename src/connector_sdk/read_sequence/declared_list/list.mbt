@@ -30,7 +30,7 @@ pub(all) enum ColumnSource {
   ArrayElements(Array[String], ColumnSource)
   TaggedValue(TaggedListValue, ColumnSource)
   KeyedArrayElements(Array[String], ColumnSource, ListArrayKey)
-  Derived((RowInput) -> Result[@admitted.CheckedValue, ListIssue])
+  Derived(ColumnProjection)
 }
 
 ///|
@@ -71,7 +71,7 @@ pub fn derived_column(
   nullable~ : Bool = true,
 ) -> Column {
   let contract = @contract.primitive(primitive, nullable~)
-  { name, contract, source: Derived(row => project(row, contract)), }
+  { name, contract, source: Derived(project), }
 }
 
 ///|
@@ -497,10 +497,10 @@ fn read_cell_at(
 fn read_derived_cell(
   column : Column,
   row : RowInput,
-  derive_value : (RowInput) -> Result[@admitted.CheckedValue, ListIssue],
+  derive_value : ColumnProjection,
   limits : @admitted.Limits,
 ) -> Result[(@admitted.CheckedValue, Int32, Int32), ListIssue] {
-  derive_value(row).bind(value => {
+  derive_value(row, column.contract).bind(value => {
     // Checked enumeration labels are declaration text. The row wire
     // budgets the label; charging it here would refuse existing pages.
     let label_bytes = match (value.value, value.contract.shape) {
