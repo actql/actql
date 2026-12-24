@@ -247,6 +247,7 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     None,
     retained_output=true,
     provider_factory=_ => [],
+    compute_engine=Some(@builtin.duckdb_compute_capability),
   ).unwrap()
   complete_request_capture_preparation(parent, input, plan).unwrap()
   let run = begin_request_capture_managed_run(parent, request).unwrap()

@@ -1350,6 +1350,10 @@ async fn InstalledLocalSubmission::run_computation(
           None,
           declarations=self.file.declared_sources(),
           cooperative=Some(cooperative_read),
+          compute_engine=installation.compute_engine,
+          cooperative_compute=Some(registration => {
+            @engine.installed_engine_compute(physical.engine, registration)
+          }),
         )
         let (configuration, installations) = require_installed_local_submission(
           source

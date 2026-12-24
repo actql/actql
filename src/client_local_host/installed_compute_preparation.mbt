@@ -149,9 +149,6 @@ fn prepare_installed_compute_preparation(
   }
   let compute_capabilities = match compute_engine {
     Some(engine) => [engine]
-    None if owner is Pure(_) &&
-      installed_capture_capacities_are_duckdb(captures) =>
-      [@builtin.duckdb_compute_capability]
     None => []
   }
   let configuration = match

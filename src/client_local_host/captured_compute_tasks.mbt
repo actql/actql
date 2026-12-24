@@ -46,7 +46,7 @@ pub fn prepare_installed_captured_compute_scope(
     @builtin.configured_host_driver(setup),
   )
   guard physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
-    installed_capture_plan_is_duckdb(plan, plan.prepared) else {
+    installed_capture_plan_matches_catalog_queries(plan, plan.prepared) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
   let capacity = plan.capacity_plan

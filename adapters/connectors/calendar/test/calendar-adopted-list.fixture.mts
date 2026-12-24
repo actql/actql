@@ -23,7 +23,7 @@ import {writeDeclaredQuerySource} from '../../../../scripts/fixtures/native-file
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {inspectNativeLocalSourceFixture, residentSourceFixturePermission} from
+import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
@@ -357,15 +357,11 @@ async function declareCalendarFile(source: string, directory: string) {
   account.entries = account.entries.filter(({entry_id}: Entry) => entry_id !== 'read-answer')
     .sort((left: Entry, right: Entry) => left.entry_id.localeCompare(right.entry_id));
   const {sourceOriginal} = await inspectNativeLocalSourceFixture();
-  const {dispatch, estimates, search, imports, transfer_bytes, execution_bytes} = sourceOriginal.native.source;
   const duckdbApi = createRequire(resolveInstalled('@duckdb/node-api'));
   const bindings = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
   const component = bindings.resolve(`@duckdb/node-bindings-${process.platform}-${process.arch}/package.json`);
   const library = join(dirname(component), process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so');
-  run.native.run.compute_engine = {
-    engine: {registration: sourceOriginal.native.source.engine.registration, library},
-    dispatch, estimates, search, imports, transfer_bytes, execution_bytes,
-  };
+  run.native.run.compute_engine = selectFixtureCompute(sourceOriginal.native.source, library);
   await Promise.all([
     writeFile(configPath, canonicalJson(config)), writeFile(accountPath, canonicalJson(account)),
     writeFile(runPath, canonicalJson(run)),

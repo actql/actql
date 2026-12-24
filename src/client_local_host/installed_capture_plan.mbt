@@ -1187,7 +1187,7 @@ pub fn prepared_installed_duckdb_capture_inputs(
   Array[(@planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)],
   Array[@execution.GeneratedSequence],
 )? {
-  guard installed_capture_plan_is_duckdb(plan, prepared) &&
+  guard installed_capture_plan_matches_catalog_queries(plan, prepared) &&
     physical_equal(plan.installed_contracts, installed_contracts) &&
     plan.values_body == values_body &&
     plan.fragment_body == Some(fragment_body) else {
@@ -1217,7 +1217,7 @@ pub fn installed_managed_capture_duckdb_plan_original(
     )
     is Some(_) &&
     value.captured_preparation is Some(plan) &&
-    installed_capture_plan_is_duckdb(plan, prepared) else {
+    installed_capture_plan_matches_catalog_queries(plan, prepared) else {
     return None
   }
   Some(plan)
@@ -1251,7 +1251,7 @@ pub fn installed_managed_duckdb_capture_ledger(
 }
 
 ///|
-fn installed_capture_plan_is_duckdb(
+fn installed_capture_plan_matches_catalog_queries(
   plan : ClientInstalledManagedCapturePlan,
   prepared : @publication_host.PreparedClientProgram,
 ) -> Bool {
@@ -1260,15 +1260,8 @@ fn installed_capture_plan_is_duckdb(
   physical_equal(plan.graph, graph) &&
   plan.captures.length() == plan.transport_execution_bytes.length() &&
   plan.sequences.length() == @strategy.graph_task_count(graph) &&
-  installed_capture_capacities_are_duckdb(plan.captures)
-}
-
-///|
-fn installed_capture_capacities_are_duckdb(
-  captures : Array[ClientInstalledCaptureCapacity],
-) -> Bool {
-  !captures.is_empty() &&
-  captures.all(capacity => {
+  !plan.captures.is_empty() &&
+  plan.captures.all(capacity => {
     !capacity.original_input &&
     capacity.acquisition is None &&
     capacity.provider is None
