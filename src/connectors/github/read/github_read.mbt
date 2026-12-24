@@ -6,17 +6,6 @@ pub(all) enum Resource {
 }
 
 ///|
-pub(all) struct Limits {
-  page_size : Int32
-  max_requests : Int32
-  max_rows : Int32
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_request_bytes : Int32
-}
-
-///|
 pub(all) enum Issue {
   Request(@catalog.GraphqlRequestIssue)
   Decode(@catalog.GraphqlResponseIssue)
@@ -43,7 +32,7 @@ priv enum Lifecycle {
 pub struct GitHubRead {
   repository : @catalog.GraphqlRepository
   resource : Resource
-  limits : Limits
+  limits : @list.ProjectedReadBounds
   priv mut child : Decoder?
   mut pending : String?
   mut comments : @catalog.IssueCommentsRead?
@@ -54,7 +43,7 @@ pub struct GitHubRead {
 pub fn GitHubRead::new(
   repository : @catalog.GraphqlRepository,
   resource : Resource,
-  limits : Limits,
+  limits : @list.ProjectedReadBounds,
 ) -> GitHubRead {
   {
     repository,

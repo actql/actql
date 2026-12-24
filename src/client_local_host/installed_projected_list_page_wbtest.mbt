@@ -6,14 +6,15 @@ test "a projected query retains the original child path and selected rows" {
     request: { ..fixed.request, fixed: [("q", "find title")], },
     columns: fixed.columns + [@list.column("title", StringType, ["title"])],
   }
-  let base = installed_json_source_reader_policy(0, 0).unwrap().limits
+  let limits = {
+    ..installed_json_source_reader_policy(0, 0).unwrap().limits,
+    target_bytes: 64,
+  }
   let read : InstalledProjectedHttpRead = {
     columns: ["title"],
     column_contract: _ => Some(@contract.primitive(StringType, nullable=true)),
-    limits: { ..base, target_bytes: 64, },
-    max_requests: 3,
-    max_request_bytes: 1024,
-    max_rows: 2,
+    limits,
+    bounds: installed_projected_read_bounds(limits, 1024),
   }
   let describe = { operation: "describe", path: "/v1/describe", body: b"", }
   let descriptions = Ref(0)

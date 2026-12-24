@@ -1,6 +1,21 @@
 ///|
 test "projected HTTP rows retain the original key with a bounded selected wire" {
   let base = installed_json_source_reader_policy(0, 0).unwrap().limits
+  let limits = {
+    ..base,
+    page_rows: 2,
+    max_rows: 3,
+    quoted_responses: 4,
+    identity_bytes: 16,
+    wire_bytes: 64,
+    wire_nodes: 16,
+    wire_depth: 8,
+  }
+  let bounds = installed_projected_read_bounds(limits, 1024)
+  assert_eq(bounds.page_size, 2)
+  assert_eq(bounds.max_rows, 3)
+  assert_eq(bounds.max_requests, 4)
+  assert_eq(bounds.max_request_bytes, 1024)
   let projection : InstalledProjectedHttpRead = {
     columns: ["title", "labels"],
     column_contract: index => {
@@ -11,17 +26,8 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
         @contract.array_contract(text, nullable=false)
       }
     },
-    limits: {
-      ..base,
-      page_rows: 2,
-      identity_bytes: 16,
-      wire_bytes: 64,
-      wire_nodes: 16,
-      wire_depth: 8,
-    },
-    max_requests: 4,
-    max_request_bytes: 1024,
-    max_rows: 2,
+    limits,
+    bounds,
   }
   let rows : Array[Json] = [
     {

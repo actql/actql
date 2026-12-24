@@ -4,6 +4,7 @@ import {
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connector_io" @http,
   "actql/actql/connector_read" @progress,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/connectors/github/catalog",
   "moonbitlang/core/encoding/utf8",
 }

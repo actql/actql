@@ -129,6 +129,18 @@ pub(all) struct DecodeLimits {
 }
 
 ///|
+/// The adopted request and response bounds lent to a projected page decoder.
+pub(all) struct ProjectedReadBounds {
+  page_size : Int32
+  max_requests : Int32
+  max_rows : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_request_bytes : Int32
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum ListIssue {
   InvalidLimits

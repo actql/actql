@@ -25,16 +25,23 @@ pub struct InstalledProjectedHttpRead {
   priv columns : Array[String]
   priv column_contract : (Int32) -> @contract.Contract?
   priv limits : InstalledJsonSourceReaderLimits
-  max_requests : Int32
-  max_request_bytes : Int32
-  max_rows : Int32
+  bounds : @list.ProjectedReadBounds
 }
 
 ///|
-pub fn InstalledProjectedHttpRead::decode_limits(
-  self : Self,
-) -> @list.DecodeLimits {
-  installed_declared_http_decode_limits(self.limits)
+fn installed_projected_read_bounds(
+  limits : InstalledJsonSourceReaderLimits,
+  request_bytes : Int32,
+) -> @list.ProjectedReadBounds {
+  {
+    page_size: limits.page_rows,
+    max_requests: limits.quoted_responses,
+    max_rows: limits.max_rows,
+    max_bytes: limits.response_bytes,
+    max_nodes: limits.response_nodes,
+    max_depth: limits.response_depth,
+    max_request_bytes: request_bytes,
+  }
 }
 
 ///|
@@ -126,9 +133,7 @@ pub fn admit_installed_projected_http_source(
         columns,
         column_contract: index => selection.column_contract(index),
         limits,
-        max_requests: size.requests,
-        max_request_bytes: size.request_bytes,
-        max_rows: size.rows,
+        bounds: installed_projected_read_bounds(limits, size.request_bytes),
       }
       codec(selection, projection).map(codec => {
         ..codec,

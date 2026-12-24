@@ -3558,12 +3558,9 @@ pub(all) enum InstalledProjectedHttpCatalog {
 }
 
 pub struct InstalledProjectedHttpRead {
-  max_requests : Int32
-  max_request_bytes : Int32
-  max_rows : Int32
+  bounds : @declared_list.ProjectedReadBounds
   // private fields
 }
-pub fn InstalledProjectedHttpRead::decode_limits(Self) -> @declared_list.DecodeLimits
 pub fn InstalledProjectedHttpRead::project_page(Self, @connector_read.Page[Array[@json.Json]], String, Int64) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue]
 
 pub(all) struct InstalledProjectedHttpSource {

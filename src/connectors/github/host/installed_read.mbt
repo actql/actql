@@ -107,16 +107,7 @@ fn github_installed_codec(
     Some("issue_comments") => Comments
     _ => return Err(InvalidResponse)
   }
-  let bounds = projection.decode_limits()
-  let reader = @github.GitHubRead::new(repository, resource, {
-    page_size: bounds.max_rows,
-    max_requests: projection.max_requests,
-    max_rows: projection.max_rows,
-    max_bytes: bounds.max_bytes,
-    max_nodes: bounds.max_nodes,
-    max_depth: bounds.max_depth,
-    max_request_bytes: projection.max_request_bytes,
-  })
+  let reader = @github.GitHubRead::new(repository, resource, projection.bounds)
   let identity = if resource is Comments { "id" } else { "number" }
   Ok({
     request: (after, _) => {
