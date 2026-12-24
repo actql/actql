@@ -711,18 +711,6 @@ fn original_values_terminal_failure(
   guard failure is Execution(Driver(issue)) else {
     return UnpublishedValues(None)
   }
-  if issue
-    is Configuration(
-      GraphPropertyConflict
-      | GraphEndpointConflict
-      | GraphDeltaRejected(_)
-      | GraphNumericPropertyInput
-      | GraphOutputLimit
-      | GraphSubgraphSelectionRejected
-      | GraphDuplicateNodeKey,
-    ) {
-    return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
-  }
   match issue {
     Configuration(@connector.Execution(@execution.InputLimit)) =>
       return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
@@ -739,6 +727,10 @@ fn original_values_terminal_failure(
           @local_driver.local_managed_failure_cause(issue),
         )
       }
+    // An unclassified InputSet still supplies no determined terminal cause.
+    Configuration(cause) if !(cause is @connector.Execution(@execution.InputSet)) &&
+      cause.is_data_rejection() =>
+      return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
     _ => ()
   }
   match @local_driver.local_managed_failure_budget(issue) {
