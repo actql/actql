@@ -25,13 +25,12 @@ pub fn CalendarInstalledList::prepare(
   let sizing : @local.InstalledHttpSourceReaderSizing = {
     limits: {
       response_bytes: page.max_bytes,
-      total_response_bytes: page.max_bytes.to_int64() *
-      progress.max_pages.to_int64(),
+      total_response_bytes: profile.total_response_bytes,
       response_nodes: page.max_nodes,
       response_depth: page.max_depth,
       page_rows: Int32::min(progress.page_size, progress.max_rows),
       max_rows: progress.max_rows,
-      quoted_responses: progress.max_pages,
+      quoted_responses: progress.max_requests,
       page_size: progress.page_size,
       cursor_bytes: 4L * page.max_cursor_units.to_int64(),
       identity_bytes: page.max_value_text_bytes,
@@ -172,6 +171,7 @@ pub fn admit_calendar_source_definition(
             name: route.operation,
             route: FixedPath(route.path, ExactPath),
             verb: Get,
+            metadata: false,
             request_headers: [("accept", "application/json")],
             response_headers: [],
           },

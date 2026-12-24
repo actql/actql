@@ -55,52 +55,35 @@ fn kintone_source_read_profile(
 ] {
   let text = @decode.nonempty_text_field
   guard cursor.fields([
-      "connectorId", "appId", "resource", "formResource", "fieldCodes", "metadataPath",
-      "queryAliases",
+      "connectorId", "appId", "resource", "fieldCodes", "metadataPath", "queryAliases",
     ])
     is Ok(profile) &&
     text(profile, "connectorId") is Some(connector_id) &&
     text(profile, "appId") is Some(app_id) &&
     kintone_positive_identifier(app_id) &&
     text(profile, "resource") is Some(resource) &&
-    text(profile, "formResource") is Some(form_resource) &&
-    resource != form_resource &&
     @decode.lookup(profile, "fieldCodes").bind(kintone_source_read_fields)
     is Some(fields) &&
     @local.installed_http_source_absolute_path(profile, "metadataPath")
     is Some(metadata_path) &&
+    cursor.dimensions is Some(size) &&
     cursor.limits([
-      "maxResponseBytes", "maxNodes", "maxDepth", "maxFields", "maxNameUnits", "maxColumns",
-      "maxCells", "maxTableRows", "maxValueNodes", "maxValueDepth", "maxValueTextBytes",
-      "maxContractPairs", "maxRequestBytes", "maxRequests", "maxPages", "perPage",
-      "maxRows", "maxDeclarationBytes", "maxDeclarationNodes",
+      "maxFields", "maxNameUnits", "maxColumns", "maxCells", "maxTableRows", "maxValueDepth",
+      "maxContractPairs",
     ])
     is Ok(limits) else {
     return Err(Profile)
   }
   let positive = @local.installed_http_source_positive_int
-  guard positive(limits, "maxResponseBytes") is Some(max_bytes) &&
-    positive(limits, "maxNodes") is Some(max_nodes) &&
-    positive(limits, "maxDepth") is Some(max_depth) &&
-    positive(limits, "maxFields") is Some(max_fields) &&
+  guard positive(limits, "maxFields") is Some(max_fields) &&
     positive(limits, "maxNameUnits") is Some(max_name_units) &&
     positive(limits, "maxColumns") is Some(max_columns) &&
     positive(limits, "maxCells") is Some(max_cells) &&
     positive(limits, "maxTableRows") is Some(max_table_rows) &&
-    positive(limits, "maxValueNodes") is Some(max_value_nodes) &&
     positive(limits, "maxValueDepth") is Some(max_value_depth) &&
-    positive(limits, "maxValueTextBytes") is Some(max_value_text_bytes) &&
     positive(limits, "maxContractPairs") is Some(max_contract_pairs) &&
-    positive(limits, "maxRequestBytes") is Some(max_request_bytes) &&
-    positive(limits, "maxRequests") is Some(max_requests) &&
-    positive(limits, "maxPages") is Some(max_pages) &&
-    positive(limits, "perPage") is Some(per_page) &&
-    positive(limits, "maxRows") is Some(max_rows) &&
-    positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
-    positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
-    per_page <= 500 &&
-    per_page <= max_rows &&
-    max_pages <= max_requests else {
+    size.page_size <= 500 &&
+    size.request_bytes > 0 else {
     return Err(Limits)
   }
   Ok({
@@ -109,12 +92,18 @@ fn kintone_source_read_profile(
     resource,
     fields,
     metadata_path,
-    form: { max_bytes, max_nodes, max_depth, max_fields, max_name_units, },
+    form: {
+      max_bytes: size.response_bytes,
+      max_nodes: size.response_nodes,
+      max_depth: size.response_depth,
+      max_fields,
+      max_name_units,
+    },
     page: {
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_rows: per_page,
+      max_bytes: size.response_bytes,
+      max_nodes: size.response_nodes,
+      max_depth: size.response_depth,
+      max_rows: Int32::min(size.rows, size.page_size),
       max_columns,
       max_cells,
       max_table_rows,
@@ -122,19 +111,19 @@ fn kintone_source_read_profile(
     values: {
       max_columns,
       max_name_bytes: max_name_units,
-      max_nodes: max_value_nodes,
+      max_nodes: size.value_nodes,
       max_depth: max_value_depth,
-      max_text_bytes: max_value_text_bytes,
+      max_text_bytes: size.value_text_bytes,
     },
     declaration: {
-      max_bytes: declaration_bytes,
-      max_nodes: declaration_nodes,
-      max_depth,
+      max_bytes: size.declaration_bytes,
+      max_nodes: size.declaration_nodes,
+      max_depth: size.response_depth,
       max_views: 1,
       max_fields: max_columns,
     },
     max_contract_pairs,
-    max_request_bytes,
+    max_request_bytes: size.request_bytes,
   })
 }
 

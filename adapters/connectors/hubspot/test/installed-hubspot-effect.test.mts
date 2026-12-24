@@ -124,8 +124,8 @@ test('HubSpot Effect identity reobserves the full declared Source through existi
 function aliasedSourceFixture() {
   const source = {version: 'actql-installed-hubspot-source/0.1', connectorId: 'fixture', portalId: '7',
     resources: [{resource: 'companies', objectType: 'companies'}], metadataPath: '/metadata.json',
-    siteProfilePath: '/site.json', metadataResources: {account: 'account', properties: 'properties'},
-    accountConfigurationWire: '{}', limits: {maxResponseBytes: 4096, maxNodes: 1000, maxDepth: 20,
+    siteProfilePath: '/site.json', metadataResources: {'hubspot:account:details': 'account', 'hubspot:properties:read': 'properties'},
+    accountConfigurationWire: '{}', limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 20480, maxNodes: 1000, maxDepth: 20,
       maxProperties: 10, maxNameUnits: 100, maxPages: 2, maxRows: 2, maxRequests: 5, perPage: 1,
       maxColumns: 3, maxCursorUnits: 64, maxValueNodes: 100, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: 100, maxRowsWireDepth: 10,

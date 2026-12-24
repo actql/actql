@@ -1,6 +1,6 @@
 ///|
 let notion_profile_fixture : String =
-  #| {"version":"actql-installed-notion-source/0.1","connectorId":"workspace","siteProfilePath":"/fixture/notion-site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":8192,"maxTotalResponseBytes":24576,"maxNodes":512,"maxDepth":16,"maxRows":2,"maxTotalRows":3,"maxPages":4,"pageSize":2,"maxCursorBytes":128,"maxIdentityBytes":128,"maxTargetBytes":1024,"maxValueNodes":100,"maxValueTextBytes":4096,"maxRowsWireBytes":8192,"maxRowsWireNodes":200,"maxRowsWireDepth":8,"maxDeclarationBytes":4096,"maxDeclarationNodes":1000,"maxSecretBytes":128,"maxCaBytes":16384}}
+  #| {"version":"actql-installed-notion-source/0.1","connectorId":"workspace","siteProfilePath":"/fixture/notion-site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":8192,"maxTotalResponseBytes":24576,"maxNodes":512,"maxDepth":16,"maxRows":3,"maxPages":4,"maxRequests":4,"perPage":2,"maxCursorBytes":128,"maxIdentityBytes":128,"maxTargetBytes":1024,"maxValueNodes":100,"maxValueTextBytes":4096,"maxRowsWireBytes":8192,"maxRowsWireNodes":200,"maxRowsWireDepth":8,"maxDeclarationBytes":4096,"maxDeclarationNodes":1000,"maxSecretBytes":128,"maxCaBytes":16384}}
 
 ///|
 fn notion_read_fixture(wire : String) -> @decode.Cursor {

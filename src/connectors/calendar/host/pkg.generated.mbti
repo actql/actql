@@ -46,6 +46,7 @@ pub(all) struct CalendarListReadLimits {
 
 pub struct CalendarSourceProfile {
   connector_id : String
+  total_response_bytes : Int64
   read : CalendarListReadLimits
   max_declaration_bytes : Int32
   max_declaration_nodes : Int32

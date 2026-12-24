@@ -25,7 +25,7 @@
   "adapters/host-node/duckdb-physical-target.mts": 2,
   "adapters/host-node/effect-control-refusal.test.mts": 1,
   "adapters/host-node/embedded-installation.test.mjs": 19,
-  "adapters/host-node/fixtures/bound-construction-actual.fixture.mjs": 46,
+  "adapters/host-node/fixtures/bound-construction-actual.fixture.mjs": 44,
   "adapters/host-node/fixtures/mock-file-create.fixture.mts": 5,
   "adapters/host-node/fixtures/mock-multiple-targets.fixture.mts": 31,
   "adapters/host-node/fixtures/mock-nullable-update.fixture.mts": 15,

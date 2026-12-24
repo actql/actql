@@ -18,7 +18,7 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
   let profile =
     #|{"version":"actql-installed-hubspot-effect/0.1","connectorId":"crm","sourceProfilePath":"/install/source.json","writes":[{"resource":"companies","fields":["name"],"markerProperty":"marker"}]}
   let source =
-    #|{"version":"actql-installed-hubspot-source/0.1","connectorId":"crm","portalId":"7","siteProfilePath":"/install/site.json","metadataPath":"/install/metadata.json","metadataResources":{"account":"identity","properties":"schema"},"accountConfigurationWire":"{}","resources":[{"resource":"companies","objectType":"companies"}],"limits":{}}
+    #|{"version":"actql-installed-hubspot-source/0.1","connectorId":"crm","portalId":"7","siteProfilePath":"/install/site.json","metadataPath":"/install/metadata.json","metadataResources":{"hubspot:account:details":"identity","hubspot:properties:read":"schema"},"accountConfigurationWire":"{}","resources":[{"resource":"companies","objectType":"companies"}],"limits":{}}
   let site =
     #|{"version":"actql-installed-hubspot-site/0.1","apiOrigin":"https://hubspot.example","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/fixture/key","namespaceId":"test","environment":"test","siteKey":"site","siteGeneration":1,"journalRoot":"/fixture/journal","tokenEnvironment":"HUBSPOT_FIXTURE"}
   let publication =

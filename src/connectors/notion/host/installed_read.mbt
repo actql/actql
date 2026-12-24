@@ -101,12 +101,12 @@ fn prepare_notion_source(
   let sizing : @local.InstalledHttpSourceReaderSizing = {
     limits: {
       response_bytes: response.max_bytes,
-      total_response_bytes: profile.total_response_bytes.to_int64(),
+      total_response_bytes: profile.total_response_bytes,
       response_nodes: response.max_nodes,
       response_depth: response.max_depth,
       page_rows: response.max_rows,
       max_rows: profile.max_rows,
-      quoted_responses: profile.max_pages,
+      quoted_responses: profile.max_requests,
       page_size: profile.page_size,
       cursor_bytes: response.max_cursor_bytes.to_int64(),
       identity_bytes: response.max_identity_bytes,
@@ -170,6 +170,7 @@ fn prepare_notion_source(
         name: route.operation,
         route: FixedPath(route.path, ExactPath),
         verb: Get,
+        metadata: false,
         request_headers: notion_user_list_headers(),
         response_headers: [],
       },

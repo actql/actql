@@ -60,7 +60,7 @@ export const INSTALLED_HUBSPOT_SOURCE_VERSION = 'actql-installed-hubspot-source/
 export const INSTALLED_HUBSPOT_SITE_VERSION = 'actql-installed-hubspot-site/0.1';
 const registration = 'hubspot', revision = 'hubspot/0.1';
 const profileKeys = ['version', 'connectorId', 'portalId', 'resources', 'metadataPath',
-  'siteProfilePath', 'metadataResources', 'accountConfigurationWire', 'limits'];
+  'siteProfilePath', 'metadataResources', 'accountConfigurationWire', 'limits'] as const;
 const siteKeys = ['version', 'apiOrigin', 'credentialAuthorityId', 'credentialKeyId',
   'credentialPrivateKeyPath', 'environment', 'journalRoot', 'namespaceId',
   'siteGeneration', 'siteKey', 'tokenEnvironment'] as const;
@@ -69,6 +69,7 @@ const limitKeys = ['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxProperties',
   'maxCursorUnits', 'maxValueNodes', 'maxValueTextBytes', 'maxRowsWireBytes',
   'maxRowsWireNodes', 'maxRowsWireDepth', 'maxObjects', 'maxDeclarationBytes',
   'maxDeclarationNodes', 'maxSecretBytes'] as const;
+const metadataOperations = ['hubspot:account:details', 'hubspot:properties:read'] as const;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw Object.assign(new Error(code, {cause}), {code});};
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.isWellFormed() &&
   !/[\u0000-\u001f\u007f]/u.test(value);
@@ -86,22 +87,27 @@ export function checkInstalledHubSpotSourceProfile(profile: unknown) {
   if (!closed(profile, profileKeys) || profile.version !== INSTALLED_HUBSPOT_SOURCE_VERSION ||
       !text(profile.connectorId) || typeof profile.portalId !== 'string' || !/^[1-9][0-9]{0,10}$/u.test(profile.portalId) ||
       !absolute(profile.metadataPath) || !absolute(profile.siteProfilePath) ||
-      !text(profile.accountConfigurationWire) || !closed(profile.limits, limitKeys) ||
+      !text(profile.accountConfigurationWire) || !closed(profile.limits, [...limitKeys, 'maxTotalResponseBytes']) ||
       !limitKeys.every(key => positive((profile.limits as Installed['limits'])[key])) ||
-      !closed(profile.metadataResources, ['account', 'properties']) ||
-      !Object.values(profile.metadataResources).every(text) ||
-      profile.metadataResources.account === profile.metadataResources.properties ||
+      !Number.isSafeInteger(profile.limits.maxTotalResponseBytes) || Number(profile.limits.maxTotalResponseBytes) <= 0 ||
+      !closed(profile.metadataResources, metadataOperations) ||
+      !text(profile.metadataResources[metadataOperations[0]]) ||
+      !text(profile.metadataResources[metadataOperations[1]]) ||
+      profile.metadataResources[metadataOperations[0]] === profile.metadataResources[metadataOperations[1]] ||
       !Array.isArray(profile.resources) || profile.resources.length === 0 ||
       profile.resources.length > (profile.limits.maxObjects as number) ||
       !profile.resources.every(value => closed(value, ['resource', 'objectType']) &&
         text(value.resource) && text(value.objectType) &&
         value.objectType !== '.' && value.objectType !== '..') ||
       new Set(profile.resources.map(value => value.resource)).size !== profile.resources.length ||
-      profile.resources.some(value => Object.values(profile.metadataResources as MetadataResources).includes(value.resource)) ||
+      profile.resources.some(value => Object.values(profile.metadataResources as Record<string, unknown>).includes(value.resource)) ||
       (profile.limits.maxPages as number) > (profile.limits.maxRequests as number) ||
       (profile.limits.perPage as number) > (profile.limits.maxRows as number)) fail('InvalidInstalledHubSpotSourceProfile');
   return Object.freeze({...profile, resources: Object.freeze(profile.resources.map(value => Object.freeze({...value}))),
-    limits: Object.freeze({...profile.limits}), metadataResources: Object.freeze({...profile.metadataResources})}) as Installed;
+    limits: Object.freeze({...profile.limits}), metadataResources: Object.freeze({
+      account: profile.metadataResources[metadataOperations[0]],
+      properties: profile.metadataResources[metadataOperations[1]],
+    })}) as Installed;
 }
 
 function checkSite(site: unknown) {

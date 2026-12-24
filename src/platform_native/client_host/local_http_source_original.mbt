@@ -7,7 +7,7 @@ pub struct NativeLocalHttpSourceOriginal {
   max_secret_bytes : Int32
   max_ca_bytes : Int64?
   priv budget : NativeLocalHttpSourceBudget
-  priv operation_policy : Map[String, NativeLocalHttpSourceOperationPolicy]
+  priv metadata_resources : Map[String, String]
   definition : @local.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
@@ -18,13 +18,6 @@ priv struct NativeLocalHttpSourceOperation {
   name : String
   request : (String) -> @credential_resource.NativeCredentialOperation
   route : @local.InstalledHttpSourceRoute
-  metadata_resource : String?
-  max_responses : Int32
-}
-
-///|
-priv struct NativeLocalHttpSourceOperationPolicy {
-  max_responses : Int32
   metadata_resource : String?
 }
 
@@ -67,12 +60,6 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         (@http.NativeHttpMethod::Post, self.budget.max_request_bytes)
       JsonPost => return Err(HttpSourceConfiguration(Limits))
     }
-    let policy = self.operation_policy
-      .get(declared.name)
-      .unwrap_or({
-        max_responses: self.budget.bounds.max_responses,
-        metadata_resource: None,
-      })
     let response_names = declared.response_headers.copy()
     if !response_names.contains("retry-after") {
       response_names.push("retry-after")
@@ -98,14 +85,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         credential: credential_material,
       },
       route: declared.route,
-      metadata_resource: policy.metadata_resource,
-      max_responses: policy.max_responses,
+      metadata_resource: self.metadata_resources.get(declared.name),
     })
-  }
-  guard self.operation_policy
-    .iter()
-    .all(pair => pair.1.metadata_resource is None || names.contains(pair.0)) else {
-    return Err(HttpSourceConfiguration(Profile))
   }
   Ok(
     prepare_native_local_http_site_source(
@@ -174,7 +155,9 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             original,
             scope,
             route,
-            operation.max_responses,
+            // The Reader spends one shared allowance before every exchange,
+            // including retries of the same request under this operation.
+            self.budget.bounds.max_responses,
             input,
             metadata=operation.metadata_resource.map(resource => {
               connection: self.describe.connection,
@@ -423,24 +406,17 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     max_secret_bytes > 0 else {
     return Err(HttpSourceConfiguration(Limits))
   }
-  guard admit_native_local_http_source_budget(
-      profile_cursor,
-      limits,
-      registration.budget,
-    )
-    is Some(budget) else {
+  let profile = @local.installed_http_source_profile(profile_cursor)
+  guard profile.dimensions is Some(dimensions) else {
     return Err(HttpSourceConfiguration(Limits))
   }
   let max_ca_bytes = match @decode.lookup_original_field(limits, "maxCaBytes") {
-    None if registration.budget is TypedPagesWithMetadata => None
-    None => return Err(HttpSourceConfiguration(Limits))
+    None => None
     Some(value) => {
-      guard @decode.int32(value) is Ok(bytes) &&
-        bytes > 0 &&
-        !(registration.budget is PageAndRequestLimits && bytes == 2147483647) else {
+      guard @decode.safe_integer(value) is Ok(bytes) && bytes > 0L else {
         return Err(HttpSourceConfiguration(Limits))
       }
-      Some(bytes.to_int64())
+      Some(bytes)
     }
   }
   let site = match
@@ -453,13 +429,6 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
   let site_fields = Map([])
-  if !(registration.budget is TypedPagesWithMetadata) {
-    guard @local.installed_json_source_reader_policy(0, site.origin.length())
-      is Some(policy) &&
-      max_secret_bytes <= policy.secret_bytes else {
-      return Err(HttpSourceConfiguration(Limits))
-    }
-  }
   for name in registration.site_fields {
     if @decode.lookup_original_field(site_cursor, name) is Some(value) {
       site_fields[name] = value
@@ -468,7 +437,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   let files = match registration.selected_files {
     None => []
     Some(select) =>
-      match select(@local.installed_http_source_profile(profile_cursor)) {
+      match select(profile) {
         Ok(value) => value
         Err(issue) => return Err(HttpSourceConfiguration(issue))
       }
@@ -512,7 +481,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   }
   let definition = match
     (registration.admit)({
-      profile: @local.installed_http_source_profile(profile_cursor),
+      profile,
       origin: site.origin,
       site_fields,
       files: selected_files,
@@ -521,12 +490,8 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
-  guard native_local_http_source_operation_policy(
-      profile_cursor,
-      registration,
-      budget.bounds,
-    )
-    is Some(operation_policy) else {
+  guard native_local_http_source_metadata_resources(profile_cursor, definition)
+    is Some(metadata_resources) else {
     return Err(HttpSourceConfiguration(Profile))
   }
   let account = match
@@ -548,6 +513,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(provider) else {
     return Err(HttpSourceConfiguration(Limits))
   }
+  let columns = definition.declaration.views
+    .iter()
+    .fold(init=1, (width, view) => Int32::max(width, view.fields.length()))
+  let budget = native_local_http_source_budget(dimensions, columns)
   Ok({
     principal: document.principal,
     site,
@@ -556,7 +525,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     max_secret_bytes,
     max_ca_bytes,
     budget,
-    operation_policy,
+    metadata_resources,
     definition,
     credential_capacity,
     describe: {

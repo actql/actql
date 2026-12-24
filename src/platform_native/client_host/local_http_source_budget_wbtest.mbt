@@ -1,60 +1,63 @@
 ///|
-test "installed HTTP Source budgets come from the adopted profile" {
-  let cases = [
-    (
-      @http_sources.PageAndRequestLimits,
-      "",
-      ",\"maxRows\":3,\"maxPages\":2,\"maxRequests\":5,\"perPage\":4",
-      (3, 2, 5, 3, 16384L, 100),
-    ),
-    (
-      @http_sources.CollectionWithDetails,
-      "",
-      ",\"maxRows\":3",
-      (3, 1, 1, 3, 8192L, 100),
-    ),
-    (
-      @http_sources.CollectionWithDetails,
-      ",\"resource\":\"threads\"",
-      ",\"maxThreads\":3,\"maxPages\":2,\"maxTotalResponseBytes\":49152",
-      (3, 2, 5, 1, 49152L, 100),
-    ),
-    (
-      @http_sources.TypedPagesWithMetadata,
-      "",
-      ",\"maxRows\":3,\"maxPages\":2,\"maxRequests\":5,\"perPage\":2,\"maxColumns\":102",
-      (3, 2, 5, 2, 40960L, 102),
-    ),
-    (
-      @http_sources.TypedPagesWithMetadata,
-      "",
-      ",\"maxRows\":3,\"maxPages\":2,\"maxRequests\":300000,\"perPage\":2,\"maxColumns\":8,\"maxRequestBytes\":4096",
-      (3, 2, 300000, 2, 2457600000L, 8),
-    ),
-    (
-      @http_sources.PageAndTotalLimits,
-      "",
-      ",\"maxTotalRows\":9,\"maxRows\":3,\"pageSize\":2,\"maxPages\":4,\"maxTotalResponseBytes\":32768",
-      (9, 4, 4, 2, 32768L, 100),
-    ),
-  ]
-  for (layout, selector, extra, expected) in cases {
-    let wire =
-      $| {"limits":{"maxResponseBytes":8192,"maxNodes":2000,"maxDepth":20\{extra}}\{selector}}
-    let profile = native_local_operator_settings_cursor(None, wire)
-    let limits = @decode.lookup_original_field(profile, "limits").unwrap()
-    let actual = admit_native_local_http_source_budget(profile, limits, layout).unwrap()
-    assert_eq(
-      (
-        actual.bounds.max_rows,
-        actual.bounds.max_pages,
-        actual.bounds.max_responses,
-        actual.bounds.page.max_rows,
-        actual.bounds.transfer_bytes,
-        actual.input.wire.max_columns,
-      ),
-      expected,
-      msg=extra,
-    )
+test "HTTP Source has one adopted budget independent of the protocol" {
+  let wire =
+    #| {"limits":{"maxResponseBytes":8192,"maxNodes":2000,"maxDepth":20,"maxRows":3,"maxPages":2,"maxRequests":300000,"perPage":4,"maxTotalResponseBytes":2457600000,"maxRequestBytes":4096,"maxValueNodes":1000,"maxValueTextBytes":0,"maxDeclarationBytes":200000,"maxDeclarationNodes":20000}}
+  let original = native_local_operator_settings_cursor(None, wire)
+  let profile = @local.installed_http_source_profile(original)
+  let budget = native_local_http_source_budget(profile.dimensions.unwrap(), 102)
+  assert_eq(budget.bounds.max_rows, 3)
+  assert_eq(budget.bounds.max_pages, 2)
+  assert_eq(budget.bounds.max_responses, 300000)
+  assert_eq(budget.bounds.page.max_rows, 3)
+  assert_eq(budget.bounds.transfer_bytes, 2457600000L)
+  assert_eq(budget.bounds.execution_bytes, 8192L)
+  assert_eq(budget.input.wire.max_columns, 102)
+  assert_eq(budget.max_request_bytes, 4096)
+  let fields = profile.limits([]).unwrap()
+  for name in ["maxPages", "maxRows", "maxRequests", "maxTotalResponseBytes"] {
+    assert_true(@decode.lookup(fields, name) is None)
+  }
+}
+
+///|
+test "HTTP Source metadata operations require their own adopted resources" {
+  let declaration = relation_snapshot_fixture_declaration()
+  let operation = (name, metadata) => @local.InstalledHttpSourceOperation::{
+    name,
+    route: FixedPath("/read", ExactPath),
+    verb: Get,
+    metadata,
+    request_headers: [],
+    response_headers: [],
+  }
+  let definition : @local.InstalledHttpSourceDefinition = {
+    connector_id: declaration.connector_id,
+    authentication: @connector_io.rest_bearer_auth(),
+    declaration,
+    capacity: @execution.execution_capacity(0L, 0L).unwrap(),
+    operations: [
+      operation("account", true),
+      operation("schema", true),
+      operation("rows", false),
+    ],
+    codec: _ => Err(InvalidResponse),
+  }
+  let accepted = native_local_operator_settings_cursor(
+    None, "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\"}}",
+  )
+  let mapped = native_local_http_source_metadata_resources(accepted, definition).unwrap()
+  assert_eq(mapped.get("account"), Some("identity"))
+  assert_eq(mapped.get("schema"), Some("columns"))
+  assert_true(mapped.get("rows") is None)
+  let view = declaration.views[0].resource
+  for wire in [
+    "{}",
+    "{\"metadataResources\":{\"account\":\"identity\"}}",
+    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"identity\"}}",
+    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"columns\",\"rows\":\"other\"}}",
+    "{\"metadataResources\":{\"account\":\"identity\",\"schema\":\"" + view + "\"}}",
+  ] {
+    let original = native_local_operator_settings_cursor(None, wire)
+    assert_true(native_local_http_source_metadata_resources(original, definition) is None)
   }
 }

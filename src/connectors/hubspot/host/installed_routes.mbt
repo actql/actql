@@ -41,15 +41,13 @@ pub fn prepare_hubspot_read_routes(
     field_units = Int64::max(field_units, original.field_units)
     columns = Int32::max(columns, original.columns)
   }
-  guard @catalog.source_read_sequence_bounds(
-      profile.max_requests,
-      profile.metadata_limits.max_bytes,
+  guard @catalog.source_read_target_bytes(
       origin.length(),
       profile.portal_id.length(),
       object_units,
       field_units,
     )
-    is Some((transfer_bytes, target_bytes)) else {
+    is Some(target_bytes) else {
     return Err(Limits)
   }
   let specs : Array[@rows.RowRelationViewSpec] = originals.map(original => {
@@ -79,21 +77,22 @@ pub fn prepare_hubspot_read_routes(
       segment,
     )
   }
-  let operation = (name, route) => @local.InstalledHttpSourceOperation::{
+  let operation = (name, route, metadata) => @local.InstalledHttpSourceOperation::{
     name,
     route,
     verb: Get,
+    metadata,
     request_headers: hubspot_read_headers(),
     response_headers: [],
   }
   Ok({
     views: specs,
     operations: [
-      operation(ACCOUNT_OPERATION, FixedPath(account_path, ExactPath)),
-      operation(PROPERTIES_OPERATION, SelectedExactPath(properties_paths)),
-      operation(OBJECTS_OPERATION, SelectedExactPath(objects_paths)),
+      operation(ACCOUNT_OPERATION, FixedPath(account_path, ExactPath), true),
+      operation(PROPERTIES_OPERATION, SelectedExactPath(properties_paths), true),
+      operation(OBJECTS_OPERATION, SelectedExactPath(objects_paths), false),
     ],
-    transfer_bytes: transfer_bytes.to_int64(),
+    transfer_bytes: profile.total_response_bytes,
     target_bytes,
     columns,
   })

@@ -88,9 +88,9 @@ export async function fixture(t: TestContext, entrance: string) {
         resource: {any_of: [resource]}, operation: {any_of: ['read']}, exclusions: []}))});
   const profile = {version: 'actql-installed-hubspot-source/0.1', connectorId: 'hubspot', portalId: '7',
     resources: [{resource: 'companies', objectType: 'companies'}], metadataPath, siteProfilePath,
-    metadataResources: {account: 'account', properties: 'properties'}, accountConfigurationWire,
+    metadataResources: {'hubspot:account:details': 'account', 'hubspot:properties:read': 'properties'}, accountConfigurationWire,
     // Original component's explicit test units; no normal numerical profile adoption.
-    limits: {maxResponseBytes: 4096, maxNodes: 1000, maxDepth: 20, maxProperties: 10,
+    limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 20480, maxNodes: 1000, maxDepth: 20, maxProperties: 10,
       maxNameUnits: 100, maxPages: 2, maxRows: 2, maxRequests: 5, perPage: 1,
       maxColumns: 3, maxCursorUnits: 64, maxValueNodes: 100, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: 100, maxRowsWireDepth: 10,

@@ -61,7 +61,8 @@ function program(id: string) {
 
 
 type ReadCase = 'allowed' | 'missing-account' | 'changed-properties' |
-  'duplicate-key' | 'cursor-at-limit' | 'overfull-page' | 'lost-page' | 'wide';
+  'duplicate-key' | 'cursor-at-limit' | 'overfull-page' | 'lost-page' | 'wide' |
+  'retry-account' | 'retry-account-at-limit';
 
 async function adopt(t: TestContext, outcome: ReadCase) {
   const wide = outcome === 'wide';
@@ -85,7 +86,10 @@ async function adopt(t: TestContext, outcome: ReadCase) {
   let propertiesReads = 0;
   const provider = await openHttpsExchangeFixture(t, {
     faults: outcome === 'lost-page'
-      ? [{kind: 'lose-reply', method: 'GET', pathname: '/crm/v3/objects/companies'}] : [],
+      ? [{kind: 'lose-reply', method: 'GET', pathname: '/crm/v3/objects/companies'}]
+      : outcome === 'retry-account' || outcome === 'retry-account-at-limit'
+        ? [{kind: 'reply', method: 'GET', pathname: '/account-info/v3/details',
+        reply: {status: 429, headers: {'retry-after': '0'}, body: identity}}] : [],
     routes: [
     {method: 'GET', pathname: '/account-info/v3/details', handle(request) {
       assert(request.authorized);
@@ -133,16 +137,18 @@ async function adopt(t: TestContext, outcome: ReadCase) {
   }[];
   const snapshot = snapshots.find(value => value.source_ref === 'connector://hubspot/companies#records');
   assert(snapshot);
+  const maxRequests = outcome === 'cursor-at-limit' || outcome === 'retry-account' ? 6 : 5;
+  const maxResponseBytes = wide ? 8192 : 4096;
   const profile = {
     version: 'actql-installed-hubspot-source/0.1', connectorId: 'hubspot', portalId: '7',
     metadataPath: join(configuration, metadataFile), siteProfilePath: join(configuration, siteFile),
-    metadataResources: {account: 'account', properties: 'properties'}, accountConfigurationWire,
+    metadataResources: {'hubspot:account:details': 'account', 'hubspot:properties:read': 'properties'}, accountConfigurationWire,
     resources: [{resource: 'companies', objectType: 'companies'}],
     queryAliases: [{name: 'hubspot.companies', sourceRef: snapshot.source_ref,
       sourceViewContractCid: snapshot.source_view_contract_cid, schemaContractCid: snapshot.carrier_schema_contract_cid}],
-    limits: {maxResponseBytes: wide ? 8192 : 4096, maxNodes: 1000, maxDepth: 20, maxProperties: wide ? 128 : 10,
+    limits: {maxResponseBytes, maxTotalResponseBytes: maxResponseBytes * maxRequests, maxNodes: 1000, maxDepth: 20, maxProperties: wide ? 128 : 10,
       maxNameUnits: wide ? 2048 : 100, maxPages: outcome === 'cursor-at-limit' ? 3 : 2,
-      maxRows: 2, maxRequests: outcome === 'cursor-at-limit' ? 6 : 5, perPage: 1,
+      maxRows: 2, maxRequests, perPage: 1,
       maxColumns: wide ? 128 : 3, maxCursorUnits: 64, maxValueNodes: wide ? 1000 : 100, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: wide ? 1000 : 100, maxRowsWireDepth: 10,
       maxObjects: 2, maxDeclarationBytes: wide ? 32768 : 4096, maxDeclarationNodes: wide ? 2000 : 1000, maxSecretBytes: 128},
@@ -228,6 +234,34 @@ function assertSucceeded(state: RunState) {
 }
 
 const expectedRequests = paths.map(path => ({method: 'GET', path, authorized: true}));
+
+for (const enoughRequests of [true, false]) {
+  test(`Adopted HubSpot ${enoughRequests ? 'retries a rate-limited account lookup' : 'stops at the request limit after retrying'}`, async t => {
+    const fixture = await adopt(t, enoughRequests ? 'retry-account' : 'retry-account-at-limit');
+    const client = await openSdk(t, fixture, 'Local');
+    try {
+      const submissionRef = client.newSubmission({nonce: 'hubspot-retry-account'});
+      const run = await client.startSource(sql, {format: 'sql', submissionRef});
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+      const retried = [expectedRequests[0], ...expectedRequests];
+      if (enoughRequests) {
+        assertSucceeded(state);
+        assert.deepEqual(await run.result('records').all(), rows);
+        assert.deepEqual(fixture.observed(), retried);
+      } else {
+        assert.equal(state.status, 'failed', JSON.stringify(state));
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_EXECUTION_LIMIT',
+          message: 'Source read exceeded its request limit'});
+        await assert.rejects(run.result('records').all(), {code: 'ResultUnavailable'});
+        assert.deepEqual(fixture.observed(), retried.slice(0, -1));
+      }
+    } finally {
+      await client.close();
+    }
+    fixture.scratch.passed();
+  });
+}
 
 for (const transport of ['Local', 'HTTPS'] as const) {
   test(`Adopted HubSpot CLI and ${transport} SDK share exact paged rows and cold Run results`, async t => {

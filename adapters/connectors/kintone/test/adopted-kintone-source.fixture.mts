@@ -126,9 +126,10 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
     {format: 'pem', type: 'pkcs8'}), {mode: 0o600, flag: 'wx'});
   const metadataFile = 'kintone-original.json', siteFile = 'kintone-site.json';
   const resources = ['form', 'inquiries'].filter(resource => scenario !== (resource === 'form' ? 'form-denied' : 'records-denied'));
+  const maxRequests = scenario === 'last-request' ? 4 : 5;
   const profile = {
     version: 'actql-installed-kintone-source/0.1', connectorId: 'kintone', appId: '12',
-    resource: 'inquiries', formResource: 'form', fieldCodes: fields.slice(1),
+    resource: 'inquiries', metadataResources: {'kintone:form:read': 'form'}, fieldCodes: fields.slice(1),
     metadataPath: join(configuration, metadataFile), siteProfilePath: join(configuration, siteFile),
     accountConfigurationWire: JSON.stringify({version: 'actql-execution-account-config/0.1',
       account_id: 'fixture', entries: resources.map(resource => ({
@@ -137,10 +138,10 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
       }))}),
     queryAliases: [{name: 'kintone.inquiries', sourceRef: selected.source_ref,
       sourceViewContractCid: selected.source_view_contract_cid, schemaContractCid: selected.carrier_schema_contract_cid}],
-    limits: {maxResponseBytes: 8192, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
+    limits: {maxResponseBytes: 8192, maxTotalResponseBytes: 8192 * maxRequests, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
       maxColumns: 8, maxCells: 64, maxTableRows: 16, maxValueNodes: 1000, maxValueDepth: 16,
       maxValueTextBytes: 8192, maxContractPairs: 100, maxRequestBytes: 4096,
-      maxRequests: scenario === 'last-request' ? 4 : 5, maxPages: 2,
+      maxRequests, maxPages: 2,
       perPage: 2, maxSecretBytes: 128,
       maxRows: scenario === 'row-limit-empty' || scenario === 'row-limit-extra' ? 2 : scenario === 'last-page-full' ? 4 : 3,
       maxDeclarationBytes: 200000, maxDeclarationNodes: 20000},
@@ -364,8 +365,13 @@ test('Adopted Kintone cancels the held original Records page without publishing 
     assert.equal(active.status, 'running');
     assert.notEqual(active.control?.physical_stop, 'confirmed');
     assert.deepEqual(observed(), [form, records]);
+    const cancellationStarted = performance.now();
     assert.equal((await run.cancel({signal})).kind, 'accepted');
+    const cancellationAccepted = performance.now();
     const terminal = await run.wait({until: 'terminal', signal});
+    t.diagnostic(JSON.stringify({cancelToAcceptedMs: cancellationAccepted - cancellationStarted,
+      acceptedToPhysicalStopMs: performance.now() - cancellationAccepted,
+      providerReplyStillHeld: true, requests: observed().length}));
     assert.equal(terminal.status, 'cancelled', JSON.stringify(terminal));
     assert.equal(terminal.control?.physical_stop, 'confirmed');
     assert.deepEqual((await submitted).ref, run.ref);

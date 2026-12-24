@@ -53,7 +53,7 @@ const listPath = '/calendar/v3/users/me/calendarList';
 const fixedQuery = 'showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken';
 const targets = [`${listPath}?maxResults=2&${fixedQuery}`,
   `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`];
-const limits = {maxResponseBytes: 4096, maxNodes: 512, maxDepth: 16,
+const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 512, maxDepth: 16,
   maxPages: 2, maxRows: 2, maxRequests: 2, perPage: 2, maxCursorUnits: 128,
   maxValueNodes: 100, maxValueTextBytes: 4096, maxRowsWireBytes: 4096,
   maxRowsWireNodes: 100, maxRowsWireDepth: 8,

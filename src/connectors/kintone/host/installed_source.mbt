@@ -70,11 +70,13 @@ fn kintone_source_declaration(
 ///|
 fn kintone_source_operation(
   target : KintoneHttpTarget,
+  metadata : Bool,
 ) -> @local.InstalledHttpSourceOperation {
   {
     name: target.operation,
     route: FixedPath(target.path, ExactPath),
     verb: JsonPost,
+    metadata,
     request_headers: target.method_override
     .map(value => [("x-http-method-override", value)])
     .unwrap_or([]),
@@ -126,8 +128,8 @@ pub fn admit_kintone_source_definition(
     declaration: record_declaration(original),
     capacity,
     operations: [
-      kintone_source_operation(form),
-      kintone_source_operation(records),
+      kintone_source_operation(form, true),
+      kintone_source_operation(records, false),
     ],
     codec: selection => {
       kintone_source_codec(

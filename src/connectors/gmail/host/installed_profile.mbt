@@ -14,8 +14,8 @@ priv struct GmailSourceProfile {
   read : GmailReadProfile
   wire : GmailSourceProjectionLimits
   max_rows : Int32
-  max_pages : Int32
-  total_response_bytes : Int32
+  max_requests : Int32
+  total_response_bytes : Int64
   max_declaration_bytes : Int32
   max_declaration_nodes : Int32
 }
@@ -46,125 +46,89 @@ fn read_gmail_source_profile(
     ExplicitNull => return Err(Profile)
   }
   let base = [
-    "maxResponseBytes", "maxNodes", "maxDepth", "maxMailboxBytes", "maxTargetBytes",
-    "maxValueNodes", "maxValueTextBytes", "maxRowsWireBytes", "maxRowsWireNodes",
-    "maxRowsWireDepth", "maxDeclarationBytes", "maxDeclarationNodes",
+    "maxMailboxBytes", "maxTargetBytes", "maxRowsWireBytes", "maxRowsWireNodes",
+    "maxRowsWireDepth",
   ]
   let extras = if threads {
     [
-      "maxTotalResponseBytes", "pageSize", "maxPages", "maxThreads", "maxIdBytes",
-      "maxTokenBytes", "maxMessages", "maxLabels", "maxHeaders", "maxHeaderUnits",
+      "maxIdBytes", "maxTokenBytes", "maxMessages", "maxLabels", "maxHeaders", "maxHeaderUnits",
       "maxCommentDepth",
     ]
   } else {
-    ["maxRows"]
+    []
   }
-  guard profile.limits(base + extras) is Ok(limits) else { return Err(Limits) }
-  let minimum_zero = [
-    "maxMessages", "maxLabels", "maxHeaders", "maxHeaderUnits", "maxCommentDepth",
-    "maxValueTextBytes",
-  ]
-  let mut values = []
-  for key in base {
-    guard @decode.required(limits, key).bind(@decode.int32) is Ok(value) &&
-      (value > 0 || (value == 0 && threads && minimum_zero.contains(key))) else {
-      return Err(Limits)
-    }
-    values.push(value)
-  }
-  guard values
-    is [
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_mailbox,
-      target_bytes,
-      max_value_nodes,
-      max_value_text_bytes,
-      wire_bytes,
-      wire_nodes,
-      wire_depth,
-      max_declaration_bytes,
-      max_declaration_nodes,
-    ] &&
-    @utf8.encode(mailbox).length() <= max_mailbox else {
+  guard profile.dimensions is Some(size) &&
+    profile.limits(base + extras) is Ok(limits) else {
     return Err(Limits)
   }
-  values = []
-  for key in extras {
-    guard @decode.required(limits, key).bind(@decode.int32) is Ok(value) &&
-      (value > 0 || (value == 0 && minimum_zero.contains(key))) else {
+  let positive = name => @local.installed_http_source_positive_int(limits, name)
+  let count = name => {
+    @decode.required(limits, name)
+    .bind(@decode.int32)
+    .to_option()
+    .filter(value => value >= 0)
+  }
+  guard positive("maxMailboxBytes") is Some(max_mailbox) &&
+    @utf8.encode(mailbox).length() <= max_mailbox &&
+    positive("maxTargetBytes") is Some(target_bytes) &&
+    positive("maxRowsWireBytes") is Some(wire_bytes) &&
+    positive("maxRowsWireNodes") is Some(wire_nodes) &&
+    positive("maxRowsWireDepth") is Some(wire_depth) else {
+    return Err(Limits)
+  }
+  let read = if threads {
+    guard size.page_size <= 500 &&
+      positive("maxIdBytes") is Some(max_id_bytes) &&
+      positive("maxTokenBytes") is Some(max_token_bytes) &&
+      count("maxMessages") is Some(max_messages) &&
+      count("maxLabels") is Some(max_labels) &&
+      count("maxHeaders") is Some(max_headers) &&
+      count("maxHeaderUnits") is Some(max_header_units) &&
+      count("maxCommentDepth") is Some(max_comment_depth) else {
       return Err(Limits)
     }
-    values.push(value)
-  }
-  let (read, max_rows, max_pages, total_response_bytes) = match values {
-    [max_rows] =>
-      (
-        Labels({
-          max_bytes,
-          max_nodes,
-          max_depth,
-          max_rows,
-          max_value_nodes,
-          max_value_text_bytes,
-        }),
-        max_rows,
-        1,
-        max_bytes,
-      )
-    [
-      total,
-      page_size,
-      pages,
-      rows,
-      max_id_bytes,
-      max_token_bytes,
-      max_messages,
-      max_labels,
-      max_headers,
-      max_header_units,
-      max_comment_depth,
-    ] if page_size <= 500 && pages <= 2147483647 - rows =>
-      (
-        Threads(
-          {
-            max_bytes,
-            max_nodes,
-            max_depth,
-            max_rows: page_size,
-            max_id_bytes,
-            max_token_bytes,
-          },
-          {
-            max_bytes,
-            max_nodes,
-            max_depth,
-            max_messages,
-            max_labels,
-            max_headers,
-            max_header_units,
-            max_comment_depth,
-            max_value_nodes,
-            max_value_text_bytes,
-          },
-          page_size,
-        ),
-        rows,
-        pages,
-        total,
-      )
-    _ => return Err(Limits)
+    Threads(
+      {
+        max_bytes: size.response_bytes,
+        max_nodes: size.response_nodes,
+        max_depth: size.response_depth,
+        max_rows: size.page_size,
+        max_id_bytes,
+        max_token_bytes,
+      },
+      {
+        max_bytes: size.response_bytes,
+        max_nodes: size.response_nodes,
+        max_depth: size.response_depth,
+        max_messages,
+        max_labels,
+        max_headers,
+        max_header_units,
+        max_comment_depth,
+        max_value_nodes: size.value_nodes,
+        max_value_text_bytes: size.value_text_bytes,
+      },
+      size.page_size,
+    )
+  } else {
+    Labels({
+      max_bytes: size.response_bytes,
+      max_nodes: size.response_nodes,
+      max_depth: size.response_depth,
+      max_rows: Int32::min(size.rows, size.page_size),
+      max_value_nodes: size.value_nodes,
+      max_value_text_bytes: size.value_text_bytes,
+    })
   }
   Ok({
     connector_id,
     mailbox,
     read,
     wire: { target_bytes, wire_bytes, wire_nodes, wire_depth, },
-    max_rows,
-    max_pages,
-    total_response_bytes,
-    max_declaration_bytes,
-    max_declaration_nodes,
+    max_rows: size.rows,
+    max_requests: size.requests,
+    total_response_bytes: size.total_response_bytes,
+    max_declaration_bytes: size.declaration_bytes,
+    max_declaration_nodes: size.declaration_nodes,
   })
 }

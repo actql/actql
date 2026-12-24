@@ -253,34 +253,14 @@ export async function boundConstructionActualFixture(t) {
     const accountConfigurationWire = canonicalJson({version: 'actql-execution-account-config/0.1',
       account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
         connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]});
-    const encode = value => Buffer.from(JSON.stringify(value)).toString('base64');
+    const input = {name, site, metadataPath, siteProfilePath, accountConfigurationWire};
     let metadata, value;
     if (provider === 'hubspot') {
-      metadata = {version: 'actql-hubspot-read-metadata/0.1', connectorId: name,
-        portalId: '7', apiOrigin: site.apiOrigin,
-        accountBody: encode({portalId: 7, accountType: 'STANDARD'}),
-        objects: [{resource: 'companies', objectType: 'companies', propertiesBody: encode({results: [
-          {name: 'amount', type: 'number', fieldType: 'number'}]})}]};
-      value = {version: 'actql-installed-hubspot-source/0.1', connectorId: name, portalId: '7',
-        resources: [{resource: 'companies', objectType: 'companies'}], metadataPath, siteProfilePath,
-        metadataResources: {account: 'account', properties: 'properties'}, accountConfigurationWire,
-        limits: {maxResponseBytes: 4096, maxNodes: 1000, maxDepth: 20, maxProperties: 10,
-          maxNameUnits: 100, maxPages: 2, maxRows: 2, maxRequests: 5, perPage: 1,
-          maxColumns: 3, maxCursorUnits: 64, maxValueNodes: 100, maxValueTextBytes: 4096,
-          maxRowsWireBytes: 4096, maxRowsWireNodes: 100, maxRowsWireDepth: 10,
-          maxObjects: 2, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128}};
+      const {boundConstructionSourceOriginal} = await import('../../connectors/hubspot/test/bound-construction-source.fixture.mjs');
+      ({metadata, value} = boundConstructionSourceOriginal(input));
     } else if (provider === 'kintone') {
-      metadata = {version: 'actql-kintone-record-metadata/0.1', connectorId: name,
-        appId: '12', apiOrigin: site.apiOrigin, formBody: encode({revision: '7', properties: {
-          Subject: {code: 'Subject', type: 'SINGLE_LINE_TEXT'}}})};
-      value = {version: 'actql-installed-kintone-source/0.1', connectorId: name, appId: '12',
-        resource: 'inquiries', formResource: 'form', fieldCodes: ['Subject'],
-        metadataPath, siteProfilePath, accountConfigurationWire,
-        limits: {maxResponseBytes: 8192, maxNodes: 2000, maxDepth: 20, maxFields: 16, maxNameUnits: 512,
-          maxColumns: 8, maxCells: 64, maxTableRows: 16, maxValueNodes: 1000, maxValueDepth: 16,
-          maxValueTextBytes: 8192, maxContractPairs: 100, maxRequestBytes: 4096, maxRequests: 6,
-          maxPages: 2, perPage: 2, maxSecretBytes: 128, maxRows: 4,
-          maxDeclarationBytes: 200000, maxDeclarationNodes: 20000}};
+      const {boundConstructionSourceOriginal} = await import('../../connectors/kintone/test/bound-construction-source.fixture.mjs');
+      ({metadata, value} = boundConstructionSourceOriginal(input));
     }
     if (provider === 'snowflake') {
       const {metadataBody, readLimits} = await import('../../connectors/snowflake/test/snowflake-response.fixture.mjs');

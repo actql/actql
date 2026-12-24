@@ -68,7 +68,7 @@ pub fn admit_gmail_source_definition(
     Labels(_) => 0
     Threads(_) => profile.max_rows
   }
-  let requests = profile.max_pages + metadata_responses
+  let requests = profile.max_requests
   let columns = match read {
     Labels(_) => @catalog.gmail_label_list_column_names().length()
     Threads(_) => @catalog.gmail_thread_column_names().length()
@@ -106,7 +106,7 @@ pub fn admit_gmail_source_definition(
   let sizing : @local.InstalledHttpSourceReaderSizing = {
     limits: {
       response_bytes: shape.response_bytes,
-      total_response_bytes: profile.total_response_bytes.to_int64(),
+      total_response_bytes: profile.total_response_bytes,
       response_nodes: shape.response_nodes,
       response_depth: shape.response_depth,
       page_rows: shape.page_rows,
@@ -199,6 +199,7 @@ pub fn admit_gmail_source_definition(
           name: label_list_operation,
           route: FixedPath(path, ExactPath),
           verb: Get,
+          metadata: false,
           request_headers: [("accept", "application/json")],
           response_headers: [],
         },
@@ -209,6 +210,7 @@ pub fn admit_gmail_source_definition(
           name: thread_list_operation,
           route: FixedPath(path, ExactPath),
           verb: Get,
+          metadata: false,
           request_headers: [("accept", "application/json")],
           response_headers: [],
         },
@@ -216,6 +218,7 @@ pub fn admit_gmail_source_definition(
           name: thread_read_operation,
           route: FixedPath(path, ChildPath),
           verb: Get,
+          metadata: false,
           request_headers: [("accept", "application/json")],
           response_headers: [],
         },

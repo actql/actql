@@ -46,6 +46,7 @@ pub struct HubSpotInstalledProfile {
   max_pages : Int32
   max_rows : Int32
   max_requests : Int32
+  total_response_bytes : Int64
   wire_bytes : Int32
   wire_nodes : Int32
   wire_depth : Int32

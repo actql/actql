@@ -5,9 +5,9 @@ pub let notion_source_profile_version : String = "actql-installed-notion-source/
 priv struct NotionInstalledProfile {
   connector_id : String
   response : @catalog.NotionUserListLimits
-  total_response_bytes : Int32
+  total_response_bytes : Int64
   max_rows : Int32
-  max_pages : Int32
+  max_requests : Int32
   page_size : Int32
   target_bytes : Int32
   wire_bytes : Int32
@@ -27,55 +27,43 @@ fn read_notion_source_profile(
     return Err(Profile)
   }
   let keys = [
-    "maxResponseBytes", "maxTotalResponseBytes", "maxNodes", "maxDepth", "maxRows",
-    "maxTotalRows", "maxPages", "pageSize", "maxCursorBytes", "maxIdentityBytes",
-    "maxTargetBytes", "maxValueNodes", "maxValueTextBytes", "maxRowsWireBytes", "maxRowsWireNodes",
-    "maxRowsWireDepth", "maxDeclarationBytes", "maxDeclarationNodes",
+    "maxCursorBytes", "maxIdentityBytes", "maxTargetBytes", "maxRowsWireBytes", "maxRowsWireNodes",
+    "maxRowsWireDepth",
   ]
-  guard profile.limits(keys) is Ok(limits) else { return Err(Limits) }
+  guard profile.dimensions is Some(size) && profile.limits(keys) is Ok(limits) else {
+    return Err(Limits)
+  }
   let positive = @local.installed_http_source_positive_int
-  guard positive(limits, "maxResponseBytes") is Some(max_bytes) &&
-    positive(limits, "maxTotalResponseBytes") is Some(total_response_bytes) &&
-    positive(limits, "maxNodes") is Some(max_nodes) &&
-    positive(limits, "maxDepth") is Some(max_depth) &&
-    positive(limits, "maxRows") is Some(max_page_rows) &&
-    positive(limits, "maxTotalRows") is Some(max_rows) &&
-    positive(limits, "maxPages") is Some(max_pages) &&
-    positive(limits, "pageSize") is Some(page_size) &&
-    positive(limits, "maxCursorBytes") is Some(max_cursor_bytes) &&
+  guard positive(limits, "maxCursorBytes") is Some(max_cursor_bytes) &&
     positive(limits, "maxIdentityBytes") is Some(max_identity_bytes) &&
     positive(limits, "maxTargetBytes") is Some(target_bytes) &&
-    positive(limits, "maxValueNodes") is Some(max_value_nodes) &&
-    positive(limits, "maxValueTextBytes") is Some(max_value_text_bytes) &&
     positive(limits, "maxRowsWireBytes") is Some(wire_bytes) &&
     positive(limits, "maxRowsWireNodes") is Some(wire_nodes) &&
     positive(limits, "maxRowsWireDepth") is Some(wire_depth) &&
-    positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
-    positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
-    page_size <= @catalog.notion_user_list_page_size_limit() else {
+    size.page_size <= @catalog.notion_user_list_page_size_limit() else {
     return Err(Limits)
   }
   Ok({
     connector_id,
-    total_response_bytes,
-    max_rows,
-    max_pages,
-    page_size,
+    total_response_bytes: size.total_response_bytes,
+    max_rows: size.rows,
+    max_requests: size.requests,
+    page_size: size.page_size,
     target_bytes,
     wire_bytes,
     wire_nodes,
     wire_depth,
-    declaration_bytes,
-    declaration_nodes,
+    declaration_bytes: size.declaration_bytes,
+    declaration_nodes: size.declaration_nodes,
     response: {
-      max_bytes,
-      max_nodes,
-      max_depth,
+      max_bytes: size.response_bytes,
+      max_nodes: size.response_nodes,
+      max_depth: size.response_depth,
       max_cursor_bytes,
       max_identity_bytes,
-      max_value_nodes,
-      max_value_text_bytes,
-      max_rows: Int32::min(max_page_rows, page_size),
+      max_value_nodes: size.value_nodes,
+      max_value_text_bytes: size.value_text_bytes,
+      max_rows: Int32::min(size.rows, size.page_size),
     },
   })
 }

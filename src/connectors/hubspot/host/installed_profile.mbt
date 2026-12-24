@@ -12,6 +12,7 @@ pub struct HubSpotInstalledProfile {
   max_pages : Int32
   max_rows : Int32
   max_requests : Int32
+  total_response_bytes : Int64
   wire_bytes : Int32
   wire_nodes : Int32
   wire_depth : Int32
@@ -36,8 +37,7 @@ pub fn read_hubspot_source_profile(
 ] {
   let text = @decode.nonempty_text_field
   guard original.fields([
-      "connectorId", "portalId", "resources", "metadataPath", "metadataResources",
-      "queryAliases",
+      "connectorId", "portalId", "resources", "metadataPath", "queryAliases",
     ])
     is Ok(profile) &&
     text(profile, "connectorId") is Some(connector_id) &&
@@ -45,22 +45,15 @@ pub fn read_hubspot_source_profile(
     hubspot_portal_id(portal_id) &&
     @local.installed_http_source_absolute_path(profile, "metadataPath")
     is Some(metadata_path) &&
-    @decode.lookup(profile, "metadataResources") is Some(metadata_resources) &&
-    @decode.closed_object(metadata_resources, ["account", "properties"])
-    is Ok(metadata_resources) &&
-    text(metadata_resources, "account") is Some(account_resource) &&
-    text(metadata_resources, "properties") is Some(properties_resource) &&
-    account_resource != properties_resource &&
     @decode.lookup(profile, "resources") is Some(resource_list) &&
     @decode.array_length(resource_list) is Some(resource_count) &&
     resource_count > 0 else {
     return Err(Profile)
   }
-  guard original.limits([
-      "maxResponseBytes", "maxNodes", "maxDepth", "maxProperties", "maxNameUnits",
-      "maxPages", "maxRows", "maxRequests", "perPage", "maxColumns", "maxCursorUnits",
-      "maxValueNodes", "maxValueTextBytes", "maxRowsWireBytes", "maxRowsWireNodes",
-      "maxRowsWireDepth", "maxObjects", "maxDeclarationBytes", "maxDeclarationNodes",
+  guard original.dimensions is Some(size) &&
+    original.limits([
+      "maxProperties", "maxNameUnits", "maxColumns", "maxCursorUnits", "maxRowsWireBytes",
+      "maxRowsWireNodes", "maxRowsWireDepth", "maxObjects",
     ])
     is Ok(limits) else {
     return Err(Limits)
@@ -70,27 +63,14 @@ pub fn read_hubspot_source_profile(
       value < 2147483647
     })
   }
-  guard positive(limits, "maxResponseBytes") is Some(max_bytes) &&
-    positive(limits, "maxNodes") is Some(max_nodes) &&
-    positive(limits, "maxDepth") is Some(max_depth) &&
-    positive(limits, "maxProperties") is Some(max_properties) &&
+  guard positive(limits, "maxProperties") is Some(max_properties) &&
     positive(limits, "maxNameUnits") is Some(max_name_units) &&
-    positive(limits, "maxPages") is Some(max_pages) &&
-    positive(limits, "maxRows") is Some(max_rows) &&
-    positive(limits, "maxRequests") is Some(max_requests) &&
-    positive(limits, "perPage") is Some(per_page) &&
     positive(limits, "maxColumns") is Some(max_columns) &&
     positive(limits, "maxCursorUnits") is Some(max_cursor_units) &&
-    positive(limits, "maxValueNodes") is Some(max_value_nodes) &&
-    positive(limits, "maxValueTextBytes") is Some(max_value_text_bytes) &&
     positive(limits, "maxRowsWireBytes") is Some(wire_bytes) &&
     positive(limits, "maxRowsWireNodes") is Some(wire_nodes) &&
     positive(limits, "maxRowsWireDepth") is Some(wire_depth) &&
     positive(limits, "maxObjects") is Some(max_objects) &&
-    positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
-    positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
-    max_pages <= max_requests &&
-    per_page <= max_rows &&
     resource_count <= max_objects else {
     return Err(Limits)
   }
@@ -102,8 +82,6 @@ pub fn read_hubspot_source_profile(
       text(entry, "objectType") is Some(object_type) &&
       object_type != "." &&
       object_type != ".." &&
-      resource != account_resource &&
-      resource != properties_resource &&
       !resources.contains(resource) else {
       return Err(Profile)
     }
@@ -114,30 +92,31 @@ pub fn read_hubspot_source_profile(
     portal_id,
     metadata_path,
     resources,
-    max_pages,
-    max_rows,
-    max_requests,
+    max_pages: size.pages,
+    max_rows: size.rows,
+    max_requests: size.requests,
+    total_response_bytes: size.total_response_bytes,
     wire_bytes,
     wire_nodes,
     wire_depth,
-    declaration_bytes,
-    declaration_nodes,
+    declaration_bytes: size.declaration_bytes,
+    declaration_nodes: size.declaration_nodes,
     metadata_limits: {
-      max_bytes,
-      max_nodes,
-      max_depth,
+      max_bytes: size.response_bytes,
+      max_nodes: size.response_nodes,
+      max_depth: size.response_depth,
       max_properties,
       max_name_units,
     },
     page_limits: {
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_rows: per_page,
+      max_bytes: size.response_bytes,
+      max_nodes: size.response_nodes,
+      max_depth: size.response_depth,
+      max_rows: Int32::min(size.rows, size.page_size),
       max_columns,
       max_cursor_units,
-      max_value_nodes,
-      max_value_text_bytes,
+      max_value_nodes: size.value_nodes,
+      max_value_text_bytes: size.value_text_bytes,
     },
   })
 }

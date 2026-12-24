@@ -44,7 +44,8 @@ type MaterialOptions = Readonly<{moon: Native; construction?: KintoneMaterialsCo
 export const INSTALLED_KINTONE_SOURCE_VERSION = 'actql-installed-kintone-source/0.1';
 export const INSTALLED_KINTONE_SITE_VERSION = 'actql-installed-kintone-site/0.1';
 const registration = 'kintone', revision = 'kintone/0.1';
-const profileKeys = ['version', 'connectorId', 'appId', 'resource', 'formResource',
+const formOperation = 'kintone:form:read';
+const profileKeys = ['version', 'connectorId', 'appId', 'resource', 'metadataResources',
   'fieldCodes', 'metadataPath', 'siteProfilePath', 'accountConfigurationWire', 'limits'] as const;
 const siteKeys = ['version', 'apiOrigin', 'credentialAuthorityId', 'credentialKeyId',
   'credentialPrivateKeyPath', 'environment', 'journalRoot', 'namespaceId',
@@ -66,18 +67,21 @@ const cid = (value: unknown) => `sha256:${createHash('sha256').update(canonical(
 export function checkInstalledKintoneSourceProfile(profile: unknown) {
   if (!closed(profile, profileKeys) || profile.version !== INSTALLED_KINTONE_SOURCE_VERSION ||
       !text(profile.connectorId) || !/^[1-9][0-9]*$/u.test((profile.appId as string | null | undefined) ?? '') ||
-      !text(profile.resource) || !text(profile.formResource) || profile.resource === profile.formResource ||
+      !text(profile.resource) || !closed(profile.metadataResources, [formOperation]) ||
+      !text(profile.metadataResources[formOperation]) || profile.resource === profile.metadataResources[formOperation] ||
       !absolute(profile.metadataPath) || !absolute(profile.siteProfilePath) ||
-      !text(profile.accountConfigurationWire) || !closed(profile.limits, limitKeys) ||
+      !text(profile.accountConfigurationWire) || !closed(profile.limits, [...limitKeys, 'maxTotalResponseBytes']) ||
       !limitKeys.every(key => positive((profile.limits as Limits)[key])) ||
+      !Number.isSafeInteger(profile.limits.maxTotalResponseBytes) || Number(profile.limits.maxTotalResponseBytes) <= 0 ||
       (profile.limits.perPage as number) > 500 || (profile.limits.perPage as number) > (profile.limits.maxRows as number) ||
-      (profile.limits.maxPages as number) > (profile.limits.maxRequests as number) || (profile.limits.maxRequests as number) > 10000 ||
+      (profile.limits.maxPages as number) > (profile.limits.maxRequests as number) ||
       !Array.isArray(profile.fieldCodes) || profile.fieldCodes.length > 998 ||
       !profile.fieldCodes.every(text) || new Set(profile.fieldCodes).size !== profile.fieldCodes.length ||
       profile.fieldCodes.some(code => code === '$id' || code === '$revision')) {
     fail('InvalidInstalledKintoneSourceProfile');
   }
-  return Object.freeze({...profile, fieldCodes: Object.freeze([...profile.fieldCodes]),
+  return Object.freeze({...profile, formResource: profile.metadataResources[formOperation],
+    fieldCodes: Object.freeze([...profile.fieldCodes]),
     limits: Object.freeze({...profile.limits})}) as KintoneInstalledSource;
 }
 

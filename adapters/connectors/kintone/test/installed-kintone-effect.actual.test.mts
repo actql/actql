@@ -63,12 +63,12 @@ async function fixture(t: TestContext, {field = 'Subject', key, unique = true, k
     entries: [{entry_id: 'records', outcome: 'allow', principal: {all: true}, connection: {any_of: ['kintone:kintone']},
       resource: {any_of: ['form', 'inquiries']}, operation: {any_of: ['read', keyed ? 'upsert' : kind === 'delete' ? 'write' : 'update']},
       exclusions: []}]}, {dataKeys: true});
-  const limits = {maxResponseBytes: 16384, maxNodes: 8000, maxDepth: 32, maxFields: 16, maxNameUnits: 512,
+  const limits = {maxResponseBytes: 16384, maxTotalResponseBytes: 98304, maxNodes: 8000, maxDepth: 32, maxFields: 16, maxNameUnits: 512,
     maxColumns: 8, maxCells: 32, maxTableRows: 16, maxValueNodes: 8000, maxValueDepth: 32,
     maxValueTextBytes: 16384, maxContractPairs: 100, maxRequestBytes: 2048, maxRequests: 6,
     maxPages: 2, perPage: 2, maxSecretBytes: 128, maxRows: 4, maxDeclarationBytes: 65536, maxDeclarationNodes: 8000};
   await writeFile(sourcePath, JSON.stringify({version: 'actql-installed-kintone-source/0.1', connectorId: 'kintone',
-    appId: '12', resource: 'inquiries', formResource: 'form', fieldCodes: ['Subject', 'Tags', 'Computed', ...(keyed ? ['CustomerKey'] : [])],
+    appId: '12', resource: 'inquiries', metadataResources: {'kintone:form:read': 'form'}, fieldCodes: ['Subject', 'Tags', 'Computed', ...(keyed ? ['CustomerKey'] : [])],
     metadataPath, siteProfilePath: sitePath, accountConfigurationWire, limits}));
   const path = join(root, 'effect.json');
   await writeFile(path, JSON.stringify({version: 'actql-installed-kintone-effect/0.1', connectorId: 'kintone',

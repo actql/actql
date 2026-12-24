@@ -28,6 +28,7 @@ pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
   verb : InstalledHttpSourceMethod
+  metadata : Bool
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -106,13 +107,95 @@ pub(all) struct InstalledHttpSourceAdoption {
 /// only its own settings through the checked field views.
 pub struct InstalledHttpSourceProfile {
   priv original : @decode.Cursor
+  dimensions : InstalledHttpSourceDimensions?
+}
+
+///|
+/// Admitted dimensions for sizing the codec and projecting the provider page.
+pub struct InstalledHttpSourceDimensions {
+  response_bytes : Int32
+  response_nodes : Int32
+  response_depth : Int32
+  total_response_bytes : Int64
+  rows : Int32
+  pages : Int32
+  requests : Int32
+  page_size : Int32
+  request_bytes : Int32
+  value_nodes : Int32
+  value_text_bytes : Int32
+  declaration_bytes : Int32
+  declaration_nodes : Int32
+}
+
+///|
+let installed_http_source_dimension_fields : Array[String] = [
+  "maxResponseBytes", "maxNodes", "maxDepth", "maxTotalResponseBytes", "maxRows",
+  "maxPages", "maxRequests", "perPage", "maxRequestBytes", "maxValueNodes", "maxValueTextBytes",
+  "maxDeclarationBytes", "maxDeclarationNodes",
+]
+
+///|
+fn installed_http_source_dimensions(
+  original : @decode.Cursor,
+) -> InstalledHttpSourceDimensions? {
+  guard @decode.lookup_original_field(original, "limits") is Some(limits) else {
+    return None
+  }
+  let number = name => {
+    @decode.lookup_original_field(limits, name).bind(value => {
+      @decode.int32(value).to_option()
+    })
+  }
+  let positive = name => number(name).filter(value => value > 0)
+  let request_bytes = match
+    @decode.lookup_original_field(limits, "maxRequestBytes") {
+    None => 0
+    Some(value) => {
+      guard @decode.int32(value) is Ok(bytes) && bytes > 0 else { return None }
+      bytes
+    }
+  }
+  guard positive("maxResponseBytes") is Some(response_bytes) &&
+    positive("maxNodes") is Some(response_nodes) &&
+    positive("maxDepth") is Some(response_depth) &&
+    @decode.lookup_original_field(limits, "maxTotalResponseBytes")
+    is Some(total) &&
+    @decode.safe_integer(total) is Ok(total_response_bytes) &&
+    total_response_bytes > 0L &&
+    positive("maxRows") is Some(rows) &&
+    positive("maxPages") is Some(pages) &&
+    positive("maxRequests") is Some(requests) &&
+    positive("perPage") is Some(page_size) &&
+    positive("maxValueNodes") is Some(value_nodes) &&
+    number("maxValueTextBytes") is Some(value_text_bytes) &&
+    value_text_bytes >= 0 &&
+    positive("maxDeclarationBytes") is Some(declaration_bytes) &&
+    positive("maxDeclarationNodes") is Some(declaration_nodes) else {
+    return None
+  }
+  Some({
+    response_bytes,
+    response_nodes,
+    response_depth,
+    total_response_bytes,
+    rows,
+    pages,
+    requests,
+    page_size,
+    request_bytes,
+    value_nodes,
+    value_text_bytes,
+    declaration_bytes,
+    declaration_nodes,
+  })
 }
 
 ///|
 pub fn installed_http_source_profile(
   original : @decode.Cursor,
 ) -> InstalledHttpSourceProfile {
-  { original, }
+  { original, dimensions: installed_http_source_dimensions(original), }
 }
 
 ///|
@@ -121,7 +204,7 @@ pub fn InstalledHttpSourceProfile::fields(
   names : Array[String],
 ) -> Result[@decode.ObjectView, @decode.Issue] {
   @decode.closed_object_without(self.original, names, [
-    "version", "siteProfilePath", "accountConfigurationWire", "limits",
+    "version", "siteProfilePath", "accountConfigurationWire", "limits", "metadataResources",
   ])
 }
 
@@ -133,10 +216,11 @@ pub fn InstalledHttpSourceProfile::limits(
   guard @decode.lookup_original_field(self.original, "limits") is Some(limits) else {
     return Err(Profile)
   }
-  @decode.closed_object_without(limits, names, ["maxSecretBytes", "maxCaBytes"]).map_err(_ => {
-      Limits
-    },
-  )
+  @decode.closed_object_without(
+    limits,
+    names,
+    installed_http_source_dimension_fields + ["maxSecretBytes", "maxCaBytes"],
+  ).map_err(_ => Limits)
 }
 
 ///|

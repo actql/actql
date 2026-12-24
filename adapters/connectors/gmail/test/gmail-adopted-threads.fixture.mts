@@ -127,7 +127,7 @@ test('Adopted Gmail dispatches list and dependent metadata reads once through ea
         connection: {any_of: [connection]}, resource: {any_of: ['threads']},
         operation: {any_of: ['read']}, exclusions: []}]}),
     limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 16384, maxNodes: 512, maxDepth: 16,
-      pageSize: 2, maxPages: 2, maxThreads: 2, maxMailboxBytes: 128, maxTargetBytes: 2048,
+      perPage: 2, maxPages: 2, maxRows: 2, maxRequests: 4, maxMailboxBytes: 128, maxTargetBytes: 2048,
       maxIdBytes: 128, maxTokenBytes: 128, maxMessages: 4, maxLabels: 8, maxHeaders: 8,
       maxHeaderUnits: 128, maxCommentDepth: 4, maxValueNodes: 32, maxValueTextBytes: 4096,
       maxRowsWireBytes: 4096, maxRowsWireNodes: 128, maxRowsWireDepth: 16,

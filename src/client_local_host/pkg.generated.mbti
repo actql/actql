@@ -3290,6 +3290,22 @@ pub(all) struct InstalledHttpSourceDefinition {
   codec : (InstalledHttpSourceReadSelection) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
 }
 
+pub struct InstalledHttpSourceDimensions {
+  response_bytes : Int32
+  response_nodes : Int32
+  response_depth : Int32
+  total_response_bytes : Int64
+  rows : Int32
+  pages : Int32
+  requests : Int32
+  page_size : Int32
+  request_bytes : Int32
+  value_nodes : Int32
+  value_text_bytes : Int32
+  declaration_bytes : Int32
+  declaration_nodes : Int32
+}
+
 pub(all) struct InstalledHttpSourceFollowup {
   request : InstalledHttpSourceRequest
   key : String
@@ -3338,6 +3354,7 @@ pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
   verb : InstalledHttpSourceMethod
+  metadata : Bool
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -3356,6 +3373,7 @@ pub(all) enum InstalledHttpSourcePosition {
 }
 
 pub struct InstalledHttpSourceProfile {
+  dimensions : InstalledHttpSourceDimensions?
   // private fields
 }
 pub fn InstalledHttpSourceProfile::fields(Self, Array[String]) -> Result[@decode_core.ObjectView, @decode_core.Issue]

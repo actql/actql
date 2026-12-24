@@ -33,7 +33,7 @@ function fixture(native: Provider) {
     credentialAuthorityId: 'fixture', credentialKeyId: 'key', credentialPrivateKeyPath: '/unused/key',
     environment: 'fixture', journalRoot: '/unused/journal', namespaceId: 'fixture',
     siteGeneration: 1, siteKey: 'fixture', tokenEnvironment: 'ACTQL_HUBSPOT_FIXTURE'};
-  const limits = {maxResponseBytes: 8192, maxNodes: 2000, maxDepth: 24, maxProperties: 20,
+  const limits = {maxResponseBytes: 8192, maxTotalResponseBytes: 65536, maxNodes: 2000, maxDepth: 24, maxProperties: 20,
     maxNameUnits: 256, maxPages: 2, maxRows: 10, maxRequests: 8, perPage: 2, maxColumns: 10,
     maxCursorUnits: 256, maxValueNodes: 2000, maxValueTextBytes: 8192,
     maxRowsWireBytes: 8192, maxRowsWireNodes: 2000, maxRowsWireDepth: 24,
@@ -41,7 +41,7 @@ function fixture(native: Provider) {
   const profile = {version: 'actql-installed-hubspot-source/0.1', connectorId: 'fixture', portalId: '7',
     resources: [{resource: 'companies', objectType: 'companies'}, {resource: 'contacts', objectType: 'contacts'}],
     metadataPath: '/unused/metadata.json', siteProfilePath: '/unused/site.json',
-    metadataResources: {account: 'account', properties: 'properties'}, accountConfigurationWire: '{}', limits};
+    metadataResources: {'hubspot:account:details': 'account', 'hubspot:properties:read': 'properties'}, accountConfigurationWire: '{}', limits};
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64');
   const properties = {results: [
     {name: 'amount', type: 'number', fieldType: 'number', calculated: false, modificationMetadata: {readOnlyValue: false}},

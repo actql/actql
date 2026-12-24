@@ -17,9 +17,19 @@ a cursor, exceeding a bound or duplicating a key prevents capture.
 The installed `actql-installed-calendar-source/0.1` profile selects the
 Calendar Catalog and its Site settings. The adopted Site references the
 credential signing key, public key, bearer file and optional TLS CA. The
-bearer file is read only by the physical request port. Native lends libcurl
-and Node lends its Undici transport. Both receive the exact target, admitted
-CA bytes and a current-authority guard immediately before physical entry.
+Host resolves the credential once at the first authorized request and retains
+it until the original transport returns. Native lends libcurl and Node lends
+its Undici transport. Both receive the exact target, admitted CA bytes and a
+current-authority guard immediately before physical entry.
+
+Installed HTTP Sources declare the shared limits as `maxRows`, `maxPages`,
+`maxRequests`, `perPage`, `maxResponseBytes`, `maxTotalResponseBytes`,
+`maxNodes`, `maxDepth`, `maxValueNodes`, `maxValueTextBytes`,
+`maxDeclarationBytes`, `maxDeclarationNodes` and `maxSecretBytes`.
+Requests with a body also require `maxRequestBytes`. An omitted `maxCaBytes`
+uses the size of the adopted CA file. An operation that reads metadata has a
+separate resource in the profile's `metadataResources` map, keyed by the
+operation name. The Host authorizes that resource at each physical request.
 
 The original Run Journal retains one signed credential grant for the Source's
 selected dispatch and a separate use for each request. The use record holds its

@@ -181,7 +181,7 @@ pub fn source_read_construction_capacity(SourceReadConstructionLimits, Int32, Ar
 
 pub fn source_read_observed_construction_capacity(SourceReadConstructionLimits, Int32, Array[Int32], Array[Int32]) -> @execution_relation.ExecutionCapacity?
 
-pub fn source_read_sequence_bounds(Int32, Int32, Int32, Int32, Int32, Int64) -> (Int32, Int32)?
+pub fn source_read_target_bytes(Int32, Int32, Int32, Int64) -> Int32?
 
 pub fn visit_object_page_ids(ObjectPage, (String) -> Bool) -> Bool
 

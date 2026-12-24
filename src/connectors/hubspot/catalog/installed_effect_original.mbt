@@ -57,11 +57,15 @@ pub fn read_installed_update_site_reference(
     site_path != source_ref.source_path &&
     metadata_path != source_ref.source_path &&
     @decode.required(fields, "metadataResources").bind(value => {
-      @decode.closed_object(value, ["account", "properties"])
+      @decode.closed_object(value, [
+        "hubspot:account:details", "hubspot:properties:read",
+      ])
     })
     is Ok(resources) &&
-    installed_update_text(resources, "account") is Some(account_resource) &&
-    installed_update_text(resources, "properties") is Some(properties_resource) &&
+    installed_update_text(resources, "hubspot:account:details")
+    is Some(account_resource) &&
+    installed_update_text(resources, "hubspot:properties:read")
+    is Some(properties_resource) &&
     account_resource != properties_resource else {
     return Err(InvalidConfiguration)
   }
