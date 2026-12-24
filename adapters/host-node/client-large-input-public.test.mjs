@@ -90,16 +90,16 @@ test('Node Local JOIN uses byte capacity and honors authored output bounds', asy
   assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
   const runs = [{run: small, failure: undefined}];
   const rejections = [
-   [relationExecutionByteCapacityProgram(),
+   [relationExecutionByteCapacityProgram(), 'ACTQL_E_EXECUTION_LIMIT',
     /^Budget exceeded:.*dimension=execution_bytes;.*policy=536870912; unit=logical_bytes;/u],
-   [relationCountCapacityProgram(1, 1000), /cause=rows\.row_limit\./u],
+   [relationCountCapacityProgram(1, 1000), 'ACTQL_E_UNPUBLISHED_RUN', /cause=rows\.row_limit\./u],
   ];
-  for (const [program, message] of rejections) {
+  for (const [program, code, message] of rejections) {
    const attempted = await start(program);
    const state = await attempted.wait({signal: AbortSignal.timeout(60000)});
    assert.equal(state.status, 'failed');
    assert.equal(state.result_available, false);
-   assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+   assert.equal(state.terminal_error?.code, code);
    assert.match(state.terminal_error.message, message);
    runs.push({run: attempted, failure: state.terminal_error});
   }
