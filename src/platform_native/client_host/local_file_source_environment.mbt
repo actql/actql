@@ -354,7 +354,7 @@ fn collect_native_local_https_source_aliases(
   describe : ((String) -> NativeLocalSiteProfile?)?,
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
   for site in source.sites {
-    if journal is Some(read) {
+    if !site.query_aliases.is_empty() && journal is Some(read) {
       let units = site.query_aliases.fold(
         (size, entry) => {
           size +
