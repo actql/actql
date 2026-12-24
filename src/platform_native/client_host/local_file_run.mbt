@@ -269,11 +269,9 @@ pub fn NativeLocalFileRun::has_project_listings(self : Self) -> Bool {
 ///|
 pub fn NativeLocalFileRun::source_site_ports(
   self : Self,
-  selected : NativeLocalInstalledPureInputs?,
   installed : NativeLocalSiteSources?,
   stop : (() -> Unit)?,
 ) -> (NativeLocalSiteSources?, (() -> Unit)?) {
-  guard selected is Some(Site(_) | File(_, _)) else { return (None, None) }
   match self.project_site {
     Some(_) as original => (original, None)
     None => (installed, if installed is Some(_) { stop } else { None })

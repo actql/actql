@@ -95,7 +95,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     },
     currentAccount() {assert.fail('failed authentication cannot observe an Account');},
     realization: 'configured-source',
-    duckdb() {assert.fail('shutdown cannot start acquisition');},
+    loadEngine() {assert.fail('shutdown cannot load a physical engine');},
     async prepareModelHttp() {assert.fail('shutdown cannot prepare Model transport');},
   });
   assert.equal(fileSiteInitializations, 1);

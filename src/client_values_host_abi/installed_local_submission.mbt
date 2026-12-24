@@ -32,9 +32,33 @@ priv struct InstalledLocalSubmissionRestart {
 }
 
 ///|
+#external
+pub type NodeInstalledEngine
+
+///|
+pub type NodeInstalledEngineLoader = (String) -> @js_async.Promise[
+  NodeInstalledEngine,
+]
+
+///|
+extern "js" fn node_catalog_engine_read(
+  load : NodeInstalledEngineLoader,
+  registration : String,
+) -> @duckdb_node.NodeInstalledCooperativeSourceRead =
+  #| (load, registration) => limits => async (...args) =>
+  #|   (await load(registration)).read(limits)(...args)
+
+///|
+extern "js" fn node_catalog_engine_compute(
+  load : NodeInstalledEngineLoader,
+  registration : String,
+) -> @duckdb_node.NodeInstalledCooperativeCompute =
+  #| (load, registration) => limits => async (...args) =>
+  #|   (await load(registration)).compute(limits)(...args)
+
+///|
 priv struct InstalledLocalSourcePorts {
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead
-  compute : @duckdb_node.NodeInstalledCooperativeCompute
+  engine : NodeInstalledEngineLoader
   site : @installed_host.NativeLocalSiteSources?
   site_stop : (() -> Unit)?
   site_request : NodeConfiguredHttpsSite
@@ -1187,6 +1211,11 @@ async fn InstalledLocalSubmission::run_computation(
         }
       })
     }
+    let catalog_registration = @builtin.duckdb_source_compute_capability.name
+    let catalog_read = node_catalog_engine_read(
+      physical.engine,
+      catalog_registration,
+    )
     let model = if selected is Some(Model(source)) {
       Some(
         require_installed_local_submission(
@@ -1200,7 +1229,7 @@ async fn InstalledLocalSubmission::run_computation(
             prepared,
             runtime_assets.1,
             source,
-            physical.read,
+            catalog_read,
           ),
         ),
       )
@@ -1335,7 +1364,7 @@ async fn InstalledLocalSubmission::run_computation(
         }
         let contracts = source.settings.installed_contracts
         let read = @duckdb_node.node_installed_cooperative_source_read(
-          physical.read,
+          catalog_read,
         )
         let readers = self.file.request_source_readers(
           adopted_sources,
@@ -1374,7 +1403,9 @@ async fn InstalledLocalSubmission::run_computation(
             .map_err(issue => SourceWork(issue))
           },
           compute: Some(
-            @duckdb_node.node_installed_cooperative_compute(physical.compute),
+            @duckdb_node.node_installed_cooperative_compute(
+              node_catalog_engine_compute(physical.engine, catalog_registration),
+            ),
           ),
           original: self.resident,
         }
@@ -1388,9 +1419,8 @@ async fn InstalledLocalSubmission::run_computation(
           },
         )
       }
-      Some(File(_, normalization) | Site(normalization)) => {
+      Some(Sources(normalization)) => {
         let (site, stop) = self.file.source_site_ports(
-          selected,
           physical.site,
           physical.site_stop,
         )
@@ -1400,7 +1430,7 @@ async fn InstalledLocalSubmission::run_computation(
           journal,
           site,
           cooperative=Some(
-            @duckdb_node.node_installed_cooperative_source_read(physical.read),
+            @duckdb_node.node_installed_cooperative_source_read(catalog_read),
           ),
         )
         (
@@ -1675,8 +1705,7 @@ pub fn client_installed_local_submit(
   wire : String,
   now : () -> Double,
   signal : @js_async.AbortSignal,
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
-  compute : @duckdb_node.NodeInstalledCooperativeCompute,
+  engine : NodeInstalledEngineLoader,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   source_decision : NodeConfiguredSourceDecision,
@@ -1690,8 +1719,7 @@ pub fn client_installed_local_submit(
       now,
       signal,
       {
-        read,
-        compute,
+        engine,
         site: lease.original.site_source_ports(site),
         site_stop: site.stop_port(),
         site_request: site,
@@ -1712,8 +1740,7 @@ pub fn client_installed_configured_https_submit(
   wire : String,
   now : () -> Double,
   signal : @js_async.AbortSignal,
-  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
-  compute : @duckdb_node.NodeInstalledCooperativeCompute,
+  engine : NodeInstalledEngineLoader,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   request_body : ConfiguredHttpsRequestBody,
@@ -1740,8 +1767,7 @@ pub fn client_installed_configured_https_submit(
       now,
       signal,
       {
-        read,
-        compute,
+        engine,
         site: original.site_source_ports(site),
         site_stop: site.stop_port(),
         site_request: site,

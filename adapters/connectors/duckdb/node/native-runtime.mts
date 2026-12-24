@@ -29,3 +29,11 @@ export async function loadDuckDBCooperativeRuntime() {
   ]);
   return {bindCooperativeDuckDBRead, bindCooperativeDuckDBCompute};
 }
+
+export async function loadInstalledEngine(signal?: AbortSignal) {
+  const {bindCooperativeDuckDBRead, bindCooperativeDuckDBCompute} = await loadDuckDBCooperativeRuntime();
+  return {
+    read: (limits: string) => bindCooperativeDuckDBRead(JSON.parse(limits), signal),
+    compute: (limits: string) => bindCooperativeDuckDBCompute(JSON.parse(limits), signal),
+  };
+}

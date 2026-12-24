@@ -863,8 +863,7 @@ pub(all) struct NativeLocalSubmissionProfile {
 pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
   Resident(NativeLocalResidentSourceSettingsOriginal)
-  File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
-  Site(@host.ClientLocalNormalization)
+  Sources(@host.ClientLocalNormalization)
   Model(NativeLocalModelSource?)
   TerminalContent(@host.ClientLocalNormalization)
 }
@@ -883,8 +882,7 @@ pub fn NativeLocalInstalledPureInputs::profile(
     Values(_) => { source_free: true, special: false, }
     Model(file) => { source_free: file is None, special: true, }
     TerminalContent(_) => { source_free: true, special: true, }
-    Resident(_) | File(_, _) | Site(_) =>
-      { source_free: false, special: false, }
+    Resident(_) | Sources(_) => { source_free: false, special: false, }
   }
 }
 
@@ -925,18 +923,14 @@ fn select_native_local_source_inputs(
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
         )
       ) {
-      if file is Some(declarations) {
-        return if model {
-          Some(Model(Some(DeclaredModelSource(declarations))))
-        } else {
-          Some(File(declarations, normalization))
-        }
-      }
-      if model && resident is Some(source) {
-        return Some(Model(Some(ResidentModelSource(source))))
-      }
       if !model {
-        return Some(Site(normalization))
+        return Some(Sources(normalization))
+      }
+      if file is Some(declarations) {
+        return Some(Model(Some(DeclaredModelSource(declarations))))
+      }
+      if resident is Some(source) {
+        return Some(Model(Some(ResidentModelSource(source))))
       }
     }
   }
