@@ -427,6 +427,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       site_cursor,
       registration.site_version,
       registration.site_fields,
+      origin_field=registration.site_origin_field,
       connection_id_field=registration.site_connection_id_field,
     ) {
     Ok(value) => value

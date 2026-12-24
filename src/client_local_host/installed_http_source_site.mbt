@@ -46,18 +46,19 @@ pub fn admit_installed_http_source_site_with_fields(
   site : @decode.Cursor,
   version : String,
   connector_fields : Array[String],
+  origin_field~ : String = "apiOrigin",
   connection_id_field~ : String? = None,
 ) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue] {
   let text = @credential.installed_credential_site_text
   let fields = [
-    "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
+    "version", origin_field, "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
     "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",
     "credentialPublicKeyPath", "credentialSecretPath", "tokenEnvironment",
   ]
   fields.append(connector_fields)
   guard @decode.closed_object(site, fields) is Ok(fields) &&
     text(fields, "version") == Some(version) &&
-    text(fields, "apiOrigin") is Some(origin) &&
+    text(fields, origin_field) is Some(origin) &&
     canonical_installed_http_source_origin(origin) &&
     @credential.InstalledCredentialSite::admit(fields, path => {
       path.has_prefix("/")
