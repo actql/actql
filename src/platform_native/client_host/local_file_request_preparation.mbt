@@ -396,6 +396,13 @@ fn collect_native_query_capture_inputs(
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
     let (facts, selected) = readers.select_query_occurrence(direct, index)
+    let receive = match selected {
+      SelectedCatalog(port, _) => {
+        let settings = port.original.settings
+        Some((settings.source_engine.query_receive)(settings.compute))
+      }
+      _ => None
+    }
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
         prepared,
@@ -405,18 +412,14 @@ fn collect_native_query_capture_inputs(
         values,
         fragment,
         ordered,
-        registered_rows=match selected {
-          SelectedCatalog(port, _) =>
-            Some({
-              source_ref: facts.source_ref,
-              max_rows: port.original.settings.source_engine.query_max_rows,
-            })
-          _ => None
-        },
+        registered_rows=receive.map(limits => {
+          source_ref: facts.source_ref,
+          max_rows: limits.max_rows(),
+        }),
       ).map_err(issue => Requirement(issue)),
     )
     if selected is SelectedCatalog(port, binding) {
-      guard port.physical is Some(open) else {
+      guard receive is Some(receive) && port.physical is Some(open) else {
         raise FilePreparationStop(Selection)
       }
       guard fragment is Some(fragment) else {
@@ -441,6 +444,7 @@ fn collect_native_query_capture_inputs(
           requirement,
           protocols,
           binding.acquisition_planning,
+          receive,
         ) {
         Ok(selection) => selection
         Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)

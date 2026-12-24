@@ -5,7 +5,7 @@ pub struct RegisteredNativeSourceEngine {
   registration : String
   connector_id : String
   binding_cid : (@source.ResidentSourceConfiguration) -> String?
-  query_max_rows : Int32
+  query_receive : (RegisteredNativeComputeSettings) -> RegisteredNativeQueryReceive
   load : (String) -> @source.ResidentSourcePhysical?
   admit_query_planning : (Json) -> RegisteredNativeQueryPlanning?
   select_query : (
@@ -14,6 +14,7 @@ pub struct RegisteredNativeSourceEngine {
     @planning.QueryRequirement,
     @planning.QueryEvidenceContracts,
     RegisteredNativeQueryPlanning?,
+    RegisteredNativeQueryReceive,
   ) -> Result[
     (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
     RegisteredNativeQueryIssue,
@@ -25,7 +26,7 @@ let registered_native_source_engine : RegisteredNativeSourceEngine = {
   registration: @physical.duckdb_source_compute_capability.name,
   connector_id: "duckdb",
   binding_cid: registered_source_binding_cid,
-  query_max_rows: @physical.capture_receipt_row_bound(),
+  query_receive: registered_native_query_receive,
   load: path => {
     @library.load_library(path)
     .to_option()

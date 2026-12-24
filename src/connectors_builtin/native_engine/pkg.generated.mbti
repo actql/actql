@@ -101,14 +101,19 @@ pub struct RegisteredNativeQueryPlanning {
   original : @host.InstalledDuckDBPlanning
 }
 
+pub struct RegisteredNativeQueryReceive {
+  original : @host.ClientDuckDBQueryReceiveLimits
+}
+pub fn RegisteredNativeQueryReceive::max_rows(Self) -> Int32
+
 pub struct RegisteredNativeSourceEngine {
   registration : String
   connector_id : String
   binding_cid : (@remote_resident_host.ResidentSourceConfiguration) -> String?
-  query_max_rows : Int32
+  query_receive : (RegisteredNativeComputeSettings) -> RegisteredNativeQueryReceive
   load : (String) -> @remote_resident_host.ResidentSourcePhysical?
   admit_query_planning : (@json.Json) -> RegisteredNativeQueryPlanning?
-  select_query : (Int32, @remote_resident_host.ResidentSourceConfiguration, @query_planning.QueryRequirement, @query_planning.QueryEvidenceContracts, RegisteredNativeQueryPlanning?) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
+  select_query : (Int32, @remote_resident_host.ResidentSourceConfiguration, @query_planning.QueryRequirement, @query_planning.QueryEvidenceContracts, RegisteredNativeQueryPlanning?, RegisteredNativeQueryReceive) -> Result[(@client_local_host.ClientInstalledCaptureCapacity, @remote_resident_host.ResidentPhysicalSourceInput), RegisteredNativeQueryIssue]
 }
 
 // Type aliases

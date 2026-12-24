@@ -5,6 +5,35 @@ pub struct RegisteredNativeQueryPlanning {
 }
 
 ///|
+/// Receiving limits borrowed from the selected Source's adopted dispatch settings.
+pub struct RegisteredNativeQueryReceive {
+  original : @physical.ClientDuckDBQueryReceiveLimits
+}
+
+///|
+fn registered_native_query_receive(
+  settings : RegisteredNativeComputeSettings,
+) -> RegisteredNativeQueryReceive {
+  let dispatch = settings.dispatch
+  {
+    original: {
+      max_rows: Int32::min(
+        dispatch.capacity.max_rows,
+        dispatch.native.physical.max_rows,
+      ),
+      physical: dispatch.native.physical,
+      transport: dispatch.transport,
+      retention: dispatch.native.retention,
+    },
+  }
+}
+
+///|
+pub fn RegisteredNativeQueryReceive::max_rows(self : Self) -> Int32 {
+  self.original.max_rows
+}
+
+///|
 pub(all) enum RegisteredNativeQueryIssue {
   Deferred
   Unsupported
@@ -19,6 +48,7 @@ fn select_registered_native_query(
   requirement : @planning.QueryRequirement,
   contracts : @planning.QueryEvidenceContracts,
   planning : RegisteredNativeQueryPlanning?,
+  receive : RegisteredNativeQueryReceive,
 ) -> Result[
   (@local.ClientInstalledCaptureCapacity, @source.ResidentPhysicalSourceInput),
   RegisteredNativeQueryIssue,
@@ -37,6 +67,7 @@ fn select_registered_native_query(
         (source.database_path, plan.original)
       }),
       admitted=contracts,
+      receive=receive.original,
     ) {
     Ok(chosen) => chosen
     Err(Deferred) => return Err(Deferred)

@@ -296,9 +296,13 @@ fn configure_client_duckdb_native(
     @duckdb_query.DuckDBNativePreparation,
   ],
   limits? : NativeHostLimits,
+  receive? : ClientDuckDBQueryReceiveLimits,
 ) -> NativeHostConfiguration {
   let limits = limits.unwrap_or_else(() => {
-    client_duckdb_native_limits(checked_query_transport_width(requirement))
+    client_duckdb_native_limits(
+      checked_query_transport_width(requirement),
+      receive?,
+    )
   })
   configure_native_host(contracts, requirement, choice, candidate, limits)
 }
@@ -324,46 +328,83 @@ fn checked_query_transport_width(
 
 ///|
 pub fn capture_receipt_row_bound() -> Int32 {
-  // Both physical receivers cumulatively charge nodes for every typed cell.
-  // Queries admit a nonempty result schema, so this also bounds row indexes.
+  // Legacy callers without adopted dispatch settings use the original bound.
+  // Both receivers cumulatively charge nodes for every typed cell.
   1000
 }
 
 ///|
-fn client_duckdb_received_wire_bytes() -> Int32 {
-  100000
+/// The selected Source supplies the limits for both acquisition receivers.
+/// Transport bounds describe one frame; physical limits charge the whole receipt.
+pub(all) struct ClientDuckDBQueryReceiveLimits {
+  max_rows : Int32
+  physical : @duckdb.PhysicalResultLimits
+  transport : @duckdb.TransportFrameBudget
+  retention : @execution.ValueLimits
 }
 
 ///|
-fn client_duckdb_native_limits(width : Int32) -> NativeHostLimits {
-  let receipt_nodes = capture_receipt_row_bound()
-  let received_wire_bytes = client_duckdb_received_wire_bytes()
+fn client_duckdb_query_receive_defaults() -> ClientDuckDBQueryReceiveLimits {
+  let rows = capture_receipt_row_bound()
+  {
+    max_rows: rows,
+    physical: {
+      max_rows: rows,
+      max_cells: 1000,
+      max_nodes: rows,
+      max_text_bytes: 10000,
+    },
+    transport: {
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_rows: rows,
+      max_text_bytes: 100000,
+    },
+    retention: {
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+      max_depth: 100,
+      max_work: 1000000,
+    },
+  }
+}
+
+///|
+fn ClientDuckDBQueryReceiveLimits::row_wire(
+  self : Self,
+  width : Int32,
+) -> @execution.RowWireLimits {
+  {
+    max_columns: width,
+    max_order_work: 10000,
+    max_bytes: self.transport.max_bytes,
+    max_nodes: self.transport.max_nodes,
+    max_depth: 100,
+  }
+}
+
+///|
+fn client_duckdb_native_limits(
+  width : Int32,
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> NativeHostLimits {
+  let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
+  let wire = receive.row_wire(width)
   let measurement : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
-    max_bytes: received_wire_bytes,
-    max_nodes: 10000,
+    max_bytes: wire.max_bytes,
+    max_nodes: wire.max_nodes,
     max_depth: 100,
   }
   {
-    physical: {
-      max_rows: receipt_nodes,
-      max_cells: 1000,
-      max_nodes: receipt_nodes,
-      max_text_bytes: 10000,
-    },
+    physical: receive.physical,
     metadata_work: 10000,
     measurement,
     completion: {
-      receipts: {
-        max_columns: width,
-        max_order_work: 10000,
-        max_bytes: 100000,
-        max_nodes: 10000,
-        max_depth: 100,
-      },
-      max_received_rows: receipt_nodes,
-      max_received_bytes: received_wire_bytes,
-      max_retained_wire_bytes: 100000,
+      receipts: wire,
+      max_received_rows: receive.physical.max_rows,
+      max_received_bytes: wire.max_bytes,
+      max_retained_wire_bytes: wire.max_bytes,
       records: {
         max_work: 1000000,
         max_fields: 100,
@@ -374,22 +415,11 @@ fn client_duckdb_native_limits(width : Int32) -> NativeHostLimits {
       },
       capture: { max_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
     },
-    retention: {
-      max_nodes: 10000,
-      max_text_bytes: 100000,
-      max_depth: 100,
-      max_work: 1000000,
-    },
-    output_rows: receipt_nodes,
+    retention: receive.retention,
+    output_rows: receive.max_rows,
     output_entries: 100,
     output_name_bytes: 10000,
-    transport: {
-      max_bytes: received_wire_bytes,
-      max_nodes: 10000,
-      max_columns: width,
-      max_rows: receipt_nodes,
-      max_text_bytes: 100000,
-    },
+    transport: receive.transport.for_width(width),
   }
 }
 
@@ -450,44 +480,42 @@ fn configure_client_duckdb_broad(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBQueryPreparation,
   ],
+  receive? : ClientDuckDBQueryReceiveLimits,
 ) -> BroadHostConfiguration {
   configure_broad_host(
     contracts,
     requirement,
     choice,
     candidate,
-    client_duckdb_broad_limits(checked_query_transport_width(requirement)),
+    client_duckdb_broad_limits(
+      checked_query_transport_width(requirement),
+      receive?,
+    ),
   )
 }
 
 ///|
-fn client_duckdb_broad_limits(width : Int32) -> BroadHostLimits {
-  let values : @execution.ValueLimits = {
-    max_nodes: 10000,
-    max_text_bytes: 100000,
-    max_depth: 100,
-    max_work: 1000000,
-  }
-  let receipt_nodes = capture_receipt_row_bound()
-  let received_wire_bytes = client_duckdb_received_wire_bytes()
+fn client_duckdb_broad_limits(
+  width : Int32,
+  receive? : ClientDuckDBQueryReceiveLimits,
+) -> BroadHostLimits {
+  let receive = receive.unwrap_or_else(client_duckdb_query_receive_defaults)
+  let wire = receive.row_wire(width)
   {
-    physical: {
-      max_rows: receipt_nodes,
-      max_cells: 1000,
-      max_nodes: receipt_nodes,
-      max_text_bytes: 10000,
-    },
+    physical: receive.physical,
     metadata_work: 10000,
-    retention: values,
+    retention: receive.retention,
     completion: {
       execution: {
         rows: {
-          max_rows: receipt_nodes,
+          // The residual imports the whole receipt before applying the checked
+          // QueryRequirement output guard.
+          max_rows: receive.physical.max_rows,
           metadata_entries: 10000,
           retained_entries: 10000,
           operation_entries: 10000,
-          input_values: values,
-          output_values: values,
+          input_values: receive.retention,
+          output_values: receive.retention,
         },
         max_work: 1000000,
         max_frames: 10000,
@@ -499,15 +527,9 @@ fn client_duckdb_broad_limits(width : Int32) -> BroadHostLimits {
         max_depth: 100,
       },
       retention: {
-        received_wire_bytes,
-        retained_wire_bytes: 100000,
-        measurement: {
-          max_columns: width,
-          max_order_work: 10000,
-          max_bytes: 100000,
-          max_nodes: 10000,
-          max_depth: 100,
-        },
+        received_wire_bytes: wire.max_bytes,
+        retained_wire_bytes: wire.max_bytes,
+        measurement: wire,
       },
       records: {
         max_work: 1000000,
@@ -519,12 +541,6 @@ fn client_duckdb_broad_limits(width : Int32) -> BroadHostLimits {
       },
       capture: { max_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
     },
-    transport: {
-      max_bytes: received_wire_bytes,
-      max_nodes: 10000,
-      max_columns: width,
-      max_rows: receipt_nodes,
-      max_text_bytes: 100000,
-    },
+    transport: receive.transport.for_width(width),
   }
 }
