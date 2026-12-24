@@ -3779,6 +3779,12 @@ pub(all) enum LocalComputePreparationIssue {
 
 type LocalComputeRates
 
+pub(all) enum LocalModelDispatchRefusal {
+  CredentialUnavailable
+  AuthorizationRefused
+  PreparationUnavailable
+}
+
 pub(all) enum LocalScheduledModelStep {
   ModelYield
   ModelComplete
@@ -3830,6 +3836,7 @@ pub struct LocalValuesExecutionFailure {
 pub(all) enum LocalValuesExecutionIssue {
   ModelApprovalPending(String)
   ModelActivationRefused
+  ModelDispatchRefused(LocalModelDispatchRefusal)
   InvalidLimits
   Fenced
   UnsupportedGraph

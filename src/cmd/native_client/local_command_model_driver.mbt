@@ -121,8 +121,23 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
         () => {
           Ok(
             @local_values.ModelAwaitPhysical(() => {
-              in_original_read(() => {
-                self.drive_original_model_io(work, store, require_call=true)
+              let refusal = Ref(None)
+              let driven = in_original_read(() => {
+                self.drive_original_model_io(
+                  work,
+                  store,
+                  require_call=true,
+                  record_dispatch_refusal=Some(reason => {
+                    refusal.val = Some(reason)
+                  }),
+                )
+              })
+              driven.bind(_ => {
+                match refusal.val {
+                  Some(reason) =>
+                    Err(@local_values.ModelDispatchRefused(reason))
+                  None => Ok(())
+                }
               })
             }),
           )

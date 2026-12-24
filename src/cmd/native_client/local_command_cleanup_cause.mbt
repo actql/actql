@@ -198,6 +198,7 @@ fn command_preparation_cleanup_cause(
           match original {
             ModelApprovalPending(_) => "EffectHostModelApprovalPending"
             ModelActivationRefused => "EffectHostModelActivationRefused"
+            ModelDispatchRefused(_) => "EffectHostModelDispatchRefused"
             InvalidLimits => "EffectHostLimits"
             Fenced => "EffectHostFenced"
             UnsupportedGraph => "EffectHostGraph"

@@ -113,20 +113,25 @@ async fn LocalCommandBusinessPreparation::open_values_work(
       let observed = @local_host.native_client_values_work_failure_issue(
         failure,
       )
-      let issue = if business.model_run is Some(model) &&
-        model.owner.retain_values_input_refusal(
-          operation,
-          publisher,
-          reference,
-          failure,
-          business.model_work,
-          local_utc_now,
-        )
-        is Err(issue) {
-        @local_host.NativeClientValuesWorkIssue::OriginalOperation(
-          Some(observed),
-          issue,
-        )
+      let issue = if business.model_run is Some(model) {
+        match
+          model.owner.retain_values_input_refusal(
+            operation,
+            publisher,
+            reference,
+            failure,
+            business.model_work,
+            local_utc_now,
+          ) {
+          Ok(RecordedModelInputRefusal(state)) if observed
+            is Execution(ModelDispatchRefused(_)) => return Err(state.wire())
+          Ok(_) => observed
+          Err(issue) =>
+            @local_host.NativeClientValuesWorkIssue::OriginalOperation(
+              Some(observed),
+              issue,
+            )
+        }
       } else {
         observed
       }

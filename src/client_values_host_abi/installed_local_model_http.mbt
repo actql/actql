@@ -37,7 +37,7 @@ fn bind_installed_local_model_http(
 ) -> @installed_host.NativeModelCooperativeHttp {
   async fn(physical, credential, policy, ca, current, prepared) noraise {
     let refused : @installed_host.NativeModelCooperativeHttpObservation = {
-      entered: false,
+      start: HttpRefused(CredentialUnavailable),
       receipt: None,
       transport_eof: false,
       stop_pending: None,
@@ -61,6 +61,7 @@ fn bind_installed_local_model_http(
     guard token is Ok(value) else { return refused }
     let request = physical.request
     let header = physical.credential_prefix + value
+    let mut authorization_refused = false
     let observed = @js_http.observe_guarded_js_original_http(
       request,
       physical.use_cid,
@@ -88,7 +89,11 @@ fn bind_installed_local_model_http(
           body,
         )
       },
-      current,
+      () => {
+        let allowed = current()
+        authorization_refused = !allowed
+        allowed
+      },
       capture_interrupted=true,
       prepared=transport => prepared(() => transport.request_stop()),
     )
@@ -97,7 +102,13 @@ fn bind_installed_local_model_http(
       Err(_) => (observed.interrupted_response, false)
     }
     {
-      entered: observed.entered,
+      start: if observed.entered {
+        HttpEntered
+      } else if authorization_refused {
+        HttpRefused(AuthorizationRefused)
+      } else {
+        HttpRefused(PreparationUnavailable)
+      },
       receipt,
       transport_eof,
       stop_pending: observed.observation.cleanup_pending.map(transport => {

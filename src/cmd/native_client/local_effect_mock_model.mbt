@@ -61,12 +61,20 @@ fn LocalCommandBusinessPreparation::drive_original_model_io(
   work : @local_host.NativeClientMockModelWork,
   store : @local_store.Store,
   require_call~ : Bool = false,
+  record_dispatch_refusal~ : ((@local_values.LocalModelDispatchRefusal) -> Unit)? = None,
 ) -> Unit raise ClientStop {
   let transport_unavailable = "LocalOriginalModelTransportUnavailable"
+  let dispatch_refused = Ref(false)
   let result = work.drive_native_model_http_step(
     self.original.runtime,
     store,
     issue => {
+      if record_dispatch_refusal is Some(record) &&
+        issue.native_http_dispatch_refusal() is Some(refusal) {
+        dispatch_refused.val = true
+        record(refusal)
+        return transport_unavailable
+      }
       self.original.retain_primary(CommandBusinessModel(issue))
       transport_unavailable
     },
@@ -85,6 +93,8 @@ fn LocalCommandBusinessPreparation::drive_original_model_io(
     },
   )
   if result is Err(message) {
-    stop(message)
+    if !dispatch_refused.val {
+      stop(message)
+    }
   }
 }

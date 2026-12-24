@@ -240,7 +240,7 @@ fn InstalledLocalSubmission::original_model_provider(
 priv enum InstalledLocalInitialModelOutcome {
   ModelWorkReady(@installed_host.NativeCompletedOriginalModelWork)
   ModelStateObserved(@installed_host.NativeClientSavedRunState)
-  FileModelCancellationPending
+  ModelTerminalPending
 }
 
 ///|
@@ -424,8 +424,10 @@ async fn InstalledLocalSubmission::run_original_model(
                 self.model.work,
                 clock,
               ) {
-              Ok(Some(state)) => return Ok(ModelStateObserved(state))
-              Ok(None) => ()
+              Ok(RecordedModelInputRefusal(state)) =>
+                return Ok(ModelStateObserved(state))
+              Ok(DeferredModelInputRefusal) => return Ok(ModelTerminalPending)
+              Ok(NoModelInputRefusal) => ()
               Err(issue) =>
                 return Err(Work(OriginalOperation(Some(observed), issue)))
             }
@@ -464,7 +466,7 @@ async fn InstalledLocalSubmission::run_original_model(
           saved.map(outcome => {
             match outcome {
               ObservedModelCancellation(state) => ModelStateObserved(state)
-              DeferredFileModelCancellation => FileModelCancellationPending
+              DeferredFileModelCancellation => ModelTerminalPending
             }
           })
         })

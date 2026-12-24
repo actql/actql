@@ -1058,9 +1058,9 @@ try {
         assert.equal(deniedCredentialReads, 0);
         await assert.rejects(async () => (await run.result('answer')).all(), {code: 'ResultAccessDenied'});
       } else if (missingKey) {
-        const recorded = JSON.parse(await readFile('normal-diagnostic-before-assert.json', 'utf8'));
-        assert.equal(recorded.dispatchFailures.length, 1);
-        assert.equal(recorded.dispatchFailures[0].credentialRefusal, 'ModelProjectCredentialUnavailable');
+        assert.equal(waited.terminal_error?.code, 'ModelProjectCredentialUnavailable');
+        assert.equal(waited.result_available, false);
+        assert.deepEqual([calls, projectTlsConnects], [0, 0]);
       } else if (!unknown) {
         const observed = await checkResult(run, expected, index);
         if (directHttp) directResult = observed;

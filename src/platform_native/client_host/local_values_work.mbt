@@ -226,6 +226,7 @@ fn NativeLocalPreparedValuesTasks::finish(
         issue
         is Execution(
           ModelActivationRefused
+          | ModelDispatchRefused(_)
           | Driver(
             CaptureWorkRefusal(_, _, _, _)
             | Configuration(
@@ -692,6 +693,7 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 priv enum NativeLocalValuesTerminalFailure {
   UnpublishedValues(String?)
   ValuesCapacityExceeded(String)
+  ModelDispatchFailure(@local.LocalModelDispatchRefusal)
 }
 
 ///|
@@ -702,6 +704,23 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
     UnpublishedValues(message) => (None, message)
     ValuesCapacityExceeded(message) =>
       (Some("ACTQL_E_EXECUTION_LIMIT"), Some(message))
+    ModelDispatchFailure(refusal) => {
+      let (code, message) = match refusal {
+        CredentialUnavailable =>
+          (
+            "ModelProjectCredentialUnavailable", "The configured Model credential is unavailable",
+          )
+        AuthorizationRefused =>
+          (
+            "ModelDispatchAuthorizationRefused", "The Host refused Model dispatch",
+          )
+        PreparationUnavailable =>
+          (
+            "ModelDispatchPreparationUnavailable", "The Model transport could not be prepared",
+          )
+      }
+      (Some(code), Some(message))
+    }
   }
 }
 
@@ -709,6 +728,9 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
 fn original_values_terminal_failure(
   failure : NativeClientValuesWorkIssue,
 ) -> NativeLocalValuesTerminalFailure {
+  if failure is Execution(ModelDispatchRefused(refusal)) {
+    return ModelDispatchFailure(refusal)
+  }
   guard failure is Execution(Driver(issue)) else {
     return UnpublishedValues(None)
   }

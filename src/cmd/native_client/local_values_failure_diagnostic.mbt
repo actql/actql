@@ -102,6 +102,7 @@ fn local_values_failure_tags(
         match original {
           ModelApprovalPending(_) => 9L
           ModelActivationRefused => 10L
+          ModelDispatchRefused(_) => 12L
           InvalidLimits => 1L
           Fenced => 2L
           UnsupportedGraph => 3L

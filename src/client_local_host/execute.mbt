@@ -82,11 +82,19 @@ pub fn local_whole_task_preparation_matches(
 }
 
 ///|
+pub(all) enum LocalModelDispatchRefusal {
+  CredentialUnavailable
+  AuthorizationRefused
+  PreparationUnavailable
+}
+
+///|
 pub(all) enum LocalValuesExecutionIssue {
   /// Return this occurrence to its cleanup after the Run's waiting write is
   /// confirmed. The caller returns that Run's existing public state wire.
   ModelApprovalPending(String)
   ModelActivationRefused
+  ModelDispatchRefused(LocalModelDispatchRefusal)
   InvalidLimits
   Fenced
   UnsupportedGraph

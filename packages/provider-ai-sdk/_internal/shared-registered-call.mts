@@ -1,4 +1,5 @@
 import {originalLocalModelHttpTransport} from './local-model-http-transport.mjs';
+import type {RegisteredSdkProviderOptions} from '../index.d.ts';
 import {
   bindSdkTransportCredential, cancelSdkPreparation, cleanupSdkPreparation,
   confirmSavedSdkTransportResponse, pollSdkDecode, pollSdkPreparation, pollSdkTransport,
@@ -12,6 +13,8 @@ type Preparation = Parameters<typeof prepareRegisteredSdkLanguageModel>[0];
 type Transport = Parameters<ReturnType<typeof originalLocalModelHttpTransport>['createOriginalUndiciFetch']>[0];
 type Raw = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;
 type Notification = Parameters<typeof prepareSdkTransport>[1]['observeAt'];
+type TransportStart = 'entered' | 'credential_unavailable' | 'authorization_refused' |
+  'cancelled' | 'preparation_unavailable';
 
 interface PhysicalRoute {
   route: Readonly<{selector: string; modelId: string; apiMode: string; endpoint: string}>;
@@ -57,6 +60,23 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
     maxHeaders: request.maxHeaders, notify: changed,
   });
   let raw: Raw | undefined;
+  let cancelled = false;
+  async function retireUnentered(timeoutMs: number) {
+    if (cleanupSdkPreparation(handle)) return true;
+    // Cancelling the intercepted fetch wakes the same SDK operation. Keep
+    // its owner pending if the project's deadline expires before that ACK.
+    let expired = false;
+    const deadline = setTimeout(() => {expired = true; changed();}, timeoutMs);
+    try {
+      while (!expired) {
+        await next();
+        if (cleanupSdkPreparation(handle)) return true;
+      }
+      return false;
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
   return Object.freeze({
     poll() {
       const observed = pollSdkPreparation(handle);
@@ -66,9 +86,10 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       if (wire === undefined) return {kind: 'rejected'} as const;
       return {kind: 'prepared', bytes: wire.requestBytes} as const;
     },
-    async invoke(certificateAuthority: Uint8Array, timeout: Transport['transportTimeouts'],
+    async invoke(certificateAuthority: Uint8Array, timeout: RegisteredSdkProviderOptions['transportTimeouts'],
       authorize: () => boolean) {
-      let entered = false;
+      let start: TransportStart = 'preparation_unavailable';
+      let bindingCredential = false;
       try {
         const transport = originalLocalModelHttpTransport();
         const fetch = transport.createOriginalUndiciFetch({
@@ -82,19 +103,32 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
             certificateAuthority.byteLength),
         });
         prepareSdkTransport(handle, {fetch, responseLimits: response, observeAt: input.observeAt, responseMode: 'saved-sdk'});
-        if (sdkOriginalIoObservationAvailable(handle) && authorize()) {
-          bindSdkTransportCredential(handle);
-          startSdkTransport(handle);
-          entered = true;
-          while (pollSdkTransport(handle).kind === 'pending') await next();
-          raw = sdkTransportRawObservation(handle);
+        if (sdkOriginalIoObservationAvailable(handle)) {
+          if (cancelled || !authorize()) {
+            start = 'authorization_refused';
+          } else {
+            bindingCredential = true;
+            bindSdkTransportCredential(handle);
+            bindingCredential = false;
+            startSdkTransport(handle);
+            start = 'entered';
+            while (pollSdkTransport(handle).kind === 'pending') await next();
+            raw = sdkTransportRawObservation(handle);
+          }
         }
-      } catch { /* Keep the confirmed entry and original physical handles for retirement. */ }
-      if (!entered) cancelSdkPreparation(handle);
-      const retired = () => entered
-        ? progressSdkOriginalIoCleanup(handle) === true
-        : cleanupSdkPreparation(handle);
-      return {entered, raw, stopPending: retired() ? undefined : retired};
+      } catch (error) {
+        if (bindingCredential && (error as {code?: unknown} | undefined)?.code === 'ModelProjectCredentialUnavailable') {
+          start = 'credential_unavailable';
+        }
+      }
+      if (start === 'entered') {
+        const retired = () => progressSdkOriginalIoCleanup(handle) === true;
+        return {start, raw, stopPending: retired() ? undefined : retired};
+      }
+      cancelSdkPreparation(handle, true);
+      const retired = await retireUnentered(timeout.callMs);
+      return {start: cancelled ? 'cancelled' as const : start, raw: undefined,
+        stopPending: retired ? undefined : () => cleanupSdkPreparation(handle)};
     },
     async confirmSaved(receipt: unknown, bytes: Uint8Array) {
       try {
@@ -107,23 +141,11 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       return readSavedSdkReportedResponse(handle, receipt, bytes,
         registered.readReportedUsage, registered.readReportedResponse);
     },
-    async retireUnentered(timeoutMs: number) {
-      if (cleanupSdkPreparation(handle)) return true;
-      // Cancelling the intercepted fetch wakes the same SDK operation. Keep
-      // its owner pending if the project's deadline expires before that ACK.
-      let expired = false;
-      const deadline = setTimeout(() => {expired = true; changed();}, timeoutMs);
-      try {
-        while (!expired) {
-          await next();
-          if (cleanupSdkPreparation(handle)) return true;
-        }
-        return false;
-      } finally {
-        clearTimeout(deadline);
-      }
+    retireUnentered,
+    cancel() {
+      cancelled = true;
+      cancelSdkPreparation(handle, true);
     },
-    cancel: () => cancelSdkPreparation(handle, true),
     cleanup: () => cleanupSdkPreparation(handle),
   });
 }

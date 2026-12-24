@@ -567,17 +567,24 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>
           Ok(WaitingOriginalModel(wire))
-        LocalExecution(ModelActivationRefused) if terminal
+        LocalExecution(ModelActivationRefused | ModelDispatchRefused(_)) if terminal
           is Some((publisher, reference)) &&
           failure.failed_initial_model is Some(start) &&
           works is [first, ..] &&
-          works.iter().all(work => !work.entry_recorded) => {
+          (
+            failure.issue() is LocalExecution(ModelDispatchRefused(_)) ||
+            works.iter().all(work => !work.entry_recorded)
+          ) => {
+          let refusal = match failure.issue() {
+            LocalExecution(ModelDispatchRefused(reason)) => Some(reason)
+            _ => None
+          }
           self.model_terminal = Some(
             Ok(
               first.file_model_terminal(
                 publisher,
                 reference,
-                RefusedModelActivation(start),
+                RefusedModel(start, refusal),
               ),
             ),
           )

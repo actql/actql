@@ -47,7 +47,8 @@ extern "js" fn installed_registered_sdk_policy_fixture() -> InstalledRegisteredS
   #|     if (connectMs !== 1500 || headersMs !== 4000 || bodyMs !== 4000 || callMs !== 4000) {
   #|       throw Error('The physical port must receive the adopted Run policy');
   #|     }
-  #|     return {entered: authorize(), raw: {status: 200, headers: [], body: new Uint8Array([42]), transportComplete: true}};
+  #|     if (!authorize()) return {start: 'authorization_refused'};
+  #|     return {start: 'entered', raw: {status: 200, headers: [], body: new Uint8Array([42]), transportComplete: true}};
   #|   },
   #|   cleanup() { return false; },
   #| })
@@ -62,7 +63,9 @@ async test "registered SDK physical call uses the adopted Run deadlines" {
     () => true,
   )
   assert_true(
-    observed.entered && observed.transport_eof && observed.stop_pending is None,
+    observed.start is HttpEntered &&
+    observed.transport_eof &&
+    observed.stop_pending is None,
   )
   assert_true(
     observed.receipt

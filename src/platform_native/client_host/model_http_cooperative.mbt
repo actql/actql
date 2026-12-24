@@ -1,6 +1,13 @@
 ///|
+pub(all) enum NativeModelCooperativeHttpStart {
+  HttpEntered
+  HttpRefused(@local.LocalModelDispatchRefusal)
+  HttpCancelled
+}
+
+///|
 pub(all) struct NativeModelCooperativeHttpObservation {
-  entered : Bool
+  start : NativeModelCooperativeHttpStart
   receipt : @connector_io.Receipt?
   transport_eof : Bool
   stop_pending : (async () -> Bool noraise)?
@@ -55,6 +62,7 @@ priv struct NativeModelCooperativeCall {
   mut io : NativeModelCooperativeIo
   mut cancelled : Bool
   mut outcome : @model.ModelPhysicalCallPoll?
+  mut dispatch_refusal : @local.LocalModelDispatchRefusal?
   mut interrupted_response : Bool
   mut raw : NativeClientModelRawCapture?
 }
@@ -108,6 +116,7 @@ fn prepare_cooperative_model_http_call(
       io: NotStarted,
       cancelled: false,
       outcome: None,
+      dispatch_refusal: None,
       interrupted_response: false,
       raw: None,
     }
@@ -262,6 +271,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   }
   call.io = Waiting
   let handoff_failure : Ref[NativeLocalStoreOperationIssue?] = Ref(None)
+  let authorization_refused = Ref(false)
   let requested = Ref(false)
   let stop : Ref[(() -> Unit)?] = Ref(None)
   let observed = operation.with_physical_stop(
@@ -276,11 +286,13 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
         policy,
         ca,
         () => {
-          if requested.val ||
-            call.cancelled ||
-            !self.authorize_waiting_cooperative_model_dispatch(
+          if requested.val || call.cancelled {
+            return false
+          }
+          if !self.authorize_waiting_cooperative_model_dispatch(
               operation, physical,
             ) {
+            authorization_refused.val = true
             return false
           }
           match operation.return_for_model_wait() {
@@ -310,9 +322,42 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   if handoff_failure.val is Some(issue) {
     return Err(operation_issue(issue))
   }
-  guard observed.entered else {
-    call.outcome = Some(cooperative_model_http_rejected(@model.ProviderError))
-    return Ok(())
+  guard observed.start is HttpEntered else {
+    // This rejection only retires Core's reserved attempt on cleanup. The
+    // original scheduler owns the Run outcome and never publishes this row.
+    call.outcome = Some(cooperative_model_http_rejected(@model.Cancelled))
+    let accepted_stop = operation.receiver.source_control
+      is Some({ stop_requested: true, .. })
+    if accepted_stop {
+      self.acknowledged_http_call = Some(call)
+    }
+    let refusal = if accepted_stop ||
+      requested.val ||
+      call.cancelled ||
+      observed.start is HttpCancelled {
+      None
+    } else if authorization_refused.val {
+      Some(@local.AuthorizationRefused)
+    } else {
+      match observed.start {
+        HttpRefused(reason) => Some(reason)
+        HttpEntered | HttpCancelled => None
+      }
+    }
+    call.dispatch_refusal = refusal
+    if self.resumption is Some(_) &&
+      (accepted_stop || refusal is Some(_)) &&
+      call.io is Stopped {
+      if self.stop_unsent_model_execution(observe_terminal) is Err(issue) {
+        return Err(model_issue(issue))
+      }
+    }
+    return Err(
+      match refusal {
+        Some(reason) => @local.ModelDispatchRefused(reason)
+        None => @local.Fenced
+      },
+    )
   }
   // A committed cancellation fences Raw capture. The entered call still
   // needs its real transport return before Core can retire the attempt.

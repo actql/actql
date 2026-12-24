@@ -418,13 +418,18 @@ fn NativeClientMockModelWork::original_model_execution_driver(
       } else {
         Ok(
           @local.ModelAwaitPhysical(() => {
-            self.with_scheduled_model_original_read(
+            let driven = self.with_scheduled_model_original_read(
               operation,
               () => {
                 self.drive_native_model_http_step(
                   Some(http.installation.runtime),
                   store,
-                  model_issue,
+                  issue => {
+                    issue
+                    .native_http_dispatch_refusal()
+                    .map(reason => @local.ModelDispatchRefused(reason))
+                    .unwrap_or_else(() => model_issue(issue))
+                  },
                   model_issue,
                   model_issue,
                   missing_call=Some(() => model_issue(ForeignOriginal)),
@@ -432,6 +437,15 @@ fn NativeClientMockModelWork::original_model_execution_driver(
               },
               operation_issue,
             )
+            if driven is Err(@local.ModelDispatchRefused(_)) &&
+              self.resumption is Some(_) &&
+              self.entered_model_http_call(Some(http.installation.runtime))
+              is Ok(Some(call)) &&
+              call.close_in_original_cleanup() is Ok(_) &&
+              self.stop_unsent_model_execution(observe_terminal) is Err(issue) {
+              return Err(model_issue(issue))
+            }
+            driven
           }),
         )
       }
@@ -439,6 +453,33 @@ fn NativeClientMockModelWork::original_model_execution_driver(
     waiting,
     observe_terminal,
   )
+}
+
+///|
+/// Retire the original Core attempt after the port has returned an unsent
+/// call. The scheduler's terminal writer still checks the Run and its Store.
+fn NativeClientMockModelWork::stop_unsent_model_execution(
+  self : Self,
+  observe_terminal : () -> Unit,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.active is Some(active) else { return Err(ForeignOriginal) }
+  @infer.cancel(active) |> ignore
+  @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS)
+  .map(_ => if @infer.execution_stopped(active) { observe_terminal() })
+  .map_err(issue => Model(issue))
+}
+
+///|
+/// Only these Native physical issues are reported before libcurl is driven.
+pub fn NativeClientMockModelIssue::native_http_dispatch_refusal(
+  self : Self,
+) -> @local.LocalModelDispatchRefusal? {
+  match self {
+    Transport(Http(@http.CredentialUnavailable)) => Some(CredentialUnavailable)
+    Transport(Dispatch(Authorization(_) | Egress(_) | CallEntryRefused)) =>
+      Some(AuthorizationRefused)
+    _ => None
+  }
 }
 
 ///|

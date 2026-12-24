@@ -165,15 +165,38 @@ test('the shared registered port sends once and decodes only the confirmed origi
     const denied = prepare();
     await eventually(() => denied.poll(), 'prepared');
     const refusal = await denied.invoke(ca, timeout, () => false);
-    assert.equal(refusal.entered, false);
+    assert.equal(refusal.start, 'authorization_refused');
     assert.equal(connections, 0);
     await untilReleased(denied.cleanup);
     denied.cancel();
 
+    const missing = prepare();
+    await eventually(() => missing.poll(), 'prepared');
+    const originalCredential = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const reply = await missing.invoke(ca, timeout, () => true);
+      assert.equal(reply.start, 'credential_unavailable');
+      assert.equal(reply.raw, undefined);
+      assert.equal(missing.cleanup(), true);
+      assert.equal(connections, 0);
+    } finally {
+      if (originalCredential !== undefined) process.env.OPENAI_API_KEY = originalCredential;
+    }
+
+    const stopped = prepare();
+    await eventually(() => stopped.poll(), 'prepared');
+    stopped.cancel();
+    const stoppedReply = await stopped.invoke(ca, timeout, () => assert.fail('Cancelled call reached authorization'));
+    assert.equal(stoppedReply.start, 'cancelled');
+    assert.equal(stoppedReply.raw, undefined);
+    assert.equal(stopped.cleanup(), true);
+    assert.equal(connections, 0);
+
     const call = prepare();
     await eventually(() => call.poll(), 'prepared');
     const reply = await call.invoke(ca, timeout, () => true);
-    assert.equal(reply.entered, true);
+    assert.equal(reply.start, 'entered');
     assert(reply.raw?.transportComplete);
     const saved = Object.freeze({}), bytes = new Uint8Array(reply.raw.body);
     assert.equal(call.readDecoded(saved, bytes), undefined);

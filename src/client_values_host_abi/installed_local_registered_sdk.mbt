@@ -92,7 +92,7 @@ extern "js" fn InstalledRegisteredSdkAttempt::invoke(
   #|   port.invoke(ca, {connectMs, headersMs, bodyMs, callMs}, authorize)
 
 ///|
-extern "js" fn InstalledRegisteredSdkObservation::entered(self : Self) -> Bool = "value => value.entered === true"
+extern "js" fn InstalledRegisteredSdkObservation::start(self : Self) -> String = "value => value.start"
 
 ///|
 extern "js" fn InstalledRegisteredSdkObservation::status(self : Self) -> Int32 = "value => value.raw === undefined ? 0 : value.raw.status"
@@ -222,7 +222,11 @@ async fn installed_registered_sdk_observation(
     .wait() catch {
       _ =>
         return {
-          entered: authorized,
+          start: if authorized {
+            HttpEntered
+          } else {
+            HttpRefused(PreparationUnavailable)
+          },
           receipt: None,
           transport_eof: false,
           stop_pending: Some(() => attempt.cleanup()),
@@ -249,7 +253,13 @@ async fn installed_registered_sdk_observation(
     .stop()
     .map(stop => () => stop())
   {
-    entered: observed.entered(),
+    start: match observed.start() {
+      "entered" => HttpEntered
+      "credential_unavailable" => HttpRefused(CredentialUnavailable)
+      "authorization_refused" => HttpRefused(AuthorizationRefused)
+      "cancelled" => HttpCancelled
+      _ => HttpRefused(PreparationUnavailable)
+    },
     receipt,
     transport_eof: observed.complete(),
     stop_pending,

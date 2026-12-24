@@ -268,6 +268,13 @@ pub fn NativeLocalModelReadOwnership::release_completions(self : Self) -> Unit {
 }
 
 ///|
+pub enum NativeModelInputRefusal {
+  NoModelInputRefusal
+  RecordedModelInputRefusal(NativeClientSavedRunState)
+  DeferredModelInputRefusal
+}
+
+///|
 /// The original Values start already owns this refusal. Obtain the same
 /// Model and Compute cleanup acknowledgements before recording a stopped Run.
 pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
@@ -278,10 +285,18 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   failure : NativeClientValuesWorkFailure,
   works : Array[NativeClientMockModelWork],
   observed_at : () -> String,
-) -> Result[NativeClientSavedRunState?, NativeLocalStoreOperationIssue] noraise {
-  guard failure.failed_start is Some(start) &&
+) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise {
+  guard failure.failed_start is Some(start) else {
+    return Ok(NoModelInputRefusal)
+  }
+  let dispatch_refusal = match failure.issue {
+    Execution(ModelDispatchRefused(refusal)) =>
+      Some(ModelDispatchFailure(refusal))
+    _ => None
+  }
+  guard dispatch_refusal is Some(_) ||
     works.iter().all(work => !work.entry_recorded) else {
-    return Ok(None)
+    return Ok(NoModelInputRefusal)
   }
   async fn stop() -> Bool noraise {
     for work in works {
@@ -293,6 +308,29 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     close_original_model_works(works) is Ok(true) && failure.close()
   }
   let stopped = stop()
+  if !stopped && dispatch_refusal is Some(_) {
+    // The transport was never invoked. If its local children still need to
+    // return, use the existing deferred terminal write after cleanup.
+    let capture = operation.receiver.capture
+    operation.receiver.run_stop_after_return = Some(() => {
+      capture
+      .with_original_read(_ => {
+        capture
+        .retain_original_work_failure_in_original_read(
+          start,
+          publisher,
+          reference,
+          @host.client_compiled_run_result_names(self.compiled),
+          observed_at(),
+          values_failure=dispatch_refusal,
+          returned_source_credentials=[],
+        )
+        .map(_ => ())
+      })
+      .bind(result => result)
+    })
+    return Ok(DeferredModelInputRefusal)
+  }
   let failure_message = if stopped &&
     failure.issue is Execution(ModelActivationRefused) {
     Some("The Host refused Model activation")
@@ -310,9 +348,10 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         observed_at(),
         execution_unknown=!stopped,
         failure_message~,
+        values_failure=dispatch_refusal,
         returned_source_credentials=[],
       )
-      .map(state => Some(state))
+      .map(state => RecordedModelInputRefusal(state))
       .map_err(issue => StoreOperationCapture(issue))
     },
     issue => issue,

@@ -43,7 +43,11 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   guard publisher is Some(publisher) else { return None }
   if self.closed_http_unknown_observed() {
     retain_issue(Model(@infer.Model(@model.UnknownCalls)))
-  } else if !physical_stop_confirmed || !self.closed_http_failure_observed() {
+  } else if !physical_stop_confirmed ||
+    (
+      !self.closed_http_failure_observed() &&
+      self.closed_http_dispatch_refusal() is None
+    ) {
     return None
   }
   Some(
@@ -81,7 +85,7 @@ pub struct NativeOriginalModelCancellation {
 ///|
 priv enum NativeFileModelTerminalObservation {
   FailedModel(NativeClientWorkFirstStart, @publication.BoundModelHttpFailure)
-  RefusedModelActivation(NativeClientWorkFirstStart)
+  RefusedModel(NativeClientWorkFirstStart, @local.LocalModelDispatchRefusal?)
   UnknownModel(
     NativeClientWorkFirstStart,
     @publication.BoundModelInvocationScope,
@@ -146,7 +150,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           model_failure=Some(proof),
           returned_source_credentials=[],
         )
-      RefusedModelActivation(start) =>
+      RefusedModel(start, refusal) =>
         capture.retain_original_work_failure_in_original_read(
           start,
           self.publisher,
@@ -154,6 +158,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           failure_message=Some("The current Account refused Model activation"),
+          values_failure=refusal.map(reason => ModelDispatchFailure(reason)),
           returned_source_credentials=[],
         )
       UnknownModel(start, scope, slot, attempt) =>
@@ -187,6 +192,7 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
   reference : NativeClientSubmissionReference,
   at : String,
   names : Array[String],
+  resumed~ : NativeClaimedModelResume? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   self.retain_cancelled_save_in_original_read(
     publisher,
@@ -194,7 +200,11 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
     at,
     names,
     (_, run, _) => {
-      if run.checkpoint is None && run.effect_material_originals is None {
+      if run.effect_material_originals is None &&
+        (match resumed {
+          Some(claim) => claim.matches_run(run)
+          None => run.checkpoint is None
+        }) {
         Ok(false)
       } else {
         Err(CustodyLost)
@@ -286,6 +296,33 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   physical_stop_confirmed : Bool,
 ) -> Unit {
+  if physical_stop_confirmed &&
+    self.resumption is Some({ owner: CheckpointOwner(claim), .. }) &&
+    self.acknowledged_http_call is Some(call) &&
+    call.outcome is Some(@model.PhysicalRejected(@model.Cancelled, _)) &&
+    call.io is Stopped &&
+    self.active is Some(active) &&
+    @infer.execution_stopped(active) &&
+    !@infer.unknown_calls(active) &&
+    @infer.stopped_attempt_count(active) == Some(1) {
+    self.with_scheduled_model_original_read(
+      operation,
+      () => {
+        self.capture
+        .retain_acknowledged_model_cancellation(
+          publisher,
+          reference,
+          (self.current_time)(),
+          @host.client_compiled_run_result_names(self.compiled),
+          resumed=Some(claim),
+        )
+        .map_err(issue => model_issue(Original(issue)))
+      },
+      operation_issue,
+    )
+    |> ignore
+    return
+  }
   self.observe_original_http_terminal(
     Some(publisher),
     reference,
@@ -454,6 +491,42 @@ fn NativeClientMockModelWork::closed_http_failure_observed(self : Self) -> Bool 
 }
 
 ///|
+fn NativeClientMockModelWork::closed_http_dispatch_refusal(
+  self : Self,
+) -> @local.LocalModelDispatchRefusal? {
+  guard !self.closing &&
+    !self.closed &&
+    !self.advancing &&
+    self.entry_recorded &&
+    self.entry is Some(entry) &&
+    self.active is Some(active) &&
+    @infer.execution_stopped(active) &&
+    !@infer.unknown_calls(active) &&
+    self.provider_role is PortableHttp(http) else {
+    return None
+  }
+  for saved in http.cooperative_calls {
+    if saved is Some(call) &&
+      call.entry is Some(original) &&
+      physical_equal(entry, original) &&
+      call.io is Stopped &&
+      call.dispatch_refusal is Some(reason) {
+      return Some(reason)
+    }
+  }
+  if http.installation.cooperative is None &&
+    self.entered_model_http_call(Some(http.installation.runtime))
+    is Ok(Some(call)) &&
+    !call.started &&
+    call.client is None &&
+    !call.stop_scope_pending &&
+    call.start_refusal is Some(cause) {
+    return NativeClientMockModelIssue::Transport(cause).native_http_dispatch_refusal()
+  }
+  None
+}
+
+///|
 // Only the acknowledged waiting producer's stop can precede a resumed
 // terminal save. The active locator owns that producer's exact revision.
 fn NativeClientMockModelWork::require_waiting_model_producer_stop(
@@ -519,8 +592,17 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
 ) -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue] {
   let strict_failure = physical_stop_confirmed &&
     self.closed_http_failure_observed()
+  let dispatch_refusal = if physical_stop_confirmed {
+    self.closed_http_dispatch_refusal()
+  } else {
+    None
+  }
   if !(self.compiled.compilation is @host.Tasks(_)) ||
-    (!strict_failure && !self.closed_http_unknown_observed()) {
+    (
+      !strict_failure &&
+      dispatch_refusal is None &&
+      !self.closed_http_unknown_observed()
+    ) {
     return Err(Journal(ForeignRun))
   }
   guard publisher.authority.capture is Some(capture) &&
@@ -563,6 +645,8 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         authority.current_for(journal, self.request) &&
         (if strict_failure {
           self.closed_http_failure_observed()
+        } else if dispatch_refusal is Some(_) {
+          self.closed_http_dispatch_refusal() is Some(_)
         } else {
           self.closed_http_unknown_observed()
         })
@@ -650,7 +734,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           } else {
             None
           }
-          let model_unknown = if strict_failure {
+          let model_unknown = if strict_failure || dispatch_refusal is Some(_) {
             None
           } else {
             match
@@ -680,6 +764,10 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
                 is Ok(run_id) else {
                 return Err(CustodyLost)
               }
+              let (code, message) = match dispatch_refusal {
+                Some(reason) => ModelDispatchFailure(reason).diagnostic()
+                None => (None, None)
+              }
               @publication.issue_effect_free_unpublished_run_state_wire(
                 run_id,
                 observed_at,
@@ -689,7 +777,12 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
                 max_wire,
                 max_nodes,
                 max_depth,
-                execution_unknown=true,
+                observed_terminal_outcome=dispatch_refusal.map(_ => {
+                  @publication.Failed
+                }),
+                execution_unknown=dispatch_refusal is None,
+                failure_code=code,
+                failure_message=message,
               )
             }
           }

@@ -148,6 +148,37 @@ test "Values terminal retains the common Graph rejection and leaves InputSet unc
 }
 
 ///|
+test "a Model refusal before send has a Run diagnostic without provider output" {
+  for
+    (refusal, expected) in [
+      (@local.CredentialUnavailable, "ModelProjectCredentialUnavailable"),
+      (@local.AuthorizationRefused, "ModelDispatchAuthorizationRefused"),
+      (@local.PreparationUnavailable, "ModelDispatchPreparationUnavailable"),
+    ] {
+    let (failure_code, failure_message) = original_values_terminal_failure(
+      Execution(ModelDispatchRefused(refusal)),
+    ).diagnostic()
+    assert_eq(failure_code, Some(expected))
+    let wire = @publication.issue_effect_free_unpublished_run_state_wire(
+      "sha256:" + "a".repeat(64),
+      "2026-12-25T00:00:00.000Z",
+      ["answer"],
+      true,
+      false,
+      65536,
+      8192,
+      64,
+      observed_terminal_outcome=Some(@publication.Failed),
+      failure_code~,
+      failure_message~,
+    ).unwrap()
+    assert_true(wire.contains("\"status\":\"failed\""))
+    assert_true(wire.contains("\"result_available\":false"))
+    assert_true(wire.contains("\"code\":\"" + expected + "\""))
+  }
+}
+
+///|
 test "Values terminal preserves the original memory and Capture work diagnostics" {
   let configured : NativeClientValuesWorkIssue = Execution(
     Driver(CaptureWorkRefusal(4, 100000, 7, SourceFreeInstallation)),
