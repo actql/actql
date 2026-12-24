@@ -293,7 +293,7 @@ test('Local equality JOIN refuses excessive many-to-many output during execution
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
   assert.equal(state.control.physical_stop, 'confirmed');
-  assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
   const budget = /^Budget exceeded: phase=local_managed_advance; dimension=retained_bytes; requested_delta=(\d+); remaining=(\d+); policy=(\d+); unit=logical_bytes;/u.exec(state.terminal_error.message);
   assert.ok(budget, state.terminal_error.message);
   assert.ok(Number(budget[1]) > Number(budget[2]));
