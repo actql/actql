@@ -50,9 +50,9 @@ fn local_operator_host_location(
 fn local_operator_host_require_initial_default(
   wire : String,
 ) -> Unit raise ClientStop {
-  let fields = @decode.closed_object(local_input_cursor(wire), [
-    "version", "calendar",
-  ]).unwrap_or_else(() => stop("LocalConfiguredHostInstallationUnavailable"))
+  let fields = @run_host.client_default_operator_host_fields(
+    local_input_cursor(wire),
+  ).unwrap_or_else(() => stop("LocalConfiguredHostInstallationUnavailable"))
   let version = @decode.required(fields, "version")
     .bind(value => @decode.text(value))
     .unwrap_or_else(() => stop("InvalidLocalHostConfiguration"))

@@ -9,6 +9,23 @@ fn admit_native_local_public_host_configuration(
 }
 
 ///|
+fn admit_native_local_site_host_configuration(
+  wire : Bytes,
+  calendar_selected : Bool,
+) -> Result[@host.ClientHostSignerConfiguration?, NativeLocalAdoptionIssue] {
+  let text = @utf8.decode(wire) catch { _ => return Err(Encoding) }
+  @host.admit_client_site_host_configuration(
+    text,
+    local_public_host_read_limits,
+    calendar_selected~,
+  )
+  .map(configuration => {
+    configuration.filter(value => value.execution_site_files() is Some(_))
+  })
+  .map_err(native_local_host_configuration_issue)
+}
+
+///|
 let local_public_host_read_limits : @host.ClientHostSignerReadLimits = {
   max_wire_bytes: 65536,
   max_nodes: 1024,
@@ -185,18 +202,8 @@ fn admit_original_execution_site(
 fn NativeLocalHostConnection::execution_site_configuration_original(
   self : Self,
 ) -> Result[@host.ClientHostSignerConfiguration?, NativeLocalAdoptionIssue] {
-  guard self.session.settings.files.iter().any(file => file.name == "host.json") else {
-    return Ok(None)
-  }
-  self.session
-  .selected_configuration("host.json")
-  .bind(original => {
-    match self.session.settings.placement_host {
-      Some(configuration) => Ok(configuration)
-      None => admit_native_local_public_host_configuration(original)
-    }
-  })
-  .map(value => Some(value))
+  // The enclosing Read has already checked the adopted settings original.
+  self.session.settings.execution_site_host
 }
 
 ///|

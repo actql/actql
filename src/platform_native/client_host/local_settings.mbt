@@ -24,7 +24,10 @@ priv struct NativeLocalConfigurationSelection {
   manifest_cid : String
   original : @host.ClientLocalJournalSettingsOriginal
   operator_host : NativeLocalOperatorHostOriginal?
-  placement_host : @host.ClientHostSignerConfiguration?
+  execution_site_host : Result[
+    @host.ClientHostSignerConfiguration?,
+    NativeLocalAdoptionIssue,
+  ]
   model_providers : Array[String]?
   selected_calendar : Bool
 }
@@ -544,7 +547,7 @@ fn select_native_local_configuration(
       return Err(InvalidInput)
     }
   }
-  let host_file = if extended_host {
+  let host_file = if names.contains("host.json") {
     match
       select_native_local_host_file(
         source, crypto, operator_host, file_construction,
@@ -555,12 +558,14 @@ fn select_native_local_configuration(
   } else {
     None
   }
-  let placement_host = host_file.bind(file => {
-    match admit_native_local_public_host_configuration(file.body) {
-      Ok(config) if config.selects_file_site_placement() => Some(config)
-      _ => None
-    }
-  })
+  let execution_site_host = match host_file {
+    Some(file) =>
+      admit_native_local_site_host_configuration(file.body, selected_calendar)
+    None => Ok(None)
+  }
+  let file_site_placement = extended_host &&
+    execution_site_host is Ok(Some(config)) &&
+    config.selects_file_site_placement()
   let has_registered = model_configurations is Some(models) &&
     models.any(model => model.files is RegisteredModelFiles(_, _))
   let loaded = model_configurations.map(models => {
@@ -640,7 +645,7 @@ fn select_native_local_configuration(
       model_bindings,
       http_effect=effect_http is Some(_),
       model_signing_files~,
-      file_site_placement=placement_host is Some(_),
+      file_site_placement~,
       source_files=source_documents.length(),
     ) {
     return Err(ConfigurationLimit)
@@ -652,18 +657,8 @@ fn select_native_local_configuration(
       })
       is Some(value) {
       value
-    } else if name == "host.json" {
-      match host_file {
-        Some(file) => file
-        None =>
-          match
-            select_native_local_host_file(
-              source, crypto, operator_host, file_construction,
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
-          }
-      }
+    } else if name == "host.json" && host_file is Some(file) {
+      file
     } else {
       match
         read_native_local_configuration_file(
@@ -741,7 +736,7 @@ fn select_native_local_configuration(
       model_bindings~,
       http_effect=effect_http is Some(_),
       model_signing_files~,
-      file_site_placement=placement_host is Some(_),
+      file_site_placement~,
       source_files=source_documents.length(),
     ) {
     Ok(value) => value
@@ -772,7 +767,7 @@ fn select_native_local_configuration(
     manifest_cid,
     original,
     operator_host,
-    placement_host,
+    execution_site_host,
     selected_calendar,
     model_providers: model_configurations.map(models => {
       models.map(model => model.provider_id)

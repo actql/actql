@@ -118,6 +118,40 @@ test "Host signers reject missing null and wrong typed fields with no fallback" 
 }
 
 ///|
+test "Site selection leaves a Calendar-only Host to its selected policy" {
+  let calendar_fields =
+    #|{"version":"actql-host/0.1","calendar":{"max_bytes":1000,"max_nodes":100,"max_depth":8,"max_zones":1,"max_transitions":0,"max_selection_work":10000}
+  let calendar = calendar_fields + "}"
+  assert_true(
+    admit_client_site_host_configuration(
+      calendar,
+      host_signer_read_limits,
+      calendar_selected=true,
+    )
+    is Ok(None),
+  )
+  assert_true(
+    admit_client_site_host_configuration(
+      calendar,
+      host_signer_read_limits,
+      calendar_selected=false,
+    )
+    is Err(InvalidHostSignerConfiguration),
+  )
+  for selection in ["\"signers\":null", "\"unrecognized\":false"] {
+    let mixed = calendar_fields + "," + selection + "}"
+    assert_true(
+      admit_client_site_host_configuration(
+        mixed,
+        host_signer_read_limits,
+        calendar_selected=true,
+      )
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}
+
+///|
 test "Host signer projection keeps duplicate Unicode and JSON rejection" {
   for
     wire in [

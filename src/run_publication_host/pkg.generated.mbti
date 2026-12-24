@@ -239,6 +239,8 @@ pub fn admit_client_serialization_whole_captured_input(PreparedClientProgram, Cl
 
 pub fn admit_client_serialization_whole_captured_inputs(PreparedClientProgram, ClientSerializationPlanGraph, @physical_resources.Ledger, Array[ClientSerializationWholeCapture], String, Int32) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
+pub fn admit_client_site_host_configuration(String, ClientHostSignerReadLimits, calendar_selected~ : Bool) -> Result[ClientHostSignerConfiguration?, ClientHostSignerConfigurationIssue]
+
 pub fn admit_client_source_free_project_bindings(String?, String?, model_registry? : ClientProjectModelRegistry?) -> Result[ClientSourceFreeProjectBindings, ClientProjectBindingsIssue]
 
 pub fn admit_client_submission_epoch_custody(Bytes) -> Result[ClientSubmissionEpochCustody, ClientSubmissionEpochCustodyIssue]
@@ -808,6 +810,8 @@ pub fn client_control_history_issue_code(@run_publication.ControlHistoryReadIssu
 pub fn client_control_receipt_construction_bytes(Int32, Int32, Int32, Bool) -> Int64
 
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
+
+pub fn client_default_operator_host_fields(@decode_core.Cursor) -> Result[@decode_core.ObjectView, @decode_core.Issue]
 
 pub fn client_delivery_attempt_lookup_wire(@run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?) -> String?
 

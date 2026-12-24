@@ -775,19 +775,59 @@ pub fn admit_client_host_signer_configuration(
   wire : String,
   limits : ClientHostSignerReadLimits,
 ) -> Result[ClientHostSignerConfiguration, ClientHostSignerConfigurationIssue] {
+  admit_client_site_host_configuration(wire, limits, calendar_selected=false).bind(configuration => {
+      match configuration {
+        Some(value) => Ok(value)
+        None => Err(InvalidHostSignerConfiguration)
+      }
+    },
+  )
+}
+
+///|
+/// The default operator owns only the Host version and optional Calendar policy.
+pub fn client_default_operator_host_fields(
+  cursor : @decode.Cursor,
+) -> Result[@decode.ObjectView, @decode.Issue] {
+  @decode.closed_object(cursor, ["version", "calendar"])
+}
+
+///|
+/// Select from the adopted Host once. A Calendar-only original belongs to the
+/// Calendar policy reader and makes no Site or signer selection.
+pub fn admit_client_site_host_configuration(
+  wire : String,
+  limits : ClientHostSignerReadLimits,
+  calendar_selected~ : Bool,
+) -> Result[ClientHostSignerConfiguration?, ClientHostSignerConfigurationIssue] {
   if limits.max_signers < 1 {
     return Err(HostSignerConfigurationLimit)
   }
   try {
     let cursor = host_signer_configuration_cursor(@utf8.encode(wire), limits)
-    let root = host_signer_decoded(
-      @decode.closed_object(cursor, [
-        "version", "account_config", "run_policy", "effect_policy", "signers", "execution_site",
-      ]),
-    )
+    let calendar_only = if calendar_selected {
+      client_default_operator_host_fields(cursor)
+      .to_option()
+      .filter(fields => @decode.lookup(fields, "calendar") is Some(_))
+    } else {
+      None
+    }
+    let root = match calendar_only {
+      Some(fields) => fields
+      None =>
+        host_signer_decoded(
+          @decode.closed_object(cursor, [
+            "version", "account_config", "run_policy", "effect_policy", "signers",
+            "execution_site",
+          ]),
+        )
+    }
     if host_signer_text(host_signer_decoded(@decode.required(root, "version"))) !=
       "actql-host/0.1" {
       return Err(InvalidHostSignerConfiguration)
+    }
+    if calendar_only is Some(_) {
+      return Ok(None)
     }
     let (execution_site, file_producer, gateway_file, receiver_registration) = match
       @decode.field(root, "execution_site") {
@@ -882,15 +922,17 @@ pub fn admit_client_host_signer_configuration(
         true
       }
     }
-    Ok({
-      wire,
-      explicit_signers,
-      execution_site,
-      file_producer,
-      gateway_file,
-      receiver_registration,
-      signers,
-    })
+    Ok(
+      Some({
+        wire,
+        explicit_signers,
+        execution_site,
+        file_producer,
+        gateway_file,
+        receiver_registration,
+        signers,
+      }),
+    )
   } catch {
     HostSignerConfigurationStop(issue) => Err(issue)
   }
