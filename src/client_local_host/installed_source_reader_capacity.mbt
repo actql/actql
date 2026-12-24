@@ -971,7 +971,26 @@ pub fn installed_streamed_source_sequence_reader_capacity(
   responses : Int32,
   body : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard installed_json_source_reader_capacity_with_decoder(
+  guard secret_bytes > 0 &&
+    InstalledJsonSourceReaderLimits::from_legacy_fields(limits) is Some(limits) else {
+    return None
+  }
+  installed_streamed_source_sequence_capacity_for_limits(
+    limits, columns, secret_bytes, request_bytes, received, responses, body,
+  )
+}
+
+///|
+fn installed_streamed_source_sequence_capacity_for_limits(
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  secret_bytes : Int32,
+  request_bytes : Int32,
+  received : Int64,
+  responses : Int32,
+  body : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard installed_json_source_reader_capacity_for_limits(
       limits,
       columns,
       secret_bytes,

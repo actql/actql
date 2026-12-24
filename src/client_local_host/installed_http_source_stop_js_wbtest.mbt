@@ -112,6 +112,14 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
           _ => return Err("invalid fixture response")
         }
         let first = first_id(pages_seen.val)
+        guard response.receipt.use_cid ==
+          "large-original-response-\{pages_seen.val}" &&
+          response.received_bytes == response_bytes.val &&
+          response.received_responses == pages_seen.val + 1 else {
+          return Err(
+            "reader did not lend the original receipt and charged prefix",
+          )
+        }
         pages_seen.val += 1
         Ok(
           Rows({

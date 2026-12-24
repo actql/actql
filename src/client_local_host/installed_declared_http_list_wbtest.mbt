@@ -3,7 +3,17 @@ fn accepted_list_fixture(
   body : Bytes,
   followup_key~ : String? = None,
 ) -> InstalledHttpSourceAcceptedReply {
-  { body, followup_key, use_cid: "fixture", remaining_requests: 1, }
+  {
+    receipt: {
+      response: { accepted: true, status: 200, headers: [], body, },
+      use_cid: "fixture",
+    },
+    followup_key,
+    remaining_requests: 1,
+    received_bytes: body.length().to_int64(),
+    received_responses: 1,
+    largest_received_body: body.length(),
+  }
 }
 
 ///|

@@ -272,15 +272,7 @@ fn[B] installed_declared_http_list_page(
     definition.list,
     binding,
     body,
-    {
-      max_bytes: limits.response_bytes,
-      max_nodes: limits.response_nodes,
-      max_depth: limits.response_depth,
-      max_rows: limits.page_rows,
-      max_cursor_bytes: limits.cursor_bytes.to_int(),
-      max_value_nodes: limits.value_nodes,
-      max_value_text_bytes: limits.value_text_bytes,
-    },
+    installed_declared_http_decode_limits(limits),
     max_key_text_bytes=Some(limits.identity_bytes),
     provider_page_limit=definition.max_page_size,
   )
@@ -301,6 +293,21 @@ fn[B] installed_declared_http_list_page(
     })
   })
   .map_err(declared_http_list_issue)
+}
+
+///|
+fn installed_declared_http_decode_limits(
+  limits : InstalledJsonSourceReaderLimits,
+) -> @list.DecodeLimits {
+  {
+    max_bytes: limits.response_bytes,
+    max_nodes: limits.response_nodes,
+    max_depth: limits.response_depth,
+    max_rows: limits.page_rows,
+    max_cursor_bytes: limits.cursor_bytes.to_int(),
+    max_value_nodes: limits.value_nodes,
+    max_value_text_bytes: limits.value_text_bytes,
+  }
 }
 
 ///|

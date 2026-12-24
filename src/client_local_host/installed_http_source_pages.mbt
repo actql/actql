@@ -1,6 +1,7 @@
 ///|
 pub(all) enum InstalledHttpSourceCodecIssue {
   ProviderQuotaExhausted
+  RowBound
   ResponseCapacity
   InvalidResponse
   DuplicateIdentity
@@ -410,15 +411,17 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 /// Constructed only by the shared Reader after charging and accepting the
 /// original response. Connectors can use its body without rechecking status.
 pub struct InstalledHttpSourceAcceptedReply {
-  priv body : Bytes
+  receipt : @http.Receipt
   priv followup_key : String?
-  use_cid : String
   remaining_requests : Int32
+  received_bytes : Int64
+  received_responses : Int32
+  largest_received_body : Int32
 }
 
 ///|
 pub fn InstalledHttpSourceAcceptedReply::body(self : Self) -> Bytes {
-  self.body
+  self.receipt.response.body
 }
 
 ///|
@@ -595,6 +598,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   let mut provider_capacity = initial_capacity
   let mut retained_keys = 0L
   let mut retained_key_units = 0L
+  let mut received_bytes = 0L
+  let mut largest_received_body = 0
   let fund = fn(
     provider : @execution.ExecutionCapacity,
     count : Int64,
@@ -658,6 +663,9 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     },
     accept: (receipt, evidence, position, remaining) => {
       let observed = evidence.observation
+      let body = receipt.response.body
+      received_bytes += body.length().to_int64()
+      largest_received_body = Int32::max(largest_received_body, body.length())
       let remaining_ms = if observed.observed_at_ms >= 0L &&
         observed.authorised_until_ms > observed.observed_at_ms {
         observed.authorised_until_ms - observed.observed_at_ms
@@ -690,10 +698,12 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         return Err(HttpStatus(receipt.response.status))
       }
       let reply : InstalledHttpSourceAcceptedReply = {
-        body: receipt.response.body,
+        receipt,
         followup_key: position.followup_key,
-        use_cid: receipt.use_cid,
         remaining_requests: remaining,
+        received_bytes,
+        received_responses: bounds.max_responses - remaining,
+        largest_received_body,
       }
       if codec.response_capacity is Some(quote) {
         let required = match quote(evidence.request, reply) {

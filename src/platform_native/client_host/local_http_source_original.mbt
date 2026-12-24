@@ -550,6 +550,7 @@ fn installed_http_source_codec_failure(
 ) -> NativeLocalSourceReadFailure {
   match issue {
     ProviderQuotaExhausted => HttpProviderQuotaExhausted
+    RowBound => RowLimit("Source read exceeded its row limit")
     ResponseCapacity => HttpResponseLimit
     InvalidResponse => HttpInvalidResponse
     DuplicateIdentity => HttpDuplicateKey
