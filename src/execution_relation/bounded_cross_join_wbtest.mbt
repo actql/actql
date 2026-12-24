@@ -36,6 +36,7 @@ fn bounded_cross_fixture(
   left_rows~ : String = "[{\"id\":1},{\"id\":2}]",
   right_rows~ : String = "[{\"tag\":\"a\"},{\"tag\":\"b\"}]",
   self_source~ : Bool = false,
+  supplied_right~ : Bool = false,
   name_bytes~ : Int32 = 10000,
   output_values~ : ValueLimits = run_limits().output_values,
 ) -> (
@@ -119,12 +120,26 @@ fn bounded_cross_fixture(
     100,
     10000,
   ).unwrap()
+  let right_input = if supplied_right {
+    let rows = capture_input(
+      receiver,
+      1,
+      @decode.elements(input_cursor(right_rows)).unwrap(),
+      max_rows=100,
+      run_limits().input_values,
+    ).unwrap()
+    trusted_output_supplied_relation_input(
+      prepare_supplied_relation_read(receiver, 1, rows, () => true).unwrap(),
+    )
+  } else {
+    trusted_output_relation_input(right)
+  }
   let control = @bounded.control()
   let execution = start_bounded_cross_join(
     control,
     generated,
-    left,
-    right,
+    trusted_output_relation_input(left),
+    right_input,
     max_rows,
     {
       max_nodes: input_nodes,
@@ -186,6 +201,35 @@ test "bounded cross join admits both inputs before producing pairs" {
   }
   assert_true(failed)
   assert_true(cleanup_bounded_cross_join(rejected).unwrap())
+}
+
+///|
+test "bounded cross join reads completed and supplied inputs on the same receiver" {
+  let (_, started, _) = bounded_cross_fixture(
+    supplied_right=true,
+    input_nodes=8,
+  )
+  let execution = started.unwrap()
+  let mut complete = false
+  for _ in 0..<150 {
+    if complete {
+      break
+    }
+    match advance_bounded_cross_join(execution, 1).unwrap() {
+      BoundedCrossJoinContinue(..) => ()
+      BoundedCrossJoinComplete(output, ..) => {
+        assert_eq(completed_row_count(output), 4)
+        assert_true(completed_cell(output, 0, 0) is Some(Number(1.0)))
+        assert_true(completed_cell(output, 0, 1) is Some(Text("a")))
+        assert_true(completed_cell(output, 3, 0) is Some(Number(2.0)))
+        assert_true(completed_cell(output, 3, 1) is Some(Text("b")))
+        complete = true
+      }
+      _ => fail("both original input forms must complete")
+    }
+  }
+  assert_true(complete)
+  assert_true(cleanup_bounded_cross_join(execution).unwrap())
 }
 
 ///|

@@ -221,6 +221,17 @@ fn bounded_binding_input_matches(
 }
 
 ///|
+fn bounded_binding_input_from_trusted(
+  input : TrustedOutputInput,
+) -> BoundedBindingInput? {
+  match input.value {
+    RelationInput(read) => Some(CompletedBindingInput(read))
+    SuppliedRelationInput(read) => Some(SuppliedBindingInput(read))
+    CarrierInput(_) => None
+  }
+}
+
+///|
 fn bounded_binding_trusted_input(
   input : BoundedBindingInput,
 ) -> TrustedOutputInput {
