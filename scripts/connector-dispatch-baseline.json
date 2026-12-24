@@ -373,7 +373,7 @@
   "packages/provider-ai-sdk/package-lock.json": 11,
   "packages/provider-ai-sdk/package.json": 2,
   "packages/provider-ai-sdk/projection-preflight.test.mts": 9,
-  "packages/provider-ai-sdk/request-preparation.test.mts": 41,
+  "packages/provider-ai-sdk/request-preparation.test.mts": 36,
   "packages/provider-ai-sdk/response-transport.test.mts": 1,
   "packages/provider-ai-sdk/selected-chat.fixture.mts": 5,
   "packages/provider-ai-sdk/selected-service-generation.test.mts": 2,

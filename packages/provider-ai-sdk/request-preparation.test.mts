@@ -109,12 +109,13 @@ test('the shared registered port sends once and decodes only the confirmed origi
       '-subj', '/CN=' + host, '-addext', 'subjectAltName=DNS:' + host, '-keyout', key, '-out', certificate],
       {timeout: 5000, stdio: 'ignore'});
     const ca = readFileSync(certificate), secret = 'fixture-registered-sdk-secret';
-    const prior = process.env.OPENAI_API_KEY, connect = tls.connect;
-    process.env.OPENAI_API_KEY = secret;
+    const credentialReference = "OPENAI_API_KEY";
+    const prior = process.env[credentialReference], connect = tls.connect;
+    process.env[credentialReference] = secret;
     t.after(() => {
       tls.connect = connect;
-      if (prior === undefined) delete process.env.OPENAI_API_KEY;
-      else process.env.OPENAI_API_KEY = prior;
+      if (prior === undefined) delete process.env[credentialReference];
+      else process.env[credentialReference] = prior;
     });
     const calls: unknown[] = [];
     const peer = createServer({key: readFileSync(key), cert: ca}, async (request, response) => {
@@ -143,11 +144,11 @@ test('the shared registered port sends once and decodes only the confirmed origi
     const prepare = () => prepareSharedRegisteredSdkCall({
       moon: {clientProgramAdmittedStructuredSdkRouteMatches: (...actual) =>
         isDeepStrictEqual(actual, [admission, route.selector, route.modelId, route.apiMode, endpoint])},
-      admission, credential: 'OPENAI_API_KEY', maxSecretBytes: 64,
+      admission, credential: credentialReference, maxSecretBytes: 64,
       registered: {route, sdkProvider: chat.sdkProvider, providerOptions,
         createLanguageModel: fetch => chat.createLanguageModel(createOpenAI, route.modelId, fetch, route),
         verifyRequest: (body, options) => chat.verifyRequest(body, options as RegisteredOptions, route, providerOptions),
-        credential: {transport: chat.credentialBinding, profile: {reference: 'OPENAI_API_KEY'}},
+        credential: {transport: chat.credentialBinding, profile: {reference: credentialReference}},
         readReportedUsage: chat.readReportedUsage, readReportedResponse: chat.readReportedResponse},
       instructions: 'Return the assessment.', inputWire: text, schemaWire: JSON.stringify(schema),
       generation: {_0: route.selector, _1: 0, _2: 1, _3: 16n},
@@ -172,8 +173,7 @@ test('the shared registered port sends once and decodes only the confirmed origi
 
     const missing = prepare();
     await eventually(() => missing.poll(), 'prepared');
-    const originalCredential = process.env.OPENAI_API_KEY;
-    delete process.env.OPENAI_API_KEY;
+    delete process.env[credentialReference];
     try {
       const reply = await missing.invoke(ca, timeout, () => true);
       assert.equal(reply.start, 'credential_unavailable');
@@ -181,7 +181,7 @@ test('the shared registered port sends once and decodes only the confirmed origi
       assert.equal(missing.cleanup(), true);
       assert.equal(connections, 0);
     } finally {
-      if (originalCredential !== undefined) process.env.OPENAI_API_KEY = originalCredential;
+      process.env[credentialReference] = secret;
     }
 
     const stopped = prepare();
