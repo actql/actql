@@ -167,8 +167,6 @@ pub fn close_original_local_values_store(@publication_store.NativePublicationSto
 
 pub fn close_original_model_works(Array[NativeClientMockModelWork]) -> Result[Bool, NativeClientMockModelIssue]
 
-pub fn collect_native_local_whole_file_inputs(@run_publication_host.PreparedClientProgram, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) -> Result[(Array[NativeRelationFileWholeSource], Array[@client_local_host.ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64]), NativeLocalFilePreparationIssue]
-
 pub fn combine_native_local_site_sources(Array[NativeLocalSiteSources], NativeLocalSiteSources?) -> NativeLocalSiteSources?
 
 pub fn[Issue] commit_native_model_resume_claim(@run_publication_host.ClientModelResumeTransition, ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, Issue], () -> Result[Unit, NativeClientRunJournalIssue], (NativeClientRunJournalIssue) -> Issue, (Issue?) -> Issue) -> Result[@run_publication_host.ClientModelResumeClaim, Issue]

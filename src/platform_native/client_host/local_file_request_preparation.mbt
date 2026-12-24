@@ -46,10 +46,10 @@ priv enum NativeLocalRequestReadPort {
 ///|
 priv struct NativeLocalCatalogReadPort {
   original : NativeLocalResidentSourceSettingsOriginal
-  physical : () -> Result[
+  physical : (() -> Result[
     (@resident.ResidentSourcePhysical, String),
     NativeLocalFilePreparationIssue,
-  ]
+  ])?
 }
 
 ///|
@@ -98,7 +98,7 @@ pub fn NativeLocalFileRun::request_source_readers(
         readers.ports.push(
           CatalogRows({
             original,
-            physical: () => {
+            physical: Some(() => {
               if physical.val is Some(ready) {
                 return Ok(ready)
               }
@@ -112,7 +112,7 @@ pub fn NativeLocalFileRun::request_source_readers(
                   ready
                 },
               )
-            },
+            }),
           }),
         )
       }
@@ -386,9 +386,10 @@ fn collect_native_query_capture_inputs(
       ).map_err(issue => Requirement(issue)),
     )
     if selected is SelectedCatalog(port, binding) {
-      let (physical, root) = native_local_file_preparation_result(
-        (port.physical)(),
-      )
+      guard port.physical is Some(open) else {
+        raise FilePreparationStop(Selection)
+      }
+      let (physical, root) = native_local_file_preparation_result(open())
       let source = binding.physical_source(
         port.original.settings,
         physical,
@@ -641,6 +642,7 @@ fn native_local_whole_file_inputs(
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
   serialization~ : @host.ClientSerializationPlanGraph? = None,
+  input_only~ : Bool = false,
 ) -> (
   Array[NativeRelationFileWholeSource],
   Array[@local.ClientInstalledWholeSourceCapacity],
@@ -664,16 +666,19 @@ fn native_local_whole_file_inputs(
     }
     let selected = readers.select(facts.source_ref, facts.source_contract_cid)
     if selected is SelectedCatalog(port, original) {
-      let physical = native_local_file_preparation_result((port.physical)())
+      let physical = port.physical.map(open => {
+        native_local_file_preparation_result(open())
+      })
       let (input, bytes, demand) = native_local_file_preparation_result(
         prepare_resident_whole_input(
           prepared,
           port.original.settings,
           original,
-          Some(physical),
+          physical,
           source,
           contracts,
           serialization~,
+          input_only~,
         ),
       )
       sources.push(input)
@@ -829,9 +834,24 @@ fn native_local_whole_file_inputs(
 }
 
 ///|
-pub fn collect_native_local_whole_file_inputs(
+fn NativeLocalModelSource::request_readers(
+  self : Self,
+  physical : (() -> Result[
+    (@resident.ResidentSourcePhysical, String),
+    NativeLocalFilePreparationIssue,
+  ])?,
+) -> NativeLocalRequestSourceReaders {
+  match self {
+    DeclaredModelSource(files) => files.request_source_readers()
+    ResidentModelSource(original) =>
+      { ports: [CatalogRows({ original, physical, })], }
+  }
+}
+
+///|
+fn collect_native_local_whole_model_inputs(
   prepared : @host.PreparedClientProgram,
-  file_sources : NativeLocalDeclaredFileSources,
+  readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
@@ -847,10 +867,11 @@ pub fn collect_native_local_whole_file_inputs(
   Ok(
     native_local_whole_file_inputs(
       prepared,
-      native_local_declared_request_readers(Some(file_sources), None),
+      readers,
       contracts,
       direct,
       originals,
+      input_only=true,
     ),
   ) catch {
     FilePreparationStop(issue) => Err(issue)
@@ -912,31 +933,30 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   if originals.is_empty() {
     return Err(ModelFileSourceMissing)
   }
-  let material = match source {
-    DeclaredModelSource(files) =>
-      collect_native_local_whole_file_inputs(
-        prepared, files, contracts, occurrences, originals,
-      ).map_err(issue => ModelFileSource(issue))
-    ResidentModelSource(original) => {
-      guard managed_root is Some(root) else {
-        return Err(ModelFileSourceMissing)
-      }
-      resident_whole_source_physical(original.settings, cooperative)
-      .map_err(issue => ModelFileSource(issue))
-      .bind(physical => {
-        prepare_resident_whole_inputs(
-          prepared,
-          original.settings,
-          Some((physical, root)),
-          originals,
-          contracts,
-          issue => ModelFileSource(issue),
-          issue => ModelFileInstallationCapacity(issue),
-          input_only=true,
-        )
-      })
+  let physical = if source is ResidentModelSource(original) {
+    guard managed_root is Some(root) else { return Err(ModelFileSourceMissing) }
+    let selected = match
+      resident_whole_source_physical(original.settings, cooperative) {
+      Ok(value) => value
+      Err(issue) => return Err(ModelFileSource(issue))
     }
+    Some(() => Ok((selected, root)))
+  } else {
+    None
   }
+  let material = collect_native_local_whole_model_inputs(
+    prepared,
+    source.request_readers(physical),
+    contracts,
+    occurrences,
+    originals,
+  ).map_err(issue => {
+    match issue {
+      ResidentInstallationCapacity(cause) =>
+        ModelFileInstallationCapacity(cause)
+      _ => ModelFileSource(issue)
+    }
+  })
   material.bind(material => {
     let (sources, capacities, transport, executing) = material
     try {

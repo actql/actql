@@ -173,67 +173,6 @@ fn resident_whole_source_physical(
 }
 
 ///|
-fn[Issue] prepare_resident_whole_inputs(
-  prepared : @host.PreparedClientProgram,
-  settings : NativeLocalResidentSourceSettings,
-  physical : (@resident.ResidentSourcePhysical, String)?,
-  originals : Array[@sourceviews.SourceAcquisition],
-  contracts : @local.ClientInstalledSequenceContracts,
-  refuse : (NativeLocalFilePreparationIssue) -> Issue,
-  refuse_capacity : (@resources.LedgerIssue) -> Issue,
-  input_only~ : Bool = false,
-  serialization~ : @host.ClientSerializationPlanGraph? = None,
-) -> Result[
-  (
-    Array[NativeRelationFileWholeSource],
-    Array[@local.ClientInstalledWholeSourceCapacity],
-    Array[Int64],
-    Array[Int64],
-  ),
-  Issue,
-] {
-  let sources = []
-  let capacities = []
-  let transfer = []
-  let scratch = []
-  let demands : Array[@resident.ResidentSourceInstallationDemand] = []
-  for original in originals {
-    guard @planning.source_acquisition_evidence_facts(original) is Some(facts) &&
-      settings.sources
-      .iter()
-      .find_first(source => {
-        source.source_ref == facts.source_ref &&
-        source.source_contract_cid == facts.source_contract_cid
-      })
-      is Some(source) else {
-      return Err(refuse(Selection))
-    }
-    let (selected, bytes, demand) = match
-      prepare_resident_whole_input(
-        prepared,
-        settings,
-        source,
-        physical,
-        original,
-        contracts,
-        input_only~,
-        serialization~,
-      ) {
-      Ok(selection) => selection
-      Err(issue) => return Err(refuse(issue))
-    }
-    sources.push(selected)
-    capacities.push(selected.capacity)
-    transfer.push(bytes)
-    scratch.push(demand.scratch_bytes)
-    demands.push(demand)
-  }
-  @resident.check_resident_source_installation_limits(demands)
-  .map_err(refuse_capacity)
-  .map(_ => (sources, capacities, transfer, scratch))
-}
-
-///|
 fn prepare_resident_whole_input(
   prepared : @host.PreparedClientProgram,
   settings : NativeLocalResidentSourceSettings,
