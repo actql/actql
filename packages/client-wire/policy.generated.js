@@ -1,3 +1,7 @@
+function _M0TP35actql5actql13connector__io8RestAuth(param0, param1) {
+  this.name = param0;
+  this.prefix = param1;
+}
 function _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue20UnsupportedOperation() {}
 _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue20UnsupportedOperation.prototype.$tag = 0;
 function _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue16InvalidOperation() {}
@@ -223,14 +227,13 @@ var _M0MPB4Iter4nextN6constrS233GsE = 0;
 var _M0MPB4Iter4IterN6constrS250GcE = 0;
 var _M0MPB4Iter4IterN6constrS256GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
 var _M0MPB4Iter4IterN6constrS262GsE = 0;
-var _M0MP35actql5actql13connector__io8RestAuth6headerN5tupleS540 = { _0: "authorization", _1: "Bearer " };
-var _M0MP35actql5actql13connector__io8RestAuth6headerN5tupleS541 = { _0: "x-cybozu-api-token", _1: "" };
-var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS551 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
-var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS552 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS551);
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS627 = "darwin-arm64";
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS628 = "linux-x64-gnu";
-var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS630 = "darwin-x64";
-var _M0MPB4Iter4dropN6constrS492GcE = 0;
+var _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS557 = new _M0TP35actql5actql13connector__io8RestAuth("authorization", "Bearer ");
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS567 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS568 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS567);
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS643 = "darwin-arm64";
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS644 = "linux-x64-gnu";
+var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS646 = "darwin-x64";
+var _M0MPB4Iter4dropN6constrS494GcE = 0;
 function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGRP45actql5actql20client__wire__policy6export9WireValueEE(dst, dst_offset, src, src_offset, len) {
   if (dst === src && dst_offset < src_offset) {
     let _tmp = 0;
@@ -1093,7 +1096,7 @@ function _M0MPB4Iter4dropGcE(self, n) {
   } else {
     const _Some = _bind;
     const _len = _Some;
-    size_hint = n <= 0 ? _len : n < _len ? _len - n | 0 : _M0MPB4Iter4dropN6constrS492GcE;
+    size_hint = n <= 0 ? _len : n < _len ? _len - n | 0 : _M0MPB4Iter4dropN6constrS494GcE;
   }
   return new _M0TPB4IterGcE(() => {
     while (true) {
@@ -1453,12 +1456,99 @@ function _M0FP35actql5actql20client__wire__policy27client__public__http__error(c
   const status = _M0FP35actql5actql20client__wire__policy27client__error__http__status(code);
   return { _0: status, _1: status === 500 ? "ClientHostFailure" : code };
 }
-function _M0MP35actql5actql13connector__io8RestAuth6header(self) {
-  if (self === 0) {
-    return _M0MP35actql5actql13connector__io8RestAuth6headerN5tupleS540;
-  } else {
-    return _M0MP35actql5actql13connector__io8RestAuth6headerN5tupleS541;
+function _M0FP35actql5actql13connector__io31alphanumeric__header__character(character) {
+  return character >= 97 && character <= 122 || character >= 48 && character <= 57;
+}
+function _M0FP35actql5actql13connector__io19valid__header__name(name) {
+  if (name === "" || name.length > 64) {
+    return false;
   }
+  const _bind = name.length;
+  let _tmp = 0;
+  let _tmp$2 = 0;
+  while (true) {
+    const _string_index = _tmp;
+    const index = _tmp$2;
+    if (_string_index < _bind) {
+      let _decoded_next_string_index;
+      let _decoded_char;
+      _L: {
+        const _bind$2 = name.charCodeAt(_string_index);
+        if (_bind$2 >= 55296 && _bind$2 <= 56319 && (_string_index + 1 | 0) < _bind) {
+          const _bind$3 = name.charCodeAt(_string_index + 1 | 0);
+          if (_bind$3 >= 56320 && _bind$3 <= 57343) {
+            const _tmp$3 = _string_index + 2 | 0;
+            const _p = (((Math.imul(_bind$2 - 55296 | 0, 1024) | 0) + _bind$3 | 0) - 56320 | 0) + 65536 | 0;
+            _decoded_next_string_index = _tmp$3;
+            _decoded_char = _p;
+            break _L;
+          } else {
+            const _tmp$3 = _string_index + 1 | 0;
+            const _p = _bind$2;
+            _decoded_next_string_index = _tmp$3;
+            _decoded_char = _p;
+            break _L;
+          }
+        } else {
+          const _tmp$3 = _string_index + 1 | 0;
+          const _p = _bind$2;
+          _decoded_next_string_index = _tmp$3;
+          _decoded_char = _p;
+          break _L;
+        }
+      }
+      const _next_char_index = index + 1 | 0;
+      if (!_M0FP35actql5actql13connector__io31alphanumeric__header__character(_decoded_char) && (index === 0 || _decoded_char !== 45)) {
+        return false;
+      }
+      _tmp = _decoded_next_string_index;
+      _tmp$2 = _next_char_index;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return true;
+}
+function _M0FP35actql5actql13connector__io10rest__auth(name, prefix) {
+  let _tmp;
+  if (_M0FP35actql5actql13connector__io19valid__header__name(name)) {
+    let _tmp$2;
+    if (prefix.length <= 1024) {
+      const _p = _M0MPC16string6String4iter(prefix);
+      let _tmp$3;
+      while (true) {
+        const _p$2 = _M0MPB4Iter4nextGcE(_p);
+        if (_p$2 === -1) {
+          _tmp$3 = true;
+          break;
+        } else {
+          const _p$3 = _p$2;
+          const _p$4 = _p$3;
+          if (_p$4 >= 32 && _p$4 <= 126) {
+          } else {
+            _tmp$3 = false;
+            break;
+          }
+          continue;
+        }
+      }
+      _tmp$2 = _tmp$3;
+    } else {
+      _tmp$2 = false;
+    }
+    _tmp = _tmp$2;
+  } else {
+    _tmp = false;
+  }
+  if (_tmp) {
+    return new _M0TP35actql5actql13connector__io8RestAuth(name, prefix);
+  } else {
+    return undefined;
+  }
+}
+function _M0MP35actql5actql13connector__io8RestAuth6header(self) {
+  return { _0: self.name, _1: self.prefix };
 }
 function _M0FP35actql5actql13connector__io34accepted__credential__http__status(accepted, status, requested_range) {
   if (!accepted) {
@@ -1480,7 +1570,7 @@ function _M0FP35actql5actql13connector__io23http__read__poll__delay(boundary, co
   }
 }
 function _M0FP35actql5actql13connector__io32credential__http__header__counts(request_count, response_count) {
-  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS552 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
+  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS568 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
 }
 function _M0MP35actql5actql24https__server__operation10BodyBudget3new(maximum) {
   return new _M0TP35actql5actql24https__server__operation10BodyBudget(maximum, 0n);
@@ -1660,10 +1750,10 @@ function _M0FP45actql5actql20physical__operations7startup21node__state__location
 function _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(observed) {
   switch (observed) {
     case 1: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS627;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS643;
     }
     case 2: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS628;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS644;
     }
     default: {
       return undefined;
@@ -1679,7 +1769,7 @@ function _M0FP45actql5actql20physical__operations7startup27node__files__platform
             return _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(1);
           }
           case "x64": {
-            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS630;
+            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS646;
           }
           default: {
             break _L;
@@ -2543,11 +2633,17 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__auth
   let selection;
   switch (presentation) {
     case "bearer": {
-      selection = 0;
+      selection = _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS557;
       break;
     }
     case "kintone-api-token": {
-      selection = 1;
+      const _p = _M0FP35actql5actql13connector__io10rest__auth("x-cybozu-api-token", "");
+      if (_p === undefined) {
+        selection = $panic();
+      } else {
+        const _p$2 = _p;
+        selection = _p$2;
+      }
       break;
     }
     default: {
@@ -2560,7 +2656,7 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__auth
   return [[_name, `${_prefix}${secret}`]];
 }
 function _M0FP45actql5actql20client__wire__policy6export32credential__http__bearer__prefix() {
-  return _M0MP35actql5actql13connector__io8RestAuth6header(0)._1;
+  return _M0MP35actql5actql13connector__io8RestAuth6header(_M0FP35actql5actql13connector__io18rest__bearer__authN6recordS557)._1;
 }
 function _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference(value, check_shape) {
   return check_shape(value) ? value : _M0FP45actql5actql20client__wire__policy6export19missing__attachment();
