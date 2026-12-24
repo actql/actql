@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {copyFile, mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test, {after, type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -582,12 +583,36 @@ testAdopted('GitHub Issues refuses an unpublished repository binding before prov
   async (t, mode) => {
     const setup = await installation(t);
     await setup.publish();
-    const before = setup.api.seen().length;
     const open = await setup.adopt();
-    // Install the checked declaration before testing startup with its publication missing.
-    await unlink(setup.adoptedPublicationPath);
-    await assert.rejects(open(mode), githubStartupRefusal('GitHubPublicationMissing'));
-    assert.equal(setup.api.seen().length, before);
+    await (await open(mode)).close();
+    const requests = setup.api.seen().length;
+    const journal = join(setup.root, 'state', 'state', 'client.sqlite3');
+    const originalJournal = await stat(journal);
+    const assertUnstarted = async () => {
+      assert.equal(setup.api.seen().length, requests);
+      const currentJournal = await stat(journal);
+      assert.deepEqual([currentJournal.dev, currentJournal.ino], [originalJournal.dev, originalJournal.ino]);
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        assert.equal(database.prepare(`SELECT COUNT(*) AS count FROM actql_records
+          WHERE namespace IN ('client_submitted_intents', 'client_runs', 'public_index')`).get()?.count, 0);
+      } finally {
+        database.close();
+      }
+    };
+    await assertUnstarted();
+
+    const publication = setup.adoptedPublicationPath;
+    const retained = publication + '.retained';
+    await rename(publication, retained);
+    try {
+      await assert.rejects(open(mode), {code: 'LocalHostOpeningUnavailable'});
+      await assertUnstarted();
+    } finally {
+      await rename(retained, publication);
+    }
+    await (await open(mode)).close();
+    await assertUnstarted();
   });
 
 testAdopted('public Client reads published GitHub Issues to a Named Result', async (t, mode) => {
