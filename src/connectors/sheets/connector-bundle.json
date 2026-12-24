@@ -8,15 +8,16 @@
     "assets": ["src/connectors/sheets/read-requests.json"]
   },
   "acquisition": {
+    "moonbit": {
+      "profileVersion": "actql-installed-sheets-source/0.1"
+    },
     "node": {
       "profileVersion": "actql-installed-sheets-source/0.1",
-      "effectCapture": "row",
       "module": "adapters/connectors/sheets/host/installed-sheets.mjs",
       "exports": {
         "check": "checkInstalledSheetsSourceProfile",
         "identityParts": "installedSheetsSourceIdentityParts",
-        "publish": "publishInstalledSheetsSource",
-        "load": "loadInstalledSheetsRangeTargetSource"
+        "publish": "publishInstalledSheetsSource"
       }
     }
   },

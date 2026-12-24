@@ -633,7 +633,6 @@ pub fn sheets_range_declaration_construction_capacity(
 /// The original Source Reference constructor outlives individual Readers.
 /// Its full native/Host peak is retained on the original Source initializer;
 /// the per-Run Reader quote never supplies this installation lifetime.
-#export_name("sheetsRangeReferenceConstructionCapacity")
 pub fn sheets_range_reference_construction_capacity(
   origin_bytes : Int32,
   spreadsheet_bytes : Int32,
@@ -708,7 +707,6 @@ pub fn sheets_range_reference_construction_capacity(
 /// one Reader, so take their per-dimension maximum, not two live full parses.
 /// The common preserving Reader still supplies received Bytes, Source/index,
 /// provider page/output and failed-response overlap at the unchanged bounds.
-#export_name("sheetsRangeReadConstructionCapacity")
 pub fn sheets_range_read_construction_capacity(
   schema_bytes : Int32,
   columns : Int32,

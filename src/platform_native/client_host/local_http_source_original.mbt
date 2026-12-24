@@ -19,7 +19,12 @@ pub struct NativeLocalHttpSourceOriginal {
   credential_capacity : @execution.ExecutionCapacity
   command : @local.InstalledHttpSourceCommandCredential?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
-  companion : @local.InstalledHttpSourceCompanion?
+  priv published_catalog_cid : String
+  priv resource_operations : Map[
+    String,
+    FixedArray[@local.InstalledHttpSourceOperation],
+  ]
+  priv reference : @local.InstalledHttpSourceReference?
   priv keyless_resource : String?
 }
 
@@ -49,55 +54,30 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     return Err(CustodyLost)
   }
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
-  let operations : Array[NativeLocalHttpSourceOperation] = []
-  let names : Set[String] = Set([])
-  let (credential_header, _) = self.definition.authentication.header()
-  guard !self.definition.operations.is_empty() else {
-    return Err(HttpSourceConfiguration(Profile))
+  let operations = match
+    self.bind_operations(self.definition.operations, credential_material) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  for declared in self.definition.operations {
-    guard !declared.name.is_empty() &&
-      declared.name.length() <= 512 &&
-      !names.contains(declared.name) &&
-      admissible_http_source_route(declared.route) else {
-      return Err(HttpSourceConfiguration(Profile))
+  let resource_operations = Map([])
+  for resource, overrides in self.resource_operations {
+    let prepared = match self.bind_operations(overrides, credential_material) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
-    let (verb, max_request_bytes) = match declared.verb {
-      Get => (@http.NativeHttpMethod::Get, 0)
-      JsonPost if self.budget.max_request_bytes > 0 &&
-        self.budget.max_request_bytes <=
-        @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
-        (@http.NativeHttpMethod::Post, self.budget.max_request_bytes)
-      JsonPost => return Err(HttpSourceConfiguration(Limits))
-    }
-    let response_names = declared.response_headers.copy()
-    if !response_names.contains("retry-after") {
-      response_names.push("retry-after")
-    }
-    guard !declared.request_headers.any(header => header.0 == credential_header) &&
-      @connector_io.credential_request_headers(declared.request_headers)
-      is Ok(headers) &&
-      @connector_io.credential_response_header_names(response_names)
-      is Some(response_headers) else {
-      return Err(HttpSourceConfiguration(Profile))
-    }
-    names.insert(declared.name)
-    operations.push({
-      name: declared.name,
-      request: path => {
-        resource_origin: self.site.origin,
-        operation: declared.name,
-        path,
-        verb,
-        max_request_bytes,
-        request_headers: Some(headers),
-        response_headers: Some(response_headers),
-        credential: credential_material,
+    resource_operations[resource] = prepared
+  }
+  let reference = self.reference.map(original => {
+    let issuer = @values.bind_reference_issuer(
+      (contract, wire) => {
+        contract.shape is ResourceRef(resource_kind~) &&
+        resource_kind == original.kind &&
+        wire == original.wire
       },
-      route: declared.route,
-      metadata: declared.metadata,
-    })
-  }
+      _ => !journal.closing,
+    )
+    (issuer, original)
+  })
   Ok(
     prepare_native_local_http_site_source(
       self.describe,
@@ -108,6 +88,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           selected,
           input.source,
           invocation_cid,
+          reference~,
         )
         let codec = match (self.definition.codec)(selection) {
           Ok(value) => value
@@ -115,8 +96,11 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             return Err(Some(installed_http_source_codec_failure(issue)))
         }
         let routes = []
-        for operation in operations {
-          let resource = selection.target_resource()
+        let resource = selection.target_resource()
+        let selected_operations = resource
+          .bind(name => resource_operations.get(name))
+          .unwrap_or(operations)
+        for operation in selected_operations {
           let (path, route) = match operation.route {
             FixedPath(path, route) => (path, route)
             SelectedExactPath(paths) => {
@@ -260,6 +244,64 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       keyless_resource?=self.keyless_resource,
     ),
   )
+}
+
+///|
+fn NativeLocalHttpSourceOriginal::bind_operations(
+  self : Self,
+  declared_operations : FixedArray[@local.InstalledHttpSourceOperation],
+  credential_material : @credential_resource.NativeCredentialMaterial,
+) -> Result[Array[NativeLocalHttpSourceOperation], NativeLocalAdoptionIssue] {
+  let operations : Array[NativeLocalHttpSourceOperation] = []
+  let names : Set[String] = Set([])
+  let (credential_header, _) = self.definition.authentication.header()
+  guard !declared_operations.is_empty() else {
+    return Err(HttpSourceConfiguration(Profile))
+  }
+  for declared in declared_operations {
+    guard !declared.name.is_empty() &&
+      declared.name.length() <= 512 &&
+      !names.contains(declared.name) &&
+      admissible_http_source_route(declared.route) else {
+      return Err(HttpSourceConfiguration(Profile))
+    }
+    let (verb, max_request_bytes) = match declared.verb {
+      Get => (@http.NativeHttpMethod::Get, 0)
+      JsonPost if self.budget.max_request_bytes > 0 &&
+        self.budget.max_request_bytes <=
+        @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
+        (@http.NativeHttpMethod::Post, self.budget.max_request_bytes)
+      JsonPost => return Err(HttpSourceConfiguration(Limits))
+    }
+    let response_names = declared.response_headers.copy()
+    if !response_names.contains("retry-after") {
+      response_names.push("retry-after")
+    }
+    guard !declared.request_headers.any(header => header.0 == credential_header) &&
+      @connector_io.credential_request_headers(declared.request_headers)
+      is Ok(headers) &&
+      @connector_io.credential_response_header_names(response_names)
+      is Some(response_headers) else {
+      return Err(HttpSourceConfiguration(Profile))
+    }
+    names.insert(declared.name)
+    operations.push({
+      name: declared.name,
+      request: path => {
+        resource_origin: self.site.origin,
+        operation: declared.name,
+        path,
+        verb,
+        max_request_bytes,
+        request_headers: Some(headers),
+        response_headers: Some(response_headers),
+        credential: credential_material,
+      },
+      route: declared.route,
+      metadata: declared.metadata,
+    })
+  }
+  Ok(operations)
 }
 
 ///|
@@ -421,30 +463,11 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     @decode.text(path_text) is Ok(site_path) &&
     @decode.lookup_original_field(profile_cursor, "accountConfigurationWire")
     is Some(account_text) &&
-    @decode.text(account_text) is Ok(account_wire) &&
-    @decode.lookup_original_field(profile_cursor, "limits") is Some(limits) else {
+    @decode.text(account_text) is Ok(account_wire) else {
     return Err(HttpSourceConfiguration(Profile))
   }
   guard site_path == host.session.source_path + "/" + document.site_file else {
     return Err(HttpSourceConfiguration(Site))
-  }
-  guard @decode.lookup_original_field(limits, "maxSecretBytes") is Some(secret) &&
-    @decode.int32(secret) is Ok(max_secret_bytes) &&
-    max_secret_bytes > 0 else {
-    return Err(HttpSourceConfiguration(Limits))
-  }
-  let profile = @local.installed_http_source_profile(profile_cursor)
-  guard profile.dimensions is Some(dimensions) else {
-    return Err(HttpSourceConfiguration(Limits))
-  }
-  let max_ca_bytes = match @decode.lookup_original_field(limits, "maxCaBytes") {
-    None => None
-    Some(value) => {
-      guard @decode.safe_integer(value) is Ok(bytes) && bytes > 0L else {
-        return Err(HttpSourceConfiguration(Limits))
-      }
-      Some(bytes)
-    }
   }
   let site = match
     @local.admit_installed_http_source_site_with_fields(
@@ -454,6 +477,30 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
+  let profile = @local.installed_http_source_profile(
+    profile_cursor,
+    default_origin_units=if registration.optional_limits {
+      Some(site.origin.length())
+    } else {
+      None
+    },
+  )
+  guard profile.dimensions is Some(dimensions) &&
+    profile.secret_bytes() is Some(max_secret_bytes) else {
+    return Err(HttpSourceConfiguration(Limits))
+  }
+  let max_ca_bytes = match
+    @decode.lookup_original_field(profile_cursor, "limits").bind(limits => {
+      @decode.lookup_original_field(limits, "maxCaBytes")
+    }) {
+    None => None
+    Some(value) => {
+      guard @decode.safe_integer(value) is Ok(bytes) && bytes > 0L else {
+        return Err(HttpSourceConfiguration(Limits))
+      }
+      Some(bytes)
+    }
   }
   let site_fields = Map([])
   for name in registration.site_fields {
@@ -517,7 +564,11 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
         files: selected_files,
         fund,
       },
-      { principal: document.principal, site, },
+      {
+        principal: document.principal,
+        site,
+        managed_root: host.session.managed_root_path(),
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
@@ -576,7 +627,9 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     credential_capacity,
     command,
     discovery_files: FixedArray::from_array(discovery_files),
-    companion: admitted.companion,
+    published_catalog_cid: admitted.published_catalog_cid,
+    resource_operations: admitted.resource_operations,
+    reference: admitted.reference,
     keyless_resource: registration.keyless_resource,
     describe: {
       connection: registration.name + ":" + connection_subject,
@@ -665,31 +718,26 @@ pub fn NativeLocalHttpSourceOriginal::matches_catalog(
     }
     false
   }
-  let catalog_matches = match self.companion {
-    None => has_entry(ConnectorCatalogs, declaration.catalog)
-    Some(companion) => {
-      let section = @environment.ConnectorCatalogs
-      let mut found = false
-      for position in 0..<@environment.member_count(wire, section) {
-        if @environment.member_at(wire, section, position) is Some(entry) {
-          let body = @environment.member_body(entry)
-          let text = name => {
-            @decode.lookup_original_field(body, name).bind(value => {
-              @decode.text(value).to_option()
-            })
-          }
-          if text("connector_id") == Some(declaration.connector_id) &&
-            text("catalog_cid") == Some(companion.catalog_cid) {
-            found = true
-            break
-          }
-        }
+  if self.published_catalog_cid == declaration.catalog_cid {
+    return has_entry(ConnectorCatalogs, declaration.catalog) &&
+      declaration.view_bodies.all(body => has_entry(SourceViews, body))
+  }
+  let section = @environment.ConnectorCatalogs
+  for position in 0..<@environment.member_count(wire, section) {
+    if @environment.member_at(wire, section, position) is Some(entry) {
+      let body = @environment.member_body(entry)
+      let text = name => {
+        @decode.lookup_original_field(body, name).bind(value => {
+          @decode.text(value).to_option()
+        })
       }
-      found
+      if text("connector_id") == Some(declaration.connector_id) &&
+        text("catalog_cid") == Some(self.published_catalog_cid) {
+        return declaration.view_bodies.all(body => has_entry(SourceViews, body))
+      }
     }
   }
-  catalog_matches &&
-  declaration.view_bodies.all(body => has_entry(SourceViews, body))
+  false
 }
 
 ///|
@@ -830,11 +878,7 @@ pub fn NativeLocalHttpSourceOriginal::describe_source(
   self : Self,
   reference : String,
 ) -> NativeLocalSiteProfile? {
-  @rows.row_declaration_view(self.describe.declaration, reference)
-  .filter(view => {
-    self.companion.map_or(true, companion => {
-      companion.shared_resources.contains(view.resource)
-    })
+  @rows.row_declaration_view(self.describe.declaration, reference).map(_ => {
+    self.describe
   })
-  .map(_ => self.describe)
 }

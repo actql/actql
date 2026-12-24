@@ -49,6 +49,7 @@ pub struct InstalledHttpSourceReadSelection {
   priv selected : ClientInstalledOriginalSourceRead
   source : String
   invocation_cid : String
+  reference : (@admitted.ReferenceIssuer, InstalledHttpSourceReference)?
 }
 
 ///|
@@ -56,8 +57,9 @@ pub fn installed_http_source_read_selection(
   selected : ClientInstalledOriginalSourceRead,
   source : String,
   invocation_cid : String,
+  reference~ : (@admitted.ReferenceIssuer, InstalledHttpSourceReference)? = None,
 ) -> InstalledHttpSourceReadSelection {
-  { selected, source, invocation_cid, }
+  { selected, source, invocation_cid, reference, }
 }
 
 ///|
@@ -175,6 +177,7 @@ pub(all) struct InstalledHttpSourceAdoption {
 pub struct InstalledHttpSourceProfile {
   priv original : @decode.Cursor
   dimensions : InstalledHttpSourceDimensions?
+  priv default_policy : InstalledJsonSourceReaderPolicy?
 }
 
 ///|
@@ -261,8 +264,50 @@ fn installed_http_source_dimensions(
 ///|
 pub fn installed_http_source_profile(
   original : @decode.Cursor,
+  default_origin_units~ : Int32? = None,
 ) -> InstalledHttpSourceProfile {
-  { original, dimensions: installed_http_source_dimensions(original), }
+  let default_policy = if @decode.lookup_original_field(original, "limits")
+    is None {
+    default_origin_units.bind(units => {
+      installed_json_source_reader_policy(0, units)
+    })
+  } else {
+    None
+  }
+  let dimensions = match default_policy {
+    None => installed_http_source_dimensions(original)
+    Some(policy) => {
+      let limits = policy.limits
+      Some({
+        response_bytes: limits.response_bytes,
+        response_nodes: limits.response_nodes,
+        response_depth: limits.response_depth,
+        total_response_bytes: limits.total_response_bytes,
+        rows: limits.max_rows,
+        pages: limits.quoted_responses,
+        requests: limits.quoted_responses,
+        page_size: limits.page_size,
+        request_bytes: @http.CREDENTIAL_MAX_REQUEST_BYTES,
+        value_nodes: limits.value_nodes,
+        value_text_bytes: limits.value_text_bytes,
+        declaration_bytes: policy.declaration_bytes,
+        declaration_nodes: policy.declaration_nodes,
+      })
+    }
+  }
+  { original, dimensions, default_policy, }
+}
+
+///|
+pub fn InstalledHttpSourceProfile::secret_bytes(self : Self) -> Int32? {
+  match self.default_policy {
+    Some(policy) => Some(policy.secret_bytes)
+    None =>
+      @decode.lookup_original_field(self.original, "limits")
+      .bind(limits => @decode.lookup_original_field(limits, "maxSecretBytes"))
+      .bind(value => @decode.int32(value).to_option())
+      .filter(bytes => bytes > 0)
+  }
 }
 
 ///|

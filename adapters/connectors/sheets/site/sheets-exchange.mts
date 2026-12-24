@@ -1,9 +1,9 @@
 // Physical Sheets I/O only. The provider MoonBit projects typed cells and
 // acknowledgements; the common Effect owner decides approval and settlement.
-import {checkedSheetsSourcePage, prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
-import type {prepareSheetsRangeTargetPages} from './sheets-grid-pages.mjs';
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption}
+  from '../../../host-common/compiler-binding.generated.mjs';
+import {checked} from '../../../host-common/runtime-result.mjs';
 import type {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-export {prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
 import {invokeScopedCredentialOperation} from
   '../../../host-common/owned-invocation-context.mjs';
 import {refusedEffectPreparation} from
@@ -13,12 +13,21 @@ import {prepareOwnedSheetsRequest, ownedSheetsRequestCid, sheetsOwnedResult} fro
 import {prepareOwnedSheetsClearRequest, ownedSheetsClearRequestCid,
   ownedSheetsClearOutcome} from './sheets-clear-request.mjs';
 
-type GridInput = Parameters<typeof prepareSheetsRangeTargetPages>[0];
-type Range = GridInput['range'];
-type Columns = GridInput['columns'];
+export type SheetsGridRange = Readonly<{
+  sheetId: number; startRow: number; endRow: number; startColumn: number; endColumn: number;
+}>;
+export type SheetsColumn = Readonly<{name: string; nullable: boolean; type: string}>;
+type Range = SheetsGridRange;
+type Columns = readonly SheetsColumn[];
+type TargetRequestCodec = Readonly<{
+  sheetsRangeTargetHttpRequest(spreadsheetId: string): Readonly<{method: 'GET'; path: string}>;
+}>;
 type CodecLimits = readonly [bytes: number, nodes: number, depth: number, cells: number];
 type Coordinates = readonly [sheetId: number, startRow: number, endRow: number, startColumn: number, endColumn: number];
-type GridRuntime = Readonly<{sheetsGridRequest(schema: string, ...args: [...Coordinates, ...CodecLimits]): unknown}>;
+type GridRuntime = Readonly<{
+  sheetsGridRequest(schema: string, ...args: [...Coordinates, ...CodecLimits]): unknown;
+  sheetsCheckSourceGrid(profile: string, origin: string, schema: string, ...coordinates: Coordinates): unknown;
+}>;
 type TargetRuntime = Parameters<typeof prepareSheetsTargetRequest>[0] & Readonly<{
   sheetsTargetResponse(accepted: boolean, status: () => number | undefined, response: () => Buffer,
     spreadsheetId: string, schema: () => string, ...args: [...Coordinates, appendSheetId: number, ...CodecLimits]): unknown;
@@ -74,9 +83,28 @@ const decoded = <T,>(wire: string): T => {
   return result;
 };
 
-export function checkSheetsGridConfiguration(moon: GridRuntime, columns: Columns, range: Range) {
-  checkedSheetsSourcePage(moon.sheetsGridRequest(JSON.stringify(columns),
+function checkedSheetsResponse(result: unknown): unknown {
+  if (!runtimeIsError(result)) return checked(result);
+  const refusal = runtimeField(result, 0);
+  const code = runtimeField(refusal, 0) as string;
+  const detail = runtimeUnboxedReferenceOption(runtimeField(refusal, 1)) as string | undefined;
+  throw Object.assign(new Error(code, {cause: detail === undefined ? undefined : JSON.parse(detail)}), {code});
+}
+
+export function prepareSheetsTargetRequest(moon: TargetRequestCodec, spreadsheetId: string) {
+  return moon.sheetsRangeTargetHttpRequest(spreadsheetId);
+}
+
+export function checkSheetsGridConfiguration(moon: Pick<GridRuntime, 'sheetsGridRequest'>,
+  columns: Columns, range: Range) {
+  checkedSheetsResponse(moon.sheetsGridRequest(JSON.stringify(columns),
     ...rangeArgs(range), ...codecLimits(SHEETS_LIMITS.maxRequestBytes)));
+}
+
+export function checkSheetsSourceGridConfiguration(moon: Pick<GridRuntime, 'sheetsCheckSourceGrid'>,
+  profile: object, origin: string, columns: Columns, range: Range) {
+  checkedSheetsResponse(moon.sheetsCheckSourceGrid(JSON.stringify(profile), origin,
+    JSON.stringify(columns), ...rangeArgs(range)));
 }
 
 async function exchange({authorization, credential, callResource, operation,
@@ -91,7 +119,7 @@ async function exchange({authorization, credential, callResource, operation,
 export function projectSheetsTarget({moon, spreadsheetId, columns, range,
   appendSheetId, response}: TargetProject & Readonly<{response: ReadResponse}>) {
   try {
-    checkedSheetsSourcePage(moon.sheetsTargetResponse(response.accepted, () => response.statusCode,
+    checkedSheetsResponse(moon.sheetsTargetResponse(response.accepted, () => response.statusCode,
       () => response.body, spreadsheetId, () => JSON.stringify(columns), ...rangeArgs(range), appendSheetId,
       ...codecLimits(SHEETS_LIMITS.maxResponseBytes)));
   } catch (cause) {

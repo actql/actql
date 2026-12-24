@@ -1117,7 +1117,8 @@ for (const rangeCommand of [true, 'clear']) {
       referenceCurrent(){assert.equal(this,ownedSite);return !closing;},close(){assert.equal(this,ownedSite);closing=true;events.push('close');return true;}};
     const managedPlanDefinition={},managedPlanConstruction={},managedPlanProvider={};
     const driver=Object.freeze({managedPlanDefinition,managedPlanConstruction,managedPlanProvider});
-    const providerMoon={sheetsRangeInstallationConstructionCapacity(...args){assert.equal(this,providerMoon);
+    const providerMoon={sheetsRangeSiteBindingCid:sheetsMoon.sheetsRangeSiteBindingCid,
+      sheetsRangeFailureJson:sheetsMoon.sheetsRangeFailureJson,sheetsRangeInstallationConstructionCapacity(...args){assert.equal(this,providerMoon);
       assert.deepEqual(args,[441,1,Buffer.byteLength(site.apiOrigin),Buffer.byteLength(site.spreadsheetId)]);
       events.push('quantity');return quantity;}};
     const methodNames=['sheetsRangeReferenceJson','sheetsRangeFailureJson',...(rangeCommand==='clear'
@@ -1140,7 +1141,8 @@ for (const rangeCommand of [true, 'clear']) {
     const forbidden = () => assert.fail('No legacy Environment, Site or Mapping producer for initialized Command');
     const makeDriver=input=>{assert.equal(input.target,target);assert.equal(input.moon[originalProfile](),originalProfile);
       driverCurrent=input.isCurrent;assert.equal(driverCurrent(),true);events.push(rangeCommand==='clear'?'clear-driver':'range-driver');return driver;};
-    const ports = {registration:'sheets',revision:'sheets/0.1',targetVersion:'actql-sheets-source-target/0.1',nodeTypes,
+    const {sheetsOwnedResult} = await import('../connectors/sheets/site/sheets-owned-request.mjs');
+    const ports = {SHEETS_LIMITS,sheetsOwnedResult,registration:'sheets',revision:'sheets/0.1',targetVersion:'actql-sheets-source-target/0.1',nodeTypes,
       fail:code=>{throw Object.assign(new Error(code),{code});},canonicalJson,contentCid,text:()=>true,
       captureConfigurationReaders(value){assert.equal(value,configurationReader);return value;},
       readSite:async()=>site,restore(...args){assert.equal(args[5],sourceInitialization);return {declaration,declared,
@@ -1165,67 +1167,6 @@ for (const rangeCommand of [true, 'clear']) {
     assert.deepEqual(events,['same-site','effect-reserve','quantity','reference',rangeCommand==='clear'?'clear-driver':'range-driver','close','same-adapter']);
   });
 }
-
-for(const rangeCommand of [true,'clear']){
-  test(`managed Sheets ${rangeCommand===true?'range':'clear'} Source retains original target before Reader and routes metadata without legacy I/O`,async()=>{
-    const source=readFileSync(new URL('../connectors/sheets/host/installed-sheets.mjs',import.meta.url),'utf8');
-    const names=new Set(['loadManagedSheetsRangeTarget','sheetsRangeTargetReaderLimits','checkedSourceMethod','prepareInitializedSheetsReadTarget']);
-    const bodies=parse(source,{ecmaVersion:'latest',sourceType:'module'}).body.filter(node=>node.type==='FunctionDeclaration'&&names.has(node.id.name))
-      .map(node=>source.slice(node.start,node.end)).join('\n');
-    const {captureInstalledSourceServices}=await import('./installed-host-services.mjs');
-    const {prepareSheetsRangeTargetPages}=await import('../connectors/sheets/site/sheets-grid-pages.mjs');
-    const quantity={},sourceQuantity={},capacity={},installation={},calls=[],site=initializedSheetsSite(),
-      target=Object.freeze({original:'provider-reference'}),commands=Object.freeze([{}]),environment={wire:'same-env'},declaration={},declared={catalog_cid:providerCid};
-    let selectedPage,issuer,closed=0,siteClosing=false;
-    const physicalSite={referenceCurrent(){return !siteClosing;},close(){siteClosing=true;return true;}};
-    const adapter={close(){closed++;return physicalSite.close();}};
-    const sourceInitialization=Object.freeze({prepareReadTarget(projection){calls.push('source-target-reserve');
-      assert.equal(projection.capacity(),sourceQuantity);return projection.project();}});
-    const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
-      clientProgramResourceReferenceIssuer(admit,current){issuer={admit,current};return issuer;}};
-    const native={sheetsRangeTargetHttpRequest,
-      sheetsOpenSourcePage:sheetsMoon.sheetsOpenSourcePage,
-      sheetsSourcePageRequest:sheetsMoon.sheetsSourcePageRequest,
-      sheetsRangeReadConstructionCapacity(...args){assert.equal(this,native);calls.push('reader-quantity');
-      assert.deepEqual(args,[Buffer.byteLength(JSON.stringify(site.columns)),1,0,0,1,0,1,200000,32]);return quantity;},
-      sheetsRangeReferenceConstructionCapacity(...args){assert.equal(this,native);calls.push('reference-quantity');
-        assert.deepEqual(args,[Buffer.byteLength(site.apiOrigin),Buffer.byteLength(site.spreadsheetId)]);return sourceQuantity;},
-      sheetsRangeReferenceJson(){assert.equal(this,native);calls.push('reference');return target;},
-      sheetsRangeFailureJson(){assert.fail('No failure projection');},
-      sheetsSourceTargetResponse(...args){assert.equal(this,native);calls.push('metadata');
-        return sheetsMoon.sheetsSourceTargetResponse(...args);}};
-    const runAcquisitionLimits={},implementation={capacity,runAcquisitionLimits},reader={capacity};
-    const authorization={};
-    const services={sourceReaderImplementationProfile(){assert.fail('No substituted policy');},openRowSite(){assert.fail('Original Site is a port');},
-      sourceReaderImplementation(input){calls.push('implementation');assert.equal(input.sourceInitialization,sourceInitialization);
-        assert.equal(input.preservingRequestConstruction.capacity,quantity);return implementation;},
-      createSourceReader(input){calls.push('reader');assert.equal(input.site,physicalSite);assert.equal(input.operation,SHEETS_READ_OPERATION);
-        assert.equal(Object.hasOwn(input,'readPages'),false);selectedPage=input.preparePageReader;return reader;}};
-    const load=Function('nodeTypes','captureInstalledSourceServices','SHEETS_LIMITS','SHEETS_READ_OPERATION','registration','revision','targetVersion',
-      'bindingFacts','fail','canonicalJson','openSite','createInstalledRowSource','prepareSheetsRangeTargetPages','sheetsRangeReference',
-      'retainInstalledHostInitializationFailure',bodies+'\nreturn loadManagedSheetsRangeTarget;')(
-      nodeTypes,captureInstalledSourceServices,SHEETS_LIMITS,SHEETS_READ_OPERATION,'sheets','sheets/0.1','target',
-      value=>({columns:value.columns}),code=>{throw Object.assign(new Error(code),{code});},canonicalJson,
-      async()=>{calls.push('site');return{site:physicalSite,authorization,bindingCid:providerCid};},
-      async input=>{calls.push('adapter');assert.equal(input.providerReader,reader);assert.equal(input.commands,commands);
-        assert.equal(input.environment,environment);assert.equal(input.referenceIssuer,issuer);return adapter;},
-      prepareSheetsRangeTargetPages,({moon})=>moon.sheetsRangeReferenceJson(),async cause=>{throw cause;});
-    const result=await load({rangeCommand,connectorId:'sheets'},{moon,providerMoon:native,sourceInitialization,installation,installationServices:services},
-      site,{catalogCid:providerCid},{declaration,declared,environment,commands});
-    assert.equal(result,adapter,'Return SAME nominal Source adapter');
-    assert.deepEqual(calls,['reader-quantity','implementation','site','source-target-reserve','reference-quantity','reference','reader','adapter']);
-    const page=selectedPage({resource:'range_target',columns:['target']},Reflect.apply);
-    assert.equal(page.fetchPage({pageIndex:0,rowCount:0}).method,'GET');
-    const metadataBody=Buffer.from(JSON.stringify({spreadsheetId:site.spreadsheetId,sheets:[{properties:{
-      sheetId:site.gridRange.sheetId,sheetType:'GRID',gridProperties:{rowCount:100,columnCount:1},
-    }}]}));
-    assert.equal(page.decodePage({accepted:true,statusCode:200,body:metadataBody}, {pageIndex:0,rowCount:0}).rows[0].target,target);
-    assert.equal(issuer.admit('sheet_range',canonicalJson(target)),true);assert.equal(issuer.current(),true);
-    assert.equal(result.close(),true);assert.equal(closed,1);assert.equal(issuer.current(),false);
-    assert.equal(issuer.admit('sheet_range',canonicalJson(target)),false);
-  });
-}
-
 
 test('Command construction requires SAME driver definition provider and immutable metadata before Plan construction',()=>{
   const {captureManagedPlanDefinition,captureManagedDriverConstruction}=createInstalledRowEffectPlanCapture({

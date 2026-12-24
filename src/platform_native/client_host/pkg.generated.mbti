@@ -2922,7 +2922,6 @@ pub struct NativeLocalHttpSourceOriginal {
   credential_capacity : @execution_relation.ExecutionCapacity
   command : @client_local_host.InstalledHttpSourceCommandCredential?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
-  companion : @client_local_host.InstalledHttpSourceCompanion?
   // private fields
 }
 pub fn NativeLocalHttpSourceOriginal::describe_source(Self, String) -> NativeLocalSiteProfile?

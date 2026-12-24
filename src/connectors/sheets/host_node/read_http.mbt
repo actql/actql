@@ -14,13 +14,6 @@ extern "js" fn target_request_wire(
   #|(method, path) => Object.freeze({method, path})
 
 ///|
-extern "js" fn source_target_request_wire(
-  verb : String,
-  path : String,
-) -> SheetsReadRequestWire =
-  #|(method, path) => ({method, path, query: [], headers: [["accept", "application/json"]], responseHeaders: []})
-
-///|
 #export_name("sheetsRangeTargetHttpRequest")
 pub fn sheets_range_target_http_request(
   spreadsheet_id : String,

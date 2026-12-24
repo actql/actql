@@ -227,19 +227,22 @@ fn range_contract_cid(value : Json) -> String {
 }
 
 ///|
-pub fn range_catalog_json(
-  declared_wire : String,
+priv struct RangePublishedCatalog {
+  catalog : Json
+  contracts : Array[Json]
+  command : Json
+  cid : String
+}
+
+///|
+fn range_catalog_with_command(
+  catalog_wire : String,
+  original_contracts : Array[Json],
   range_command_wire : String,
   limits : Limits,
-) -> Result[String, RangeFailure] {
-  guard range_parse(declared_wire, limits, "InvalidSheetsRangeInput")
-    is Ok(Object(declared)) &&
-    range_parse(range_command_wire, limits, "InvalidSheetsRangeInput")
-    is Ok(Object(range_command)) &&
-    declared.get("catalog") is Some(String(catalog_wire)) &&
-    range_parse(catalog_wire, limits, "InvalidSheetsRangeInput")
-    is Ok(Object(catalog)) &&
-    declared.get("contracts") is Some(Array(original_contracts)) &&
+) -> Result[RangePublishedCatalog, RangeFailure] {
+  guard range_parse(catalog_wire, limits, "InvalidSheetsRangeInput") is Ok(Object(catalog)) &&
+    range_parse(range_command_wire, limits, "InvalidSheetsRangeInput") is Ok(Object(range_command)) &&
     range_command.get("contracts") is Some(Array(additional)) &&
     range_command.get("command") is Some(command) else {
     return Err(range_failure("InvalidSheetsRangeInput"))
@@ -266,7 +269,28 @@ pub fn range_catalog_json(
     Err(issue) => return Err(issue)
   }
   catalog["catalog_cid"] = Json(cid)
-  let catalog_wire = match range_canonical(Json::object(catalog), limits) {
+  Ok({ catalog: Json::object(catalog), contracts, command, cid, })
+}
+
+///|
+pub fn range_catalog_json(
+  declared_wire : String,
+  range_command_wire : String,
+  limits : Limits,
+) -> Result[String, RangeFailure] {
+  guard range_parse(declared_wire, limits, "InvalidSheetsRangeInput")
+    is Ok(Object(declared)) &&
+    declared.get("catalog") is Some(String(catalog_wire)) &&
+    declared.get("contracts") is Some(Array(original_contracts)) else {
+    return Err(range_failure("InvalidSheetsRangeInput"))
+  }
+  let { catalog, command, contracts, cid, } = match range_catalog_with_command(
+    catalog_wire, original_contracts, range_command_wire, limits,
+  ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let catalog_wire = match range_canonical(catalog, limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

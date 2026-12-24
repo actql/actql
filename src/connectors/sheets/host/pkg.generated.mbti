@@ -4,14 +4,19 @@ package "actql/actql/connectors/sheets/host"
 import {
   "actql/actql/client_local_host",
   "actql/actql/connectors/sheets/catalog",
+  "actql/actql/decode_core",
 }
 
 // Values
-pub fn admit_sheets_source(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
+pub fn admit_sheets_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn sheets_grid_read_codec(String, @catalog.GridRange, Array[@catalog.Column], @client_local_host.InstalledProjectedHttpRead) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
 
 pub fn sheets_grid_read_operation(String) -> @client_local_host.InstalledHttpSourceOperation
+
+pub fn sheets_read_cell_limit(Int32, Int32) -> Int32
+
+pub fn sheets_source_grid_limits(@decode_core.Cursor, String) -> (Int32, @catalog.Limits)?
 
 pub let sheets_source_profile_version : String
 

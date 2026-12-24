@@ -67,9 +67,8 @@ pub fn admit_installed_projected_http_source(
 }
 
 ///|
-/// Restore the Source views of a Catalog whose Command role is retained by
-/// an existing companion. The Host matches the final published Catalog.
-pub fn restore_installed_http_companion_relation(
+/// Restore the Source views of a published Catalog that also contains Commands.
+pub fn restore_installed_http_relation_views(
   adoption : InstalledHttpSourceAdoption,
   connector_id : String,
   registration : String,
@@ -470,6 +469,55 @@ pub fn InstalledProjectedHttpRead::project_page(
     }
     _ => Err(InvalidResponse)
   }
+}
+
+///|
+/// Project the one reference bound by the Host to this selected resource.
+pub fn InstalledProjectedHttpRead::project_installed_reference(
+  self : Self,
+  selection : InstalledHttpSourceReadSelection,
+  remaining_rows : Int64,
+) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
+  guard selection.reference is Some((issuer, original)) &&
+    selection.target_resource() == Some(original.resource) else {
+    return Err(InvalidResponse)
+  }
+  guard remaining_rows > 0L else { return Err(RowBound) }
+  guard @scalar.utf8_length_within(
+      original.identity,
+      self.limits.identity_bytes,
+    )
+    is Some(_) else {
+    return Err(ResponseCapacity)
+  }
+  let row = match self.columns {
+    [] => []
+    [column] if column == original.column => {
+      guard (self.column_contract)(0) is Some(contract) else {
+        return Err(InvalidResponse)
+      }
+      let limits = self.limits
+      match
+        @admitted.issue_reference(issuer, contract, original.wire, {
+          max_bytes: limits.wire_bytes,
+          max_nodes: limits.wire_nodes,
+          max_depth: limits.wire_depth,
+          max_text_units: limits.value_text_bytes,
+        }) {
+        Ok(value) => [value]
+        Err(_) => return Err(InvalidResponse)
+      }
+    }
+    _ => return Err(InvalidResponse)
+  }
+  Ok(
+    TypedRows({
+      columns: self.columns,
+      rows: [row],
+      row_keys: Some([original.identity]),
+      position: Done,
+    }),
+  )
 }
 
 ///|

@@ -194,7 +194,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
   const sourceProfile = {...base, version: SHEETS_SOURCE_VERSION, ...(rangeCommand ? {rangeCommand} : {}),
     limits: {maxResponseBytes: 2_000_000, maxTotalResponseBytes: 2_000_000,
       maxNodes: 200_000, maxDepth: 32, maxRows: 100, maxPages: 1, maxRequests: 1, perPage: 100,
-      maxRequestBytes: 300_000, maxCursorBytes: 1, maxIdentityBytes: 1,
+      maxRequestBytes: 300_000, maxCursorBytes: 1, maxIdentityBytes: rangeCommand ? 71 : 1,
       maxTargetBytes: 2048, maxValueNodes: 1, maxValueTextBytes: 2_000_000,
       maxRowsWireBytes: 12_000_000 + 100 * (6 * columns.reduce((n, column) => n + column.name.length, 0) +
         4 * columns.length + 3) + 2, maxRowsWireNodes: 1 + 100 * (columns.length + 1), maxRowsWireDepth: 4,

@@ -56,6 +56,16 @@ fn range_of_json(value : Json) -> GridRange? {
 }
 
 ///|
+fn range_column_type(name : String) -> CellType? {
+  match name {
+    "string" => Some(Text)
+    "number" => Some(Number)
+    "boolean" => Some(Boolean)
+    _ => None
+  }
+}
+
+///|
 fn range_columns(value : Json) -> Array[Column]? {
   guard value is Array(items) else { return None }
   let columns = []
@@ -71,12 +81,7 @@ fn range_columns(value : Json) -> Array[Column]? {
       Some(False) => false
       _ => return None
     }
-    let cell_type : CellType = match kind {
-      "string" => Text
-      "number" => Number
-      "boolean" => Boolean
-      _ => return None
-    }
+    guard range_column_type(kind) is Some(cell_type) else { return None }
     columns.push({ name, cell_type, nullable, })
   }
   if check_columns(columns) {

@@ -23,6 +23,10 @@ pub fn append_request_document(Int32, Array[@json.Json]) -> @json.Json
 
 pub fn append_request_identity(String, String, String) -> Result[String, RangeFailure]
 
+pub fn canonical_range_reference(@json.Json, Limits) -> Result[String, RangeFailure]
+
+pub fn check_range(GridRange, Array[Column], Limits) -> Result[Unit, Issue]
+
 pub fn check_target(Bytes, String, GridRange, Int32, Array[Column], Limits) -> Result[Unit, Issue]
 
 pub fn classify_append(Int32, Bytes, String, Limits) -> AppendOutcome
@@ -99,6 +103,12 @@ pub fn range_request_json(RangeBinding, RangeRequest) -> Result[String, RangeFai
 
 pub fn range_saved_recovery_wire_byte_limit() -> Int32
 
+pub fn range_site_binding_cid(String, @json.Json, String, Int32, String, String, String, String, Limits) -> Result[String, RangeFailure]
+
+pub fn range_site_binding_wire_cid(String, String, String, Int32, String, String, String, String, Limits) -> Result[String, RangeFailure]
+
+pub fn range_source_account_context(String, String, Limits) -> Result[String, RangeFailure]
+
 pub fn range_target_http_read(String) -> (@connector_io.Method, String, Array[(String, String)])
 
 pub fn range_target_http_read_path(String) -> String
@@ -111,7 +121,7 @@ pub fn read_request(GridRange, Array[Column], Limits) -> Result[String, Issue]
 
 pub fn read_request_document(GridRange) -> @json.Json
 
-pub fn read_sheets_source_publication(String, String, String, Map[String, @decode_core.Cursor], Limits) -> SheetsSourcePublication?
+pub fn read_sheets_source_publication(String, String, String, Map[String, @decode_core.Cursor], Limits, max_page_rows? : Int32) -> SheetsSourcePublication?
 
 pub fn recover_clear_range_requests(ClearRangeBinding, String, String, Limits) -> Result[Array[Array[ClearRangeRequest]], RangeFailure]
 
@@ -293,9 +303,12 @@ pub struct SheetTabsPage {
 pub struct SheetsSourcePublication {
   spreadsheet_id : String
   range : GridRange
+  append_sheet_id : Int32
   columns : Array[Column]
   catalog_cid : String
 }
+pub fn SheetsSourcePublication::matches_range_catalog(Self, String, String, Array[String], Bool, Limits) -> Bool
+pub fn SheetsSourcePublication::range_binding(Self, String) -> @json.Json
 pub fn SheetsSourcePublication::views(Self, Bool) -> @json.Json
 
 // Type aliases

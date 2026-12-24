@@ -189,7 +189,7 @@ fn check_columns(columns : Array[Column]) -> Bool {
 }
 
 ///|
-fn check_range(
+pub fn check_range(
   range : GridRange,
   columns : Array[Column],
   limits : Limits,

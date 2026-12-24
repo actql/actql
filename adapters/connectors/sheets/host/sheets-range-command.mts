@@ -8,8 +8,8 @@ import {prepareSheetsUpdate, projectSheetsUpdate, sendSheetsUpdate, SHEETS_UPDAT
 import {sheetsOwnedResult, projectOwnedSheetsRequest,
   ownedSheetsRequestCid} from '../site/sheets-owned-request.mjs';
 
-type GridOptions = Parameters<typeof import('../site/sheets-grid-pages.mjs').prepareSheetsRangeTargetPages>[0];
-type Site = Readonly<{apiOrigin: string; spreadsheetId: string; columns: GridOptions['columns']; gridRange: GridOptions['range']}>;
+import type {SheetsColumn, SheetsGridRange} from '../site/sheets-exchange.mjs';
+type Site = Readonly<{apiOrigin: string; spreadsheetId: string; columns: readonly SheetsColumn[]; gridRange: SheetsGridRange}>;
 type CodecLimits = readonly [bytes: number, nodes: number, depth: number, cells: number];
 type Operation = 'sheets:cells:update' | 'sheets:cells:clear';
 type ProfileName = 'sheetsRangeConstructionProfile' | 'sheetsClearConstructionProfile';

@@ -60,6 +60,28 @@ pub fn sheets_range_catalog_json(
 }
 
 ///|
+#export_name("sheetsRangeSiteBindingCid")
+pub fn sheets_range_site_binding_cid(
+  context_cid : String,
+  binding_wire : String,
+  site_key : String,
+  site_generation : Int32,
+  namespace_id : String,
+  environment : String,
+  authority : String,
+  key_id : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
+) -> Result[String, @catalog.RangeFailure] {
+  @catalog.range_site_binding_wire_cid(
+    context_cid, binding_wire, site_key, site_generation, namespace_id,
+    environment, authority, key_id, { max_bytes, max_nodes, max_depth, max_cells, },
+  )
+}
+
+///|
 #export_name("sheetsRangeReferenceJson")
 pub fn sheets_range_reference_json(
   origin : String,

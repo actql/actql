@@ -304,7 +304,7 @@
   "adapters/host-node/installed-project-directory.mts": 2,
   "adapters/host-node/installed-row-effect-routing.test.mjs": 17,
   "adapters/host-node/installed-row-source-credential-options.mts": 2,
-  "adapters/host-node/installed-row-write.test.mjs": 249,
+  "adapters/host-node/installed-row-write.test.mjs": 222,
   "adapters/host-node/installed-source-bounds.test.mjs": 15,
   "adapters/host-node/installed-source-physical-construction.mts": 9,
   "adapters/host-node/local-analytic-public.test.mts": 1,

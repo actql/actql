@@ -67,7 +67,18 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     ]),
     fund: (_, _) => true,
   }
-  let admitted = match admit_sheets_source(adoption) {
+  let source_site_wire =
+    #|{"version":"fixture","apiOrigin":"https://sheet.example:8443","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/adopted/key","environment":"test","journalRoot":"/adopted/credentials","namespaceId":"fixture","siteGeneration":1,"siteKey" :"sheet-site"}
+  let source_site = @local.admit_installed_http_source_site(
+    sheets_adoption_cursor(source_site_wire),
+    "fixture",
+  ).unwrap()
+  let site : @local.InstalledHttpSourceSiteRead = {
+    principal: "owner",
+    site: source_site,
+    managed_root: Some("/adopted"),
+  }
+  let admitted = match admit_sheets_source(adoption, site) {
     Ok(admitted) => admitted
     Err(Limits) => abort("shared limits")
     Err(Profile) => abort("shared profile")
@@ -75,11 +86,34 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
   }
   assert_eq(admitted.definition.declaration.catalog, original.catalog)
   assert_eq(admitted.definition.declaration.view_bodies, original.view_bodies)
-  assert_true(admitted.companion is None)
+  assert_eq(admitted.published_catalog_cid, original.catalog_cid)
+  assert_true(admitted.reference is None)
   assert_true(
-    admit_sheets_source({ ..adoption, origin: "https://foreign.example", })
+    admit_sheets_source({ ..adoption, origin: "https://foreign.example", }, site)
     is Err(Profile),
   )
+  let defaults_wire =
+    #|{"connectorId":"sheet-book","publicationPath":"/adopted/publication.json"}
+  let defaults = { ..adoption, profile: @local.installed_http_source_profile(
+    sheets_adoption_cursor(defaults_wire),
+    default_origin_units=Some(adoption.origin.length()),
+  ), }
+  let from_default = admit_sheets_source(defaults, site).unwrap()
+  assert_eq(from_default.published_catalog_cid, original.catalog_cid)
+  let bad_limits_wire =
+    #|{"connectorId":"sheet-book","publicationPath":"/adopted/publication.json","limits":{}}
+  let bad_limits = @local.installed_http_source_profile(
+    sheets_adoption_cursor(bad_limits_wire),
+    default_origin_units=Some(adoption.origin.length()),
+  )
+  assert_true(admit_sheets_source({ ..defaults, profile: bad_limits, }, site) is Err(_))
+  let changed = adoption.site_fields.copy()
+  changed["appendSheetId"] = sheets_adoption_cursor("8")
+  assert_true(admit_sheets_source({ ..adoption, site_fields: changed, }, site) is Err(Profile))
+  let too_small = profile_wire.replace(old="\"maxRows\":4", new="\"maxRows\":3")
+  assert_true(admit_sheets_source({
+    ..adoption, profile: @local.installed_http_source_profile(sheets_adoption_cursor(too_small)),
+  }, site) is Err(Profile))
   let limits : @catalog.Limits = {
     max_bytes: 65536,
     max_nodes: 8192,
@@ -131,7 +165,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       option.stringify() +
       "}"
     let command_publication = publication_wire(final_cid)
-    let range = admit_sheets_source({
+    let range = match admit_sheets_source({
       ..adoption,
       profile: @local.installed_http_source_profile(
         sheets_adoption_cursor(command_profile),
@@ -145,9 +179,43 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
           },
         ),
       ]),
-    }).unwrap()
+    }, site) {
+      Ok(value) => value
+      Err(Profile) => fail("published Catalog mismatch, legacy wire \{legacy.length()} bytes")
+      Err(Limits) => fail("published Catalog limits, legacy wire \{legacy.length()} bytes")
+      Err(Site) => fail("published Catalog Site")
+    }
+    let wrong_option = if clear { Json(true) } else { Json("clear") }
+    let wrong_profile = profile_wire[:profile_wire.length() - 1].to_owned() +
+      ",\"rangeCommand\":" + wrong_option.stringify() + "}"
+    assert_true(admit_sheets_source({
+      ..adoption,
+      profile: @local.installed_http_source_profile(sheets_adoption_cursor(wrong_profile)),
+      files: Map([
+        ("/adopted/publication.json", {
+          wire: command_publication, cursor: sheets_adoption_cursor(command_publication),
+        }),
+      ]),
+    }, site) is Err(Profile))
     assert_eq(range.definition.declaration.view_bodies, range_base.view_bodies)
-    assert_eq(range.companion.unwrap().catalog_cid, final_cid)
-    assert_eq(range.companion.unwrap().shared_resources, ["rows"])
+    assert_eq(range.published_catalog_cid, final_cid)
+    let reference = range.reference.unwrap()
+    assert_eq(reference.resource, "range_target")
+    let original = sheets_adoption_cursor(reference.wire)
+    assert_eq(
+      @decode.lookup_original_field(original, "authority_scope_cid")
+      .bind(value => @decode.text(value).to_option()),
+      // Independently computed from the existing Node Account/Site preimages.
+      Some("sha256:5a9ec5aa4a322f86b2b2f0b76fdc05b1f0cfa7037c724cbc47beb64c2b31fd73"),
+    )
+    assert_eq(
+      @decode.lookup_original_field(original, "boundary_cid")
+      .bind(value => @decode.text(value).to_option()),
+      Some(final_cid),
+    )
+    let operations = range.resource_operations.get("range_target").unwrap()
+    assert_eq(operations[0].name, range.definition.operations[0].name)
+    assert_true(operations[0].verb is Get)
+    assert_true(range.definition.operations[0].verb is JsonPost)
   }
 }

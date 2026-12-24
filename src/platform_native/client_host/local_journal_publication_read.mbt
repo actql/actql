@@ -85,15 +85,18 @@ pub fn NativeLocalJournalCapture::managed_root_path_in_original_read(
     Ok(_) => ()
   }
   guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
-  Ok(
-    host.session.settings.managed.map(root => {
-      if host.session.canonical_journal is Some(_) {
-        host.session.parent_path
-      } else {
-        root.path
-      }
-    }),
-  )
+  Ok(host.session.managed_root_path())
+}
+
+///|
+fn NativeLocalAdoptionSession::managed_root_path(self : Self) -> String? {
+  self.settings.managed.map(root => {
+    if self.canonical_journal is Some(_) {
+      self.parent_path
+    } else {
+      root.path
+    }
+  })
 }
 
 ///|

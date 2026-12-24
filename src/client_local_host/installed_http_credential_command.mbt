@@ -64,26 +64,36 @@ pub async fn InstalledHttpSourceCommandCredential::refresh(
 pub(all) struct InstalledHttpSourceSiteRead {
   principal : String
   site : InstalledHttpSourceSite
+  managed_root : String?
 }
 
 ///|
-/// The existing Node role contributes this published Catalog and serves the
-/// remaining views. The shared reader owns only the specified resources.
-pub(all) struct InstalledHttpSourceCompanion {
-  catalog_cid : String
-  shared_resources : Array[String]
+pub(all) struct InstalledHttpSourceReference {
+  resource : String
+  column : String
+  kind : String
+  identity : String
+  wire : String
 }
 
 ///|
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
-  companion : InstalledHttpSourceCompanion?
+  published_catalog_cid : String
+  resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
+  reference : InstalledHttpSourceReference?
 }
 
 ///|
 pub fn installed_http_source_admission(
   definition : InstalledHttpSourceDefinition,
 ) -> InstalledHttpSourceAdmission {
-  { definition, command: None, companion: None, }
+  {
+    definition,
+    command: None,
+    published_catalog_cid: definition.declaration.catalog_cid,
+    resource_operations: Map([]),
+    reference: None,
+  }
 }

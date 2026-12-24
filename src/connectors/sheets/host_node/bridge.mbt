@@ -256,6 +256,79 @@ pub fn sheets_update_request_json(
 }
 
 ///|
+type SheetsPageFailure = (String, String?)
+
+///|
+fn sheets_contract_failure(issue : @catalog.Issue) -> SheetsPageFailure {
+  ("SheetsContractRefused", Some(issue_json(issue).stringify()))
+}
+
+///|
+fn sheets_target_response(
+  accepted : Bool,
+  status : () -> Double,
+  body : () -> Bytes,
+  spreadsheet_id : String,
+  schema : () -> String,
+  range : @catalog.GridRange,
+  append_sheet_id : Int32,
+  limits : @catalog.Limits,
+) -> Result[Unit, SheetsPageFailure] {
+  guard @http.accepted_credential_http_status(accepted, status, false) else {
+    return Err(("SheetsTargetUnverified", None))
+  }
+  guard columns_of(schema(), limits) is Some(columns) else {
+    return Err(sheets_contract_failure(InvalidSchema))
+  }
+  @catalog.check_target(
+    body(),
+    spreadsheet_id,
+    range,
+    append_sheet_id,
+    columns,
+    limits,
+  ).map_err(sheets_contract_failure)
+}
+
+///|
+#export_name("sheetsCheckSourceGrid")
+pub fn sheets_check_source_grid(
+  source_profile_wire : String,
+  origin : String,
+  schema : String,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+) -> Result[Unit, SheetsPageFailure] {
+  let invalid = ("InvalidInstalledSourceLimits", None)
+  guard @source.parse_json(source_profile_wire, {
+      max_input_bytes: 65536, max_nodes: 65536, max_depth: 32,
+    }) is Ok(original) &&
+    @decode.admit(original, {
+      max_nodes: 65536, max_depth: 32, max_string_bytes: 65536,
+      max_total_string_bytes: 65536,
+    }) is Ok(original) &&
+    @sheets_host.sheets_source_grid_limits(original, origin)
+    is Some((page_rows, declaration_bounds)) else {
+    return Err(invalid)
+  }
+  guard columns_of(schema, declaration_bounds) is Some(columns) else {
+    return Err(sheets_contract_failure(InvalidSchema))
+  }
+  @catalog.check_range(
+    { sheet_id, start_row, end_row, start_column, end_column, }, columns,
+    {
+      ..declaration_bounds,
+      max_cells: @sheets_host.sheets_read_cell_limit(
+        page_rows, columns.length(),
+      ),
+    },
+  ).map_err(sheets_contract_failure)
+}
+
+///|
 #export_name("sheetsTargetResponse")
 pub fn sheets_effect_target_response(
   accepted : Bool,

@@ -155,6 +155,86 @@ fn range_json_value(range : GridRange) -> Json {
 }
 
 ///|
+pub fn range_source_account_context(
+  root : String,
+  principal : String,
+  limits : Limits,
+) -> Result[String, RangeFailure] {
+  range_content_cid({
+    "version": "actql-installed-row-source-context/0.1",
+    "root": Json(root),
+    "principalId": Json(principal),
+    "connectorRegistration": "sheets",
+  }, limits)
+}
+
+///|
+pub fn range_site_binding_cid(
+  context_cid : String,
+  binding : Json,
+  site_key : String,
+  site_generation : Int32,
+  namespace_id : String,
+  environment : String,
+  authority : String,
+  key_id : String,
+  limits : Limits,
+) -> Result[String, RangeFailure] {
+  range_content_cid({
+    "version": "actql-installed-sheets-binding/0.1",
+    "context_cid": Json(context_cid),
+    "binding": binding,
+    "site_key": Json(site_key),
+    "site_generation": Json(site_generation),
+    "namespace_id": Json(namespace_id),
+    "environment": Json(environment),
+    "credential_authority_id": Json(authority),
+    "credential_key_id": Json(key_id),
+  }, limits)
+}
+
+///|
+pub fn range_site_binding_wire_cid(
+  context_cid : String,
+  binding_wire : String,
+  site_key : String,
+  site_generation : Int32,
+  namespace_id : String,
+  environment : String,
+  authority : String,
+  key_id : String,
+  limits : Limits,
+) -> Result[String, RangeFailure] {
+  range_parse(binding_wire, limits, "InvalidInstalledSheetsSite")
+  .bind(binding => range_site_binding_cid(
+    context_cid, binding, site_key, site_generation, namespace_id, environment,
+    authority, key_id, limits,
+  ))
+}
+
+///|
+pub fn SheetsSourcePublication::range_binding(
+  self : Self,
+  origin : String,
+) -> Json {
+  {
+    "api_origin": Json(origin),
+    "spreadsheet_id": Json(self.spreadsheet_id),
+    "read_grid": range_json_value(self.range),
+    "append_sheet_id": Json(self.append_sheet_id),
+    "columns": range_columns_json(self.columns),
+  }
+}
+
+///|
+pub fn canonical_range_reference(
+  value : Json,
+  limits : Limits,
+) -> Result[String, RangeFailure] {
+  range_canonical(value, limits)
+}
+
+///|
 fn range_provider_identity_document(
   origin : String,
   spreadsheet_id : String,

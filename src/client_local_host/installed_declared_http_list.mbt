@@ -13,6 +13,23 @@ fn installed_declared_http_list_limits(
   if max_page_size is Some(maximum) && size.page_size > maximum {
     return Err(Limits)
   }
+  if profile.default_policy is Some(policy) {
+    let limits = policy.limits
+    return Ok(
+      installed_declared_http_list_dimensions(
+        size,
+        limits.cursor_bytes.to_int(),
+        limits.identity_bytes,
+        limits.target_bytes,
+        limits.wire_bytes,
+        limits.wire_nodes,
+        limits.wire_depth,
+        limits.page_rows,
+        single,
+        followups,
+      ),
+    )
+  }
   guard profile.list_limits(metadata_limit_fields) is Ok(fields) else {
     return Err(Limits)
   }

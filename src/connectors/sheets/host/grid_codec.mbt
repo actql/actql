@@ -34,7 +34,7 @@ pub fn sheets_grid_read_codec(
     max_bytes: limits.max_bytes,
     max_nodes: limits.max_nodes,
     max_depth: limits.max_depth,
-    max_cells: limits.max_rows.min(100) * columns.length().min(64),
+    max_cells: sheets_read_cell_limit(limits.max_rows, columns.length()),
   }
   let (_, path, query) = @catalog.grid_http_read(spreadsheet_id)
   guard @http.credential_query_target(path, query, projection.target_bytes())
@@ -80,6 +80,29 @@ pub fn sheets_grid_read_codec(
 }
 
 ///|
+pub fn sheets_source_grid_limits(
+  original : @decode.Cursor,
+  origin : String,
+) -> (Int32, @catalog.Limits)? {
+  @local.installed_http_source_profile(
+    original, default_origin_units=Some(origin.length()),
+  ).dimensions.map(size => {
+    (
+      Int32::min(size.rows, size.page_size),
+      {
+        max_bytes: size.declaration_bytes, max_nodes: size.declaration_nodes,
+        max_depth: size.response_depth, max_cells: 2147483647,
+      },
+    )
+  })
+}
+
+///|
+pub fn sheets_read_cell_limit(rows : Int32, columns : Int32) -> Int32 {
+  Int64::min(rows.to_int64() * columns.to_int64(), 2147483647L).to_int()
+}
+
+///|
 fn sheets_grid_codec_issue(
   issue : @catalog.Issue,
 ) -> @local.InstalledHttpSourceCodecIssue {
@@ -87,4 +110,62 @@ fn sheets_grid_codec_issue(
     BudgetExceeded => ResponseCapacity
     _ => InvalidResponse
   }
+}
+
+///|
+fn sheets_range_target_operation(
+  spreadsheet_id : String,
+) -> @local.InstalledHttpSourceOperation {
+  {
+    name: sheets_grid_read_name,
+    route: FixedPath(@catalog.range_target_http_read_path(spreadsheet_id), ExactPath),
+    verb: Get,
+    metadata: NoMetadataAuthorization,
+    request_headers: [("accept", "application/json")],
+    response_headers: [],
+  }
+}
+
+///|
+fn sheets_range_target_codec(
+  publication : @catalog.SheetsSourcePublication,
+  selection : @local.InstalledHttpSourceReadSelection,
+  projection : @local.InstalledProjectedHttpRead,
+) -> Result[@local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue], @local.InstalledHttpSourceCodecIssue] {
+  let limits = projection.decode_limits()
+  let grid_limits : @catalog.Limits = {
+    max_bytes: limits.max_bytes,
+    max_nodes: limits.max_nodes,
+    max_depth: limits.max_depth,
+    max_cells: sheets_read_cell_limit(limits.max_rows, publication.columns.length()),
+  }
+  let (_, path, _) = @catalog.range_target_http_read(publication.spreadsheet_id)
+  guard @http.credential_query_target(path, [], projection.target_bytes()) is Some(target) else {
+    return Err(InvalidResponse)
+  }
+  Ok({
+    request: (after, _) => {
+      if after is Some(_) {
+        Err(InvalidResponse)
+      } else {
+        Ok(Some({ operation: sheets_grid_read_name, path: target.text(), body: b"", }))
+      }
+    },
+    retire: None,
+    quota_refusal: None,
+    response_capacity: None,
+    consume: (_, reply, remaining) => {
+      @catalog.check_target(
+        reply.body(),
+        publication.spreadsheet_id,
+        publication.range,
+        publication.range.sheet_id,
+        publication.columns,
+        grid_limits,
+      )
+      .map_err(sheets_grid_codec_issue)
+      .bind(_ => projection.project_installed_reference(selection, remaining))
+      .map(@local.installed_http_source_consumed)
+    },
+  })
 }

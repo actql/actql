@@ -188,10 +188,20 @@ spreadsheet, numeric rectangle, declared scalar columns and every admitted
 cell before projection. The shared page carries no row keys, preserving
 coordinate order, repeated equal rows and blank-row exclusion.
 
-The existing Node Source role serves only `range_target` for update and clear.
-It retains the original Command catalog and issues the same ResourceRef under
-the selected Site. The Host retains the original Account connection
-`sheets:<authority>/<spreadsheetId>` for the grid read.
+The same Reader serves `range_target` for update and clear. It uses the
+metadata GET under the original read grant, checks the selected sheet and
+rectangle, and returns the existing ResourceRef bound to the adopted Site
+and the published Command Catalog. Both reads use the Account connection
+`sheets:<authority>/<spreadsheetId>`.
+
+An installed Source profile can set the shared HTTP `limits`. The grid
+rectangle must fit both `maxRows` and `perPage` before any request. The
+adopted column count determines the corresponding cell budget.
+`maxResponseBytes`, `maxTotalResponseBytes`, `maxNodes` and `maxDepth`
+bound the response, and `maxRequests` and `maxPages` bound the shared
+Reader. Omit the entire `limits` field to use the standard installed JSON
+Source policy. An explicit `limits` object must supply the required common
+fields.
 
 ## Typed tab metadata
 
