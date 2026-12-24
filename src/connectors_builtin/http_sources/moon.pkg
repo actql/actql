@@ -15,4 +15,6 @@ import {
 import {
   "actql/actql/decode_core" @decode,
   "actql/actql/source_value" @source,
+  "actql/actql/connectors/gmail/catalog" @gmail_catalog,
+  "actql/actql/connectors/slack/catalog" @slack_catalog,
 } for "wbtest"

@@ -1,7 +1,7 @@
 ///|
 /// The list retains the typed column plan together with subsequent responses.
 /// The adopted Contracts and path strings remain borrowed by this plan.
-fn installed_projected_list_column_capacity(
+pub fn installed_projected_list_column_capacity(
   columns : Array[@list.Column],
 ) -> @execution.ExecutionCapacity? {
   let count = columns.length().to_int64()

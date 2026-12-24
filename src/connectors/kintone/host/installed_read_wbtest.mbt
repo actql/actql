@@ -80,6 +80,9 @@ test "the Kintone Records projection checks tagged cells and table rows while co
   guard prepared.binding is AdoptedColumns(list, _) else {
     fail("missing record projection")
   }
+  assert_true(
+    @local.installed_projected_list_column_capacity(list.columns) is Some(_),
+  )
   let read = (wire, wire_limits) => {
     @list.read_response(
       list,

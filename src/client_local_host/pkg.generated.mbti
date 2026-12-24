@@ -1052,6 +1052,8 @@ pub fn installed_profile_construction_capacities(Int64, Int64) -> Array[@executi
 
 pub fn installed_projected_file_input_policy(@client_row_source_host.RowPageLimits) -> @client_row_source_host.RowInputLimits
 
+pub fn installed_projected_list_column_capacity(Array[@declared_list.Column]) -> @execution_relation.ExecutionCapacity?
+
 pub fn installed_provider_row_capture_capacity(@client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity?) -> ClientInstalledCaptureCapacity?
 
 pub fn installed_provider_row_capture_capacity_matches(ClientInstalledCaptureCapacity, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity) -> Bool

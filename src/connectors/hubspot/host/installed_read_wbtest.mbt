@@ -129,6 +129,9 @@ test "HubSpot declares exact fields and preserves the original text conversions"
     prepared.verification is Some(AfterFinalPage(verify)) else {
     fail("expected the original declared list and verification")
   }
+  assert_true(
+    @local.installed_projected_list_column_capacity(list.columns) is Some(_),
+  )
   assert_eq(verify.request.path, prepared.request.path)
   assert_eq(@list.request_query(list.request, 1, Some("opaque /+é")), [
     ("archived", "false"),

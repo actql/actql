@@ -448,6 +448,10 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
   assert_eq(keyed_page.request.fixed, [
     ("q", "SELECT Score__c,Gate__c,Id FROM Account"),
   ])
+  assert_true(
+    @local.installed_projected_list_column_capacity(keyed_page.columns)
+    is Some(_),
+  )
   assert_eq(keyed_page.unique_key, Some("Id"))
   assert_eq(selected, ["Score__c", "Gate__c"])
   let changed_identity = @utf8.encode(
