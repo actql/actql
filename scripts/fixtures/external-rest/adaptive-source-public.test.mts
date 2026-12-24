@@ -12,7 +12,7 @@ import {connect} from '@actql/local-node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect as connectRemote} from '@actql/sdk';
 import {installedNotionFixture} from '../../../adapters/connectors/notion/test/installed-notion.fixture.mjs';
-import {installedSlackChannelsFixture} from '../../../adapters/connectors/slack/test/installed-slack-channels.fixture.mjs';
+import {slackListAdoptionFixture} from '../../../adapters/connectors/slack/test/adopted-slack-list.fixture.mjs';
 import {canonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
 import {fixtureCertificates} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
@@ -203,9 +203,12 @@ test('the public REST Source rejects an oversized second page before a third sen
   assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
 });
 
+const slackLargeCeiling = {maxPages: 100, maxResponseBytes: 1_000_000,
+  maxTotalResponseBytes: 100_000_000, maxTotalRows: 100};
+
 async function startSlack(t: TestContext, {largeCeiling = false, retry = false} = {}) {
-  const {installedSlackFixture} = await import('../../../adapters/connectors/slack/test/installed-slack.fixture.mjs');
-  const fixture = await installedSlackFixture(t);
+  const fixture = await slackListAdoptionFixture(t, 'users',
+    largeCeiling ? {limits: slackLargeCeiling} : {});
   const times: number[] = [];
   fixture.state.beforeResponse = (_request, response) => {
     times.push(performance.now());
@@ -216,10 +219,6 @@ async function startSlack(t: TestContext, {largeCeiling = false, retry = false} 
       fixture.state.pages.splice(1, 0, null);
     }
   };
-  if (largeCeiling) {
-    Object.assign(fixture.profile.limits, {maxPages: 100, maxResponseBytes: 1_000_000,
-      maxTotalResponseBytes: 100_000_000, maxTotalRows: 100});
-  }
   // Below the 100 MB raw response-prefix allocation of the fixed recipe.
   const client = await connectSourceSite(t, fixture, 'slack', 'users',
     largeCeiling ? slackCatalogMemory : undefined, 'Local');
@@ -336,9 +335,7 @@ for (const entrance of ['Local', 'HTTPS'] as const) {
   });
 }
 
-function rateLimitedSlackCatalog(fixture: Awaited<ReturnType<typeof installedSlackChannelsFixture>>) {
-  Object.assign(fixture.profile.limits, {maxPages: 100, maxResponseBytes: 1_000_000,
-    maxTotalResponseBytes: 100_000_000, maxTotalRows: 100});
+function rateLimitedSlackCatalog(fixture: Awaited<ReturnType<typeof slackListAdoptionFixture>>) {
   const observations: number[] = [];
   fixture.state.beforeResponse = (_request, response) => {
     observations.push(performance.now());
@@ -361,7 +358,7 @@ for (const [title, entrance] of [
   ['the public HTTPS Slack catalog retries the same authorized cursor', 'HTTPS'],
 ] as const) {
   test(title, async t => {
-    const fixture = await installedSlackChannelsFixture(t);
+    const fixture = await slackListAdoptionFixture(t, 'channels', {limits: slackLargeCeiling});
     const assertRetry = rateLimitedSlackCatalog(fixture);
     assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'channels', ['id', 'name'], slackCatalogMemory, entrance), [
       {id: 'C1', name: 'one'}, {id: 'C2', name: 'two'},
@@ -383,7 +380,7 @@ for (const [title, entrance] of [
 }
 
 test('the public Slack conversations Source keeps direct conversations in its generated catalog', async t => {
-  const fixture = await installedSlackChannelsFixture(t, {resource: 'conversations'});
+  const fixture = await slackListAdoptionFixture(t, 'conversations', {limits: slackLargeCeiling});
   fixture.state.pages = [
     {ok: true, channels: [{id: 'D1', is_im: true, user: 'U1'}], response_metadata: {next_cursor: 'direct'}},
     {ok: true, channels: [{id: 'G1', is_mpim: true}], response_metadata: {next_cursor: ''}},
