@@ -33,6 +33,7 @@ pub fn prepare_installed_capture_plan_for_sources(
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   invocation~ : ClientInstalledCapturePlanInvocation? = None,
   runtime_admission~ : Bool = false,
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   match sources {
     CaptureQueries(capacities) =>
@@ -50,6 +51,7 @@ pub fn prepare_installed_capture_plan_for_sources(
         provider_factory~,
         query_time~,
         runtime_admission~,
+        compute_engine~,
       )
     CaptureWholeInputs(capacities) =>
       match query_time {
@@ -67,6 +69,7 @@ pub fn prepare_installed_capture_plan_for_sources(
             retained_output~,
             provider_factory~,
             runtime_admission~,
+            compute_engine~,
           )
         Some(_) =>
           prepare_installed_managed_whole_sources_plan_at_query_time(
@@ -83,6 +86,7 @@ pub fn prepare_installed_capture_plan_for_sources(
             retained_output~,
             provider_factory~,
             runtime_admission~,
+            compute_engine~,
           )
       }
   }

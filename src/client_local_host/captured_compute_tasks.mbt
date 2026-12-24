@@ -10,6 +10,23 @@ pub type LocalCapturedComputeSelection = (
 ]
 
 ///|
+pub(all) struct LocalCapturedCompute {
+  select : LocalCapturedComputeSelection
+  complete_local : (Int32) -> Result[Unit, LocalValuesExecutionIssue]
+}
+
+///|
+fn finish_captured_compute_execution(
+  run : @strategy.CapturedDAG,
+  available : Ref[Bool],
+  require_current : () -> Bool,
+  tasks : ((Int32) -> ValuesResultRead?, () -> Bool),
+  _result : Int32,
+) -> Result[LocalValuesExecution, LocalValuesExecutionIssue] {
+  Ok({ run, available, require_current, tasks, primary: None, })
+}
+
+///|
 /// Cooperate with the original captured DAG when the installed Compute
 /// registry has both a Local provider and an external realization.
 pub fn prepare_installed_captured_compute_scope(
@@ -47,14 +64,11 @@ pub fn prepare_installed_captured_compute_scope(
     whole_file_current_work(),
     rounds,
     current,
-    (run, available, require_current, tasks, _) => {
-      Ok({ run, available, require_current, tasks, primary: None, })
-    },
+    finish_captured_compute_execution,
     first=@strategy.graph_captured_prefix(plan.graph),
     captured_source=Some(plan),
     acquire_prefix=Some(acquire),
-    select_compute=Some(select),
-    complete_local=Some(complete),
+    compute=Some({ select, complete_local: complete, }),
     carrier_storage~,
     cleanup_ready~,
   )

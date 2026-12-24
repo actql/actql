@@ -42,6 +42,7 @@ fn prepare_installed_compute_preparation(
     (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
   ] = [],
   whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
   let graph = physical_graph.unwrap_or(installed_managed_owner_graph(owner))
   let (compute_sequences, capacity_plan, local_capacity) = match source_free {
@@ -146,11 +147,12 @@ fn prepare_installed_compute_preparation(
       (tail, configuration, capacity)
     }
   }
-  let compute_capabilities = if owner is Pure(_) &&
-    installed_capture_capacities_are_duckdb(captures) {
-    [@builtin.duckdb_compute_capability]
-  } else {
-    []
+  let compute_capabilities = match compute_engine {
+    Some(engine) => [engine]
+    None if owner is Pure(_) &&
+      installed_capture_capacities_are_duckdb(captures) =>
+      [@builtin.duckdb_compute_capability]
+    None => []
   }
   let configuration = match
     prepare_client_local_configuration(

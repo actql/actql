@@ -184,7 +184,7 @@ pub fn prepare_native_standard_compute_dispatch(
   original_graph : @strategy.CheckedDAG,
   graph : @strategy.CheckedDAG,
   ledger : @resources.Ledger,
-  generated : Array[@execution.GeneratedSequence],
+  generated : ArrayView[@execution.GeneratedSequence],
   limits : @duckdb_standard_host.TaskDispatchLimits,
   profiles : Array[@duckdb_standard_host.DispatchEstimateProfile],
   local_original~ : (

@@ -1107,6 +1107,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         keyed_publisher=Some(publisher),
         yield_turn~,
         select_placed=original.select_placed_task(publisher, intent, occurrence),
+        compute_engine=original.compute,
       )
       let stopped_source = match opened {
         Ok(_) => None

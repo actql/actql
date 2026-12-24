@@ -1104,6 +1104,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if sources.is_empty() {
     return Err(Unsupported)
@@ -1124,6 +1125,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
     query_time~,
     runtime_admission~,
     whole_sources=sources,
+    compute_engine~,
   )
 }
 
@@ -1145,6 +1147,7 @@ fn prepare_installed_managed_whole_sources_plan_at_query_time(
     @local.ManagedProvider,
   ],
   runtime_admission~ : Bool = false,
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   guard invocation is Some((original, original_request, compiled, definition)) &&
     physical_equal(original_request, request) else {
@@ -1171,6 +1174,7 @@ fn prepare_installed_managed_whole_sources_plan_at_query_time(
     retained_output~,
     provider_factory~,
     runtime_admission~,
+    compute_engine~,
   )
 }
 

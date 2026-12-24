@@ -29,7 +29,7 @@ fn prepare_resident_compute_dispatch(
     resident_source_owner_graph(prepared),
     graph,
     ledger,
-    generated,
+    generated[:],
     configuration.dispatch,
     configuration.estimates,
     local_original~,

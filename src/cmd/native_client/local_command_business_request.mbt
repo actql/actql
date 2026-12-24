@@ -320,6 +320,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
     self.capture,
     self.site,
     declarations=self.file_source,
+    compute_registration=self.run_installation.compute_registration,
   )
   self.original.with_business_request(self.capture, () => {
     guard @local_host.native_client_submitted_preparation(self.preparation)

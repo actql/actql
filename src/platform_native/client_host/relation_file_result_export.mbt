@@ -37,6 +37,13 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
   }
   let bridges : Array[@local.LocalValuesResultExport] = []
   let exports : Array[@host.PublicationOutputExport] = []
+  let read_physical_result = self.compute.map(compute => {
+    (task, limits) => {
+      compute
+      .read_result(task, limits)
+      .map_err(_ => @local.LocalValuesResultExportIssue::MissingOutput)
+    }
+  })
   self.output_bridges = Some(bridges)
   for index in 0..<count {
     let bridge = match
@@ -48,6 +55,7 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
         limits,
         publication=self.publication,
         fund_additional_bridge=index > 0,
+        read_physical_result~,
       ) {
       Err(issue) => return Err(LocalExport(issue))
       Ok(value) => value

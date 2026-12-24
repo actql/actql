@@ -53,8 +53,18 @@ priv struct NativeLocalCatalogReadPort {
 }
 
 ///|
+pub struct NativeLocalFileCompute {
+  settings : NativeLocalResidentSourceSettings
+  physical : @resident.ResidentCooperativeCompute?
+}
+
+///|
 pub struct NativeLocalRequestSourceReaders {
   priv ports : Array[NativeLocalRequestReadPort]
+  priv compute : Result[
+    NativeLocalFileCompute?,
+    NativeLocalFilePreparationIssue,
+  ]
 }
 
 ///|
@@ -68,6 +78,9 @@ pub fn NativeLocalDeclaredFileSources::request_source_readers(
 fn native_local_declared_request_readers(
   file_sources : NativeLocalDeclaredFileSources?,
   site : NativeLocalSiteSources?,
+  compute~ : Result[NativeLocalFileCompute?, NativeLocalFilePreparationIssue] = Ok(
+    None,
+  ),
 ) -> NativeLocalRequestSourceReaders {
   let ports = []
   if file_sources is Some(original) {
@@ -76,7 +89,7 @@ fn native_local_declared_request_readers(
   if site is Some(original) {
     ports.push(SiteRows(original))
   }
-  { ports, }
+  { ports, compute, }
 }
 
 ///|
@@ -87,10 +100,28 @@ pub fn NativeLocalFileRun::request_source_readers(
   site : NativeLocalSiteSources?,
   declarations~ : NativeLocalDeclaredFileSources?,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
+  compute_registration~ : String? = None,
+  cooperative_compute~ : ((String) -> @resident.ResidentCooperativeCompute)? = None,
 ) -> NativeLocalRequestSourceReaders {
+  let compute = match compute_registration {
+    None => Ok(None)
+    Some(registration) =>
+      match
+        adopted.bind(originals => originals.compute_settings(registration)) {
+        None => Err(NativeLocalFilePreparationIssue::Installation)
+        Some(settings) =>
+          Ok(
+            Some({
+              settings,
+              physical: cooperative_compute.map(lend => lend(registration)),
+            }),
+          )
+      }
+  }
   let readers = native_local_declared_request_readers(
     declarations,
     self.project_site,
+    compute~,
   )
   if site is Some(adopted_site) {
     readers.ports.push(SiteRows(adopted_site))
@@ -302,6 +333,7 @@ pub fn[I] prepare_native_local_file_request_module(
       executing,
       contracts,
       false,
+      readers.compute_capability(),
       dispatch_materials~,
     )
     Ok(Query(sources))
@@ -529,6 +561,7 @@ fn[I] prepare_native_installed_capture_module(
   scratch : Array[Int64],
   contracts : @local.ClientInstalledSequenceContracts,
   whole : Bool,
+  compute_engine : @connector.CapabilityDescription?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise LocalFilePreparationStop {
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
@@ -546,6 +579,7 @@ fn[I] prepare_native_installed_capture_module(
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
     dispatch_materials~,
+    compute_engine~,
   ) catch {
     issue => raise FilePreparationStop(Capture(whole, issue))
   }
@@ -615,12 +649,27 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       executing,
       contracts,
       true,
+      readers.compute_capability(),
       dispatch_materials~,
     )
     Ok(WholeSet(sources))
   } catch {
     FilePreparationStop(issue) => Err(issue)
   }
+}
+
+///|
+fn NativeLocalRequestSourceReaders::compute_capability(
+  self : Self,
+) -> @connector.CapabilityDescription? {
+  self.compute
+  .to_option()
+  .bind(value => value)
+  .bind(compute => {
+    @native_engine.installed_compute_engine_capability(
+      compute.settings.engine_registration,
+    )
+  })
 }
 
 ///|
@@ -835,7 +884,7 @@ fn NativeLocalModelSource::request_readers(
   match self {
     DeclaredModelSource(files) => files.request_source_readers()
     ResidentModelSource(original) =>
-      { ports: [CatalogRows({ original, physical, })], }
+      { ports: [CatalogRows({ original, physical, })], compute: Ok(None), }
   }
 }
 

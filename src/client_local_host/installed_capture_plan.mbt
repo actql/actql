@@ -49,6 +49,7 @@ pub fn prepare_installed_managed_capture_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -65,6 +66,7 @@ pub fn prepare_installed_managed_capture_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
+    compute_engine~,
   )
 }
 
@@ -90,6 +92,7 @@ fn prepare_installed_managed_capture_plan_owned(
   model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
   runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -218,6 +221,7 @@ fn prepare_installed_managed_capture_plan_owned(
       runtime_admission~,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
+      compute_engine~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -627,11 +631,20 @@ pub suberror ClientInstalledCaptureHostIssue {
 }
 
 ///|
+/// Bind a registered Compute implementation to the already issued Run and
+/// the exact Local dispatch preparation that belongs to it.
+pub type ClientInstalledCaptureComputeBinding = (
+  ClientInstalledManagedCapturePlan,
+  @strategy.CapturedDAG,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]?
+
+///|
 pub fn open_installed_managed_capture_host(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -662,6 +675,7 @@ pub fn open_installed_managed_capture_host(
     prepared,
     request,
     captured_count=Some(captured.length()),
+    bind_compute~,
     (plan, ledger) => {
       let graph = plan.graph
       if !plan.whole_sources.is_empty() {
@@ -694,6 +708,7 @@ pub fn open_installed_managed_pending_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   keyed~ : @publication_host.ClientKeyedAcquisition? = None,
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -706,30 +721,35 @@ pub fn open_installed_managed_pending_capture_host(
   defer {
     value.source_free_opening = false
   }
-  open_installed_managed_capture_host_owned(value, prepared, request, (
-    plan,
-    ledger,
-  ) => {
-    if !plan.whole_sources.is_empty() {
-      if keyed is Some(_) {
-        raise Managed(ForeignOriginal)
+  open_installed_managed_capture_host_owned(
+    value,
+    prepared,
+    request,
+    bind_compute~,
+    (plan, ledger) => {
+      if !plan.whole_sources.is_empty() {
+        if keyed is Some(_) {
+          raise Managed(ForeignOriginal)
+        }
+        @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
+      } else {
+        if keyed is Some(acquisition) &&
+          @publication_host.client_keyed_pending_dag_input(
+            prepared, acquisition,
+          )
+          is None {
+          raise Managed(ForeignOriginal)
+        }
+        @strategy.open_multi_captured_dag(
+          plan.graph,
+          [],
+          ledger,
+          pending_acquisitions=true,
+          pending_source_inputs=keyed is Some(_),
+        )
       }
-      @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
-    } else {
-      if keyed is Some(acquisition) &&
-        @publication_host.client_keyed_pending_dag_input(prepared, acquisition)
-        is None {
-        raise Managed(ForeignOriginal)
-      }
-      @strategy.open_multi_captured_dag(
-        plan.graph,
-        [],
-        ledger,
-        pending_acquisitions=true,
-        pending_source_inputs=keyed is Some(_),
-      )
-    }
-  })
+    },
+  )
 }
 
 ///|
@@ -742,6 +762,7 @@ fn open_installed_managed_capture_host_owned(
     @strategy.RunIssue,
   ] raise ClientInstalledCaptureHostIssue,
   captured_count~ : Int32? = None,
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -776,7 +797,7 @@ fn open_installed_managed_capture_host_owned(
     Err(issue) => raise Run(issue)
     Ok(run) => run
   }
-  bind_retained_installed_capture_host(value, plan, ledger, run)
+  bind_retained_installed_capture_host(value, plan, ledger, run, bind_compute~)
 }
 
 ///|
@@ -970,6 +991,7 @@ fn bind_retained_installed_capture_host(
   plan : ClientInstalledManagedCapturePlan,
   ledger : @resources.Ledger,
   run : @strategy.CapturedDAG,
+  bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -980,7 +1002,10 @@ fn bind_retained_installed_capture_host(
     raise Configuration
   }
   value.source_free_captured = Some(run)
-  let host = bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L)
+  let host = match bind_compute {
+    Some(bind) => bind(plan, run)
+    None => bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L)
+  }
   match require_installed_managed_run(value) {
     Err(issue) => {
       ignore(reject_client_local_run(run))
@@ -993,7 +1018,10 @@ fn bind_retained_installed_capture_host(
       }
   }
   match host {
-    None => raise Configuration
+    None => {
+      ignore(reject_client_local_run(run))
+      raise Configuration
+    }
     Some(host) => (host, run, plan.sequences)
   }
 }
@@ -1127,6 +1155,13 @@ pub fn prepared_installed_local_dispatch(
 ) -> (@connector.CapabilityRegistry, @local_driver.LocalDispatchPreparation)? {
   guard plan.configuration is Some(configuration) else { return None }
   Some((configuration.registry, configuration.dispatch))
+}
+
+///|
+pub fn prepared_installed_capture_sequences(
+  plan : ClientInstalledManagedCapturePlan,
+) -> ArrayView[@execution.GeneratedSequence] {
+  plan.sequences[:]
 }
 
 ///|

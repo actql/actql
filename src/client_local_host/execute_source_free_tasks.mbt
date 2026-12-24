@@ -223,6 +223,7 @@ pub fn prepare_installed_whole_source_values_scope(
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
+  compute~ : LocalCapturedCompute? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -252,7 +253,11 @@ pub fn prepare_installed_whole_source_values_scope(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    finish_local_values_execution,
+    if compute is Some(_) {
+      finish_captured_compute_execution
+    } else {
+      finish_local_values_execution
+    },
     first=0,
     scheduled_model~,
     drive_task~,
@@ -263,6 +268,7 @@ pub fn prepare_installed_whole_source_values_scope(
     carrier_storage~,
     select_placed~,
     observe_placed~,
+    compute~,
   )
 }
 
@@ -620,6 +626,7 @@ pub fn prepare_installed_pending_source_scope(
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
   catalog_query~ : ((Int32) -> ClientInstalledCatalogQueryRead?)? = None,
+  compute~ : LocalCapturedCompute? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -725,7 +732,11 @@ pub fn prepare_installed_pending_source_scope(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    finish_local_values_execution,
+    if compute is Some(_) {
+      finish_captured_compute_execution
+    } else {
+      finish_local_values_execution
+    },
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
@@ -736,6 +747,7 @@ pub fn prepare_installed_pending_source_scope(
     carrier_storage~,
     select_placed~,
     observe_placed~,
+    compute~,
   )
 }
 
@@ -893,8 +905,7 @@ fn[Output] prepare_local_tasks_guarded(
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
-  select_compute~ : LocalCapturedComputeSelection? = None,
-  complete_local~ : ((Int32) -> Result[Unit, LocalValuesExecutionIssue])? = None,
+  compute~ : LocalCapturedCompute? = None,
 ) -> Result[LocalValuesTaskExecutionScope[Output], LocalValuesExecutionFailure] {
   if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
     return Err(failed_local_values_execution(InvalidLimits))
@@ -907,7 +918,7 @@ fn[Output] prepare_local_tasks_guarded(
   // Do not size the retained task table from an unsupported graph. Stopping
   // this original run is still its caller-owned cleanup, not another attempt.
   if count < first ||
-    (count == first && (select_compute is None || acquire_prefix is None)) {
+    (count == first && (compute is None || acquire_prefix is None)) {
     let cleanup = () => {
       cleanup_ready.map(ready => ready()).unwrap_or(true) &&
       close_local_values_tasks(run, [])
@@ -1005,8 +1016,8 @@ fn[Output] prepare_local_tasks_guarded(
       return Err(reject(UnsupportedGraph))
     }
     let reject_task = issue => reject_with_task(issue, Some(index))
-    if select_compute is Some(select) {
-      let selected = select(index, producer => {
+    if compute is Some(selected_compute) {
+      let selected = (selected_compute.select)(index, producer => {
         guard tasks.get(producer) is Some(Some(task)) &&
           task.completed is Some(completed) &&
           (task.operations.publication_output)(completed) is Some(output) else {
@@ -1063,7 +1074,7 @@ fn[Output] prepare_local_tasks_guarded(
         inputs.push(@local_driver.local_managed_supplied_relation_input())
         continue
       }
-      if (continuation || select_compute is Some(_)) &&
+      if (continuation || compute is Some(_)) &&
         producer >= 0 &&
         producer < count &&
         tasks[producer] is None &&
@@ -1425,8 +1436,8 @@ fn[Output] prepare_local_tasks_guarded(
           }
         }
       }
-      match complete_local {
-        Some(complete) => complete(index).map_err(reject_task)
+      match compute {
+        Some(selected) => (selected.complete_local)(index).map_err(reject_task)
         None => Ok(())
       }
     }

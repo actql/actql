@@ -36,6 +36,7 @@ struct NativeClientRelationFileWork {
   run : @strategy.CapturedDAG?
   mut source_usage : @resources.LedgerUsage
   mut execution : @local.LocalValuesExecution?
+  compute : @native_engine.InstalledNativeComputeRun?
   plan : NativeRelationFileExecutionPlan
   entry : NativeClientRelationFileWorkEntry
   mut output_bridges : Array[@local.LocalValuesResultExport]?
@@ -438,6 +439,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     definition,
     source: Single(source),
     run: Some(run),
+    compute: None,
     source_usage,
     execution: Some(computed),
     placed_producer_closers: None,

@@ -597,6 +597,22 @@ pub fn NativeLocalInstalledSources::resident(
 }
 
 ///|
+fn NativeLocalInstalledSources::compute_settings(
+  self : Self,
+  registration : String,
+) -> NativeLocalResidentSourceSettings? {
+  let mut selected = None
+  for source in self.originals {
+    if source is Resident(original) &&
+      original.settings.engine_registration == registration {
+      guard selected is None else { return None }
+      selected = Some(original.settings)
+    }
+  }
+  selected
+}
+
+///|
 fn NativeLocalInstalledSources::catalog_source_bindings(
   self : Self,
 ) -> Array[(String, String)] {
