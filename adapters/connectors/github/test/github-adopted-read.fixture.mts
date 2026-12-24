@@ -2,19 +2,23 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {once} from 'node:events';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
+import {githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 
 const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;
 assert(consumer, 'Select the installed Native and Node consumer');
@@ -46,8 +50,11 @@ const program = JSON.stringify({
 
 async function githubEnvironment() {
   const packageUrl = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-  const common: typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') =
-    await import(new URL(packageUrl, local).href);
+  const common: Readonly<{
+    clientProgramRowSourceRestoreRelationDeclaration(connectorId: string, registration: string,
+      revision: string, views: string, expectedCatalogCid: undefined): unknown;
+    clientProgramRowSourceDeclarationJson(declaration: unknown): string;
+  }> = await import(new URL(packageUrl, local).href);
   const publication: typeof import('../../../host-node/installed-row-source-environment.mjs') =
     await import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href);
   const views = await readFile(new URL('src/connectors/github/source-views.json', local), 'utf8');
@@ -124,7 +131,7 @@ async function adopt(t: TestContext, scenario: Scenario) {
   };
   const publication = {version: 'actql-github-publication/0.1', connectorId, catalogCid, apiOrigin: provider.origin,
     owner: 'octo', repo: 'hello', repository: {id: repository.databaseId, node_id: 'R_original'}};
-  await adoptHttpsSiteForTest({directory, profile, site, siteFile, environment, artifactDirectory: runtime,
+  const account = await adoptHttpsSiteForTest({directory, profile, site, siteFile, environment, artifactDirectory: runtime,
     sourceConnection: connection, resources: ['issues'], results: ['main'], sourceInOperatorConfig: true, realization: 'row-source-acquired',
     async prepareOperator(source) {
       await writeFile(join(source, publicationFile), canonicalJson(publication));
@@ -134,21 +141,65 @@ async function adopt(t: TestContext, scenario: Scenario) {
       config.native.local.installation_files.sort();
       await writeFile(path, canonicalJson(config));
     }});
-  return {directory, configuration: join(directory, 'source'), provider, scratch};
+  return {directory, configuration: join(directory, 'source'), provider, scratch, account};
 }
 
-for (const scenario of scenarios) {
-  test(`Adopted GitHub issues ${scenario} retains the original published repository`, async t => {
+const modes = ['local', 'https'] as const;
+
+async function openClient(mode: typeof modes[number], directory: string, account: Uint8Array, root: string) {
+  if (mode === 'local') {
+    const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    return {client, close: () => client.close()};
+  }
+  const tlsRoot = join(root, 'https-host');
+  await mkdir(tlsRoot);
+  const {key, cert, ca} = await fixtureCertificates(tlsRoot);
+  const token = 'fixture-client-token';
+  const before = getCACertificates('default');
+  const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
+    await import(pathToFileURL(installed('@actql/local-node/http-host')).href);
+  const host = await openInstalledRemoteHttpHost({directory, authenticate: header => header === `Bearer ${token}`
+    ? 'operator' : undefined, authorization: {
+    principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
+    currentAccount: principal => principal === 'operator' ? account : undefined,
+  }});
+  const server = createServer({key, cert}, host.handler);
+  const closeHost = githubSourceFixtureClose(server, host);
+  try {
+    const ready = once(server, 'listening');
+    server.listen(0, '127.0.0.1');
+    await ready;
+    const address = server.address();
+    assert(address !== null && typeof address !== 'string');
+    setDefaultCACertificates([...before, ca.toString('utf8')]);
+    const client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`, token, durability: 'durable'});
+    return {client, close: async () => {
+      try {await client.close();}
+      finally {
+        try {await closeHost();}
+        finally {setDefaultCACertificates(before);}
+      }
+    }};
+  } catch (error) {
+    try {
+      if (server.listening) await closeHost();
+      else await host.close();
+    } finally {setDefaultCACertificates(before);}
+    throw error;
+  }
+}
+
+for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => ({mode, scenario})))) {
+  test(`Adopted GitHub issues ${scenario} retains the original published repository (${mode})`, async t => {
     const [nativeArtifact, sdkArtifact] = await Promise.all([
       readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
       readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
     ]);
     assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
     assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
-    const {directory, configuration, provider, scratch} = await adopt(t, scenario);
-    const options = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}} as const;
-    const client = await connect(options);
-    const submissionRef = client.newSubmission({nonce: `github-${scenario}`});
+    const {directory, configuration, provider, scratch, account} = await adopt(t, scenario);
+    const {client, close} = await openClient(mode, directory, account, scratch.path);
+    const submissionRef = client.newSubmission({nonce: `github-${scenario}-${mode}`});
     let ref: RunReference;
     let state: RunState;
     try {
@@ -175,7 +226,7 @@ for (const scenario of scenarios) {
         assert.equal(state.result_available, false);
         await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       }
-    } finally {await client.close();}
+    } finally {await close();}
     const expected = scenario === 'success' ? ['ActqlIssues', 'ActqlIssueLabels', 'ActqlIssues']
       : scenario === 'quota-on-first-reply' ? ['ActqlIssues'] : ['ActqlIssues', 'ActqlIssueLabels'];
     const readRequests = () => provider.seen().map(({body, method, path, authorized}) => {
@@ -220,7 +271,7 @@ for (const scenario of scenarios) {
       await assert.rejects(delivery, {code: 1, stdout: ''});
     }
     assert.deepEqual(readRequests(), expected);
-    t.diagnostic(JSON.stringify({scenario, runId: state.run_id, terminalCode: state.terminal_error?.code,
+    t.diagnostic(JSON.stringify({mode, scenario, runId: state.run_id, terminalCode: state.terminal_error?.code,
       physicalStop: state.control?.physical_stop, sends: expected.length, coldSends: 0}));
     scratch.passed();
   });
