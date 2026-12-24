@@ -1,11 +1,20 @@
 ///|
+fn[T] read_source_setting(
+  read : () -> T raise @local.InstalledSourceSettingsIssue,
+) -> T raise NativeLocalOperatorSettingsIssue {
+  read() catch {
+    InvalidInstallation =>
+      operator_settings_stop("InvalidLocalSourceInstallation")
+    InvalidLimits => operator_settings_stop("InvalidLocalSourceLimits")
+  }
+}
+
+///|
 fn source_setting(
   object : @decode.ObjectView,
   name : String,
 ) -> @decode.Cursor raise NativeLocalOperatorSettingsIssue {
-  @decode.lookup(object, name).unwrap_or_else(() => {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  })
+  read_source_setting(() => @local.installed_source_setting(object, name))
 }
 
 ///|
@@ -14,23 +23,7 @@ fn source_object(
   name : String,
   keys : Array[String],
 ) -> @decode.ObjectView raise NativeLocalOperatorSettingsIssue {
-  @decode.closed_object(source_setting(object, name), keys).unwrap_or_else(() => {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  })
-}
-
-///|
-fn source_integer(
-  object : @decode.ObjectView,
-  name : String,
-  maximum~ : Int64 = 2147483647L,
-) -> Int64 raise NativeLocalOperatorSettingsIssue {
-  guard @decode.safe_integer(source_setting(object, name)) is Ok(value) &&
-    value >= 0L &&
-    value <= maximum else {
-    operator_settings_stop("InvalidLocalSourceLimits")
-  }
-  value
+  read_source_setting(() => @local.installed_source_object(object, name, keys))
 }
 
 ///|
@@ -38,7 +31,7 @@ fn source_count(
   object : @decode.ObjectView,
   name : String,
 ) -> Int32 raise NativeLocalOperatorSettingsIssue {
-  source_integer(object, name).to_int()
+  read_source_setting(() => @local.installed_source_count(object, name))
 }
 
 ///|
@@ -46,7 +39,7 @@ fn source_bytes(
   object : @decode.ObjectView,
   name : String,
 ) -> Int64 raise NativeLocalOperatorSettingsIssue {
-  source_integer(object, name, maximum=536870912L)
+  read_source_setting(() => @local.installed_source_bytes(object, name))
 }
 
 ///|
@@ -54,11 +47,7 @@ fn source_text(
   object : @decode.ObjectView,
   name : String,
 ) -> String raise NativeLocalOperatorSettingsIssue {
-  guard @decode.text(source_setting(object, name)) is Ok(value) &&
-    !value.is_empty() else {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  }
-  value
+  read_source_setting(() => @local.installed_source_text(object, name))
 }
 
 ///|
@@ -66,17 +55,7 @@ fn source_cid(
   object : @decode.ObjectView,
   name : String,
 ) -> String raise NativeLocalOperatorSettingsIssue {
-  let value = source_text(object, name)
-  if value.length() != 71 || !value.has_prefix("sha256:") {
-    operator_settings_stop("InvalidLocalSourceInstallation")
-  }
-  for index in 7..<71 {
-    let unit = value[index].to_int()
-    if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
-      operator_settings_stop("InvalidLocalSourceInstallation")
-    }
-  }
-  value
+  read_source_setting(() => @local.installed_source_cid(object, name))
 }
 
 ///|
@@ -933,13 +912,11 @@ fn source_registered_compute_policy(
   library : String,
   planning_work : Int32,
 ) -> @native_engine.RegisteredNativeComputeSettings raise NativeLocalOperatorSettingsIssue {
-  @native_engine.read_registered_native_compute_settings(
-    source, registration, library, planning_work,
-  ) catch {
-    InvalidInstallation =>
-      operator_settings_stop("InvalidLocalSourceInstallation")
-    InvalidLimits => operator_settings_stop("InvalidLocalSourceLimits")
-  }
+  read_source_setting(() => {
+    @native_engine.read_registered_native_compute_settings(
+      source, registration, library, planning_work,
+    )
+  })
 }
 
 ///|

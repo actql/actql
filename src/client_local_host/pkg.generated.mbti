@@ -1044,19 +1044,33 @@ pub fn installed_site_transfer_statistics(ClientInstalledManagedRun, @physical_s
 
 pub fn installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_source_bytes(@decode_core.ObjectView, String) -> Int64 raise InstalledSourceSettingsIssue
+
 pub fn installed_source_child_grant_construction_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_source_cid(@decode_core.ObjectView, String) -> String raise InstalledSourceSettingsIssue
 
 pub fn installed_source_construction_capacity(Int64, Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_source_count(@decode_core.ObjectView, String) -> Int32 raise InstalledSourceSettingsIssue
+
 pub fn installed_source_inspection_construction_capacity(@execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity
 
+pub fn installed_source_integer(@decode_core.ObjectView, String, maximum? : Int64) -> Int64 raise InstalledSourceSettingsIssue
+
 pub fn installed_source_json_construction_capacity(Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_source_object(@decode_core.ObjectView, String, Array[String]) -> @decode_core.ObjectView raise InstalledSourceSettingsIssue
 
 pub fn installed_source_read_provider_matches(ClientInstalledSourceRead, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity) -> Bool
 
 pub fn installed_source_reader_policy() -> Array[Int32]
 
 pub fn installed_source_row_input_policy(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@client_row_source_host.RowInputLimits, ClientInstalledManagedRunIssue]
+
+pub fn installed_source_setting(@decode_core.ObjectView, String) -> @decode_core.Cursor raise InstalledSourceSettingsIssue
+
+pub fn installed_source_text(@decode_core.ObjectView, String) -> String raise InstalledSourceSettingsIssue
 
 pub fn installed_standard_create_constructor_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
@@ -2337,6 +2351,11 @@ pub suberror ClientRequestTerminalIssue {
   QuerySyntax(ClientRequestQuerySyntaxIssue)
   QueryLowering(ClientRequestQueryLoweringIssue)
   QueryWithParameterLimit(ClientRequestTerminalIssue)
+}
+
+pub(all) suberror InstalledSourceSettingsIssue {
+  InvalidInstallation
+  InvalidLimits
 }
 
 // Types and methods

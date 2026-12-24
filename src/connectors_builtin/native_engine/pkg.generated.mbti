@@ -40,17 +40,12 @@ pub fn installed_native_source_engine(String) -> RegisteredNativeSourceEngine?
 
 pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
-pub fn read_registered_native_compute_settings(@decode_core.ObjectView, String, String, Int32) -> RegisteredNativeComputeSettings raise RegisteredNativeComputeSettingsIssue
+pub fn read_registered_native_compute_settings(@decode_core.ObjectView, String, String, Int32) -> RegisteredNativeComputeSettings raise @client_local_host.InstalledSourceSettingsIssue
 
 // Errors
 pub(all) suberror InstalledNativeComputeFailure {
   Strategy(@host_native.NativeStandardStrategyRunIssue)
   ResultRead(@host_native.NativeStandardRunPublicationIssue)
-}
-
-pub(all) suberror RegisteredNativeComputeSettingsIssue {
-  InvalidInstallation
-  InvalidLimits
 }
 
 // Types and methods
