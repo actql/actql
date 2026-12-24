@@ -64,6 +64,47 @@ test "declared Slack lists keep original IDs and opaque cursors on empty pages" 
 }
 
 ///|
+test "declared Slack lists retain the whole catalogue and provider-specific refusal" {
+  for
+    (resource, columns, types) in [
+      ("users", 8, None),
+      ("channels", 8, Some("public_channel,private_channel")),
+      ("conversations", 10, Some("public_channel,private_channel,mpim,im")),
+    ] {
+    let list = slack_http_list_definition(resource).unwrap().list
+    assert_eq(@list.column_names(list).length(), columns)
+    let fixed = Map::from_array(list.request.fixed)
+    assert_eq(fixed.get("types"), types)
+    if types is Some(_) {
+      let refused = b"{\"ok\":false,\"error\":\"missing_scope\"}"
+      let input = @list.admit_response(refused, 8192, 512, 16).unwrap()
+      assert_true(
+        @list.read_page(list, (), input, limits())
+        is Err(ProviderError("missing_scope")),
+      )
+    }
+  }
+  let conversations = slack_http_list_definition("conversations").unwrap().list
+  let direct = b"{\"ok\":true,\"channels\":[{\"id\":\"D1\",\"is_im\":true,\"user\":\"U1\"}]}"
+  let input = @list.admit_response(direct, 8192, 512, 16).unwrap()
+  let exact = @list.read_page(conversations, (), input, {
+    ..limits(),
+    max_value_text_bytes: 4,
+  }).unwrap()
+  assert_eq(
+    @list.rows_wire(exact, ["id", "kind", "user"][:], 8192, 512, 16).unwrap(),
+    "[{\"id\":\"D1\",\"kind\":\"im\",\"user\":\"U1\"}]",
+  )
+  assert_true(
+    @list.read_page(conversations, (), input, {
+      ..limits(),
+      max_value_text_bytes: 3,
+    })
+    is Err(BudgetExceeded),
+  )
+}
+
+///|
 test "Slack user page retains exact identity profile values nullable absence and opaque continuation" {
   let body =
     #|{"ok":true,"members":[{"id":"U1","name":"original","real_name":"legacy copy","profile":{"real_name":"観測 é","display_name":"","email":null,"title":"bounded vendor extra"},"tz":"Asia/Tokyo","is_bot":false,"deleted":true},{"id":"U2","profile":null}],"response_metadata":{"next_cursor":"a+/= é"},"cache_ts":123}

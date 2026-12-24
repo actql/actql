@@ -49,13 +49,24 @@ test "the adopted Slack list profile declares the three regular resources and th
     max_string_bytes: 8192,
     max_total_string_bytes: 8192,
   }).unwrap()
-  let definition = admit_slack_list_source_definition({
+  let adoption : @local.InstalledHttpSourceAdoption = {
     profile: @local.installed_http_source_profile(cursor),
     origin: "https://127.0.0.1:12345",
     site_fields: Map([]),
     files: Map([]),
     fund: (_, _) => true,
-  }).unwrap()
+  }
+  assert_true(
+    admit_slack_list_source_definition({ ..adoption, fund: (_, _) => false, })
+    is Err(Limits),
+  )
+  let admitted = admit_slack_list_source_definition(adoption)
+  let definition = match admitted {
+    Ok(definition) => definition
+    Err(Profile) => fail("Slack profile or catalogue refused")
+    Err(Limits) => fail("Slack reader limits refused")
+    Err(Site) => fail("Slack Site refused")
+  }
   assert_eq(definition.declaration.views.length(), 3)
   for name in ["channels", "conversations", "users"] {
     assert_true(

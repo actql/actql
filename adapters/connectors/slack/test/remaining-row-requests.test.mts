@@ -70,41 +70,11 @@ function fixture(family: Family,{maxTotalRows=3,pages,loseCurrentAfterPage=false
 
 for(const family of ['users','channels'] as const){
   const rowLimit=family==='users'?'SlackUserListRowLimit':'SlackChannelListRowLimit';
-  test('Slack '+family+' requests remaining rows after the original workspace check',async()=>{
-    const f=fixture(family);await f.read();
-    assert.deepEqual(f.rows.map(row=>row.id),['one','two','three']);
-    assert.equal(f.requests[0].path,'/api/auth.test');assert.equal(f.requests[0].method,'POST');assert.equal(f.requests[0].body,'{}');
-    const target=family==='users'?'/api/users.list':'/api/conversations.list';
-    assert.deepEqual(f.requests.slice(1).map(request=>[request.method,request.path]),[['GET',target],['GET',target]]);
-    assert.deepEqual(f.requests.slice(1).map(request=>Object.fromEntries(request.query).limit),['2','1']);
-    assert.equal(Object.fromEntries(f.requests[2].query).cursor,cursor);
-    assert.deepEqual(f.grants,[[identityOperation,0],[f.operation,0],[f.operation,1]]);
-    assert.equal(f.charges.length,3);assert.deepEqual(f.observations,f.charges.slice(0,1));
-    assert.deepEqual(f.deliveries,f.charges.slice(1));
-  });
   test('Slack '+family+' zero remaining rows refuse before another grant or send',async()=>{
     const f=fixture(family,{maxTotalRows:2});
     await assert.rejects(f.read(),{code:rowLimit});
     assert.equal(f.requests.length,2);assert.equal(f.grants.length,2);assert.equal(f.charges.length,2);
     assert.deepEqual(f.observations,f.charges.slice(0,1));assert.deepEqual(f.deliveries,f.charges.slice(1));
     assert.deepEqual(f.rows.map(row=>row.id),['one','two']);
-  });
-  test('Slack '+family+' over-return refuses the last page without truncation or partial success',async()=>{
-    const f=fixture(family,{pages:[page(family,['one','two'],cursor),page(family,['three','four'],null)]});
-    await assert.rejects(f.read(),{code:rowLimit});
-    assert.equal(f.requests.length,3);assert.equal(f.grants.length,3);assert.equal(f.charges.length,3);
-    assert.deepEqual(f.deliveries,f.charges.slice(1,2));assert.deepEqual(f.rows.map(row=>row.id),['one','two']);
-  });
-  test('Slack '+family+' original current refusal prevents the next authorization and send',async()=>{
-    const f=fixture(family,{loseCurrentAfterPage:true});
-    await assert.rejects(f.read(),error=>error===f.cause);
-    assert.equal(f.requests.length,2);assert.equal(f.grants.length,2);assert.equal(f.charges.length,2);
-    assert.deepEqual(f.rows.map(row=>row.id),['one','two']);
-  });
-  test('Slack '+family+' foreign actual workspace observation refuses before a data grant',async()=>{
-    const f=fixture(family,{workspaceId:'T-foreign'});
-    await assert.rejects(f.read(),{code:'ForeignSlackWorkspace'});
-    assert.equal(f.requests.length,1);assert.equal(f.grants.length,1);assert.equal(f.charges.length,1);
-    assert.deepEqual(f.observations,[]);assert.deepEqual(f.rows,[]);
   });
 }

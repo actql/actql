@@ -13,16 +13,18 @@ pub(all) struct InstalledHttpIdentityList {
 }
 
 ///|
-pub fn installed_http_list_catalog(
+fn installed_http_list_catalog(
   adoption : InstalledHttpSourceAdoption,
   connector_id : String,
-  registration : String,
-  revision : String,
   definitions : Array[@list.HttpListDefinition[Unit]],
-) -> Result[InstalledProjectedHttpCatalog, InstalledHttpSourceInstallationIssue] {
+  observation : InstalledHttpSourceOperation,
+) -> Result[InstalledProjectedHttpSource, InstalledHttpSourceInstallationIssue] {
   guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
+  guard !definitions.is_empty() else { return Err(Profile) }
+  let first = definitions[0]
   let views = []
-  let mut max_fields = 0
+  let operations = [observation]
+  let seen : Set[String] = Set([])
   for definition in definitions {
     let list = definition.list
     let fields = list.columns.map(column => (column.name, column.contract))
@@ -36,48 +38,71 @@ pub fn installed_http_list_catalog(
       return Err(Profile)
     }
     views.push(view)
-    max_fields = Int32::max(max_fields, fields.length())
+    let request = list.request
+    if !seen.contains(request.operation) {
+      seen.insert(request.operation)
+      operations.push({
+        name: request.operation,
+        route: FixedPath(request.path, ExactPath),
+        verb: Get,
+        metadata: NoMetadataAuthorization,
+        request_headers: definition.request_headers,
+        response_headers: definition.response_headers,
+      })
+    }
   }
-  @row_source_host.generate_relation_row_declaration(
+  @row_source_host.generate_funded_relation_row_declaration(
     connector_id,
-    registration,
-    revision,
+    first.registration,
+    first.revision,
     views,
-    {
-      max_bytes: size.declaration_bytes,
-      max_nodes: size.declaration_nodes,
-      max_depth: size.response_depth,
-      max_views: definitions.length(),
-      max_fields,
+    units => {
+      guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+        (adoption.fund)(bytes, bytes) else {
+        return Err(InstalledHttpSourceInstallationIssue::Limits)
+      }
+      Ok(())
     },
-  )
-  .map(declaration => AdoptedDeclaration(declaration))
-  .map_err(_ => Profile)
+    _ => Profile,
+  ).map(declaration => {
+    catalog: AdoptedDeclaration(declaration),
+    authentication: first.authentication,
+    operations: FixedArray::from_array(operations),
+    quota_refusal: None,
+    max_page_size: first.max_page_size,
+  })
 }
 
 ///|
 pub fn admit_installed_http_identity_list(
   adoption : InstalledHttpSourceAdoption,
-  definition : InstalledProjectedHttpSource,
+  connector_id : String,
+  definitions : Array[@list.HttpListDefinition[Unit]],
+  observation : InstalledHttpSourceOperation,
   setup : (InstalledHttpSourceReadSelection) -> Result[
     InstalledHttpIdentityList,
     InstalledHttpSourceCodecIssue,
   ],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  admit_installed_projected_http_source_with_layout(adoption, definition, (
-    selection,
-    read,
-  ) => {
-    setup(selection).bind(preparation => {
-      guard installed_projected_list_column_capacity(preparation.list.columns)
-        is Some(layout) else {
-        return Err(ResponseCapacity)
-      }
-      installed_http_identity_list_codec(read, preparation).map(codec => {
-        (codec, Some(layout))
+  installed_http_list_catalog(adoption, connector_id, definitions, observation).bind(definition => {
+      admit_installed_projected_http_source_with_layout(adoption, definition, (
+        selection,
+        read,
+      ) => {
+        setup(selection).bind(preparation => {
+          guard installed_projected_list_column_capacity(
+              preparation.list.columns,
+            )
+            is Some(layout) else {
+            return Err(ResponseCapacity)
+          }
+          installed_http_identity_list_codec(read, preparation).map(codec => {
+            (codec, Some(layout))
+          })
+        })
       })
-    })
-  })
+    },
+  )
 }
 
 ///|

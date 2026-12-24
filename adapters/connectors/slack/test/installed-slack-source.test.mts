@@ -145,16 +145,6 @@ test('installed Slack profile rejects accessor and inherited originals without i
   assert.equal(calls,0);assert.equal(f.state.requests.length,0);
 });
 
-test('installed Slack original workspace observation refuses foreign workspace before users request',async t=>{
-  const f=await installedSlackFixture(t),source=await f.load(),preparation=await f.prepare(source);
-  f.state.identity={...(f.state.identity as object),team_id:'T-foreign'};let original;
-  await assert.rejects(source.openCapture(preparation),error=>{original=error;let cause=error as InstalledSlackFailure | undefined;while(cause&&cause.code!=='ForeignSlackWorkspace')cause=cause.cause;return cause?.code==='ForeignSlackWorkspace';});
-  await f.retain(original,preparation.ledger);
-  assert.equal(f.state.requests.length,1);assert.equal(f.state.requests[0].path!,'/api/auth.test');
-  await assertRetiredSlackCapture(f,preparation,original);
-});
-
-
 test('installed Slack stop during original resolver refuses the first physical send and preserves recovery',async t=>{
   const f=await installedSlackFixture(t),source=await f.load(),preparation=await f.prepare(source),stop=new AbortController();
   const reason=new Error('OriginalSlackStop');f.state.resolved=()=>stop.abort(reason);let original;

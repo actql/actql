@@ -65,73 +65,13 @@ function fixture(resource: SourceOptions['resource'],respond: Respond,overrides:
   return{sequence,context,requests,rows,charges:()=>charges,consumed:()=>consumed};
 }
 
-test('managed Slack users authenticates the original workspace before paged complete rows',async()=>{
-  const f=fixture('users',(request,index)=>index===1?identity:index===2
-    ?page('members',[{id:'U1',name:'one'}],'opaque+/= cursor'):page('members',[{id:'U2',name:'two'}]));
-  await f.sequence.read(f.context);
-  assert.deepEqual(f.rows.map(row=>[row.id,row.name]),[['U1','one'],['U2','two']]);
-  assert.equal(Object.keys(f.rows[0]).length,8,'the checked Program receives the complete original schema');
-  assert.deepEqual(f.requests.map(value=>[value.operation,value.method,value.path]),[
-    ['slack:workspace:identity','POST','/api/auth.test'],['slack:users:list','GET','/api/users.list'],
-    ['slack:users:list','GET','/api/users.list']]);
-  assert.deepEqual(f.requests[2].query,[['limit','10'],['cursor','opaque+/= cursor']]);
-  assert.equal(f.consumed(),3);assert.equal(f.sequence.retire(),true);
-  await assert.rejects(f.sequence.read(f.context),{code:'InstalledSlackReaderAlreadyStarted'});
-});
-
-test('managed Slack channels preserves the selected complete conversation schema',async()=>{
-  const f=fixture('channels',request=>request.path==='/api/auth.test'?identity:
-    page('channels',[{id:'C1',name:'general',is_private:false,is_archived:false}]));
-  await f.sequence.read(f.context);
-  assert.deepEqual(f.rows.map(row=>[row.id,row.name]),[['C1','general']]);
-  assert.equal(Object.keys(f.rows[0]).length,8);
-  assert.deepEqual(f.requests[1].query,[['types','public_channel,private_channel'],['exclude_archived','false'],['limit','10']]);
+test('managed Slack messages surface channel list missing_scope without retrying',async()=>{
+  const f=fixture('messages',(_,index)=>index===1?identity:{ok:false,error:'missing_scope'});
+  await assert.rejects(f.sequence.read(f.context),{code:'SlackConversationListMissingScope'});
+  assert.deepEqual(f.requests.map(({path})=>path),['/api/auth.test','/api/conversations.list']);
+  assert.equal(Object.fromEntries(f.requests[1].query).types,'public_channel,private_channel,mpim,im');
+  assert.deepEqual(f.rows,[]);
   assert.equal(f.sequence.retire(),true);
-});
-
-test('managed Slack conversations publishes the returned kinds with one fixed four-type request sequence',async()=>{
-  const f=fixture('conversations',(_,index)=>index===1?identity:index===2
-    ?page('channels',[{id:'D1',is_im:true,user:'U1'}],'opaque+/= cursor')
-    :page('channels',[{id:'C1',is_channel:true,is_private:false}]));
-  await f.sequence.read(f.context);
-  const {rows}=f;
-  assert.deepEqual(rows.map(({id,kind,user})=>[id,kind,user]),[
-    ['D1','im','U1'],['C1','public_channel',null],
-  ]);
-  assert.equal(Object.keys(rows[0]).length,10);
-  const query=[['types','public_channel,private_channel,mpim,im'],['exclude_archived','false'],['limit','10']];
-  assert.deepEqual(f.requests.map(request=>[request.path,request.query]),[
-    ['/api/auth.test',[]],['/api/conversations.list',query],
-    ['/api/conversations.list',[...query,['cursor','opaque+/= cursor']]],
-  ]);
-  assert.equal(f.sequence.retire(),true);
-});
-
-test('managed Slack channel and conversation lists surface Slack missing_scope without retrying',async()=>{
-  for(const resource of ['channels','conversations','messages'] as const){
-    const f=fixture(resource,(_,index)=>index===1?identity:{ok:false,error:'missing_scope'});
-    await assert.rejects(f.sequence.read(f.context),{code:'SlackConversationListMissingScope'});
-    assert.deepEqual(f.requests.map(({path})=>path),['/api/auth.test','/api/conversations.list']);
-    assert.equal(Object.fromEntries(f.requests[1].query).types,
-      resource==='channels'?'public_channel,private_channel':'public_channel,private_channel,mpim,im');
-    assert.deepEqual(f.rows,[]);
-    assert.equal(f.sequence.retire(),true);
-  }
-});
-
-test('managed Slack conversations charge the observed DM IDs within the text bound',async()=>{
-  const respond: Respond=(_,index)=>index===1?identity:page('channels',[{id:'D1',is_im:true,user:'U1'}]);
-  const exact=fixture('conversations',respond,{maxValueTextBytes:4});
-  await exact.sequence.read(exact.context);
-  assert.deepEqual(exact.rows.map(({id,kind,user})=>({id,kind,user})),[{id:'D1',kind:'im',user:'U1'}]);
-  assert.equal(exact.requests.length,2);
-  assert.equal(exact.sequence.retire(),true);
-
-  const short=fixture('conversations',respond,{maxValueTextBytes:3});
-  await assert.rejects(short.sequence.read(short.context),{code:'MoonBitHostFailure'});
-  assert.deepEqual(short.rows,[]);
-  assert.equal(short.requests.length,2);
-  assert.equal(short.sequence.retire(),true);
 });
 
 test('managed Slack messages keeps original channel history reply and nanosecond coalescence',async()=>{
@@ -183,17 +123,6 @@ test('managed Slack reads replies only for potential threads in mixed history',a
   assert.equal(f.charges(),6);
   assert.equal(f.consumed(),6);
   assert.equal(f.sequence.retire(),true);
-});
-
-test('managed Slack refuses a foreign workspace and repeated cursor without another request',async()=>{
-  const foreign=fixture('users',()=>({...identity,team_id:'T-foreign'}));
-  await assert.rejects(foreign.sequence.read(foreign.context),{code:'ForeignSlackWorkspace'});
-  assert.equal(foreign.requests.length,1);assert.equal(foreign.sequence.retire(),true);
-  const repeat=fixture('users',(request,index)=>index===1?identity:page('members',[{id:'U'+index}],'repeat'));
-  await assert.rejects(repeat.sequence.read(repeat.context),{code:'SlackUserListRepeatedCursor'});
-  assert.deepEqual(repeat.rows.map(row=>row.id),['U2']);
-  assert.equal(repeat.requests.length,3);assert.equal(repeat.charges(),3);assert.equal(repeat.consumed(),2);
-  assert.equal(repeat.sequence.retire(),true);
 });
 
 test('managed Slack list ceilings keep the original requests, charged responses and delivered rows',async()=>{

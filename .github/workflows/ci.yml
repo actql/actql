@@ -1076,6 +1076,7 @@ jobs:
           adapters/connectors/slack/test/adopted-slack-messages.test.mjs
           adapters/connectors/slack/test/adopted-slack-lists.test.mjs
           adapters/connectors/slack/test/installed-slack-limit-parameters.test.mjs
+          adapters/connectors/slack/test/installed-slack-channels.test.mjs
       - name: Test adopted Snowflake Named Result and key-pair Source
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         env:

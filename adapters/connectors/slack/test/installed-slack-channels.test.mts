@@ -1,51 +1,114 @@
-import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {installedSlackChannelsFixture} from './installed-slack-channels.fixture.mjs';
-import {checked} from '../../../host-common/runtime-result.mjs';
-import type {InstalledSlackQueryCapture} from './installed-slack-channels.fixture.mjs';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import test, {type TestContext} from 'node:test';
+import {connect} from '@actql/node';
+import {getSubmissionOutcome, type Client} from '@actql/sdk';
+import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {slackListAdoptionFixture, type SlackListResource} from './adopted-slack-list.fixture.mjs';
 
-test('installed Slack channels original Source captures exact typed rows under its separate resource',async t=>{
-  for(const format of ['sql','aql']){
-    const f=await installedSlackChannelsFixture(t),source=await f.load(),p=await f.prepare(source,{format,selection:'id, name, member_count, created'});
-    // The Common catalogue orders its originals; this control requires the
-    // exact resource membership, not the declaration's authored array order.
-    assert.deepEqual(source.sourceReadAccesses.map(v=>v.resource).toSorted(),['channels','conversations','messages','users']);
-    const opened=await source.openCapture(p);await f.retain(opened,p.ledger);
-    const exported=checked(f.common.clientProgramExportSourceCapture(opened.capture.source(),(opened as InstalledSlackQueryCapture).requirement,'slack-channels'));
-    const rows=f.common.clientProgramSourceCaptureExportRows(exported).map(wire => JSON.parse(wire));
-    assert.deepEqual(rows,[{id:'C1',name:'one',member_count:'2',created:'1970-01-01T00:00:00.000Z'},
-      {id:'C2',name:'two',member_count:'3',created:'1970-01-01T00:00:01.000Z'}]);
-    assert.equal(f.state.requests.length,3);assert(f.state.requests[1].path!.startsWith('/api/conversations.list?'));
-    await opened.close();
-    assert.deepEqual(ledgerUsageFieldsFor(f.common.clientProgramMultiCapturedLedgerUsage(p.ledger),
-      ['reservedTransferBytes','heldBytes','reservedRetentionBytes','reservedExecutionBytes']),[0n,0n,0n,0n]);
+async function adoptList(t: TestContext, resource: SlackListResource, deny = false) {
+  const fixture = await slackListAdoptionFixture(t, resource);
+  await adoptHttpsSiteForTest({directory: fixture.directory, profile: fixture.profile,
+    environment: fixture.environment, site: fixture.site, siteFile: fixture.siteFile,
+    realization: 'row-source-acquired', sourceConnection: 'slack:workspace',
+    resources: [resource], results: ['rows'],
+    ...(deny ? {prepareOperator: async directory => {
+      const path = join(directory, 'account.json');
+      const account = JSON.parse(await readFile(path, 'utf8'));
+      const source = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'vendor-0-read');
+      assert(source);
+      source.outcome = 'deny';
+      await writeFile(path, canonicalJson(account));
+    }} : {}),
+  });
+  return fixture;
+}
+
+async function assertDenied(client: Client, source: string, code: string) {
+  const submissionRef = client.newSubmission();
+  let original;
+  await assert.rejects(client.startSource(source, {format: 'sql', submissionRef}), error => {
+    original = getSubmissionOutcome(error);
+    assert.partialDeepStrictEqual(original, {kind: 'preparation_failed', problem: {code}, submissionRef});
+    return true;
+  });
+  assert.deepEqual(await client.lookupSubmission(submissionRef), original);
+}
+
+test('adopted Slack channels publish exact typed rows under their separate resource', async t => {
+  for (const format of ['sql', 'aql'] as const) {
+    const f = await adoptList(t, 'channels');
+    await using client = await connect({mode: 'local', owner: 'local', installation: {directory: f.directory}});
+    const selection = 'id, name, member_count, created';
+    const source = format === 'sql'
+      ? `SELECT ${selection} FROM slack.channels ORDER BY id |> RESULT rows`
+      : `FROM slack.channels |> SELECT ${selection} |> ORDER BY id |> RESULT rows`;
+    const run = await client.startSource(source, {format});
+    const state = await run.wait({signal: AbortSignal.timeout(20_000)});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await run.result('rows').all(), [
+      {id: 'C1', name: 'one', member_count: '2', created: '1970-01-01T00:00:00.000Z'},
+      {id: 'C2', name: 'two', member_count: '3', created: '1970-01-01T00:00:01.000Z'},
+    ]);
+    assert.deepEqual(f.state.requests.map(({method, path}) => [method, path]), [
+      ['POST', '/api/auth.test'],
+      ['GET', '/api/conversations.list?types=public_channel%2Cprivate_channel&exclude_archived=false&limit=10'],
+      ['GET', '/api/conversations.list?types=public_channel%2Cprivate_channel&exclude_archived=false&limit=10&cursor=opaque%2B%2F%3D%20cursor'],
+    ]);
   }
 });
 
-test('installed Slack conversations captures DM rows under its own read access',async t=>{
-  const f=await installedSlackChannelsFixture(t,{resource:'conversations'});
-  f.state.pages=[{ok:true,channels:[
-    {id:'D1',is_im:true,user:'U1'},
-    {id:'G1',is_mpim:true},
-  ],response_metadata:{next_cursor:''}}];
-  const source=await f.load(),p=await f.prepare(source,{selection:'id, kind, user',predicate:"kind IN ('im', 'mpim')"});
-  await assert.rejects(f.prepare(source,{resource:'channels'}),{code:'ACTQL_E_ACCOUNT_NO_MATCH'});
-  const opened=await source.openCapture(p);await f.retain(opened,p.ledger);
-  const exported=checked(f.common.clientProgramExportSourceCapture(opened.capture.source(),(opened as InstalledSlackQueryCapture).requirement,'slack-conversations'));
-  assert.deepEqual(f.common.clientProgramSourceCaptureExportRows(exported).map(wire=>JSON.parse(wire)),[
-    {id:'D1',kind:'im',user:'U1'},{id:'G1',kind:'mpim',user:null},
+test('adopted Slack conversations publish DM rows under their own read access', async t => {
+  const f = await adoptList(t, 'conversations');
+  f.state.pages = [{ok: true, channels: [
+    {id: 'D1', is_im: true, user: 'U1'},
+    {id: 'G1', is_mpim: true},
+  ], response_metadata: {next_cursor: ''}}];
+  await using client = await connect({mode: 'local', owner: 'local', installation: {directory: f.directory}});
+  await assertDenied(client, 'SELECT id FROM slack.channels |> RESULT rows', 'ACTQL_E_ACCOUNT_NO_MATCH');
+  assert.deepEqual(f.state.requests, []);
+  const run = await client.startSource(
+    "SELECT id, kind, user FROM slack.conversations WHERE kind IN ('im', 'mpim') ORDER BY id |> RESULT rows",
+    {format: 'sql'});
+  const state = await run.wait({signal: AbortSignal.timeout(20_000)});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.deepEqual(await run.result('rows').all(), [
+    {id: 'D1', kind: 'im', user: 'U1'}, {id: 'G1', kind: 'mpim', user: null},
   ]);
-  assert.deepEqual(f.state.requests.map(request=>new URL(request.path!,f.scope.resourceOrigin).pathname),[
-    '/api/auth.test','/api/conversations.list',
+  assert.deepEqual(f.state.requests.map(({method, path}) => [method, path]), [
+    ['POST', '/api/auth.test'],
+    ['GET', '/api/conversations.list?types=public_channel%2Cprivate_channel%2Cmpim%2Cim&exclude_archived=false&limit=10'],
   ]);
-  await opened.close();
-  assert.deepEqual(ledgerUsageFieldsFor(f.common.clientProgramMultiCapturedLedgerUsage(p.ledger),
-    ['reservedTransferBytes','heldBytes','reservedRetentionBytes','reservedExecutionBytes']),[0n,0n,0n,0n]);
 });
 
-test('installed Slack channel Account denial retains no token resolution or provider send',async t=>{
-  const f=await installedSlackChannelsFixture(t,{account:'deny'}),source=await f.load();
-  await assert.rejects(f.prepare(source),{code:'ACTQL_E_ACCOUNT_DENIED'});
-  assert.equal(f.state.requests.length,0);assert.equal(f.state.resolutions,0);
+test('adopted Slack channel Account denial refuses before the credential or physical send', async t => {
+  const f = await adoptList(t, 'channels', true);
+  await using client = await connect({mode: 'local', owner: 'local', installation: {
+    directory: f.directory, resolveSourceSecret: async () => {f.state.resolutions++; return f.state.secret;},
+  }});
+  await assertDenied(client, 'SELECT id FROM slack.channels |> RESULT rows', 'ACTQL_E_ACCOUNT_DENIED');
+  assert.deepEqual(f.state.requests, []);
+  assert.equal(f.state.resolutions, 0);
+});
+
+test('adopted Slack channel and conversation scope refusals do not retry or publish', async t => {
+  for (const resource of ['channels', 'conversations'] as const) {
+    const f = await adoptList(t, resource);
+    f.state.pages = [{ok: false, error: 'missing_scope'}];
+    await using client = await connect({mode: 'local', owner: 'local', installation: {directory: f.directory}});
+    const run = await client.startSource(`SELECT id FROM slack.${resource} |> RESULT rows`, {format: 'sql'});
+    const state = await run.wait({signal: AbortSignal.timeout(20_000)});
+    assert.equal(state.status, 'failed', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    const types = resource === 'channels' ? 'public_channel,private_channel' : 'public_channel,private_channel,mpim,im';
+    assert.deepEqual(f.state.requests.map(({method, path}) => [method, path]), [
+      ['POST', '/api/auth.test'],
+      ['GET', `/api/conversations.list?types=${encodeURIComponent(types)}&exclude_archived=false&limit=10`],
+    ]);
+  }
 });
