@@ -806,8 +806,8 @@ testAdoptedSource('two-view capture stays owned when cancellation precedes the s
         return client.attach(saved.admission.ref, {signal: deadline});
       })();
       await nextCredential.promise;
-      assert.deepEqual(setup.queries().map(item => new URL(item.path!, setup.org.origin).searchParams.get('q')),
-        ['SELECT Id,Name,External_Key__c FROM Test_Record__c']);
+      assertJoinSourceQueries(setup.queries().map(item => new URL(item.path!, setup.org.origin).searchParams.get('q')),
+        ['Test_Record__c']);
       assert.equal(cleanups.length, 0);
       const stopped = await execution.cancel({signal: deadline});
       assert.equal(stopped.kind, 'accepted');
@@ -868,10 +868,8 @@ testAdoptedSource('second Salesforce view failure releases the first retained ca
     assert.equal(state.result_available, false);
     assert.equal(state.result_availability.joined.state, 'unavailable');
     await assert.rejects(execution.result('joined').all());
-    assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
-      'SELECT Id,Name,External_Key__c FROM Test_Record__c',
-      'SELECT Id,Name,External_Key__c FROM Other_Record__c',
-    ]);
+    assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
+      ['Test_Record__c', 'Other_Record__c']);
     const requests = setup.org.seen.length;
     const resent = await client.startSource(JSON.stringify(document),
       {format: 'json', submissionRef});
@@ -931,10 +929,8 @@ testAdoptedSource('two-view failure after both captures publishes nothing or rea
       assert.equal(state.result_availability[name]?.state, 'unavailable');
       await assert.rejects(execution.result(name).all());
     }
-    assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
-      'SELECT Id,Name,External_Key__c FROM Test_Record__c',
-      'SELECT Id,Name,External_Key__c FROM Other_Record__c',
-    ]);
+    assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
+      ['Test_Record__c', 'Other_Record__c']);
     const requests = setup.org.seen.length;
     const resent = await client.startSource(JSON.stringify(document), {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
