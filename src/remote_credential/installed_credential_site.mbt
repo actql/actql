@@ -15,13 +15,7 @@ pub fn installed_credential_site_text(
   object : @decode.ObjectView,
   key : String,
 ) -> String? {
-  @decode.required(object, key)
-  .bind(@decode.text)
-  .to_option()
-  .filter(value => {
-    !value.is_empty() &&
-    value.iter().all(character => character >= ' ' && character != '\u{7F}')
-  })
+  @decode.nonempty_text_field(object, key)
 }
 
 ///|

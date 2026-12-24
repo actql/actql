@@ -75,7 +75,7 @@ pub fn load_hubspot_source_original(
   Array[HubSpotInstalledObject],
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let text = @credential.installed_credential_site_text
+  let text = @decode.nonempty_text_field
   guard adoption.files.get(profile.metadata_path) is Some(file) &&
     @decode.closed_object(file.cursor, [
       "version", "connectorId", "portalId", "apiOrigin", "accountBody", "objects",

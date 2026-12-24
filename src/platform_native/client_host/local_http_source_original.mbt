@@ -1,6 +1,13 @@
 ///|
 pub struct NativeLocalHttpSourceOriginal {
   principal : String
+  site : @local.InstalledHttpSourceSite
+  registration : String
+  revision : String
+  max_secret_bytes : Int32
+  max_ca_bytes : Int64?
+  priv budget : NativeLocalHttpSourceBudget
+  priv operation_policy : Map[String, NativeLocalHttpSourceOperationPolicy]
   definition : @local.InstalledHttpSourceDefinition
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
@@ -13,7 +20,12 @@ priv struct NativeLocalHttpSourceOperation {
   route : @local.InstalledHttpSourceRoute
   metadata_resource : String?
   max_responses : Int32
-  retry : @local.InstalledHttpSourceRetry
+}
+
+///|
+priv struct NativeLocalHttpSourceOperationPolicy {
+  max_responses : Int32
+  metadata_resource : String?
 }
 
 ///|
@@ -25,12 +37,12 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   runtime : NativeLocalPackagedRuntime,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   credential_material : @credential_resource.NativeCredentialMaterial,
-  transport : ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[PhysicalIssue],
+  transport : () -> NativeLocalHttpSourceTransport[PhysicalIssue],
   yield_turn : async () -> Bool noraise,
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   guard runtime.manifest() is Ok(manifest) &&
-    issuer.authority.issuer_authority == self.definition.site.issuer &&
-    issuer.authority.key_id == self.definition.site.signing_key else {
+    issuer.authority.issuer_authority == self.site.credential.issuer &&
+    issuer.authority.key_id == self.site.credential.signing_key else {
     return Err(CustodyLost)
   }
   let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
@@ -44,24 +56,25 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     guard !declared.name.is_empty() &&
       declared.name.length() <= 512 &&
       !names.contains(declared.name) &&
-      declared.metadata_resource
-      .map(resource => !resource.is_empty())
-      .unwrap_or(true) &&
       admissible_http_source_route(declared.route) else {
       return Err(HttpSourceConfiguration(Profile))
     }
     let (verb, max_request_bytes) = match declared.verb {
       Get => (@http.NativeHttpMethod::Get, 0)
-      JsonPost(bytes) if bytes > 0 &&
-        bytes <= @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
-        (@http.NativeHttpMethod::Post, bytes)
-      JsonPost(_) => return Err(HttpSourceConfiguration(Limits))
+      JsonPost if self.budget.max_request_bytes > 0 &&
+        self.budget.max_request_bytes <=
+        @connector_io.CREDENTIAL_MAX_REQUEST_BYTES =>
+        (@http.NativeHttpMethod::Post, self.budget.max_request_bytes)
+      JsonPost => return Err(HttpSourceConfiguration(Limits))
     }
-    guard declared.max_responses > 0 else {
-      return Err(HttpSourceConfiguration(Limits))
-    }
+    let policy = self.operation_policy
+      .get(declared.name)
+      .unwrap_or({
+        max_responses: self.budget.bounds.max_responses,
+        metadata_resource: None,
+      })
     let response_names = declared.response_headers.copy()
-    if declared.retry is RetryAfter && !response_names.contains("retry-after") {
+    if !response_names.contains("retry-after") {
       response_names.push("retry-after")
     }
     guard !declared.request_headers.any(header => header.0 == credential_header) &&
@@ -75,7 +88,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     operations.push({
       name: declared.name,
       request: path => {
-        resource_origin: self.definition.origin,
+        resource_origin: self.site.origin,
         operation: declared.name,
         path,
         verb,
@@ -85,22 +98,26 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         credential: credential_material,
       },
       route: declared.route,
-      metadata_resource: declared.metadata_resource,
-      max_responses: declared.max_responses,
-      retry: declared.retry,
+      metadata_resource: policy.metadata_resource,
+      max_responses: policy.max_responses,
     })
+  }
+  guard self.operation_policy
+    .iter()
+    .all(pair => pair.1.metadata_resource is None || names.contains(pair.0)) else {
+    return Err(HttpSourceConfiguration(Profile))
   }
   Ok(
     prepare_native_local_http_site_source(
       self.describe,
-      self.definition.bounds,
+      self.budget.bounds,
       (input, selected) => {
         let invocation_cid = http_source_invocation_cid(input)
-        let selection : @local.InstalledHttpSourceReadSelection = {
+        let selection = @local.installed_http_source_read_selection(
           selected,
-          source: input.source,
+          input.source,
           invocation_cid,
-        }
+        )
         let codec = match (self.definition.codec)(selection) {
           Ok(value) => value
           Err(issue) =>
@@ -139,7 +156,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             }
           }),
         }
-        let physical = transport(native_local_http_source_credential_check())
+        let physical = transport()
+        let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
         let exchanges = Map([])
         for selected_route in routes {
           let (operation, path, route) = selected_route
@@ -148,34 +166,76 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
             runtime_bundle_cid,
             operation.name,
           )
-          exchanges[operation.name] = prepare_native_local_http_source_exchange(
+          let send = (physical.exchange)(scope, input)
+          let original = (operation.request)(path)
+          let exchange = prepare_native_local_http_source_exchange(
             journal,
             issuer,
-            (operation.request)(path),
+            original,
             scope,
             route,
             operation.max_responses,
-            operation.retry,
             input,
             metadata=operation.metadata_resource.map(resource => {
               connection: self.describe.connection,
               resource,
               account: self.describe.account,
             }),
-            (physical.exchange)(scope, input),
+            async fn(request, current) noraise {
+              let token = match credential.val {
+                Some(original) => original
+                None =>
+                  match (physical.resolve)(scope, input, request) {
+                    Err(issue) => return Err(@effect.DefinitelyNotSent(issue))
+                    Ok(original) => {
+                      credential.val = Some(original)
+                      original
+                    }
+                  }
+              }
+              send(request, token.bytes, current)
+            },
           )
+          exchanges[operation.name] = (original, exchange)
         }
         Ok({
           codec,
+          bind_request: request => {
+            guard exchanges.get(request.operation) is Some((operation, _)) else {
+              return None
+            }
+            let verb = match operation.verb {
+              Get => @connector_io.Get
+              Post => @connector_io.Post
+              _ => return None
+            }
+            Some({
+              operation: request.operation,
+              verb,
+              path: request.path,
+              headers: [],
+              response_headers: [],
+              body: request.body,
+              max_request_bytes: operation.max_request_bytes,
+              max_response_bytes: self.budget.bounds.page.max_bytes,
+            })
+          },
           exchange: async fn(request, ordinal, enter, charge) noraise {
-            guard exchanges.get(request.operation) is Some(exchange) else {
+            guard exchanges.get(request.operation) is Some((_, exchange)) else {
               return Err(InvalidSourceRequest)
             }
             (exchange.exchange)(request, ordinal, enter, charge)
           },
-          close: physical.close,
+          close: () => {
+            guard (physical.close)() else { return false }
+            if credential.val is Some(original) {
+              (original.clear)()
+              credential.val = None
+            }
+            true
+          },
           returned_credentials: () => {
-            for _, operation in exchanges {
+            for _, (_, operation) in exchanges {
               if (operation.returned_grant)() is Some(grant) &&
                 input.retain_returned_credential is Some(retain) {
                 retain(grant)
@@ -238,14 +298,14 @@ fn NativeLocalHttpSourceOriginal::read_scope(
 ) -> @credential_resource.NativeCredentialScope {
   {
     principal: self.principal,
-    namespace_id: self.definition.site.namespace_id,
-    environment: self.definition.site.environment,
-    site_key: self.definition.site.site_key,
-    site_generation: self.definition.site.site_generation,
+    namespace_id: self.site.credential.namespace_id,
+    environment: self.site.credential.environment,
+    site_key: self.site.credential.site_key,
+    site_generation: self.site.credential.site_generation,
     runtime_bundle_cid,
-    connector_registration: self.definition.registration,
-    connector_revision: self.definition.revision,
-    resource_origin: self.definition.origin,
+    connector_registration: self.registration,
+    connector_revision: self.revision,
+    resource_origin: self.site.origin,
     operation,
     run_invocation_cid: invocation_cid,
     task_attempt: 1,
@@ -283,7 +343,7 @@ fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
       ) => return Err(ConfigurationLimit)
       _ => return Err(HttpSourceConfiguration(Profile))
     }
-    let paths = match select(profile) {
+    let paths = match select(@local.installed_http_source_profile(profile)) {
       Ok(value) => value
       Err(issue) => return Err(HttpSourceConfiguration(issue))
     }
@@ -342,16 +402,73 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       return Err(ConfigurationLimit)
     _ => return Err(HttpSourceConfiguration(Site))
   }
-  guard document.profile_version.bind(
-      @http_sources.installed_http_source_registration,
-    )
-    is Some(registration) else {
+  guard document.profile_version is Some(version) &&
+    @http_sources.installed_http_source_registration(version)
+    is Some(registration) &&
+    version.rev_find("/") is Some(version_separator) &&
+    @decode.lookup_original_field(profile_cursor, "siteProfilePath")
+    is Some(path_text) &&
+    @decode.text(path_text) is Ok(site_path) &&
+    @decode.lookup_original_field(profile_cursor, "accountConfigurationWire")
+    is Some(account_text) &&
+    @decode.text(account_text) is Ok(account_wire) &&
+    @decode.lookup_original_field(profile_cursor, "limits") is Some(limits) else {
     return Err(HttpSourceConfiguration(Profile))
+  }
+  guard site_path == host.session.source_path + "/" + document.site_file else {
+    return Err(HttpSourceConfiguration(Site))
+  }
+  guard @decode.lookup_original_field(limits, "maxSecretBytes") is Some(secret) &&
+    @decode.int32(secret) is Ok(max_secret_bytes) &&
+    max_secret_bytes > 0 else {
+    return Err(HttpSourceConfiguration(Limits))
+  }
+  guard admit_native_local_http_source_budget(
+      profile_cursor,
+      limits,
+      registration.budget,
+    )
+    is Some(budget) else {
+    return Err(HttpSourceConfiguration(Limits))
+  }
+  let max_ca_bytes = match @decode.lookup_original_field(limits, "maxCaBytes") {
+    None if registration.budget is TypedPagesWithMetadata => None
+    None => return Err(HttpSourceConfiguration(Limits))
+    Some(value) => {
+      guard @decode.int32(value) is Ok(bytes) &&
+        bytes > 0 &&
+        !(registration.budget is PageAndRequestLimits && bytes == 2147483647) else {
+        return Err(HttpSourceConfiguration(Limits))
+      }
+      Some(bytes.to_int64())
+    }
+  }
+  let site = match
+    @local.admit_installed_http_source_site_with_fields(
+      site_cursor,
+      registration.site_version,
+      registration.site_fields,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
+  let site_fields = Map([])
+  if !(registration.budget is TypedPagesWithMetadata) {
+    guard @local.installed_json_source_reader_policy(0, site.origin.length())
+      is Some(policy) &&
+      max_secret_bytes <= policy.secret_bytes else {
+      return Err(HttpSourceConfiguration(Limits))
+    }
+  }
+  for name in registration.site_fields {
+    if @decode.lookup_original_field(site_cursor, name) is Some(value) {
+      site_fields[name] = value
+    }
   }
   let files = match registration.selected_files {
     None => []
     Some(select) =>
-      match select(profile_cursor) {
+      match select(@local.installed_http_source_profile(profile_cursor)) {
         Ok(value) => value
         Err(issue) => return Err(HttpSourceConfiguration(issue))
       }
@@ -395,35 +512,34 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   }
   let definition = match
     (registration.admit)({
-      profile: profile_cursor,
-      site: site_cursor,
+      profile: @local.installed_http_source_profile(profile_cursor),
+      origin: site.origin,
+      site_fields,
       files: selected_files,
       fund,
     }) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
-  guard definition.profile_site_path ==
-    host.session.source_path + "/" + document.site_file else {
-    return Err(HttpSourceConfiguration(Site))
+  guard native_local_http_source_operation_policy(
+      profile_cursor,
+      registration,
+      budget.bounds,
+    )
+    is Some(operation_policy) else {
+    return Err(HttpSourceConfiguration(Profile))
   }
   let account = match
-    @authorization.admit_account_configuration_json_prepared(
-      definition.account_wire,
-      construction => {
-        local_account_construction_cost(construction.retained) is Some(retained) &&
-        local_account_construction_cost(construction.execution)
-        is Some(execution) &&
-        self.fund_saved_result_read_metadata(retained, execution)
-      },
-    ) {
+    @authorization.admit_account_configuration_json_prepared(account_wire, construction => {
+      local_account_construction_cost(construction.retained) is Some(retained) &&
+      local_account_construction_cost(construction.execution) is Some(execution) &&
+      self.fund_saved_result_read_metadata(retained, execution)
+    }) {
     Some(Ok(value)) => value
     Some(Err(issue)) => return Err(Configuration(issue))
     None => return Err(ConfigurationLimit)
   }
-  guard native_local_http_source_credential_capacity(
-      definition.max_secret_bytes,
-    )
+  guard native_local_http_source_credential_capacity(max_secret_bytes)
     is Some(credential_capacity) &&
     add_http_source_credential_capacity(
       definition.capacity,
@@ -434,17 +550,24 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   }
   Ok({
     principal: document.principal,
+    site,
+    registration: registration.name,
+    revision: registration.name + version[version_separator:].to_owned(),
+    max_secret_bytes,
+    max_ca_bytes,
+    budget,
+    operation_policy,
     definition,
     credential_capacity,
     describe: {
-      connection: definition.connection,
+      connection: registration.name + ":" + definition.connector_id,
       account: Some(account),
       declaration: definition.declaration,
       provider: Some(provider),
       listing_report: None,
-      input_limits: definition.input_limits,
-      transfer_bytes: definition.bounds.transfer_bytes,
-      execution_bytes: definition.bounds.execution_bytes,
+      input_limits: budget.input,
+      transfer_bytes: budget.bounds.transfer_bytes,
+      execution_bytes: budget.bounds.execution_bytes,
     },
   })
 }
@@ -454,7 +577,6 @@ fn installed_http_source_codec_failure(
   issue : @local.InstalledHttpSourceCodecIssue,
 ) -> NativeLocalSourceReadFailure {
   match issue {
-    HttpStatus(status) => HttpStatus(status)
     ResponseCapacity => HttpResponseLimit
     InvalidResponse => HttpInvalidResponse
   }
@@ -469,13 +591,6 @@ pub fn local_http_source_configuration_code(
     Limits => "InvalidInstalledSourceLimits"
     Site => "InvalidInstalledSourceSite"
   }
-}
-
-///|
-pub fn NativeLocalHttpSourceOriginal::physical_configuration(
-  self : Self,
-) -> @local.InstalledHttpSourceDefinition {
-  self.definition
 }
 
 ///|
@@ -515,7 +630,7 @@ pub fn NativeLocalJournalCapture::bind_http_source_credential_in_original_read(
   NativeLocalAdoptionIssue,
 ] {
   self.bind_read_credential_in_original_read(
-    source.definition.site,
+    source.site.credential,
     crypto,
     key,
     public_key_pem,

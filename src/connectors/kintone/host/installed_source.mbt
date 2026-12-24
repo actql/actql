@@ -4,7 +4,7 @@ fn kintone_source_declaration(
   profile : KintoneSourceReadProfile,
   origin : String,
 ) -> Result[RecordDeclaration, @local.InstalledHttpSourceInstallationIssue] {
-  let text = @credential.installed_credential_site_text
+  let text = @decode.nonempty_text_field
   guard adoption.files.get(profile.metadata_path) is Some(file) &&
     @decode.closed_object(file.cursor, [
       "version", "connectorId", "appId", "apiOrigin", "formBody",
@@ -70,17 +70,11 @@ fn kintone_source_declaration(
 ///|
 fn kintone_source_operation(
   target : KintoneHttpTarget,
-  profile : KintoneSourceReadProfile,
-  metadata : String?,
-  max_responses : Int32,
 ) -> @local.InstalledHttpSourceOperation {
   {
     name: target.operation,
     route: FixedPath(target.path, ExactPath),
-    metadata_resource: metadata,
-    verb: JsonPost(profile.max_request_bytes),
-    max_responses,
-    retry: NoRetry,
+    verb: JsonPost,
     request_headers: target.method_override
     .map(value => [("x-http-method-override", value)])
     .unwrap_or([]),
@@ -99,12 +93,17 @@ pub fn admit_kintone_source_definition(
     Ok(profile) => profile
     Err(issue) => return Err(issue)
   }
-  let (site, guest) = match kintone_source_read_site(adoption.site) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let guest = match adoption.site_fields.get("guestSpaceId") {
+    None => None
+    Some(original) => {
+      guard @decode.text(original) is Ok(id) && kintone_positive_identifier(id) else {
+        return Err(Site)
+      }
+      Some(id)
+    }
   }
   let original = match
-    kintone_source_declaration(adoption, profile, site.origin) {
+    kintone_source_declaration(adoption, profile, adoption.origin) {
     Ok(original) => original
     Err(issue) => return Err(issue)
   }
@@ -121,50 +120,14 @@ pub fn admit_kintone_source_definition(
   }
   let form = kintone_http_target(FormRead, guest)
   let records = kintone_http_target(RecordsRead, guest)
-  let input = @local.installed_row_input_policy(
-    profile.max_rows,
-    profile.page.max_bytes,
-    profile.page.max_nodes,
-    profile.page.max_depth,
-    profile.page.max_rows,
-  )
   Ok({
-    site: site.credential,
-    origin: site.origin,
-    ca_path: site.ca_path,
-    public_key_path: site.public_key_path,
-    secret: site.secret,
+    connector_id: profile.connector_id,
     authentication: @io.rest_auth("x-cybozu-api-token", "").unwrap(),
-    connection: "kintone:" + profile.connector_id,
-    registration: "kintone",
-    revision: "kintone/0.1",
-    profile_site_path: profile.site_path,
-    account_wire: profile.account_wire,
     declaration: record_declaration(original),
     capacity,
-    input_limits: {
-      ..input,
-      wire: { ..input.wire, max_columns: profile.values.max_columns, },
-    },
-    bounds: {
-      page: input.page,
-      max_rows: profile.max_rows,
-      max_pages: profile.max_pages,
-      max_responses: profile.max_requests,
-      transfer_bytes: profile.page.max_bytes.to_int64() *
-      profile.max_requests.to_int64(),
-      execution_bytes: profile.page.max_bytes.to_int64(),
-    },
-    max_secret_bytes: profile.max_secret_bytes,
-    max_ca_bytes: 2147483647,
     operations: [
-      kintone_source_operation(
-        form,
-        profile,
-        Some(profile.form_resource),
-        profile.max_requests,
-      ),
-      kintone_source_operation(records, profile, None, profile.max_pages),
+      kintone_source_operation(form),
+      kintone_source_operation(records),
     ],
     codec: selection => {
       kintone_source_codec(

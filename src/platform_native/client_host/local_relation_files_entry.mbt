@@ -80,6 +80,34 @@ pub(all) struct NativeLocalSiteReadRequest {
 }
 
 ///|
+/// Lend the active Source's existing cancellation callback to the physical
+/// flight. The callback requests return. Only the flight can confirm it.
+pub async fn[T] NativeLocalSiteReadRequest::with_physical_stop(
+  self : Self,
+  stop : () -> Unit,
+  drive : async () -> T noraise,
+) -> T noraise {
+  guard self.read_scope is Some(scope) &&
+    scope.access.base.operation.receiver.source_control is Some(control) else {
+    return drive()
+  }
+  let previous = control.stop
+  control.stop = Some(() => {
+    stop()
+    if previous is Some(request) {
+      request()
+    }
+  })
+  defer {
+    control.stop = previous
+  }
+  if control.stop_requested {
+    stop()
+  }
+  drive()
+}
+
+///|
 /// Lend only this Source Work's Read for a synchronous physical operation.
 pub fn[T] NativeLocalSiteReadRequest::with_original_read(
   self : Self,

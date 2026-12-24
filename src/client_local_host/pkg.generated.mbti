@@ -49,6 +49,7 @@ import {
   "actql/actql/stage_results",
   "actql/actql/stage_syntax",
   "actql/actql/value_admission",
+  "actql/actql/value_contract",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
@@ -324,7 +325,7 @@ pub fn cancel_program_validation(ClientProgramValidation) -> Unit
 
 pub fn capture_client_whole_source_snapshot(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, (Int64) -> Bool) -> Result[Bytes, ClientSourceCaptureIssue]
 
-pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
+pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
 
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
@@ -885,6 +886,10 @@ pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionC
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
 pub fn installed_http_source_positive_int(@decode_core.ObjectView, String) -> Int32?
+
+pub fn installed_http_source_profile(@decode_core.Cursor) -> InstalledHttpSourceProfile
+
+pub fn installed_http_source_read_selection(ClientInstalledOriginalSourceRead, String, String) -> InstalledHttpSourceReadSelection
 
 pub fn installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -3252,45 +3257,42 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub struct InstalledHttpSourceAcceptedReply {
+  // private fields
+}
+pub fn InstalledHttpSourceAcceptedReply::body(Self) -> Bytes
+
 pub(all) struct InstalledHttpSourceAdoption {
-  profile : @decode_core.Cursor
-  site : @decode_core.Cursor
+  profile : InstalledHttpSourceProfile
+  origin : String
+  site_fields : Map[String, @decode_core.Cursor]
   files : Map[String, InstalledHttpSourceSelectedFile]
   fund : (Int64, Int64) -> Bool
 }
 
 pub(all) struct InstalledHttpSourceCodec[Issue] {
-  request : (String?, Int64) -> Result[@connector_io.Request, Issue]
-  response_capacity : ((@connector_io.Request, @connector_io.Response) -> Result[@execution_relation.ExecutionCapacity, Issue])?
-  consume : (@connector_io.Request, @connector_io.Response, Int64) -> Result[InstalledHttpSourceProjection, Issue]
+  request : (String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
+  response_capacity : ((InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue])?
+  consume : (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpSourceProjection, Issue]
 }
 
 pub(all) enum InstalledHttpSourceCodecIssue {
-  HttpStatus(Int32)
   ResponseCapacity
   InvalidResponse
 }
 
 pub(all) struct InstalledHttpSourceDefinition {
-  site : @remote_credential.InstalledCredentialSite
-  origin : String
-  ca_path : String?
-  public_key_path : String?
-  secret : InstalledHttpSourceSecret
+  connector_id : String
   authentication : @connector_io.RestAuth
-  connection : String
-  registration : String
-  revision : String
-  profile_site_path : String
-  account_wire : String
   declaration : @client_row_source_host.RowDeclaration
   capacity : @execution_relation.ExecutionCapacity
-  input_limits : @client_row_source_host.RowInputLimits
-  bounds : InstalledHttpSourceReadBounds
-  max_secret_bytes : Int32
-  max_ca_bytes : Int32
   operations : FixedArray[InstalledHttpSourceOperation]
   codec : (InstalledHttpSourceReadSelection) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
+}
+
+pub(all) struct InstalledHttpSourceFollowup {
+  request : InstalledHttpSourceRequest
+  key : String
 }
 
 pub(all) struct InstalledHttpSourceFollowupSizing {
@@ -3306,7 +3308,9 @@ pub(all) enum InstalledHttpSourceInstallationIssue {
 
 pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   SourceNotCurrent
+  InvalidRequest
   ForeignResponse
+  HttpStatus(Int32)
   RequestLimit
   RowLimit
   PageLimit
@@ -3320,7 +3324,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 
 pub(all) enum InstalledHttpSourceMethod {
   Get
-  JsonPost(Int32)
+  JsonPost
 }
 
 pub(all) struct InstalledHttpSourceObservation {
@@ -3333,10 +3337,7 @@ pub(all) struct InstalledHttpSourceObservation {
 pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
-  metadata_resource : String?
   verb : InstalledHttpSourceMethod
-  max_responses : Int32
-  retry : InstalledHttpSourceRetry
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
@@ -3345,14 +3346,26 @@ pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
   row_keys : Array[String]
-  position : @connector_read.Position
+  position : InstalledHttpSourcePosition
 }
+
+pub(all) enum InstalledHttpSourcePosition {
+  Cursor(String)
+  Verify(InstalledHttpSourceRequest, @connector_read.VerificationContinuation)
+  Done
+}
+
+pub struct InstalledHttpSourceProfile {
+  // private fields
+}
+pub fn InstalledHttpSourceProfile::fields(Self, Array[String]) -> Result[@decode_core.ObjectView, @decode_core.Issue]
+pub fn InstalledHttpSourceProfile::limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation
   Verified
   ObservationAfter(Int64)
-  Followups(@connector_read.ReadFollowups)
+  Followups(FixedArray[InstalledHttpSourceFollowup], InstalledHttpSourcePosition)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -3366,34 +3379,27 @@ pub(all) struct InstalledHttpSourceReadBounds {
   execution_bytes : Int64
 }
 
-pub(all) struct InstalledHttpSourceReadSelection {
-  selected : ClientInstalledOriginalSourceRead
+pub struct InstalledHttpSourceReadSelection {
   source : String
   invocation_cid : String
+  // private fields
 }
+pub fn InstalledHttpSourceReadSelection::column_contract(Self, Int32) -> @value_contract.Contract?
 pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
 pub fn InstalledHttpSourceReadSelection::target_resource(Self) -> String?
-
-pub struct InstalledHttpSourceReaderPlan {
-  capacity : @execution_relation.ExecutionCapacity
-  input_limits : @client_row_source_host.RowInputLimits
-  bounds : InstalledHttpSourceReadBounds
-}
 
 pub(all) struct InstalledHttpSourceReaderSizing {
   limits : InstalledJsonSourceReaderLimits
   columns : Int32
   declaration_bytes : Int32
   declaration_nodes : Int32
-  secret_bytes : Int32
-  max_pages : Int32
-  max_responses : Int32
   followups : InstalledHttpSourceFollowupSizing?
 }
 
-pub(all) enum InstalledHttpSourceRetry {
-  RetryAfter
-  NoRetry
+pub(all) struct InstalledHttpSourceRequest {
+  operation : String
+  path : String
+  body : Bytes
 }
 
 pub(all) enum InstalledHttpSourceRoute {
@@ -3423,7 +3429,8 @@ pub struct InstalledHttpSourceSite {
 pub(all) struct InstalledHttpSourceTypedPage {
   columns : Array[String]
   rows : Array[Array[@value_admission.CheckedValue]]
-  position : @connector_read.Position
+  row_keys : Array[String]
+  position : InstalledHttpSourcePosition
 }
 
 pub(all) struct InstalledJsonSourceReaderLimits {
@@ -3445,6 +3452,7 @@ pub(all) struct InstalledJsonSourceReaderLimits {
   wire_depth : Int32
 }
 pub fn InstalledJsonSourceReaderLimits::native_capacity(Self, Int32, Int32, @execution_relation.ExecutionCapacity?, received? : (Int64, Int32)?, max_query_bytes? : Int32) -> @execution_relation.ExecutionCapacity?
+pub fn InstalledJsonSourceReaderLimits::native_http_capacity(Self, Int32, @execution_relation.ExecutionCapacity?, received? : (Int64, Int32)?, max_query_bytes? : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub struct InstalledJsonSourceReaderPolicy {
   limits : InstalledJsonSourceReaderLimits
@@ -3456,7 +3464,7 @@ pub struct InstalledJsonSourceReaderPolicy {
   declaration_nodes : Int32
   secret_bytes : Int32
 }
-pub fn InstalledJsonSourceReaderPolicy::plan(Self, InstalledHttpSourceReaderSizing) -> Result[InstalledHttpSourceReaderPlan, InstalledHttpSourceInstallationIssue]
+pub fn InstalledJsonSourceReaderPolicy::capacity(Self, InstalledHttpSourceReaderSizing) -> Result[@execution_relation.ExecutionCapacity, InstalledHttpSourceInstallationIssue]
 
 pub struct InstalledPlacedCompletion {
   preparation : @execution_relation.CompletionPreparation

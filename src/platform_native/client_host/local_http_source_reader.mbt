@@ -1,6 +1,7 @@
 ///|
 pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   codec : @local.InstalledHttpSourceCodec[CodecIssue]
+  bind_request : (@local.InstalledHttpSourceRequest) -> @connector_io.Request?
   exchange : @local.InstalledHttpSourceExchange[ExchangeIssue]
   close : () -> Bool
   returned_credentials : () -> Unit
@@ -94,6 +95,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         "http-source-" + occurrence.index().to_string(),
         bounds,
         reader.codec,
+        reader.bind_request,
         reader.exchange,
         close_transport,
         live,
@@ -138,7 +140,9 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
 ) -> NativeLocalSourceReadFailure? {
   match issue {
     SourceNotCurrent => None
+    InvalidRequest => Some(HttpInvalidResponse)
     RowLimit => Some(RowLimit("Source read exceeded its row limit"))
+    HttpStatus(status) => Some(HttpStatus(status))
     RequestLimit => Some(HttpRequestLimit)
     PageLimit => Some(HttpPageLimit)
     RepeatedCursor => Some(HttpCursorRepeated)

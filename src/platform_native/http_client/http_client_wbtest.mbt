@@ -252,24 +252,20 @@ test "native HTTPS client sends a per-request bearer credential file" {
     fail("a client with no authentication was accepted")
   }
   let rotating = bearer("rotating")
-  let checked_sends = Ref(0)
+  let original = rotating
+    .read_http_credential_file(root + "/rotating", 4096)
+    .unwrap()
   let request_original = () => {
     rotating.request_with_bearer(
       Post,
       url + "/bearer/probe",
       [],
       b"{}",
-      BearerFile(root + "/rotating"),
+      AcquiredHeaderValue(original),
       9223372036854775807L,
-      check_secret=Some(bytes => bytes == b"bearer-token-a"),
-      before_send=() => {
-        checked_sends.val += 1
-        true
-      },
     )
   }
   assert_eq(request_original().unwrap().status, 200)
-  assert_eq(checked_sends.val, 1)
   let put = rotating
     .request(
       Put,
@@ -296,9 +292,10 @@ test "native HTTPS client sends a per-request bearer credential file" {
     control.post_json(url + "/bearer/rotate-to-b", b"{}").unwrap().status,
     200,
   )
-  assert_true(request_original() is Err(CredentialUnavailable))
-  assert_eq(checked_sends.val, 1)
-  assert_eq(probes(), "{\"probes\":2}")
+  assert_eq(request_original().unwrap().status, 401)
+  assert_eq(probes(), "{\"probes\":3}")
+  clear_native_http_credential(original)
+  assert_eq(original, Bytes::make(original.length(), b'\x00'))
   assert_eq(
     rotating.post_json(url + "/bearer/probe", b"{}").unwrap().status,
     200,
@@ -317,7 +314,7 @@ test "native HTTPS client sends a per-request bearer credential file" {
     is Err(CredentialUnavailable) else {
     fail("a shared-mode bearer credential was sent by request")
   }
-  assert_eq(probes(), "{\"probes\":3}")
+  assert_eq(probes(), "{\"probes\":4}")
   for
     name in [
       "group-readable", "empty", "oversized", "invalid-characters", "two-newlines",
@@ -328,7 +325,7 @@ test "native HTTPS client sends a per-request bearer credential file" {
       fail("bearer credential file \{name} was sent")
     }
   }
-  assert_eq(probes(), "{\"probes\":3}")
+  assert_eq(probes(), "{\"probes\":4}")
   // The size bound admits exactly 4096 token bytes.
   assert_eq(
     bearer("max").post_json(url + "/bearer/max", b"{}").unwrap().status,

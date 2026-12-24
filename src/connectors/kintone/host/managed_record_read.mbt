@@ -2,6 +2,7 @@
 priv enum ManagedRecordSelection {
   Query(@rows.RowAcquisition)
   Whole(@rows.RowInputAcquisition)
+  Installed(@local.InstalledHttpSourceReadSelection)
 }
 
 ///|
@@ -79,12 +80,19 @@ fn managed_record_read(
       }
       @rows.row_input_acquisition_columns(value)
     }
+    Installed(value) => {
+      guard value.columns() is Some(columns) else {
+        return Err(ForeignDeclaration)
+      }
+      columns
+    }
   }
   let contracts : Array[@contract.Contract] = []
   for index in 0..<columns.length() {
     let contract = match selection {
       Query(value) => @rows.row_acquisition_column_contract(value, index)
       Whole(value) => @rows.row_input_acquisition_column_contract(value, index)
+      Installed(value) => value.column_contract(index)
     }
     guard contract is Some(contract) else { return Err(ForeignDeclaration) }
     contracts.push(contract)
@@ -181,7 +189,7 @@ pub fn managed_record_query_matches(
   }
   match read.selection {
     Query(value) => physical_equal(value, original)
-    Whole(_) => false
+    Whole(_) | Installed(_) => false
   }
 }
 
@@ -195,7 +203,7 @@ pub fn managed_record_whole_matches(
   }
   match read.selection {
     Whole(value) => physical_equal(value, original)
-    Query(_) => false
+    Query(_) | Installed(_) => false
   }
 }
 

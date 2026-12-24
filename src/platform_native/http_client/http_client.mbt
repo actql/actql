@@ -115,4 +115,5 @@ pub(all) enum NativeHttpClientCreateError {
 pub(all) enum NativeHttpBearer {
   BearerFile(String)
   ResolvedBearer(Bytes)
+  AcquiredHeaderValue(Bytes)
 }

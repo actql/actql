@@ -110,6 +110,21 @@ pub fn lookup(object : ObjectView, name : String) -> Cursor? {
 }
 
 ///|
+/// Check the original object, then lend only its visible field index.
+pub fn closed_object_without(
+  cursor : Cursor,
+  visible : Array[String],
+  hidden : Array[String],
+) -> Result[ObjectView, Issue] {
+  closed_object(cursor, visible + hidden).map(view => {
+    for name in hidden {
+      view.fields.remove(name)
+    }
+    view
+  })
+}
+
+///|
 pub fn is_null(cursor : Cursor) -> Bool {
   cursor.tree[cursor.index].value is Null
 }

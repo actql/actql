@@ -2906,8 +2906,6 @@ pub fn client_program_requested_effect_stop_intent_cid(@run_publication_host.Cli
 
 pub fn client_program_requested_effect_stop_lifetime(@run_publication_host.ClientRequestedEffectStop) -> Result[(String, String), @run_publication_host.ClientRequestedEffectStopIssue]
 
-pub fn client_program_require_kintone_http_read_status(Double, String) -> Unit
-
 pub fn client_program_requires_acquisition_result_publication(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn client_program_requires_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32) -> Result[Bool, @run_publication_host.ClientQueryTimeIssue]

@@ -108,11 +108,10 @@ fn NativeLocalHttpSourceCleanup::bind_key(
   @credential_resource.NativeSourceReadCredentialIssuer,
   NativeLocalAdoptionIssue,
 ] {
-  let configuration = original.physical_configuration()
   self.bind_read_key(
     journal,
-    configuration.site,
-    configuration.public_key_path,
+    original.site.credential,
+    original.site.public_key_path,
     crypto,
     diagnostic_ceiling,
     primitives?,
@@ -203,20 +202,19 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
   credential_material : @credential_resource.NativeCredentialMaterial,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[Issue],
+    () -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   primitives : @filesystem.LocalRootPrimitives?,
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
-  let definition = original.physical_configuration()
-  let ca = match definition.ca_path {
+  let ca = match original.site.ca_path {
     None => None
     Some(path) =>
       match
         self.read_configured_file(
           journal,
           path,
-          Some(definition.max_ca_bytes.to_int64()),
+          original.max_ca_bytes,
           diagnostic_ceiling,
           primitives?,
         ) {
@@ -231,12 +229,12 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
     Err(issue) => return Err(issue)
   }
   prepare({
-    origin: definition.origin,
-    secret: definition.secret,
-    authentication: definition.authentication,
+    origin: original.site.origin,
+    secret: original.site.secret,
+    authentication: original.definition.authentication,
     ca,
-    max_response_bytes: definition.bounds.page.max_bytes,
-    max_secret_bytes: definition.max_secret_bytes,
+    max_response_bytes: original.budget.bounds.page.max_bytes,
+    max_secret_bytes: original.max_secret_bytes,
   }).bind(transport => {
     original.site_source(
       journal,
@@ -263,7 +261,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   prepare : (NativeLocalHttpSourcePhysical) -> Result[
-    ((Bytes) -> Bool) -> NativeLocalHttpSourceTransport[Issue],
+    () -> NativeLocalHttpSourceTransport[Issue],
     NativeLocalAdoptionIssue,
   ],
   sources~ : Array[NativeLocalSiteSources],
@@ -272,7 +270,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for original in originals {
     let credential : @credential_resource.NativeCredentialMaterial = match
-      original.physical_configuration().secret {
+      original.site.secret {
       File(path) => SecretFile(path)
       Environment(_) => HostResolver
       Resolver if host_resolver => HostResolver

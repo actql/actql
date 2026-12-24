@@ -23,7 +23,16 @@ fn gmail_read_codec(
   match read {
     Labels(limits) => Ok(gmail_labels_codec(path, names, limits, wire))
     Threads(list, detail, page_size) =>
-      Ok(gmail_threads_codec(path, names, page_size, list, detail, wire))
+      Ok(
+        GmailThreadRead::{
+          collection: path,
+          columns: names,
+          page_size,
+          list,
+          detail,
+          wire,
+        }.codec(),
+      )
   }
 }
 
@@ -44,20 +53,12 @@ priv struct GmailInstalledReadShape {
 
 ///|
 pub fn admit_gmail_source_definition(
-  profile : @decode.Cursor,
-  site : @decode.Cursor,
+  adoption : @local.InstalledHttpSourceAdoption,
 ) -> Result[
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let profile = match read_gmail_source_profile(profile) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let site = match
-    @local.admit_installed_http_source_site(
-      site, "actql-installed-gmail-site/0.1",
-    ) {
+  let profile = match read_gmail_source_profile(adoption.profile) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -124,9 +125,6 @@ pub fn admit_gmail_source_definition(
     columns,
     declaration_bytes: profile.max_declaration_bytes,
     declaration_nodes: profile.max_declaration_nodes,
-    secret_bytes: profile.max_secret_bytes,
-    max_pages: profile.max_pages,
-    max_responses: requests,
     followups: match read {
       Labels(_) => None
       Threads(_) =>
@@ -138,10 +136,10 @@ pub fn admit_gmail_source_definition(
   }
   guard @local.installed_json_source_reader_policy(
       metadata_responses,
-      site.origin.length(),
+      adoption.origin.length(),
     )
     is Some(policy) &&
-    policy.plan(sizing) is Ok(plan) &&
+    policy.capacity(sizing) is Ok(capacity) &&
     @http.encode_async_query_component(profile.mailbox, wire.target_bytes)
     is Some(mailbox) else {
     return Err(Limits)
@@ -200,10 +198,7 @@ pub fn admit_gmail_source_definition(
         {
           name: label_list_operation,
           route: FixedPath(path, ExactPath),
-          metadata_resource: None,
           verb: Get,
-          max_responses: 1,
-          retry: RetryAfter,
           request_headers: [("accept", "application/json")],
           response_headers: [],
         },
@@ -213,43 +208,24 @@ pub fn admit_gmail_source_definition(
         {
           name: thread_list_operation,
           route: FixedPath(path, ExactPath),
-          metadata_resource: None,
           verb: Get,
-          max_responses: profile.max_pages,
-          retry: RetryAfter,
           request_headers: [("accept", "application/json")],
           response_headers: [],
         },
         {
           name: thread_read_operation,
           route: FixedPath(path, ChildPath),
-          metadata_resource: None,
           verb: Get,
-          max_responses: profile.max_rows,
-          retry: RetryAfter,
           request_headers: [("accept", "application/json")],
           response_headers: [],
         },
       ]
   }
   Ok({
-    site: site.credential,
-    origin: site.origin,
-    ca_path: site.ca_path,
-    public_key_path: site.public_key_path,
-    secret: site.secret,
+    connector_id: profile.connector_id,
     authentication: @http.rest_bearer_auth(),
-    connection: "gmail:" + profile.connector_id,
-    registration: "gmail",
-    revision: "gmail/0.1",
-    profile_site_path: profile.site_path,
-    account_wire: profile.account,
     declaration,
-    capacity: plan.capacity,
-    input_limits: plan.input_limits,
-    bounds: plan.bounds,
-    max_secret_bytes: profile.max_secret_bytes,
-    max_ca_bytes: profile.max_ca_bytes,
+    capacity,
     operations,
     codec: selection => gmail_read_codec(read, path, wire, selection),
   })

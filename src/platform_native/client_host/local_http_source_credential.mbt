@@ -1,55 +1,27 @@
 ///|
-priv enum NativeLocalHttpSourceCredentialOriginal {
-  Unresolved
-  Bound(Bytes)
-  Changed
+/// Owned by the original acquisition until its physical transport returns.
+pub(all) struct NativeLocalHttpSourceToken {
+  bytes : Bytes
+  clear : () -> Unit
 }
 
 ///|
-/// Keep the resolved credential bound to one acquisition, across its
-/// independent HTTP grants. The transport calls this before lending a header.
-fn native_local_http_source_credential_check() -> (Bytes) -> Bool {
-  let original = Ref(NativeLocalHttpSourceCredentialOriginal::Unresolved)
-  credential => {
-    match original.val {
-      Unresolved => {
-        original.val = Bound(@sha.digest(credential))
-        true
-      }
-      Bound(digest) if @sha.digest(credential) == digest => true
-      Bound(_) => {
-        original.val = Changed
-        false
-      }
-      Changed => false
-    }
-  }
-}
-
-///|
-/// Add the acquisition's credential check to the existing Source quote.
-/// Its retained digest overlaps one hashing workspace and one admitted token.
 fn native_local_http_source_credential_capacity(
   max_secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard max_secret_bytes > 0 else { return None }
-  let hash = @encode.hash_writer_construction_inventory(0, 0).unwrap()
-  let pinned = @execution.preparation_representation_cost({
+  let lifetime = @execution.preparation_representation_cost({
     record_headers: 3L,
-    reference_slots: 3L,
-    scalar_words: 1L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 32L,
-  }).unwrap()
-  let during_check = @execution.preparation_representation_cost({
-    record_headers: hash.record_headers,
-    reference_slots: hash.reference_slots,
-    scalar_words: hash.scalar_words,
-    owned_utf16_units: hash.owned_utf16_units,
-    owned_wire_bytes: hash.owned_wire_bytes + max_secret_bytes.to_int64(),
+    reference_slots: 4L,
+    scalar_words: 0L,
+    owned_utf16_units: max_secret_bytes.to_int64(),
+    owned_wire_bytes: max_secret_bytes.to_int64(),
   })
-  during_check.bind(check => {
-    @execution.execution_capacity(pinned, pinned + check)
+  lifetime.bind(retained => {
+    @execution.execution_capacity(
+      retained,
+      retained + max_secret_bytes.to_int64(),
+    )
   })
 }
 

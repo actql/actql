@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn clear_native_http_credential(Bytes) -> Unit
+
 pub fn load_command_model_library_with_custody(@filesystem.NativeObservedComponentMember, Int32) -> Result[Library, NativeHttpLibraryLoadError]
 
 pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeHttpIssue]
@@ -26,15 +28,17 @@ pub fn Client::cancel(Self) -> Bool
 pub fn Client::close(Self) -> Bool
 pub fn Client::close_bearer_post_in_original_scope(Self) -> Result[Unit, NativeHttpIssue]
 pub fn Client::close_checked(Self) -> Result[Unit, NativeHttpIssue]
+pub fn Client::credential_file_returned(Self) -> Bool
 pub fn Client::get_bearer_file(Self, String, String, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::get_local_preparation(Self, String, @filesystem.PrivateFileProjection, Int64, request_target? : @connector_io.CredentialRequestTarget?, request_headers? : @connector_io.CredentialRequestHeaders?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::poll_bearer_post(Self, wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::poll_measured_bearer_post(Self, FixedArray[Int64], wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::post_json(Self, String, Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
+pub fn Client::read_http_credential_file(Self, String, Int32) -> Result[Bytes, NativeHttpIssue]
 pub fn Client::request(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request_bearer_file(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, String, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?, max_secret_bytes? : Int32, before_send? : () -> Bool, adopted_ca? : Bytes?, direct_origin? : Bool) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request_with_adopted_mtls(Self, NativeHttpAdoptedMtls, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
-pub fn Client::request_with_bearer(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, NativeHttpBearer, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?, max_secret_bytes? : Int32, before_send? : () -> Bool, adopted_ca? : Bytes?, direct_origin? : Bool, authentication? : @connector_io.RestAuth, check_secret? : ((Bytes) -> Bool)?) -> Result[NativeHttpResponse, NativeHttpIssue]
+pub fn Client::request_with_bearer(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, NativeHttpBearer, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?, max_secret_bytes? : Int32, before_send? : () -> Bool, adopted_ca? : Bytes?, direct_origin? : Bool, authentication? : @connector_io.RestAuth) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::response_limit(Self) -> Result[Int64, NativeHttpIssue]
 pub fn Client::start_bearer_post(Self, String, Array[NativeHttpHeader], Bytes, String, Int64) -> Result[Unit, NativeHttpIssue]
 pub fn Client::start_projected_json_post(Self, String, ProjectedJsonPostHeaders, Bytes, @filesystem.PrivateFileProjection, Int64) -> Result[Unit, NativeHttpIssue]
@@ -68,6 +72,7 @@ pub(all) enum NativeHttpAuthentication {
 pub(all) enum NativeHttpBearer {
   BearerFile(String)
   ResolvedBearer(Bytes)
+  AcquiredHeaderValue(Bytes)
 }
 
 pub(all) enum NativeHttpClientCreateError {

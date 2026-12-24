@@ -59,7 +59,7 @@ pub fn install_native_local_preparation_credential_resource_service(@sqlite.Data
 
 pub fn install_native_remote_credential_exchange_service(@sqlite.Database, Array[NativeCredentialOperation], (NativeCredentialAuthorization) -> Bool, (@remote_credential.RemoteCredentialGrant, String, NativeCredentialScope) -> Result[Unit, NativeCredentialResourceIssue], (@remote_credential.RemoteCredentialUse) -> Result[Unit, NativeCredentialResourceIssue], client? : @http_client.Client?) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
-pub fn native_credential_http_exchange(@http_client.Client, Int32, adopted_ca? : Bytes?, direct_origin? : Bool, resolve_secret? : (() -> Bytes?)?, authentication? : @connector_io.RestAuth, check_secret? : ((Bytes) -> Bool)?) -> (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[@http_client.NativeHttpIssue]]
+pub fn native_credential_http_exchange(@http_client.Client, Int32, adopted_ca? : Bytes?, direct_origin? : Bool, resolve_secret? : (() -> Bytes?)?, authentication? : @connector_io.RestAuth, acquired_secret? : Bytes?) -> (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[@http_client.NativeHttpIssue]]
 
 pub fn native_credential_scope_expiry(@remote_credential.RemoteCredentialGrant, NativeCredentialScope) -> Int64?
 

@@ -2,8 +2,6 @@
 pub struct CalendarInstalledList {
   declaration : @rows.RowDeclaration
   capacity : @execution.ExecutionCapacity
-  bounds : @local.InstalledHttpSourceReadBounds
-  input_limits : @rows.RowInputLimits
   config : CalendarListReadLimits
   target_bytes : Int32
 }
@@ -13,13 +11,13 @@ pub struct CalendarInstalledList {
 /// construction and response capacity laws, independently of transport.
 pub fn CalendarInstalledList::prepare(
   profile : CalendarSourceProfile,
-  site : @local.InstalledHttpSourceSite,
+  origin : String,
 ) -> Result[CalendarInstalledList, @local.InstalledHttpSourceInstallationIssue] {
   let read = profile.read
   let page = read.response
   let progress = read.progress
   let columns = @catalog.calendar_list_column_names().length()
-  guard @local.installed_json_source_reader_policy(0, site.origin.length())
+  guard @local.installed_json_source_reader_policy(0, origin.length())
     is Some(policy) else {
     return Err(Limits)
   }
@@ -47,12 +45,9 @@ pub fn CalendarInstalledList::prepare(
     columns,
     declaration_bytes: profile.max_declaration_bytes,
     declaration_nodes: profile.max_declaration_nodes,
-    secret_bytes: profile.max_secret_bytes,
-    max_pages: progress.max_pages,
-    max_responses: progress.max_requests,
     followups: None,
   }
-  guard policy.plan(sizing) is Ok(plan) else { return Err(Limits) }
+  guard policy.capacity(sizing) is Ok(capacity) else { return Err(Limits) }
   guard @catalog.calendar_list_schema_wire(
       profile.max_declaration_bytes,
       profile.max_declaration_nodes,
@@ -85,14 +80,7 @@ pub fn CalendarInstalledList::prepare(
     is Ok(declaration) else {
     return Err(Profile)
   }
-  Ok({
-    declaration,
-    capacity: plan.capacity,
-    input_limits: plan.input_limits,
-    config: read,
-    target_bytes,
-    bounds: plan.bounds,
-  })
+  Ok({ declaration, capacity, config: read, target_bytes, })
 }
 
 ///|
@@ -124,22 +112,14 @@ fn CalendarInstalledList::list_codec(
       match
         calendar_list_page_request(size.to_int(), cursor).http_request(
           self.target_bytes,
-          config.response.max_bytes,
         ) {
         Some(request) => Ok(request)
         None => Err(InvalidResponse)
       }
     },
     response_capacity: None,
-    consume: (_, response, _) => {
-      guard @http.accepted_credential_http_status(
-        response.accepted,
-        () => response.status.to_double(),
-        false,
-      ) else {
-        return Err(HttpStatus(response.status))
-      }
-      @catalog.decode_calendar_list_page(response.body, config.response)
+    consume: (_, reply, _) => {
+      @catalog.decode_calendar_list_page(reply.body(), config.response)
       .bind(page => {
         @catalog.calendar_list_rows_wire(
           page,
@@ -174,53 +154,30 @@ pub let calendar_source_profile_version : String = "actql-installed-calendar-sou
 
 ///|
 pub fn admit_calendar_source_definition(
-  profile : @decode.Cursor,
-  site : @decode.Cursor,
+  adoption : @local.InstalledHttpSourceAdoption,
 ) -> Result[
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let profile = admit_calendar_source_profile(profile)
-  let site = @local.admit_installed_http_source_site(
-    site, "actql-installed-calendar-site/0.1",
-  )
-  profile.bind(profile => {
-    site.bind(site => {
-      CalendarInstalledList::prepare(profile, site).map(list => {
-        let route = calendar_list_operation_route()
-        @local.InstalledHttpSourceDefinition::{
-          site: site.credential,
-          origin: site.origin,
-          public_key_path: site.public_key_path,
-          ca_path: site.ca_path,
-          secret: site.secret,
-          authentication: @http.rest_bearer_auth(),
-          connection: "calendar:" + profile.connector_id,
-          registration: "calendar",
-          revision: "calendar/0.1",
-          profile_site_path: profile.site_path,
-          account_wire: profile.account,
-          declaration: list.declaration,
-          capacity: list.capacity,
-          input_limits: list.input_limits,
-          bounds: list.bounds,
-          max_secret_bytes: profile.max_secret_bytes,
-          max_ca_bytes: profile.max_ca_bytes,
-          operations: [
-            {
-              name: route.operation,
-              route: FixedPath(route.path, ExactPath),
-              metadata_resource: None,
-              verb: Get,
-              max_responses: list.bounds.max_responses,
-              retry: RetryAfter,
-              request_headers: [("accept", "application/json")],
-              response_headers: [],
-            },
-          ],
-          codec: selection => list.codec(selection),
-        }
-      })
+  admit_calendar_source_profile(adoption.profile).bind(profile => {
+    CalendarInstalledList::prepare(profile, adoption.origin).map(list => {
+      let route = calendar_list_operation_route()
+      @local.InstalledHttpSourceDefinition::{
+        connector_id: profile.connector_id,
+        authentication: @http.rest_bearer_auth(),
+        declaration: list.declaration,
+        capacity: list.capacity,
+        operations: [
+          {
+            name: route.operation,
+            route: FixedPath(route.path, ExactPath),
+            verb: Get,
+            request_headers: [("accept", "application/json")],
+            response_headers: [],
+          },
+        ],
+        codec: selection => list.codec(selection),
+      }
     })
   })
 }

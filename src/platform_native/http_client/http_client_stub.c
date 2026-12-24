@@ -1748,13 +1748,10 @@ typedef struct {
 } actql_http_adopted_mtls;
 
 typedef bool (*actql_http_authorize_send)(void *);
-typedef bool (*actql_http_admit_credential)(void *, moonbit_bytes_t);
 
 typedef struct {
   void *state;
   actql_http_authorize_send authorize;
-  void *credential_state;
-  actql_http_admit_credential admit_credential;
   int32_t max_secret_bytes;
   actql_http_pem_blob ca;
   bool direct_origin;
@@ -1837,25 +1834,6 @@ static int32_t actql_native_http_client_request_owned(
       free(url_text);
       actql_set_client_error(client, "bearer credential unavailable");
       return 5;
-    }
-    if (before_send && before_send->admit_credential) {
-      // Inspect exactly the admitted token from the original physical read.
-      // A replacement is refused before an HTTP request enters transport.
-      size_t offset = credential_header->prefix_length;
-      size_t length = authorization_length - offset;
-      moonbit_bytes_t token = actql_copy_bytes(authorization + offset, length);
-      moonbit_incref(token);
-      moonbit_incref(before_send->credential_state);
-      bool current = before_send->admit_credential(before_send->credential_state, token);
-      actql_clear_secret(token, length);
-      moonbit_decref(token);
-      if (!current) {
-        actql_forget_authorization(authorization, authorization_length);
-        client->library->slist_free_all(headers);
-        free(method_text);
-        free(url_text);
-        return 5;
-      }
     }
     curl_slist *next_headers = client->library->slist_append(
       headers,
@@ -2154,6 +2132,42 @@ int32_t actql_native_http_client_request_adopted_mtls(
   return result;
 }
 
+moonbit_bytes_t actql_native_http_read_credential_file(
+  actql_native_http_client *client, moonbit_bytes_t input,
+  int32_t length, int32_t max_secret_bytes
+) {
+  if (!actql_http_begin_request(client)) return actql_copy_bytes(NULL, 0);
+  char *path = actql_copy_text(input, length);
+  const actql_http_credential_header raw = {.line_prefix = ""};
+  char *credential = NULL;
+  size_t bytes = 0;
+  if (max_secret_bytes > 0 && path)
+    actql_read_credential_header(client, path, NULL, &raw, max_secret_bytes, false,
+      &credential, &bytes);
+  moonbit_bytes_t token = actql_copy_bytes(credential, bytes);
+  actql_forget_authorization(credential, bytes);
+  free(path);
+  actql_http_end_request(client);
+  return token;
+}
+
+void actql_native_http_clear_credential(moonbit_bytes_t bytes, int32_t length) {
+  if (bytes && length > 0 && length <= Moonbit_array_length(bytes))
+    actql_clear_secret(bytes, length);
+}
+
+bool actql_native_http_credential_file_returned(actql_native_http_client *client) {
+  return client && !atomic_load_explicit(&client->credential_close_unknown, memory_order_relaxed);
+}
+
+static bool actql_http_visible_credential(const unsigned char *secret, size_t length) {
+  if (length == 0) return false;
+  for (size_t index = 0; index < length; ++index) {
+    if (secret[index] < 0x21 || secret[index] > 0x7e) return false;
+  }
+  return true;
+}
+
 int32_t actql_native_http_client_request_with_bearer(
   actql_native_http_client *client,
   moonbit_bytes_t method, int32_t method_length,
@@ -2161,14 +2175,13 @@ int32_t actql_native_http_client_request_with_bearer(
   moonbit_bytes_t target, int32_t target_length,
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
-  moonbit_bytes_t operand, int32_t operand_length, bool resolved,
+  moonbit_bytes_t operand, int32_t operand_length, int32_t material,
   int32_t max_secret_bytes,
   moonbit_bytes_t ca, int32_t ca_length, bool direct_origin,
   int64_t expires_at_milliseconds,
   bool capture_headers, void *header_state, actql_http_header_feed feed_header,
   moonbit_bytes_t credential_line, int32_t credential_name_length,
   int32_t credential_line_length,
-  bool check_credential, void *credential_state, actql_http_admit_credential admit_credential,
   void *before_send, actql_http_authorize_send authorize_send
 ) {
   if (!actql_http_begin_request(client)) return 3;
@@ -2177,19 +2190,19 @@ int32_t actql_native_http_client_request_with_bearer(
   actql_http_header_capture capture = {header_state, feed_header};
   actql_http_send_guard guard = {
     .state = before_send, .authorize = authorize_send, .max_secret_bytes = max_secret_bytes,
-    .credential_state = credential_state, .admit_credential = check_credential ? admit_credential : NULL,
     .ca = {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, .direct_origin = direct_origin,
   };
   if (!before_send || !authorize_send || max_secret_bytes <= 0 ||
-      (check_credential && (!credential_state || !admit_credential)) ||
       client->authentication == ACTQL_HTTP_AUTH_PROJECTED_BEARER || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
     return 6;
   }
+  bool resolved = material != 0;
   if (resolved) {
     if (operand_length <= 0 || operand_length > max_secret_bytes ||
         operand_length > Moonbit_array_length(operand) ||
-        !actql_bearer_b64token(operand, (size_t)operand_length)) {
+        !(material == 1 ? actql_bearer_b64token(operand, (size_t)operand_length) :
+          material == 2 && actql_http_visible_credential(operand, (size_t)operand_length))) {
       actql_http_end_request(client);
       return 5;
     }

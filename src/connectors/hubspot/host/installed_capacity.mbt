@@ -5,7 +5,6 @@ pub struct HubSpotReaderSizing {
   priv protocol : @catalog.SourceReadConstructionLimits
   priv target_bytes : Int32
   priv columns : Int32
-  priv secret_bytes : Int32
 }
 
 ///|
@@ -50,7 +49,6 @@ pub fn hubspot_reader_sizing(
     },
     target_bytes: routes.target_bytes,
     columns: routes.columns,
-    secret_bytes: profile.secret_bytes,
   }
 }
 
@@ -61,9 +59,8 @@ fn HubSpotReaderSizing::response_capacity(
   bytes : Int64,
   geometry : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
-  self.reader.native_capacity(
+  self.reader.native_http_capacity(
     self.columns,
-    self.secret_bytes,
     @catalog.source_read_observed_construction_capacity(
       self.protocol,
       self.target_bytes,
@@ -98,15 +95,15 @@ priv struct HubSpotReadConstruction {
 fn HubSpotReadConstruction::observe(
   self : Self,
   read : HubSpotSourceRead,
-  request : @http.Request,
-  response : @http.Response,
+  request : @local.InstalledHttpSourceRequest,
+  body : Bytes,
 ) -> Result[@execution.ExecutionCapacity, @local.InstalledHttpSourceCodecIssue] {
-  let bytes = response.body.length()
+  let bytes = body.length()
   self.bodies.push(bytes)
   self.bytes += bytes.to_int64()
   if self.bodies.length() == 2 {
     let source = @catalog.prepare_property_response_source(
-      response.body,
+      body,
       request.path,
       read.catalog.object_type,
       read.profile.metadata_limits,

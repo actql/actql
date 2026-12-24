@@ -22,10 +22,19 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
 
 ///|
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
+  resolve : async (
+    @credential_resource.NativeCredentialScope,
+    NativeLocalSiteReadRequest,
+    @credential_resource.NativeLocalCredentialExchangeRequest,
+  ) -> Result[NativeLocalHttpSourceToken, Issue] noraise
   exchange : (
     @credential_resource.NativeCredentialScope,
     NativeLocalSiteReadRequest,
-  ) -> @credential_resource.NativeLocalCredentialExchange[Issue]
+  ) -> async (
+    @credential_resource.NativeLocalCredentialExchangeRequest,
+    Bytes,
+    () -> Bool,
+  ) -> Result[@http.NativeHttpResponse, @effect.EffectSendFailure[Issue]] noraise
   close : () -> Bool
   wait : async (Int64) -> Result[Unit, Issue] noraise
   failure : (Issue) -> NativeLocalHttpPhysicalFailure
@@ -49,7 +58,6 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
   scope : @credential_resource.NativeCredentialScope,
   route : @connector_io.CredentialReadRoute,
   max_requests : Int32,
-  retry : @local.InstalledHttpSourceRetry,
   request : NativeLocalSiteReadRequest,
   metadata~ : NativeLocalSiteReadMetadata? = None,
   physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
@@ -114,7 +122,6 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
               scope,
               operation,
               route,
-              retry,
               request.live,
               physical,
             ),
@@ -146,7 +153,6 @@ fn[PhysicalIssue] native_local_http_source_exchange(
   scope : @credential_resource.NativeCredentialScope,
   operation : @credential_resource.NativeCredentialOperation,
   route : @connector_io.CredentialReadRoute,
-  retry : @local.InstalledHttpSourceRetry,
   current : () -> Bool,
   physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
 ) -> @local.InstalledHttpSourceExchange[
@@ -184,13 +190,9 @@ fn[PhysicalIssue] native_local_http_source_exchange(
         (
           @local.InstalledHttpSourceObservation::{
             response: pair.0.http_receipt(),
-            retry_after: if retry is RetryAfter {
-              pair.0.headers
-              .iter()
-              .find_first(header => header.name == "retry-after")
-            } else {
-              None
-            },
+            retry_after: pair.0.headers
+            .iter()
+            .find_first(header => header.name == "retry-after"),
             observed_at_ms: @env.now().reinterpret_as_int64(),
             authorised_until_ms: expiry,
           },

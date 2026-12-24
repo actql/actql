@@ -4,7 +4,6 @@ import {
   "actql/actql/connector_io" @io,
   "actql/actql/connector_read" @reader,
   "actql/actql/client_local_host" @local,
-  "actql/actql/remote_credential" @credential,
   "actql/actql/source_value" @source,
   "actql/actql/connectors/kintone/catalog",
   "actql/actql/client_row_source_host" @rows,

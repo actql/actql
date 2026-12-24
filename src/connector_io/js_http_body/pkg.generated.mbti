@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub async fn observe_guarded_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport], () -> Bool, counted_headers? : @connector_io.CredentialResponseHeaderNames?, capture_interrupted? : Bool) -> JsGuardedOriginalHttpObservation noraise
+pub async fn observe_guarded_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport], () -> Bool, counted_headers? : @connector_io.CredentialResponseHeaderNames?, capture_interrupted? : Bool, prepared? : (JsOriginalHttpTransport) -> Unit) -> JsGuardedOriginalHttpObservation noraise
 
 pub async fn observe_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport]) -> JsOriginalHttpObservation noraise
 
@@ -45,6 +45,7 @@ pub(all) struct JsOriginalHttpObservation {
 
 #external
 pub type JsOriginalHttpTransport
+pub fn JsOriginalHttpTransport::request_stop(Self) -> Unit
 pub async fn JsOriginalHttpTransport::stop(Self) -> Bool noraise
 
 // Type aliases

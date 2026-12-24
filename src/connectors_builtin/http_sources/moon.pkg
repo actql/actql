@@ -7,5 +7,4 @@ import {
   "actql/actql/connectors/hubspot/host" @hubspot,
   "actql/actql/connectors/kintone/host" @kintone,
   "actql/actql/connectors/notion/host" @notion,
-  "actql/actql/decode_core" @decode,
 }

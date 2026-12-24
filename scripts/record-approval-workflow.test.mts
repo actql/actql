@@ -1268,6 +1268,7 @@ test('authored kintone DELETE distinguishes absent target from unchanged control
   const route = provider.routes.find(route => route.method === method && route.pathname === pathname &&
     (route as {bodyIncludes?: string}).bodyIncludes === bodyIncludes)!;
   const exchange = (revision: string): Exchange => ({method, pathname, path: pathname, query: {}, authorized: true, headers: {'x-http-method-override': 'DELETE'},
+    credentialHeaderNames: ['x-cybozu-api-token'],
     body: JSON.stringify({app: '12', ids: [recordId], revisions: [revision]})});
   assert.throws(() => route.handle(exchange('9007199254740993')), {code: 'ERR_ASSERTION'});
   assert.equal(provider.snapshot().writes, 0);

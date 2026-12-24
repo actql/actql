@@ -7,7 +7,6 @@ import {
   "actql/actql/connectors/notion/catalog",
   "actql/actql/connectors/read_sequence/declared_list" @list,
   "actql/actql/decode_core" @decode,
-  "actql/actql/remote_credential" @credential,
   "actql/actql/sha256" @sha,
   "moonbitlang/core/encoding/utf8",
 }

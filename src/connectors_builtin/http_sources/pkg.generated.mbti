@@ -3,7 +3,6 @@ package "actql/actql/connectors_builtin/http_sources"
 
 import {
   "actql/actql/client_local_host",
-  "actql/actql/decode_core",
 }
 
 // Values
@@ -12,8 +11,37 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 // Errors
 
 // Types and methods
+pub(all) enum InstalledHttpSourceBudgetLayout {
+  PageAndRequestLimits
+  PageAndTotalLimits
+  CollectionWithDetails
+  TypedPagesWithMetadata
+}
+
+pub(all) enum InstalledHttpSourceMetadataField {
+  Field(String)
+  Member(String, String)
+}
+
+pub(all) enum InstalledHttpSourceOperationBudget {
+  All
+  Fixed(Int32)
+  Pages
+  Rows
+}
+
+pub(all) struct InstalledHttpSourceOperationPolicy {
+  budget : InstalledHttpSourceOperationBudget
+  metadata : InstalledHttpSourceMetadataField?
+}
+
 pub(all) struct InstalledHttpSourceRegistration {
-  selected_files : ((@decode_core.Cursor) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
+  name : String
+  site_version : String
+  site_fields : Array[String]
+  budget : InstalledHttpSourceBudgetLayout
+  operation_policy : Map[String, InstalledHttpSourceOperationPolicy]
+  selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   admit : (@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 }
 

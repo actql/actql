@@ -50,3 +50,15 @@ pub fn lookup_original_field(cursor : Cursor, name : String) -> Cursor? {
   }
   None
 }
+
+///|
+/// Read a nonempty text field without control characters.
+pub fn nonempty_text_field(object : ObjectView, key : String) -> String? {
+  required(object, key)
+  .bind(text)
+  .to_option()
+  .filter(value => {
+    !value.is_empty() &&
+    value.iter().all(character => character >= ' ' && character != '\u{7F}')
+  })
+}

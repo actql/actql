@@ -52,7 +52,8 @@ export type InstalledSiteAbi = Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
     close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
-    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp):
+    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp['prepare'],
+    resolveSourceSecret: SourceHttp['resolve']):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }> & InstalledFileSiteAbi;
 
@@ -90,7 +91,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   const loadSourcePhysical = async () => {
     const transport = await import('./installed-source-http-transport.mjs');
     const files = sourceFiles ??= transport.createInstalledSourcePhysicalFiles();
-    return {files, prepare: sourceHttp ??= transport.bindInstalledSourceHttp(files, ports?.resolveSecret)};
+    return sourceHttp ??= transport.bindInstalledSourceHttp(files, ports?.resolveSecret);
   };
   const openTransport = async () => {
     const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);
@@ -137,7 +138,8 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
         failure = {cause};
         return false;
       }
-    }, async (...args) => (await loadSourcePhysical()).prepare(...args));
+    }, async (...args) => (await loadSourcePhysical()).prepare(...args),
+    async (...args) => (await loadSourcePhysical()).resolve(...args));
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

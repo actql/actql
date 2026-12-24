@@ -9,26 +9,53 @@ extern "js" fn js_installed_source_credential_header(
 ) -> JsInstalledSourceCredentialHeader = "(name, prefix) => ({name, prefix})"
 
 ///|
-extern "js" fn js_source_credential_binding_changed(error : Error) -> Bool = "(error) => error?.code === 'RemoteCredentialBindingChanged'"
+#external
+pub type JsInstalledSourceCredentialResolution
+
+///|
+extern "js" fn js_source_credential_bytes(
+  result : JsInstalledSourceCredentialResolution,
+) -> Bytes? = "(result) => result.kind === 'acquired' ? result.bytes : undefined"
+
+///|
+extern "js" fn js_source_credential_error(
+  result : JsInstalledSourceCredentialResolution,
+) -> Error = "(result) => result.issue"
+
+///|
+extern "js" fn js_return_failed_source_credential(
+  result : JsInstalledSourceCredentialResolution,
+) -> @js_async.Promise[Bool] = "(result) => result.close()"
+
+///|
+extern "js" fn js_clear_source_credential(bytes : Bytes) -> Unit = "(bytes) => { bytes.fill(0) }"
+
+///|
+extern "js" fn js_source_credential_unavailable(error : Error) -> Bool = "(error) => error?.code === 'SourceCredentialUnavailable'"
+
+///|
+pub type JsResolveInstalledHttpSource = (
+  @client.InstalledHttpSourceSecret,
+  Int32,
+  Double,
+  @credential_resource.NativeCredentialScope,
+  String,
+) -> @js_async.Promise[JsInstalledSourceCredentialResolution]
 
 ///|
 pub type JsPrepareInstalledHttpSource = (
   Bytes?,
   Int32,
   Int32,
-  Int32,
   String,
   String,
-  @client.InstalledHttpSourceSecret,
+  Bytes,
   JsInstalledSourceCredentialHeader,
-  (Bytes) -> Bool,
   Double,
   String,
   FixedArray[String],
   FixedArray[String],
   FixedArray[String],
-  String,
-  @credential_resource.NativeCredentialScope,
   String,
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
@@ -39,6 +66,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
   originals : Array[@installed_host.NativeLocalHttpSourceOriginal],
   runtime : @installed_host.NativeLocalPackagedRuntime,
   prepare : JsPrepareInstalledHttpSource,
+  resolve : JsResolveInstalledHttpSource,
 ) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] {
   self.http_source_cleanup.assemble_sources(
     journal,
@@ -46,7 +74,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
     originals,
     self.crypto,
     self.diagnostic_ceiling,
-    physical => Ok(configured_http_source_transport(physical, prepare)),
+    physical => Ok(configured_http_source_transport(physical, prepare, resolve)),
     sources=self.http_sources,
     host_resolver=true,
     primitives=self.root_primitives,
@@ -57,7 +85,8 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
 fn configured_http_source_transport(
   physical : @installed_host.NativeLocalHttpSourcePhysical,
   prepare : JsPrepareInstalledHttpSource,
-) -> ((Bytes) -> Bool) -> @installed_host.NativeLocalHttpSourceTransport[
+  resolve : JsResolveInstalledHttpSource,
+) -> () -> @installed_host.NativeLocalHttpSourceTransport[
   @js_http.JsOriginalHttpIssue,
 ] {
   let max_response = physical.max_response_bytes
@@ -65,56 +94,93 @@ fn configured_http_source_transport(
   let reads = (max_response - 1) / quantum + 2
   let (name, prefix) = physical.authentication.header()
   let credential_header = js_installed_source_credential_header(name, prefix)
-  check_credential => {
+  () => {
     let pending : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
+    let failed_credential : Ref[JsInstalledSourceCredentialResolution?] = Ref(
+      None,
+    )
     let close = retry_site_physical_close(() => {
       @js_async.Promise::from_async(() => {
+        if failed_credential.val is Some(resolution) {
+          if !(js_return_failed_source_credential(resolution).wait() catch {
+              _ => false
+            }) {
+            return false
+          }
+          failed_credential.val = None
+        }
         match pending.val {
           None => true
           Some(transport) => transport.stop()
         }
       })
     })
-    let exchange = (scope, _) => {
-      original_credential_http_exchange(
-        (request, verb, names, values, body) => {
-          prepare(
-            physical.ca,
-            max_response,
-            physical.max_secret_bytes,
-            request.max_request_bytes,
-            physical.origin,
-            request.url,
-            physical.secret,
-            credential_header,
-            check_credential,
-            request.expires_at_milliseconds.to_double(),
-            verb,
-            names,
-            values,
-            request.response_headers
-            .map(names => FixedArray::from_array(names.names()))
-            .unwrap_or([]),
-            body,
-            scope,
-            request.grant_cid,
-          )
-        },
-        transport => pending.val = Some(transport),
-        max_response,
-        quantum,
-        reads,
-      )
-    }
     @installed_host.NativeLocalHttpSourceTransport::{
-      exchange,
-      close: () => pending.val is None || close(),
+      resolve: async fn(scope, _, request) noraise {
+        let acquired = resolve(
+          physical.secret,
+          physical.max_secret_bytes,
+          request.expires_at_milliseconds.to_double(),
+          scope,
+          request.grant_cid,
+        ).wait() catch {
+          error => return Err(@js_http.OriginalHttpTransport(error))
+        }
+        guard js_source_credential_bytes(acquired) is Some(bytes) else {
+          failed_credential.val = Some(acquired)
+          return Err(
+            @js_http.OriginalHttpTransport(js_source_credential_error(acquired)),
+          )
+        }
+        Ok(@installed_host.NativeLocalHttpSourceToken::{
+          bytes,
+          clear: () => js_clear_source_credential(bytes),
+        })
+      },
+      exchange: (_, source) => {
+        async fn(request, token, current) noraise {
+          let active : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
+          let dispatch = original_credential_http_exchange(
+            (request, verb, names, values, body) => {
+              prepare(
+                physical.ca,
+                max_response,
+                request.max_request_bytes,
+                physical.origin,
+                request.url,
+                token,
+                credential_header,
+                request.expires_at_milliseconds.to_double(),
+                verb,
+                names,
+                values,
+                request.response_headers
+                .map(names => FixedArray::from_array(names.names()))
+                .unwrap_or([]),
+                body,
+              )
+            },
+            transport => pending.val = Some(transport),
+            max_response,
+            quantum,
+            reads,
+            prepared=transport => active.val = Some(transport),
+          )
+          source.with_physical_stop(
+            () => if active.val is Some(transport) { transport.request_stop() },
+            () => dispatch(request, current),
+          )
+        }
+      },
+      close: () => {
+        (pending.val is None && failed_credential.val is None) || close()
+      },
       failure: issue => {
         match issue {
           OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
           OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
             InvalidResponse
-          OriginalHttpTransport(error) if js_source_credential_binding_changed(
+          OriginalHttpTransport(error) if js_source_credential_unavailable(
               error,
             ) => CredentialDenied
           _ => Unavailable

@@ -32,18 +32,13 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     physical => {
       // The Library is loaned from the installed Runtime. Each Source owns
       // this Client until its original transport and request both return.
-      let (authentication, environment) : (
-        @http.NativeHttpAuthentication,
-        String?,
-      ) = match physical.secret {
-        File(path) => (Bearer(path), None)
-        Environment(name) => (RequestBearer, Some(name))
-        Resolver => return Err(InvalidInput)
+      if physical.secret is Resolver {
+        return Err(InvalidInput)
       }
       let client = match
         library.create_authenticated_client_with_custody(
           "",
-          authentication,
+          RequestBearer,
           physical.max_response_bytes.to_int64(),
           5000,
           30000,
@@ -57,59 +52,91 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         Err(RefusedBeforeAcquisition(_)) => return Err(CustodyLost)
       }
       cleanup.retain(() => client.close_checked() is Ok(_))
-      Ok(check_credential => {
-        let resolve_secret = environment.map(name => {
-          local_http_environment_bearer(name, physical.max_secret_bytes)
-        })
-        let exchange = @raw_resource.native_credential_http_exchange(
-          client,
-          physical.max_secret_bytes,
-          adopted_ca=physical.ca,
-          direct_origin=true,
-          resolve_secret~,
-          authentication=physical.authentication,
-          check_secret=Some(check_credential),
-        )
-        @local_host.NativeLocalHttpSourceTransport::{
-          exchange: (_, source) => {
-            fn(request, current) {
-              let entered = Ref(false)
-              match
-                source.with_original_read(capture, _ => {
-                  exchange(request, () => {
-                    let admitted = current()
-                    entered.val = entered.val || admitted
-                    admitted
-                  })
-                }) {
-                Ok(result) => result
-                Err(_) if entered.val =>
-                  Err(
-                    @effect.PossiblySent(
-                      @http.Transport("Source Read return pending"),
-                    ),
+      Ok(() => @local_host.NativeLocalHttpSourceTransport::{
+        resolve: fn(_, source, _) {
+          let acquired : Ref[Bytes?] = Ref(None)
+          match
+            source.with_original_read(capture, _ => {
+              let found = match physical.secret {
+                File(path) =>
+                  client.read_http_credential_file(
+                    path,
+                    physical.max_secret_bytes,
                   )
-                Err(_) => Err(@effect.DefinitelyNotSent(@http.Closed))
+                Environment(name) =>
+                  match
+                    local_http_environment_bearer(
+                      name,
+                      physical.max_secret_bytes,
+                    )() {
+                    Some(token) => Ok(token)
+                    None => Err(@http.CredentialUnavailable)
+                  }
+                Resolver => Err(@http.CredentialUnavailable)
               }
+              found.map(bytes => {
+                acquired.val = Some(bytes)
+                @local_host.NativeLocalHttpSourceToken::{
+                  bytes,
+                  clear: () => @http.clear_native_http_credential(bytes),
+                }
+              })
+            }) {
+            Ok(result) => result
+            Err(_) => {
+              if acquired.val is Some(bytes) {
+                @http.clear_native_http_credential(bytes)
+              }
+              Err(@http.Closed)
             }
-          },
-          close: () => true,
-          failure: issue => {
-            match issue {
-              CapacityExceeded => ResponseLimit
-              CredentialUnavailable | DeadlineExpired => CredentialDenied
-              InvalidRequest => InvalidResponse
-              _ => Unavailable
+          }
+        },
+        exchange: (_, source) => {
+          fn(request, token, current) {
+            let exchange = @raw_resource.native_credential_http_exchange(
+              client,
+              physical.max_secret_bytes,
+              adopted_ca=physical.ca,
+              direct_origin=true,
+              authentication=physical.authentication,
+              acquired_secret=Some(token),
+            )
+            let entered = Ref(false)
+            match
+              source.with_original_read(capture, _ => {
+                exchange(request, () => {
+                  let admitted = current()
+                  entered.val = entered.val || admitted
+                  admitted
+                })
+              }) {
+              Ok(result) => result
+              Err(_) if entered.val =>
+                Err(
+                  @effect.PossiblySent(
+                    @http.Transport("Source Read return pending"),
+                  ),
+                )
+              Err(_) => Err(@effect.DefinitelyNotSent(@http.Closed))
             }
-          },
-          wait: async fn(delay) -> Result[Unit, @http.NativeHttpIssue] noraise {
-            if delay < 0L || delay > 2147483647L {
-              return Err(DeadlineExpired)
-            }
-            @async.sleep(delay.to_int())
-            Ok(())
-          },
-        }
+          }
+        },
+        close: () => client.credential_file_returned(),
+        failure: issue => {
+          match issue {
+            CapacityExceeded => ResponseLimit
+            CredentialUnavailable | DeadlineExpired => CredentialDenied
+            InvalidRequest => InvalidResponse
+            _ => Unavailable
+          }
+        },
+        wait: async fn(delay) -> Result[Unit, @http.NativeHttpIssue] noraise {
+          if delay < 0L || delay > 2147483647L {
+            return Err(DeadlineExpired)
+          }
+          @async.sleep(delay.to_int())
+          Ok(())
+        },
       })
     },
     sources=ports,

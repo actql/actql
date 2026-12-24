@@ -1,12 +1,5 @@
 ///|
-test "an installed HTTP acquisition retains its first credential across every operation" {
-  let original = native_local_http_source_credential_check()
-  assert_true(original(b"first-token"))
-  assert_true(original(b"first-token"))
-  assert_false(original(b"second-token"))
-  assert_false(original(b"first-token"))
-  assert_true(native_local_http_source_credential_check()(b"second-token"))
-
+test "an installed HTTP acquisition retains the token quote across response growth" {
   let credential = native_local_http_source_credential_capacity(64).unwrap()
   let initial = @execution.execution_capacity(100L, 200L).unwrap()
   let grown = @execution.execution_capacity(200L, 300L).unwrap()

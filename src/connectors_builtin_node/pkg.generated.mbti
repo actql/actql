@@ -5655,8 +5655,6 @@ pub fn client_program_requested_effect_stop_lifetime(@run_publication_host.Clien
 
 pub fn client_program_require_infer_call_entry(@client_infer_host.Execution) -> Result[Unit, @client_infer_host.InvocationBindingIssue]
 
-pub fn client_program_require_kintone_http_read_status(Double, String) -> Unit
-
 pub fn client_program_requires_acquisition_result_publication(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn client_program_requires_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32) -> Result[Bool, @run_publication_host.ClientQueryTimeIssue]

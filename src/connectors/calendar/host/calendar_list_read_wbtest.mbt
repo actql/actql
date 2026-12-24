@@ -18,11 +18,10 @@ test "Calendar list continues with the exact bounded credential target" {
   let request = (cursor, remaining : Int64) => {
     calendar_list_page_request(remaining.to_int(), cursor)
   }
-  let first = request(None, 1L).http_request(2048, 4096).unwrap()
+  let first = request(None, 1L).http_request(2048).unwrap()
   let prefix = "/calendar/v3/users/me/calendarList?maxResults=1&showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken"
   assert_eq(first.path, prefix)
   assert_eq(first.operation, "calendar:calendars:list")
-  assert_eq(first.verb.name(), "GET")
   let first_body =
     #|{"kind":"calendar#calendarList","nextPageToken":"opaque/+ =","items":[{"id":"one","summary":"first","timeZone":"UTC","accessRole":"reader"}]}
   let first_page = @catalog.decode_calendar_list_page(
@@ -42,8 +41,8 @@ test "Calendar list continues with the exact bounded credential target" {
   assert_eq(project(first_page), "[{\"id\":\"one\"}]")
   let next = request(first_page.next_page_token, 1L)
   let expected = prefix + "&pageToken=opaque%2F%2B%20%3D"
-  assert_eq(next.http_request(expected.length(), 4096).unwrap().path, expected)
-  assert_true(next.http_request(expected.length() - 1, 4096) is None)
+  assert_eq(next.http_request(expected.length()).unwrap().path, expected)
+  assert_true(next.http_request(expected.length() - 1) is None)
   let next_body =
     #|{"kind":"calendar#calendarList","items":[{"id":"two","summary":"second","timeZone":"UTC","accessRole":"reader"}]}
   let page = @catalog.decode_calendar_list_page(

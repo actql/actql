@@ -60,6 +60,7 @@ fn original_credential_http_exchange(
   max_response_bytes : Int32,
   chunk_extent : Int32,
   max_reads : Int32,
+  prepared~ : (@js_http.JsOriginalHttpTransport) -> Unit = _ => (),
 ) -> @credential_resource.NativeLocalCredentialExchange[
   @js_http.JsOriginalHttpIssue,
 ] {
@@ -75,6 +76,7 @@ fn original_credential_http_exchange(
       },
       current,
       counted_headers=original.response_headers,
+      prepared~,
     )
     if observed.observation.cleanup_pending is Some(transport) {
       retain_cleanup(transport)

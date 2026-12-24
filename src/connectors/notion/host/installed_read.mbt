@@ -22,85 +22,76 @@ fn notion_user_list_codec(
         is Some(target) else {
         return Err(InvalidResponse)
       }
-      Ok({
-        operation: route.operation,
-        verb: Get,
-        path: target.text(),
-        headers: notion_user_list_headers(),
-        response_headers: [],
-        body: b"",
-        max_request_bytes: 0,
-        max_response_bytes: profile.response.max_bytes,
-      })
+      Ok({ operation: route.operation, path: target.text(), body: b"", })
     },
     response_capacity: None,
-    consume: (_, response, _) => {
-      guard @http.accepted_credential_http_status(
-        response.accepted,
-        () => response.status.to_double(),
-        false,
-      ) else {
-        return Err(HttpStatus(response.status))
-      }
-      @catalog.project_notion_user_list(response.body, profile.response)
-      .bind(page => {
-        @catalog.notion_user_list_checked_metadata(
-          page,
-          profile.wire_bytes,
-          profile.wire_nodes,
-          profile.wire_depth,
-        ).bind(metadata => {
-          let (row_count, next_cursor) = metadata
-          @catalog.notion_user_list_rows_wire(
-            page,
-            columns,
-            profile.wire_bytes,
-            profile.wire_nodes,
-            profile.wire_depth,
-          ).map(rows_wire => {
-            @local.InstalledHttpSourceProjection::Rows({
-              rows_wire,
-              row_count,
-              position: match next_cursor {
-                Some(cursor) => Cursor(cursor)
-                None => Done
-              },
-              row_keys: @list.page_keys(page).iter().collect(),
-            })
-          })
-        })
-      })
-      .map_err(issue => {
-        match issue {
-          BudgetExceeded => ResponseCapacity
-          _ => InvalidResponse
-        }
-      })
+    consume: (_, reply, _) => {
+      notion_user_list_page(reply.body(), profile, columns)
     },
   }
 }
 
 ///|
+fn notion_user_list_page(
+  body : Bytes,
+  profile : NotionInstalledProfile,
+  columns : Array[String],
+) -> Result[
+  @local.InstalledHttpSourceProjection,
+  @local.InstalledHttpSourceCodecIssue,
+] {
+  @catalog.project_notion_user_list(body, profile.response)
+  .bind(page => {
+    @catalog.notion_user_list_checked_metadata(
+      page,
+      profile.wire_bytes,
+      profile.wire_nodes,
+      profile.wire_depth,
+    ).bind(metadata => {
+      let (row_count, next_cursor) = metadata
+      @catalog.notion_user_list_rows_wire(
+        page,
+        columns,
+        profile.wire_bytes,
+        profile.wire_nodes,
+        profile.wire_depth,
+      ).map(rows_wire => {
+        @local.InstalledHttpSourceProjection::Rows({
+          rows_wire,
+          row_count,
+          position: match next_cursor {
+            Some(cursor) => Cursor(cursor)
+            None => Done
+          },
+          row_keys: @list.page_keys(page).iter().collect(),
+        })
+      })
+    })
+  })
+  .map_err(issue => {
+    match issue {
+      BudgetExceeded => ResponseCapacity
+      _ => InvalidResponse
+    }
+  })
+}
+
+///|
 pub fn admit_notion_source_definition(
-  profile : @decode.Cursor,
-  site : @decode.Cursor,
+  adoption : @local.InstalledHttpSourceAdoption,
 ) -> Result[
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let profile = read_notion_source_profile(profile)
-  let site = @local.admit_installed_http_source_site(
-    site, "actql-installed-notion-site/0.1",
-  )
-  profile.bind(profile => {
-    site.bind(site => prepare_notion_source(profile, site))
+  read_notion_source_profile(adoption.profile).bind(profile => {
+    prepare_notion_source(profile, adoption.origin)
   })
 }
 
 ///|
 fn prepare_notion_source(
   profile : NotionInstalledProfile,
-  site : @local.InstalledHttpSourceSite,
+  origin : String,
 ) -> Result[
   @local.InstalledHttpSourceDefinition,
   @local.InstalledHttpSourceInstallationIssue,
@@ -129,14 +120,11 @@ fn prepare_notion_source(
     columns: columns.length(),
     declaration_bytes: profile.declaration_bytes,
     declaration_nodes: profile.declaration_nodes,
-    secret_bytes: profile.secret_bytes,
-    max_pages: profile.max_pages,
-    max_responses: profile.max_pages,
     followups: None,
   }
-  guard @local.installed_json_source_reader_policy(0, site.origin.length())
+  guard @local.installed_json_source_reader_policy(0, origin.length())
     is Some(policy) &&
-    policy.plan(sizing) is Ok(plan) else {
+    policy.capacity(sizing) is Ok(capacity) else {
     return Err(Limits)
   }
   guard @catalog.notion_user_list_schema_wire(
@@ -173,31 +161,15 @@ fn prepare_notion_source(
   }
   let route = @catalog.notion_user_list_request()
   Ok({
-    site: site.credential,
-    origin: site.origin,
-    ca_path: site.ca_path,
-    public_key_path: site.public_key_path,
-    secret: site.secret,
+    connector_id: profile.connector_id,
     authentication: @http.rest_bearer_auth(),
-    connection: "notion:" + profile.connector_id,
-    registration: "notion",
-    revision: "notion/0.1",
-    profile_site_path: profile.site_path,
-    account_wire: profile.account,
     declaration,
-    capacity: plan.capacity,
-    input_limits: plan.input_limits,
-    bounds: plan.bounds,
-    max_secret_bytes: profile.secret_bytes,
-    max_ca_bytes: profile.ca_bytes,
+    capacity,
     operations: [
       {
         name: route.operation,
         route: FixedPath(route.path, ExactPath),
-        metadata_resource: None,
         verb: Get,
-        max_responses: profile.max_pages,
-        retry: RetryAfter,
         request_headers: notion_user_list_headers(),
         response_headers: [],
       },

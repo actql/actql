@@ -99,10 +99,11 @@ the generic Host keeps finish, capture and root cleanup.
 `readKintoneRecords` retains one opaque credential binding for the acquisition.
 Each metadata/page request has its own counted nominal use. Current read
 authorization, full generated scope correspondence and original material are
-checked for every send. Credential replacement refuses without using the new
-token or probing another App. Secret material is applied only by the existing
-HTTPS boundary's private kintone token presentation, never exposed to the
-Connector or represented by a digest/public token reference.
+checked for every send. The Host resolves the credential once on the first
+authorized request and uses that credential until the acquisition ends. A
+replacement becomes eligible on the next acquisition. The HTTPS boundary
+borrows the held token to send its declared header. The Host clears the held
+credential after the transport returns.
 
 Complete response bytes are charged before another awaited current callback.
 Non-200 bodies consume an observation charge and refuse; they do not become

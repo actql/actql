@@ -6,7 +6,6 @@ import {
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/connectors/kintone/catalog",
-  "actql/actql/decode_core",
   "actql/actql/decode_shape",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
@@ -45,7 +44,7 @@ pub fn kintone_http_target(KintoneHttpRoute, String?) -> KintoneHttpTarget
 
 pub let kintone_source_profile_version : String
 
-pub fn kintone_source_selected_files(@decode_core.Cursor) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+pub fn kintone_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn managed_record_columns(ManagedRecordRead) -> Array[String]
 
@@ -306,8 +305,6 @@ pub fn record_update_target_construction_capacity(RecordUpdateMapping, Int32, @c
 pub fn record_update_target_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordPageLimits, @catalog.RecordValueLimits, @catalog.RecordMutationLimits) -> RecordUpdateConstructionInventory?
 
 pub fn record_update_target_read_body(RecordUpdateProposal, Int32, Int32, Int32, Int32) -> Result[String, RecordUpdateExecutionIssue]
-
-pub fn require_kintone_http_read_status(Double) -> Bool
 
 pub fn restore_record_create_execution_proposal(RecordCreateMapping, Bytes, String, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
 

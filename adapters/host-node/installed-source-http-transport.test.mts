@@ -15,7 +15,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const files = createInstalledSourcePhysicalFiles();
   t.after(() => files.close());
   const scopes: unknown[] = [];
-  const prepare = bindInstalledSourceHttp(files, (scope: unknown) => {
+  const physical = bindInstalledSourceHttp(files, (scope: unknown) => {
     scopes.push(scope);
     return 'fixture-token';
   });
@@ -28,11 +28,13 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const target = '/query?cursor=first%2Bpage';
   const body = '{"filter":"e\u0301"}';
   const requestBytes = Buffer.byteLength(body);
-  const transport = await prepare(server.ca, 4096, 128, requestBytes, server.origin,
-    server.origin + target, {$tag: 2}, {name: 'authorization', prefix: 'Bearer '}, bytes => Buffer.from(bytes).toString('ascii') === 'fixture-token',
-    Date.now() + 60_000, 'POST',
+  const expires = Date.now() + 60_000;
+  const credential = await physical.resolve({$tag: 2}, 128, expires, scope, grant);
+  assert.equal(credential.kind, 'acquired');
+  const transport = await physical.prepare(server.ca, 4096, requestBytes, server.origin,
+    server.origin + target, credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 'POST',
     ['accept', 'content-type', 'user-agent', 'x-api-version'],
-    ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body, scope, grant);
+    ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body);
 
   try {
     assert.deepEqual(server.seen(), []);
@@ -48,7 +50,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
       }
       assert.equal(Buffer.concat(chunks).toString('utf8'), '{"rows":[]}');
     } finally {reader.releaseLock();}
-  } finally {assert.equal(await transport.cleanup(), true);}
+  } finally {assert.equal(await transport.cleanup(), true); credential.bytes.fill(0);}
   assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
     [{method: 'POST', path: target, body, authorized: true}]);
   assert.equal(server.seen()[0]?.headers['x-api-version'], '2026-01-01');
@@ -90,41 +92,43 @@ test('an adopted Source resolves its named environment only when no Host resolve
     operation: 'fixture:page:read', resource_origin: origin,
     site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture',
   };
-  const checkCredential = (bytes: Uint8Array) => Buffer.from(bytes).toString('ascii') === 'environment-token';
-  const prepare = (resolveSecret?: () => string,
-    material: Readonly<{$tag: 0 | 1; _0: string} | {$tag: 2}> = {$tag: 1, _0: variable}) =>
-    bindInstalledSourceHttp(files, resolveSecret)(ca, 4096, 128, 0, origin,
-      origin + '/page', material, {name: 'x-cybozu-api-token', prefix: ''}, checkCredential,
-      Date.now() + 60_000, 'GET', [], [], [], '',
-      scope, 'sha256:' + 'a'.repeat(64));
+  const expires = Date.now() + 60_000;
+  const grant = 'sha256:' + 'a'.repeat(64);
+  const physical = bindInstalledSourceHttp(files);
+  const environment = {$tag: 1, _0: variable} as const;
+  const send = async (bytes: Uint8Array) => {
+    const connection = await physical.prepare(ca, 4096, 0, origin, origin + '/page', bytes,
+      {name: 'x-cybozu-api-token', prefix: ''}, expires, 'GET', [], [], [], '');
+    try {
+      const response = await connection.invoke();
+      assert.equal(response.status, 200);
+      await response.body.cancel();
+    } finally {assert.equal(await connection.cleanup(), true);}
+  };
 
   delete process.env[variable];
-  await assert.rejects(prepare(), /SourceCredentialUnavailable/u);
+  assert.equal((await physical.resolve(environment, 128, expires, scope, grant)).kind, 'refused');
   assert.deepEqual(authorized, []);
 
   process.env[variable] = 'environment-token';
-  const fromEnvironment = await prepare();
-  try {
-    const response = await fromEnvironment.invoke();
-    assert.equal(response.status, 200);
-    await response.body.cancel();
-  } finally {assert.equal(await fromEnvironment.cleanup(), true);}
+  const fromEnvironment = await physical.resolve(environment, 128, expires, scope, grant);
+  assert.equal(fromEnvironment.kind, 'acquired');
+  await send(fromEnvironment.bytes);
+  process.env[variable] = 'replacement-token';
+  await send(fromEnvironment.bytes);
+  fromEnvironment.bytes.fill(0);
 
-  // A supplied resolver is authoritative, including when it refuses a token.
-  await assert.rejects(prepare(() => ''), /SourceCredentialUnavailable/u);
-  await assert.rejects(prepare(() => 'replacement-token', {$tag: 2}), {code: 'RemoteCredentialBindingChanged'});
-  assert.deepEqual(authorized, [true]);
+  const declaredResolver = bindInstalledSourceHttp(files, () => '');
+  assert.equal((await declaredResolver.resolve(environment, 128, expires, scope, grant)).kind, 'refused');
 
   const file = join(root, 'source-token');
   const material = {$tag: 0, _0: file} as const;
   await writeFile(file, 'environment-token\n', {mode: 0o600});
-  const fromFile = await prepare(undefined, material);
-  try {
-    const response = await fromFile.invoke();
-    assert.equal(response.status, 200);
-    await response.body.cancel();
-  } finally {assert.equal(await fromFile.cleanup(), true);}
+  const fromFile = await physical.resolve(material, 128, expires, scope, grant);
+  assert.equal(fromFile.kind, 'acquired');
+  await send(fromFile.bytes);
   await writeFile(file, 'replacement-token\n');
-  await assert.rejects(prepare(undefined, material), {code: 'RemoteCredentialBindingChanged'});
-  assert.deepEqual(authorized, [true, true]);
+  await send(fromFile.bytes);
+  fromFile.bytes.fill(0);
+  assert.deepEqual(authorized, [true, true, true, true]);
 });

@@ -243,7 +243,7 @@ extern "C" fn client_request_adopted_mtls_ffi(
 ) -> Int32 = "actql_native_http_client_request_adopted_mtls"
 
 ///|
-#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, credential_state, before_send, ca)
+#borrow(client, verb, url, target, headers, body, operand, capture, credential_line, before_send, ca)
 extern "C" fn client_request_with_bearer_ffi(
   client : Client,
   verb : Bytes,
@@ -258,7 +258,7 @@ extern "C" fn client_request_with_bearer_ffi(
   body_length : Int32,
   operand : Bytes,
   operand_length : Int32,
-  resolved : Bool,
+  material : Int32,
   max_secret_bytes : Int32,
   ca : Bytes,
   ca_length : Int32,
@@ -270,9 +270,6 @@ extern "C" fn client_request_with_bearer_ffi(
   credential_line : Bytes,
   credential_name_length : Int32,
   credential_line_length : Int32,
-  check_credential : Bool,
-  credential_state : (Bytes) -> Bool,
-  admit_credential : FuncRef[((Bytes) -> Bool, Bytes) -> Bool],
   before_send : () -> Bool,
   authorize : FuncRef[(() -> Bool) -> Bool],
 ) -> Int32 = "actql_native_http_client_request_with_bearer"
@@ -1033,7 +1030,6 @@ pub fn Client::request_with_bearer(
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
   authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
-  check_secret~ : ((Bytes) -> Bool)? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -1053,12 +1049,13 @@ pub fn Client::request_with_bearer(
   let encoded_target = request_target
     .map(target => @utf8.encode(target.text()))
     .unwrap_or(b"")
-  let (operand, resolved) = match credential {
+  let (operand, material) = match credential {
     BearerFile(path) => {
       guard valid_path(path) else { return Err(InvalidRequest) }
-      (@utf8.encode(path), false)
+      (@utf8.encode(path), 0)
     }
-    ResolvedBearer(secret) => (secret, true)
+    ResolvedBearer(secret) => (secret, 1)
+    AcquiredHeaderValue(secret) => (secret, 2)
   }
   let declaration = response_headers.unwrap_or(
     @io.credential_response_header_names([]).unwrap(),
@@ -1082,7 +1079,7 @@ pub fn Client::request_with_bearer(
       body.length(),
       operand,
       operand.length(),
-      resolved,
+      material,
       max_secret_bytes,
       ca,
       ca.length(),
@@ -1094,15 +1091,62 @@ pub fn Client::request_with_bearer(
       credential_line,
       credential_name.length(),
       credential_line.length(),
-      check_secret is Some(_),
-      check_secret.unwrap_or(_ => true),
-      fn(check, bytes) { check(bytes) },
       before_send,
       fn(check) { check() },
     ) {
     0 => receive_native_response(self, capture)
     status => Err(bearer_request_issue(self, status))
   }
+}
+
+///|
+#borrow(client, path)
+extern "C" fn read_http_credential_file_ffi(
+  client : Client,
+  path : Bytes,
+  length : Int32,
+  max_secret_bytes : Int32,
+) -> Bytes = "actql_native_http_read_credential_file"
+
+///|
+#borrow(bytes)
+extern "C" fn clear_http_credential_ffi(bytes : Bytes, length : Int32) -> Unit = "actql_native_http_clear_credential"
+
+///|
+#borrow(client)
+extern "C" fn credential_file_returned_ffi(client : Client) -> Bool = "actql_native_http_credential_file_returned"
+
+///|
+pub fn Client::read_http_credential_file(
+  self : Self,
+  path : String,
+  maximum_bytes : Int32,
+) -> Result[Bytes, NativeHttpIssue] {
+  guard valid_path(path) && maximum_bytes > 0 && maximum_bytes <= 8192 else {
+    return Err(CredentialUnavailable)
+  }
+  let path = @utf8.encode(path)
+  let bytes = read_http_credential_file_ffi(
+    self,
+    path,
+    path.length(),
+    maximum_bytes,
+  )
+  if bytes.is_empty() {
+    Err(CredentialUnavailable)
+  } else {
+    Ok(bytes)
+  }
+}
+
+///|
+pub fn clear_native_http_credential(bytes : Bytes) -> Unit {
+  clear_http_credential_ffi(bytes, bytes.length())
+}
+
+///|
+pub fn Client::credential_file_returned(self : Self) -> Bool {
+  credential_file_returned_ffi(self)
 }
 
 ///|

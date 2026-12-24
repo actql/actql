@@ -70,45 +70,22 @@ export function createInstalledSourcePhysicalFiles() {
 type SourceCredentialMaterial = Readonly<{$tag: 0 | 1; _0: string} | {$tag: 2}>;
 
 type PreparedSourceTransport = Pick<
-  Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'> &
-  Readonly<{preparationFailure?: Error}>;
+  Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'>;
+
+type SourceCredentialResolution = Readonly<{kind: 'acquired'; bytes: Uint8Array} |
+  {kind: 'refused'; issue: Error; close: () => Promise<boolean>}>;
 
 export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalledSourcePhysicalFiles>,
   resolveSecret?: unknown) {
-  return async function prepareInstalledSourceHttp(ca: Uint8Array | undefined, maxResponseBytes: number,
-  maxSecretBytes: number, maxRequestBytes: number, origin: string, url: string,
-  credential: SourceCredentialMaterial, authentication: Readonly<{name: string; prefix: string}>,
-  checkCredential: (bytes: Uint8Array) => boolean,
-  expiresAt: number, verb: string,
-  names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
-  body: string, scope: SourceScope, grantCid: string): Promise<PreparedSourceTransport> {
-  if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
-      names.length !== values.length || expiresAt <= Date.now()) {
-    throw new TypeError('InvalidInstalledSourceHttp');
-  }
-  const chunkBytes = Math.min(4096, maxResponseBytes);
-  const maxReads = Math.ceil(maxResponseBytes / chunkBytes) + 1;
-  const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =
-    standardOriginalModelAcquisitionLimits;
-  const controller = new AbortController();
-  const prepare = bindOriginalUndiciCredentialPort<SourceCredentialMaterial>({
-    origin, path: url.slice(origin.length), endpoint: url, method: verb,
-    certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
-    requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes: httpsCredentialResponseHeaderByteLimit,
-      maxHeaders: names.length + 1},
-    responseLimits: {maxBytes: maxResponseBytes, maxChunkBytes: chunkBytes, maxChunks: maxReads,
-      maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, observedHeaders},
-    physicalAcquisitionLimits: {
-      maxPlaintextBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxPlaintextBytes),
-      maxBorrowedBackingBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxBorrowedBackingBytes),
-      maxReads: Math.max(2 * maxReads, parserReads),
-    },
-    transportTimeouts: {connectMs: 5000, headersMs: 30000, bodyMs: 30000,
-      callMs: Math.max(1, Math.min(30000, expiresAt - Date.now()))},
-  }, controller, async (selection, expires) => {
-    let token: unknown;
-    if (selection.$tag !== 0) {
-      if (typeof resolveSecret === 'function') {
+  const resolve = async (selection: SourceCredentialMaterial, maxSecretBytes: number,
+    expiresAt: number, scope: SourceScope, grantCid: string): Promise<SourceCredentialResolution> => {
+    const controller = new AbortController();
+    try {
+      let token: unknown;
+      if (selection.$tag === 0) {
+        const bytes = await files.read(selection._0, maxSecretBytes);
+        try {token = bytes.toString('latin1').replace(/[\r\n]+$/u, '');} finally {bytes.fill(0);}
+      } else if (typeof resolveSecret === 'function') {
         token = await resolveSecret(Object.freeze({
           grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
           environment: scope.environment, operation: scope.operation,
@@ -118,31 +95,52 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       } else if (selection.$tag === 1) {
         token = process.env[selection._0];
       }
-    } else {
-      const bytes = await files.read(selection._0, maxSecretBytes);
-      try {token = bytes.toString('latin1').replace(/[\r\n]+$/u, '');} finally {bytes.fill(0);}
-    }
-    if (Date.now() >= expires) throw new TypeError('SourceCredentialExpired');
-    if (typeof token !== 'string' || token.length > maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
-      throw new TypeError('SourceCredentialUnavailable');
-    }
-    const bytes = Buffer.from(token, 'ascii');
-    try {
-      if (!checkCredential(bytes)) {
-        throw Object.assign(new TypeError('RemoteCredentialBindingChanged'), {code: 'RemoteCredentialBindingChanged'});
+      if (Date.now() >= expiresAt) throw new TypeError('SourceCredentialExpired');
+      if (typeof token !== 'string' || token.length > maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
+        throw new TypeError('SourceCredentialUnavailable');
       }
-    } finally {bytes.fill(0);}
-    return [authentication.name, authentication.prefix + token];
-  });
-  try {
-    return await prepare(url, credential, expiresAt, verb, [...names], [...values], body);
-  } catch (cause) {
-    if (!(cause instanceof SourceCredentialClosePending)) throw cause;
-    return Object.freeze({
-      preparationFailure: cause,
-      async invoke() {throw cause;},
-      cleanup: cause.retry,
-    });
-  }
+      return {kind: 'acquired', bytes: Buffer.from(token, 'ascii')};
+    } catch (cause) {
+      const issue = cause instanceof TypeError && cause.message === 'SourceCredentialExpired'
+        ? cause : Object.assign(new Error('SourceCredentialUnavailable', {cause}), {code: 'SourceCredentialUnavailable'});
+      const close = cause instanceof SourceCredentialClosePending ? cause.retry : async () => true;
+      return {kind: 'refused', issue, close};
+    }
   };
+  const prepare = async (ca: Uint8Array | undefined, maxResponseBytes: number,
+    maxRequestBytes: number, origin: string, url: string, credential: Uint8Array,
+    authentication: Readonly<{name: string; prefix: string}>, expiresAt: number, verb: string,
+    names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
+    body: string): Promise<PreparedSourceTransport> => {
+    if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
+        names.length !== values.length || expiresAt <= Date.now()) {
+      throw new TypeError('InvalidInstalledSourceHttp');
+    }
+    const chunkBytes = Math.min(4096, maxResponseBytes);
+    const maxReads = Math.ceil(maxResponseBytes / chunkBytes) + 1;
+    const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =
+      standardOriginalModelAcquisitionLimits;
+    const controller = new AbortController();
+    const bind = bindOriginalUndiciCredentialPort<Uint8Array>({
+      origin, path: url.slice(origin.length), endpoint: url, method: verb,
+      certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
+      requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes: httpsCredentialResponseHeaderByteLimit,
+        maxHeaders: names.length + 1},
+      responseLimits: {maxBytes: maxResponseBytes, maxChunkBytes: chunkBytes, maxChunks: maxReads,
+        maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, observedHeaders},
+      physicalAcquisitionLimits: {
+        maxPlaintextBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxPlaintextBytes),
+        maxBorrowedBackingBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxBorrowedBackingBytes),
+        maxReads: Math.max(2 * maxReads, parserReads),
+      },
+      transportTimeouts: {connectMs: 5000, headersMs: 30000, bodyMs: 30000,
+        callMs: Math.max(1, Math.min(30000, expiresAt - Date.now()))},
+    }, controller, async (bytes, expires) => {
+      if (Date.now() >= expires) throw new TypeError('SourceCredentialExpired');
+      const token = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('ascii');
+      return [authentication.name, authentication.prefix + token];
+    });
+    return bind(url, credential, expiresAt, verb, [...names], [...values], body);
+  };
+  return {resolve, prepare};
 }

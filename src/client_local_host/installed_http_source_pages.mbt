@@ -1,6 +1,5 @@
 ///|
 pub(all) enum InstalledHttpSourceCodecIssue {
-  HttpStatus(Int32)
   ResponseCapacity
   InvalidResponse
 }
@@ -15,13 +14,7 @@ pub(all) enum InstalledHttpSourceInstallationIssue {
 ///|
 pub(all) enum InstalledHttpSourceMethod {
   Get
-  JsonPost(Int32)
-}
-
-///|
-pub(all) enum InstalledHttpSourceRetry {
-  RetryAfter
-  NoRetry
+  JsonPost
 }
 
 ///|
@@ -34,19 +27,25 @@ pub(all) enum InstalledHttpSourceRoute {
 pub(all) struct InstalledHttpSourceOperation {
   name : String
   route : InstalledHttpSourceRoute
-  metadata_resource : String?
   verb : InstalledHttpSourceMethod
-  max_responses : Int32
-  retry : InstalledHttpSourceRetry
   request_headers : Array[(String, String)]
   response_headers : Array[String]
 }
 
 ///|
-pub(all) struct InstalledHttpSourceReadSelection {
-  selected : ClientInstalledOriginalSourceRead
+pub struct InstalledHttpSourceReadSelection {
+  priv selected : ClientInstalledOriginalSourceRead
   source : String
   invocation_cid : String
+}
+
+///|
+pub fn installed_http_source_read_selection(
+  selected : ClientInstalledOriginalSourceRead,
+  source : String,
+  invocation_cid : String,
+) -> InstalledHttpSourceReadSelection {
+  { selected, source, invocation_cid, }
 }
 
 ///|
@@ -74,6 +73,20 @@ pub fn InstalledHttpSourceReadSelection::target_resource(
 }
 
 ///|
+pub fn InstalledHttpSourceReadSelection::column_contract(
+  self : Self,
+  index : Int32,
+) -> @contract.Contract? {
+  match self.selected {
+    OriginalQueryRead(_, _, acquisition, _) =>
+      @row_source_host.row_acquisition_column_contract(acquisition, index)
+    OriginalWholeRead(_, _, acquisition, _) =>
+      @row_source_host.row_input_acquisition_column_contract(acquisition, index)
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
 pub(all) struct InstalledHttpSourceSelectedFile {
   wire : String
   cursor : @decode.Cursor
@@ -81,10 +94,49 @@ pub(all) struct InstalledHttpSourceSelectedFile {
 
 ///|
 pub(all) struct InstalledHttpSourceAdoption {
-  profile : @decode.Cursor
-  site : @decode.Cursor
+  profile : InstalledHttpSourceProfile
+  origin : String
+  site_fields : Map[String, @decode.Cursor]
   files : Map[String, InstalledHttpSourceSelectedFile]
   fund : (Int64, Int64) -> Bool
+}
+
+///|
+/// The host keeps the original configuration envelope. The protocol reads
+/// only its own settings through the checked field views.
+pub struct InstalledHttpSourceProfile {
+  priv original : @decode.Cursor
+}
+
+///|
+pub fn installed_http_source_profile(
+  original : @decode.Cursor,
+) -> InstalledHttpSourceProfile {
+  { original, }
+}
+
+///|
+pub fn InstalledHttpSourceProfile::fields(
+  self : Self,
+  names : Array[String],
+) -> Result[@decode.ObjectView, @decode.Issue] {
+  @decode.closed_object_without(self.original, names, [
+    "version", "siteProfilePath", "accountConfigurationWire", "limits",
+  ])
+}
+
+///|
+pub fn InstalledHttpSourceProfile::limits(
+  self : Self,
+  names : Array[String],
+) -> Result[@decode.ObjectView, InstalledHttpSourceInstallationIssue] {
+  guard @decode.lookup_original_field(self.original, "limits") is Some(limits) else {
+    return Err(Profile)
+  }
+  @decode.closed_object_without(limits, names, ["maxSecretBytes", "maxCaBytes"]).map_err(_ => {
+      Limits
+    },
+  )
 }
 
 ///|
@@ -96,23 +148,10 @@ pub(all) enum InstalledHttpSourceSecret {
 
 ///|
 pub(all) struct InstalledHttpSourceDefinition {
-  site : @credential.InstalledCredentialSite
-  origin : String
-  ca_path : String?
-  public_key_path : String?
-  secret : InstalledHttpSourceSecret
+  connector_id : String
   authentication : @http.RestAuth
-  connection : String
-  registration : String
-  revision : String
-  profile_site_path : String
-  account_wire : String
   declaration : @row_source_host.RowDeclaration
   capacity : @execution.ExecutionCapacity
-  input_limits : @row_source_host.RowInputLimits
-  bounds : InstalledHttpSourceReadBounds
-  max_secret_bytes : Int32
-  max_ca_bytes : Int32
   operations : FixedArray[InstalledHttpSourceOperation]
   codec : (InstalledHttpSourceReadSelection) -> Result[
     InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
@@ -121,18 +160,39 @@ pub(all) struct InstalledHttpSourceDefinition {
 }
 
 ///|
+pub(all) struct InstalledHttpSourceRequest {
+  operation : String
+  path : String
+  body : Bytes
+}
+
+///|
+pub(all) enum InstalledHttpSourcePosition {
+  Cursor(String)
+  Verify(InstalledHttpSourceRequest, @reader.VerificationContinuation)
+  Done
+}
+
+///|
+pub(all) struct InstalledHttpSourceFollowup {
+  request : InstalledHttpSourceRequest
+  key : String
+}
+
+///|
 pub(all) struct InstalledHttpSourcePage {
   rows_wire : String
   row_count : Int32
   row_keys : Array[String]
-  position : @reader.Position
+  position : InstalledHttpSourcePosition
 }
 
 ///|
 pub(all) struct InstalledHttpSourceTypedPage {
   columns : Array[String]
   rows : Array[Array[@admitted.CheckedValue]]
-  position : @reader.Position
+  row_keys : Array[String]
+  position : InstalledHttpSourcePosition
 }
 
 ///|
@@ -140,7 +200,10 @@ pub(all) enum InstalledHttpSourceProjection {
   Observation
   Verified
   ObservationAfter(Int64)
-  Followups(@reader.ReadFollowups)
+  Followups(
+    FixedArray[InstalledHttpSourceFollowup],
+    InstalledHttpSourcePosition,
+  )
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -161,7 +224,7 @@ pub(all) struct InstalledHttpSourceObservation {
 
 ///|
 priv struct InstalledHttpSourceResponseEvidence {
-  request : @http.Request
+  request : InstalledHttpSourceRequest
   observation : InstalledHttpSourceObservation
   charge : @row_source_host.RowPageCharge
 }
@@ -169,7 +232,9 @@ priv struct InstalledHttpSourceResponseEvidence {
 ///|
 pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   SourceNotCurrent
+  InvalidRequest
   ForeignResponse
+  HttpStatus(Int32)
   RequestLimit
   RowLimit
   PageLimit
@@ -182,17 +247,30 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 }
 
 ///|
+/// Constructed only by the shared Reader after charging and accepting the
+/// original response. Connectors can use its body without rechecking status.
+pub struct InstalledHttpSourceAcceptedReply {
+  priv body : Bytes
+}
+
+///|
+pub fn InstalledHttpSourceAcceptedReply::body(self : Self) -> Bytes {
+  self.body
+}
+
+///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
-  request : (String?, Int64) -> Result[@http.Request, Issue]
+  request : (String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
   // Price this response from the charged body before projecting it into rows.
-  response_capacity : ((@http.Request, @http.Response) -> Result[
-    @execution.ExecutionCapacity,
-    Issue,
-  ])?
-  consume : (@http.Request, @http.Response, Int64) -> Result[
-    InstalledHttpSourceProjection,
-    Issue,
-  ]
+  response_capacity : ((
+    InstalledHttpSourceRequest,
+    InstalledHttpSourceAcceptedReply,
+  ) -> Result[@execution.ExecutionCapacity, Issue])?
+  consume : (
+    InstalledHttpSourceRequest,
+    InstalledHttpSourceAcceptedReply,
+    Int64,
+  ) -> Result[InstalledHttpSourceProjection, Issue]
 }
 
 ///|
@@ -230,6 +308,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   nonce : String,
   bounds : InstalledHttpSourceReadBounds,
   codec : InstalledHttpSourceCodec[CodecIssue],
+  bind_request : (InstalledHttpSourceRequest) -> @http.Request?,
   exchange : InstalledHttpSourceExchange[ExchangeIssue],
   transport_closed : () -> Bool,
   still_current : () -> Bool,
@@ -241,7 +320,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
 ] noraise {
   let settled = Ref(false)
   let stop = _ => settled.val || transport_closed()
-  let (read, started, borrow) = match selected {
+  let (read, started, borrow, provider) = match selected {
     OriginalQueryRead(read, _, acquisition, capacity) => {
       let provider = capacity.provider.map(selected => selected.1)
       (
@@ -256,9 +335,10 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
           bounds.execution_bytes,
         ),
         run => @row_source_host.borrow_row_run_responses(run, acquisition),
+        provider,
       )
     }
-    OriginalWholeRead(read, _, acquisition, _) =>
+    OriginalWholeRead(read, _, acquisition, capacity) =>
       (
         read,
         start_installed_whole_source_read_rows(
@@ -271,6 +351,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
           expected_ledger=Some(ledger),
         ),
         run => @row_source_host.borrow_row_input_run_responses(run, acquisition),
+        capacity.provider,
       )
     SourceOccurrenceMismatch => return Err(Read(ForeignOriginal))
   }
@@ -298,7 +379,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   }
   match
     drive_installed_http_source_pages(
-      responses, codec, exchange, bounds, current, wait,
+      responses, codec, bind_request, exchange, bounds, provider, current, wait,
     ) {
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
@@ -335,8 +416,10 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
 async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   borrow : @row_source_host.RowRunResponseBorrow,
   codec : InstalledHttpSourceCodec[CodecIssue],
+  bind_request : (InstalledHttpSourceRequest) -> @http.Request?,
   exchange : InstalledHttpSourceExchange[ExchangeIssue],
   bounds : InstalledHttpSourceReadBounds,
+  initial_capacity : @execution.ExecutionCapacity?,
   current : () -> Bool,
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise,
 ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
@@ -345,6 +428,41 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err(issue) => return Err(Row(issue))
   }
   let check = () => if current() { Ok(()) } else { Err(SourceNotCurrent) }
+  let mut provider_capacity = initial_capacity
+  let mut retained_keys = 0L
+  let mut retained_key_units = 0L
+  let fund = fn(
+    provider : @execution.ExecutionCapacity,
+    count : Int64,
+    units : Int64,
+  ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] {
+    let required = if count == 0L {
+      provider
+    } else {
+      guard retained_http_typed_row_keys(count, units) is Some(keys) &&
+        @execution.add_execution_capacity(provider, keys) is Some(required) else {
+        return Err(Row(Physical(InvalidLimits)))
+      }
+      required
+    }
+    @row_source_host.grow_row_run_response_capacity(borrow, required).map_err(issue => {
+      Row(issue)
+    })
+  }
+  let bind = request => {
+    match bind_request(request) {
+      Some(request) => Ok(request)
+      None => Err(InvalidRequest)
+    }
+  }
+  let bind_position = (position : InstalledHttpSourcePosition) => {
+    match position {
+      Cursor(cursor) => Ok(@reader.Position::Cursor(cursor))
+      Done => Ok(@reader.Position::Done)
+      Verify(request, after) =>
+        bind(request).map(request => @reader.Position::Verify(request, after))
+    }
+  }
   let declaration : @reader.ReadDeclaration[
     InstalledHttpSourceRows,
     InstalledHttpSourceResponseEvidence,
@@ -354,8 +472,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     next: position => {
       check().bind(_ => {
         (codec.request)(position.cursor, position.remaining_rows)
-        .map(request => Some(request))
         .map_err(issue => Codec(issue))
+        .bind(request => bind(request).map(request => Some(request)))
       })
     },
     inspect: _ => Ok(()),
@@ -363,7 +481,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     keys: page => {
       match page {
         JsonRows(page) => Some(page.row_keys)
-        ValueRows(_) => None
+        ValueRows(page) => Some(page.row_keys)
       }
     },
     accept: (receipt, evidence, position, remaining) => {
@@ -392,22 +510,28 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           return Ok(RetryAfter(delay))
         }
       }
+      guard @http.accepted_credential_http_status(
+        receipt.response.accepted,
+        () => receipt.response.status.to_double(),
+        false,
+      ) else {
+        return Err(HttpStatus(receipt.response.status))
+      }
+      let reply : InstalledHttpSourceAcceptedReply = {
+        body: receipt.response.body,
+      }
       if codec.response_capacity is Some(quote) {
-        let required = match quote(evidence.request, receipt.response) {
+        let required = match quote(evidence.request, reply) {
           Ok(capacity) => capacity
           Err(issue) => return Err(Codec(issue))
         }
-        match
-          @row_source_host.grow_row_run_response_capacity(borrow, required) {
+        match fund(required, retained_keys, retained_key_units) {
           Ok(_) => ()
-          Err(issue) => return Err(Row(issue))
+          Err(issue) => return Err(issue)
         }
+        provider_capacity = Some(required)
       }
-      (codec.consume)(
-        evidence.request,
-        receipt.response,
-        position.remaining_rows,
-      )
+      (codec.consume)(evidence.request, reply, position.remaining_rows)
       .map_err(issue => Codec(issue))
       .bind(projected => {
         match projected {
@@ -417,25 +541,57 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           ObservationAfter(delay) if delay > 0L && delay < remaining_ms =>
             Ok(@reader.RetryAfter(delay))
           ObservationAfter(_) => Err(SourceNotCurrent)
-          Followups(next) => Ok(@reader.Followups(next))
-          TypedRows(page) =>
-            Ok(
+          Followups(followups, after) => {
+            let requests : Array[@reader.ReadFollowup] = []
+            for followup in followups {
+              match bind(followup.request) {
+                Ok(request) => requests.push({ request, key: followup.key, })
+                Err(issue) => return Err(issue)
+              }
+            }
+            bind_position(after).map(after => {
+              @reader.Followups({
+                requests: FixedArray::from_array(requests),
+                after,
+              })
+            })
+          }
+          TypedRows(page) => {
+            if !page.row_keys.is_empty() {
+              let count = retained_keys + page.row_keys.length().to_int64()
+              let units = page.row_keys
+                .iter()
+                .fold(init=retained_key_units, (total, key) => {
+                  total + key.length().to_int64()
+                })
+              guard provider_capacity is Some(provider) else {
+                return Err(Row(InvalidState))
+              }
+              match fund(provider, count, units) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
+              }
+              retained_keys = count
+              retained_key_units = units
+            }
+            bind_position(page.position).map(position => {
               @reader.Rows(
                 ValueRows(page),
                 page.rows.length(),
-                page.position,
+                position,
                 receipt.use_cid,
-              ),
-            )
+              )
+            })
+          }
           Rows(page) =>
-            Ok(
+            bind_position(page.position).map(position => {
               @reader.Rows(
                 JsonRows(page),
                 page.row_count,
-                page.position,
+                position,
                 receipt.use_cid,
-              ),
-            )
+              )
+            })
         }
       })
     },
@@ -472,6 +628,11 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       )
       .map(evidence => {
         let (observation, charge) = evidence
+        let request = {
+          operation: request.operation,
+          path: request.path,
+          body: request.body,
+        }
         (observation.response, { request, observation, charge, })
       })
       .map_err(issue => Exchange(issue))
@@ -544,4 +705,26 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: Allowance(RequestLimit) | RateLimited(_), .. }) =>
       Err(RequestLimit)
   }
+}
+
+///|
+/// Typed page strings may be released while their identities remain in the
+/// shared reader's duplicate set. Grow the same response reservation before
+/// that set acquires the keys. The JSON workspace already funds its key set.
+fn retained_http_typed_row_keys(
+  count : Int64,
+  units : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard @shape.map_construction_extent(1L, count) is Some(set) &&
+    @execution.preparation_representation_cost({
+      record_headers: set.record_headers + count,
+      reference_slots: set.reference_slots,
+      scalar_words: set.scalar_words,
+      owned_utf16_units: units,
+      owned_wire_bytes: 0L,
+    })
+    is Some(bytes) else {
+    return None
+  }
+  @execution.execution_capacity(bytes, bytes)
 }

@@ -79,37 +79,19 @@ pub fn prepare_hubspot_read_routes(
       segment,
     )
   }
-  let operation = (name, route, metadata_resource, max_responses) => @local.InstalledHttpSourceOperation::{
+  let operation = (name, route) => @local.InstalledHttpSourceOperation::{
     name,
     route,
-    metadata_resource,
     verb: Get,
-    max_responses,
-    retry: NoRetry,
     request_headers: hubspot_read_headers(),
     response_headers: [],
   }
   Ok({
     views: specs,
     operations: [
-      operation(
-        ACCOUNT_OPERATION,
-        FixedPath(account_path, ExactPath),
-        Some(profile.account_resource),
-        1,
-      ),
-      operation(
-        PROPERTIES_OPERATION,
-        SelectedExactPath(properties_paths),
-        Some(profile.properties_resource),
-        2,
-      ),
-      operation(
-        OBJECTS_OPERATION,
-        SelectedExactPath(objects_paths),
-        None,
-        profile.max_pages,
-      ),
+      operation(ACCOUNT_OPERATION, FixedPath(account_path, ExactPath)),
+      operation(PROPERTIES_OPERATION, SelectedExactPath(properties_paths)),
+      operation(OBJECTS_OPERATION, SelectedExactPath(objects_paths)),
     ],
     transfer_bytes: transfer_bytes.to_int64(),
     target_bytes,

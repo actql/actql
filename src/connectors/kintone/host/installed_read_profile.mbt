@@ -2,28 +2,18 @@
 pub let kintone_source_profile_version : String = "actql-installed-kintone-source/0.1"
 
 ///|
-const KINTONE_SITE_VERSION = "actql-installed-kintone-site/0.1"
-
-///|
 priv struct KintoneSourceReadProfile {
   connector_id : String
   app_id : String
   resource : String
-  form_resource : String
   fields : Array[String]
-  site_path : String
   metadata_path : String
-  account_wire : String
   form : @catalog.FormFieldLimits
   page : @catalog.RecordPageLimits
   values : @catalog.RecordValueLimits
   declaration : @rows.RowDeclarationLimits
   max_contract_pairs : Int32
   max_request_bytes : Int32
-  max_requests : Int32
-  max_pages : Int32
-  max_rows : Int32
-  max_secret_bytes : Int32
 }
 
 ///|
@@ -58,18 +48,17 @@ fn kintone_source_read_fields(cursor : @decode.Cursor) -> Array[String]? {
 
 ///|
 fn kintone_source_read_profile(
-  cursor : @decode.Cursor,
+  cursor : @local.InstalledHttpSourceProfile,
 ) -> Result[
   KintoneSourceReadProfile,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let text = @credential.installed_credential_site_text
-  guard @decode.closed_object(cursor, [
-      "version", "connectorId", "appId", "resource", "formResource", "fieldCodes",
-      "metadataPath", "siteProfilePath", "accountConfigurationWire", "limits", "queryAliases",
+  let text = @decode.nonempty_text_field
+  guard cursor.fields([
+      "connectorId", "appId", "resource", "formResource", "fieldCodes", "metadataPath",
+      "queryAliases",
     ])
     is Ok(profile) &&
-    text(profile, "version") == Some(kintone_source_profile_version) &&
     text(profile, "connectorId") is Some(connector_id) &&
     text(profile, "appId") is Some(app_id) &&
     kintone_positive_identifier(app_id) &&
@@ -80,15 +69,11 @@ fn kintone_source_read_profile(
     is Some(fields) &&
     @local.installed_http_source_absolute_path(profile, "metadataPath")
     is Some(metadata_path) &&
-    @local.installed_http_source_absolute_path(profile, "siteProfilePath")
-    is Some(site_path) &&
-    text(profile, "accountConfigurationWire") is Some(account_wire) &&
-    @decode.lookup(profile, "limits") is Some(limits) &&
-    @decode.closed_object(limits, [
+    cursor.limits([
       "maxResponseBytes", "maxNodes", "maxDepth", "maxFields", "maxNameUnits", "maxColumns",
       "maxCells", "maxTableRows", "maxValueNodes", "maxValueDepth", "maxValueTextBytes",
       "maxContractPairs", "maxRequestBytes", "maxRequests", "maxPages", "perPage",
-      "maxSecretBytes", "maxRows", "maxDeclarationBytes", "maxDeclarationNodes",
+      "maxRows", "maxDeclarationBytes", "maxDeclarationNodes",
     ])
     is Ok(limits) else {
     return Err(Profile)
@@ -110,7 +95,6 @@ fn kintone_source_read_profile(
     positive(limits, "maxRequests") is Some(max_requests) &&
     positive(limits, "maxPages") is Some(max_pages) &&
     positive(limits, "perPage") is Some(per_page) &&
-    positive(limits, "maxSecretBytes") is Some(max_secret_bytes) &&
     positive(limits, "maxRows") is Some(max_rows) &&
     positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
     positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
@@ -123,11 +107,8 @@ fn kintone_source_read_profile(
     connector_id,
     app_id,
     resource,
-    form_resource,
     fields,
-    site_path,
     metadata_path,
-    account_wire,
     form: { max_bytes, max_nodes, max_depth, max_fields, max_name_units, },
     page: {
       max_bytes,
@@ -154,43 +135,12 @@ fn kintone_source_read_profile(
     },
     max_contract_pairs,
     max_request_bytes,
-    max_requests,
-    max_pages,
-    max_rows,
-    max_secret_bytes,
   })
 }
 
 ///|
 pub fn kintone_source_selected_files(
-  profile : @decode.Cursor,
+  profile : @local.InstalledHttpSourceProfile,
 ) -> Result[Array[String], @local.InstalledHttpSourceInstallationIssue] {
   kintone_source_read_profile(profile).map(profile => [profile.metadata_path])
-}
-
-///|
-fn kintone_source_read_site(
-  cursor : @decode.Cursor,
-) -> Result[
-  (@local.InstalledHttpSourceSite, String?),
-  @local.InstalledHttpSourceInstallationIssue,
-] {
-  let site = match
-    @local.admit_installed_http_source_site_with_fields(
-      cursor,
-      KINTONE_SITE_VERSION,
-      ["guestSpaceId"],
-    ) {
-    Ok(site) => site
-    Err(issue) => return Err(issue)
-  }
-  match @decode.lookup_original_field(cursor, "guestSpaceId") {
-    None => Ok((site, None))
-    Some(original) => {
-      guard @decode.text(original) is Ok(id) && kintone_positive_identifier(id) else {
-        return Err(Site)
-      }
-      Ok((site, Some(id)))
-    }
-  }
 }

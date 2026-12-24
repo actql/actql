@@ -61,6 +61,11 @@ pub async fn JsOriginalHttpTransport::stop(self : Self) -> Bool noraise {
 }
 
 ///|
+/// Request physical retirement without treating the request as an ACK.
+pub extern "js" fn JsOriginalHttpTransport::request_stop(self : Self) -> Unit =
+  #| port => { void Promise.resolve().then(() => port.cleanup()).catch(() => {}); }
+
+///|
 extern "js" fn JsOriginalHttpResponse::status(self : Self) -> Int32 = "response => response.status"
 
 ///|
@@ -141,6 +146,7 @@ pub async fn observe_guarded_js_original_http(
   current : () -> Bool,
   counted_headers~ : @http.CredentialResponseHeaderNames? = None,
   capture_interrupted~ : Bool = false,
+  prepared~ : (JsOriginalHttpTransport) -> Unit = _ => (),
 ) -> JsGuardedOriginalHttpObservation noraise {
   let invalid = {
     received_body_bytes: 0L,
@@ -176,6 +182,7 @@ pub async fn observe_guarded_js_original_http(
         observation: { ..invalid, result: Err(OriginalHttpTransport(cause)), },
       }
   }
+  prepared(transport)
   if transport.preparation_failure() is Some(cause) {
     let stopped = transport.stop()
     return {

@@ -11,8 +11,6 @@ priv enum GmailReadProfile {
 priv struct GmailSourceProfile {
   connector_id : String
   mailbox : String
-  site_path : String
-  account : String
   read : GmailReadProfile
   wire : GmailSourceProjectionLimits
   max_rows : Int32
@@ -20,32 +18,21 @@ priv struct GmailSourceProfile {
   total_response_bytes : Int32
   max_declaration_bytes : Int32
   max_declaration_nodes : Int32
-  max_secret_bytes : Int32
-  max_ca_bytes : Int32
 }
 
 ///|
 fn read_gmail_source_profile(
-  profile : @decode.Cursor,
+  profile : @local.InstalledHttpSourceProfile,
 ) -> Result[GmailSourceProfile, @local.InstalledHttpSourceInstallationIssue] {
-  let text = @credential.installed_credential_site_text
-  guard @decode.closed_object(profile, [
-      "version", "connectorId", "mailbox", "siteProfilePath", "accountConfigurationWire",
-      "limits", "resource", "queryAliases",
-    ])
+  let text = @decode.nonempty_text_field
+  guard profile.fields(["connectorId", "mailbox", "resource", "queryAliases"])
     is Ok(fields) &&
-    text(fields, "version") == Some(gmail_source_profile_version) &&
     text(fields, "connectorId") is Some(connector_id) &&
     text(fields, "mailbox") is Some(mailbox) &&
     mailbox.contains("@") &&
     !mailbox
     .iter()
-    .any(character => character.is_whitespace() || character == '\u{FEFF}') &&
-    @local.installed_http_source_absolute_path(fields, "siteProfilePath")
-    is Some(site_path) &&
-    @decode.required(fields, "accountConfigurationWire").bind(@decode.text)
-    is Ok(account) &&
-    @decode.lookup(fields, "limits") is Some(limits) else {
+    .any(character => character.is_whitespace() || character == '\u{FEFF}') else {
     return Err(Profile)
   }
   let threads = match @decode.field(fields, "resource") {
@@ -61,8 +48,7 @@ fn read_gmail_source_profile(
   let base = [
     "maxResponseBytes", "maxNodes", "maxDepth", "maxMailboxBytes", "maxTargetBytes",
     "maxValueNodes", "maxValueTextBytes", "maxRowsWireBytes", "maxRowsWireNodes",
-    "maxRowsWireDepth", "maxDeclarationBytes", "maxDeclarationNodes", "maxSecretBytes",
-    "maxCaBytes",
+    "maxRowsWireDepth", "maxDeclarationBytes", "maxDeclarationNodes",
   ]
   let extras = if threads {
     [
@@ -73,9 +59,7 @@ fn read_gmail_source_profile(
   } else {
     ["maxRows"]
   }
-  guard @decode.closed_object(limits, base + extras) is Ok(limits) else {
-    return Err(Limits)
-  }
+  guard profile.limits(base + extras) is Ok(limits) else { return Err(Limits) }
   let minimum_zero = [
     "maxMessages", "maxLabels", "maxHeaders", "maxHeaderUnits", "maxCommentDepth",
     "maxValueTextBytes",
@@ -102,8 +86,6 @@ fn read_gmail_source_profile(
       wire_depth,
       max_declaration_bytes,
       max_declaration_nodes,
-      max_secret_bytes,
-      max_ca_bytes,
     ] &&
     @utf8.encode(mailbox).length() <= max_mailbox else {
     return Err(Limits)
@@ -177,8 +159,6 @@ fn read_gmail_source_profile(
   Ok({
     connector_id,
     mailbox,
-    site_path,
-    account,
     read,
     wire: { target_bytes, wire_bytes, wire_nodes, wire_depth, },
     max_rows,
@@ -186,7 +166,5 @@ fn read_gmail_source_profile(
     total_response_bytes,
     max_declaration_bytes,
     max_declaration_nodes,
-    max_secret_bytes,
-    max_ca_bytes,
   })
 }

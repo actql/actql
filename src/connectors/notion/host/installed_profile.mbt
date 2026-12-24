@@ -4,8 +4,6 @@ pub let notion_source_profile_version : String = "actql-installed-notion-source/
 ///|
 priv struct NotionInstalledProfile {
   connector_id : String
-  site_path : String
-  account : String
   response : @catalog.NotionUserListLimits
   total_response_bytes : Int32
   max_rows : Int32
@@ -17,38 +15,24 @@ priv struct NotionInstalledProfile {
   wire_depth : Int32
   declaration_bytes : Int32
   declaration_nodes : Int32
-  secret_bytes : Int32
-  ca_bytes : Int32
 }
 
 ///|
 fn read_notion_source_profile(
-  profile : @decode.Cursor,
+  profile : @local.InstalledHttpSourceProfile,
 ) -> Result[NotionInstalledProfile, @local.InstalledHttpSourceInstallationIssue] {
-  let text = @credential.installed_credential_site_text
-  guard @decode.closed_object(profile, [
-      "version", "connectorId", "siteProfilePath", "accountConfigurationWire", "limits",
-    ])
-    is Ok(fields) &&
-    text(fields, "version") == Some(notion_source_profile_version) &&
-    text(fields, "connectorId") is Some(connector_id) &&
-    @local.installed_http_source_absolute_path(fields, "siteProfilePath")
-    is Some(site_path) &&
-    @decode.required(fields, "accountConfigurationWire").bind(@decode.text)
-    is Ok(account) &&
-    @decode.lookup(fields, "limits") is Some(limits) else {
+  let text = @decode.nonempty_text_field
+  guard profile.fields(["connectorId"]) is Ok(fields) &&
+    text(fields, "connectorId") is Some(connector_id) else {
     return Err(Profile)
   }
   let keys = [
     "maxResponseBytes", "maxTotalResponseBytes", "maxNodes", "maxDepth", "maxRows",
     "maxTotalRows", "maxPages", "pageSize", "maxCursorBytes", "maxIdentityBytes",
     "maxTargetBytes", "maxValueNodes", "maxValueTextBytes", "maxRowsWireBytes", "maxRowsWireNodes",
-    "maxRowsWireDepth", "maxDeclarationBytes", "maxDeclarationNodes", "maxSecretBytes",
-    "maxCaBytes",
+    "maxRowsWireDepth", "maxDeclarationBytes", "maxDeclarationNodes",
   ]
-  guard @decode.closed_object(limits, keys) is Ok(limits) else {
-    return Err(Limits)
-  }
+  guard profile.limits(keys) is Ok(limits) else { return Err(Limits) }
   let positive = @local.installed_http_source_positive_int
   guard positive(limits, "maxResponseBytes") is Some(max_bytes) &&
     positive(limits, "maxTotalResponseBytes") is Some(total_response_bytes) &&
@@ -68,15 +52,11 @@ fn read_notion_source_profile(
     positive(limits, "maxRowsWireDepth") is Some(wire_depth) &&
     positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
     positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
-    positive(limits, "maxSecretBytes") is Some(secret_bytes) &&
-    positive(limits, "maxCaBytes") is Some(ca_bytes) &&
     page_size <= @catalog.notion_user_list_page_size_limit() else {
     return Err(Limits)
   }
   Ok({
     connector_id,
-    site_path,
-    account,
     total_response_bytes,
     max_rows,
     max_pages,
@@ -87,8 +67,6 @@ fn read_notion_source_profile(
     wire_depth,
     declaration_bytes,
     declaration_nodes,
-    secret_bytes,
-    ca_bytes,
     response: {
       max_bytes,
       max_nodes,

@@ -3,7 +3,10 @@ fn kintone_read_request(
   read : ManagedRecordRead,
   target : KintoneHttpTarget,
   profile : KintoneSourceReadProfile,
-) -> Result[@io.Request, @local.InstalledHttpSourceCodecIssue] {
+) -> Result[
+  @local.InstalledHttpSourceRequest,
+  @local.InstalledHttpSourceCodecIssue,
+] {
   let form = target.operation == "kintone:form:read"
   let body = if form {
     managed_record_form_request(read, profile.max_request_bytes)
@@ -14,13 +17,8 @@ fn kintone_read_request(
   .map_err(_ => @local.InstalledHttpSourceCodecIssue::InvalidResponse)
   .map(body => {
     operation: target.operation,
-    verb: target.verb,
     path: target.path,
-    headers: [],
-    response_headers: [],
     body: @utf8.encode(body),
-    max_request_bytes: profile.max_request_bytes,
-    max_response_bytes: profile.form.max_bytes,
   })
 }
 
@@ -36,15 +34,10 @@ fn kintone_source_codec(
   @local.InstalledHttpSourceCodec[@local.InstalledHttpSourceCodecIssue],
   @local.InstalledHttpSourceCodecIssue,
 ] {
-  let selection = match selection.selected {
-    OriginalQueryRead(_, _, acquisition, _) => Query(acquisition)
-    OriginalWholeRead(_, _, acquisition, _) => Whole(acquisition)
-    SourceOccurrenceMismatch => return Err(InvalidResponse)
-  }
   let read = match
     managed_record_read(
       original,
-      selection,
+      Installed(selection),
       profile.page,
       profile.values,
       profile.max_contract_pairs,
@@ -66,12 +59,12 @@ fn kintone_source_codec(
         profile,
       )
     },
-    response_capacity: Some((request, response) => {
+    response_capacity: Some((request, reply) => {
       match
         managed_record_response_construction_capacity(
           read,
           previous.val,
-          response.body.length(),
+          reply.body().length(),
           request.operation == form.operation,
           profile.form,
         ) {
@@ -82,20 +75,14 @@ fn kintone_source_codec(
         None => Err(ResponseCapacity)
       }
     }),
-    consume: (request, response, _) => {
-      if !@io.accepted_credential_http_status(
-          response.accepted,
-          () => response.status.to_double(),
-          false,
-        ) {
-        return Err(HttpStatus(response.status))
-      }
+    consume: (request, reply, _) => {
+      let body = reply.body()
       if request.operation == form.operation {
-        managed_record_recheck_form(read, response.body, profile.form)
+        managed_record_recheck_form(read, body, profile.form)
         .map_err(_ => @local.InstalledHttpSourceCodecIssue::InvalidResponse)
         .map(_ => if read.page is None { Observation } else { Verified })
       } else {
-        let rows = match managed_record_project_page(read, response.body) {
+        let rows = match managed_record_project_page(read, body) {
           Ok(rows) => rows
           Err(_) => return Err(InvalidResponse)
         }
@@ -108,6 +95,9 @@ fn kintone_source_codec(
           @local.TypedRows({
             columns: read.columns,
             rows,
+            row_keys: @catalog.record_page_records(read.page.unwrap()).map(record => {
+              record.record_id
+            }),
             position: Verify(request, after),
           })
         })

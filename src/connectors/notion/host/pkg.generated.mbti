@@ -3,11 +3,10 @@ package "actql/actql/connectors/notion/host"
 
 import {
   "actql/actql/client_local_host",
-  "actql/actql/decode_core",
 }
 
 // Values
-pub fn admit_notion_source_definition(@decode_core.Cursor, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
+pub fn admit_notion_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub let notion_source_profile_version : String
 

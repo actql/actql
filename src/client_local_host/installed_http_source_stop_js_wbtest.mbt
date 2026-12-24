@@ -8,6 +8,9 @@ priv enum HttpSourceStopFixture {
   CapacityRefused
   AfterDelayedObservation
   ExpiredObservation
+  RefusedStatus
+  RetryAfterStatus
+  DuplicateTypedKey
 }
 
 ///|
@@ -27,6 +30,9 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       CapacityRefused,
       AfterDelayedObservation,
       ExpiredObservation,
+      RefusedStatus,
+      RetryAfterStatus,
+      DuplicateTypedKey,
     ] {
     let plan = effect_operation_source_plan_fixture(
       whole_inputs=true,
@@ -73,23 +79,12 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         execution_bytes: 2048L,
       },
       {
-        request: (_, _) => {
-          Ok({
-            operation: "read",
-            verb: Get,
-            path: "/read",
-            headers: [],
-            response_headers: [],
-            body: b"",
-            max_request_bytes: 0,
-            max_response_bytes: 128,
-          })
-        },
+        request: (_, _) => Ok({ operation: "read", path: "/read", body: b"", }),
         response_capacity: if scenario
-          is (AfterFundedObservation | CapacityRefused) {
+          is (AfterFundedObservation | CapacityRefused | RefusedStatus) {
           Some((_, response) => {
             quoted.val += 1
-            guard response.body == b"page" &&
+            guard response.body() == b"page" &&
               @resources.ledger_usage(ledger).transferred_bytes ==
               before.transferred_bytes + 4L else {
               return Err("response quote had no transfer charge")
@@ -111,14 +106,45 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             AfterObservation | AfterFundedObservation => Ok(Observation)
             AfterDelayedObservation => Ok(ObservationAfter(12L))
             ExpiredObservation => Ok(ObservationAfter(98L))
+            DuplicateTypedKey if decoded.val == 1 =>
+              Ok(
+                Rows({
+                  rows_wire: "[{\"id\":1}]",
+                  row_count: 1,
+                  row_keys: ["same-key"],
+                  position: Cursor("second-page"),
+                }),
+              )
+            DuplicateTypedKey =>
+              Ok(
+                TypedRows({
+                  columns: ["id"],
+                  rows: [[]],
+                  row_keys: ["same-key"],
+                  position: Done,
+                }),
+              )
             _ => Err("unexpected disclosure")
           }
         },
       },
+      request => {
+        Some({
+          operation: request.operation,
+          verb: Get,
+          path: request.path,
+          headers: [],
+          response_headers: [],
+          body: request.body,
+          max_request_bytes: 0,
+          max_response_bytes: 128,
+        })
+      },
       (request, ordinal, enter, charge) => {
         guard enter() else { return Err("unexpected refusal before send") }
         sent.push((ordinal, request.path))
-        if scenario is BeforeReceipt || ordinal > 0 {
+        if scenario is BeforeReceipt ||
+          (ordinal > 0 && !(scenario is DuplicateTypedKey)) {
           return Err("physical failure")
         }
         let body = b"page"
@@ -128,14 +154,28 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         if scenario is AfterReceipt {
           current.val = false
         }
+        let status = match scenario {
+          RefusedStatus => 401
+          RetryAfterStatus => 429
+          _ => 200
+        }
         Ok(
           (
             {
               response: {
-                response: { accepted: true, status: 200, headers: [], body, },
+                response: {
+                  accepted: status == 200,
+                  status,
+                  headers: [],
+                  body,
+                },
                 use_cid: "original-receipt",
               },
-              retry_after: None,
+              retry_after: if scenario is RetryAfterStatus {
+                Some({ name: "retry-after", value: "0", occurrences: 1, })
+              } else {
+                None
+              },
               observed_at_ms: 1L,
               authorised_until_ms: 99L,
             },
@@ -157,6 +197,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     match captured {
       Err(Row(Physical(RetentionLimit | ExecutionLimit))) if scenario
         is CapacityRefused => ()
+      Err(HttpStatus(401)) if scenario is RefusedStatus => ()
+      Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
       Err(SourceNotCurrent) if scenario is (AfterReceipt | ExpiredObservation) =>
         ()
       Err(Exchange("physical failure")) if !(scenario
@@ -176,19 +218,30 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       },
     )
     if scenario
-      is (AfterObservation | AfterFundedObservation | AfterDelayedObservation) {
+      is (AfterObservation
+      | AfterFundedObservation
+      | AfterDelayedObservation
+      | RetryAfterStatus
+      | DuplicateTypedKey) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
-      assert_eq(decoded.val, 1)
+      assert_eq(
+        decoded.val,
+        match scenario {
+          RetryAfterStatus => 0
+          DuplicateTypedKey => 2
+          _ => 1
+        },
+      )
     } else {
       assert_eq(sent, [(0, "/read")])
       assert_eq(decoded.val, if scenario is ExpiredObservation { 1 } else { 0 })
     }
     assert_eq(
       delays,
-      if scenario is AfterDelayedObservation {
-        [12L]
-      } else {
-        []
+      match scenario {
+        AfterDelayedObservation => [12L]
+        RetryAfterStatus => [0L]
+        _ => []
       },
     )
     let run = read.run.unwrap()
@@ -196,10 +249,10 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     assert_eq(spent.attempts, before.attempts + 1)
     assert_eq(
       spent.transferred_bytes - before.transferred_bytes,
-      if scenario is BeforeReceipt {
-        0L
-      } else {
-        4L
+      match scenario {
+        BeforeReceipt => 0L
+        DuplicateTypedKey => 8L
+        _ => 4L
       },
     )
     assert_true(retire_installed_source_read(read) is Err(_))

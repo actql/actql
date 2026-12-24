@@ -56,17 +56,6 @@ extern "js" fn kintone_http_failed(
   #|cause => ({ok: false, cause})
 
 ///|
-#export_name("clientProgramKintoneRequireHttpReadStatus")
-pub fn client_program_require_kintone_http_read_status(
-  status : Double,
-  code : String,
-) -> Unit {
-  if !@kintone_host.require_kintone_http_read_status(status) {
-    throw_kintone_http_error(code)
-  }
-}
-
-///|
 extern "js" fn kintone_observation_bytes(body : JsKintoneHttpValue) -> Int64 =
   #|body => body instanceof Uint8Array ? BigInt(body.byteLength) : -1n
 
@@ -89,7 +78,7 @@ pub fn client_program_kintone_require_bounded_http_read(
   max_bytes : Int32,
   code : String,
 ) -> JsKintoneHttpValue {
-  if !@kintone_host.require_kintone_http_read_status(status) {
+  if !@credential_io.accepted_credential_http_status(true, () => status, false) {
     throw_kintone_observation_error(code)
     panic()
   }

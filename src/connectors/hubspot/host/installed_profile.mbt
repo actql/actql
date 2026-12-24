@@ -5,11 +5,7 @@ pub let hubspot_source_profile_version : String = "actql-installed-hubspot-sourc
 pub struct HubSpotInstalledProfile {
   connector_id : String
   portal_id : String
-  site_path : String
   metadata_path : String
-  account_resource : String
-  properties_resource : String
-  account_wire : String
   resources : Map[String, String]
   metadata_limits : @catalog.PropertyLimits
   page_limits : @catalog.ObjectPageLimits
@@ -21,7 +17,6 @@ pub struct HubSpotInstalledProfile {
   wire_depth : Int32
   declaration_bytes : Int32
   declaration_nodes : Int32
-  secret_bytes : Int32
 }
 
 ///|
@@ -34,26 +29,22 @@ fn hubspot_portal_id(value : String) -> Bool {
 
 ///|
 pub fn read_hubspot_source_profile(
-  original : @decode.Cursor,
+  original : @local.InstalledHttpSourceProfile,
 ) -> Result[
   HubSpotInstalledProfile,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  let text = @credential.installed_credential_site_text
-  guard @decode.closed_object(original, [
-      "version", "connectorId", "portalId", "resources", "metadataPath", "siteProfilePath",
-      "metadataResources", "accountConfigurationWire", "limits", "queryAliases",
+  let text = @decode.nonempty_text_field
+  guard original.fields([
+      "connectorId", "portalId", "resources", "metadataPath", "metadataResources",
+      "queryAliases",
     ])
     is Ok(profile) &&
-    text(profile, "version") == Some(hubspot_source_profile_version) &&
     text(profile, "connectorId") is Some(connector_id) &&
     text(profile, "portalId") is Some(portal_id) &&
     hubspot_portal_id(portal_id) &&
-    @local.installed_http_source_absolute_path(profile, "siteProfilePath")
-    is Some(site_path) &&
     @local.installed_http_source_absolute_path(profile, "metadataPath")
     is Some(metadata_path) &&
-    text(profile, "accountConfigurationWire") is Some(account_wire) &&
     @decode.lookup(profile, "metadataResources") is Some(metadata_resources) &&
     @decode.closed_object(metadata_resources, ["account", "properties"])
     is Ok(metadata_resources) &&
@@ -62,16 +53,14 @@ pub fn read_hubspot_source_profile(
     account_resource != properties_resource &&
     @decode.lookup(profile, "resources") is Some(resource_list) &&
     @decode.array_length(resource_list) is Some(resource_count) &&
-    resource_count > 0 &&
-    @decode.lookup(profile, "limits") is Some(limits) else {
+    resource_count > 0 else {
     return Err(Profile)
   }
-  guard @decode.closed_object(limits, [
+  guard original.limits([
       "maxResponseBytes", "maxNodes", "maxDepth", "maxProperties", "maxNameUnits",
       "maxPages", "maxRows", "maxRequests", "perPage", "maxColumns", "maxCursorUnits",
       "maxValueNodes", "maxValueTextBytes", "maxRowsWireBytes", "maxRowsWireNodes",
       "maxRowsWireDepth", "maxObjects", "maxDeclarationBytes", "maxDeclarationNodes",
-      "maxSecretBytes",
     ])
     is Ok(limits) else {
     return Err(Limits)
@@ -100,7 +89,6 @@ pub fn read_hubspot_source_profile(
     positive(limits, "maxObjects") is Some(max_objects) &&
     positive(limits, "maxDeclarationBytes") is Some(declaration_bytes) &&
     positive(limits, "maxDeclarationNodes") is Some(declaration_nodes) &&
-    positive(limits, "maxSecretBytes") is Some(secret_bytes) &&
     max_pages <= max_requests &&
     per_page <= max_rows &&
     resource_count <= max_objects else {
@@ -124,11 +112,7 @@ pub fn read_hubspot_source_profile(
   Ok({
     connector_id,
     portal_id,
-    site_path,
     metadata_path,
-    account_resource,
-    properties_resource,
-    account_wire,
     resources,
     max_pages,
     max_rows,
@@ -138,7 +122,6 @@ pub fn read_hubspot_source_profile(
     wire_depth,
     declaration_bytes,
     declaration_nodes,
-    secret_bytes,
     metadata_limits: {
       max_bytes,
       max_nodes,
@@ -161,12 +144,7 @@ pub fn read_hubspot_source_profile(
 
 ///|
 pub fn hubspot_source_selected_files(
-  profile : @decode.Cursor,
+  profile : @local.InstalledHttpSourceProfile,
 ) -> Result[Array[String], @local.InstalledHttpSourceInstallationIssue] {
-  guard @decode.open_object(profile) is Ok(fields) &&
-    @local.installed_http_source_absolute_path(fields, "metadataPath")
-    is Some(path) else {
-    return Err(Profile)
-  }
-  Ok([path])
+  read_hubspot_source_profile(profile).map(original => [original.metadata_path])
 }

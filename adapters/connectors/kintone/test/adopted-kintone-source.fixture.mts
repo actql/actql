@@ -73,7 +73,7 @@ async function environment() {
 }
 
 type ReadCase = 'exact' | 'form-denied' | 'records-denied' | 'form-drift' | 'duplicate-id' |
-  'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'resolver-changed' | 'lost-page' |
+  'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'lost-page' |
   'provider-denied';
 
 async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdRecords?: () => Promise<void>) {
@@ -175,14 +175,13 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
   return {scratch, directory, configuration, account, observed, form, records};
 }
 
-async function openSdk(directory: string, changeToken = false) {
-  let resolutions = 0;
+async function openSdk(directory: string, resolveSourceSecret = async () => token) {
   return connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, resolveSourceSecret: async () =>
-      ++resolutions > 1 && changeToken ? 'foreign-app-token' : token}});
+    installation: {directory, resolveSourceSecret}});
 }
 
-async function openHttpsSdk(t: TestContext, fixture: Awaited<ReturnType<typeof adopt>>) {
+async function openHttpsSdk(t: TestContext, fixture: Awaited<ReturnType<typeof adopt>>,
+  resolveSourceSecret = async () => token) {
   const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
     await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
   const tls = await fixtureCertificates(fixture.scratch.path);
@@ -192,7 +191,7 @@ async function openHttpsSdk(t: TestContext, fixture: Awaited<ReturnType<typeof a
     authenticate: header => header === 'Bearer ' + bearer ? 'operator' : undefined,
     authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
       currentAccount: principal => principal === 'operator' ? fixture.account : undefined},
-    resolveSourceSecret: async () => token});
+    resolveSourceSecret});
   const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
   let stopped = false;
   const stop = async () => {
@@ -233,8 +232,11 @@ for (const {scenario, transport} of [
   test(`Adopted Kintone ${transport} publishes ${scenario} rows and reads the same Run in a separate process`, async t => {
     const fixture = await adopt(t, scenario, scenario === 'row-limit-empty');
     const {directory, configuration, observed, form, records} = fixture;
+    let resolutions = 0;
+    const resolveSourceSecret = async () => ++resolutions === 1 ? token : 'foreign-app-token';
     const opened = transport === 'Local'
-      ? {client: await openSdk(directory), stop: undefined} : await openHttpsSdk(t, fixture);
+      ? {client: await openSdk(directory, resolveSourceSecret), stop: undefined}
+      : await openHttpsSdk(t, fixture, resolveSourceSecret);
     const {client, stop} = opened;
     try {
       const before = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'});
@@ -253,6 +255,7 @@ for (const {scenario, transport} of [
       assert.deepEqual(observed(), [form, records, form, records, form]);
       const repeated = await client.startSource(sql, {format: 'sql', submissionRef: submission});
       assert.deepEqual(repeated.ref, execution.ref);
+      assert.equal(resolutions, 1);
       await Promise.all([
         writeFile(join(configuration, 'sdk-run.json'), JSON.stringify(execution.ref), {flag: 'wx'}),
         writeFile(join(configuration, 'sdk-submission.json'), JSON.stringify(submission), {flag: 'wx'}),
@@ -274,13 +277,11 @@ for (const {scenario, transport} of [
 
 const rejected = [
   {scenario: 'form-denied', forms: 0, pages: 0},
-  {scenario: 'records-denied', forms: 0, pages: 0},
   {scenario: 'form-drift', forms: 2, pages: 1, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE'},
   {scenario: 'duplicate-id', forms: 2, pages: 2, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE'},
   {scenario: 'last-request', forms: 2, pages: 2, code: 'ACTQL_E_EXECUTION_LIMIT'},
   {scenario: 'last-page-full', forms: 3, pages: 2, code: 'ACTQL_E_EXECUTION_LIMIT'},
   {scenario: 'row-limit-extra', forms: 2, pages: 2, code: 'ACTQL_E_SOURCE_ROW_LIMIT'},
-  {scenario: 'resolver-changed', forms: 1, pages: 0},
   {scenario: 'lost-page', forms: 1, pages: 1, code: 'ACTQL_E_SOURCE_READ_UNAVAILABLE'},
   {scenario: 'provider-denied', forms: 1, pages: 1, code: 'ACTQL_E_SOURCE_HTTP_REJECTED'},
 ] as const;
@@ -289,7 +290,7 @@ for (const refusal of rejected) {
   const {scenario, forms, pages} = refusal;
   test(`Adopted Kintone refuses ${scenario} and stops the original read`, async t => {
     const {scratch, directory, observed, form, records} = await adopt(t, scenario);
-    const client = await openSdk(directory, scenario === 'resolver-changed');
+    const client = await openSdk(directory);
     try {
       const submissionRef = client.newSubmission({nonce: 'kintone-adopted-refusal'});
       const execution = await client.startSource(sql, {format: 'sql', submissionRef});
@@ -311,6 +312,36 @@ for (const refusal of rejected) {
     scratch.passed();
   });
 }
+
+test('Adopted Kintone refuses missing Records permission before Run admission', async t => {
+  const {scratch, directory, configuration, observed} = await adopt(t, 'records-denied');
+  const client = await openSdk(directory);
+  const problem = {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'};
+  const submissionRef = client.newSubmission({nonce: 'kintone-records-denied'});
+  try {
+    const submit = () => client.startSource(sql, {format: 'sql', submissionRef});
+    await assert.rejects(submit(), {code: 'SubmissionPreparationFailed'});
+    const first = await client.lookupSubmission(submissionRef);
+    assert.equal(first.kind, 'preparation_failed');
+    assert.deepEqual(first.submissionRef, submissionRef);
+    assert.deepEqual(first.problem, problem);
+    assert.deepEqual(observed(), []);
+    await assert.rejects(submit(), {code: 'SubmissionPreparationFailed'});
+    assert.deepEqual(await client.lookupSubmission(submissionRef), first);
+    await writeFile(join(configuration, 'denied-submission.json'), JSON.stringify(submissionRef), {flag: 'wx'});
+  } finally {
+    await client.close();
+  }
+  const running = native(configuration, 'lookup-submission', '--submission-ref-file', 'denied-submission.json');
+  assert.notEqual(running.child.pid, process.pid);
+  const cold = JSON.parse((await running).stdout);
+  assert.equal(cold.phase, 'preparation_failed');
+  assert.deepEqual(cold.problem, problem);
+  assert.equal(cold.ref, undefined);
+  assert.deepEqual(observed(), []);
+  t.diagnostic(JSON.stringify({phase: cold.phase, problem: cold.problem, coldLookup: true, sends: observed().length}));
+  scratch.passed();
+});
 
 test('Adopted Kintone cancels the held original Records page without publishing or requesting another page', async t => {
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();

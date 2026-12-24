@@ -154,7 +154,6 @@ pub fn Client::request_with_bearer(
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
   authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
-  check_secret~ : ((Bytes) -> Bool)? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   ignore(request_target)
   ignore(response_headers)
@@ -163,7 +162,6 @@ pub fn Client::request_with_bearer(
   ignore(adopted_ca)
   ignore(direct_origin)
   ignore(authentication)
-  ignore(check_secret)
   Err(UnsupportedTarget)
 }
 
@@ -349,4 +347,23 @@ pub fn Client::request_with_adopted_mtls(
   _body : Bytes,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   Err(UnsupportedTarget)
+}
+
+///|
+pub fn Client::read_http_credential_file(
+  _self : Self,
+  _path : String,
+  _maximum_bytes : Int32,
+) -> Result[Bytes, NativeHttpIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn clear_native_http_credential(_bytes : Bytes) -> Unit {
+  ()
+}
+
+///|
+pub fn Client::credential_file_returned(_self : Self) -> Bool {
+  false
 }

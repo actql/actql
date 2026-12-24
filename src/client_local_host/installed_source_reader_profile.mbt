@@ -242,66 +242,37 @@ pub(all) struct InstalledHttpSourceReaderSizing {
   columns : Int32
   declaration_bytes : Int32
   declaration_nodes : Int32
-  secret_bytes : Int32
-  max_pages : Int32
-  max_responses : Int32
   followups : InstalledHttpSourceFollowupSizing?
 }
 
 ///|
-pub struct InstalledHttpSourceReaderPlan {
-  capacity : @execution.ExecutionCapacity
-  input_limits : @row_source_host.RowInputLimits
-  bounds : InstalledHttpSourceReadBounds
-}
-
-///|
-pub fn InstalledJsonSourceReaderPolicy::plan(
+pub fn InstalledJsonSourceReaderPolicy::capacity(
   self : Self,
   sizing : InstalledHttpSourceReaderSizing,
-) -> Result[InstalledHttpSourceReaderPlan, InstalledHttpSourceInstallationIssue] {
-  let { limits, columns, secret_bytes, .. } = sizing
+) -> Result[@execution.ExecutionCapacity, InstalledHttpSourceInstallationIssue] {
+  let { limits, columns, .. } = sizing
   guard limits.within(self.limits) &&
     sizing.columns <= self.columns &&
     sizing.declaration_bytes <= self.declaration_bytes &&
-    sizing.declaration_nodes <= self.declaration_nodes &&
-    secret_bytes <= self.secret_bytes &&
-    secret_bytes <=
-    @publication_host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes else {
+    sizing.declaration_nodes <= self.declaration_nodes else {
     return Err(Limits)
   }
   let capacity = match sizing.followups {
     None =>
       installed_json_source_reader_capacity_for_limits(
-        limits, columns, secret_bytes, installed_source_response_workspace,
+        limits, columns, 0, installed_source_response_workspace,
       )
     Some(followups) =>
       installed_followup_source_reader_capacity(
         limits,
         columns,
-        secret_bytes,
+        0,
         followups.max_children_per_page,
         followups.max_body_bytes,
       )
   }
-  guard capacity is Some(capacity) else { return Err(Limits) }
-  let input_limits = installed_row_input_policy(
-    limits.max_rows,
-    limits.response_bytes,
-    limits.response_nodes,
-    limits.response_depth,
-    limits.page_rows,
-  )
-  Ok({
-    capacity,
-    input_limits,
-    bounds: {
-      page: input_limits.page,
-      max_rows: limits.max_rows,
-      max_pages: sizing.max_pages,
-      max_responses: sizing.max_responses,
-      transfer_bytes: limits.total_response_bytes,
-      execution_bytes: limits.response_bytes.to_int64(),
-    },
-  })
+  match capacity {
+    Some(capacity) => Ok(capacity)
+    None => Err(Limits)
+  }
 }

@@ -46,8 +46,11 @@ fn hubspot_fixture_adoption(
   fund : (Int64, Int64) -> Bool,
 ) -> @local.InstalledHttpSourceAdoption {
   {
-    profile: hubspot_fixture_cursor(profile_wire),
-    site: hubspot_fixture_cursor("{}"),
+    profile: @local.installed_http_source_profile(
+      hubspot_fixture_cursor(profile_wire),
+    ),
+    origin: "https://hubspot.invalid",
+    site_fields: Map([]),
     files: Map([
       (
         "/adopted/hubspot-original.json",
@@ -56,14 +59,6 @@ fn hubspot_fixture_adoption(
     ]),
     fund,
   }
-}
-
-///|
-fn hubspot_fixture_response(
-  body : Bytes,
-  status~ : Int32 = 200,
-) -> @http.Response {
-  { accepted: status == 200, status, headers: [], body, }
 }
 
 ///|
@@ -81,8 +76,6 @@ test "HubSpot binds adopted account and exact object metadata before projection"
   assert_eq(hubspot_source_selected_files(adoption.profile).unwrap(), [
     "/adopted/hubspot-original.json",
   ])
-  assert_eq(profile.account_resource, "account-details")
-  assert_eq(profile.properties_resource, "object-properties")
   let objects = load_hubspot_source_original(
     profile, adoption, "https://hubspot.invalid",
   ).unwrap()
@@ -117,7 +110,7 @@ test "HubSpot binds adopted account and exact object metadata before projection"
 ///|
 test "HubSpot page codec keeps exact paths, remaining rows, source keys and values" {
   let profile = read_hubspot_source_profile(
-    hubspot_fixture_cursor(profile_wire),
+    @local.installed_http_source_profile(hubspot_fixture_cursor(profile_wire)),
   ).unwrap()
   let catalog = @catalog.project_properties(
     company_properties,
@@ -149,7 +142,7 @@ test "HubSpot page codec keeps exact paths, remaining rows, source keys and valu
       #| {"results":[{"id":"9007199254740993","archived":false,"properties":{"amount":"9007199254740993.01","tags":"a;b"}}],"paging":{"next":{"after":"opaque","link":"https://foreign.invalid/"}}}
     ),
   )
-  let page = read.observe_page(hubspot_fixture_response(body), 1L).unwrap()
+  let page = read.observe_page(body, 1L).unwrap()
   assert_eq(page.next_after, Some("opaque"))
   assert_eq(page.row_keys, ["9007199254740993"])
   assert_eq(
@@ -158,16 +151,12 @@ test "HubSpot page codec keeps exact paths, remaining rows, source keys and valu
       #|[{"id":"9007199254740993","amount":"9007199254740993.0100000000","tags":["a","b"]}]
     ),
   )
-  assert_true(
-    read.observe_page(hubspot_fixture_response(body, status=403), 1L)
-    is Err(HttpStatus(403)),
-  )
 }
 
 ///|
 test "HubSpot rejects changed account and property observations" {
   let profile = read_hubspot_source_profile(
-    hubspot_fixture_cursor(profile_wire),
+    @local.installed_http_source_profile(hubspot_fixture_cursor(profile_wire)),
   ).unwrap()
   let catalog = @catalog.project_properties(
     company_properties,
@@ -175,20 +164,11 @@ test "HubSpot rejects changed account and property observations" {
     profile.metadata_limits,
   ).unwrap()
   let read = prepare_hubspot_source_read(profile, catalog, ["id"], 1024).unwrap()
+  assert_true(read.observe_account(b"{\"portalId\":7}") is Ok(_))
+  assert_true(read.observe_account(b"{\"portalId\":8}") is Err(InvalidResponse))
+  assert_true(read.observe_properties(company_properties) is Ok(_))
   assert_true(
-    read.observe_account(hubspot_fixture_response(b"{\"portalId\":7}")) is Ok(_),
-  )
-  assert_true(
-    read.observe_account(hubspot_fixture_response(b"{\"portalId\":8}"))
-    is Err(InvalidResponse),
-  )
-  assert_true(
-    read.observe_properties(hubspot_fixture_response(company_properties))
-    is Ok(_),
-  )
-  assert_true(
-    read.observe_properties(hubspot_fixture_response(contact_properties))
-    is Err(InvalidResponse),
+    read.observe_properties(contact_properties) is Err(InvalidResponse),
   )
 }
 
@@ -204,40 +184,39 @@ test "HubSpot sends the same properties verification after its last row" {
   let routes = prepare_hubspot_read_routes(
     profile, "https://hubspot.invalid", originals,
   ).unwrap()
-  let codec = prepare_hubspot_source_read(
+  let pages = prepare_hubspot_source_read(
       profile,
       originals[0].catalog,
       ["id"],
       routes.target_bytes,
     )
     .unwrap()
-    .codec(hubspot_reader_sizing(profile, routes))
+    .pages(hubspot_reader_sizing(profile, routes))
     .unwrap()
-  let price = codec.response_capacity.unwrap()
-  let account = (codec.request)(None, 2L).unwrap()
+  let account = pages.request(None, 2L).unwrap()
   assert_eq(account.path, "/account-info/v3/details")
-  let response = hubspot_fixture_response(body)
-  ignore(price(account, response).unwrap())
-  assert_true((codec.consume)(account, response, 2L) is Ok(Observation))
-  let properties = (codec.request)(None, 2L).unwrap()
-  let response = hubspot_fixture_response(company_properties)
-  ignore(price(properties, response).unwrap())
-  assert_true((codec.consume)(properties, response, 2L) is Ok(Observation))
-  let page = (codec.request)(None, 2L).unwrap()
+  let response = body
+  ignore(pages.price(account, response).unwrap())
+  assert_true(pages.decode_body(account, response, 2L) is Ok(Observation))
+  let properties = pages.request(None, 2L).unwrap()
+  let response = company_properties
+  ignore(pages.price(properties, response).unwrap())
+  assert_true(pages.decode_body(properties, response, 2L) is Ok(Observation))
+  let page = pages.request(None, 2L).unwrap()
   let body = b"{\"results\":[{\"id\":\"2\",\"archived\":false,\"properties\":{}},{\"id\":\"1\",\"archived\":false,\"properties\":{}}]}"
-  let response = hubspot_fixture_response(body)
-  ignore(price(page, response).unwrap())
-  guard (codec.consume)(page, response, 2L) is Ok(Rows(rows)) &&
+  let response = body
+  ignore(pages.price(page, response).unwrap())
+  guard pages.decode_body(page, response, 2L) is Ok(Rows(rows)) &&
     rows.position is Verify(verification, FinishAfterVerification) else {
     fail("final rows did not request verification")
   }
   assert_eq(rows.row_count, 2)
   assert_eq(rows.row_keys, ["2", "1"])
   assert_eq(verification.path, properties.path)
-  let response = hubspot_fixture_response(contact_properties)
-  ignore(price(verification, response).unwrap())
+  let response = contact_properties
+  ignore(pages.price(verification, response).unwrap())
   assert_true(
-    (codec.consume)(verification, response, 0L) is Err(InvalidResponse),
+    pages.decode_body(verification, response, 0L) is Err(InvalidResponse),
   )
 }
 
@@ -266,9 +245,6 @@ test "HubSpot declares only the selected exact route and the original metadata r
     objects.route is SelectedExactPath(object_paths) else {
     fail("HubSpot declaration did not bind exact adopted routes")
   }
-  assert_eq(account.metadata_resource, Some("account-details"))
-  assert_eq(properties.metadata_resource, Some("object-properties"))
-  assert_eq(objects.metadata_resource, None)
   assert_eq(
     properties_paths.get("contact_records"),
     Some("/crm/v3/properties/contacts"),
@@ -286,45 +262,6 @@ test "HubSpot declares only the selected exact route and the original metadata r
     Some("/crm/v3/objects/company%2Brecords"),
   )
   assert_eq(object_paths.get("companies"), None)
-  assert_eq(routes.operations.map(operation => operation.max_responses), [
-    1, 2, 2,
-  ])
-}
-
-///|
-fn hubspot_fixture_site(secret_fields : String) -> @decode.Cursor {
-  hubspot_fixture_cursor(
-    (
-      $|{"version":"actql-installed-hubspot-site/0.1","apiOrigin":"https://hubspot.invalid","credentialAuthorityId":"fixture","credentialKeyId":"key","credentialPrivateKeyPath":"/adopted/key","environment":"test","journalRoot":"/adopted/journal","namespaceId":"hubspot-read","siteKey":"hubspot-fixture","siteGeneration":1\{secret_fields}}
-    ),
-  )
-}
-
-///|
-test "HubSpot lends the original token environment or the standard secret selection" {
-  let metadata = hubspot_fixture_metadata(
-    @base64.encode(b"{\"portalId\":7}".exact_view()),
-  )
-  let configuration = hubspot_fixture_adoption(metadata, (_, _) => true)
-  let admit = fields => {
-    admit_hubspot_source_definition({
-      ..configuration,
-      site: hubspot_fixture_site(fields),
-    })
-  }
-  assert_true(
-    admit(",\"tokenEnvironment\":\"HUBSPOT_TEST_TOKEN_1\"").unwrap().secret
-    is Environment("HUBSPOT_TEST_TOKEN_1"),
-  )
-  assert_true(
-    admit(",\"credentialSecretPath\":\"/adopted/secret\"").unwrap().secret
-    is File("/adopted/secret"),
-  )
-  assert_true(admit("").unwrap().secret is Resolver)
-  assert_true(
-    admit(",\"tokenEnvironment\":\"not-an-environment-name\"") is Err(Site),
-  )
-  assert_true(admit(",\"tokenEnvironment\":null") is Err(Site))
 }
 
 ///|
@@ -333,51 +270,39 @@ test "HubSpot admits two funded views and quotes the charged original properties
   let metadata = hubspot_fixture_metadata(
     @base64.encode(account_body.exact_view()),
   )
-  let configuration = hubspot_fixture_adoption(metadata, (_, _) => true)
-  let adoption = {
-    ..configuration,
-    site: hubspot_fixture_site(",\"credentialSecretPath\":\"/adopted/secret\""),
-  }
+  let adoption = hubspot_fixture_adoption(metadata, (_, _) => true)
   let definition = admit_hubspot_source_definition(adoption).unwrap()
   let resources = definition.declaration.views.map(view => view.resource)
   resources.sort()
   assert_eq(resources, ["company_records", "contact_records"])
-  assert_eq(definition.bounds.max_pages, 2)
-  assert_eq(definition.bounds.max_responses, 5)
-  assert_eq(definition.bounds.transfer_bytes, 20480L)
   let profile = read_hubspot_source_profile(adoption.profile).unwrap()
   let originals = load_hubspot_source_original(
     profile,
     adoption,
-    definition.origin,
+    adoption.origin,
   ).unwrap()
-  let routes = prepare_hubspot_read_routes(
-    profile,
-    definition.origin,
-    originals,
-  ).unwrap()
+  let routes = prepare_hubspot_read_routes(profile, adoption.origin, originals).unwrap()
   let sizing = hubspot_reader_sizing(profile, routes)
-  let codec = prepare_hubspot_source_read(
+  let pages = prepare_hubspot_source_read(
       profile,
       originals[0].catalog,
       ["id", "amount"],
       routes.target_bytes,
     )
     .unwrap()
-    .codec(sizing)
+    .pages(sizing)
     .unwrap()
-  let price = codec.response_capacity.unwrap()
-  let account = (codec.request)(None, 2L).unwrap()
-  let response = hubspot_fixture_response(account_body)
-  let first = price(account, response).unwrap()
+  let account = pages.request(None, 2L).unwrap()
+  let response = account_body
+  let first = pages.price(account, response).unwrap()
   assert_true(first.retained_bytes > definition.capacity.retained_bytes)
-  assert_true((codec.consume)(account, response, 2L) is Ok(Observation))
-  let properties = (codec.request)(None, 2L).unwrap()
-  let response = hubspot_fixture_response(company_properties)
-  let funded = price(properties, response).unwrap()
+  assert_true(pages.decode_body(account, response, 2L) is Ok(Observation))
+  let properties = pages.request(None, 2L).unwrap()
+  let response = company_properties
+  let funded = pages.price(properties, response).unwrap()
   assert_true(funded.retained_bytes > first.retained_bytes)
-  assert_true((codec.consume)(properties, response, 2L) is Ok(Observation))
-  let page = (codec.request)(None, 2L).unwrap()
+  assert_true(pages.decode_body(properties, response, 2L) is Ok(Observation))
+  let page = pages.request(None, 2L).unwrap()
   assert_eq(
     page.path,
     "/crm/v3/objects/company%2Brecords?archived=false&limit=2&properties=amount",
@@ -385,9 +310,9 @@ test "HubSpot admits two funded views and quotes the charged original properties
 }
 
 ///|
-test "HubSpot keeps the legacy 102-column quote on each original response" {
+test "HubSpot keeps the legacy 102-column protocol quote on each original response" {
   let original = read_hubspot_source_profile(
-    hubspot_fixture_cursor(profile_wire),
+    @local.installed_http_source_profile(hubspot_fixture_cursor(profile_wire)),
   ).unwrap()
   let profile : HubSpotInstalledProfile = {
     ..original,
@@ -452,39 +377,51 @@ test "HubSpot keeps the legacy 102-column quote on each original response" {
   assert_eq(routes.target_bytes, 5986)
   assert_eq(routes.columns, 102)
   let sizing = hubspot_reader_sizing(profile, routes)
-  assert_eq(sizing.initial_capacity().unwrap().retained_bytes, 148922L)
+  // This fixture's original quote included 128 UTF16 credential units.
+  // They are now funded by the shared Source owner.
+  let credential_bytes = 256L
+  assert_eq(
+    sizing.initial_capacity().unwrap().retained_bytes + credential_bytes,
+    148922L,
+  )
   let columns = ["id"] + names
-  let codec = prepare_hubspot_source_read(
+  let pages = prepare_hubspot_source_read(
       profile,
       catalog,
       columns,
       routes.target_bytes,
     )
     .unwrap()
-    .codec(sizing)
+    .pages(sizing)
     .unwrap()
-  let price = codec.response_capacity.unwrap()
-  let account = hubspot_fixture_response(
-    b"{\"portalId\":7,\"accountType\":\"STANDARD\"}",
+  let account = b"{\"portalId\":7,\"accountType\":\"STANDARD\"}"
+  let properties = property_body
+  let data = data_body
+  let request = pages.request(None, 2L).unwrap()
+  assert_eq(
+    pages.price(request, account).unwrap().retained_bytes + credential_bytes,
+    279280L,
   )
-  let properties = hubspot_fixture_response(property_body)
-  let data = hubspot_fixture_response(data_body)
-  let request = (codec.request)(None, 2L).unwrap()
-  assert_eq(price(request, account).unwrap().retained_bytes, 279280L)
-  assert_true((codec.consume)(request, account, 2L) is Ok(Observation))
-  let request = (codec.request)(None, 2L).unwrap()
-  assert_eq(price(request, properties).unwrap().retained_bytes, 1582021L)
-  assert_true((codec.consume)(request, properties, 2L) is Ok(Observation))
-  let request = (codec.request)(None, 2L).unwrap()
-  assert_eq(price(request, data).unwrap().retained_bytes, 4261749L)
-  guard (codec.consume)(request, data, 2L) is Ok(Rows(page)) &&
+  assert_true(pages.decode_body(request, account, 2L) is Ok(Observation))
+  let request = pages.request(None, 2L).unwrap()
+  assert_eq(
+    pages.price(request, properties).unwrap().retained_bytes + credential_bytes,
+    1582021L,
+  )
+  assert_true(pages.decode_body(request, properties, 2L) is Ok(Observation))
+  let request = pages.request(None, 2L).unwrap()
+  assert_eq(
+    pages.price(request, data).unwrap().retained_bytes + credential_bytes,
+    4261749L,
+  )
+  guard pages.decode_body(request, data, 2L) is Ok(Rows(page)) &&
     page.position is Verify(verification, FinishAfterVerification) else {
     fail("the quoted wide row did not reach final verification")
   }
   assert_eq(page.row_count, 1)
   assert_eq(page.row_keys, ["9007199254740993"])
-  let final_cost = price(verification, properties).unwrap()
-  assert_eq(final_cost.retained_bytes, 7603112L)
-  assert_eq(final_cost.execution_bytes, 7691772L)
-  assert_true((codec.consume)(verification, properties, 1L) is Ok(Verified))
+  let final_cost = pages.price(verification, properties).unwrap()
+  assert_eq(final_cost.retained_bytes + credential_bytes, 7603112L)
+  assert_eq(final_cost.execution_bytes + credential_bytes, 7691772L)
+  assert_true(pages.decode_body(verification, properties, 1L) is Ok(Verified))
 }

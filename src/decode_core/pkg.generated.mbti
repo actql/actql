@@ -36,6 +36,8 @@ pub fn closed_object_construction_extent(Cursor, Int32, Int32) -> @decode_shape.
 
 pub fn closed_object_field_construction_extent(Int32?, Int32, Int64) -> @decode_shape.CollectionConstructionExtent?
 
+pub fn closed_object_without(Cursor, Array[String], Array[String]) -> Result[ObjectView, Issue]
+
 pub fn cursor_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
 pub fn cursor_issue_path(Cursor, key? : String) -> FixedArray[@source_value.PathSegment]
@@ -77,6 +79,8 @@ pub fn issue_path_construction_extent(Int64) -> @decode_shape.CollectionConstruc
 pub fn lookup(ObjectView, String) -> Cursor?
 
 pub fn lookup_original_field(Cursor, String) -> Cursor?
+
+pub fn nonempty_text_field(ObjectView, String) -> String?
 
 pub fn object_field_names(Cursor) -> Result[Array[String], Issue]
 

@@ -281,7 +281,7 @@ fn installed_source_reader_retained_inventory(
   cursor_progress~ : Bool = false,
   codec_identities~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
-  guard limits.positive() && columns > 0 && secret_bytes > 0 else {
+  guard limits.positive() && columns > 0 && secret_bytes >= 0 else {
     return None
   }
   let response = limits.response_bytes.to_int64()
@@ -501,6 +501,7 @@ fn installed_json_source_reader_capacity_with_decoder(
   codec_identities~ : Bool = false,
   streamed~ : (Int64, Int32, Int32)? = None,
 ) -> @execution.ExecutionCapacity? {
+  guard secret_bytes > 0 else { return None }
   InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
     installed_json_source_reader_capacity_for_limits(
       limits,
@@ -838,6 +839,7 @@ pub fn installed_json_followup_source_reader_capacity(
   max_children_per_page : Int32,
   max_child_body_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
+  guard secret_bytes > 0 else { return None }
   InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
     installed_followup_source_reader_capacity(
       limits, columns, secret_bytes, max_children_per_page, max_child_body_bytes,
@@ -1065,6 +1067,43 @@ pub fn installed_native_source_reader_capacity(
 /// no generic JSON row serialization or a second raw decoder is selected.
 /// A missing native constructor quote remains unavailable, never zero/default.
 pub fn InstalledJsonSourceReaderLimits::native_capacity(
+  self : Self,
+  columns : Int32,
+  secret_bytes : Int32,
+  native : @execution.ExecutionCapacity?,
+  received~ : (Int64, Int32)? = None,
+  max_query_bytes~ : Int32 = 0,
+) -> @execution.ExecutionCapacity? {
+  guard secret_bytes > 0 else { return None }
+  self.native_capacity_with_secret(
+    columns,
+    secret_bytes,
+    native,
+    received~,
+    max_query_bytes~,
+  )
+}
+
+///|
+/// The installed HTTP Host quotes and owns credentials separately.
+pub fn InstalledJsonSourceReaderLimits::native_http_capacity(
+  self : Self,
+  columns : Int32,
+  native : @execution.ExecutionCapacity?,
+  received~ : (Int64, Int32)? = None,
+  max_query_bytes~ : Int32 = 0,
+) -> @execution.ExecutionCapacity? {
+  self.native_capacity_with_secret(
+    columns,
+    0,
+    native,
+    received~,
+    max_query_bytes~,
+  )
+}
+
+///|
+fn InstalledJsonSourceReaderLimits::native_capacity_with_secret(
   self : Self,
   columns : Int32,
   secret_bytes : Int32,
