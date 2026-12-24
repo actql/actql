@@ -178,6 +178,66 @@ pub(all) enum NativeStandardRunPublicationIssue {
 }
 
 ///|
+/// Select the retained Compute sequences and rate policies on this same DAG.
+/// A physical input provider is independent of the implementations offered here.
+pub fn prepare_native_standard_compute_dispatch(
+  original_graph : @strategy.CheckedDAG,
+  graph : @strategy.CheckedDAG,
+  ledger : @resources.Ledger,
+  generated : Array[@execution.GeneratedSequence],
+  limits : @duckdb_standard_host.TaskDispatchLimits,
+  profiles : Array[@duckdb_standard_host.DispatchEstimateProfile],
+  local_original~ : (
+    @connector.CapabilityRegistry,
+    @local_driver.LocalDispatchPreparation,
+  )? = None,
+) -> Result[
+  (
+    @duckdb_standard_host.StrategyDispatchPreparation,
+    Array[@duckdb_standard_host.DispatchEstimateProfile],
+  ),
+  NativeStandardStrategyRunIssue,
+] {
+  let original_first = @strategy.graph_captured_prefix(original_graph)
+  let original_count = @strategy.graph_task_count(original_graph)
+  // A single trusted profile applies uniformly; otherwise each original
+  // Compute task must have its own profile, with none silently ignored.
+  if generated.length() != original_count ||
+    (
+      profiles.length() != 1 &&
+      profiles.length() != original_count - original_first
+    ) {
+    return Err(InvalidSelection)
+  }
+  let selected : Array[@execution.GeneratedSequence] = []
+  let estimates : Array[@duckdb_standard_host.DispatchEstimateProfile] = []
+  let first = @strategy.graph_captured_prefix(graph)
+  for task in first..<@strategy.graph_task_count(graph) {
+    guard @strategy.graph_task_original_index(graph, task) is Some(original) &&
+      generated.get(original) is Some(sequence) else {
+      return Err(InvalidSelection)
+    }
+    let estimate = if profiles.length() == 1 {
+      profiles.get(0)
+    } else {
+      profiles.get(original - original_first)
+    }
+    guard estimate is Some(profile) else { return Err(InvalidSelection) }
+    selected.push(sequence)
+    estimates.push(profile)
+  }
+  @duckdb_standard_host.prepare_declared_strategy_dispatch(
+    graph,
+    ledger,
+    selected,
+    limits,
+    local_original~,
+  )
+  .map(value => (value, estimates))
+  .map_err(issue => Dispatch(issue))
+}
+
+///|
 pub fn open_native_standard_strategy_run(
   dispatch : @duckdb_standard_host.StrategyHostDispatch,
   import_limits : NativeComputeImportLimits,
