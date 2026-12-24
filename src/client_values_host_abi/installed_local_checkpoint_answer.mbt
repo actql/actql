@@ -1,6 +1,6 @@
 ///|
 // The registered Host owns authority, signatures, and the answer Write.
-// A temporary HTTPS connection can return its remaining cleanup to the Host.
+// An acknowledged Work connection can return its remaining cleanup to the Host.
 priv struct InstalledLocalCheckpointAnswerWork {
   mut connection : @host.ClientLocalConnectionLease?
   publication_store : InstalledLocalStoreAccess
@@ -10,7 +10,7 @@ priv struct InstalledLocalCheckpointAnswerWork {
 }
 
 ///|
-fn InstalledLocalRuntime::return_https_checkpoint_connection(
+fn InstalledLocalRuntime::return_checkpoint_work_connection(
   self : Self,
   connection : @host.ClientLocalConnectionLease,
 ) -> Unit {
@@ -266,12 +266,7 @@ pub fn client_installed_configured_https_resolve(
   }
   let reviewer = Some((principal, () => current_account(principal)))
   resolve_installed_checkpoint_batch(original, None, reviewer, items, now, targets => {
-    guard original.connections.connect() is Some(connection) else {
-      return Err(Adoption(Closed))
-    }
-    let lease = { original, connection, owns_runtime: false, }
-    let release = () => original.return_https_checkpoint_connection(connection)
-    let started = lease.start_original_checkpoint_targets(
+    original.start_checkpoint_work(
       targets,
       now,
       yield_turn,
@@ -279,18 +274,6 @@ pub fn client_installed_configured_https_resolve(
       configured_reviewer=reviewer,
       effect_current_account=Some(current_account),
     )
-    if started is Ok(Some(work)) {
-      @js_async.Promise::from_async(() => {
-        defer release()
-        work.wait() catch {
-          _ => ()
-        }
-      })
-      |> ignore
-    } else {
-      release()
-    }
-    started.map(_ => ())
   })
 }
 

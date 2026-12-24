@@ -263,7 +263,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       resolve({principalId, items, signal}) {
         signal?.throwIfAborted();
         const result = abi.clientInstalledConfiguredHttpsResolve(
-          original, principalId, currentAccount, items, now, () => sleep(0, true), site?.request(signal));
+          original, principalId, currentAccount, items, now, () => sleep(0, true), site?.request(undefined));
         return JSON.parse(operationReply(result));
       },
       lookupRequest({principalId, requestId}) {

@@ -9,10 +9,48 @@ pub fn client_installed_local_resolve(
   site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
   resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-    lease
-    .start_original_checkpoint_targets(targets, now, yield_turn, site)
-    .map(_ => ())
+    lease.original.start_checkpoint_work(targets, now, yield_turn, site)
   })
+}
+
+///|
+/// Both callers hand off a committed answer to a Host-owned Work lease only
+/// after returning the answer Read. Connection closure can then be independent.
+fn InstalledLocalRuntime::start_checkpoint_work(
+  original : Self,
+  targets : Array[@installed_host.NativeLocalCheckpointSelection],
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)? = None,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  guard !targets.is_empty() else { return Ok(()) }
+  guard original.connections.connect() is Some(connection) else {
+    return Err(Adoption(Closed))
+  }
+  let lease = { original, connection, owns_runtime: false, }
+  let release = () => original.return_checkpoint_work_connection(connection)
+  let started = lease.start_original_checkpoint_targets(
+    targets,
+    now,
+    yield_turn,
+    site,
+    configured_reviewer~,
+    effect_current_account~,
+  )
+  if started is Ok(Some(work)) {
+    @js_async.Promise::from_async(() => {
+      defer release()
+      work.wait() catch {
+        _ => ()
+      }
+    })
+    |> ignore
+  } else {
+    release()
+  }
+  started.map(_ => ())
 }
 
 ///|

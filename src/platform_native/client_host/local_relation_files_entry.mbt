@@ -87,10 +87,17 @@ pub async fn[T] NativeLocalSiteReadRequest::with_physical_stop(
   stop : () -> Unit,
   drive : async () -> T noraise,
 ) -> T noraise {
-  guard self.read_scope is Some(scope) &&
-    scope.access.base.operation.receiver.source_control is Some(control) else {
-    return drive()
-  }
+  guard self.read_scope is Some(scope) else { return drive() }
+  scope.access.base.operation.with_physical_stop(stop, drive)
+}
+
+///|
+async fn[T] NativeLocalStoreOperation::with_physical_stop(
+  self : Self,
+  stop : () -> Unit,
+  drive : async () -> T noraise,
+) -> T noraise {
+  guard self.receiver.source_control is Some(control) else { return drive() }
   let previous = control.stop
   control.stop = Some(() => {
     stop()
@@ -105,6 +112,15 @@ pub async fn[T] NativeLocalSiteReadRequest::with_physical_stop(
     stop()
   }
   drive()
+}
+
+///|
+/// Ask the active physical child to return without recording Run cancellation
+/// or treating the notification as a physical acknowledgement.
+pub fn NativeLocalStoreOperation::request_work_return(self : Self) -> Unit {
+  if self.receiver.source_control is Some({ stop: Some(stop), .. }) {
+    stop()
+  }
 }
 
 ///|

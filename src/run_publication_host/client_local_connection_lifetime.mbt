@@ -2,6 +2,7 @@
 struct ClientLocalConnectionOwner {
   mut accepting : Bool
   mut live_connections : Int32
+  returned : @async.Cond
 }
 
 ///|
@@ -19,7 +20,7 @@ struct ClientLocalConnectionLease {
 
 ///|
 pub fn ClientLocalConnectionOwner::new() -> Self {
-  { accepting: true, live_connections: 0, }
+  { accepting: true, live_connections: 0, returned: @async.Cond(), }
 }
 
 ///|
@@ -51,6 +52,9 @@ pub fn ClientLocalConnectionLease::release(self : Self) -> Unit {
   if self.state is Sealed {
     self.owner.live_connections -= 1
     self.state = Released
+    if self.owner.live_connections == 0 {
+      self.owner.returned.broadcast()
+    }
   }
 }
 
@@ -61,6 +65,30 @@ pub fn ClientLocalConnectionOwner::begin_close(self : Self) -> Bool {
   if self.live_connections != 0 {
     return false
   }
-  self.accepting = false
+  self.stop_accepting()
   true
+}
+
+///|
+pub fn ClientLocalConnectionOwner::stop_accepting(self : Self) -> Unit {
+  self.accepting = false
+}
+
+///|
+/// A deadline retires only this wait. Outstanding leases still own return.
+pub async fn ClientLocalConnectionOwner::await_returns(
+  self : Self,
+  milliseconds : Int32,
+) -> Bool noraise {
+  if self.live_connections == 0 {
+    return true
+  }
+  (@async.with_timeout_opt(milliseconds, () => {
+    while self.live_connections != 0 {
+      self.returned.wait()
+    }
+  }) catch {
+    _ => None
+  })
+  is Some(_)
 }

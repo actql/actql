@@ -23,3 +23,22 @@ test "Local connection leases close independently of the Host" {
   assert_true(owner.begin_close())
   assert_true(owner.connect() is None)
 }
+
+///|
+async test "Host closing seals admission and waits only for actual lease returns" {
+  let owner = ClientLocalConnectionOwner::new()
+  let lease = owner.connect().unwrap()
+  owner.stop_accepting()
+  assert_true(owner.connect() is None)
+  assert_false(owner.await_returns(1))
+  assert_true(lease.is_open())
+  @async.with_task_group(group => {
+    group.spawn_bg(() => {
+      @async.sleep(1)
+      lease.seal()
+      lease.release()
+    })
+    assert_true(owner.await_returns(100))
+  })
+  assert_true(owner.begin_close())
+}

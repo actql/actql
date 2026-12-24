@@ -635,14 +635,22 @@ async fn InstalledLocalRuntime::close_runtime(
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   self.close_turn.acquire()
   defer self.close_turn.release()
+  self.connections.stop_accepting()
   if self.https_body is Some(body) {
     match body.close() {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
   }
-  guard self.connections.begin_close() else {
-    return Err(Adoption(OriginalResourceScopePending))
+  if !self.connections.await_returns(1000) {
+    for slot in self.submissions {
+      if slot.work.publication_store.operation is Some(operation) {
+        operation.request_work_return()
+      }
+    }
+    guard self.connections.await_returns(5000) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
   }
   if self.close_runtime_requests() is Err(issue) {
     return Err(issue)

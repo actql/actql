@@ -49,6 +49,7 @@ type FixtureArguments = {
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
+  holdApprovalReply?: boolean;
   observeHost?: boolean;
   modelMetadataPeer?: boolean;
   accountlessAnswer?: 'approved' | 'rejected';
@@ -286,8 +287,9 @@ const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openIns
 const {cid} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
   providerRevision = 'public-model-fixture-1'} = options;
-const successfulStopPeer = phase === 'ordinary-model-stop' ? {
-  entered: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
+const stopPeer = phase === 'ordinary-model-stop' || phase === 'approve-host-close' ? {
+  entered: Promise.withResolvers<number>(), release: Promise.withResolvers<void>(),
+  returned: Promise.withResolvers<{finished: boolean; at: number}>(),
 } : undefined;
 const owner = 'operator';
 const path = (name: string) => join(root, name);
@@ -660,16 +662,20 @@ async function openAdoptedModelProvider() {
   const certificate = readFileSync(certPath);
   const endpointFile = path('adopted-model-endpoint.json');
   const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
-  const stopPeer = successfulStopPeer;
   const reply = stopPeer === undefined ? modelProviderReply : async (text: string) => {
     const reply = modelProviderReply(text);
-    stopPeer.entered.resolve();
+    stopPeer.entered.resolve(performance.now());
     await stopPeer.release.promise;
     return reply;
   };
   provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, reply,
     acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredModelInstructions} : undefined);
   const peer = provider.server;
+  if (phase === 'approve-host-close' && stopPeer !== undefined) {
+    peer.prependOnceListener('request', (_request, response) => {
+      response.once('close', () => stopPeer.returned.resolve({finished: response.writableFinished, at: performance.now()}));
+    });
+  }
   await new Promise<void>((resolve, reject) => {
     peer.once('error', reject);
     peer.listen(retainedEndpoint === undefined ? 0 : Number(new URL(retainedEndpoint).port), '127.0.0.1', resolve);
@@ -686,7 +692,7 @@ async function openAdoptedModelProvider() {
       ...(options.modelMetadataPeer ? ['--model-metadata-peer'] : []),
       ...(options.secondModelScope ? ['--second-model-scope'] : []),
       ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
-      ...(successfulStopPeer === undefined ? [] : ['--hold-provider']),
+      ...(stopPeer === undefined && options.holdApprovalReply === undefined ? [] : ['--hold-provider']),
       ...(acquired ? [`--acquired-duckdb=${sourceDatabase}`, `--source-environment=${runtime.sourceEnvironment}`] : []),
       ...(options.sourceDeny ? ['--deny-acquired-source-read'] : [])],
     {stdio: 'inherit', timeout: 30000});
@@ -1028,11 +1034,11 @@ const execute = async () => { try {
     const signal = AbortSignal.timeout(15_000);
     const physicalStop = options.withdrawAccountAfterSave ? 'unknown' : 'confirmed';
     let expectedRevision: number;
-    if (successfulStopPeer !== undefined) {
+    if (stopPeer !== undefined) {
       const submissionRef = client!.newSubmission({nonce: 'ordinary-model-stop'});
       const starting = client!.start(program, {submissionRef, signal});
       try {
-        await Promise.race([successfulStopPeer.entered.promise, starting.then(() =>
+        await Promise.race([stopPeer.entered.promise, starting.then(() =>
           assert.fail('The original submission finished before the held provider'))]);
         const admission = await client!.lookupSubmission(submissionRef, {signal});
         assert.equal(admission.kind, 'ready');
@@ -1042,7 +1048,7 @@ const execute = async () => { try {
         assert.ok(before.control);
         assert.equal(before.control.physical_stop, 'unknown');
         expectedRevision = before.control.revision + (options.withdrawAccountAfterSave ? 0 : 1);
-        successfulStopPeer.release.resolve();
+        stopPeer.release.resolve();
         run = await starting;
         assert.deepEqual(run.ref, running.ref);
         if (withdrawSuccessfulStopAccount) {
@@ -1053,7 +1059,7 @@ const execute = async () => { try {
         save('run.json', run.ref);
         save('stop-revision.json', expectedRevision);
       } finally {
-        successfulStopPeer.release.resolve();
+        stopPeer.release.resolve();
         await Promise.allSettled([starting]);
       }
     } else {
@@ -1278,6 +1284,29 @@ const execute = async () => { try {
       await assert.rejects(client!.reviewCheckpoint(summary), {code: 'CheckpointReviewTooLarge'});
       const state = await run!.status();
       output({runId: state.run_id, status: state.status});
+    } else if (phase === 'approve-host-close') {
+      assert.ok(stopPeer);
+      const signal = AbortSignal.timeout(10_000);
+      const entered = await Promise.race([stopPeer.entered.promise, new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
+      const running = await run!.status();
+      assert.equal(running.status, 'resuming');
+      const closing = host === undefined ? client!.close() : host.close().then(result => {
+        assert.deepEqual(result, {pending: false});
+      });
+      if (!options.holdApprovalReply) stopPeer.release.resolve();
+      try {
+        const [response] = await Promise.all([stopPeer.returned.promise, closing]);
+        assert.equal(response.finished, !options.holdApprovalReply);
+        output({runId: running.run_id, resolution, responseFinished: response.finished,
+          providerReturnMs: response.at - entered});
+      } finally {stopPeer.release.resolve();}
+    } else if (phase === 'host-close-cold') {
+      const state = await run!.status();
+      const rows = state.status === 'succeeded' ? await run!.result('answer').all() : undefined;
+      if (rows === undefined) await assert.rejects(run!.result('answer').all());
+      output({runId: state.run_id, status: state.status, rows,
+        resultAvailable: state.result_available, control: state.control});
     } else if (phase === 'approve-deferred') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, resolution});

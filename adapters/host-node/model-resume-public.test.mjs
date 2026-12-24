@@ -1064,6 +1064,31 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
 }
 
 for (const transport of ['local', 'https']) {
+  for (const holdApprovalReply of [false, true]) {
+    test(`public Model ${transport}: Host close returns approved Work when the provider ${holdApprovalReply ? 'does not reply' : 'replies'}`, async t => {
+      const f = await fixture(t, {transport, adopted: true, onNonSuccess: 'fail', holdApprovalReply});
+      const waiting = f.phase('wait');
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      assertSends(f, []);
+      const closed = f.phase('approve-host-close');
+      assertSameRun(waiting, closed);
+      assert.equal(closed.resolution.results[0].status, 'committed');
+      assert.equal(closed.responseFinished, !holdApprovalReply);
+      assertSends(f, ['alpha']);
+      const cold = f.phase('host-close-cold');
+      assertSameRun(waiting, cold);
+      assert.equal(cold.control.cancellation_requested, false);
+      assert.equal(cold.control.physical_stop, 'confirmed');
+      assert.equal(cold.status, holdApprovalReply ? 'needs_reconciliation' : 'succeeded');
+      assert.equal(cold.resultAvailable, !holdApprovalReply);
+      assert.deepEqual(cold.rows, holdApprovalReply ? undefined : expectedRows());
+      if (holdApprovalReply) {
+        assert.ok(closed.providerReturnMs < 6000, 'Host stop returns the held exchange before its own deadline');
+      }
+      assertSends(f, ['alpha']);
+    });
+  }
+
   test(`public Model ${transport}: successful cleanup advances the original control revision once`, async t => {
     const f = await fixture(t, {transport, immediate: true, adopted: true});
     const completed = f.phase('ordinary-model-stop');

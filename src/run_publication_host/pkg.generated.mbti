@@ -7507,9 +7507,11 @@ pub fn ClientLocalConnectionLease::release(Self) -> Unit
 pub fn ClientLocalConnectionLease::seal(Self) -> Unit
 
 type ClientLocalConnectionOwner
+pub async fn ClientLocalConnectionOwner::await_returns(Self, Int32) -> Bool noraise
 pub fn ClientLocalConnectionOwner::begin_close(Self) -> Bool
 pub fn ClientLocalConnectionOwner::connect(Self) -> ClientLocalConnectionLease?
 pub fn ClientLocalConnectionOwner::new() -> Self
+pub fn ClientLocalConnectionOwner::stop_accepting(Self) -> Unit
 
 pub struct ClientLocalEffectApprovalSelection {
   registration : @checkpoint_runtime.ReviewerAuthority

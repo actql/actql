@@ -319,7 +319,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         }
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now, yieldTurn, site?.request(signal));
+          const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now,
+            () => yieldImmediate(true), site?.request(undefined));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'reconcile') {

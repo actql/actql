@@ -3522,7 +3522,7 @@ pub fn NativeLocalPackagedRuntime::close(Self) -> Result[Unit, NativeLocalPackag
 pub fn NativeLocalPackagedRuntime::close_model_http_calls(Self) -> Result[Unit, NativeClientModelHttpIssue]
 pub fn NativeLocalPackagedRuntime::command_library_members(Self) -> Result[(@filesystem.NativeObservedComponentMember, @filesystem.NativeObservedComponentMember), NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::has_model_http_transport(Self) -> Bool
-pub fn NativeLocalPackagedRuntime::install_model_http_transport(Self, async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise) -> Bool
+pub fn NativeLocalPackagedRuntime::install_model_http_transport(Self, async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool, (() -> Unit) -> Unit) -> NativeModelCooperativeHttpObservation noraise) -> Bool
 pub fn NativeLocalPackagedRuntime::installed_assets(Self) -> Result[(@run_publication_host.ClientLocalProductAssets, @client_local_host.ClientInstalledSequenceContracts), NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::library_paths(Self) -> Result[(String, String), NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::manifest(Self) -> Result[@run_publication_host.ClientNativeLocalRuntime, NativeLocalPackagedRuntimeIssue]
@@ -4472,6 +4472,7 @@ pub fn NativeLocalStoreOperation::finish_captured_journal_read(Self) -> Result[U
 pub fn[T, Issue] NativeLocalStoreOperation::finish_original_business(Self, Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, on_return? : () -> Unit) -> Result[T, Issue]
 pub fn NativeLocalStoreOperation::journal_route_is_bound(Self) -> Bool
 pub fn NativeLocalStoreOperation::pending_scope(Self) -> Result[Bool, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::request_work_return(Self) -> Unit
 pub fn NativeLocalStoreOperation::resume_retained_carrier_journal(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
@@ -5369,7 +5370,7 @@ pub type NativeLocalSiteRead = async (NativeLocalSiteReadRequest) -> NativeLocal
 
 pub type NativeLocalSourceHostAnswer = async (@execution_authorization.DecisionRequest) -> @execution_authorization.HostAnswer noraise
 
-pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise
+pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool, (() -> Unit) -> Unit) -> NativeModelCooperativeHttpObservation noraise
 
 pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingReply[NativeConfirmedModelWaiting, NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue]
 

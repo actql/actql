@@ -15,6 +15,7 @@ pub type NativeModelCooperativeHttp = async (
   NativeModelCooperativeHttpPolicy,
   Bytes,
   () -> Bool,
+  (() -> Unit) -> Unit,
 ) -> NativeModelCooperativeHttpObservation noraise
 
 ///|
@@ -41,6 +42,7 @@ type NativeModelCooperativeInvoke = async (
   NativeModelCooperativeHttpPolicy,
   Bytes,
   () -> Bool,
+  (() -> Unit) -> Unit,
 ) -> NativeModelCooperativeHttpObservation noraise
 
 ///|
@@ -260,19 +262,44 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   }
   call.io = Waiting
   let handoff_failure : Ref[NativeLocalStoreOperationIssue?] = Ref(None)
-  let observed = invoke(policy, ca, () => {
-    if call.cancelled ||
-      !self.authorize_waiting_cooperative_model_dispatch(operation, physical) {
-      return false
-    }
-    match operation.return_for_model_wait() {
-      Ok(_) => true
-      Err(issue) => {
-        handoff_failure.val = Some(issue)
-        false
+  let requested = Ref(false)
+  let stop : Ref[(() -> Unit)?] = Ref(None)
+  let observed = operation.with_physical_stop(
+    () => {
+      requested.val = true
+      if stop.val is Some(notify) {
+        notify()
       }
-    }
-  })
+    },
+    () => {
+      invoke(
+        policy,
+        ca,
+        () => {
+          if requested.val ||
+            call.cancelled ||
+            !self.authorize_waiting_cooperative_model_dispatch(
+              operation, physical,
+            ) {
+            return false
+          }
+          match operation.return_for_model_wait() {
+            Ok(_) => true
+            Err(issue) => {
+              handoff_failure.val = Some(issue)
+              false
+            }
+          }
+        },
+        notify => {
+          stop.val = Some(notify)
+          if requested.val {
+            notify()
+          }
+        },
+      )
+    },
+  )
   call.io = match observed.stop_pending {
     Some(stop) => StopPending(stop)
     None => Stopped
@@ -348,8 +375,8 @@ fn NativeModelCooperativeCall::prepare_invoke(
       @model.prepare_model_original_http_use(call, original, self.registration).map(physical => {
           (
             physical.dispatch(),
-            async fn(policy, ca, authorize) noraise {
-              port(physical, credential, policy, ca, authorize)
+            async fn(policy, ca, authorize, prepared) noraise {
+              port(physical, credential, policy, ca, authorize, prepared)
             },
           )
         },
@@ -361,7 +388,8 @@ fn NativeModelCooperativeCall::prepare_invoke(
       ).map(physical => {
         (
           physical,
-          async fn(policy, ca, authorize) noraise {
+          async fn(policy, ca, authorize, prepared) noraise {
+            prepared(original.cancel)
             (original.invoke)(physical.use_cid, policy, ca, authorize)
           },
         )

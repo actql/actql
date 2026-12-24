@@ -35,7 +35,7 @@ fn InstalledLocalRuntime::install_model_http(
 fn bind_installed_local_model_http(
   prepare : InstalledLocalModelHttpPrepare,
 ) -> @installed_host.NativeModelCooperativeHttp {
-  async fn(physical, credential, policy, ca, current) noraise {
+  async fn(physical, credential, policy, ca, current, prepared) noraise {
     let refused : @installed_host.NativeModelCooperativeHttpObservation = {
       entered: false,
       receipt: None,
@@ -90,6 +90,7 @@ fn bind_installed_local_model_http(
       },
       current,
       capture_interrupted=true,
+      prepared=transport => prepared(() => transport.request_stop()),
     )
     let (receipt, transport_eof) = match observed.observation.result {
       Ok(original) => (Some(original), true)
