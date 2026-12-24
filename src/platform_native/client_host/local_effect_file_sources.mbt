@@ -527,6 +527,28 @@ pub fn NativeLocalFileEffectSources::capture_all(
 }
 
 ///|
+fn NativeLocalRelationOriginalAccess::require_registered_effect_current(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  owner_current : () -> Bool,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  if !owner_current() {
+    return Err(AuthorizationDenied)
+  }
+  // Credential reauthorization may already be in the Source Read. The same
+  // access borrows that flight and uses the original claim between requests.
+  self
+  .require_start_current(start, observe_fresh_run=true)
+  .map_err(issue => {
+    match issue {
+      AuthorizationDenied => NativeClientSourceWorkIssue::AuthorizationDenied
+      Start(issue) => issue
+      issue => OriginalOperation(issue)
+    }
+  })
+}
+
+///|
 /// Acquire each registered Query on the admitted Plan and retain its physical
 /// return before the controlled operation returns the original Read.
 async fn NativeLocalFileEffectWork::capture_registered_sources(
@@ -534,21 +556,13 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
   start : NativeClientWorkFirstStart,
-  policy : NativeLocalRunPolicyBinding,
+  access : NativeLocalRelationOriginalAccess,
   namespace_id : String,
   physical : NativeLocalRegisteredEffectSourcePorts,
   stop : () -> Unit,
   owner_current : () -> Bool,
 ) -> Unit raise Error {
   let request = self.first.request
-  guard operation.registered_effect_original_access(
-      start,
-      policy,
-      self.first.definition,
-    )
-    is Some(base) else {
-    raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-  }
   for index, source in physical.sources {
     let (_, requirement, acquisition, _) = match
       @local.prepared_installed_effect_managed_source(
@@ -567,30 +581,13 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
-    let access : NativeLocalRelationOriginalAccess = {
-      base,
-      source: RegisteredEffectSources([source]),
-    }
+    let selected = { ..access, source: RegisteredEffectSources([source]), }
     let read_scope : NativeLocalSiteReadScope = {
-      access,
+      access: selected,
       phase: SourceExecution,
     }
     let require_current = () => {
-      if !owner_current() {
-        return Err(NativeClientSourceWorkIssue::AuthorizationDenied)
-      }
-      // Describe can reauthorize during the Source Read flight. The same
-      // access borrows that flight or enters it from Business between requests.
-      access
-      .require_start_current(start, observe_fresh_run=true)
-      .map_err(issue => {
-        match issue {
-          AuthorizationDenied =>
-            NativeClientSourceWorkIssue::AuthorizationDenied
-          Start(issue) => issue
-          issue => OriginalOperation(issue)
-        }
-      })
+      selected.require_registered_effect_current(start, owner_current)
     }
     let observed = match
       operation.with_original_controlled_work(
