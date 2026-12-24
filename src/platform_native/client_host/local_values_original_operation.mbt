@@ -237,9 +237,7 @@ fn NativeLocalValuesOriginalAccess::authorize_metadata_in_original_read(
     resource: metadata.resource,
     operation: "read",
   }
-  guard metadata.account is Some(site) else {
-    return Err(AuthorizationDenied)
-  }
+  guard metadata.account is Some(site) else { return Err(AuthorizationDenied) }
   let site = capture.evaluate_read_account(site, tuple)
   let current = match self.configured_https {
     Some(authority) => {
