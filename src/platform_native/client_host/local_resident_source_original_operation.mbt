@@ -507,6 +507,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(
   managed : @local.ClientInstalledManagedRun,
   source : NativeLocalResidentSourceSettingsOriginal,
   root : String,
+  contracts : @local.ClientInstalledSequenceContracts,
   library_failure : E,
   refuse : (NativeClientSourceWorkIssue) -> E,
 ) -> Result[NativeLocalResidentSourceEntry, E] {
@@ -520,7 +521,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_native_source_work(
     run.compiled,
     run.definition,
     managed,
-    () => source.native_bindings(root).map_err(_ => library_failure),
+    () => source.native_bindings(root, contracts).map_err(_ => library_failure),
     refuse,
   )
 }

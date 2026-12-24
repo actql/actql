@@ -25,6 +25,7 @@ fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
       managed,
       source,
       managed_root,
+      self.installed_contracts,
       ClientStop("LocalSourceLibraryUnavailable"),
       _ => ClientStop("LocalSourceWorkEntryUnavailable"),
     ) {

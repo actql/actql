@@ -905,7 +905,6 @@ fn select_native_local_source_inputs(
   resident : NativeLocalResidentSourceSettingsOriginal?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
-  compute_contracts : @local.ClientInstalledSequenceContracts,
   model : Bool,
   site : Bool,
 ) -> NativeLocalInstalledPureInputs? {
@@ -940,7 +939,7 @@ fn select_native_local_source_inputs(
       @resident.resident_source_compute_shape_supported(prepared) ||
       native_local_terminal_serialization_occurrence(prepared) is Some(_)
     ) {
-    return Some(Resident(original.with_compute_contracts(compute_contracts)))
+    return Some(Resident(original))
   }
   None
 }
@@ -977,7 +976,6 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       resident,
       file,
       normalization,
-      contracts,
       model,
       (site && source.bind(original => original.https_site()) is Some(_)) ||
       project_listing,

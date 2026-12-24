@@ -1,7 +1,7 @@
 ///|
 test "installed HTTP Source retains separate public provider quota and Host allowance failures" {
   let codec = installed_http_source_codec_failure
-  let exchange = (_ : Unit) => SourceUnavailable
+  let exchange = (_ : Unit) => NativeLocalSourceReadFailure::SourceUnavailable
   let quota : @local.InstalledHttpSourceIssue[
     @local.InstalledHttpSourceCodecIssue,
     Unit,

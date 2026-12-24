@@ -439,9 +439,6 @@ pub(all) struct NativeLocalResidentSourceSettings {
   engine_library : String
   query_contract_body : String
   evidence_contract_body : String
-  fragment_contract_body : String
-  installed_contracts : @local.ClientInstalledSequenceContracts
-  values_body : String
   ledger : @resources.LedgerLimits
   dispatch : @dispatch.TaskDispatchLimits
   estimates : Array[@dispatch.DispatchEstimateProfile]
@@ -482,29 +479,6 @@ pub(all) struct NativeLocalResidentSourceSettingsOriginal {
   binding : NativeLocalRuntimeSourceOriginal
   additional : Array[(String, String)]
   settings : NativeLocalResidentSourceSettings
-}
-
-///|
-fn NativeLocalResidentSourceSettingsOriginal::with_compute_contracts(
-  self : Self,
-  product : @local.ClientInstalledSequenceContracts,
-) -> Self {
-  let original = self.settings
-  let contracts = @local.installed_source_compute_contracts(
-    original.installed_contracts,
-    product,
-  )
-  let (values, fragment, _) = @local.installed_sequence_bodies(contracts)
-  guard fragment is Some(fragment) else { return self }
-  {
-    ..self,
-    settings: {
-      ..original,
-      installed_contracts: contracts,
-      values_body: values,
-      fragment_contract_body: fragment,
-    },
-  }
 }
 
 ///|
@@ -1121,14 +1095,15 @@ fn local_resident_source_installation(
     engine_library,
     ledger.planning_work,
   )
-  let installed_contracts = @local.prepare_installed_sequence_contracts(
-    registry,
-    values_body,
-    Some(fragment_contract_body),
-    None,
-  ).unwrap_or_else(() => {
+  guard @local.prepare_installed_sequence_contracts(
+      registry,
+      values_body,
+      Some(fragment_contract_body),
+      None,
+    )
+    is Ok(_) else {
     operator_settings_stop("InvalidLocalSourceInstalledContracts")
-  })
+  }
   {
     sources,
     query_aliases: local_resident_source_query_aliases(source, sources, funding),
@@ -1136,9 +1111,6 @@ fn local_resident_source_installation(
     engine_library,
     query_contract_body,
     evidence_contract_body,
-    fragment_contract_body,
-    installed_contracts,
-    values_body,
     ledger,
     dispatch: compute.dispatch,
     estimates: compute.estimates,
@@ -1293,6 +1265,7 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
   settings : NativeLocalResidentSourceSettings,
   physical : @resident.ResidentSourcePhysical,
   store_path : String,
+  fragment_contract_body : String,
 ) -> @resident.ResidentSourceConfiguration {
   {
     source_ref: self.source_ref,
@@ -1305,7 +1278,7 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
     table: self.table,
     query_contract_body: settings.query_contract_body,
     evidence_contract_body: settings.evidence_contract_body,
-    fragment_contract_body: settings.fragment_contract_body,
+    fragment_contract_body,
     ledger: settings.ledger,
   }
 }
@@ -1314,11 +1287,13 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
 pub fn NativeLocalResidentSourceSettings::physical_configuration(
   self : Self,
   source : @resident.ResidentSourceConfiguration,
+  contracts : @local.ClientInstalledSequenceContracts,
 ) -> @resident.ResidentSourceComputeConfiguration {
+  let (values_body, _, _) = @local.installed_sequence_bodies(contracts)
   {
     source,
-    installed_contracts: self.installed_contracts,
-    values_body: self.values_body,
+    installed_contracts: contracts,
+    values_body,
     dispatch: self.dispatch,
     estimates: self.estimates,
     search: self.search,
@@ -1334,6 +1309,7 @@ pub fn NativeLocalResidentSourceSettings::physical_configuration(
 fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
   self : Self,
   root : String,
+  contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
   (
     @resident.ResidentSourceComputeConfiguration,
@@ -1342,17 +1318,17 @@ fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
   Unit,
 ] {
   let settings = self.settings
-  guard @native_engine.installed_native_source_engine(
-      settings.engine_registration,
-    )
+  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
+  guard fragment is Some(fragment) &&
+    @native_engine.installed_native_source_engine(settings.engine_registration)
     is Some(load) &&
     load(settings.engine_library) is Some(physical) else {
     return Err(())
   }
   let sources = settings.sources.map(source => {
-    source.physical_source(settings, physical, root)
+    source.physical_source(settings, physical, root, fragment)
   })
-  Ok((settings.physical_configuration(sources[0]), sources))
+  Ok((settings.physical_configuration(sources[0], contracts), sources))
 }
 
 ///|
@@ -1369,6 +1345,7 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
   self : Self,
   root : String,
   read : @resident.ResidentCooperativeSourceRead,
+  contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
   (
     @resident.ResidentSourceComputeConfiguration,
@@ -1377,10 +1354,14 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
   NativeClientSourceWorkIssue,
 ] {
   let settings = self.settings
+  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
+  guard fragment is Some(fragment) else { return Err(Configuration) }
   let physical = @resident.Cooperative(read)
   let bindings = []
   for source_settings in settings.sources {
-    let source = source_settings.physical_source(settings, physical, root)
+    let source = source_settings.physical_source(
+      settings, physical, root, fragment,
+    )
     match
       bind_cooperative_resident_source_installation(
         {
@@ -1395,5 +1376,5 @@ pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
     }
   }
   guard bindings.get(0) is Some(first) else { return Err(Configuration) }
-  Ok((settings.physical_configuration(first.source), bindings))
+  Ok((settings.physical_configuration(first.source, contracts), bindings))
 }

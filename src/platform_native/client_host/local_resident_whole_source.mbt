@@ -243,9 +243,13 @@ fn prepare_resident_whole_input(
     ),
   }
   let port = match physical {
-    Some((physical, root)) =>
+    Some((physical, root)) => {
+      let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
+      guard fragment is Some(fragment) else {
+        return Err(MissingQueryContracts)
+      }
       CatalogInput({
-        source: source.physical_source(settings, physical, root),
+        source: source.physical_source(settings, physical, root, fragment),
         frame: frame.for_width(width),
         bounds: {
           result: limits,
@@ -256,6 +260,7 @@ fn prepare_resident_whole_input(
         execution_bytes: source.memory_bytes,
         width,
       })
+    }
     None => CapturedCatalogInput(source.source_ref, source.source_contract_cid)
   }
   let (retained_bytes, execution_bytes) = @local.installed_whole_source_capacity_bytes(

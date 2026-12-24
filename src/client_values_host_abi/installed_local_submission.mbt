@@ -1341,7 +1341,7 @@ async fn InstalledLocalSubmission::run_computation(
           is Some(normalization) else {
           return Err(Environment)
         }
-        let contracts = source.settings.installed_contracts
+        let (_, contracts) = runtime_assets
         let registration = source.engine_registration()
         let read = cooperative_read(registration)
         let readers = self.file.request_source_readers(
@@ -1357,7 +1357,7 @@ async fn InstalledLocalSubmission::run_computation(
         )
         let (configuration, installations) = require_installed_local_submission(
           source
-          .cooperative_bindings(root, read)
+          .cooperative_bindings(root, read, contracts)
           .map_err(issue => SourceWork(issue)),
         )
         let inputs : @installed_host.NativeLocalResidentWorkInputs[

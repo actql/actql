@@ -416,11 +416,15 @@ fn collect_native_query_capture_inputs(
       guard port.physical is Some(open) else {
         raise FilePreparationStop(Selection)
       }
+      guard fragment is Some(fragment) else {
+        raise FilePreparationStop(MissingQueryContracts)
+      }
       let (physical, root) = native_local_file_preparation_result(open())
       let original = binding.physical_source(
         port.original.settings,
         physical,
         root,
+        fragment,
       )
       let source = {
         ..original,

@@ -320,10 +320,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       None
     },
     resident_source,
-    installed_contracts: match resident_source {
-      Some(source) => source.settings.installed_contracts
-      None => runtime.installed_contracts
-    },
+    installed_contracts: runtime.installed_contracts,
     assets: runtime.assets,
     submission: original_input.map(value => value.0),
   }

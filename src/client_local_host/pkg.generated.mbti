@@ -1090,8 +1090,6 @@ pub fn installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32)
 
 pub fn installed_source_child_grant_construction_capacity() -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_source_compute_contracts(ClientInstalledSequenceContracts, ClientInstalledSequenceContracts) -> ClientInstalledSequenceContracts
-
 pub fn installed_source_construction_capacity(Int64, Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_source_inspection_construction_capacity(@execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity
