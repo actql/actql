@@ -61,10 +61,6 @@ pub fn abort_installed_effect_model_publication_transition(ClientInstalledEffect
 
 pub fn[I] abort_request_preparation_after_cleanup(ClientRequestPreparation[I]) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn accept_installed_duckdb_ordered_page(ClientDuckDBOrderedRead, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Unit, @client_row_source_host.RowHostIssue]
-
-pub fn accept_installed_duckdb_whole_source_page(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
-
 pub fn accounted_client_source_capture_cleanup_pending(ClientAccountedSourceCapture) -> Bool
 
 pub fn accounted_client_source_capture_input(ClientAccountedSourceCapture) -> @client_row_source_host.RowCapturedInput?
@@ -629,8 +625,6 @@ pub fn[I] continue_request_program_preparation(ClientRequestPreparation[I], I) -
 
 pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract, reclaim? : Bool) -> Result[Unit, ClientRequestStaticContextIssue]
 
-pub async fn drain_installed_duckdb_ordered_read(ClientDuckDBOrderedRead, async () -> Bool noraise) -> Result[Unit, @client_row_source_host.RowHostIssue] noraise
-
 pub fn[Output] drive_local_task_execution_scope(LocalValuesTaskExecutionScope[Output]) -> Result[Output, LocalValuesExecutionFailure]
 
 pub async fn[Output, Cause] drive_scheduled_local_task_execution(LocalValuesTaskExecutionScope[Output], Int32, async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
@@ -664,8 +658,6 @@ pub fn failed_logical_observation_cleanup(ClientLogicalObservationIssue) -> Clie
 pub async fn[Value, Failure] finish_client_compute_scope(Bool, async () -> Result[Value, Failure] noraise, () -> Failure, async () -> Result[Unit, Failure] noraise, async () -> Result[Bool, Failure] noraise, () -> Failure) -> Result[Value, Array[Failure]] noraise
 
 pub fn[I, P] finish_effect_program_check_preparation(ClientProgramCheckPreparation[I, P]) -> @program_check.EffectComputationCandidate raise ClientProgramCheckPreparationIssue
-
-pub fn finish_installed_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn finish_installed_effect_dependency_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication.CapturedRunIssuancePreparation) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
@@ -748,12 +740,6 @@ pub fn installed_duckdb_capture_capacity(@host.CaptureConfiguration, profile? : 
 pub fn installed_duckdb_capture_capacity_accepts(ClientInstalledCaptureCapacity, @host.CaptureConfiguration) -> Bool
 
 pub fn installed_duckdb_capture_selection(ClientInstalledCaptureCapacity, @host.ClientInstalledDuckDBProfile) -> Result[@host.CaptureConfiguration?, ClientInstalledManagedRunIssue]
-
-pub fn installed_duckdb_order_shape(@run_publication_host.PreparedClientProgram) -> Bool
-
-pub fn installed_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
-
-pub fn installed_duckdb_static_source_order(ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
 
 pub fn installed_effect_canonical_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -1312,8 +1298,6 @@ pub fn prepare_installed_capture_plan_for_sources(@run_publication_host.Prepared
 pub fn prepare_installed_captured_compute_scope(ClientInstalledManagedCapturePlan, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue], (Int32) -> Result[Unit, LocalValuesExecutionIssue], carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
-
-pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
@@ -2413,10 +2397,6 @@ pub(all) enum ClientClosedValuesPreparationIssue {
   PublicationCapture(@run_publication.CapturedRunIssuanceIssue)
   PublicationSnapshot(@run_publication_host.PublicationOutputExportIssue)
   PublicationRetention(@run_publication.PublicationContractIssue)
-}
-
-pub struct ClientDuckDBOrderedRead {
-  // private fields
 }
 
 pub(all) enum ClientEffectRequestAdoptionIssue {

@@ -17,32 +17,31 @@ pub struct ClientDuckDBOrderedRead {
 
 ///|
 pub fn installed_duckdb_order_shape(
-  prepared : @publication_host.PreparedClientProgram,
+  prepared : @publication.PreparedClientProgram,
 ) -> Bool {
-  let graph = @publication_host.prepared_client_graph(prepared)
+  let graph = @publication.prepared_client_graph(prepared)
   // The public Program still has a captured prefix. Its adopted whole-Source
   // Plan later exposes that same occurrence as a supplied input.
   let supplied = graph.supplied_slots_count()
   let captured = @strategy.graph_captured_prefix(graph)
   ((supplied == 0 && captured == 1) || (supplied == 1 && captured == 0)) &&
   !@strategy.graph_program_has_effects(graph) &&
-  @publication_host.prepared_client_serialization_occurrences(prepared).is_empty() &&
-  @publication_host.prepared_client_composed_infer_occurrences(prepared)
-  is Some([])
+  @publication.prepared_client_serialization_occurrences(prepared).is_empty() &&
+  @publication.prepared_client_composed_infer_occurrences(prepared) is Some([])
 }
 
 ///|
 /// Compile the actual candidate used by both static disclosure and the Source
 /// reader. The reader alone admits the second statement against measured use.
 fn client_duckdb_order_candidate(
-  capacity : ClientInstalledWholeSourceCapacity,
+  capacity : @local.ClientInstalledWholeSourceCapacity,
   database_schema : String,
   table : String,
   sql_bytes : Int32,
   work~ : Int32?,
 ) -> (@duckdb_input.NativeSourceOrder, @execution.CompletionPreparation)? {
-  let source = installed_whole_source_original(capacity)
-  let acquisition = installed_whole_source_acquisition(capacity)
+  let source = @local.installed_whole_source_original(capacity)
+  let acquisition = @local.installed_whole_source_acquisition(capacity)
   let program = @row_source_host.row_input_program(acquisition)
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
@@ -102,12 +101,12 @@ fn client_duckdb_order_candidate(
 
 ///|
 pub fn installed_duckdb_static_source_order(
-  capacity : ClientInstalledWholeSourceCapacity,
+  capacity : @local.ClientInstalledWholeSourceCapacity,
   database_schema : String,
   table : String,
   sql_bytes : Int32,
   work : Int32,
-) -> @publication_host.ClientStaticSourcePushdown? {
+) -> @publication.ClientStaticSourcePushdown? {
   client_duckdb_order_candidate(
     capacity,
     database_schema,
@@ -115,10 +114,7 @@ pub fn installed_duckdb_static_source_order(
     sql_bytes,
     work=Some(work),
   ).map(candidate => {
-    @publication_host.client_static_source_pushdown(
-      0,
-      candidate.0.pushdown_steps,
-    )
+    @publication.client_static_source_pushdown(0, candidate.0.pushdown_steps)
   })
 }
 
@@ -126,9 +122,9 @@ pub fn installed_duckdb_static_source_order(
 /// Decide using only installed declarations, the checked terminal operation,
 /// and the remaining allowance of the already-open reader.
 pub fn prepare_installed_duckdb_ordered_read(
-  prepared : @publication_host.PreparedClientProgram,
+  prepared : @publication.PreparedClientProgram,
   run : @row_source_host.RowRun,
-  capacity : ClientInstalledWholeSourceCapacity,
+  capacity : @local.ClientInstalledWholeSourceCapacity,
   database_schema : String,
   table : String,
   sql_bytes : Int32,
@@ -153,7 +149,7 @@ pub fn prepare_installed_duckdb_ordered_read(
     (whole_rows == 0 || widest_row_bytes > 0L) else {
     return Ok(None)
   }
-  let acquisition = installed_whole_source_acquisition(capacity)
+  let acquisition = @local.installed_whole_source_acquisition(capacity)
   let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let width = @schema.field_count(
@@ -394,4 +390,91 @@ pub async fn drain_installed_duckdb_ordered_read(
   } nobreak {
     Err(@row_source_host.InvalidState)
   }
+}
+
+///|
+/// Admit one charged column frame against the exact bound whole-source Read.
+pub fn accept_installed_duckdb_whole_source_page(
+  run : @row_source_host.RowRun,
+  acquisition : @row_source_host.RowInputAcquisition,
+  charge : @row_source_host.RowPageCharge,
+  fields_wire : String,
+  columns_wire : String,
+  rows : Int32,
+) -> Result[Int32, @row_source_host.RowHostIssue] {
+  match @row_source_host.check_native_row_input_original(run, acquisition) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let limits = @row_source_host.row_input_acquisition_limits(acquisition)
+  let schema = @row_source_host.row_input_acquisition_schema(acquisition)
+  let width = @schema.field_count(schema)
+  if rows < 0 ||
+    rows > limits.page.max_rows ||
+    width <= 0 ||
+    rows > 2147483647 / width {
+    return Err(@row_source_host.InvalidSpecification)
+  }
+  let transport : @duckdb_input.TransportColumnLimits = {
+    max_bytes: limits.page.max_bytes,
+    max_nodes: limits.page.max_nodes,
+    max_columns: limits.wire.max_columns,
+    max_rows: limits.page.max_rows,
+    max_text_bytes: limits.retention.max_text_bytes,
+  }
+  let fields = match
+    @duckdb_input.decode_physical_fields(fields_wire, transport) {
+    Ok(value) => value
+    Err(_) => return Err(@row_source_host.InvalidSpecification)
+  }
+  let columns = match
+    @duckdb_input.decode_transport_columns(columns_wire, transport) {
+    Ok(value) => value
+    Err(_) => return Err(@row_source_host.InvalidSpecification)
+  }
+  if fields.length() != width || columns.length() != width {
+    return Err(@row_source_host.InvalidSpecification)
+  }
+  let mappings = []
+  for index in 0..<width {
+    let field = @schema.field_at(schema, index).unwrap()
+    if fields[index].0 != @schema.field_reference_name(field) ||
+      @decode.array_length(columns[index]) != Some(rows) {
+      return Err(@row_source_host.InvalidSpecification)
+    }
+    match
+      @duckdb_input.prepare_value_mapping(
+        fields[index].1,
+        @schema.field_contract(field),
+      ) {
+      Ok(value) => mappings.push(value)
+      Err(_) => return Err(@row_source_host.InvalidSpecification)
+    }
+  }
+  let values = []
+  for row in 0..<rows {
+    let cells = []
+    for column in 0..<width {
+      match
+        @duckdb_input.admit_physical_value(
+          mappings[column],
+          @decode.element_at(columns[column], row).unwrap(),
+          {
+            max_nodes: limits.retention.max_nodes,
+            max_depth: limits.retention.max_depth,
+            max_text_bytes: limits.retention.max_text_bytes,
+          },
+        ) {
+        Ok(value) => cells.push(value)
+        Err(_) => return Err(@row_source_host.InvalidSpecification)
+      }
+    }
+    values.push(cells)
+  }
+  @row_source_host.accept_charged_row_run_values(
+    run,
+    charge,
+    fields.map(value => value.0),
+    values,
+  )
 }

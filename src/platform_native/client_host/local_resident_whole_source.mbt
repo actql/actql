@@ -86,7 +86,7 @@ async fn NativeLocalResidentWholeSource::read(
       let accept = (columns : String, rows : Int32) => {
         guard fields is Some(header) else { return false }
         responses.accept(ticket => {
-          @local.accept_installed_duckdb_whole_source_page(
+          @native_engine.accept_installed_duckdb_whole_source_page(
             run, acquisition, ticket, header, columns, rows,
           )
         })

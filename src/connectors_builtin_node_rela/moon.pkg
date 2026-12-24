@@ -31,6 +31,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "actql/actql/initial_control_bootstrap" @startup,
   "actql/actql/model_execution" @model,
+  "actql/actql/connectors_builtin/native_engine",
   "actql/actql/client_local_host",
   "actql/actql/canonical_json" @identity,
   "actql/actql/physical_cost" @cost,

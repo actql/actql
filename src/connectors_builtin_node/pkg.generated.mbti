@@ -22,6 +22,7 @@ import {
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/connectors_builtin",
+  "actql/actql/connectors_builtin/native_engine",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
   "actql/actql/effect_program_binding",
@@ -1955,7 +1956,7 @@ pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRe
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], (String) -> Bool, () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
-pub fn client_program_drain_duckdb_ordered_read(@client_local_host.ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
+pub fn client_program_drain_duckdb_ordered_read(@native_engine.ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
 
 pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
@@ -2509,7 +2510,7 @@ pub fn client_program_finish_capture(@client_local_host.ClientProgramCapture) ->
 
 pub fn client_program_finish_captured_source_identity_scan(@execution_query.CapturedSourceIdentityScan) -> Result[@execution_query.CapturedSourceRelationIdentity, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_finish_duckdb_ordered_read(@client_local_host.ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn client_program_finish_duckdb_ordered_read(@native_engine.ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_finish_infer_node_read_state(@run_publication_host.ClientNodeModelStateWriter, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Result[String, @run_publication_host.ClientNodeModelStateIssue]
 
@@ -5345,7 +5346,7 @@ pub fn client_program_read_check_environment_wire(String, String) -> @check_envi
 
 pub fn client_program_read_composed_infer_model_execution(@run_publication_host.ClientInferOccurrence, String, String) -> Result[@check_environment.ModelExecutionContract, @run_publication_host.ClientInferPlanGraphIssue]
 
-pub fn client_program_read_duckdb_whole_source(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, () -> @js_async.Promise[NodeDuckDBWholeGrant], (NodeDuckDBWholeGrant, ((String, (String, String, Int32) -> @js_async.Promise[NodeDuckDBWholeReadReply]) -> @js_async.Promise[NodeDuckDBWholeMeasurement]) -> @js_async.Promise[NodeDuckDBWholeReadReply], () -> Result[Unit, @client_row_source_host.RowHostIssue], (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]) -> @js_async.Promise[@client_local_host.ClientDuckDBOrderedRead?], () -> @js_async.Promise[Unit], () -> Bool) -> @js_async.Promise[NodeDuckDBWholeReadReply]
+pub fn client_program_read_duckdb_whole_source(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, () -> @js_async.Promise[NodeDuckDBWholeGrant], (NodeDuckDBWholeGrant, ((String, (String, String, Int32) -> @js_async.Promise[NodeDuckDBWholeReadReply]) -> @js_async.Promise[NodeDuckDBWholeMeasurement]) -> @js_async.Promise[NodeDuckDBWholeReadReply], () -> Result[Unit, @client_row_source_host.RowHostIssue], (Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]) -> @js_async.Promise[@native_engine.ClientDuckDBOrderedRead?], () -> @js_async.Promise[Unit], () -> Bool) -> @js_async.Promise[NodeDuckDBWholeReadReply]
 
 pub fn client_program_read_infer_capture_bundle(String, String) -> Result[@run_publication.ModelCaptureBundleRead, @run_publication.RunEvidenceValueIssue]
 
