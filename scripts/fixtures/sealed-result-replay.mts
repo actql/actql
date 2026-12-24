@@ -4,7 +4,7 @@ import {createReadStream} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 
-type SealedResultCase = Readonly<{id: string; rightRows: number; columns: number; sorted: boolean}>;
+type SealedResultCase = Readonly<{id: string; leftRows?: number; rightRows: number; columns: number; sorted: boolean}>;
 
 export const sealedResultCases: readonly SealedResultCase[] = Object.freeze([
   {id: '10k-2', rightRows: 100, columns: 2, sorted: false},
@@ -14,13 +14,13 @@ export const sealedResultCases: readonly SealedResultCase[] = Object.freeze([
   {id: '100k-15', rightRows: 1000, columns: 15, sorted: false},
 ].map(entry => Object.freeze(entry)));
 
-const leftRows = 100;
+const defaultLeftRows = 100;
 const number = {type: 'number', nullable: false};
 const fieldsFor = ({columns}: Pick<SealedResultCase, 'columns'>) => Array.from({length: columns}, (_, i) => String.fromCharCode(97 + i));
 const cells = <Value,>(fields: readonly string[], value: Value) => Object.fromEntries(fields.map(field => [field, value]));
 
 export function sealedResultProgram(entry: SealedResultCase) {
-  const {id, rightRows, sorted} = entry;
+  const {id, leftRows = defaultLeftRows, rightRows, sorted} = entry;
   const fields = fieldsFor(entry);
   const steps: Record<string, unknown>[] = [
     {as: 'left_rows', values: {schema: {x: number},
@@ -36,12 +36,13 @@ export function sealedResultProgram(entry: SealedResultCase) {
 }
 
 function expectedRow(entry: SealedResultCase, fields: readonly string[], index: number) {
+  const leftRows = entry.leftRows ?? defaultLeftRows;
   return cells(fields, entry.sorted ? leftRows - 1 - Math.floor(index / entry.rightRows) : 1);
 }
 
 export async function verifySealedResultRows(entry: SealedResultCase, rows: AsyncIterable<unknown> | Iterable<unknown>) {
   const fields = fieldsFor(entry);
-  const count = leftRows * entry.rightRows;
+  const count = (entry.leftRows ?? defaultLeftRows) * entry.rightRows;
   let index = 0;
   for await (const row of rows) {
     assert(index < count, 'Published an extra row');
@@ -54,9 +55,9 @@ export async function verifySealedResultRows(entry: SealedResultCase, rows: Asyn
 // Use the product's public reader above for rows. Check the physical file
 // against the independent canonical body, and the saved logical CID against
 // the same input under its Relation envelope. No record is changed.
-export async function verifySealedResultIdentity(entry: SealedResultCase, root: string) {
+export async function verifySealedResultIdentity(entry: SealedResultCase, root: string, runDefinitionCid?: string) {
   const fields = fieldsFor(entry);
-  const rows = leftRows * entry.rightRows;
+  const rows = (entry.leftRows ?? defaultLeftRows) * entry.rightRows;
   const physical = createHash('sha256').update('[');
   const logical = createHash('sha256').update('{"sort":"relation","value":[');
   for (let first = 0; first < rows; first += entry.rightRows) {
@@ -69,7 +70,10 @@ export async function verifySealedResultIdentity(entry: SealedResultCase, root: 
   const logicalCid = `sha256:${logical.update(']}').digest('hex')}`;
   const db = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
   try {
-    const records = db.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'committed_result'").all();
+    const records = runDefinitionCid === undefined
+      ? db.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'committed_result'").all()
+      : db.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records
+          WHERE namespace = 'committed_result' AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).all(runDefinitionCid);
     assert.equal(records.length, 1);
     const wire = records[0].wire;
     assert(typeof wire === 'string');

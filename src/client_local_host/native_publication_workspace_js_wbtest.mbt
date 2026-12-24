@@ -142,6 +142,12 @@ fn native_publication_workspace_component(
   expanded_text~ : Bool = false,
   read_validation~ : Int32 = 0,
   program~ : String? = None,
+  check_equal_output_owner~ : Bool = false,
+  peer~ : (
+    ClientProgramPublication,
+    LocalValuesExecution,
+    @publication_host.PublicationOutputExport,
+  )? = None,
 ) -> Unit raise {
   let (parent, _input, prepared) = native_publication_workspace_fixture(
     rows,
@@ -185,10 +191,15 @@ fn native_publication_workspace_component(
   // Use the existing prepared managed route selected by the ordinary caller;
   // the legacy raw Host would retain another output allowance alongside this
   // live Request. No policy increase or separate Ledger repairs that mismatch.
+  let request_name = if peer is Some(_) {
+    "publication-workspace-peer"
+  } else {
+    "publication-workspace-component"
+  }
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
-    "publication-workspace-component",
+    request_name,
   ).unwrap()
   let run = begin_request_program_managed_run(parent, request).unwrap()
   if expanded_text {
@@ -198,7 +209,8 @@ fn native_publication_workspace_component(
   }
   let mut original_compilation : @publication_host.ClientCompiledRun? = None
   let mut original_observation : @publication.RunEvidenceValue? = None
-  if snapshot {
+  let sealed_replay = check_equal_output_owner || peer is Some(_)
+  if snapshot || sealed_replay {
     let plan = run.source_free_preparation.unwrap()
     let compiled = match plan.compilation.unwrap() {
       @publication_host.Values(artifact) =>
@@ -221,8 +233,7 @@ fn native_publication_workspace_component(
     }
     original_compilation = Some(compiled)
     let definition = @publication_host.issue_client_compiled_run_definition(
-      compiled, "snapshot-component", "publication-workspace-component", "2026-10-30T00:00:00.000Z",
-      "2099-01-01T00:00:00.000Z",
+      compiled, "snapshot-component", request_name, "2026-10-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
     ).unwrap()
     let (observation, _) = issue_program_publication_invocation(
       run, prepared, compiled, definition, "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563",
@@ -287,10 +298,27 @@ fn native_publication_workspace_component(
       fail("Component completed-output setup: " + detail)
     }
   }
-  let original_publication = if snapshot {
-    Some(reserve_program_publication(run, prepared).unwrap())
+  let original_publication = if snapshot || sealed_replay {
+    Some(reserve_program_publication(run, prepared, sealed_replay~).unwrap())
   } else {
     None
+  }
+  if peer is Some((foreign, _, foreign_output)) {
+    let before = @resources.ledger_usage(parent.ledger)
+    assert_true(
+      execution.prepare_result_export(
+        0,
+        row_limits,
+        bridge_entries,
+        65536,
+        limits,
+        publication=Some(foreign),
+        borrow_original=true,
+      )
+      is Err(Transformation(@publication_host.ForeignSelection)),
+    )
+    assert_false(foreign_output.matches_captured_run(execution.run))
+    assert_eq(@resources.ledger_usage(parent.ledger), before)
   }
   if only_foreign {
     let original = original_publication.unwrap()
@@ -338,6 +366,7 @@ fn native_publication_workspace_component(
       65536,
       limits,
       publication=original_publication,
+      borrow_original=sealed_replay,
     )
     .unwrap()
   let stream = output.output_export()
@@ -452,6 +481,30 @@ fn native_publication_workspace_component(
     }
     replayed_bytes += @utf8.encode(replay.finish().unwrap()).length()
     assert_eq(replayed_bytes, streamed_bytes)
+  }
+  if check_equal_output_owner {
+    native_publication_workspace_component(
+      rows,
+      false,
+      peer=Some((original_publication.unwrap(), execution, stream)),
+    )
+  }
+  if peer is Some((_, foreign, foreign_output)) {
+    assert_true(stream.matches_captured_run(execution.run))
+    assert_false(stream.matches_captured_run(foreign.run))
+    assert_true(foreign_output.matches_captured_run(foreign.run))
+    assert_eq(
+      stream.content_cid().unwrap(),
+      foreign_output.content_cid().unwrap(),
+    )
+    assert_eq(
+      stream.logical_relation_cid().unwrap(),
+      foreign_output.logical_relation_cid().unwrap(),
+    )
+    assert_eq(
+      stream.result_schema_cid().unwrap(),
+      foreign_output.result_schema_cid().unwrap(),
+    )
   }
   if snapshot {
     let publication = original_publication.unwrap()
@@ -1039,6 +1092,15 @@ test "ordinary export refuses copied publication continuation before bridge cons
     false,
     snapshot=true,
     only_foreign=true,
+  )
+}
+
+///|
+test "sealed exports reject foreign live owners and occurrences with equal content" {
+  native_publication_workspace_component(
+    2,
+    false,
+    check_equal_output_owner=true,
   )
 }
 
