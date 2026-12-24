@@ -232,7 +232,9 @@ fn begin_native_local_host_adoption_original(
     return Err(CustodyLost)
   }
   if canonical_journal && borrowed is None {
-    match root.lock_original_directory(created) {
+    // Existing operations share the retained directory. Initialization still
+    // owns it exclusively, and the Journal serializes the original writes.
+    match root.lock_original_directory(created, shared=existing_only) {
       Ok(_) => ()
       Err(issue) => return Err(Filesystem(issue))
     }
