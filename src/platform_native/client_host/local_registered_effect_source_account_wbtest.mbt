@@ -1,0 +1,232 @@
+///|
+fn registered_effect_source_account_fixture(
+  resources : Array[String],
+) -> @authorization.AdmittedAccountConfiguration {
+  @authorization.admit_account_configuration_json(
+    @authorization.local_mock_account_configuration({
+      account_id: "operator-account",
+      principal: "operator",
+      control_connection: "cli",
+      sources: resources.map(resource => ("fixture:workspace", resource)),
+      model_tasks: [],
+      request_target: None,
+      update_target: None,
+      signing_key_resource: None,
+    }).unwrap(),
+  ).unwrap()
+}
+
+///|
+async test "registered Effect Source grants apply to the exact resource of one adopted catalogue" {
+  let fields : Array[@rows.RowField] = [
+    { name: "id", value_type: "number", nullable: false, },
+  ]
+  let declaration = @rows.generate_row_declaration(
+    "workspace",
+    "fixture",
+    "fixture/0.1",
+    [
+      { resource: "channels", resource_kind: "channels", fields, },
+      { resource: "messages", resource_kind: "messages", fields, },
+    ],
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_views: 2,
+      max_fields: 1,
+    },
+  ).unwrap()
+  let input_limits = @local.installed_row_input_policy(3, 2048, 128, 16, 3)
+  let input = @local.prepare_installed_effect_row_source_input(
+    declaration,
+    None,
+    input_limits=Some(input_limits),
+  ).unwrap()
+  let channel_account = registered_effect_source_account_fixture(["channels"])
+  let both_account = registered_effect_source_account_fixture([
+    "channels", "messages",
+  ])
+  let profile : NativeLocalSiteProfile = {
+    connection: "fixture:workspace",
+    account: Some(channel_account),
+    declaration,
+    provider: None,
+    listing_report: None,
+    input_limits,
+    transfer_bytes: 2048L,
+    execution_bytes: 2048L,
+  }
+  let selected = Map::from_array(
+    declaration.views.map(view => {
+      (
+        view.resource,
+        NativeLocalEffectSiteSource::{
+          source_ref: view.source_ref,
+          resource: view.resource,
+          profile,
+          input,
+          coordinates: (0, 0, 0),
+        },
+      )
+    }),
+  )
+  let calls = []
+  let check = (source : NativeLocalEffectSiteSource, host_account) => {
+    native_local_work_source_allowed(
+      "operator",
+      "cli",
+      RegisteredEffectSources([source]),
+      (tuple, _) => {
+        calls.push((tuple.connection, tuple.resource))
+        @authorization.evaluate_account(host_account, tuple)
+        is @authorization.Allow(_)
+      },
+    )
+  }
+  let channels = selected.get("channels").unwrap()
+  let messages = selected.get("messages").unwrap()
+  assert_true(check(channels, both_account))
+  assert_false(check(messages, both_account))
+  assert_eq(calls, [("fixture:workspace", "channels")])
+  let authorized = {
+    ..messages,
+    profile: { ..profile, account: Some(both_account), },
+  }
+  assert_false(check(authorized, channel_account))
+  assert_true(check(authorized, both_account))
+  assert_eq(calls, [
+    ("fixture:workspace", "channels"),
+    ("fixture:workspace", "messages"),
+    ("fixture:workspace", "messages"),
+  ])
+
+  let (wire, cid) = relation_snapshot_fixture_environment(declaration)
+  let environment = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"registered-effect-source","stages":[{"id":"source","inputs":{"remote":{"connector":"workspace","resource":"messages"}},"steps":[{"filter":"id > 1"},{"select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"source","result":"rows"}}}}
+  let prepared = @host.prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    @host.client_standard_program_preparation_limits(),
+  ).unwrap()
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    None,
+  ).unwrap()
+  let requirement = @local.prepare_local_query_requirement(
+    prepared,
+    0,
+    0,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    None,
+  ).unwrap()
+  assert_eq(
+    @planning.query_requirement_source(requirement).0,
+    messages.source_ref,
+  )
+  let acquisition = @rows.prepare_row_acquisition(
+    declaration, requirement, relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+  ).unwrap()
+  let provider = @execution.execution_capacity(4096L, 8192L).unwrap()
+  let capacity = @rows.row_acquisition_provider_capacity(
+    acquisition,
+    Some(provider),
+  ).unwrap()
+  let scratch = 1024L
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 128L,
+    retained_bytes: @execution.execution_capacity_retained_bytes(capacity),
+    execution_bytes: @execution.execution_capacity_execution_bytes(capacity) +
+    scratch,
+  }).unwrap()
+  let sends = Ref(0)
+  let read = () => {
+    let run = @rows.start_accounted_provider_row_acquisition(
+      acquisition,
+      Some(provider),
+      "messages",
+      _ => true,
+      ledger,
+      128L,
+      scratch,
+    ).unwrap()
+    @rows.begin_row_run_with_page_limits(
+      run,
+      { max_bytes: 128, max_nodes: 32, max_depth: 8, max_rows: 3, },
+      3,
+    ).unwrap()
+    let borrow = @rows.borrow_row_run_responses(run, acquisition).unwrap()
+    @rows.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
+    let (original, _) = @rows.row_run_response_original(borrow).unwrap()
+    @rows.begin_row_run_response_attempt(borrow).unwrap()
+    sends.val += 1
+    let body = b"[{\"id\":1},{\"id\":2}]"
+    let charge = @rows.charge_row_run_response_body(run, body).unwrap()
+    @rows.accept_charged_row_run_page(run, charge, body).unwrap() |> ignore
+    @rows.finish_row_run(run).unwrap()
+    @rows.begin_row_capture(run).unwrap()
+    let mut done = false
+    for _ in 0..<100 {
+      let (ready, _) = @rows.advance_row_capture(run, 64).unwrap()
+      if ready {
+        done = true
+        break
+      }
+    }
+    (run, original, done)
+  }
+  let current = fn(
+    source : NativeLocalEffectSiteSource,
+  ) -> Result[Unit, NativeClientSourceWorkIssue] {
+    if check(source, both_account) {
+      Ok(())
+    } else {
+      Err(AuthorizationDenied)
+    }
+  }
+  let denied = Ok(
+    read_current_registered_effect_source(() => current(messages), () => read()),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(denied is Err(Authority(AuthorizationDenied)))
+  assert_eq(sends.val, 0)
+  assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+  let (run, original, done) = read_current_registered_effect_source(
+    () => current(authorized),
+    () => read(),
+  )
+  assert_true(done)
+  assert_true(physical_equal(original, run))
+  assert_eq(sends.val, 1)
+  let capture = @rows.capture_row_run(run).unwrap()
+  let captured = @rows.row_capture_original_read(capture).unwrap()
+  assert_eq(@execution.supplied_relation_read_row_count(captured), 2)
+  assert_eq(
+    @execution.supplied_relation_read_row_wire(captured, 0, input_limits.wire).unwrap(),
+    "{\"id\":1}",
+  )
+  assert_eq(
+    @execution.supplied_relation_read_row_wire(captured, 1, input_limits.wire).unwrap(),
+    "{\"id\":2}",
+  )
+  assert_eq(@resources.ledger_usage(ledger).attempts, 1)
+  @rows.close_accounted_row_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}

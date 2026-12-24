@@ -934,9 +934,7 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
           @authorization.Allow(_) =>
             // The selected Site's funded Account can refuse this Source before
             // admission. Its acquisition still owns any later delegated answer.
-            !(site_account is Some(original) &&
-            @authorization.evaluate_account(original, tuple)
-            is @authorization.Deny(_))
+            !native_local_site_source_read_denied(site_account, tuple)
           @authorization.Delegate(_) => {
             // This admission path has no answering authority for File or Site reads.
             problem = @authorization.DELEGATION_UNAVAILABLE_CODE
@@ -966,6 +964,15 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
 }
 
 ///|
+fn native_local_site_source_read_denied(
+  account : @authorization.AdmittedAccountConfiguration?,
+  tuple : @authorization.AccessTuple,
+) -> Bool {
+  account is Some(original) &&
+  @authorization.evaluate_account(original, tuple) is @authorization.Deny(_)
+}
+
+///|
 /// The checked Plan supplies the Source tuple. The physical caller cannot
 /// substitute a different resource or infer authority from a write decision.
 fn native_local_work_source_allowed(
@@ -990,15 +997,14 @@ fn native_local_work_source_allowed(
     RegisteredEffectSources(sources) =>
       !sources.is_empty() &&
       sources.all(source => {
-        allows(
-          {
-            principal,
-            connection: source.profile.connection,
-            resource: source.resource,
-            operation: "read",
-          },
-          None,
-        )
+        let tuple : @authorization.AccessTuple = {
+          principal,
+          connection: source.profile.connection,
+          resource: source.resource,
+          operation: "read",
+        }
+        !native_local_site_source_read_denied(source.profile.account, tuple) &&
+        allows(tuple, None)
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {

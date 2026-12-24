@@ -549,6 +549,21 @@ fn NativeLocalRelationOriginalAccess::require_registered_effect_current(
 }
 
 ///|
+async fn[T] read_current_registered_effect_source(
+  current : () -> Result[Unit, NativeClientSourceWorkIssue],
+  read : async () -> T noraise,
+) -> T raise NativeLocalDirectFileEffectIssue {
+  if current() is Err(issue) {
+    raise Authority(issue)
+  }
+  let original = read()
+  if current() is Err(issue) {
+    raise Authority(issue)
+  }
+  original
+}
+
+///|
 /// Acquire each registered Query on the admitted Plan and retain its physical
 /// return before the controlled operation returns the original Read.
 async fn NativeLocalFileEffectWork::capture_registered_sources(
@@ -595,30 +610,30 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
         @host.client_request_authority_scope_cid(request),
         @publication.publication_contract_identity(self.first.definition),
         async fn() noraise {
-          if require_current() is Err(issue) {
-            return Err(NativeLocalDirectFileEffectIssue::Authority(issue))
+          let read = async fn() noraise {
+            let obtained = (physical.read_source)({
+              source: source.source_ref,
+              occurrence: EffectSourceRead(
+                self._retained_prepared,
+                index,
+                source.coordinates,
+                requirement,
+              ),
+              identity: request,
+              definition: self.first.definition,
+              owner: run,
+              ledger,
+              live: physical.live,
+              current: () => require_current() is Ok(_),
+              read_scope: Some(read_scope),
+              retain_returned_credential: None,
+            })
+            self.acquisition.site_returns.push(obtained.close)
+            obtained
           }
-          let obtained = (physical.read_source)({
-            source: source.source_ref,
-            occurrence: EffectSourceRead(
-              self._retained_prepared,
-              index,
-              source.coordinates,
-              requirement,
-            ),
-            identity: request,
-            definition: self.first.definition,
-            owner: run,
-            ledger,
-            live: physical.live,
-            current: () => require_current() is Ok(_),
-            read_scope: Some(read_scope),
-            retain_returned_credential: None,
-          })
-          self.acquisition.site_returns.push(obtained.close)
-          require_current()
-          .map(_ => obtained)
-          .map_err(issue => NativeLocalDirectFileEffectIssue::Authority(issue))
+          Ok(read_current_registered_effect_source(require_current, read)) catch {
+            issue => Err(issue)
+          }
         },
         issue => NativeLocalDirectFileEffectIssue::Store(issue),
         stop=Some(stop),
