@@ -1109,6 +1109,8 @@ pub fn client_effect_material_journal_locator_cid(String, String, String) -> Str
 
 pub fn client_effect_member_descriptor(PreparedClientEffectComputation, Int32, String, Int32) -> Result[(Int32, String, String, String, String, String, String?, String, String?), ClientEffectMemberDescriptorIssue]
 
+pub fn client_effect_member_mapping_policy(PreparedClientEffectComputation, Int32, String, Int32) -> Result[@check_environment.MappingPermissionSelection, ClientEffectMemberDescriptorIssue]
+
 pub fn client_effect_model_acquired_direct_sources(ClientEffectModelAcquiredEvidence) -> Array[ClientEffectAcquiredEvidence]
 
 pub fn client_effect_model_acquired_invocation(ClientEffectModelAcquiredEvidence) -> ClientLocalUnitInvocation[PreparedClientEffectComputation]

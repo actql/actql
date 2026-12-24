@@ -597,6 +597,7 @@ pub struct NativeRegisteredCreatePlan {
   codec : @installed_effect.InstalledHttpEffectCreate
   demand : @local.ClientInstalledEffectOperationDemand
   mapping_cid : String
+  priv mapping_policy : @environment.MappingPermissionSelection
 }
 
 ///|
@@ -614,11 +615,9 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
   }
   let stage_index = @syntax.effect_header_stage(header)
   let effect_id = @syntax.effect_header_id(header)
+  let max_work = @host.client_standard_effect_computation_limits().effects.max_work
   guard @host.client_effect_member_descriptor(
-      prepared,
-      stage_index,
-      effect_id,
-      @host.client_standard_effect_computation_limits().effects.max_work,
+      prepared, stage_index, effect_id, max_work,
     )
     is Ok((_, _, kind, target, _, mapping_cid, _, _, _)) else {
     return Err(CustodyLost)
@@ -633,6 +632,14 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
   )
   .bind(selected => {
     guard selected is Some((installation, codec)) else { return Ok(None) }
+    let mapping_policy = match
+      @host.client_effect_member_mapping_policy(
+        prepared, stage_index, effect_id, max_work,
+      ) {
+      Ok(policy) => policy
+      Err(WorkLimit) => return Err(ConfigurationLimit)
+      Err(_) => return Err(CustodyLost)
+    }
     prepare_registered_create_operation_demand(
       prepared,
       stage_index,
@@ -641,7 +648,9 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
       native_checkpoint_limits(),
       sizing,
     )
-    .map(demand => Some({ installation, codec, demand, mapping_cid, }))
+    .map(demand => {
+      Some({ installation, codec, demand, mapping_cid, mapping_policy, })
+    })
     .map_err(_ => ConfigurationLimit)
   })
 }

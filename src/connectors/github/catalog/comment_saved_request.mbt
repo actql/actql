@@ -438,31 +438,10 @@ pub fn admit_installed_comment_create(
     is Some(constructors) else {
     return None
   }
-  guard @decode.lookup_original_field(input.mapping, "minimum_approval").bind(value => {
-      @decode.text(value).to_option()
-    })
-    is Some(approval) &&
-    @decode.lookup_original_field(input.mapping, "primary_identity").bind(value => {
+  guard @decode.lookup_original_field(input.mapping, "primary_identity").bind(value => {
       @decode.text(value).to_option()
     })
     is Some(primary_identity) &&
-    @decode.lookup_original_field(input.mapping, "permission_rules").bind(value => {
-      @decode.elements(value).to_option()
-    })
-    is Some(rules) &&
-    rules
-    .iter()
-    .find_first(rule => {
-      @decode.lookup_original_field(rule, "effect_kind").bind(value => {
-        @decode.text(value).to_option()
-      }) ==
-      Some("create")
-    })
-    is Some(rule) &&
-    @decode.lookup_original_field(rule, "permissions").bind(value => {
-      @decode.elements(value).to_option()
-    })
-    is Some(required) &&
     @installed_effect.installed_http_effect_value_cid({
       "version": "actql-installed-row-effect-identity-scheme/0.1",
       "connector_registration": Json(input.registration),
@@ -471,11 +450,6 @@ pub fn admit_installed_comment_create(
     })
     is Some(identity_scheme_cid) else {
     return None
-  }
-  let permissions = Array(capacity=required.length())
-  for permission in required {
-    guard @decode.text(permission) is Ok(permission) else { return None }
-    permissions.push(permission)
   }
   let write = comment_http_exchange(CreateComment)
   let target_read = comment_http_exchange(CheckSubject)
@@ -493,8 +467,6 @@ pub fn admit_installed_comment_create(
     origin: site.origin,
     credential_environment: site.token_environment,
     credential_site: site.credential,
-    permissions,
-    approval,
     footprint: {
       "kind": "opaque",
       "provider_boundary_cid": Json(boundary),

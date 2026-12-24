@@ -539,8 +539,16 @@ fn NativeRegisteredCreatePlan::capture_rows(
       binding: codec.binding_cid,
       connection: codec.connection,
       resource: codec.resource,
-      permissions: codec.permissions,
-      approval: Some(codec.approval),
+      permissions: @environment.mapping_permission_names(self.mapping_policy),
+      approval: Some(
+        if @environment.mapping_shape_approval_required(
+            @environment.mapping_permission_shape(self.mapping_policy),
+          ) {
+          "required"
+        } else {
+          "none"
+        },
+      ),
       capability,
       footprint: codec.footprint.stringify(),
       rows: FixedArray::from_array(preview_rows),

@@ -29,6 +29,12 @@ pub struct MappingContractShape {
   priv primary_tuple : Array[String]?
   writable_fields : Array[String]
   required_fields : Array[String]
+  priv approval_required : Bool
+}
+
+///|
+pub fn mapping_shape_approval_required(value : MappingContractShape) -> Bool {
+  value.approval_required
 }
 
 ///|
@@ -520,6 +526,7 @@ pub fn check_mapping_contract_shapes(
         primary_tuple,
         writable_fields: writable,
         required_fields: required,
+        approval_required: minimum == "required",
       })
     }
     Ok({ environment, entries, by_ref, work: work.val, })

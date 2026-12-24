@@ -7,6 +7,38 @@ pub(all) enum ClientEffectMemberDescriptorIssue {
 }
 
 ///|
+/// The original checked permission rule already covers the entire write set.
+/// A write codec does not select a rule or supply its minimum approval.
+pub fn client_effect_member_mapping_policy(
+  owner : PreparedClientEffectComputation,
+  stage_index : Int32,
+  effect_id : String,
+  max_work : Int32,
+) -> Result[
+  @environment.MappingPermissionSelection,
+  ClientEffectMemberDescriptorIssue,
+] {
+  let effects = @checked.effect_program_static_effects(
+    prepared_client_effect_computation_candidate(owner),
+  )
+  let rules = @stage_results.effect_static_candidate_mapping_rules(effects)
+  let count = @stage_results.effect_mapping_rule_count(rules)
+  guard count <= max_work else { return Err(WorkLimit) }
+  for index in 0..<count {
+    let rule = @stage_results.effect_mapping_rule_at(rules, index).unwrap()
+    let shape = @stage_results.effect_mapping_rule_effect(rule)
+    let header = @stage_results.effect_result_binding_header(
+      @stage_results.effect_mapping_shape_effect(shape),
+    )
+    if @syntax.effect_header_stage(header) == stage_index &&
+      @syntax.effect_header_id(header) == effect_id {
+      return Ok(@stage_results.effect_mapping_rule_selection(rule))
+    }
+  }
+  Err(MissingMapping)
+}
+
+///|
 /// Resolve one authored Effect and its selected contract from the same checked
 /// Program owner. For Command, the target is its checked ResourceRef kind and
 /// the reference/CID name its Command Contract, never a synthetic Mapping.

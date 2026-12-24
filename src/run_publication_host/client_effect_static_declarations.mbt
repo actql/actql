@@ -69,7 +69,7 @@ fn client_effect_static_mapping_minimum(
   ClientEffectStaticMinimumApproval,
   ClientEffectStaticDeclarationIssue,
 ] {
-  // The caller precharges this finite scan and three original-body reads.
+  // The caller precharges this finite scan of the checked Mapping shapes.
   for index in 0..<@stage_results.effect_mapping_shape_count(shapes) {
     guard @stage_results.effect_mapping_shape_at(shapes, index) is Some(shape) else {
       return Err(IncompleteInventory)
@@ -81,19 +81,11 @@ fn client_effect_static_mapping_minimum(
       @syntax.effect_header_id(selected) != effect_id {
       continue
     }
-    let body = @environment.member_body(
-      @environment.mapping_shape_member(
-        @stage_results.effect_mapping_shape_contract(shape),
-      ),
-    )
-    guard @decode.open_object(body) is Ok(object) &&
-      @decode.lookup(object, "minimum_approval") is Some(value) else {
-      return Err(IncompleteInventory)
-    }
-    return match @decode.text(value) {
-      Ok("none") => Ok(ContractMinimumNone)
-      Ok("required") => Ok(ContractMinimumRequired)
-      _ => Err(IncompleteInventory)
+    let mapping = @stage_results.effect_mapping_shape_contract(shape)
+    return if @environment.mapping_shape_approval_required(mapping) {
+      Ok(ContractMinimumRequired)
+    } else {
+      Ok(ContractMinimumNone)
     }
   }
   Err(IncompleteInventory)

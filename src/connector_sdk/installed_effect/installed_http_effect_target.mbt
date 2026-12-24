@@ -109,8 +109,6 @@ pub(all) struct InstalledHttpEffectCreate {
   origin : String
   credential_environment : String
   credential_site : @credential.InstalledCredentialSite
-  permissions : Array[String]
-  approval : String
   footprint : Json
   ca_path : String?
   recipe : InstalledHttpEffectSavedCreateRecipe

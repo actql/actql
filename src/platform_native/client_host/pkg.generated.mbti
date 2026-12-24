@@ -5044,6 +5044,7 @@ pub struct NativeRegisteredCreatePlan {
   codec : @installed_effect.InstalledHttpEffectCreate
   demand : @client_local_host.ClientInstalledEffectOperationDemand
   mapping_cid : String
+  // private fields
 }
 pub fn[I] NativeRegisteredCreatePlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[NativeLocalEffectSiteSource], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : (() -> NativeClientMockModelWork?)?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 
