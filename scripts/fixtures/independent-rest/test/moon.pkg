@@ -8,4 +8,5 @@ import {
   "actql/actql/connector_read" @read,
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
+  "moonbitlang/core/async",
 } for "wbtest"
