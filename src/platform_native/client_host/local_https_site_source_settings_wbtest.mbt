@@ -38,9 +38,7 @@ test "adopted HTTPS Source settings enforce their exact byte and JSON bounds" {
       },
     }).stringify()
   }
-  let body = configuration(
-    "{\"version\":\"actql-installed-notion-source/0.1\"}",
-  )
+  let body = configuration("{\"version\":\"actql-test-source/0.1\"}")
   let original = body + " ".repeat(65536 - body.length())
   let bytes = @utf8.encode(original)
   assert_eq(bytes.length(), 65536)
