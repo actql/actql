@@ -18,6 +18,7 @@ pub struct NativeLocalHttpSourceOriginal {
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
   command : @local.InstalledHttpSourceCommandCredential?
+  discovery : @local.InstalledDiscoveryQueryDefinition?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   priv published_catalog_cid : String
   priv resource_operations : Map[
@@ -25,6 +26,9 @@ pub struct NativeLocalHttpSourceOriginal {
     FixedArray[@local.InstalledHttpSourceOperation],
   ]
   priv reference : @local.InstalledHttpSourceReference?
+  priv listing_resource : String?
+  priv keyed_content : @local.InstalledHttpKeyedContent?
+  priv collection : @source_publication.AdoptedPublishedStoreCommand?
   priv keyless_resource : String?
 }
 
@@ -47,6 +51,9 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   credential_material : @credential_resource.NativeCredentialMaterial,
   transport : () -> NativeLocalHttpSourceTransport[PhysicalIssue],
   yield_turn : async () -> Bool noraise,
+  site_current~ : () -> Bool,
+  retain_discovery~ : ((NativeLocalHttpDiscoverySite) -> Unit)? = None,
+  retain_cleanup~ : (() -> Bool) -> Unit = _ => (),
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   guard runtime.manifest() is Ok(manifest) &&
     issuer.authority.issuer_authority == self.site.credential.issuer &&
@@ -74,176 +81,217 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         resource_kind == original.kind &&
         wire == original.wire
       },
-      _ => !journal.closing,
+      _ => site_current(),
     )
     (issuer, original)
   })
-  Ok(
-    prepare_native_local_http_site_source(
-      self.describe,
-      self.budget.bounds,
-      (input, selected) => {
-        let invocation_cid = http_source_invocation_cid(input)
-        let selection = @local.installed_http_source_read_selection(
-          selected,
-          input.source,
-          invocation_cid,
-          reference~,
-        )
-        let codec = match (self.definition.codec)(selection) {
-          Ok(value) => value
-          Err(issue) =>
-            return Err(Some(installed_http_source_codec_failure(issue)))
-        }
-        let routes = []
-        let resource = selection.target_resource()
-        let selected_operations = resource
-          .bind(name => resource_operations.get(name))
-          .unwrap_or(operations)
-        for operation in selected_operations {
-          let (path, route) = match operation.route {
-            FixedPath(path, route) => (path, route)
-            SelectedExactPath(paths) => {
-              guard resource.bind(value => paths.get(value)) is Some(path) else {
-                return Err(Some(HttpInvalidResponse))
-              }
-              (path, @connector_io.CredentialReadRoute::ExactPath)
-            }
-          }
-          let metadata_resource = match operation.metadata {
-            NoMetadataAuthorization => None
-            ConfiguredMetadataResource =>
-              self.metadata_resources.get(operation.name)
-            SelectedMetadataResource => resource
-          }
-          guard operation.metadata is NoMetadataAuthorization ||
-            metadata_resource is Some(_) else {
-            return Err(Some(HttpInvalidResponse))
-          }
-          routes.push((operation, path, route, metadata_resource))
-        }
-        let codec = {
-          ..codec,
-          response_capacity: codec.response_capacity.map(quote => {
-            (request, response) => {
-              quote(request, response).bind(capacity => {
-                match
-                  add_http_source_credential_capacity(
-                    capacity,
-                    self.credential_capacity,
-                  ) {
-                  Some(required) => Ok(required)
-                  None => Err(@local.ResponseCapacity)
-                }
-              })
-            }
-          }),
-        }
-        let physical = transport()
-        let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
-        let exchanges = Map([])
-        for selected_route in routes {
-          let (operation, path, route, metadata_resource) = selected_route
-          let scope = self.read_scope(
-            invocation_cid,
-            runtime_bundle_cid,
-            operation.name,
-          )
-          let send = (physical.exchange)(scope, input)
-          let original = (operation.request)(path)
-          let exchange = prepare_native_local_http_source_exchange(
-            journal,
-            issuer,
-            original,
-            scope,
-            route,
-            // The Reader spends one shared allowance before every exchange,
-            // including retries of the same request under this operation.
-            self.budget.bounds.max_responses,
-            input,
-            metadata=metadata_resource.map(resource => {
-              connection: self.describe.connection,
-              resource,
-              account: self.describe.account,
-            }),
-            async fn(request, current) noraise {
-              let token = match credential.val {
-                Some(original) => original
-                None =>
-                  match (physical.resolve)(scope, input, request) {
-                    Err(issue) => return Err(@effect.DefinitelyNotSent(issue))
-                    Ok(original) => {
-                      credential.val = Some(original)
-                      original
-                    }
-                  }
-              }
-              send(request, token.bytes, current)
-            },
-          )
-          exchanges[operation.name] = (original, exchange)
-        }
-        Ok({
-          codec,
-          bind_request: request => {
-            guard exchanges.get(request.operation) is Some((operation, _)) else {
-              return None
-            }
-            let verb = match operation.verb {
-              Get => @connector_io.Get
-              Post => @connector_io.Post
-              _ => return None
-            }
-            Some({
-              operation: request.operation,
-              verb,
-              path: request.path,
-              headers: [],
-              response_headers: [],
-              body: request.body,
-              max_request_bytes: operation.max_request_bytes,
-              max_response_bytes: self.budget.bounds.page.max_bytes,
-            })
-          },
-          exchange: async fn(request, ordinal, enter, charge) noraise {
-            guard exchanges.get(request.operation) is Some((_, exchange)) else {
-              return Err(InvalidSourceRequest)
-            }
-            let returned = (exchange.exchange)(request, ordinal, enter, charge)
-            if returned is Err(issue) {
-              invalidate_confirmed_http_source_token(issue, credential.val)
-            }
-            returned
-          },
-          close: () => {
-            guard (physical.close)() &&
-              codec.retire.map_or(true, retire => retire()) else {
-              return false
-            }
-            if credential.val is Some(original) {
-              (original.clear)()
-              credential.val = None
-            }
-            true
-          },
-          returned_credentials: () => {
-            for _, (_, operation) in exchanges {
-              if (operation.returned_grant)() is Some(grant) &&
-                input.retain_returned_credential is Some(retain) {
-                retain(grant)
-              }
-            }
-          },
-          wait: delay => (physical.wait)(delay).map_err(issue => Wait(issue)),
-          codec_failure: installed_http_source_codec_failure,
-          exchange_failure: issue => issue.source_failure(physical.failure),
-        })
+  let dynamic_reference = self.keyed_content.map(keyed => {
+    @values.bind_reference_issuer(
+      (contract, wire) => {
+        contract.shape is ResourceRef(resource_kind="file") &&
+        (keyed.verify_reference)(wire)
       },
-      yield_turn,
-      describe_source=source => self.describe_source(source),
-      keyless_resource?=self.keyless_resource,
-    ),
+      _ => site_current(),
+    )
+  })
+  let file_listing = match (self.listing_resource, dynamic_reference) {
+    (Some(resource), Some(issuer)) =>
+      Some(
+        (
+          resource,
+          @local.InstalledHttpFileListingReceiver::{
+            issuer,
+            monotonic_ms: native_file_monotonic_now,
+          },
+        ),
+      )
+    _ => None
+  }
+  let source = prepare_native_local_http_site_source(
+    self.describe,
+    self.budget.bounds,
+    (input, selected) => {
+      let invocation_cid = http_source_invocation_cid(input)
+      let access = input.http_access()
+      let selection = @local.installed_http_source_read_selection(
+        selected,
+        input.source,
+        invocation_cid,
+        reference~,
+      )
+      let codec = match (self.definition.codec)(selection) {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(Some(installed_http_source_codec_failure(issue)))
+      }
+      let routes = []
+      let resource = selection.target_resource()
+      let selected_operations = resource
+        .bind(name => resource_operations.get(name))
+        .unwrap_or(operations)
+      for operation in selected_operations {
+        let (path, route) = match operation.route {
+          FixedPath(path, route) => (path, route)
+          SelectedExactPath(paths) => {
+            guard resource.bind(value => paths.get(value)) is Some(path) else {
+              return Err(Some(HttpInvalidResponse))
+            }
+            (path, @connector_io.CredentialReadRoute::ExactPath)
+          }
+        }
+        let metadata_resource = match operation.metadata {
+          NoMetadataAuthorization => None
+          ConfiguredMetadataResource =>
+            self.metadata_resources.get(operation.name)
+          SelectedMetadataResource => resource
+        }
+        guard operation.metadata is NoMetadataAuthorization ||
+          metadata_resource is Some(_) else {
+          return Err(Some(HttpInvalidResponse))
+        }
+        routes.push((operation, path, route, metadata_resource))
+      }
+      let codec = {
+        ..codec,
+        response_capacity: codec.response_capacity.map(quote => {
+          (request, response) => {
+            quote(request, response).bind(capacity => {
+              match
+                add_http_source_credential_capacity(
+                  capacity,
+                  self.credential_capacity,
+                ) {
+                Some(required) => Ok(required)
+                None => Err(@local.ResponseCapacity)
+              }
+            })
+          }
+        }),
+      }
+      let physical = transport()
+      let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
+      let exchanges = Map([])
+      for selected_route in routes {
+        let (operation, path, route, metadata_resource) = selected_route
+        let scope = self.read_scope(
+          invocation_cid,
+          runtime_bundle_cid,
+          operation.name,
+        )
+        let original = (operation.request)(path)
+        let exchange = prepare_native_local_http_source_exchange(
+          journal,
+          issuer,
+          original,
+          scope,
+          route,
+          // The Reader spends one shared allowance before every exchange,
+          // including retries of the same request under this operation.
+          self.budget.bounds.max_responses,
+          access,
+          metadata=metadata_resource.map(resource => {
+            connection: self.describe.connection,
+            resource,
+            account: self.describe.account,
+          }),
+          native_local_http_source_send(physical, scope, access, credential),
+        )
+        exchanges[operation.name] = (original, exchange)
+      }
+      Ok({
+        codec,
+        bind_request: request => {
+          guard exchanges.get(request.operation) is Some((operation, _)) else {
+            return None
+          }
+          let verb = match operation.verb {
+            Get => @connector_io.Get
+            Post => @connector_io.Post
+            _ => return None
+          }
+          Some({
+            operation: request.operation,
+            verb,
+            path: request.path,
+            headers: [],
+            response_headers: [],
+            body: request.body,
+            max_request_bytes: operation.max_request_bytes,
+            max_response_bytes: self.budget.bounds.page.max_bytes,
+          })
+        },
+        exchange: async fn(request, ordinal, enter, charge) noraise {
+          guard exchanges.get(request.operation) is Some((_, exchange)) else {
+            return Err(InvalidSourceRequest)
+          }
+          let returned = native_local_http_source_row_charge(
+            (exchange.exchange)(request, ordinal, enter, charge),
+          )
+          if returned is Err(issue) {
+            invalidate_confirmed_http_source_token(issue, credential.val)
+          }
+          returned
+        },
+        close: () => {
+          guard (physical.close)() &&
+            codec.retire.map_or(true, retire => retire()) else {
+            return false
+          }
+          if credential.val is Some(original) {
+            (original.clear)()
+            credential.val = None
+          }
+          true
+        },
+        returned_credentials: () => {
+          for _, (_, operation) in exchanges {
+            if (operation.returned_grant)() is Some(grant) &&
+              access.retain_returned_credential is Some(retain) {
+              retain(grant)
+            }
+          }
+        },
+        wait: delay => (physical.wait)(delay).map_err(issue => Wait(issue)),
+        codec_failure: installed_http_source_codec_failure,
+        exchange_failure: issue => issue.source_failure(physical.failure),
+      })
+    },
+    yield_turn,
+    describe_source=source => self.describe_source(source),
+    keyless_resource?=self.keyless_resource,
+    file_listing?,
+    reference_issuer?=dynamic_reference,
   )
+  let source = {
+    ..source,
+    collections: match self.collection {
+      None => []
+      Some(collection) => {
+        guard collection.issue(site_current) is Some(issued) else {
+          return Err(CustodyLost)
+        }
+        [issued]
+      }
+    },
+  }
+  if retain_discovery is Some(retain) && self.discovery is Some(discovery) {
+    retain(
+      self.discovery_site(
+        journal, issuer, operations, transport, discovery, runtime_bundle_cid, retain_cleanup,
+      ),
+    )
+  }
+  match (self.keyed_content, dynamic_reference) {
+    (Some(definition), Some(reference)) =>
+      Ok({
+        ..source,
+        read_keyed: self.keyed_content_reader(
+          definition, reference, journal, issuer, credential_material, runtime_bundle_cid,
+          transport, yield_turn,
+        ),
+      })
+    _ => Ok(source)
+  }
 }
 
 ///|
@@ -424,6 +472,7 @@ fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
 pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   self : Self,
   document : NativeLocalAdoptedHttpsSiteDocuments,
+  adopted_environment : @checked.CheckEnvironment,
 ) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
   guard physical_equal(self, document.capture) &&
     self.opening is JournalAcquired(host) &&
@@ -474,6 +523,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       site_cursor,
       registration.site_version,
       registration.site_fields,
+      fixed_origin?=registration.fixed_origin,
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
@@ -482,10 +532,6 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     profile_cursor,
     origin_units=site.origin.length(),
   )
-  guard profile.dimensions is Some(dimensions) &&
-    profile.secret_bytes() is Some(max_secret_bytes) else {
-    return Err(HttpSourceConfiguration(Limits))
-  }
   let max_ca_bytes = match
     @decode.lookup_original_field(profile_cursor, "limits").bind(limits => {
       @decode.lookup_original_field(limits, "maxCaBytes")
@@ -569,12 +615,39 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
+  let collection = match admitted.collection {
+    None => None
+    Some(project) => {
+      guard project(host.session.configuration_cid(), fund) is Some(declaration) else {
+        return Err(ConfigurationLimit)
+      }
+      match
+        @source_publication.prepare_adopted_published_store_command(
+          adopted_environment, declaration,
+        ) {
+        Ok(value) => Some(value)
+        Err(Limit) => return Err(ConfigurationLimit)
+        Err(_) => return Err(CustodyLost)
+      }
+    }
+  }
+  let settings = if admitted.read_settings is Some(settings) {
+    Some(settings)
+  } else {
+    profile.dimensions.bind(dimensions => {
+      profile.secret_bytes().map(bytes => (dimensions, bytes))
+    })
+  }
+  guard settings is Some((dimensions, max_secret_bytes)) else {
+    return Err(HttpSourceConfiguration(Limits))
+  }
   let definition = admitted.definition
   guard adopted_http_source_connection_subject(
       registration.connection,
       site,
       site_fields,
       definition.connector_id,
+      profile_cursor,
     )
     is Some(connection_subject) else {
     return Err(HttpSourceConfiguration(Site))
@@ -606,6 +679,16 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(provider) else {
     return Err(HttpSourceConfiguration(Limits))
   }
+  let listing_report = match admitted.listing {
+    None => None
+    Some((_, report)) => {
+      guard @execution.add_execution_capacity(provider, report)
+        is Some(capacity) else {
+        return Err(HttpSourceConfiguration(Limits))
+      }
+      Some(capacity)
+    }
+  }
   let columns = definition.declaration.views
     .iter()
     .fold(init=1, (width, view) => Int32::max(width, view.fields.length()))
@@ -622,17 +705,21 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     definition,
     credential_capacity,
     command,
+    discovery: admitted.discovery,
     discovery_files: FixedArray::from_array(discovery_files),
     published_catalog_cid: admitted.published_catalog_cid,
     resource_operations: admitted.resource_operations,
     reference: admitted.reference,
+    listing_resource: admitted.listing.map(listing => listing.0),
+    keyed_content: admitted.keyed_content,
+    collection,
     keyless_resource: registration.keyless_resource,
     describe: {
       connection: registration.name + ":" + connection_subject,
       account: Some(account),
       declaration: definition.declaration,
       provider: Some(provider),
-      listing_report: None,
+      listing_report,
       input_limits: budget.input,
       transfer_bytes: budget.bounds.transfer_bytes,
       execution_bytes: budget.bounds.execution_bytes,
@@ -648,6 +735,7 @@ fn adopted_http_source_connection_subject(
   site : @local.InstalledHttpSourceSite,
   fields : Map[String, @decode.Cursor],
   connector_id : String,
+  profile : @decode.Cursor,
 ) -> String? {
   let field = name => {
     fields
@@ -658,6 +746,17 @@ fn adopted_http_source_connection_subject(
   match rule {
     ConnectorId => Some(connector_id)
     SiteField(name) => field(name)
+    ProfilePair(first, second) => {
+      let text = name => {
+        @decode.lookup_original_field(profile, name)
+        .bind(value => @decode.text(value).to_option())
+        .filter(value => !value.is_empty())
+      }
+      guard text(first) is Some(first) && text(second) is Some(second) else {
+        return None
+      }
+      Some(first + "/" + second)
+    }
     HttpsAuthorityAndSiteFields(names) =>
       adopted_https_site_authority_path(site.origin, fields, names)
   }
@@ -846,7 +945,15 @@ pub fn combine_native_local_site_sources(
       None => fallback
     }
   }
+  let collections = []
+  for site in sources {
+    collections.append(site.collections)
+  }
+  if fallback is Some(site) {
+    collections.append(site.collections)
+  }
   Some({
+    collections,
     describe: source => select(source).bind(site => (site.describe)(source)),
     read: async fn(request) noraise {
       match select(request.source) {
@@ -872,7 +979,8 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   let sources = []
   for document in context.https_sites.unwrap_or([]) {
     if document.uses_shared_http_source() {
-      let original = match self.prepare_http_source_in_original_read(document) {
+      let original = match
+        self.prepare_http_source_in_original_read(document, context.environment) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -890,7 +998,24 @@ pub fn NativeLocalHttpSourceOriginal::describe_source(
   self : Self,
   reference : String,
 ) -> NativeLocalSiteProfile? {
-  @rows.row_declaration_view(self.describe.declaration, reference).map(_ => {
-    self.describe
+  @rows.row_declaration_view(self.describe.declaration, reference).map(view => {
+    native_http_source_profile_for_resource(
+      self.describe,
+      self.listing_resource,
+      view.resource,
+    )
   })
+}
+
+///|
+fn native_http_source_profile_for_resource(
+  profile : NativeLocalSiteProfile,
+  listing_resource : String?,
+  resource : String,
+) -> NativeLocalSiteProfile {
+  if listing_resource == Some(resource) {
+    { ..profile, provider: None, }
+  } else {
+    { ..profile, listing_report: None, }
+  }
 }

@@ -31,17 +31,30 @@ fn content_digest(text : String, expected : Int32) -> Bool {
 }
 
 ///|
+pub struct GcsContentMetadata {
+  bucket : String
+  object_name : String
+  generation : String
+  metageneration : String
+  size_bytes : Int64
+  media_type : String
+  gzip : Bool
+  crc32c : String
+  md5 : String?
+}
+
+///|
 // The complete original bounded parser rejects duplicate keys, including
 // escaped-equivalent keys. Unknown provider fields are not normalized into
 // replacement metadata or interpreted as authority.
-pub fn content_metadata_json(
+pub fn admit_gcs_content_metadata(
   bytes : Bytes,
   bucket : String,
   name : String,
   generation : String,
   max_content_bytes : Int64,
   limits : ObjectMetadataLimits,
-) -> Result[String, ContentMetadataIssue] {
+) -> Result[GcsContentMetadata, ContentMetadataIssue] {
   let root = match metadata_cursor(bytes, limits) {
     Ok(value) => value
     Err(_) => return Err(InvalidMetadata)
@@ -60,26 +73,19 @@ pub fn content_metadata_json(
     upload_text(media_type, 1024) else {
     return Err(MetadataMismatch)
   }
-  // Compare decimal magnitudes before converting. Arbitrary twenty-digit
-  // provider text never overflows Int64 or passes through binary64.
-  let maximum = max_content_bytes.to_string()
-  if max_content_bytes < 0L ||
-    size.length() > maximum.length() ||
-    (size.length() == maximum.length() && size > maximum) {
+  // There is no binary64 conversion of the provider's integer text.
+  guard @scalar.read_decimal_int64(size) is Ok(size_bytes) &&
+    size_bytes <= max_content_bytes else {
     return Err(MetadataMismatch)
   }
-  let encoding = match @decode.lookup(object, "contentEncoding") {
-    None => None
+  let gzip = match @decode.lookup(object, "contentEncoding") {
+    None => false
     Some(value) => {
       guard @decode.text(value) is Ok(text) &&
         (text == "identity" || text == "gzip") else {
         return Err(RepresentationUnsupported)
       }
-      if text == "gzip" {
-        Some(text)
-      } else {
-        None
-      }
+      text == "gzip"
     }
   }
   guard metadata_text(object, "crc32c", limits.max_bytes) is Some(crc32c) &&
@@ -95,19 +101,51 @@ pub fn content_metadata_json(
       Some(text)
     }
   }
+  Ok({
+    bucket,
+    object_name: name,
+    generation,
+    metageneration,
+    size_bytes,
+    media_type,
+    gzip,
+    crc32c,
+    md5,
+  })
+}
+
+///|
+pub fn content_metadata_json(
+  bytes : Bytes,
+  bucket : String,
+  name : String,
+  generation : String,
+  max_content_bytes : Int64,
+  limits : ObjectMetadataLimits,
+) -> Result[String, ContentMetadataIssue] {
+  admit_gcs_content_metadata(
+    bytes, bucket, name, generation, max_content_bytes, limits,
+  ).bind(metadata => metadata.wire(limits))
+}
+
+///|
+fn GcsContentMetadata::wire(
+  self : Self,
+  limits : ObjectMetadataLimits,
+) -> Result[String, ContentMetadataIssue] {
   let fields : Map[String, Json] = {
-    "bucket": Json(bucket),
-    "objectName": Json(name),
-    "generation": Json(generation),
-    "metageneration": Json(metageneration),
-    "sizeBytes": Json(size),
-    "mediaType": Json(media_type),
-    "crc32c": Json(crc32c),
+    "bucket": Json(self.bucket),
+    "objectName": Json(self.object_name),
+    "generation": Json(self.generation),
+    "metageneration": Json(self.metageneration),
+    "sizeBytes": Json(self.size_bytes.to_string()),
+    "mediaType": Json(self.media_type),
+    "crc32c": Json(self.crc32c),
   }
-  if encoding is Some(value) {
-    fields["contentEncoding"] = Json(value)
+  if self.gzip {
+    fields["contentEncoding"] = Json("gzip")
   }
-  if md5 is Some(value) {
+  if self.md5 is Some(value) {
     fields["md5"] = Json(value)
   }
   // The private projection has bounded additional key spelling, not another

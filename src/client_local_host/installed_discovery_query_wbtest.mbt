@@ -1,6 +1,6 @@
 ///|
 test "peek read authorization keeps its JSON subject bytes" {
-  let subject = salesforce_resource_peek_subject(
+  let subject = installed_discovery_query_subject_cid(
     "owner/\"è/😀\n",
     "main",
     "Account",

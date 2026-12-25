@@ -136,6 +136,17 @@ pub fn object_metadata_page_row_json(
     entries.length() > limits.max_metadata_entries {
     return Err(BudgetExceeded)
   }
+  object_metadata_source_row(fields).bind(row => {
+    mutation_json(Json::object(row), max_bytes, limits).map_err(_ => {
+      BudgetExceeded
+    })
+  })
+}
+
+///|
+fn object_metadata_source_row(
+  fields : ObjectMetadataFields,
+) -> Result[Map[String, Json], ObjectMetadataIssue] {
   let row : Map[String, Json] = {
     "version": Json(fields.generation.to_string()),
     "name": Json(fields.name),
@@ -174,17 +185,11 @@ pub fn object_metadata_page_row_json(
       Json::object(values)
     }
   }
-  mutation_json(Json::object(row), max_bytes, limits).map_err(_ => {
-    BudgetExceeded
-  })
+  Ok(row)
 }
 
 ///|
-// RFC 3339 provider text becomes the same UTC instant in the existing
-// exact Timestamp carrier. Preserve up to nine fractional digits without binary64,
-// rounding or a Host Date. The retained physical report is independent.
-// An unrepresentable instant refuses.
-pub fn object_source_timestamp(text : String) -> String? {
+fn object_timestamp_fraction(text : String) -> (Int32, Int32)? {
   if text.length() < 20 || text.length() > 35 {
     return None
   }
@@ -209,6 +214,18 @@ pub fn object_source_timestamp(text : String) -> String? {
   }
   for _ in fraction.length()..<9 {
     nanoseconds *= 10
+  }
+  Some((position, nanoseconds))
+}
+
+///|
+// RFC 3339 provider text becomes the same UTC instant in the existing
+// exact Timestamp carrier. Preserve up to nine fractional digits without binary64,
+// rounding or a Host Date. The retained physical report is independent.
+// An unrepresentable instant refuses.
+pub fn object_source_timestamp(text : String) -> String? {
+  guard object_timestamp_fraction(text) is Some((position, nanoseconds)) else {
+    return None
   }
   // Validate the original local calendar fields separately from the exact
   // fraction. Offset arithmetic uses floored seconds, including before epoch.

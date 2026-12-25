@@ -53,10 +53,10 @@ export function redirectProviderSocket(socket: ProviderSocket, tracker: TestCont
   return () => { redirect.mock.restore(); syncBuiltinESMExports(); };
 }
 
-export async function openGcsLocal({directory}: GcsHost, resolveEffectSecret: ResolveSecret) {
+export async function openGcsLocal({directory}: GcsHost, resolveEffectSecret: ResolveSecret, resolveSourceSecret?: ResolveSecret) {
   const {connect} = await import('@actql/node');
   return connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, resolveEffectSecret}});
+    installation: {directory, resolveEffectSecret, ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret})}});
 }
 
 export async function openGcsHttps({directory, account, principal, connection, certificates: {cert, key}}: GcsHost,

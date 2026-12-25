@@ -428,6 +428,8 @@ pub let native_local_operator_settings_entry_bytes : Int64
 
 pub fn native_local_operator_settings_object(((Int64, Int64) -> Bool)?, @decode_core.Cursor, Array[String], Int32, String) -> @decode_core.ObjectView raise NativeLocalOperatorSettingsIssue
 
+pub async fn native_local_peek_http_resource(ArrayView[NativeLocalHttpDiscoverySite], String, String, @client_local_host.InstalledDiscoveryQueryRequest, (Int32) -> Bytes?, (String, String) -> Bool, () -> Bool, (() -> Unit) -> () -> Unit) -> Result[@client_local_host.InstalledDiscoveryQueryDisplay, NativeLocalResourcePeekRefusal] noraise
+
 pub fn native_local_project_absolute_path(String, String, ordinary_file? : Bool, ordinary_directory? : Bool) -> String?
 
 pub fn native_local_project_file_sources(Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockFileSource]?) -> NativeLocalDeclaredFileSources
@@ -554,7 +556,7 @@ pub fn prepare_native_local_file_effect_sources(@run_publication_host.PreparedCl
 
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalRequestSourceReaders, @client_local_host.ClientInstalledSequenceContracts, (String, String)?, dispatch_materials? : @client_local_host.ClientCapturedTaskMaterialsSelection?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
-pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(NativeLocalSiteProfile, @client_local_host.InstalledHttpSourceReadBounds, (NativeLocalSiteReadRequest, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue], NativeLocalSourceReadFailure?], async () -> Bool noraise, describe_source? : (String) -> NativeLocalSiteProfile?, keyless_resource? : String) -> NativeLocalSiteSources
+pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(NativeLocalSiteProfile, @client_local_host.InstalledHttpSourceReadBounds, (NativeLocalSiteReadRequest, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue], NativeLocalSourceReadFailure?], async () -> Bool noraise, describe_source? : (String) -> NativeLocalSiteProfile?, keyless_resource? : String, file_listing? : (String, @client_local_host.InstalledHttpFileListingReceiver), reference_issuer? : @value_admission.ReferenceIssuer) -> NativeLocalSiteSources
 
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, source_originals? : NativeLocalInstalledSources?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
@@ -2878,6 +2880,21 @@ pub fn NativeLocalHostConnection::run_journal(Self) -> Result[NativeClientRunJou
 pub fn NativeLocalHostConnection::selected_configuration(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::upgrade_run_policy(Self, @signature.Library, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
 
+pub(all) enum NativeLocalHttpDiscoveryIssue {
+  DiscoveryDenied
+  DiscoveryCapacity
+  DiscoveryCleanupPending
+  DiscoveryTransport
+  DiscoveryRejected(String)
+  DiscoveryCodec(@client_local_host.InstalledDiscoveryQueryCodecIssue)
+}
+
+pub struct NativeLocalHttpDiscoverySite {
+  connection : String
+  principal : String
+  read : async (@client_local_host.InstalledDiscoveryQueryRequest, @client_local_host.InstalledDiscoveryQuerySubject, () -> Bool, () -> Bool, (() -> Unit) -> () -> Unit) -> Result[@client_local_host.InstalledDiscoveryQueryDisplay, NativeLocalHttpDiscoveryIssue] noraise
+}
+
 pub struct NativeLocalHttpEffectFiles {
   profile : String
   site : String
@@ -2892,10 +2909,18 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
   Unavailable
 }
 
+pub struct NativeLocalHttpSourceAccess {
+  live : () -> Bool
+  current : () -> Bool
+  // private fields
+}
+pub fn[T] NativeLocalHttpSourceAccess::with_original_read(Self, NativeLocalJournalCapture, (() -> Bool) -> T, metadata? : NativeLocalSiteReadMetadata?) -> Result[T, NativeClientValuesWorkIssue]
+pub async fn[T] NativeLocalHttpSourceAccess::with_physical_stop(Self, () -> Unit, async () -> T noraise) -> T noraise
+
 pub struct NativeLocalHttpSourceCleanup {
   // private fields
 }
-pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, Array[NativeLocalHttpSourceOriginal], @signature.Library, Int32, (NativeLocalHttpSourcePhysical) -> Result[() -> NativeLocalHttpSourceTransport[Issue], NativeLocalAdoptionIssue], sources~ : Array[NativeLocalSiteSources], host_resolver? : Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, Array[NativeLocalHttpSourceOriginal], @signature.Library, Int32, (NativeLocalHttpSourcePhysical) -> Result[() -> NativeLocalHttpSourceTransport[Issue], NativeLocalAdoptionIssue], sources~ : Array[NativeLocalSiteSources], discoveries? : Array[NativeLocalHttpDiscoverySite], host_resolver? : Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalHttpSourceCleanup::close(Self) -> Bool
 pub fn NativeLocalHttpSourceCleanup::new() -> Self
 pub fn NativeLocalHttpSourceCleanup::read_configured_file(Self, NativeLocalJournalCapture, String, Int64?, Int32, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Bytes, NativeLocalAdoptionIssue]
@@ -2922,12 +2947,13 @@ pub struct NativeLocalHttpSourceOriginal {
   describe : NativeLocalSiteProfile
   credential_capacity : @execution_relation.ExecutionCapacity
   command : @client_local_host.InstalledHttpSourceCommandCredential?
+  discovery : @client_local_host.InstalledDiscoveryQueryDefinition?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   // private fields
 }
 pub fn NativeLocalHttpSourceOriginal::describe_source(Self, String) -> NativeLocalSiteProfile?
 pub fn NativeLocalHttpSourceOriginal::matches_catalog(Self, @program_check.CheckEnvironment) -> Bool
-pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, @credential_resource.NativeSourceReadCredentialIssuer, @credential_resource.NativeCredentialMaterial, () -> NativeLocalHttpSourceTransport[PhysicalIssue], async () -> Bool noraise) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue]
+pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, @credential_resource.NativeSourceReadCredentialIssuer, @credential_resource.NativeCredentialMaterial, () -> NativeLocalHttpSourceTransport[PhysicalIssue], async () -> Bool noraise, site_current~ : () -> Bool, retain_discovery? : ((NativeLocalHttpDiscoverySite) -> Unit)?, retain_cleanup? : (() -> Bool) -> Unit) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue]
 
 pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
@@ -2962,9 +2988,10 @@ pub(all) struct NativeLocalHttpSourceToken {
 }
 
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
-  resolve : async (@credential_resource.NativeCredentialScope, NativeLocalSiteReadRequest, @credential_resource.NativeLocalCredentialExchangeRequest) -> Result[NativeLocalHttpSourceToken, Issue] noraise
-  exchange : (@credential_resource.NativeCredentialScope, NativeLocalSiteReadRequest) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, Bytes, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Issue]] noraise
+  resolve : async (@credential_resource.NativeCredentialScope, NativeLocalHttpSourceAccess, @credential_resource.NativeLocalCredentialExchangeRequest) -> Result[NativeLocalHttpSourceToken, Issue] noraise
+  exchange : (@credential_resource.NativeCredentialScope, NativeLocalHttpSourceAccess) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, Bytes, Int32, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Issue]] noraise
   close : () -> Bool
+  finish : async () -> Bool noraise
   wait : async (Int64) -> Result[Unit, Issue] noraise
   failure : (Issue) -> NativeLocalHttpPhysicalFailure
 }
@@ -3208,7 +3235,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
 pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_installation_ports(Self, LocalProjectMockSourceDeclaration, String, include_listings~ : Bool, effect_runtime_cid? : String?, current? : () -> Bool) -> Result[(LocalProjectMockFileSource?, Array[LocalProjectMockWriteInstallation]), NativeLocalFileWriteInstallationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_site_installation(Self, (String) -> String?) -> Result[NativeLocalFileSiteInstallation?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(Self, NativeLocalAdoptedHttpsSiteDocuments) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(Self, NativeLocalAdoptedHttpsSiteDocuments, @program_check.CheckEnvironment) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self, String, Int32, Int32, NativeClientModelHttpPlan, @run_publication_host.ClientModelRawCaptureRegistration, Int64) -> Result[NativeClientModelHttpCall, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(Self, NativeModelHttpConfiguration, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, original? : NativeModelHttpExecution?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue]
@@ -3919,6 +3946,11 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   original : NativeLocalResidentSourceRun
 }
 
+pub struct NativeLocalResourcePeekRefusal {
+  code : String
+  violation : String?
+}
+
 pub(all) struct NativeLocalResultDeliveryGeometry {
   row_bytes : Int32
   chunk_bytes : Int32
@@ -4289,6 +4321,7 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   request_identity : @run_publication_host.ClientRequestIdentity
   declaration : @client_row_source_host.RowDeclaration
   page_bytes : Int32
+  http_access : NativeLocalHttpSourceAccess
   managed : @client_local_host.ClientInstalledManagedRun
   ledger : @physical_resources.Ledger
   current : () -> Bool
@@ -4297,6 +4330,7 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   capture_content : (Bytes, String, String, String) -> Result[String, String]
   issuer : @value_admission.ReferenceIssuer
 }
+pub fn NativeLocalSiteKeyedRequest::row_acquisition(Self) -> Result[@client_row_source_host.RowKeyedAcquisition, @client_row_source_host.RowHostIssue]
 
 pub(all) struct NativeLocalSiteProfile {
   connection : String
@@ -4340,8 +4374,6 @@ pub(all) struct NativeLocalSiteReadRequest {
   read_scope : NativeLocalSiteReadScope?
   retain_returned_credential : ((@credential_resource.NativeReturnedSourceReadGrant) -> Unit)?
 }
-pub fn[T] NativeLocalSiteReadRequest::with_original_read(Self, NativeLocalJournalCapture, (() -> Bool) -> T, metadata? : NativeLocalSiteReadMetadata?) -> Result[T, NativeClientValuesWorkIssue]
-pub async fn[T] NativeLocalSiteReadRequest::with_physical_stop(Self, () -> Unit, async () -> T noraise) -> T noraise
 
 pub struct NativeLocalSiteReadScope {
   // private fields
@@ -4353,6 +4385,7 @@ pub(all) struct NativeLocalSiteSourceAuthority {
 }
 
 pub(all) struct NativeLocalSiteSources {
+  collections : Array[@client_source_publication.AdoptedPublishedStoreReference]
   describe : (String) -> NativeLocalSiteProfile?
   read : async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
   read_keyed : async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise

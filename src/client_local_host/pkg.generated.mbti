@@ -98,7 +98,7 @@ pub fn admit_installed_http_identity_source(InstalledHttpSourceAdoption, Install
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String]) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String], fixed_origin? : String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue], metadata_limit_fields? : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
@@ -324,7 +324,7 @@ pub fn cancel_program_validation(ClientProgramValidation) -> Unit
 
 pub fn capture_client_whole_source_snapshot(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, (Int64) -> Bool) -> Result[Bytes, ClientSourceCaptureIssue]
 
-pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise, keyless_resource? : String) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
+pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise, keyless_resource? : String, file_listing? : InstalledHttpFileListingReceiver, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
 
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
@@ -738,6 +738,8 @@ pub fn installed_debug_ledger_wire_backing() -> Int32
 
 pub fn installed_described_effect_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32, metadata_on_child? : Bool, control_wire_bytes? : Int32?, host_input_bytes? : Int32?, defer_ledger_codec? : Bool, metadata_occurrences? : Int32, target_occurrences? : Int32, target_on_child? : Bool, cold_includes_request? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
+pub fn installed_discovery_query_subject_cid(String, String, String, FixedArray[String], Int32) -> String raise @encode_core.EncodeFailure
+
 pub fn installed_effect_canonical_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_capture_constructor_capacity(@run_publication.CapturedRunConstructionPlan, Int32, Int32, Int32, Int32, Int32, Int32, Array[String], Int32, Int32, Int32, (Int32) -> Bool) -> @execution_relation.ExecutionCapacity?
@@ -845,6 +847,8 @@ pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionC
 pub fn installed_http_list_catalog(InstalledHttpSourceAdoption, String, Array[@declared_list.HttpListDefinition[Unit]], InstalledHttpSourceOperation, related_views? : Array[InstalledHttpSourceRelationView], related_operations? : FixedArray[InstalledHttpSourceOperation]) -> Result[InstalledProjectedHttpSource, InstalledHttpSourceInstallationIssue]
 
 pub fn installed_http_list_json_body(Array[(String, InstalledHttpListJsonField)], Int32) -> String raise @encode_core.EncodeFailure
+
+pub fn installed_http_listing_report_capacity(Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
@@ -1391,6 +1395,8 @@ pub fn prepare_installed_effect_row_source_input(@client_row_source_host.RowDecl
 pub fn prepare_installed_effect_staged_extent(ClientInstalledEffectOperationExtent, ClientInstalledEffectOperationExtent) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_http_list(InstalledHttpSourceRequest, InstalledHttpListBinding, observations? : Array[InstalledHttpListObservation], verification? : InstalledHttpListVerification?, pagination? : InstalledHttpListPagination, keys? : @declared_list.ResponseKeys, wire_limits? : @declared_list.ListWireProjectionLimits?) -> InstalledHttpListPreparation
+
+pub fn prepare_installed_http_relation_declaration(String, String, String, Array[@client_row_source_host.RowRelationViewSpec], (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowDeclaration, InstalledHttpSourceInstallationIssue]
 
 pub fn prepare_installed_logical_observation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientLogicalObservation, ClientLogicalObservationIssue]
 
@@ -3133,6 +3139,56 @@ pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protoco
 pub fn InstalledCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, @run_publication_host.ClientCapturedSiteRegistration, Int32) -> Result[@run_publication_host.ClientCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue]
 pub fn InstalledCapturedSitePlacement::prepare_retained_producer(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.CoordinatorDispatchIntentRecord, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[@run_publication_host.ClientRetainedInputProducer, @run_publication_host.ClientRetainedInputIssue]
 
+pub(all) struct InstalledDiscoveryQueryCodec {
+  rejection_code : String
+  describe : InstalledHttpSourceRequest
+  prepare : (@connector_io.Receipt) -> Result[InstalledDiscoveryQueryPlan, InstalledDiscoveryQueryCodecIssue]
+}
+
+pub(all) enum InstalledDiscoveryQueryCodecIssue {
+  BadRequest
+  InvalidDescribe
+  ForeignDescribe
+  InvalidQuery
+  InvalidPage
+  InvalidValue(code~ : String, wire~ : String)
+  DisplayLimit
+}
+
+pub(all) struct InstalledDiscoveryQueryDefinition {
+  describe_bytes : Int32
+  display_bytes : Int32
+  prepare : (InstalledDiscoveryQueryRequest, InstalledDiscoveryQuerySubject) -> Result[InstalledDiscoveryQueryCodec, InstalledDiscoveryQueryCodecIssue]
+}
+
+pub(all) struct InstalledDiscoveryQueryDisplay {
+  observation_cid : String
+  rows_json : String
+  limited : Bool
+}
+
+pub(all) struct InstalledDiscoveryQueryPage {
+  query : InstalledHttpSourceRequest
+  display : (@connector_io.Receipt) -> Result[InstalledDiscoveryQueryDisplay, InstalledDiscoveryQueryCodecIssue]
+}
+
+pub(all) struct InstalledDiscoveryQueryPlan {
+  recheck : (@connector_io.Receipt) -> Result[InstalledDiscoveryQueryPage, InstalledDiscoveryQueryCodecIssue]
+}
+
+pub(all) struct InstalledDiscoveryQueryRequest {
+  resource : String
+  fields : Array[String]
+  max_rows : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+}
+
+pub(all) struct InstalledDiscoveryQuerySubject {
+  invocation_cid : String
+  dispatch_cid : String
+}
+
 pub(all) enum InstalledEffectPreviewDispatchIssue {
   CapacityExceeded
   Identity(@effect_application.EffectIdentityIssue)
@@ -3160,11 +3216,40 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub(all) struct InstalledHttpFileListingReceiver {
+  issuer : @value_admission.ReferenceIssuer
+  monotonic_ms : () -> Int64
+}
+
 pub(all) struct InstalledHttpIdentityList {
   identity : String
   request : InstalledHttpSourceRequest
   list : @declared_list.ListSpec[Unit]
   observe : (String, @declared_list.PageInput, (String) -> Result[String, @declared_list.ListIssue]) -> Result[Bool, @declared_list.ListIssue]
+}
+
+pub(all) struct InstalledHttpKeyedContent {
+  resource : String
+  operation : InstalledHttpSourceOperation
+  duration_ms : Int32
+  verify_reference : (String) -> Bool
+  prepare : (@connector_read.KeyedFileContentKey, String) -> Result[InstalledHttpKeyedMetadata, InstalledHttpSourceCodecIssue]
+}
+
+pub(all) struct InstalledHttpKeyedMedia {
+  request : @connector_io.Request
+  accept : async (@connector_io.Receipt, (Int32) -> Result[Unit, String], () -> Bool, async () -> Bool noraise) -> Result[InstalledHttpKeyedVerified, InstalledHttpSourceCodecIssue] noraise
+}
+
+pub(all) struct InstalledHttpKeyedMetadata {
+  request : @connector_io.Request
+  accept : (@connector_io.Receipt) -> Result[InstalledHttpKeyedMedia, InstalledHttpSourceCodecIssue]
+}
+
+pub(all) struct InstalledHttpKeyedVerified {
+  name : String
+  media_type : String
+  digest : String
 }
 
 pub(all) enum InstalledHttpListBinding {
@@ -3229,6 +3314,11 @@ pub(all) struct InstalledHttpSourceAdmission {
   published_catalog_cid : String
   resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
   reference : InstalledHttpSourceReference?
+  keyed_content : InstalledHttpKeyedContent?
+  collection : ((String, (Int64, Int64) -> Bool) -> @client_source_publication.AdoptedStoreCommandDeclaration?)?
+  listing : (String, @execution_relation.ExecutionCapacity)?
+  read_settings : (InstalledHttpSourceDimensions, Int32)?
+  discovery : InstalledDiscoveryQueryDefinition?
 }
 
 pub(all) struct InstalledHttpSourceAdoption {
@@ -3287,7 +3377,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   codec : (InstalledHttpSourceReadSelection) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
 }
 
-pub struct InstalledHttpSourceDimensions {
+pub(all) struct InstalledHttpSourceDimensions {
   response_bytes : Int32
   response_nodes : Int32
   response_depth : Int32
@@ -3390,6 +3480,7 @@ pub(all) enum InstalledHttpSourceProjection {
   ObservationAfter(Int64)
   Followups(FixedArray[InstalledHttpSourceFollowup], InstalledHttpSourcePosition)
   ContinueFollowup(InstalledHttpSourceRequest)
+  FileListing(@connector_read.FileListingPage)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -3417,6 +3508,7 @@ pub struct InstalledHttpSourceReadSelection {
 pub fn InstalledHttpSourceReadSelection::column_contract(Self, Int32) -> @value_contract.Contract?
 pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
 pub fn InstalledHttpSourceReadSelection::leading_row_filter(Self) -> InstalledHttpSourceQueryFilter?
+pub fn InstalledHttpSourceReadSelection::request_wire(Self) -> String?
 pub fn InstalledHttpSourceReadSelection::source_identity(Self) -> (String, String)?
 pub fn InstalledHttpSourceReadSelection::target_resource(Self) -> String?
 
@@ -3893,6 +3985,8 @@ pub(all) enum LocalWholeUnitResultExportIssue {
 pub type QueryBindingForeignFailure
 
 // Type aliases
+pub using @client_source_publication {type AdoptedStoreCommandDeclaration}
+
 pub type ClientCapturedTaskJournalVisit = (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool
 
 pub type ClientInferOriginalInputRead = (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])
@@ -3914,6 +4008,10 @@ pub type InstalledPlacedValuesSelection = (Int32, @physical_cost.DurationEstimat
 pub type LocalCapturedComputeSelection = (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue]
 
 pub type LocalScheduledModelDriver = (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?
+
+pub using @client_row_source_host {type RowDeclaration}
+
+pub using @client_row_source_host {type RowRelationViewSpec}
 
 // Traits
 pub trait ClientInferRetainedRows {

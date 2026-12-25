@@ -19,6 +19,16 @@ pub(all) enum ObjectMetadataIssue {
 }
 
 ///|
+pub fn object_metadata_failure_code(issue : ObjectMetadataIssue) -> String {
+  match issue {
+    InvalidLimits => "GcsMetadataInvalidLimits"
+    BudgetExceeded => "GcsMetadataBudgetExceeded"
+    InvalidMetadata => "GcsInvalidObjectMetadata"
+    ObjectMismatch => "GcsObjectMetadataMismatch"
+  }
+}
+
+///|
 // Decimal provider integers remain Int64, never a binary64 intermediate.
 // This detached view is DATA, not a ResourceRef or a mutation permission.
 pub(all) struct ObjectMetadataFields {

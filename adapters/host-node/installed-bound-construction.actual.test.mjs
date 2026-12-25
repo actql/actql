@@ -114,9 +114,9 @@ test('GitHub post-Site current failure releases its real journal and leaves sibl
 });
 
 for (const [provider, testLegacyRegistration] of [
-  ['gcs', true], ['hubspot', false], ['kintone', false], ['snowflake', true],
+  ['hubspot', false], ['kintone', false], ['snowflake', true],
 ]) {
-  const profile = f => provider === 'gcs' ? f.gcsProfile() : f.metadataSourceProfile(provider);
+  const profile = f => f.metadataSourceProfile(provider);
   if (testLegacyRegistration) test(`generated ${provider} Source reaches its actual constructor and registration`, async t => {
     const f = await boundConstructionActualFixture(t);
     const selected = await profile(f);

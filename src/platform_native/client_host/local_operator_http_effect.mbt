@@ -570,6 +570,7 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
               admitted,
               fields,
               connector_id,
+              profile,
             )
             is Some(subject) else {
             return Err(HttpSourceConfiguration(Site))

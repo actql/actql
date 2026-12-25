@@ -24,6 +24,7 @@ import {
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connector_io",
+  "actql/actql/connector_read" @reader,
   "actql/actql/client_source_publication" @source_publication,
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/execution_query",

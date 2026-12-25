@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn issue_adopted_collection_reference(@catalog.GcsAdoptedUploadCollection, @check_environment.StoreCommandBinding, @check_environment.WireEnvironment, @value_admission.ReferenceIssuer, CollectionReferenceLimits) -> Result[@value_admission.CheckedValue, CollectionReferenceIssue]
+
 pub fn issue_collection_reference(@catalog.ObjectCollectionBinding, @check_environment.StoreCommandBinding, String, String, @value_admission.ReferenceIssuer, CollectionReferenceLimits) -> Result[@value_admission.CheckedValue, CollectionReferenceIssue]
 
 // Errors

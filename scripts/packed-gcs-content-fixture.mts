@@ -13,7 +13,7 @@ export const packedGcsFixtureInputs = Object.freeze([
   'adapters/site-node/https-exchange-fixture.mjs',
 ]);
 const productImports = new Set(['@actql/node', '@actql/local-node/http-host', '@actql/sdk', '@actql/sdk/host-port']);
-export const packedGcsDeclarationAsset = 'node_modules/@actql/local-node/adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+export const packedGcsProviderAsset = 'node_modules/@actql/local-node/_build/js/release/build/connectors/gcs/host_node/host_node.js';
 const inside = (root: string, path: string): boolean => {
   const suffix = relative(root, path);
   return suffix === '' || suffix !== '..' && !suffix.startsWith('../') && !isAbsolute(suffix);
@@ -25,9 +25,9 @@ export async function stagePackedGcsFixture({repository, application}: {
   repository = await realpath(repository);
   application = await realpath(application);
   assert.ok(!inside(repository, application) && !inside(application, repository), 'GcsConsumerMustBeExternal');
-  const asset = join(application, packedGcsDeclarationAsset), assetStat = await lstat(asset);
+  const asset = join(application, packedGcsProviderAsset), assetStat = await lstat(asset);
   assert.ok(assetStat.isFile() && !assetStat.isSymbolicLink() &&
-    await realpath(asset) === asset, 'InvalidPackagedGcsDeclaration');
+    await realpath(asset) === asset, 'InvalidPackagedGcsProvider');
   const assetBytes = await readFile(asset);
   const allowed = new Set(packedGcsFixtureInputs.map(path => join(repository, path)));
   const inputs = [];
@@ -62,6 +62,6 @@ export async function stagePackedGcsFixture({repository, application}: {
   assert.ok(imports.every(item => item.external && (isBuiltin(item.path) || productImports.has(item.path))));
   await writeFile(output, bytes, {flag: 'wx'});
   return {entry: output, sha256: createHash('sha256').update(bytes).digest('hex'), inputs,
-    productImports: [...productImports], productAssets: [{path: packedGcsDeclarationAsset,
+    productImports: [...productImports], productAssets: [{path: packedGcsProviderAsset,
       sha256: createHash('sha256').update(assetBytes).digest('hex')}], copiedProductSources: 0};
 }

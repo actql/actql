@@ -3,6 +3,8 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/program_check",
   "actql/actql/check_environment",
+  "actql/actql/value_admission" @admitted,
+  "actql/actql/value_contract" @contract,
   "actql/actql/source_frontend",
   "actql/actql/query_program",
   "actql/actql/query_planning",

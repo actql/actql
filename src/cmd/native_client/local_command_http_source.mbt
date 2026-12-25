@@ -116,11 +116,12 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           }
         },
         exchange: (_, source) => {
-          fn(request, token, current) {
+          fn(request, token, max_response_bytes, current) {
             let exchange = @raw_resource.native_credential_http_exchange(
               client,
               physical.max_secret_bytes,
               adopted_ca=physical.ca,
+              max_response_bytes=Some(max_response_bytes),
               direct_origin=true,
               authentication=physical.authentication,
               acquired_secret=Some(token),
@@ -146,6 +147,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           }
         },
         close: () => client.credential_file_returned(),
+        finish: () => client.credential_file_returned(),
         failure: issue => {
           match issue {
             CapacityExceeded => ResponseLimit

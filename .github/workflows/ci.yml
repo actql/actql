@@ -400,7 +400,7 @@ jobs:
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |
           node scripts/stage-node-runtime.mjs connectors_builtin_node connectors_builtin_node_rela connectors/gcs/host_node platform_node/sqlite_scope
-          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-file-listing.test.mjs adapters/connectors/gcs/test/gcs-object-rowrun.test.mjs adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
+          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- \
             adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs \
             adapters/connectors/gcs/test/gcs-effective-preview.test.mjs \

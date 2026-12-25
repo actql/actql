@@ -51,6 +51,7 @@ test "HTTP Source connection uses the registered shape and the same adopted Site
       site,
       fields,
       "other-connector",
+      original,
     ),
     Some("service.example:8443/original-book"),
   )
@@ -60,8 +61,22 @@ test "HTTP Source connection uses the registered shape and the same adopted Site
       site,
       fields,
       "other-connector",
+      original,
     ),
     Some("original-book"),
+  )
+  let profile_wire =
+    #|{"project":"original-project","bucket":"original-bucket"}
+  let profile = native_local_operator_settings_cursor(None, profile_wire)
+  assert_eq(
+    adopted_http_source_connection_subject(
+      ProfilePair("project", "bucket"),
+      site,
+      fields,
+      "other-connector",
+      profile,
+    ),
+    Some("original-project/original-bucket"),
   )
   assert_true(
     adopted_http_source_connection_subject(
@@ -69,6 +84,7 @@ test "HTTP Source connection uses the registered shape and the same adopted Site
       site,
       fields,
       "other-connector",
+      original,
     )
     is None,
   )
@@ -124,4 +140,61 @@ test "HTTP Source metadata operations require their own adopted resources" {
       native_local_http_source_metadata_resources(original, definition) is None,
     )
   }
+}
+
+///|
+test "HTTP Source loans File Listing capacity only to the original listing view" {
+  let declaration = relation_snapshot_fixture_declaration()
+  let provider = @execution.execution_capacity(13L, 17L).unwrap()
+  let report = @execution.execution_capacity(5L, 7L).unwrap()
+  let retained = @execution.add_execution_capacity(provider, report).unwrap()
+  let profile : NativeLocalSiteProfile = {
+    connection: "original-connection",
+    account: None,
+    declaration,
+    provider: Some(provider),
+    listing_report: Some(retained),
+    input_limits: @local.installed_row_input_policy(3, 4096, 256, 16, 3),
+    transfer_bytes: 4096L,
+    execution_bytes: 4096L,
+  }
+  let files = native_http_source_profile_for_resource(
+    profile,
+    Some("files"),
+    "files",
+  )
+  let objects = native_http_source_profile_for_resource(
+    profile,
+    Some("files"),
+    "objects",
+  )
+  assert_true(physical_equal(files.declaration, declaration))
+  assert_eq(files.connection, objects.connection)
+  assert_true(files.provider is None)
+  assert_true(objects.listing_report is None)
+  let bound = files.listing_report.unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(bound), 18L)
+  assert_eq(@execution.execution_capacity_execution_bytes(bound), 24L)
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(objects.provider.unwrap()),
+    13L,
+  )
+}
+
+///|
+test "HTTP Source Site retires before a pending physical return" {
+  let cleanup = NativeLocalHttpSourceCleanup::new()
+  let confirmed = Ref(false)
+  let observed_closing = Ref(false)
+  cleanup.retain(() => {
+    observed_closing.val = cleanup.closing
+    confirmed.val
+  })
+  assert_false(cleanup.closing)
+  assert_false(cleanup.close())
+  assert_true(observed_closing.val)
+  assert_false(cleanup.returned())
+  confirmed.val = true
+  assert_true(cleanup.close())
+  assert_true(cleanup.returned())
 }

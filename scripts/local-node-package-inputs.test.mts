@@ -72,9 +72,10 @@ test('real declared providers supply runtime, adapter and static asset inventory
   // Root entries and their transitive implementation inputs are distinct.
   const implementationPaths = installedConnectors.flatMap(entry =>
     (entry.implementationFiles ?? []).map(file => file.path));
-  for (const path of ['adapters/connectors/gcs/site/gcs-file-listing.mjs',
-    'adapters/connectors/gcs/host/gcs-collection-target.mjs',
-    'adapters/connectors/gcs/host/gcs-upload-declaration.mjs',
+  assert.ok(!implementationPaths.includes('adapters/connectors/gcs/site/gcs-listing-port.mjs'));
+  assert.ok(!implementationPaths.includes('adapters/connectors/gcs/site/gcs-content-port.mjs'));
+  for (const path of ['adapters/connectors/gcs/host/installed-gcs-effect.mjs',
+    'adapters/connectors/gcs/host/gcs-delete-driver.mjs',
     'adapters/connectors/snowflake/site/snowflake-sql-read.mjs']) {
     assert.ok(implementationPaths.includes(path), path);
   }

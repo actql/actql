@@ -412,10 +412,6 @@ pub type SalesforceDiscoveryDecision
 
 ///|
 #external
-pub type SalesforcePeekOutput
-
-///|
-#external
 priv type SalesforceDiscoveryValue
 
 ///|
@@ -430,7 +426,6 @@ priv type SalesforceDiscoveryCause
 priv enum SalesforceDiscoveryOperation {
   ListResources(String, Double)
   InspectResource(String, Double)
-  PeekResource(String, FixedArray[String], Double, Double)
 }
 
 ///|
@@ -442,7 +437,7 @@ priv struct SalesforceDiscoveryRequest {
 
 ///|
 priv enum SalesforceDiscoveryRead {
-  ReadDispatch(SalesforceDiscoveryDecision)
+  ReadDispatch
   ReadWithheld
 }
 
@@ -451,52 +446,28 @@ priv enum SalesforceDiscoveryIssue {
   WrongScope(@salesforce_host.SalesforceResourceDisclosureIssue)
   InvalidRequest
   DiscoveryDenied
-  PeekDenied
   DiscoveryHostFailure
 }
 
 ///|
 extern "js" fn SalesforceDiscoveryInput::read(
   self : Self,
-  accept : (
-    String,
-    String,
-    String,
-    String?,
-    Double,
-    String?,
-    FixedArray[String]?,
-    Double,
-    Double,
-  ) -> Unit,
+  accept : (String, String, String, String?, Double, String?, Double) -> Unit,
 ) -> Unit =
   #|(input, accept) => {
-  #|  const {principalId, resourceConnection, query, limit, resource, fields, maxRows, maxBytes} = input.request;
-  #|  accept(input.operation, principalId, resourceConnection, query, limit ?? NaN, resource, fields, maxRows ?? NaN, maxBytes ?? NaN);
+  #|  const {principalId, resourceConnection, query, limit, resource, maxBytes} = input.request;
+  #|  accept(input.operation, principalId, resourceConnection, query, limit ?? NaN, resource, maxBytes ?? NaN);
   #|}
 
 ///|
 fn SalesforceDiscoveryInput::decode(self : Self) -> SalesforceDiscoveryRequest? {
   let selected : Ref[SalesforceDiscoveryRequest?] = Ref(None)
-  self.read((
-    operation,
-    principal,
-    connection,
-    query,
-    limit,
-    resource,
-    fields,
-    rows,
-    bytes,
-  ) => {
-    let request = match
-      (operation, query, limit, resource, fields, rows, bytes) {
-      ("resources", Some(query), limit, _, _, _, _) =>
+  self.read((operation, principal, connection, query, limit, resource, bytes) => {
+    let request = match (operation, query, limit, resource, bytes) {
+      ("resources", Some(query), limit, _, _) =>
         Some(ListResources(query, limit))
-      ("resource-inspect", _, _, Some(resource), _, _, bytes) =>
+      ("resource-inspect", _, _, Some(resource), bytes) =>
         Some(InspectResource(resource, bytes))
-      ("resource-peek", _, _, Some(resource), Some(fields), rows, bytes) =>
-        Some(PeekResource(resource, fields, rows, bytes))
       _ => None
     }
     selected.val = request.map(operation => {
@@ -515,37 +486,10 @@ extern "js" fn SalesforceDiscoveryDecision::action(self : Self) -> String? =
 ///|
 fn SalesforceDiscoveryDecision::decode(self : Self) -> SalesforceDiscoveryRead {
   match self.action() {
-    Some("dispatch") => ReadDispatch(self)
+    Some("dispatch") => ReadDispatch
     _ => ReadWithheld
   }
 }
-
-///|
-extern "js" fn SalesforceDiscoveryCause::code(self : Self) -> String? =
-  #|cause => cause?.code
-
-///|
-fn SalesforceDiscoveryCause::decode_peek_issue(
-  self : Self,
-) -> SalesforceDiscoveryIssue? {
-  match self.code() {
-    Some("ExecutionAuthorizationDenied" | "SalesforcePeekNotAuthorized") =>
-      Some(PeekDenied)
-    Some("InvalidSalesforcePeek") => Some(InvalidRequest)
-    _ => None
-  }
-}
-
-///|
-extern "js" fn SalesforcePeekOutput::wire(
-  self : Self,
-  connection : String,
-  resource : String,
-) -> SalesforceDiscoveryValue =
-  #|(peek, resourceConnection, resource) => Object.freeze({
-  #|  resourceConnection, resource, observationCid: peek.observationCid,
-  #|  fields: peek.fields, rowsJson: peek.rowsJson, limited: peek.limited,
-  #|})
 
 ///|
 extern "js" fn salesforce_discovery_authorize(
@@ -555,20 +499,6 @@ extern "js" fn salesforce_discovery_authorize(
   done : (SalesforceDiscoveryDecision) -> Unit,
   refused : (SalesforceDiscoveryCause) -> Unit,
 ) -> @js_async.Promise[Unit] = "(call, name, subject, done, refused) => Promise.resolve().then(() => call(name, subject)).then(done, refused)"
-
-///|
-extern "js" fn salesforce_discovery_peek(
-  call : (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[
-    SalesforcePeekOutput,
-  ],
-  decision : SalesforceDiscoveryDecision,
-  name : String,
-  fields : FixedArray[String],
-  rows : Int32,
-  bytes : Int32,
-  done : (SalesforcePeekOutput) -> Unit,
-  refused : (SalesforceDiscoveryCause) -> Unit,
-) -> @js_async.Promise[Unit] = "(call, decision, name, fields, rows, bytes, done, refused) => Promise.resolve().then(() => call(decision, name, fields, rows, bytes)).then(done, refused)"
 
 ///|
 async fn[T] salesforce_discovery_await(
@@ -645,7 +575,7 @@ async fn salesforce_resource_disclose(
     return Err(cause.val)
   }
   match authorize_salesforce_discovery_read(authorize, visible, name, subject) {
-    Ok(ReadDispatch(_)) =>
+    Ok(ReadDispatch) =>
       if salesforce_discovery_guard(current, remember) {
         Ok(true)
       } else {
@@ -662,7 +592,6 @@ fn SalesforceDiscoveryIssue::wire_code(self : Self) -> String {
     WrongScope(ConnectionNotFound) => "ResourceConnectionNotFound"
     WrongScope(PrincipalMismatch) | DiscoveryDenied => "ResourceDiscoveryDenied"
     InvalidRequest => "InvalidClientRequest"
-    PeekDenied => "ResourcePeekDenied"
     DiscoveryHostFailure => "MoonBitHostFailure"
   }
 }
@@ -672,13 +601,6 @@ extern "js" fn salesforce_discovery_code_wire(
   code : String,
 ) -> SalesforceDiscoveryReply =
   #|code => ({kind: "refused", code})
-
-///|
-extern "js" fn salesforce_discovery_failure_wire(
-  code : String,
-  cause : SalesforceDiscoveryCause,
-) -> SalesforceDiscoveryReply =
-  #|(code, cause) => ({kind: "refused", code, cause})
 
 ///|
 extern "js" fn salesforce_discovery_rethrow(
@@ -697,14 +619,6 @@ fn salesforce_discovery_code(
   issue : SalesforceDiscoveryIssue,
 ) -> SalesforceDiscoveryReply {
   salesforce_discovery_code_wire(issue.wire_code())
-}
-
-///|
-fn salesforce_discovery_failure(
-  issue : SalesforceDiscoveryIssue,
-  cause : SalesforceDiscoveryCause,
-) -> SalesforceDiscoveryReply {
-  salesforce_discovery_failure_wire(issue.wire_code(), cause)
 }
 
 ///|
@@ -831,58 +745,6 @@ async fn inspect_salesforce_resource(
 }
 
 ///|
-async fn peek_salesforce_resource(
-  principal : String,
-  connection : String,
-  name : String,
-  fields : FixedArray[String],
-  max_rows : Double,
-  max_bytes : Double,
-  authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
-  visible : (String) -> Bool,
-  peek : (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[
-    SalesforcePeekOutput,
-  ],
-) -> SalesforceDiscoveryReply {
-  let rows = max_rows.to_int()
-  let bytes = max_bytes.to_int()
-  if rows.to_double() != max_rows || bytes.to_double() != max_bytes {
-    return salesforce_discovery_code(InvalidRequest)
-  }
-  let subject = @salesforce_host.salesforce_resource_peek_subject(
-    principal, connection, name, fields, rows,
-  ) catch {
-    _ => return salesforce_discovery_code(InvalidRequest)
-  }
-  let decision = match
-    authorize_salesforce_discovery_read(authorize, visible, name, subject) {
-    Ok(ReadDispatch(decision)) => decision
-    Ok(ReadWithheld) | Err(None) => return salesforce_discovery_code(PeekDenied)
-    Err(Some(cause)) => return salesforce_discovery_rethrow(cause)
-  }
-  match
-    salesforce_discovery_await((done, refused) => {
-      salesforce_discovery_peek(
-        peek, decision, name, fields, rows, bytes, done, refused,
-      )
-    }) {
-    // The Account may change while the physical preview is in flight.
-    Ok(output) =>
-      match salesforce_discovery_visibility(visible, name) {
-        Ok(true) => salesforce_discovery_reply(output.wire(connection, name))
-        Ok(false) => salesforce_discovery_code(PeekDenied)
-        Err(cause) => salesforce_discovery_rethrow(cause)
-      }
-    Err(Some(cause)) =>
-      match cause.decode_peek_issue() {
-        Some(issue) => salesforce_discovery_failure(issue, cause)
-        None => salesforce_discovery_rethrow(cause)
-      }
-    Err(None) => salesforce_discovery_code(DiscoveryHostFailure)
-  }
-}
-
-///|
 #export_name("clientProgramDiscoverSalesforceResources")
 pub fn client_program_discover_salesforce_resources(
   catalog : @salesforce_host.InstalledSalesforceResourceCatalog,
@@ -890,9 +752,6 @@ pub fn client_program_discover_salesforce_resources(
   authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
   visible : (String) -> Bool,
   current : () -> Unit,
-  peek : (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[
-    SalesforcePeekOutput,
-  ],
 ) -> @js_async.Promise[SalesforceDiscoveryReply] {
   let selected = input.decode()
   @js_async.Promise::from_async(() => {
@@ -911,11 +770,6 @@ pub fn client_program_discover_salesforce_resources(
       InspectResource(resource, bytes) =>
         inspect_salesforce_resource(
           catalog, connection, resource, bytes, disclose,
-        )
-      PeekResource(resource, fields, rows, bytes) =>
-        peek_salesforce_resource(
-          principal, connection, resource, fields, rows, bytes, authorize, visible,
-          peek,
         )
     }
   })

@@ -26,7 +26,7 @@ import {recoverRetainedSalesforceCatalog} from
   '../site/salesforce-catalog-recovery.mjs';
 import {createSalesforceCliSecretResolver} from '../site/salesforce-cli-secret.mjs';
 import {readSalesforceQuery} from
-  '../site/salesforce-query-read.mjs';
+  './fixtures/query-read.fixture.mjs';
 import {projectSalesforceSingleObservation, sendRawSalesforceSingleRecord,
   writeSalesforceSingleRecord} from
   '../site/salesforce-single-write.mjs';

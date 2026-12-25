@@ -1,11 +1,12 @@
 ///|
 pub struct NativeLocalHttpSourceCleanup {
   priv returns : Array[() -> Bool]
+  priv mut closing : Bool
 }
 
 ///|
 pub fn NativeLocalHttpSourceCleanup::new() -> Self {
-  { returns: [], }
+  { returns: [], closing: false, }
 }
 
 ///|
@@ -18,6 +19,8 @@ pub fn NativeLocalHttpSourceCleanup::retain(
 
 ///|
 pub fn NativeLocalHttpSourceCleanup::close(self : Self) -> Bool {
+  // A Site return can remain pending while the Journal is still open.
+  self.closing = true
   while self.returns.last() is Some(close) {
     if !close() {
       return false
@@ -207,6 +210,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
     NativeLocalAdoptionIssue,
   ],
   primitives : @filesystem.LocalRootPrimitives?,
+  discoveries : Array[NativeLocalHttpDiscoverySite]?,
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
   let ca = match original.site.ca_path {
     None => None
@@ -229,13 +233,19 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let source_bytes = original.budget.bounds.page.max_bytes
+  let max_response_bytes = match (discoveries, original.discovery) {
+    (Some(_), Some(discovery)) =>
+      source_bytes.max(discovery.describe_bytes).max(discovery.display_bytes)
+    _ => source_bytes
+  }
   prepare({
     origin: original.site.origin,
     secret: original.site.secret,
     command: original.command,
     authentication: original.definition.authentication,
     ca,
-    max_response_bytes: original.budget.bounds.page.max_bytes,
+    max_response_bytes,
     max_secret_bytes: original.max_secret_bytes,
   }).bind(transport => {
     original.site_source(
@@ -248,6 +258,11 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
         @async.sleep(0)
         true
       },
+      site_current=() => !self.closing && !journal.closing,
+      retain_discovery=discoveries.map(discoveries => {
+        discovery => discoveries.push(discovery)
+      }),
+      retain_cleanup=close => self.retain(close),
     )
   })
 }
@@ -267,9 +282,11 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
     NativeLocalAdoptionIssue,
   ],
   sources~ : Array[NativeLocalSiteSources],
+  discoveries? : Array[NativeLocalHttpDiscoverySite],
   host_resolver~ : Bool = false,
   primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard !self.closing else { return Err(Closed) }
   for original in originals {
     let credential : @credential_resource.NativeCredentialMaterial = match
       original.site.secret {
@@ -281,7 +298,7 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
     match
       self.assemble_source(
         journal, runtime, original, crypto, credential, diagnostic_ceiling, prepare,
-        primitives,
+        primitives, discoveries,
       ) {
       Ok(source) => sources.push(source)
       Err(issue) => return Err(issue)

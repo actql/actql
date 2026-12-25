@@ -21,7 +21,7 @@ const fail: (cause?: unknown) => never = cause => {
 
 // Site identity and Source-only installations need the catalog validator
 // independently of whether the installation exposes collection operations.
-async function builtinGcsSiteValidator(): Promise<Partial<GcsInstalledSiteFieldValidator>> {
+export async function loadBuiltinGcsProvider<T = GcsInstalledSiteFieldValidator>(): Promise<Partial<T>> {
   const bundle = providerBundleUrl(installedConnectorForRegistration(installedConnectors, 'source', 'gcs'));
   if (bundle === undefined) fail();
   return import(bundle.href);
@@ -29,7 +29,7 @@ async function builtinGcsSiteValidator(): Promise<Partial<GcsInstalledSiteFieldV
 
 export async function loadGcsSiteValidator({loadProvider}: GcsSiteValidatorOptions = {}): Promise<GcsInstalledSiteFieldValidator> {
   const selected = await loadProvider?.() as Partial<GcsInstalledSiteFieldValidator> | undefined;
-  const {gcsInstalledSiteTextFieldValid} = selected ?? await builtinGcsSiteValidator();
+  const {gcsInstalledSiteTextFieldValid} = selected ?? await loadBuiltinGcsProvider();
   if (typeof gcsInstalledSiteTextFieldValid !== 'function') fail();
   return {gcsInstalledSiteTextFieldValid};
 }

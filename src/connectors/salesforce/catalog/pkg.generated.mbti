@@ -148,6 +148,8 @@ pub fn prepare_local_write_projection(CatalogObservation, LocalCatalogObservatio
 
 pub fn prepare_observed_target_preview_row(SingleWriteRequest, TargetObservation, Int32) -> Result[TargetPreviewRow, TargetObservationIssue]
 
+pub fn prepare_peek_query(CatalogObservation, String, Array[String], Int32) -> Result[ReadProjection, ReadProjectionIssue]
+
 pub fn prepare_query_read_response(QueryRead, String, Bytes) -> Result[@source_value.JsonSourceGeometry, QueryReadIssue]
 
 pub fn prepare_read_projection(CatalogObservation, CatalogObservationBinding, String, Array[String], Int32) -> Result[ReadProjection, ReadProjectionIssue]
@@ -195,6 +197,8 @@ pub fn project_write_single_rejection(Int32, Bytes, SingleWriteRequest, WriteCol
 pub fn project_write_single_success(Int32, Bytes, WriteSingleKind, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
 
 pub fn query_page_cell(QueryPage, Int32, Int32) -> @value_admission.CheckedValue?
+
+pub fn query_page_display_json(QueryPage, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn query_page_done(QueryPage) -> Bool
 

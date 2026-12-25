@@ -317,6 +317,7 @@ fn native_project_listing_sources(
     })
   }
   Ok({
+    collections: [],
     describe: source => {
       select(source).map(binding => {
         connection: binding.catalog.declaration.connector_id,
@@ -417,7 +418,9 @@ fn native_project_listing_sources(
         stopped,
         current,
         () => {
-          input.with_original_read(journal, authorized => {
+          input
+          .http_access()
+          .with_original_read(journal, authorized => {
             authorized() && project_current()
           })
           is Ok(true)

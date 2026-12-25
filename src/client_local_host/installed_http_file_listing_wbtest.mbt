@@ -1,0 +1,165 @@
+///|
+async test "registered HTTP receives empty continuation pages as one original File Listing" {
+  let acquisition = listing_report_acquisition_fixture()
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 8L,
+    retained_bytes: @row_source_host.row_acquisition_retained_capacity(
+      acquisition,
+    ) +
+    47L,
+    execution_bytes: @row_source_host.row_acquisition_execution_capacity(
+      acquisition,
+    ) +
+    49L +
+    4096L,
+  }).unwrap()
+  let capacity = @execution.execution_capacity(7L, 9L).unwrap()
+  let run = @row_source_host.start_accounted_listing_row_acquisition(
+    acquisition,
+    Some(capacity),
+    "shared-http-listing",
+    _ => true,
+    ledger,
+    8L,
+    4096L,
+  ).unwrap()
+  let listing : InstalledHttpFileListingReceiver = {
+    issuer: @admitted.bind_reference_issuer((_, _) => false, _ => false),
+    monotonic_ms: () => 1L,
+  }
+  let page : @row_source_host.RowPageLimits = {
+    max_bytes: 4096,
+    max_nodes: 256,
+    max_depth: 16,
+    max_rows: 3,
+  }
+  @row_source_host.begin_row_run_with_page_limits(
+    run,
+    page,
+    3,
+    reference_issuer=Some(listing.issuer),
+  ).unwrap()
+  let response = @row_source_host.borrow_row_run_responses(run, acquisition).unwrap()
+  let stopped = Ref(false)
+  @row_source_host.bind_row_run_response_borrow_cleanup(response, () => {
+    stopped.val
+  }).unwrap()
+  let sent = []
+  let codec : InstalledHttpSourceCodec[String] = {
+    request: (cursor, _) => {
+      Ok(
+        Some({
+          operation: "test:list",
+          path: cursor.map_or("/files", value => "/files?pageToken=" + value),
+          body: b"",
+        }),
+      )
+    },
+    retire: None,
+    quota_refusal: None,
+    response_capacity: None,
+    consume: (request, _, _) => {
+      Ok(
+        installed_http_source_consumed(
+          FileListing({
+            items: [],
+            next_token: if request.path == "/files" {
+              Some("opaque%2F")
+            } else {
+              None
+            },
+          }),
+        ),
+      )
+    },
+  }
+  let to_request = (request : InstalledHttpSourceRequest) => {
+    Some(@http.Request::{
+      operation: request.operation,
+      verb: Get,
+      path: request.path,
+      body: request.body,
+      headers: [],
+      response_headers: [],
+      max_request_bytes: 4096,
+      max_response_bytes: 4,
+    })
+  }
+  let exchange : InstalledHttpSourceExchange[String] = (
+    request,
+    ordinal,
+    enter,
+    meter,
+  ) => {
+    guard enter() else { return Err("physical attempt refused") }
+    sent.push(request.path)
+    match meter(b"body") {
+      Ok(charge) =>
+        Ok(
+          (
+            {
+              response: {
+                use_cid: ordinal.to_string(),
+                response: {
+                  accepted: true,
+                  status: 200,
+                  headers: [],
+                  body: b"body",
+                },
+              },
+              retry_after: None,
+              observed_at_ms: 1L,
+              authorised_until_ms: 10L,
+            },
+            charge,
+          ),
+        )
+      Err(_) => Err("physical charge refused")
+    }
+  }
+  let original = drive_installed_http_source_pages(
+    response,
+    codec,
+    to_request,
+    exchange,
+    {
+      page,
+      max_rows: 3,
+      max_pages: 3,
+      max_responses: 2,
+      transfer_bytes: 8L,
+      execution_bytes: 4096L,
+    },
+    None,
+    () => true,
+    _ => Ok(()),
+    true,
+    Some(listing),
+    () => true,
+  )
+  assert_true(original is Ok(_))
+  assert_eq(sent, ["/files", "/files?pageToken=opaque%2F"])
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 8L)
+  stopped.val = true
+  @row_source_host.begin_row_capture(run).unwrap()
+  for _ in 0..<64 {
+    if @row_source_host.advance_row_capture(run, 64).unwrap().0 {
+      break
+    }
+  }
+  let captured = @row_source_host.capture_row_run(run).unwrap()
+  assert_eq(
+    @query.captured_source_row_count(
+      @row_source_host.row_capture_source(captured).unwrap(),
+    ),
+    Some(0),
+  )
+  @row_source_host.close_accounted_row_run(run).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts, 1)
+  assert_eq(usage.transferred_bytes, 8L)
+  assert_false(@resources.ledger_usage_has_pending_resources(usage))
+}

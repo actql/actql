@@ -8,13 +8,14 @@ import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import type {Client} from '@actql/sdk';
+import type {Client, Execution} from '@actql/sdk';
 import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 import {checkInstalledGcsEffectProfile} from '../host/installed-gcs-effect.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
@@ -30,16 +31,18 @@ const before = '{"bucket":"bucket","name":"in/é%2F.csv","generation":"90071992
 const cid = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 const terminalStates = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 
-async function publicationOriginal(siteProfilePath: string, accountConfigurationWire: string) {
-  const {declaration, declared} = restoreGcsSourceDeclaration(common, {
+async function publicationOriginal(siteProfilePath: string, accountConfigurationWire: string, sourceSite?: object) {
+  const sourceProfile = {
     version: 'actql-installed-gcs-source/0.1', connectorId: 'exports', project: 'project', bucket: 'bucket',
     prefix: 'in/', mediaType: 'text/csv', siteProfilePath, accountConfigurationWire,
     limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4, maxListingBytes: 32768,
       maxDurationMs: 10000, maxPathBytes: 1024, maxPageBytes: 8192, maxPageItems: 9,
       maxRequestBytes: 4096, maxContentBytes: 4096},
-  }, undefined, {includeObjects: true});
-  const declarationWire = common.clientProgramRowSourceDeclarationJson(declaration);
-  const catalogCid = declared.catalog_cid;
+  };
+  const {declaration, declared} = restoreGcsSourceDeclaration(common, sourceProfile, undefined, {includeObjects: true});
+  const uploaded = sourceSite === undefined ? undefined : gcsSourceFixtureData(gcs, declared, sourceProfile, sourceSite);
+  const declarationWire = uploaded?.wire ?? common.clientProgramRowSourceDeclarationJson(declaration);
+  const catalogCid = uploaded?.catalog.catalog_cid ?? declared.catalog_cid;
   const binding = prepareGcsObjectBinding(gcs, {kind: 'delete', bucket: 'bucket', prefix: 'in/', catalogCid,
     installationCid: cid('GCS publication construction'), contractCid: cid('GCS Mapping construction'),
     permissions: ['storage.objects.delete', 'storage.objects.get'],
@@ -53,9 +56,9 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
   assert.equal(mapping.permission_rules[0].effect_kind, 'delete');
   const {wire: publication, evidenceCid: publicationEvidenceCid} = rowSourceCheckEnvironment(
     await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
-    JSON.parse(declarationWire), [mappingWire]);
+    JSON.parse(declarationWire), uploaded ? [uploaded.mapping, mappingWire] : [mappingWire]);
   assert(Buffer.byteLength(publication) <= 65536);
-  return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref};
+  return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref, sourceProfile};
 }
 
 const nextName = 'in/z.csv';
@@ -92,7 +95,7 @@ async function provider(t: TestContext, lost: boolean, twoObjects = false) {
   return {socket, seen: exchange.seen, applied: () => applied, replaceNext: () => { nextGeneration = '21'; }};
 }
 
-async function installation(t: TestContext) {
+async function installation(t: TestContext, {withSource = false} = {}) {
   const [{adoptNativeLocalForTest}, {residentSourceFixturePermission, writeFiniteValuesOperatorFixture}] = await Promise.all([
     import('../../../../scripts/fixtures/native-local-adoption.mjs'),
     import('../../../../scripts/test-native-local-source-result.mjs'),
@@ -130,6 +133,7 @@ async function installation(t: TestContext) {
     ({...residentSourceFixturePermission(id, resource, operation), connection: {any_of: [connection]}});
   account.entries = [...account.entries, transportAccount('gcs-object-read', 'read'),
     {...transportAccount('gcs-object-delete', 'effect'), outcome: 'delegate'},
+    ...(withSource ? [residentSourceFixturePermission('gcs-source-write', 'row-source-acquired', 'write')] : []),
     residentSourceFixturePermission('gcs-run-review', 'run', 'resolve'),
     residentSourceFixturePermission('gcs-host-attestation', attestation, 'sign'),
     residentSourceFixturePermission('gcs-credential-issue', `credential/${authority}`, 'issue'),
@@ -143,20 +147,21 @@ async function installation(t: TestContext) {
   const [profileFile, siteFile, publicationFile, issuerFile] =
     ['gcs-effect.json', 'gcs-site.json', 'gcs-publication.json', 'gcs-issuer.json'];
   const siteProfilePath = join(source, siteFile), publicationPath = join(source, publicationFile);
-  const {publication, mappingRef, publicationEvidenceCid, catalogCid} =
-    await publicationOriginal(siteProfilePath, accountConfigurationWire);
+  const site = {
+    version: 'actql-installed-gcs-site/0.1', siteKey: 'gcs-delete-fixture', siteGeneration: 1,
+    credentialAuthorityId: authority, credentialKeyId: 'gcs-fixture-key', credentialPrivateKeyPath: providerKey,
+    environment: 'test', namespaceId: 'gcs-delete', journalRoot: join(root, 'credential-journal'),
+    tokenEnvironment: alias,
+  };
+  const {publication, mappingRef, publicationEvidenceCid, catalogCid, sourceProfile} =
+    await publicationOriginal(siteProfilePath, accountConfigurationWire, withSource ? site : undefined);
   const profile = checkInstalledGcsEffectProfile({version: 'actql-installed-gcs-effect/0.1',
     connectorId: 'exports', project: 'project', bucket: 'bucket', prefix: 'in/',
     siteProfilePath, publicationPath, accountConfigurationWire, publicationEvidenceCid, catalogCid});
   await Promise.all([
     writeFile(join(source, profileFile), canonicalJson(profile), {mode: 0o600}),
     writeFile(publicationPath, publication, {mode: 0o600}),
-    writeFile(siteProfilePath, canonicalJson({
-      version: 'actql-installed-gcs-site/0.1', siteKey: 'gcs-delete-fixture', siteGeneration: 1,
-      credentialAuthorityId: authority, credentialKeyId: 'gcs-fixture-key', credentialPrivateKeyPath: providerKey,
-      environment: 'test', namespaceId: 'gcs-delete', journalRoot: join(root, 'credential-journal'),
-      tokenEnvironment: alias,
-    }), {mode: 0o600}),
+    writeFile(siteProfilePath, canonicalJson(site), {mode: 0o600}),
     writeFile(join(source, issuerFile), canonicalJson({version: 'actql-config/0.1', native: {credential_issuer: {
       enabled: true, issuer_authority: authority, principal, connection: clientConnection,
       max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z',
@@ -169,6 +174,12 @@ async function installation(t: TestContext) {
   local.effect_http_installation = {profile_file: profileFile, site_file: siteFile,
     publication_file: publicationFile, issuer_file: issuerFile};
   local.initial_host_signing = {principal, connection: clientConnection, resource: attestation};
+  if (withSource) {
+    local.source_file = 'config.json';
+    configuration.native.source = {kind: 'https_site', profile_wire: JSON.stringify(sourceProfile), site_file: siteFile};
+    configuration.native.check_environment.evidence_bundle_cid = publicationEvidenceCid;
+    await writeFile(join(source, 'environment.json'), publication, {mode: 0o600});
+  }
   local.installation_files = [...local.installation_files, profileFile, siteFile, publicationFile, issuerFile, 'host.json'].sort();
   assert(local.installation_files.length <= 11, JSON.stringify(local.installation_files));
   await writeFile(configPath, canonicalJson(configuration));
@@ -183,8 +194,8 @@ async function installation(t: TestContext) {
     secretUses++;
     return 'test-gcs-access-token';
   };
-  const openLocal = async () => {
-    const client = await openGcsLocal(hostInput, resolveEffectSecret);
+  const openLocal = async (resolveSourceSecret?: () => Promise<string>) => {
+    const client = await openGcsLocal(hostInput, resolveEffectSecret, resolveSourceSecret);
     closeHosts.push(() => client.close());
     return client;
   };
@@ -211,7 +222,11 @@ function deleteProgram(mapping: string, rows = [{name}]) {
 async function holdDelete(client: Client, mapping: string, rows?: {name: string}[]) {
   const document = JSON.stringify(deleteProgram(mapping, rows));
   const execution = await client.startSource(document, {format: 'json', submissionRef: client.newSubmission({nonce: 'gcs-delete'})});
-  const deadline = AbortSignal.timeout(15_000);
+  const held = await waitForDeleteCheckpoint(execution, AbortSignal.timeout(15_000));
+  return {execution, held};
+}
+
+async function waitForDeleteCheckpoint(execution: Execution, deadline: AbortSignal) {
   let held = await execution.status();
   while (held.status !== 'waiting_checkpoint' && !terminalStates.includes(held.status)) {
     await sleep(50, undefined, {signal: deadline});
@@ -219,7 +234,7 @@ async function holdDelete(client: Client, mapping: string, rows?: {name: string}
   }
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
   assert.ok(held.checkpoint);
-  return {execution, held};
+  return held;
 }
 
 test('GCS DELETE fixture publishes the exact Source Catalog and single DELETE Mapping', async t => {
@@ -268,6 +283,45 @@ test('signed adopted GCS DELETE plans the same original Mapping from Local and H
   const cold = await installed.openLocal();
   await verify(cold);
   await cold.close();
+});
+
+test('signed adopted GCS captures the Effect input and target from the same Source Site', async t => {
+  const installed = await installation(t, {withSource: true});
+  const exchange = await openHttpsExchangeFixture(t, {
+    additionalDnsName: providerHostname,
+    routes: [
+      {method: 'GET', pathname: '/storage/v1/b/bucket/o', handle(request) {
+        assert.equal(request.authorized, true);
+        return {status: 200, body: JSON.stringify({kind: 'storage#objects', items: [JSON.parse(before)]})};
+      }},
+      {method: 'GET', pathname: path, handle(request) {
+        assert.equal(request.authorized, true);
+        return {status: 200, body: before,
+          headers: {'content-encoding': 'identity', 'x-goog-generation': '9007199254740993', 'x-goog-metageneration': '2'}};
+      }},
+    ],
+  });
+  t.after(redirectProviderSocket({origin: exchange.origin, ca: exchange.ca}, t.mock));
+  const client = await installed.openLocal(async () => 'test-gcs-access-token');
+  const original = deleteProgram(installed.mappingRef);
+  const [stage] = original.stages;
+  const program = {...original, stages: [{...stage,
+    inputs: {source: {connector: 'exports', resource, view: 'records', request: {prefix: null}}},
+    steps: [{from: 'source', filter: 'true', as: 'listed'},
+      {from: 'listed', select: ['name'], as: 'selected'}],
+  }]};
+  const signal = AbortSignal.timeout(15_000);
+  const run = await client.startSource(JSON.stringify(program), {
+    format: 'json', submissionRef: client.newSubmission({nonce: 'gcs-same-site-effect-source'}), signal,
+  });
+  const waiting = await waitForDeleteCheckpoint(run, signal);
+  const attached = await client.attach(run.ref);
+  assert.equal((await attached.status()).run_id, waiting.run_id);
+  const {items} = await client.checkpoints({checkpointId: waiting.checkpoint!.checkpoint_id});
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, 'effect_set');
+  assert.deepEqual(exchange.seen().map(({method, path: targetPath}) => [method, targetPath?.split('?')[0]]),
+    [['GET', '/storage/v1/b/bucket/o'], ['GET', path]]);
 });
 
 for (const lost of [false, true]) {

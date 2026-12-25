@@ -46,6 +46,33 @@ fn native_local_site_keyed_plan(
 }
 
 ///|
+pub fn NativeLocalSiteKeyedRequest::row_acquisition(
+  input : Self,
+) -> Result[@rows.RowKeyedAcquisition, @rows.RowHostIssue] {
+  guard @host.client_keyed_request_value(input.request, input.acquisition)
+    is Some(original) else {
+    return Err(InvalidState)
+  }
+  @rows.prepare_keyed_row_acquisition(
+    @host.client_keyed_acquisition_owner(input.acquisition),
+    @host.client_keyed_acquisition_facts(input.acquisition),
+    original,
+    input.declaration,
+    @local.installed_keyed_row_limits(
+      input.page_bytes,
+      input.page_bytes,
+      1000000,
+    ),
+    input_available=Some(() => {
+      @host.client_keyed_request_matches_acquisition(
+        input.request,
+        input.acquisition,
+      )
+    }),
+  )
+}
+
+///|
 priv struct NativeLocalSiteContentCapture {
   publisher : NativeLocalPublisherBinding
   compiled : @host.ClientCompiledRun
@@ -202,6 +229,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   ledger : @resources.Ledger,
   quantum : Int32,
   current : () -> Bool,
+  http_access : NativeLocalHttpSourceAccess,
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
 ) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] noraise {
@@ -311,6 +339,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
           request_identity: self.start.request(),
           declaration: plan.declaration,
           page_bytes: max_bytes,
+          http_access,
           managed,
           ledger,
           current,

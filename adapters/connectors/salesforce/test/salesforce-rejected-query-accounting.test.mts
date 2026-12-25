@@ -7,7 +7,7 @@ import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-ht
 import test from 'node:test';
 import {createInstalledRowSourceAcquisition} from '../../../host-node/installed-row-source-acquisition.mjs';
 import {readSalesforceQuery} from
-  '../site/salesforce-query-read.mjs';
+  './fixtures/query-read.fixture.mjs';
 import {credentialInvocationBindingKeys} from
   '../../../host-common/credential-scope-fields.generated.mjs';
 import {boundConstructionActualFixture} from

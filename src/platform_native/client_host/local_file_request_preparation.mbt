@@ -31,6 +31,7 @@ fn NativeLocalSiteProfile::source_authority(
 
 ///|
 pub(all) struct NativeLocalSiteSources {
+  collections : Array[@source_publication.AdoptedPublishedStoreReference]
   describe : (String) -> NativeLocalSiteProfile?
   read : NativeLocalSiteRead
   read_keyed : async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise

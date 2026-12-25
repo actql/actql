@@ -3,20 +3,16 @@ import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {canonicalJson} from '@actql/sdk/host-port';
-import type {loadInstalledSource} from '../../adapters/host-node/installed-source.mjs';
 import {selectInstalledHostEnvironment} from '../../adapters/host-node/installed-host-policy.mjs';
-import {createInstalledLoaderParent} from '../../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs';
-import {packedGcsDeclarationAsset} from '../packed-gcs-content-fixture.mjs';
+import {gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
+import {packedGcsProviderAsset} from '../packed-gcs-content-fixture.mjs';
+import {restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
 import {gcsContentFixturePageBytes as pageBytes, type checkGcsAcceptanceEnvironment}
   from '../gcs-files-content-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 
-type GcsDeclaration = typeof import('../../adapters/connectors/gcs/host/gcs-source-declaration.mjs');
-type SourceRuntime = Parameters<typeof createInstalledLoaderParent>[0]['moon'] &
-  Parameters<typeof loadInstalledSource>[1]['moon'] &
-  Parameters<GcsDeclaration['restoreGcsSourceDeclaration']>[0] &
+type SourceRuntime = Parameters<typeof restoreGcsSourceDeclaration>[0] &
   Parameters<typeof selectInstalledHostEnvironment>[0];
-type LoaderPorts = Parameters<typeof createInstalledLoaderParent>[0];
 
 export async function adoptPackedGcsFixture({application, root, entrance, manifest, privateKey}: {
   application: string; root: string; entrance: 'Local' | 'HTTPS';
@@ -27,16 +23,11 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
   const installed = await realpath(join(application, 'node_modules/@actql/local-node'));
   const runtimeUrl = pathToFileURL(join(installed,
     '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'));
-  const asset = (path: string) => pathToFileURL(join(installed, path)).href;
-  const [moon, {restoreGcsSourceDeclaration}, preparation, servicePorts, sourceModule]: [
-    SourceRuntime, GcsDeclaration, NonNullable<LoaderPorts['preparation']>,
-    NonNullable<LoaderPorts['servicePorts']>, {loadInstalledSource: typeof loadInstalledSource},
+  const [moon, provider]: [
+    SourceRuntime, Parameters<typeof gcsSourceFixtureEnvironment>[0],
   ] = await Promise.all([
     import(runtimeUrl.href),
-    import(pathToFileURL(join(application, packedGcsDeclarationAsset)).href),
-    import(asset('adapters/local-node/request-preparation-adapter.mjs')),
-    import(asset('adapters/host-node/installed-host-services.mjs')),
-    import(asset('adapters/host-node/installed-source.mjs')),
+    import(pathToFileURL(join(application, packedGcsProviderAsset)).href),
   ]);
   const privateKeyPath = join(root, 'site-key.pem');
   const siteProfilePath = join(root, 'installed-site.json');
@@ -75,16 +66,7 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
     max_total_request_bytes: 73728, max_total_response_bytes: 49152,
     max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000,
   });
-  const principalId = 'operator';
-  const parent = createInstalledLoaderParent({root, principalId, moon, preparation, servicePorts});
-  parent.open();
-  let environment: string;
-  try {
-    const source = await parent.load(sourceModule.loadInstalledSource, sourceProfilePath,
-      {root, principalId, moon, runtimeUrl, baseEnvironmentWire});
-    assert(source);
-    environment = source.environmentWire;
-  } finally { await parent.close(); }
+  const environment = gcsSourceFixtureEnvironment(provider, baseEnvironmentWire, declared, profile, site).wire;
   await adoptHttpsSiteForTest({directory: join(root, 'host'), profile: original, site, environment,
     realization: 'row-source-acquired', sourceConnection, resources: ['contents', 'files'],
     results: ['files'], artifactDirectory: join(installed, '_build/local-runtime')});

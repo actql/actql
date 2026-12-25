@@ -64,7 +64,7 @@ async test "final row receipt is consumed before a metadata verification at the 
   let accepted = read_with_evidence(
     declared,
     { max_requests: 2, max_rows: 1L, },
-    exchange,
+    (request, _, ordinal) => exchange(request, ordinal),
     custody,
     max_pages=Some(1),
   ).unwrap()
@@ -75,7 +75,7 @@ async test "final row receipt is consumed before a metadata verification at the 
   let bounded = read_with_evidence(
     declared,
     { max_requests: 1, max_rows: 1L, },
-    exchange,
+    (request, _, ordinal) => exchange(request, ordinal),
     custody,
     max_pages=Some(1),
   )
@@ -157,7 +157,7 @@ async test "each row page is verified before advancing or reporting the next pag
   let accepted = read_with_evidence(
     declared,
     limits,
-    exchange,
+    (request, _, ordinal) => exchange(request, ordinal),
     custody,
     max_pages=Some(2),
   ).unwrap()
@@ -170,7 +170,7 @@ async test "each row page is verified before advancing or reporting the next pag
   guard read_with_evidence(
       declared,
       limits,
-      exchange,
+      (request, _, ordinal) => exchange(request, ordinal),
       custody,
       max_pages=Some(1),
     )
@@ -185,7 +185,7 @@ async test "each row page is verified before advancing or reporting the next pag
   let tail = read_with_evidence(
     declared,
     { ..limits, max_rows: 1L, },
-    exchange,
+    (request, _, ordinal) => exchange(request, ordinal),
     custody,
     max_pages=Some(2),
   ).unwrap()
@@ -198,7 +198,7 @@ async test "each row page is verified before advancing or reporting the next pag
   guard read_with_evidence(
       declared,
       { ..limits, max_requests: 3, },
-      exchange,
+      (request, _, ordinal) => exchange(request, ordinal),
       custody,
       max_pages=Some(2),
     )
@@ -430,7 +430,7 @@ async test "a listing consumes its receipt before the original children and next
     let outcome = read_with_evidence(
       declared,
       { max_requests: request_limit, max_rows: 3L, },
-      (request, ordinal) => {
+      (request, _, ordinal) => {
         sent.push(request.path)
         Ok(
           (
@@ -602,7 +602,7 @@ async test "the common reader rejects duplicate keys before delivering the next 
     let result = read_with_evidence(
       declaration,
       { max_requests: 3, max_rows: 3L, },
-      (request, ordinal) => {
+      (request, _, ordinal) => {
         sent.val += 1
         Ok(
           (
@@ -704,7 +704,7 @@ async test "a continued child cannot replace the leading page receipt" {
   let readout = read_with_evidence(
     declaration,
     { max_requests: 4, max_rows: 1L, },
-    (_, ordinal) => {
+    (_, _, ordinal) => {
       Ok(
         (
           {

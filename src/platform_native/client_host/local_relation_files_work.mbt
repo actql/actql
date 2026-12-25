@@ -500,38 +500,30 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ] = []
+  let retain_source_credential = grant => {
+    returned_source_credentials.push(grant)
+  }
   let acquire_task = async fn(
     slot : @local.ClientInstalledPendingSourceSlot,
     original : @local.ClientInstalledManagedRun,
     ledger : @resources.Ledger,
   ) noraise {
-    let read_scope : NativeLocalSiteReadScope = {
-      access,
-      phase: SourceExecution,
-    }
-    let requested = (source, current) => NativeLocalSiteReadRequest::{
-      source,
-      occurrence: QuerySourceRead(prepared, slot),
-      identity: request,
-      definition,
-      owner: original,
-      ledger,
-      live: () => {
-        read_scope.phase is OriginalReadBorrowed ||
-        access.base.require_execution_scope() is Ok(_)
-      },
-      current: () => {
-        if read_scope.phase is OriginalReadBorrowed {
-          guard start is FirstValuesStart(first) else { return false }
-          access.require_start_current(first, observe_fresh_run=true) is Ok(_)
-        } else {
-          current()
-        }
-      },
-      read_scope: Some(read_scope),
-      retain_returned_credential: Some(grant => {
-        returned_source_credentials.push(grant)
-      }),
+    let requested = (source, current) => {
+      let http = access.http_source_access(
+        start, current, retain_source_credential,
+      )
+      NativeLocalSiteReadRequest::{
+        source,
+        occurrence: QuerySourceRead(prepared, slot),
+        identity: request,
+        definition,
+        owner: original,
+        ledger,
+        live: http.live,
+        current: http.current,
+        read_scope: http.read_scope,
+        retain_returned_credential: http.retain_returned_credential,
+      }
     }
     let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
       access.source {
@@ -1063,19 +1055,16 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     @local.ClientInstalledPendingKeyedInput::{
       acquisition: plan.acquisition,
       receive: async fn(capture, ledger) noraise {
+        let keyed_current = () => {
+          access.base.require_execution_scope() is Ok(_) &&
+          current(true) is Ok(_)
+        }
+        let http = access.http_source_access(
+          start, keyed_current, retain_source_credential,
+        )
         let result = owner.receive_site_keyed_input(
-          plan,
-          managed,
-          publisher,
-          capture,
-          ledger,
-          quantum,
-          () => {
-            access.base.require_execution_scope() is Ok(_) &&
-            current(true) is Ok(_)
-          },
-          yield_turn,
-          retain_physical_child,
+          plan, managed, publisher, capture, ledger, quantum, keyed_current, http,
+          yield_turn, retain_physical_child,
         )
         result
         .bind(lookup => {

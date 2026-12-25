@@ -4,7 +4,6 @@ import {readFile} from 'node:fs/promises';
 import {inspect} from 'node:util';
 import {createHash} from 'node:crypto';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as provider from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
@@ -142,20 +141,17 @@ test('ordinary objects declare exact signed64 contracts and genuine Sources besi
   assert.equal(catalog.source_views.length, 3);
 });
 
-test('actual installed object contracts consume GCS Int64 in its own logical domain and metadata as exact JSON', () => {
+test('actual installed object contracts consume GCS Int64 in its own logical domain and metadata as exact JSON', async () => {
   const original = restore(moon, profile(), undefined, {includeObjects: true});
   const objects = original.declared.views.find(view => view.resource === 'objects');
   assert.ok(objects);
   const schema = original.declared.contracts.map((wire): SchemaContract => JSON.parse(wire))
     .find(value => value.cid === objects.carrier_schema_cid);
   assert.ok(schema);
-  const body = Buffer.from('{"kind":"storage#objects","items":[{"bucket":"actql-fixture",' +
-    '"name":"test/e\u0301/file","generation":"9007199254740993","metageneration":"2",' +
-    '"size":"9223372036854775807","metadata":{"actql-request":"private","$json":"user","e\u0301":"e\u0301\\r\\n"}}]}');
-  const page = checked(provider.gcsObjectMetadataPage(body, 'actql-fixture', 'test/e\u0301/',
-    3, 8192, 8192, 64, 8192));
-  const row = checked(provider.gcsObjectMetadataPageRowJson(page, 0, 8192, 8192, 64));
-  assert.ok(typeof row === 'string');
+  const row = JSON.stringify({generation: '9007199254740993', metageneration: '2',
+    size: '9223372036854775807', metadata: {
+      'actql-request': 'private', $json: 'user', 'e\u0301': 'e\u0301\r\n',
+    }});
   const wire = checked(objectFixture.fixtureGcsObjectDataWire(JSON.stringify(schema.body.fields), row));
   assert.equal(wire,
     '["9223372036854775807","9007199254740993","2",{"$json":{"$json":"user","e\u0301":"e\u0301\\r\\n"}}]');

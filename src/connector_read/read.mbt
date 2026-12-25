@@ -173,7 +173,9 @@ pub async fn[Payload, Issue, Quota, Cause] read(
       keys: _ => None,
     },
     limits,
-    (request, ordinal) => http(request, ordinal).map(receipt => (receipt, ())),
+    (request, _, ordinal) => {
+      http(request, ordinal).map(receipt => (receipt, ()))
+    },
     {
       current: custody.current,
       observe: (_, _) => (custody.observe)(),
@@ -188,7 +190,7 @@ pub async fn[Payload, Issue, Quota, Cause] read(
 pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   declared : ReadDeclaration[Payload, Evidence, Issue, Quota],
   limits : @sequence.Limits,
-  http : async (@http.Request, Int32) -> Result[
+  http : async (@http.Request, ReadPosition, Int32) -> Result[
     (@http.Receipt, Evidence),
     Cause,
   ] noraise,
@@ -300,7 +302,8 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   }
   @http.drive_http_pages_noraise(next, async fn(entry, _) noraise {
     let (request, spend) = entry
-    let (receipt, evidence) = match http(request, spend.first_ordinal) {
+    let (receipt, evidence) = match
+      http(request, position(), spend.first_ordinal) {
       Ok(value) => value
       Err(cause) => return Err(stop(Exchange(cause)))
     }

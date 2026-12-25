@@ -2,6 +2,9 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/connector_sdk/installed_effect",
+  "actql/actql/connector_read" @reader,
+  "actql/actql/client_local_host" @local,
+  "actql/actql/connector_io" @http,
   "actql/actql/check_environment" @environment,
   "actql/actql/execution_relation" @execution,
   "actql/actql/decode_shape" @shape,
@@ -18,8 +21,10 @@ import {
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
 }
 
 import {
+  "moonbitlang/core/async",
   "actql/actql/physical_resources" @resources,
 } for "wbtest"

@@ -77,12 +77,20 @@ pub(all) struct InstalledHttpSourceReference {
 }
 
 ///|
+pub using @source_publication {type AdoptedStoreCommandDeclaration}
+
+///|
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
   published_catalog_cid : String
   resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
   reference : InstalledHttpSourceReference?
+  keyed_content : InstalledHttpKeyedContent?
+  collection : ((String, (Int64, Int64) -> Bool) -> AdoptedStoreCommandDeclaration?)?
+  listing : (String, @execution.ExecutionCapacity)?
+  read_settings : (InstalledHttpSourceDimensions, Int32)?
+  discovery : InstalledDiscoveryQueryDefinition?
 }
 
 ///|
@@ -95,5 +103,10 @@ pub fn installed_http_source_admission(
     published_catalog_cid: definition.declaration.catalog_cid,
     resource_operations: Map([]),
     reference: None,
+    keyed_content: None,
+    collection: None,
+    listing: None,
+    read_settings: None,
+    discovery: None,
   }
 }

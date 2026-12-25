@@ -543,6 +543,35 @@ test "native HTTPS bearer client requires a credential from the current request"
     .unwrap()
   assert_true(client.request(Get, url, [], b"") is Err(InvalidRequest))
   assert_true(client.post_json(url, b"{}") is Err(InvalidRequest))
+  let overrun = client.request_with_bearer(
+    Get,
+    url,
+    [],
+    b"",
+    ResolvedBearer(b"native-secret"),
+    9223372036854775807L,
+    max_response_bytes=Some(4),
+  )
+  assert_true(overrun is Err(CapacityExceeded))
+  let sent = Ref(false)
+  assert_true(
+    client.request_with_bearer(
+      Get,
+      url,
+      [],
+      b"",
+      ResolvedBearer(b"native-secret"),
+      9223372036854775807L,
+      max_response_bytes=Some(65),
+      before_send=() => {
+        sent.val = true
+        true
+      },
+    )
+    is Err(InvalidRequest),
+  )
+  assert_false(sent.val)
+  assert_eq(client.response_limit().unwrap(), 64L)
   let received = client
     .request_with_bearer(
       Get,

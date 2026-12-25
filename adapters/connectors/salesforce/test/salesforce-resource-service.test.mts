@@ -6,6 +6,7 @@ import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {basename, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {connect as connectLocal} from '@actql/node';
@@ -39,7 +40,7 @@ const resolveSecret = async () => 'test-only-secret';
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 // Both public transports borrow the same adopted Salesforce publication.
-async function discoveryHost(t: TestContext, orgOptions: Pick<SiteFixture, 'numberFields'> = {}) {
+async function discoveryHost(t: TestContext, orgOptions: Pick<SiteFixture, 'numberFields' | 'writableObjects' | 'storedRecords' | 'idSortable' | 'storedOrder' | 'onDescribe' | 'onQuery'> = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'), ...orgOptions});
   const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-salesforce-discovery-'));
@@ -144,7 +145,7 @@ async function discoveryHost(t: TestContext, orgOptions: Pick<SiteFixture, 'numb
       currentAccount = next(account);
     }};
   };
-  return {org, open, publish, configure, withSource, generationPath, sourceProfilePath, connection: sourceConnection,
+  return {org, open, publish, configure, withSource, generationPath, sourceProfilePath, connection: sourceConnection, adopt,
     async connectLocal() {
       const {directory} = await adopt();
       return connectLocal({mode: 'local', owner: 'local', durability: 'durable',
@@ -245,6 +246,145 @@ test('public Client discovers, inspects and previews a published org',
       {code: 'ResourceDiscoveryDenied'});
     assert.equal(host.org.seen.length, requests);
   });
+
+test('public Peek reads an authorized Contact outside the adopted Salesforce Catalog without opening a Run', async t => {
+  const host = await discoveryHost(t, {writableObjects: ['Contact']});
+  const published = await host.publish();
+  const {directory} = await host.adopt();
+  const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  t.after(() => database.close());
+  const saved = database.prepare(
+    "SELECT count(*) AS count FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents')");
+  assert.equal(saved.get()?.count, 0);
+
+  const local = await host.connectLocal();
+  const check = async (client: Client) => {
+    const catalog = await client.resources(host.connection);
+    assert.equal(catalog.observationCid, published.declared.observationCid);
+    assert.deepEqual(catalog.resources.map(({name}) => name), ['Test_Record__c', 'Missing__c']);
+    assert.equal((await client.inspectResource(host.connection, 'Contact')).reason, 'not_observed');
+    const before = host.org.seen.length;
+    const peek = await client.peekResource(host.connection, 'Contact', {fields: ['Id'], maxRows: 2});
+    assert.equal(peek.resourceConnection, host.connection);
+    assert.equal(peek.resource, 'Contact');
+    assert.deepEqual(peek.fields, ['Id']);
+    assert.deepEqual(peek.rows, [{Id: 'a00000000000001'}, {Id: 'a00000000000002'}]);
+    assert.equal(peek.limited, true);
+    assert.match(peek.observationCid, /^sha256:[0-9a-f]{64}$/u);
+    assert.notEqual(peek.observationCid, catalog.observationCid);
+    assert.deepEqual(host.org.seen.slice(before).map(({method, path, authorization}) => {
+      const target = new URL(path!, 'https://localhost');
+      assert.equal(method, 'GET');
+      assert.equal(authorization, 'Bearer test-only-secret');
+      return [target.pathname, target.searchParams.get('q')];
+    }), [
+      ['/services/data/v62.0/sobjects/Contact/describe', null],
+      ['/services/data/v62.0/sobjects/Contact/describe', null],
+      ['/services/data/v62.0/query', 'SELECT Id FROM Contact LIMIT 2'],
+    ]);
+    assert.equal(saved.get()?.count, 0);
+  };
+  try { await check(local); }
+  finally { await local.close(); }
+
+  const installed = await host.open();
+  const remote = await installed.client('owner-token');
+  try {
+    await check(remote);
+    installed.replaceCurrentAccount(wire => {
+      const account = JSON.parse(wire.toString('utf8'));
+      account.entries = account.entries.filter((entry: {entry_id: string}) => !entry.entry_id.startsWith('vendor-'));
+      return Buffer.from(canonicalJson(account));
+    });
+    const before = host.org.seen.length;
+    await assert.rejects(remote.peekResource(host.connection, 'Contact', {fields: ['Id']}), {code: 'ResourcePeekDenied'});
+    assert.equal(host.org.seen.length, before);
+    assert.equal(saved.get()?.count, 0);
+  } finally {
+    await remote.close();
+    await installed.close();
+  }
+});
+
+test('public Peek retains Resource and row bounds and orders only a sortable Id', async t => {
+  const host = await discoveryHost(t, {idSortable: true, storedOrder: [3, 1, 2]});
+  await host.publish();
+  const local = await host.connectLocal();
+  try {
+    const original = host.org.seen.length;
+    const prefix = await local.peekResource(host.connection, 'Test_Record__c', {fields: ['Name', 'Id'], maxRows: 2});
+    assert.deepEqual(prefix.rows, [{Name: 'record-1', Id: 'a00000000000001'},
+      {Name: 'record-2', Id: 'a00000000000002'}]);
+    assert.deepEqual(prefix.fields, ['Name', 'Id']);
+    assert.equal(prefix.limited, true);
+    const all = await local.peekResource(host.connection, 'Test_Record__c', {fields: ['Id'], maxRows: 5});
+    assert.equal(all.rows.length, 3);
+    assert.equal(all.limited, false);
+    assert.deepEqual(host.org.seen.slice(original).map(({path}) => decodeURIComponent(path!)), [
+      '/services/data/v62.0/sobjects/Test_Record__c/describe',
+      '/services/data/v62.0/sobjects/Test_Record__c/describe',
+      '/services/data/v62.0/query?q=SELECT Name,Id FROM Test_Record__c ORDER BY Id LIMIT 2',
+      '/services/data/v62.0/sobjects/Test_Record__c/describe',
+      '/services/data/v62.0/sobjects/Test_Record__c/describe',
+      '/services/data/v62.0/query?q=SELECT Id FROM Test_Record__c ORDER BY Id LIMIT 5',
+    ]);
+    const requests = host.org.seen.length;
+    await assert.rejects(local.peekResource(host.connection, 'Test_Record__c', {fields: ['Id'], maxRows: 201}));
+    await assert.rejects(local.peekResource(host.connection, 'Account', {fields: ['Id']}), {code: 'ResourcePeekDenied'});
+    assert.equal(host.org.seen.length, requests);
+    await assert.rejects(local.peekResource(host.connection, 'Test_Record__c', {fields: ['Missing__c']}));
+    assert.deepEqual(host.org.seen.slice(requests).map(({path}) => path),
+      ['/services/data/v62.0/sobjects/Test_Record__c/describe']);
+  } finally { await local.close(); }
+});
+
+test('public Peek refuses a provider value of the wrong type without exposing the value', async t => {
+  const host = await discoveryHost(t, {storedRecords: [{Id: 'a00000000000001', Name: 12345} as unknown as
+    NonNullable<SiteFixture['storedRecords']>[number]]});
+  await host.publish();
+  const local = await host.connectLocal();
+  try {
+    const failure = await local.peekResource(host.connection, 'Test_Record__c', {fields: ['Id', 'Name']})
+      .then(() => undefined, error => error);
+    assert.equal(failure?.code, 'SalesforceValueViolation');
+    assert.deepEqual(failure.violation ?? failure.cause?.violation, {expected_type: 'string',
+      field: 'Name', kind: 'type', resource: 'Test_Record__c'});
+    assert.equal(JSON.stringify(failure).includes('12345'), false);
+  } finally { await local.close(); }
+});
+
+for (const phase of ['Describe', 'SOQL'] as const) {
+  test(`public Peek refuses disclosure after the current Account is withdrawn during ${phase}`, async t => {
+    let revoke: (() => void) | undefined;
+    const host = await discoveryHost(t, {onDescribe(resource) {
+      if (phase === 'Describe' && resource === 'Test_Record__c') revoke?.();
+    }, onQuery() {
+      if (phase === 'SOQL') revoke?.();
+    }});
+    await host.publish();
+    const installed = await host.open();
+    const client = await installed.client('owner-token');
+    revoke = () => installed.replaceCurrentAccount(wire => {
+      const account = JSON.parse(wire.toString('utf8'));
+      account.entries = account.entries.filter((entry: {entry_id: string}) => !entry.entry_id.startsWith('vendor-'));
+      return Buffer.from(canonicalJson(account));
+    });
+    try {
+      const requests = host.org.seen.length;
+      await assert.rejects(client.peekResource(host.connection, 'Test_Record__c', {fields: ['Id'], maxRows: 2}),
+        {code: 'ResourcePeekDenied'});
+      assert.deepEqual(host.org.seen.slice(requests).map(({path}) => path),
+        phase === 'Describe' ? ['/services/data/v62.0/sobjects/Test_Record__c/describe'] : [
+          '/services/data/v62.0/sobjects/Test_Record__c/describe',
+          '/services/data/v62.0/sobjects/Test_Record__c/describe',
+          '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Test_Record__c%20LIMIT%202',
+        ]);
+    } finally {
+      await client.close();
+      await installed.close();
+    }
+  });
+}
 
 test('a restarted Host restores discovery and rejects an altered static Catalog', async t => {
   const host = await discoveryHost(t);

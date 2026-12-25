@@ -21,7 +21,6 @@ import {createSalesforceCliSecretResolver} from
   '../site/salesforce-cli-secret.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {syncSalesforceCatalog} from '../site/salesforce-catalog-sync.mjs';
-import {readSalesforceQuery} from '../site/salesforce-query-read.mjs';
 import {checkpointApprovalFacts} from
   '../../../host-common/checkpoint-approval.mjs';
 import {assertAuthorizationAccountCurrent, authorizationDispatchFacts} from
@@ -122,7 +121,7 @@ type StaticDeclarationRuntime = Readonly<{
 }>;
 type Runtime = CatalogRequest['moon'] & Describe['moon'] &
   Parameters<typeof recoverNamedSalesforceObservation>[0]['moon'] &
-  Parameters<typeof readSalesforceQuery>[0]['moon'] & StaticDeclarationRuntime & Readonly<{
+  StaticDeclarationRuntime & Readonly<{
     salesforceObservationConstructionDimensions(observation: unknown): readonly unknown[];
     salesforcePrepareExecutionMapping(declaration: object, resource: string, kind: number,
       fields: readonly string[], key: string, targets: readonly string[], sources: readonly string[],
@@ -130,12 +129,6 @@ type Runtime = CatalogRequest['moon'] & Describe['moon'] &
     salesforceExecutionMappingRef(mapping: unknown): string;
     salesforceExecutionMappingCid(mapping: unknown): string;
     salesforceExecutionMappingBody(mapping: unknown): string;
-    salesforcePrepareReadProjection(...args: [...scope: ObservationScope, resource: string,
-      fields: readonly string[], maxSoqlBytes: number]): unknown;
-    salesforceReadProjectionWithIdOrderIfSortable(plan: unknown): unknown;
-    salesforceReadProjectionWithRowLimit(plan: unknown, limit: number): unknown;
-    salesforceReadProjectionOrderedById(plan: unknown): boolean;
-    salesforceQueryPageRowsJson(page: unknown, bytes: number, nodes: number): unknown;
   }>;
 type InstallOptions = Pick<CustodyOptions, 'commonMoon' | 'runtimeBundleCid' | 'openCredentialJournal' |
   'runAcquisitionLimits'> & Readonly<{salesforceMoon: Runtime; authorization: Authorization;
@@ -1066,89 +1059,6 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       body: salesforceMoon.salesforceExecutionMappingBody(mapping)});
   }
 
-  let peekSequence = 0;
-  // One authorized preview of at most `maxRows` rows of `resource`. The
-  // decision must be the installed gate's read dispatch for this exact
-  // Resource. The preview syncs its own current Catalog, reads one page
-  // under a one-use query grant, and returns a prefix for display only:
-  // never complete-read evidence or a Result. `limited` means the reply
-  // reached `maxRows`, so more rows may exist; `order` is `id` when the
-  // query fixed ascending Id order and `provider` otherwise.
-  async function peek({decision, resource, fields, maxRows,
-    maxBytes = 65536, maxNodes = 10000, signal}: Readonly<{decision: Decision; resource: string;
-      fields: readonly string[]; maxRows: number; maxBytes?: number; maxNodes?: number; signal?: AbortSignal}> =
-      {} as {decision: Decision; resource: string; fields: readonly string[]; maxRows: number}) {
-    ensureOpen();
-    if (!issuedDecisions!(decision) || decision.action !== 'dispatch' ||
-        decision.boundary !== 'acquisition' ||
-        decision.contextCid !== context.contextCid ||
-        decision.tuple?.connection !== connection ||
-        decision.tuple?.resource !== resource ||
-        decision.tuple?.operation !== 'read') {
-      fail('SalesforcePeekNotAuthorized');
-    }
-    if (!Array.isArray(fields) || fields.length === 0 || fields.length > 100 ||
-        !fields.every(text) || new Set(fields).size !== fields.length ||
-        !Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 200 ||
-        !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
-        maxBytes > 4_000_000 || !Number.isSafeInteger(maxNodes) ||
-        maxNodes < 1 || maxNodes > 1_000_000) {
-      fail('InvalidSalesforcePeek');
-    }
-    const occurrence = `peek-${now()}-${peekSequence++}`;
-    const runInvocationCid = cid({version: 'actql-salesforce-peek/0.1',
-      subjectCid: decision.subjectCid, resource, fields, maxRows,
-      occurrence});
-    const dispatchRequestCid = cid({version:
-      'actql-salesforce-peek-dispatch/0.1', runInvocationCid});
-    // The first describe plans the query; the query read rechecks it once
-    // under its own occurrence and the same dispatch. Each describes only
-    // the previewed Resource, under its own metadata read decision; the
-    // provider's sObject listing is never read.
-    const describe = (suffix: string) => describeNamed({resources: [resource],
-      occurrence: `${occurrence}-${suffix}`, runInvocationCid,
-      dispatchRequestCid, signal});
-    const catalog = await describe('plan');
-    if (catalog.status === 'interrupted') {
-      fail('SalesforceCatalogRefreshInterrupted');
-    }
-    const binding = JSON.parse(catalog.observationJson).binding as ObservationBinding;
-    // Ascending Id where the describe reports it sortable: the order of this
-    // one reply, not a snapshot or a rerun guarantee.
-    const plan = checked(salesforceMoon.salesforceReadProjectionWithRowLimit(
-      checked(salesforceMoon.salesforceReadProjectionWithIdOrderIfSortable(
-      checked(salesforceMoon.salesforcePrepareReadProjection(
-        catalog.observation, binding.namespace_id, binding.principal,
-        binding.environment, binding.connection_revision, binding.org_id,
-        binding.site_key, binding.site_generation,
-        binding.connector_registration, binding.connector_revision,
-        binding.resource_origin, binding.run_invocation_cid,
-        binding.dispatch_request_cid, binding.sync_occurrence, resource,
-        fields, 4096)))), maxRows));
-    const query = issueGrant({operation: 'salesforce:query:read', decision,
-      resource, runInvocationCid, taskAttempt: 1, dispatchRequestCid, maxUses: 1});
-    // A successful peek admits exactly one page, encoded with the reply byte bound.
-    let rowsJson = '[]';
-    const result = await readSalesforceQuery({moon: salesforceMoon, plan,
-      apiVersion: profile.apiVersion,
-      limits: {maxBytes, maxNodes, maxDepth: 16, maxRows,
-        maxLocatorUnits: 2048, maxPages: 1, maxTotalRows: maxRows},
-      initialAuthorization: {...query, useId: `${occurrence}-query`},
-      authorizationForPage: async () => fail('SalesforcePeekPageLimit'),
-      credential, refreshCatalog: () => describe('recheck'),
-      consumePage: async page => {
-        rowsJson = checked(salesforceMoon.salesforceQueryPageRowsJson(page,
-          maxBytes, maxNodes)) as string;
-      }, signal});
-    return Object.freeze({
-      observationCid: result.currentCatalog.observationCid!, resource,
-      fields: Object.freeze([...fields]), rowsJson,
-      limited: result.rowCount === BigInt(maxRows),
-      order: salesforceMoon.salesforceReadProjectionOrderedById(plan)
-        ? 'id' : 'provider',
-    });
-  }
-
   const siteFacts = Object.freeze({
     orgId: profile.orgId, connection, apiVersion: profile.apiVersion,
     apiOrigin: profile.apiOrigin, siteKey: profile.siteKey,
@@ -1169,7 +1079,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     restoreDeclaration, describeEffectCatalog,
     admitCheckpointReadApproval,
     admitCheckpointEffectTargetRead, assertEffectTargetReadCurrent,
-    prepareExecutionMapping, peek,
+    prepareExecutionMapping,
     // Whether this Site generated `declaration`.
     ownsDeclaration: (declaration: object) => declarations.has(declaration),
     // Stop new operations, then release the credential journal. Returns

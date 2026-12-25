@@ -4,12 +4,27 @@ package "actql/actql/connector_read"
 import {
   "actql/actql/connector_io",
   "actql/actql/connector_sdk/read_sequence",
+  "actql/actql/decode_core",
+  "actql/actql/source_value",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub fn admit_keyed_file_content_key(String) -> KeyedFileContentKey?
+
+pub fn file_listing_page_wire(FileListingPage, String?) -> Bytes
+
+pub fn keyed_file_content_columns(FixedArray[String]?, Bool) -> KeyedFileContentColumns?
+
 pub async fn[Payload, Issue, Quota, Cause] read(Declaration[Payload, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, Custody[Payload, Cause]) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
 
-pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(ReadDeclaration[Payload, Evidence, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, Int32) -> Result[(@connector_io.Receipt, Evidence), Cause] noraise, ReadCustody[Payload, Evidence, Cause], max_pages? : Int32?, retain_accepted? : Bool) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
+pub async fn[Charge] read_http_file_listing(@connector_io.Request, async (@connector_io.Request, String?, Int32) -> Result[(@connector_io.Receipt, Charge), Unit] noraise, (@decode_core.Cursor) -> Result[FileListingPage, String], async (Bytes, Charge) -> Result[Unit, Unit] noraise) -> Result[Unit, FileListingHttpIssue] noraise
+
+pub async fn[Payload, Charge] read_http_listing(@connector_io.Request, Int32, Int64, async (@connector_io.Request, ReadPosition, Int32) -> Result[(@connector_io.Receipt, Charge), Unit] noraise, (Bytes, ReadPosition) -> Result[(Payload, Int32, String?), FileListingHttpIssue], async (Payload, Charge) -> Result[Unit, Unit] noraise) -> Result[Unit, FileListingHttpIssue] noraise
+
+pub async fn[Content, Charge, Issue] read_keyed_file_content(KeyedFileContentKey, async (KeyedFileContentKey, async (Charge) -> Result[Unit, Issue] noraise) -> Result[(Content, Charge), Issue] noraise, async (Charge) -> Result[Unit, Issue] noraise, async (Content, Charge) -> Result[Unit, Issue] noraise) -> Result[Unit, Issue] noraise
+
+pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(ReadDeclaration[Payload, Evidence, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, ReadPosition, Int32) -> Result[(@connector_io.Receipt, Evidence), Cause] noraise, ReadCustody[Payload, Evidence, Cause], max_pages? : Int32?, retain_accepted? : Bool) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
 
 // Errors
 
@@ -31,6 +46,34 @@ pub(all) struct Declaration[Payload, Issue, Quota] {
   accept : (@connector_io.Receipt, Int32) -> Result[Page[Payload], Issue]
   inspect : (@connector_io.Response) -> Result[Quota, Issue]
   exhausted : (Quota) -> Bool
+}
+
+pub(all) enum FileListingHttpIssue {
+  BodyLimit
+  Rejected
+  RepresentationUnsupported
+  EnvelopeLimit
+  InvalidJson(@source_value.ParseIssue)
+  InvalidOriginal
+  Projection(String)
+  Transport
+  RequestLimit
+  RepeatedCursor
+}
+
+pub(all) struct FileListingPage {
+  items : Array[@json.Json]
+  next_token : String?
+}
+
+pub(all) struct KeyedFileContentColumns {
+  name : Bool
+  media_type : Bool
+}
+
+pub(all) struct KeyedFileContentKey {
+  resource : @json.Json
+  version : String
 }
 
 pub(all) enum Page[Payload] {
