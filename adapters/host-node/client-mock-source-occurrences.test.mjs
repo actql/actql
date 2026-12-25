@@ -98,18 +98,21 @@ test('repeated Mock Source occurrences keep separate read custody', async () => 
   });
 });
 
+const usageSource = 'snowflake.usage_30d';
+
 async function includeUsageTarget(project) {
   const catalogPath = join(project, 'mock/catalog.json'), dataPath = join(project, 'mock/data.json');
   const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
   const data = JSON.parse(await readFile(dataPath, 'utf8'));
-  catalog.connections.snowflake.views[0].schema.usage_target = {type: 'int64', nullable: false};
-  for (const row of data.snowflake.usage_30d.rows) row.usage_target = 10;
+  const [connection, resource] = usageSource.split('.');
+  catalog.connections[connection].views[0].schema.usage_target = {type: 'int64', nullable: false};
+  for (const row of data[connection][resource].rows) row.usage_target = 10;
   await writeFile(catalogPath, JSON.stringify(catalog));
   await writeFile(dataPath, JSON.stringify(data));
 }
 
 const mockInferInput = 'SELECT a.id AS id, a.description AS notes, u.active_users, u.trend, u.usage_target ' +
-  'FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id ';
+  `FROM salesforce.accounts AS a JOIN ${usageSource} AS u ON a.id = u.account_id `;
 const mockInferOutput = '|> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk ' +
   '|> SELECT id, risk';
 
