@@ -1043,10 +1043,21 @@ test('Native CLI settlement keeps the original Model Store capacity failure for 
   });
   assert.equal(setup.model?.calls(), 1);
   const lookingUp = native('lookup-submission', '--submission-ref-file', referenceFile);
-  const {ref}: {ref: RunReference} = JSON.parse((await lookingUp).stdout);
+  const lookup: {ref: RunReference; phase: string; history: string; submissionRef: typeof submissionRef} =
+    JSON.parse((await lookingUp).stdout);
+  assert.equal(lookup.phase, 'ready');
+  assert.equal(lookup.history, 'retained');
+  assert.deepEqual(lookup.submissionRef, submissionRef);
+  const {ref} = lookup;
   assert(ref);
-  const checking = native('status', '--submission-ref-file', referenceFile, '--json');
-  const state: Awaited<ReturnType<Execution['status']>> = JSON.parse((await checking).stdout);
+  const runFile = 'model-run.json';
+  await writeFile(join(setup.hostRoot, runFile), JSON.stringify(ref), {flag: 'wx', mode: 0o600});
+  const checking = native('status', '--ref-file', runFile, '--submission-ref-file', referenceFile, '--json');
+  const saved: {ref: RunReference; submissionRef: typeof submissionRef; state: Awaited<ReturnType<Execution['status']>>} =
+    JSON.parse((await checking).stdout);
+  assert.deepEqual(saved.ref, ref);
+  assert.deepEqual(saved.submissionRef, submissionRef);
+  const {state} = saved;
   assertModelStoreCapacityFailure(state);
   const cold = await readColdSaved({...setup.coldInput(ref, false), submissionRef, expectedState: state});
   assert.equal(cold.runId, state.run_id);
