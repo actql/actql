@@ -302,18 +302,21 @@ pub fn catalog_command_at(v : Catalog, i : Int32) -> Member? {
 /// has already checked member uniqueness, order and complete-body identities.
 pub fn catalog_matches_member_cids(
   value : Catalog,
-  views : Set[String],
-  commands : Set[String],
-  contracts : Set[String],
+  views~ : (Int32, (String) -> Bool),
+  commands~ : (Int32, (String) -> Bool),
+  contracts~ : (Int32, (String) -> Bool),
 ) -> Bool {
-  value.views.length() == views.length() &&
-  value.commands.length() == commands.length() &&
-  value.contracts.length() == contracts.length() &&
-  value.views.all(item => views.contains(member_cid(item))) &&
-  value.commands.all(item => commands.contains(member_cid(item))) &&
+  let (view_count, has_view) = views
+  let (command_count, has_command) = commands
+  let (contract_count, has_contract) = contracts
+  value.views.length() == view_count &&
+  value.commands.length() == command_count &&
+  value.contracts.length() == contract_count &&
+  value.views.all(item => has_view(member_cid(item))) &&
+  value.commands.all(item => has_command(member_cid(item))) &&
   value.registry.entries.all(envelope => {
     !value.contracts.contains(envelope.cid) ||
-    contracts.contains(member_cid(envelope.item))
+    has_contract(member_cid(envelope.item))
   })
 }
 

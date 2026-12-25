@@ -616,13 +616,17 @@ fn gcs_adopted_store_command(
       let (connector, revision, catalog_cid) = @environment.catalog_identity(
         original,
       )
+      let command_cid = collection_cid(command_wire)
       guard connector == scope.connector &&
         revision == catalog.declaration.connector_version &&
         @environment.catalog_matches_member_cids(
           original,
-          expected_views,
-          Set([collection_cid(command_wire)]),
-          expected_contracts,
+          views=(expected_views.length(), cid => expected_views.contains(cid)),
+          commands=(1, cid => cid == command_cid),
+          contracts=(
+            expected_contracts.length(),
+            cid => expected_contracts.contains(cid),
+          ),
         ) &&
         prepare_object_collection_data(
           scope.project,

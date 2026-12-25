@@ -15,7 +15,6 @@ import {
   "actql/actql/text_time_policy",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
-  "moonbitlang/core/set",
 }
 
 // Values
@@ -93,7 +92,7 @@ pub fn catalog_grammar_dependency_count(CatalogGrammar) -> Int32
 
 pub fn catalog_identity(Catalog) -> (String, String, String)
 
-pub fn catalog_matches_member_cids(Catalog, @set.Set[String], @set.Set[String], @set.Set[String]) -> Bool
+pub fn catalog_matches_member_cids(Catalog, views~ : (Int32, (String) -> Bool), commands~ : (Int32, (String) -> Bool), contracts~ : (Int32, (String) -> Bool)) -> Bool
 
 pub fn catalog_member(Catalog) -> Member
 
