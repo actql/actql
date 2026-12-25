@@ -356,7 +356,7 @@ test "Native Local close failure fences access and retains the same lock until c
       "operator",
       epoch_test_crypto(),
     )
-    is Err(Filesystem(@filesystem.Lock(_))),
+    is Err(Filesystem(@filesystem.AdvisoryLockHeld)),
   )
   connected.close().unwrap()
   assert_true(connected.database_closed)

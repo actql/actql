@@ -387,7 +387,7 @@ test "native bundle operations survive restart and preserve shared code" {
       8,
       1048576L,
     )
-    is Err(Filesystem(@filesystem.Lock(_))),
+    is Err(Filesystem(@filesystem.AdvisoryLockHeld)),
   )
   assert_true(store.close().unwrap())
 

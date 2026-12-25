@@ -204,7 +204,7 @@ test "existing-only competing acquisition cleanup never releases the original se
       path, "open-custody-contended.host", path, name, "operator", crypto,
     ),
   )
-  assert_true(failed.issue() is Filesystem(@filesystem.Lock(_)))
+  assert_true(failed.issue() is Filesystem(@filesystem.AdvisoryLockHeld))
   assert_true(failed.lock_acquisition is Some(_) && failed.lock is None)
   failed.retry_cleanup().unwrap()
   original.check_original().unwrap()

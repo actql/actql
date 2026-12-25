@@ -180,7 +180,7 @@ test "Native Local adoption fences concurrent initialization under the existing 
     begin_native_local_host_adoption(
       path, "adopted-concurrent", path, source_name, "operator", crypto,
     )
-    is Err(Filesystem(@filesystem.Lock(_))),
+    is Err(Filesystem(@filesystem.AdvisoryLockHeld)),
   )
   assert_eq(
     parent
