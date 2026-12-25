@@ -1179,27 +1179,43 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             (value, evidence_entries)
           })
         })
-      if saved is Err(_) &&
+      if saved is Err(issue) &&
         opened is Ok(work) &&
-        work.placed_execution &&
-        work.start is FirstValuesStart(start) &&
-        work.access.source is ManagedRelationFiles(managed, _) {
-        original.acquisition_failure = Some(
-          self.defer_late_source_failure(
-            operation,
-            {
-              start,
-              managed,
-              failure: None,
-              placed: true,
-              returned_source_credentials: work.returned_source_credentials,
-            },
-            publisher,
-            selection.original.reference,
-            run.compiled,
-            now,
-          ),
-        )
+        work.start is FirstValuesStart(start) {
+        let managed = match (work.access.source, issue) {
+          (ManagedRelationFiles(owner, _), _) if work.placed_execution =>
+            Some(owner)
+          (
+            ManagedRelationFiles(owner, _),
+            SourceSave(
+              Prepare(CapturedPublication(PrepareCleanup(_, failures))),
+            ),
+          )
+          | (
+            ManagedWholeRelationFiles(owner, _),
+            Preparation(Prepare(Publication(PrepareCleanup(_, failures)))),
+          ) if failures.any(failure => failure.return_writer is Some(_)) =>
+            Some(owner)
+          _ => None
+        }
+        if managed is Some(managed) {
+          original.acquisition_failure = Some(
+            self.defer_late_source_failure(
+              operation,
+              {
+                start,
+                managed,
+                failure: None,
+                placed: work.placed_execution,
+                returned_source_credentials: work.returned_source_credentials,
+              },
+              publisher,
+              selection.original.reference,
+              run.compiled,
+              now,
+            ),
+          )
+        }
       }
       { saved, stopped_source, content: custody.val, }
     },
