@@ -177,11 +177,7 @@ fn LocalCommandPreparationOriginal::model_compilation_transport_issue(
   issue : @local_host.NativeClientModelHttpIssue,
 ) -> String {
   self.retain_primary(CommandBusinessModelHttp(issue))
-  match issue {
-    Egress(ClassificationDenied) => "LocalModelHttpEgressClassificationDenied"
-    Egress(UnknownClassification) => "LocalModelHttpEgressUnknownClassification"
-    _ => "LocalModelHttpInstallationRefused"
-  }
+  issue.egress_refusal_code().unwrap_or("LocalModelHttpInstallationRefused")
 }
 
 ///|

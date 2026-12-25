@@ -198,3 +198,34 @@ test "INFER input data policy refusals keep their stage and never enter the Mode
     assert_eq(unexpected, [])
   }
 }
+
+///|
+test "only confirmed Model egress decisions produce a preparation refusal code" {
+  let denied : Array[@host.ClientInferEgressIssue] = [
+    ClassificationDenied,
+    RegionDenied,
+    RetentionDenied,
+    TrainingDenied,
+  ]
+  for issue in denied {
+    let refusal = NativeClientModelHttpIssue::Egress(issue)
+    assert_eq(
+      refusal.egress_refusal_code(),
+      Some("ACTQL_E_EGRESS_POLICY_DENIED"),
+    )
+  }
+  assert_eq(
+    NativeClientModelHttpIssue::Egress(UnknownClassification).egress_refusal_code(),
+    Some("ACTQL_E_EGRESS_PROVENANCE_UNKNOWN"),
+  )
+  let indeterminate : Array[@host.ClientInferEgressIssue] = [
+    ForeignOwner,
+    MissingObservation,
+    ChangedObservation,
+    InputPolicyUnavailable,
+  ]
+  for issue in indeterminate {
+    let refusal = NativeClientModelHttpIssue::Egress(issue)
+    assert_eq(refusal.egress_refusal_code(), None)
+  }
+}

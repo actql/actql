@@ -14,6 +14,41 @@ pub(all) enum NativeClientModelHttpIssue {
 }
 
 ///|
+fn native_model_egress_refusal(
+  issue : @host.ClientInferEgressIssue,
+) -> @connector.ModelInputEgressRefusal? {
+  match issue {
+    UnknownClassification => Some(UnknownDataClassification)
+    ClassificationDenied | RegionDenied | RetentionDenied | TrainingDenied =>
+      Some(DataPolicyDenied)
+    ForeignOwner
+    | MissingObservation
+    | ChangedObservation
+    | InputPolicyUnavailable => None
+  }
+}
+
+///|
+fn native_model_egress_refusal_code(
+  refusal : @connector.ModelInputEgressRefusal,
+) -> String {
+  match refusal {
+    UnknownDataClassification => "ACTQL_E_EGRESS_PROVENANCE_UNKNOWN"
+    DataPolicyDenied => "ACTQL_E_EGRESS_POLICY_DENIED"
+  }
+}
+
+///|
+/// Only confirmed egress policy decisions can close a preparing Submission.
+pub fn NativeClientModelHttpIssue::egress_refusal_code(self : Self) -> String? {
+  match self {
+    Egress(issue) =>
+      native_model_egress_refusal(issue).map(native_model_egress_refusal_code)
+    _ => None
+  }
+}
+
+///|
 // One Client and one consumed Entry. The Native command uses its existing
 // outer loop to pump the socket on the Read which owns the Library. Core
 // callbacks only register custody, observe the result or request local stop.

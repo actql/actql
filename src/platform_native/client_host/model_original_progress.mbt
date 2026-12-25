@@ -155,26 +155,11 @@ pub fn native_original_managed_model_provider(
       .open(index, work, prefix, suffix, inputs, works=group.map(get => get()))
       .map_err(issue => {
         retain_issue(issue)
-        match issue {
-          Egress(UnknownClassification) =>
-            @infer.Input(
-              @local.Local(
-                @connector.ModelInputEgressRejected(UnknownDataClassification),
-              ),
-            )
-          Egress(
-            ClassificationDenied
-            | RegionDenied
-            | RetentionDenied
-            | TrainingDenied,
-          ) =>
-            @infer.Input(
-              @local.Local(
-                @connector.ModelInputEgressRejected(DataPolicyDenied),
-              ),
-            )
-          _ => @infer.InvalidAdvance
+        guard issue is Egress(egress) &&
+          native_model_egress_refusal(egress) is Some(refusal) else {
+          return @infer.InvalidAdvance
         }
+        @infer.Input(@local.Local(@connector.ModelInputEgressRejected(refusal)))
       })
     },
     issue => compute_issue(Model(issue)),

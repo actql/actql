@@ -1206,6 +1206,7 @@ pub(all) enum NativeClientModelHttpIssue {
   RawStore(NativeClientModelRawIssue)
   Http(@http_client.NativeHttpIssue)
 }
+pub fn NativeClientModelHttpIssue::egress_refusal_code(Self) -> String?
 
 type NativeClientModelHttpPlan
 

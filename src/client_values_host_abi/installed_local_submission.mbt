@@ -1198,22 +1198,42 @@ async fn InstalledLocalSubmission::run_computation(
       @engine.installed_engine_read(physical.engine, registration)
     }
     let model = if selected is Some(Model(source)) {
-      Some(
-        require_installed_local_submission(
-          self.prepare_original_model_request(
-            journal,
-            runtime,
-            owner,
-            configured.unwrap_or([][:]),
-            environment,
-            input,
-            prepared,
-            runtime_assets.1,
-            source,
-            cooperative_read,
-          ),
-        ),
-      )
+      match
+        self.prepare_original_model_request(
+          journal,
+          runtime,
+          owner,
+          configured.unwrap_or([][:]),
+          environment,
+          input,
+          prepared,
+          runtime_assets.1,
+          source,
+          cooperative_read,
+        ) {
+        Ok(value) => Some(value)
+        Err(ModelWork(Transport(cause)) as issue) => {
+          guard cause.egress_refusal_code() is Some(code) else {
+            return Err(issue)
+          }
+          // The original Request preparation returned its loan. Persist the
+          // definite refusal before acknowledging it to either transport.
+          return journal
+            .record_local_preparation_refusal_in_original_read(
+              policy,
+              original,
+              (code, @host.client_submit_problem_classification(code)),
+              () => @env.now().to_double(),
+            )
+            .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+            .bind(record => {
+              installed_local_preparation_failed_reply(
+                record, submitted, "recorded",
+              )
+            })
+        }
+        Err(issue) => return Err(issue)
+      }
     } else {
       None
     }

@@ -714,16 +714,18 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
           (
             "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE", "The Model transport could not be prepared",
           )
-        InputEgressRejected(UnknownDataClassification, stage~, step~) =>
+        InputEgressRejected(reason, stage~, step~) => {
+          let provenance = match reason {
+            UnknownDataClassification =>
+              " A contributing value has unknown provenance or data classification."
+            DataPolicyDenied => ""
+          }
           (
-            "ACTQL_E_EGRESS_PROVENANCE_UNKNOWN",
-            "The data policy refused Model egress at INFER in stage \{stage + 1}, step \{step + 1}. A contributing value has unknown provenance or data classification.",
+            native_model_egress_refusal_code(reason),
+            "The data policy refused Model egress at INFER in stage \{stage + 1}, step \{step + 1}." +
+            provenance,
           )
-        InputEgressRejected(DataPolicyDenied, stage~, step~) =>
-          (
-            "ACTQL_E_EGRESS_POLICY_DENIED",
-            "The data policy refused Model egress at INFER in stage \{stage + 1}, step \{step + 1}.",
-          )
+        }
       }
       (Some(code), Some(message))
     }
