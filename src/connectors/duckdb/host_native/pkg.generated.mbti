@@ -396,6 +396,7 @@ pub(all) enum NativeStandardStrategyRunIssue {
 }
 pub fn NativeStandardStrategyRunIssue::is_data_rejection(Self) -> Bool
 pub fn NativeStandardStrategyRunIssue::is_missing_task_offer(Self) -> Bool
+pub fn NativeStandardStrategyRunIssue::search_refusal(Self) -> @physical_strategy_host.SearchIssue?
 
 pub(all) struct NativeStandardStrategyTaskCompletion {
   task : Int32

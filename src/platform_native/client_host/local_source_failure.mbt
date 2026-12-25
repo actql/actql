@@ -105,15 +105,23 @@ fn resident_source_search_limit(
   issue : NativeClientSourceWorkIssue,
 ) -> NativeLocalSourceReadFailure? {
   match issue {
-    Work(Compute(Dispatch(Search(OfferLimit)))) =>
-      Some(ComputeSearchLimit("offer count"))
-    Work(Compute(Dispatch(Search(StrategyLimit)))) =>
-      Some(ComputeSearchLimit("strategy count"))
-    Work(Compute(Dispatch(Search(RevisionLimit)))) =>
-      Some(ComputeSearchLimit("revision count"))
-    Work(Compute(Dispatch(Search(Ledger(PlanningLimit)))))
-    | Work(Compute(Dispatch(Run(Physical(PlanningLimit))))) =>
-      Some(ComputeSearchLimit("planning work"))
+    Work(Compute(Dispatch(Search(refusal)))) =>
+      source_compute_search_limit(refusal)
+    Work(Compute(Dispatch(Run(Physical(PlanningLimit))))) =>
+      source_compute_search_limit(Ledger(PlanningLimit))
+    _ => None
+  }
+}
+
+///|
+fn source_compute_search_limit(
+  issue : @strategy.SearchIssue,
+) -> NativeLocalSourceReadFailure? {
+  match issue {
+    OfferLimit => Some(ComputeSearchLimit("offer count"))
+    StrategyLimit => Some(ComputeSearchLimit("strategy count"))
+    RevisionLimit => Some(ComputeSearchLimit("revision count"))
+    Ledger(PlanningLimit) => Some(ComputeSearchLimit("planning work"))
     _ => None
   }
 }

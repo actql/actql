@@ -1212,14 +1212,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let diagnostic = match (diagnostic, model_graphs is None, issue) {
-        (None, true, LocalExecution(Compute(@native_engine.Strategy(physical)))) =>
+      let compute_refusal = match (model_graphs, issue) {
+        (None, LocalExecution(Compute(@native_engine.Strategy(physical)))) =>
           if physical.is_missing_task_offer() {
             Some(NativeLocalSourceReadFailure::ComputeUnsupported)
           } else {
-            None
+            physical.search_refusal().bind(source_compute_search_limit)
           }
-        _ => diagnostic
+        _ => None
       }
       return Err(
         relation_file_work_failure(
@@ -1228,11 +1228,17 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           entry=Some(entry),
           failed_acquisition=failed_source(
             issue,
-            diagnostic,
-            model_graphs is None &&
-            original_source_compute_failed(
-              issue,
-              @strategy.captured_dag_failure(run),
+            match diagnostic {
+              Some(_) => diagnostic
+              None => compute_refusal
+            },
+            compute_refusal is Some(_) ||
+            (
+              model_graphs is None &&
+              original_source_compute_failed(
+                issue,
+                @strategy.captured_dag_failure(run),
+              )
             ),
           ),
           failed_initial_model=if model_results is Some(_) &&
@@ -1281,10 +1287,14 @@ fn original_source_compute_failed(
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
   if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
-    return physical.is_missing_task_offer() || physical.is_data_rejection()
+    return physical.is_data_rejection()
   }
   guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
     return false
   }
-  primary is Some((_, failure)) && failure.is_data_rejection()
+  primary is Some((_, failure)) &&
+  (
+    failure.is_data_rejection() ||
+    failure is Compute(@connector.Execution(@execution.Rows(_, RowLimit)))
+  )
 }

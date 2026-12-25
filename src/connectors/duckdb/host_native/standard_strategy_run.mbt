@@ -109,6 +109,17 @@ pub fn NativeStandardStrategyRunIssue::is_missing_task_offer(
 }
 
 ///|
+pub fn NativeStandardStrategyRunIssue::search_refusal(
+  self : Self,
+) -> @strategy.SearchIssue? {
+  match self {
+    Dispatch(Search(issue)) => Some(issue)
+    Dispatch(Run(Physical(PlanningLimit))) => Some(Ledger(PlanningLimit))
+    _ => None
+  }
+}
+
+///|
 /// One exact task completed by the configured standard Host. The selected
 /// Connector remains private to the Host; remote and publication adapters
 /// receive only the checked task index and its admitted output.
