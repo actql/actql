@@ -421,7 +421,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             let driven = self.with_scheduled_model_original_read(
               operation,
               () => {
-                let driven = self.drive_native_model_http_step(
+                self.drive_native_model_http_step(
                   Some(http.installation.runtime),
                   store,
                   issue => {
@@ -434,17 +434,6 @@ fn NativeClientMockModelWork::original_model_execution_driver(
                   model_issue,
                   missing_call=Some(() => model_issue(ForeignOriginal)),
                 )
-                if driven is Err(@local.ModelDispatchRefused(_)) &&
-                  self.entered_model_http_call(Some(http.installation.runtime))
-                  is Ok(Some(call)) &&
-                  !call.started &&
-                  call.start_refusal is Some(_) &&
-                  !call.stop_scope_pending {
-                  // Return the unsent Client in the Read that drove it. Its
-                  // original refusal survives even when retirement is pending.
-                  ignore(call.retire_client_in_original_cleanup_read())
-                }
-                driven
               },
               operation_issue,
             )
@@ -514,8 +503,17 @@ pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(
         None => Ok(())
       }
     }
-    self
-    .drive_http_in_original_read(call)
+    let driven = self.drive_http_in_original_read(call)
+    if driven is Err(issue) &&
+      issue.native_http_dispatch_refusal() is Some(_) &&
+      !call.started &&
+      call.start_refusal is Some(_) &&
+      !call.stop_scope_pending {
+      // Return the unsent Client before leaving the Read that attempted it.
+      // Cleanup retains its own duty and the Run keeps the dispatch refusal.
+      ignore(call.retire_client_in_original_cleanup_read())
+    }
+    driven
     .map_err(transport_issue)
     .bind(finished => {
       if !finished {
