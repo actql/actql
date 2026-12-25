@@ -1579,9 +1579,7 @@ test "wide genuine Program keeps ordinary finite10M compiler resource refusal be
           EffectInput(
             @checked.EffectComputationIssue::Computation(
               @checked.LocalConstructionFailure::Units(
-                @checked.UnitBuildFailure::ImportType(
-                  @context.Hash(@encode.OutputLimit),
-                ),
+                @checked.UnitBuildFailure::Encoding(@encode.OutputLimit),
               ),
             ),
           ),
