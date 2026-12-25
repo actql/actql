@@ -98,6 +98,6 @@ test "keyed endpoint labels must hold for each statically reachable definition" 
       source +
       "FROM GRAPH g |> MATCH p = ACYCLIC (:Person)-[:R]->(:Person) |> SELECT PATH_LENGTH(p) AS depth",
     )
-    is Err(UnsupportedGraph),
+    is Err(UnsupportedKeyedEndpointLabel),
   )
 }

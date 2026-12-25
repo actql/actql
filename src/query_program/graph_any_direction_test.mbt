@@ -68,7 +68,7 @@ test "any-direction fixed hops retain both endpoint definitions for property che
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
-    is Err(UnsupportedGraph),
+    is Err(UnsupportedKeyedEndpointLabel),
   )
 }
 

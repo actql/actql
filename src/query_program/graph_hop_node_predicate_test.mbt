@@ -266,7 +266,7 @@ test "Graph hop scope does not invent property presence in other reached definit
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
-    is Err(UnsupportedGraph),
+    is Err(UnsupportedKeyedEndpointLabel),
   )
 }
 
