@@ -210,11 +210,10 @@ const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src
     [path, hash(readFileSync(join(isolated, path)))] as const),
 ]);
 if (!restOnly) run('prepare-core-js', ['scripts/build-sdk-package.mjs', '--prepare-core-js'], process.execPath);
+if (!restOnly) run('baseline-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
 const before = snapshot();
 writeFileSync(join(isolated,'common-before.json'),JSON.stringify(
   Object.fromEntries([...before].filter(([path]) => !allowed(path))),null,2)+'\n');
-if (!restOnly) run('baseline-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
-
 const restRegistry = [
   join(restRegistryPackage, 'moon.pkg'),
   join(restRegistryPackage, 'registry.generated.mbt'),
