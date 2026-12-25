@@ -83,13 +83,14 @@ fn[T] project_read_check_alias_inventory(
 fn[T] project_read_check_aliases(
   catalogs : Array[T],
   bind : (T) -> ClientProjectReadSource,
-  account : @authorization.AdmittedAccountConfiguration,
+  account_for : (T) -> @authorization.AdmittedAccountConfiguration,
   principal : String,
   visible : (String, String) -> Bool,
 ) -> Array[Json] {
   let aliases : Array[Json] = []
   for original in catalogs {
     let catalog = bind(original)
+    let account = account_for(original)
     let connection = catalog.connection
     for view in catalog.declaration.views {
       guard @authorization.evaluate_account(account, {
@@ -154,7 +155,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
         short_listing_alias: true,
       }
     },
-    account,
+    _ => account,
     principal,
     prepare,
     invalid,
@@ -175,11 +176,12 @@ pub fn[E] prepare_funded_client_project_local_file_check(
 ///|
 /// Assemble the exact accepted declarations and their Account-visible aliases.
 /// Query aliases and the physical grant connection come from separate inputs.
+/// The adopted Source lends the Account that controls its read audience.
 pub fn[T, E] prepare_funded_client_project_read_check(
   base : @checked.CheckEnvironment,
   catalogs : Array[T],
   bind : (T) -> ClientProjectReadSource,
-  account : @authorization.AdmittedAccountConfiguration,
+  account_for : (T) -> @authorization.AdmittedAccountConfiguration,
   principal : String,
   prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectLocalFileCheckIssue) -> E,
@@ -260,7 +262,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
     Err(cause) => return Err(cause)
   }
   let aliases = Json::array(
-    project_read_check_aliases(catalogs, bind, account, principal, visible),
+    project_read_check_aliases(catalogs, bind, account_for, principal, visible),
   )
   guard client_project_mock_wire({
       "environmentCid": Json::string(cid),
