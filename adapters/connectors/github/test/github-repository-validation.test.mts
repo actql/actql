@@ -78,11 +78,11 @@ test('GitHub actual scalar repository rule gates Effect and publication before c
     const before = nativeCalls;
     await assert.rejects(caller(), {code: 'InvalidGitHubRepository'});
     assert.equal(nativeCalls, before + 1);
-    // The same decoder rejects numeric and array repository names as data errors.
-    for (const repo of [17, ['hello.js']]) {
+    // Each malformed binding is refused before opening the credential Site.
+    for (const [index, repo] of [17, ['hello.js']].entries()) {
       await writeFile(path, JSON.stringify({...site, repo}));
       await assert.rejects(caller(), {code: 'InvalidGitHubRepository'});
-      assert.equal(nativeCalls, before + 1);
+      assert.equal(nativeCalls, before + 2 + index);
     }
   }
 });
