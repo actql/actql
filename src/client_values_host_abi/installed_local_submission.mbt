@@ -2144,7 +2144,10 @@ async fn run_installed_local_submission(
                 ),
               )
             Some(source) if source.resident() is Some(_) &&
-              code == "ClientProgramInvalidInput" =>
+              refusal.bind(
+                @host.client_submission_problem_after_source_visibility,
+              )
+              is Some(_) =>
               (
                 refusal,
                 original.authored_submit_refusal_report(
@@ -2197,7 +2200,8 @@ async fn run_installed_local_submission(
               source.resident()
             })
             is Some(source) &&
-            problem.0 == "ClientProgramInvalidInput" {
+            @host.client_submission_problem_after_source_visibility(problem)
+            is Some(disclosed_problem) {
             let visible = policy.source_diagnostic_visibility(journal)
             let disclosed = refusal_report is Some(_) &&
               source.settings.query_aliases
@@ -2205,14 +2209,7 @@ async fn run_installed_local_submission(
               .all(entry => visible(connection, entry.source_ref))
             // Lookup can reproduce the admitted category without reopening the
             // Catalog. The diagnostic from the complete publication stays private.
-            (
-              if disclosed {
-                (@host.client_authored_query_input_problem, "invalid_input")
-              } else {
-                problem
-              },
-              None,
-            )
+            (if disclosed { disclosed_problem } else { problem }, None)
           } else {
             (problem, refusal_report)
           }

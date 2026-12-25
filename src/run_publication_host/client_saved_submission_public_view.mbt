@@ -297,6 +297,28 @@ pub fn client_authored_query_refusal_code(code : String) -> String {
 }
 
 ///|
+let client_visible_query_implementation_limit_problem : String = "ClientVisibleQueryImplementationLimit"
+
+///|
+/// A source-dependent category may survive lookup after the Host admits its
+/// Check report and proves current visibility of the retained source aliases.
+pub fn client_submission_problem_after_source_visibility(
+  problem : (String, String),
+) -> (String, String)? {
+  match problem {
+    ("ClientProgramInvalidInput", "invalid_input") =>
+      Some((client_authored_query_input_problem, "invalid_input"))
+    ("ClientProgramImplementationLimit", "implementation_limit") =>
+      Some(
+        (
+          client_visible_query_implementation_limit_problem, "implementation_limit",
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
 pub fn client_submission_problem_view(
   code : String,
   classification : String,
@@ -307,7 +329,8 @@ pub fn client_submission_problem_view(
     code == client_authored_ordinary_range_join_key_problem ||
     code == client_authored_anonymous_projection_problem ||
     code == client_authored_graph_endpoint_label_problem ||
-    code == client_authored_graph_element_projection_problem {
+    code == client_authored_graph_element_projection_problem ||
+    code == client_visible_query_implementation_limit_problem {
     return if classification == "implementation_limit" {
       ("ClientProgramImplementationLimit", classification)
     } else {

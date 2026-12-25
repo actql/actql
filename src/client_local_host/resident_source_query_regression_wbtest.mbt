@@ -215,3 +215,45 @@ test "resident Source CTE keeps the original undeclared parameter cause" {
     ),
   )
 }
+
+///|
+test "a resident analytic partition preserves its authored function refusal" {
+  let (environment, _, publication) = resident_source_regression_publication()
+  let parsed = @frontend.parse_query(
+    "SELECT id, ROW_NUMBER() OVER (PARTITION BY unknown(amount) ORDER BY id) AS pos FROM records WHERE id > 0 ORDER BY id",
+    @frontend.Text,
+  ).unwrap()
+  let limits = @publication_host.client_program_query_lowering_limits(
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+  let outcome = @source_publication.lower_prepared_published_parsed_query(
+    publication,
+    environment,
+    parsed,
+    None,
+    public_primary=true,
+    limits=Some(limits),
+  )
+  guard outcome is Err(Frontend(issue)) &&
+    issue is QueryLowering(Expression({ issue: UnsupportedFunction, .. })) else {
+    fail("the authored SQL function must reach the typed lowerer refusal")
+  }
+  let problem = @local_preparation.client_query_frontend_submission_problem(
+    issue,
+  ).unwrap()
+  assert_eq(
+    problem,
+    ("ClientProgramImplementationLimit", "implementation_limit"),
+  )
+  assert_eq(
+    @publication_host.client_submission_problem_view(problem.0, problem.1),
+    ("ClientProgramRejected", "operation_failed"),
+  )
+  let disclosed = @publication_host.client_submission_problem_after_source_visibility(
+    problem,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_submission_problem_view(disclosed.0, disclosed.1),
+    problem,
+  )
+}
