@@ -603,9 +603,8 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
     comments: setup.state.comments.length, additionalProviderRequests: setup.api.seen().length - requests}));
 });
 
-test('Native CLI submits a registered GitHub comment for SDK approval and cold recovery', async t => {
-  const setup = await installation(t, {adoptedTransport: 'local'});
-  const rows = [{node_id: 'I_7', comment: 'submitted by the Native CLI'}];
+async function prepareNativeCommentSubmission(setup: Installation, requestId: string,
+  rows: readonly GithubCommentRow[]) {
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli);
   const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', resolveGithubClientPackage('@actql/local-node')));
@@ -617,7 +616,6 @@ test('Native CLI submits a registered GitHub comment for SDK approval and cold r
     '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
     '--input-root', setup.hostRoot, ...args,
   ], options);
-  const requestId = 'native-comment';
   const issued = await native('new-submission', '--request-id', requestId);
   const plan = join(setup.hostRoot, 'native-comment.json');
   const reference = join(setup.hostRoot, 'native-submission.json');
@@ -626,10 +624,20 @@ test('Native CLI submits a registered GitHub comment for SDK approval and cold r
   const checked = JSON.parse((await native('check', basename(plan), '--format', 'aql-json', '--json')).stdout);
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.equal(subjectChecks(setup.api).length, 0);
-  const producer = native('run', '--program-file', basename(plan), '--format', 'aql-json', '--json',
-    '--submission-ref-file', basename(reference), '--request-id', requestId, '--operation-attempt-id', requestId);
+  const submissionFile = basename(reference);
+  const submit = () => native('run', '--program-file', basename(plan), '--format', 'aql-json', '--json',
+    '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
+  return {native, submit, submissionFile, submissionRef: JSON.parse(issued.stdout) as ReturnType<Client['newSubmission']>};
+}
+
+test('Native CLI submits a registered GitHub comment for SDK approval and cold recovery', async t => {
+  const setup = await installation(t, {adoptedTransport: 'local'});
+  const rows = [{node_id: 'I_7', comment: 'submitted by the Native CLI'}];
+  const {native, submit, submissionFile, submissionRef} =
+    await prepareNativeCommentSubmission(setup, 'native-comment', rows);
+  const producer = submit();
   await producer;
-  const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', basename(reference))).stdout);
+  const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', submissionFile)).stdout);
   assert(lookup.ref);
   assert.equal(subjectChecks(setup.api).length, 1);
   assert.deepEqual(commentSends(setup.api), []);
@@ -651,7 +659,7 @@ test('Native CLI submits a registered GitHub comment for SDK approval and cold r
 
   const sends = setup.api.seen().length;
   const saved = await readColdSaved({...setup.coldInput(original.ref, true),
-    submissionRef: JSON.parse(issued.stdout), expectedResult});
+    submissionRef, expectedResult});
   assert.notEqual(saved.pid, producer.child.pid);
   assert.notEqual(saved.pid, process.pid);
   assert.equal(saved.runId, preview.runId);
@@ -1669,3 +1677,54 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(setup.api.seen().length, requests);
   });
 }
+
+test('Native CLI submits an Account-allowed GitHub comment without Review and reads its retained Result', async t => {
+  const setup = await installation(t, {commit: 'allow', adoptedTransport: 'local'});
+  const rows = [{node_id: 'I_7', comment: 'allowed for the Native CLI'}];
+  const {native, submit, submissionFile, submissionRef} =
+    await prepareNativeCommentSubmission(setup, 'native-comment-allow', rows);
+  const producer = submit();
+  const first: Awaited<ReturnType<Execution['status']>> = JSON.parse((await producer).stdout);
+  assert.equal(first.status, 'succeeded', JSON.stringify(first));
+  assert.equal(first.checkpoint, undefined);
+  assert.equal(first.control?.physical_stop, 'confirmed');
+  assert.equal(first.result_available, true);
+  assert.equal(subjectChecks(setup.api).length, 1);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
+  assert.deepEqual(setup.state.comments.map(({subjectId, body}) =>
+    [subjectId, logicalCommentBody(body)]), [['I_7', rows[0].comment]]);
+
+  const requests = setup.api.seen().length;
+  const lookingUp = native('lookup-submission', '--submission-ref-file', submissionFile);
+  const lookup: {phase: string; history: string; submissionRef: typeof submissionRef; ref: RunReference} =
+    JSON.parse((await lookingUp).stdout);
+  assert.equal(lookup.phase, 'ready');
+  assert.equal(lookup.history, 'retained');
+  assert.deepEqual(lookup.submissionRef, submissionRef);
+  assert.ok(lookup.ref);
+
+  const runFile = 'native-allowed-run.json';
+  await writeFile(join(setup.hostRoot, runFile), JSON.stringify(lookup.ref), {flag: 'wx', mode: 0o600});
+  const refs = ['--ref-file', runFile, '--submission-ref-file', submissionFile];
+  const checking = native('status', ...refs, '--json');
+  const saved: {ref: RunReference; submissionRef: typeof submissionRef; state: typeof first} =
+    JSON.parse((await checking).stdout);
+  assert.deepEqual(saved.submissionRef, submissionRef);
+  assert.deepEqual(saved.ref, lookup.ref);
+  assert.equal(saved.state.run_id, first.run_id);
+  assert.equal(saved.state.status, 'succeeded');
+  assert.equal(saved.state.checkpoint, undefined);
+  assert.equal(saved.state.control?.physical_stop, 'confirmed');
+
+  const reading = native('read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
+    '--format', 'jsonl', '--attempt-id', 'native-comment-allow-read', '--max-output-bytes', '65536');
+  const {stdout} = await reading;
+  assert.deepEqual(stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
+  const pids = [producer.child.pid, lookingUp.child.pid, checking.child.pid, reading.child.pid];
+  assert(pids.every(pid => pid !== undefined && pid !== process.pid));
+  assert.equal(new Set(pids).size, pids.length);
+  assert.equal(setup.api.seen().length, requests);
+  t.diagnostic(JSON.stringify({pids, runId: first.run_id, requests,
+    mutations: commentSends(setup.api).length, additionalProviderRequests: setup.api.seen().length - requests}));
+});
