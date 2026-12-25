@@ -2049,6 +2049,8 @@ async function observeInstalledSourceFree(input: string, observationPath: string
           libraries: numericLibraries, runtimeWire, maxRows: 100}),
       });
       const terminal = [];
+      const credentialRefusal = requireModelTerminal ? await observeInstalledModel({...installedModel,
+        root: join(root, 'controlled-model-missing-credential-value'), missingCredentialValue: true}) : undefined;
       if (requireModelTerminal) {
         for (const scenario of nativeModelTerminalCases) {
           terminal.push(await observeInstalledModel({...installedModel,
@@ -2086,7 +2088,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const queryEndpointRefusal = requireDependentModel ?
         await observeInstalledModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
           queryEndpoint: true}) : undefined;
-      return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal, fileEffectTerminal} : {}),
+      return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal, fileEffectTerminal, credentialRefusal} : {}),
         ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures,
           standardProviderMismatch, queryEndpointRefusal} : {})};
     });

@@ -93,6 +93,7 @@ type ModelInvocation<Image extends {role: string}> = {
   root: string; binary: string; modelImage?: Image; prepareProject: PrepareProject;
   environment: NodeJS.ProcessEnv; runtimeSha256: string; assets: ModelAssets; records: {push(record: CommandRecord): unknown};
   joinedFile?: boolean; terminal?: ModelTerminal | null; referenceControl?: boolean;
+  missingCredentialValue?: boolean;
   dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean; standardProviderPair?: boolean;
   standardApiMode?: StandardProviderApiMode; mismatchedProviderKind?: boolean; queryEndpoint?: boolean;
   installedClientJoin?: {
@@ -576,6 +577,7 @@ export function requireNativeModelCommandFailure(timing: string, expected: Expec
 
 export async function observeInstalledModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
+  missingCredentialValue = false,
   dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false,
   standardApiMode, mismatchedProviderKind = false, queryEndpoint = false, installedClientJoin,
   installedClientEffect}: ModelInvocation<Image>) {
@@ -617,7 +619,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     nativeFileModelEffect(selections[0].taskId, {failOnNonSuccess: terminal !== null}) : null;
   assert(!(joined && (terminal || referenceControl)));
   assert(!(effect && referenceControl));
-  const expectedSends = joined || effect ? selections.length : terminal ? 1 : 3;
+  assert(!missingCredentialValue || !(joined || effect || terminal || referenceControl));
+  const expectedSends = missingCredentialValue ? 0 : joined || effect ? selections.length : terminal ? 1 : 3;
   const calls: ObservedRequest[] = [];
   const fixtures = new Map<string, ReplyReceipt>();
   let effectInput: unknown;
@@ -870,6 +873,18 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
         }
       }
     };
+    if (missingCredentialValue) {
+      const {native: {local}} = await json<OperatorConfiguration>(join(project, 'operator.json'));
+      const [installation] = local.model_http_installations ?? [];
+      assert(installation);
+      const {native: {preparation_credential: {credential_file: file, provider_file: provider}}} =
+        await json<{native: {preparation_credential: {credential_file: string; provider_file: string}}}>(
+          join(project, installation.credential_installation));
+      assert.equal((await json<{credential_ref: string}>(join(project, provider))).credential_ref, `file:${file}`);
+      // Adopt the same private file reference. A line ending alone supplies
+      // no credential value to the Native reader immediately before send.
+      await writeFile(join(project, file), '\n', {flag: 'w'});
+    }
     if (queryEndpoint) {
       // Adoption validates the installed HTTP configuration before a Run can start.
       const refusal = await cli('adopt-query-endpoint', ['adopt', '--initialize-signing', '--json'],
@@ -971,8 +986,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       return {image: modelImage, fixture: 'controlled-file-model-effect', phases, calls, connections, ...accepted,
         custody, accounting, raw, savedRows};
     }
-    async function prepareReference() {
-      const requestId = dependent ? 'r6-dependent-model-reference' : 'r13-reference-oracle';
+    async function prepareReference(requestId = dependent ? 'r6-dependent-model-reference' : 'r13-reference-oracle') {
       const issued = await cli('new-submission', ['new-submission', '--request-id', requestId]);
       const submission = JSON.parse(issued.stdout);
       assert.deepEqual(issued.events, []);
@@ -994,6 +1008,34 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     }
     const referenceArgs = (file: string) =>
       ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
+    if (missingCredentialValue) {
+      const file = 'missing-credential-value.json';
+      await write(join(project, file), program(selections[0].taskId, 1));
+      const selected = await prepareReference('mk1-missing-model-credential');
+      requireSends(0);
+      const attempted = await cli('run-missing-credential-value',
+        ['run', file, '--format', 'json', ...selected.options, '--json']);
+      const state = JSON.parse(attempted.stdout);
+      assert.equal(state.version, 'actql-run-state/0.1');
+      assert.equal(state.status, 'failed');
+      assert.equal(state.result_available, false);
+      assert.deepEqual(state.terminal_error, {code: 'ModelProjectCredentialUnavailable',
+        message: 'The configured Model credential is unavailable'});
+      requireSends(0);
+      const lookup = await recoverReference(selected);
+      const cold = await cli('status-missing-credential-value', referenceArgs('run-ref.json'));
+      const saved = JSON.parse(cold.stdout) as SavedReference;
+      assert.equal(saved.kind, 'local_saved_run_state');
+      assert.deepEqual(saved.ref, lookup.ref);
+      assert.deepEqual(saved.submissionRef, selected.submission);
+      assert.equal(saved.controlRevision, lookup.controlRevision);
+      assert.deepEqual(saved.state, state);
+      assert.deepEqual(cold.events, []);
+      assert.notEqual(cold.pid, attempted.pid);
+      requireSends(0);
+      return {image: modelImage, fixture: 'controlled-loopback-missing-credential-value',
+        submissionRef: selected.submission, ref: lookup.ref, state, phases, calls, connections};
+    }
     async function referenceStatus(lookup: Lookup) {
       await write(join(project, 'foreign-run-ref.json'), {
         ...lookup.ref, runDefinitionCid: cid('different original definition'),
