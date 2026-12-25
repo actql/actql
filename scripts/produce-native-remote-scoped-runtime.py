@@ -50,6 +50,8 @@ PINNED_SQLITE_STUB = Path('.mooncakes/mizchi/sqlite/stub.c')
 PINNED_SQLITE_DEPENDENCY_PREPARATION = ROOT / 'scripts/pinned_sqlite_dependency.py'
 PINNED_SQLITE_PACKAGES = frozenset(('actql/sqlite_binding', 'mizchi/sqlite',
                                     'moonbitlang/x/encoding', 'moonbitlang/x/unicode'))
+PINNED_CHECKSUM_PACKAGE = 'moonbitlang/x/crypto'
+MOONBIT_X_ROOT = ROOT / '.mooncakes/moonbitlang/x'
 RELEASE_UTF_OBJECTS = frozenset(('moonbit_simdutf.o', 'simdutf.o'))
 
 
@@ -465,10 +467,10 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 raise ValueError('Foreign Moon compiler target')
             if parts[1] == 'build-package':
                 package = parts[parts.index('-pkg') + 1]
-                allowed = package.startswith('actql/actql/') or (
-                    pinned_sqlite_archive is not None and package in PINNED_SQLITE_PACKAGES)
+                allowed = (package.startswith('actql/actql/') or package == PINNED_CHECKSUM_PACKAGE
+                           or (pinned_sqlite_archive is not None and package in PINNED_SQLITE_PACKAGES))
                 if not allowed or package in modules:
-                    raise ValueError('Duplicate or foreign generated package')
+                    raise ValueError('Duplicate or foreign generated package: ' + package)
                 modules.add(package)
             else:
                 links += 1
@@ -966,14 +968,17 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
             PINNED_SQLITE_DEPENDENCY_PREPARATION,
             ROOT / PINNED_SQLITE_STUB.parent / 'moon.mod',
         ))
-    sqlite_modules = {
+    dependency_modules = {
         'mizchi/sqlite': ROOT / PINNED_SQLITE_STUB.parent,
         'actql/sqlite_binding': SQLITE_BINDING_ROOT / 'src',
-        'moonbitlang/x/encoding': ROOT / '.mooncakes/moonbitlang/x/encoding',
-        'moonbitlang/x/unicode': ROOT / '.mooncakes/moonbitlang/x/unicode',
+        'moonbitlang/x/encoding': MOONBIT_X_ROOT / 'encoding',
+        'moonbitlang/x/unicode': MOONBIT_X_ROOT / 'unicode',
+        PINNED_CHECKSUM_PACKAGE: MOONBIT_X_ROOT / 'crypto',
     }
+    if PINNED_CHECKSUM_PACKAGE in packages:
+        paths.add(MOONBIT_X_ROOT / 'moon.mod')
     for package in packages:
-        directory = sqlite_modules.get(package, ROOT / 'src' / package)
+        directory = dependency_modules.get(package, ROOT / 'src' / package)
         paths.update(p for p in directory.iterdir()
                      if p.is_file() and p.suffix in ('.mbt', '.pkg', '.c', '.h', '.inc'))
     for directory in (moon_home / 'include', moon_home / 'lib/runtime',

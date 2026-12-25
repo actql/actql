@@ -67,6 +67,18 @@ class RemoteScopedComposition(unittest.TestCase):
                                    self.home, self.emission, self.stage, self.clang, self.sdk,
                                    source_sha=self.source, resident_control_header=self.header)
 
+    def test_selected_checksum_dependency_preserves_foreign_and_duplicate_rejection(self):
+        checksum = ['moonc', 'build-package', '-target', 'native', '-pkg',
+                    'moonbitlang/x/crypto', '-o', str(self.emission / 'crypto.core')]
+        plan = self.plan([checksum, *self.commands])
+        self.assertIn([str(self.home / 'bin/moonc'), *checksum[1:]], plan)
+        foreign = [*checksum[:5], 'moonbitlang/x/foreign', *checksum[6:]]
+        for unexpected, package in ((foreign, 'moonbitlang/x/foreign'),
+                                    (checksum, 'moonbitlang/x/crypto')):
+            with self.subTest(package=package), self.assertRaisesRegex(
+                    ValueError, 'Duplicate or foreign generated package: ' + package):
+                self.plan([unexpected, checksum, *self.commands])
+
     def test_pinned_moon_toolchain_placeholders_select_the_same_build_plan(self):
         expected = self.plan()
         for placeholder in ('$MOON_TOOLCHAIN_ROOT', '$MOON_HOME_EXTRA', '$OTHER'):
