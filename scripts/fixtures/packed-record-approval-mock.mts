@@ -31,6 +31,8 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
   assert.equal(process.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
   const removePrograms = process.env.ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS === '1';
   const input = process.env.ACTQL_RECORD_APPROVAL_MOCK_CASE;
+  const signedMock = process.env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
+  const signedKintone = signedMock && connector === 'kintone';
   const supportsAuthored = variant === undefined && !removePrograms && (input !== undefined || connector !== 'salesforce');
   let authored: Awaited<ReturnType<typeof readAuthoredCase>> | undefined;
   if (input !== undefined) {
@@ -42,7 +44,8 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
     assert(authored.collection !== undefined || (connector !== 'salesforce' && authored.fixture !== undefined),
       'An authored Mock case requires its original input and independent expected state');
   }
-  assert(!rejecting || authored?.collection !== undefined, 'Select the original ordered Mock case for rejection');
+  assert(!rejecting || signedKintone || authored?.collection !== undefined,
+    'Select the original signed Kintone Mock or an ordered Mock case for rejection');
   const selection = {...(connector === 'salesforce' || variant !== undefined
     ? {recordId: connector === 'salesforce' ? '001MockSelected' : '9007199254740993',
     previousName: 'Before shared mock approval', nextName: 'After shared mock approval'}
@@ -107,13 +110,12 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
   for (const name of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
   delete env.ACTQL_RECORD_APPROVAL_REPLY_LOSS_EXPECTATION;
   delete env.ACTQL_RECORD_APPROVAL_SOURCE_SCHEMA;
-  const signedMock = env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
   if (signedMock) {
-    assert(connector === 'salesforce' || connector === 'hubspot');
+    assert(signedKintone || connector === 'salesforce' || connector === 'hubspot');
     assert.equal(variant, undefined);
     assert.equal(input, undefined);
     assert.equal(authored?.collection, undefined);
-    assert(!rejecting && env.ACTQL_TEST_NATIVE_LOCAL_CLI && env.ACTQL_NATIVE_LOCAL_RUNTIME);
+    assert((!rejecting || signedKintone) && env.ACTQL_TEST_NATIVE_LOCAL_CLI && env.ACTQL_NATIVE_LOCAL_RUNTIME);
   }
   let failed = false, primary;
   const phases: Record<string, unknown>[] = [];
@@ -168,7 +170,7 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
       assert.equal(outcome.workObservation.modelCallStarts, 0);
       if (signedMock) {
         assert.equal(outcome.mockIo.replacements, phase === 'approve' ? approvedWrites : 0);
-        if (phase === 'capture') assert(outcome.mockIo.opens > 0);
+        if (phase === 'capture') assert((signedKintone ? outcome.originalCaptureOpens : outcome.mockIo.opens) > 0);
         if (phase === 'recover') assert.equal(outcome.mockIo.opens, 0);
         assert(phases.every(previous => previous.pid !== outcome.pid));
       } else {

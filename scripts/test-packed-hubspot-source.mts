@@ -113,12 +113,13 @@ if (caseInput !== undefined) {
   'Select one supported authored mock case');
 }
 const authoredCase = caseInput === undefined ? undefined : await readAuthoredCase(caseInput);
+const signedKintone = mockConnector === 'kintone' && authoredCase === undefined;
 const orderedReview = authoredCase?.collection !== undefined;
 const authoredReview = orderedReview ? undefined : authoredCase?.review;
 assert(authoredReview === undefined ||
   (authoredCase?.fixture !== undefined && mockConnector !== 'salesforce' && !('effects' in authoredReview)),
   'An authored single-record case requires a seed and state oracle');
-assert(!reject || orderedReview, 'Rejection requires an authored ordered Mock case');
+assert(!reject || signedKintone || orderedReview, 'Rejection requires the signed Kintone Mock or an authored ordered Mock case');
 if (!ci) for (const path of [source, release, consumer]) assert(isAbsolute(path!), 'Require absolute original input paths');
 assert(!process.env.NODE_PATH && !process.env.NODE_OPTIONS,
   'Ordinary installed acceptance refuses ambient module/loader overlays');
@@ -166,7 +167,7 @@ const software = join(consumer!, 'node_modules'), softwareAlias = join(applicati
 const mockVariant = binarySourceMock ? 'binary-source' : wholeMock ? 'whole-input' : threeSourceMock ? 'three-source' : '';
 const {inputs, stagedCasePath, verifyStagedCase} = await stagePackedRecordApprovalFixtures({
   repository, application, authoredCase, mockConnector, mockVariant});
-const signedMock = (mockConnector === 'salesforce' || mockConnector === 'hubspot') &&
+const signedMock = (signedKintone || mockConnector === 'salesforce' || mockConnector === 'hubspot') &&
   mockVariant === '' && authoredCase === undefined;
 const mockEnvironment = signedMock ? {...process.env,
   ACTQL_RECORD_APPROVAL_SIGNED_MOCK: '1',

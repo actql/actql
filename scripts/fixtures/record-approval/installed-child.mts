@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import {setTimeout} from 'node:timers/promises';
 import {writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -17,9 +18,10 @@ type WorkSelection = Parameters<typeof assertRecordWorkflowWork>[1];
 
 const [connectorId, phase, configuration, prefix, state, credential] = process.argv.slice(2);
 const signedMock = process.env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
+const kintoneMock = signedMock && connectorId === 'kintone';
 const mockIo = {opens: 0, replacements: 0};
 if (signedMock) {
-  assert(connectorId === 'salesforce' || connectorId === 'hubspot');
+  assert(kintoneMock || connectorId === 'salesforce' || connectorId === 'hubspot');
   // This child observes the actual Mock backing, including the independent
   // before/after query. Only cold Saved read must open no payload at all.
   const target = resolve('mock/data.json');
@@ -34,6 +36,7 @@ if (signedMock) {
     renameSync(from, to);
     if (isTarget(to)) mockIo.replacements++;
   };
+  if (kintoneMock) syncBuiltinESMExports();
 }
 const replyLossExpectation = recordApprovalReplyLossExpectationFromEnvironment();
 const sourceSchemaWire = process.env.ACTQL_RECORD_APPROVAL_SOURCE_SCHEMA;
@@ -44,11 +47,13 @@ const observation = process.env.ACTQL_RECORD_APPROVAL_MOCK_CONNECTOR === connect
   ? workflowWorkObservation({trackOriginal: true}) : undefined;
 let originalRef: RunReference | undefined;
 let approvedWrites: number | undefined;
+let originalCaptureOpens: number | undefined;
 const runPhase = ({programs, selection, load, save, ...selected}: ConnectorPhaseOptions<Parameters<typeof createDefinition>[1]>) => {
   approvedWrites = selected.definition?.collection?.expectedWrites;
+  const opensBeforeRun = mockIo.opens;
   return runRecordUpdateApprovalPhase({...selected,
     replyLossExpectation,
-    requireSignedApproval: signedMock,
+    requireSignedApproval: signedMock && phase !== 'reject',
     createDefinition: selected.definition === undefined ? () => createDefinition(programs!, selection!) : undefined,
     async load(name) {
       const value = await load(name);
@@ -57,6 +62,14 @@ const runPhase = ({programs, selection, load, save, ...selected}: ConnectorPhase
     },
     async save(name, value) {
       if (name === 'submitted') originalRef = value.ref as RunReference;
+      if (kintoneMock && name === 'capture-wait') {
+        assert(originalRef);
+        assert.deepEqual(value.ref, originalRef);
+        assert.equal(value.status, 'waiting_checkpoint');
+        // The independent Before query starts after the original Run's Review.
+        originalCaptureOpens = mockIo.opens - opensBeforeRun;
+        assert(originalCaptureOpens > 0);
+      }
       await save(name, value);
     },
     observeClose: observation === undefined && replyLossExpectation === undefined && selected.decision !== 'rejected' ? undefined
@@ -94,4 +107,5 @@ await setTimeout(2000);
 const after = await observeRecordApprovalDescriptors(roots);
 assert.deepEqual(after.openPaths, []);
 console.log(JSON.stringify({...outcome, ...(replyLossExpectation === undefined ? {} : {replyLossExpectation}),
-  pid: process.pid, workObservation: work, ...(signedMock ? {mockIo} : {}), descriptors: {before, after}}));
+  pid: process.pid, workObservation: work,
+  ...(signedMock ? {mockIo, originalCaptureOpens} : {}), descriptors: {before, after}}));
