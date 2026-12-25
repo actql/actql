@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {open} from '../../../../packages/node/index.mjs';
-import {createHostObservationConnection} from '../../../host-common/observation.mjs';
+import {createHostObservationConnection} from '@actql/local-node/observation';
 import {workflowWorkObservation} from '../../../host-node/fixtures/work-observation.fixture.mjs';
 import type {Execution, RunReference, SubmissionReference} from '../../../../packages/sdk/index.mjs';
 

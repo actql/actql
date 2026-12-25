@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {open} from '../../../../packages/node/index.mjs';
 import {scaffoldProject} from '../../../../packages/native-cli/lib/project-scaffold.mjs';
-import {createHostObservationConnection} from '../../../host-common/observation.mjs';
+import {createHostObservationConnection} from '@actql/local-node/observation';
 import {workflowWorkObservation} from '../../../host-node/fixtures/work-observation.fixture.mjs';
 import type {Client} from '../../../../packages/sdk/index.mjs';
 
