@@ -195,11 +195,7 @@ pub(all) struct InstalledHttpEffectSavedTarget {
   target : String
   mapping_ref : String
   mapping_cid : String
-  connection : String
-  authority : String
   resource : String
-  origin : String
-  credential_file : String?
   operation : String
   request_operation : String
   request_method : String
@@ -207,27 +203,12 @@ pub(all) struct InstalledHttpEffectSavedTarget {
 }
 
 ///|
-pub(all) struct InstalledHttpEffectOriginalDocument {
-  path : String
-  body : Bytes
-  content_cid : String
-}
-
-///|
-pub(all) struct InstalledHttpEffectSavedOriginal {
-  authority : String
-  matches_target : (InstalledHttpEffectSavedTarget) -> Bool
-}
-
-///|
 pub type InstalledHttpEffectSavedOriginalAdmitter = (
-  @decode.Cursor,
+  @decode.ObjectView,
   Bytes,
-  InstalledHttpEffectOriginalDocument,
-  InstalledHttpEffectOriginalDocument,
   (Int64, Int64) -> Bool,
 ) -> Result[
-  InstalledHttpEffectSavedOriginal,
+  (InstalledHttpEffectSavedTarget) -> Bool,
   InstalledHttpEffectDeclarationIssue,
 ]
 

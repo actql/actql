@@ -76,9 +76,16 @@ pub struct InstalledLinkedMutationRegistration {
 }
 
 ///|
+pub struct InstalledSavedMutationRegistration {
+  source_profile : String
+  profile_fields : Array[String]
+  admit : @installed_effect.InstalledHttpEffectSavedOriginalAdmitter
+}
+
+///|
 priv enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
-  SavedMutation(@installed_effect.InstalledHttpEffectSavedOriginalAdmitter)
+  SavedMutation(InstalledSavedMutationRegistration)
   PublishedMutation(InstalledPublishedMutationRegistration)
   LinkedMutation(InstalledLinkedMutationRegistration)
 }
@@ -100,7 +107,14 @@ let installed_http_effect_registrations : Map[
       declaration: @github.installed_comment_declaration,
     }),
   ),
-  ("gcs", SavedMutation(@gcs.admit_installed_gcs_saved_effect)),
+  (
+    "gcs",
+    SavedMutation({
+      source_profile: @gcs.gcs_source_profile_version,
+      profile_fields: @gcs.gcs_saved_effect_profile_fields,
+      admit: @gcs.admit_installed_gcs_saved_effect,
+    }),
+  ),
   (
     "salesforce",
     PublishedMutation({
@@ -140,7 +154,7 @@ pub fn installed_create_registration(
 ///|
 pub fn installed_saved_effect_original(
   registration : String,
-) -> @installed_effect.InstalledHttpEffectSavedOriginalAdmitter? {
+) -> InstalledSavedMutationRegistration? {
   match installed_http_effect_registrations.get(registration) {
     Some(SavedMutation(admit)) => Some(admit)
     _ => None

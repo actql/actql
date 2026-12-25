@@ -18,7 +18,7 @@ pub fn installed_linked_effect_mutation(String) -> InstalledLinkedMutationRegist
 
 pub fn installed_published_effect_mutation(String) -> InstalledPublishedMutationRegistration?
 
-pub fn installed_saved_effect_original(String) -> ((@decode_core.Cursor, Bytes, @installed_effect.InstalledHttpEffectOriginalDocument, @installed_effect.InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledHttpEffectSavedOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue])?
+pub fn installed_saved_effect_original(String) -> InstalledSavedMutationRegistration?
 
 // Errors
 
@@ -51,6 +51,12 @@ pub struct InstalledPublishedMutationRegistration {
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[@installed_effect.InstalledHttpEffectMissingTarget?, @installed_effect.InstalledHttpEffectDeclarationIssue]
   catalog_connection : (@catalog.CatalogObservationBinding) -> String?
   project_catalog : (@catalog.CatalogSync, @catalog.LocalCatalogObservationBinding, String, String, String, String, Int32) -> @catalog.CatalogObservation?
+}
+
+pub struct InstalledSavedMutationRegistration {
+  source_profile : String
+  profile_fields : Array[String]
+  admit : (@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(@installed_effect.InstalledHttpEffectSavedTarget) -> Bool, @installed_effect.InstalledHttpEffectDeclarationIssue]
 }
 
 // Type aliases

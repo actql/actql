@@ -77,12 +77,6 @@ pub(all) struct InstalledHttpEffectMissingTarget {
   path : String
 }
 
-pub(all) struct InstalledHttpEffectOriginalDocument {
-  path : String
-  body : Bytes
-  content_cid : String
-}
-
 pub(all) struct InstalledHttpEffectOriginals {
   site_path : String
   publication_path : String
@@ -122,21 +116,12 @@ pub(all) struct InstalledHttpEffectSavedCreateRow {
   project : (Int32, Array[(String, String)]?, Bytes) -> InstalledHttpEffectCreateReply
 }
 
-pub(all) struct InstalledHttpEffectSavedOriginal {
-  authority : String
-  matches_target : (InstalledHttpEffectSavedTarget) -> Bool
-}
-
 pub(all) struct InstalledHttpEffectSavedTarget {
   kind : String
   target : String
   mapping_ref : String
   mapping_cid : String
-  connection : String
-  authority : String
   resource : String
-  origin : String
-  credential_file : String?
   operation : String
   request_operation : String
   request_method : String
@@ -198,7 +183,7 @@ pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) ->
 
 pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor) -> InstalledHttpEffectOriginals?
 
-pub type InstalledHttpEffectSavedOriginalAdmitter = (@decode_core.Cursor, Bytes, InstalledHttpEffectOriginalDocument, InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[InstalledHttpEffectSavedOriginal, InstalledHttpEffectDeclarationIssue]
+pub type InstalledHttpEffectSavedOriginalAdmitter = (@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(InstalledHttpEffectSavedTarget) -> Bool, InstalledHttpEffectDeclarationIssue]
 
 pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
 

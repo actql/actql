@@ -21,7 +21,7 @@ pub fn admit_gcs_file_listing_page(@decode_core.Cursor, String, String, Int32, (
 
 pub fn admit_gcs_registered_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_gcs_saved_effect(@decode_core.Cursor, Bytes, @installed_effect.InstalledHttpEffectOriginalDocument, @installed_effect.InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledHttpEffectSavedOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
+pub fn admit_installed_gcs_saved_effect(@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(@installed_effect.InstalledHttpEffectSavedTarget) -> Bool, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn admit_object_metadata(Bytes, String, String, String?, ObjectMetadataLimits) -> Result[ObjectMetadata, ObjectMetadataIssue]
 
@@ -46,6 +46,8 @@ pub fn classify_object_upload_response(ObjectUploadBinding, ObjectUploadRequest,
 pub fn content_metadata_json(Bytes, String, String, String, Int64, ObjectMetadataLimits) -> Result[String, ContentMetadataIssue]
 
 pub fn gcs_file_generation(String) -> Bool
+
+pub let gcs_saved_effect_profile_fields : Array[String]
 
 pub let gcs_source_origin : String
 
@@ -181,9 +183,7 @@ pub fn prepare_object_mutation_binding(ObjectMutationKind, String, String, Strin
 
 pub fn prepare_object_upload_binding(ObjectCollectionBinding, String, Array[String], ObjectUploadLimits) -> Result[ObjectUploadBinding, ObjectUploadIssue]
 
-pub fn read_funded_installed_gcs_effect_original(@decode_core.Cursor, Bytes, (String, Bytes, String), (String, Bytes), @check_environment.Limits, Int32, (Int64, Int64) -> Bool) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
-
-pub fn read_installed_gcs_effect_original(@decode_core.Cursor, Bytes, (String, Bytes, String), (String, Bytes), @check_environment.Limits, Int32) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
+pub fn read_installed_gcs_effect_original(@decode_core.ObjectView, Bytes, @check_environment.Limits, Int32, fund? : (Int64, Int64) -> Bool) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
 
 pub fn recheck_object_compose(ObjectComposeBinding, ObjectComposeRequest, ObjectUploadObservation, Array[ObjectMetadata]) -> Result[Unit, ObjectUploadIssue]
 
@@ -251,11 +251,6 @@ pub struct GcsInstalledEffectMember {
 }
 
 pub struct GcsInstalledEffectOriginal {
-  connection : String
-  authority : String
-  secret_path : String
-  resource_origin : String
-  site_cid : String
   scope_cid : String
   catalog_cid : String
   members : ArrayView[GcsInstalledEffectMember]
@@ -266,7 +261,6 @@ pub fn GcsInstalledEffectOriginal::delete_binding(Self, String, String, String, 
 #derive(Eq, @debug.Debug)
 pub(all) enum GcsInstalledEffectOriginalIssue {
   InvalidProfile
-  ForeignSite
   InvalidPublication
   ForeignCatalog
   ForeignScope

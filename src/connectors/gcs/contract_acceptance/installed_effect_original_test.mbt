@@ -1,28 +1,29 @@
 ///|
 fn gcs_effect_original_profile(
   body : Map[String, Json],
-) -> @decode.Cursor raise {
+) -> @decode.ObjectView raise {
   let wire = @utf8.encode(canonical(Json::object(body)))
   let parsed = @source.parse_json_bytes_preserving(wire, {
     max_input_bytes: 65536,
     max_nodes: 8192,
     max_depth: 64,
   }).unwrap()
-  @decode.admit(parsed, {
+  let cursor = @decode.admit(parsed, {
     max_nodes: 8192,
     max_depth: 64,
     max_string_bytes: 65536,
     max_total_string_bytes: 65536,
   }).unwrap()
+  @decode.closed_object(cursor, @gcs.gcs_saved_effect_profile_fields).unwrap()
 }
 
 ///|
 test "selected GCS DELETE Mapping owns its exact target GET and bodyless conditional request" {
-  let (profile, account, site, publication, _) = gcs_effect_original_fixture([
+  let (profile, publication, _) = gcs_effect_original_fixture([
     (@gcs.DeleteObject, ["storage.objects.delete", "storage.objects.get"]),
     (@gcs.PatchMetadata, ["storage.objects.get", "storage.objects.update"]),
   ])
-  let original = gcs_effect_original_read(profile, account, site, publication).unwrap()
+  let original = gcs_effect_original_read(profile, publication).unwrap()
   let limits : @gcs.ObjectRequestLimits = {
     metadata: {
       max_bytes: 8192,
@@ -105,49 +106,9 @@ test "selected GCS DELETE Mapping owns its exact target GET and bodyless conditi
 }
 
 ///|
-type GcsEffectFixturesValidator = (
-  @decode.Cursor,
-  Bytes,
-  (String, Bytes, String),
-  (String, Bytes),
-  @environment.Limits,
-  Int32,
-) -> Result[
-  @gcs.GcsInstalledEffectOriginal,
-  @gcs.GcsInstalledEffectOriginalIssue,
-]
-
-///|
-fn gcs_effect_original_registry() -> @connector.InstalledEffectProfiles[
-  GcsEffectFixturesValidator,
-] {
-  let declaration : @connector.ProfileBundle[
-    Unit,
-    Unit,
-    GcsEffectFixturesValidator,
-  ] = {
-    bundle: {
-      name: "gcs",
-      acquisition: Some((_, _) => ()),
-      fixed_compute: None,
-      effect: Some((_, _) => @gcs.read_installed_gcs_effect_original),
-    },
-    acquisition_profile: Some("actql-installed-gcs-source/0.1"),
-    effect_profile: Some(@gcs.installed_gcs_effect_profile_version),
-  }
-  @connector.install_effect_profiles([declaration], 1, 128).unwrap()
-}
-
-///|
 fn gcs_effect_original_fixture(
   writes : Array[(@gcs.ObjectMutationKind, Array[String])],
-) -> (
-  Map[String, Json],
-  Bytes,
-  (String, Bytes, String),
-  (String, Bytes),
-  String,
-) raise {
+) -> (Map[String, Json], Bytes, String) raise {
   let scope = cid({
     "version": "actql-gcs-resource-scope/0.1",
     "project": "project",
@@ -158,40 +119,16 @@ fn gcs_effect_original_fixture(
     writes,
     listing_scope=Some(scope),
   )
-  let site = canonical({
-    "version": "actql-installed-gcs-site/0.1",
-    "credentialAuthorityId": "gcs-authority",
-    "credentialKeyId": "gcs-key",
-    "credentialPrivateKeyPath": "/keys/gcs-private.pem",
-    "environment": "test",
-    "journalRoot": "/state/gcs-credential",
-    "namespaceId": "mutation-site",
-    "siteGeneration": 1,
-    "siteKey": "gcs-fixture",
-    "tokenEnvironment": "GCS_FIXTURE_TOKEN",
-  })
-  let account =
-    #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[]}
   (
     Map([
-      ("version", "actql-installed-gcs-effect/0.1"),
       ("connectorId", "exports"),
-      ("accountConfigurationWire", Json(account)),
-      ("siteProfilePath", "/adopted/gcs-site.json"),
-      ("publicationPath", "/adopted/gcs-environment.json"),
       ("publicationEvidenceCid", Json(evidence)),
       ("catalogCid", Json(catalog)),
       ("project", "project"),
       ("bucket", "bucket"),
       ("prefix", "in/"),
     ]),
-    @utf8.encode(account),
-    (
-      "/adopted/gcs-site.json",
-      @utf8.encode(site),
-      "sha256:" + @sha.hex(@utf8.encode(site)),
-    ),
-    ("/adopted/gcs-environment.json", publication),
+    publication,
     scope,
   )
 }
@@ -199,25 +136,13 @@ fn gcs_effect_original_fixture(
 ///|
 fn gcs_effect_original_read(
   profile : Map[String, Json],
-  account : Bytes,
-  site : (String, Bytes, String),
-  publication : (String, Bytes),
+  publication : Bytes,
 ) -> Result[
   @gcs.GcsInstalledEffectOriginal,
   @gcs.GcsInstalledEffectOriginalIssue,
 ] raise {
-  let cursor = gcs_effect_original_profile(profile)
-  guard @decode.lookup_original_field(cursor, "version").bind(value => {
-      @decode.text(value).to_option()
-    })
-    is Some(version) &&
-    gcs_effect_original_registry().select(version) is Some(read) else {
-    return Err(InvalidProfile)
-  }
-  read(
-    cursor,
-    account,
-    site,
+  @gcs.read_installed_gcs_effect_original(
+    gcs_effect_original_profile(profile),
     publication,
     { ..caps(), max_bytes: 65536, },
     100000,
@@ -226,16 +151,19 @@ fn gcs_effect_original_read(
 
 ///|
 test "funded GCS Effect validates the same selected originals and stops at each declined phase" {
-  let (profile, account, site, publication, scope) = gcs_effect_original_fixture([
-      (@gcs.DeleteObject, ["storage.objects.delete", "storage.objects.get"]),
-      (@gcs.PatchMetadata, ["storage.objects.get", "storage.objects.update"]),
-    ],
-  )
+  let (profile, publication, scope) = gcs_effect_original_fixture([
+    (@gcs.DeleteObject, ["storage.objects.delete", "storage.objects.get"]),
+    (@gcs.PatchMetadata, ["storage.objects.get", "storage.objects.update"]),
+  ])
   let cursor = gcs_effect_original_profile(profile)
   let limits = { ..caps(), max_bytes: 65536, }
   let funded = fn(fund) {
-    @gcs.read_funded_installed_gcs_effect_original(
-      cursor, account, site, publication, limits, 100000, fund,
+    @gcs.read_installed_gcs_effect_original(
+      cursor,
+      publication,
+      limits,
+      100000,
+      fund~,
     )
   }
   let calls : Array[(Int64, Int64)] = []
@@ -312,27 +240,21 @@ test "funded GCS Effect validates the same selected originals and stops at each 
 }
 
 ///|
-test "GCS Effect selects the exact adopted Site and both Common mutation Mappings" {
-  let (profile, account, site, publication, scope) = gcs_effect_original_fixture([
-      (@gcs.DeleteObject, ["storage.objects.delete", "storage.objects.get"]),
-      (@gcs.PatchMetadata, ["storage.objects.get", "storage.objects.update"]),
-    ],
-  )
-  let original = match
-    gcs_effect_original_read(profile, account, site, publication) {
+test "GCS Effect selects both Common mutation Mappings from the exact publication" {
+  let (profile, publication, scope) = gcs_effect_original_fixture([
+    (@gcs.DeleteObject, ["storage.objects.delete", "storage.objects.get"]),
+    (@gcs.PatchMetadata, ["storage.objects.get", "storage.objects.update"]),
+  ])
+  let original = match gcs_effect_original_read(profile, publication) {
     Ok(value) => value
     Err(issue) => fail("expected selected original: " + @debug.to_string(issue))
   }
-  assert_eq(original.connection, "gcs:project/bucket")
-  assert_eq(original.authority, "gcs-authority")
-  assert_eq(original.resource_origin, "https://storage.googleapis.com")
-  assert_eq(original.site_cid, site.2)
   assert_eq(original.scope_cid, scope)
   assert_eq(Json(original.catalog_cid), profile["catalogCid"])
   guard profile["publicationEvidenceCid"] is String(evidence) else {
     fail("expected evidence CID")
   }
-  let environment = @environment.read(publication.1, evidence, caps()).unwrap()
+  let environment = @environment.read(publication, evidence, caps()).unwrap()
   let mappings = @environment.check_mapping_contract_shapes(
     environment,
     caps(),
@@ -351,20 +273,19 @@ test "GCS Effect selects the exact adopted Site and both Common mutation Mapping
     assert_eq(row.mapping_ref, mapping_ref)
     assert_eq(row.mapping_cid, @environment.mapping_shape_cid(mapping))
   }
-  profile["version"] = "actql-installed-gcs-source/0.1"
+  profile["connectorId"] = ""
   assert_true(
-    gcs_effect_original_read(profile, account, site, publication)
-    is Err(InvalidProfile),
+    gcs_effect_original_read(profile, publication) is Err(InvalidProfile),
   )
 }
 
 ///|
-test "GCS Effect refuses a changed original file Account Catalog or exact scope" {
-  let (profile, account, site, publication, _) = gcs_effect_original_fixture([
+test "GCS Effect refuses a changed publication Catalog or exact scope" {
+  let (profile, publication, _) = gcs_effect_original_fixture([
     (@gcs.DeleteObject, ["storage.objects.delete", "storage.objects.get"]),
   ])
   assert_eq(
-    gcs_effect_original_read(profile, account, site, publication).unwrap().members.length(),
+    gcs_effect_original_read(profile, publication).unwrap().members.length(),
     1,
   )
   for
@@ -382,55 +303,16 @@ test "GCS Effect refuses a changed original file Account Catalog or exact scope"
     let original = profile[field]
     profile[field] = Json(replacement)
     assert_true(
-      gcs_effect_original_read(profile, account, site, publication)
-      is Err(issue) &&
+      gcs_effect_original_read(profile, publication) is Err(issue) &&
       issue == expected,
     )
     profile[field] = original
   }
-  let changed = @utf8.encode(
-    @utf8.decode(site.1).replace(
-      old="\"siteGeneration\":1",
-      new="\"siteGeneration\":2",
-    ),
-  )
-  assert_true(changed != site.1)
-  assert_true(
-    gcs_effect_original_read(
-      profile,
-      account,
-      (site.0, changed, site.2),
-      publication,
-    )
-    is Err(ForeignSite),
-  )
-  assert_true(
-    gcs_effect_original_read(
-      profile,
-      account,
-      ("/foreign/gcs-site.json", site.1, site.2),
-      publication,
-    )
-    is Err(InvalidProfile),
-  )
-  assert_true(
-    gcs_effect_original_read(
-      profile,
-      account,
-      site,
-      ("/foreign/gcs-environment.json", publication.1),
-    )
-    is Err(InvalidProfile),
-  )
-  assert_true(
-    gcs_effect_original_read(profile, b"{}", site, publication)
-    is Err(InvalidProfile),
-  )
 }
 
 ///|
 test "GCS Effect refuses a checked Mapping with broader permissions" {
-  let (profile, account, site, publication, _) = gcs_effect_original_fixture([
+  let (profile, publication, _) = gcs_effect_original_fixture([
     (
       @gcs.DeleteObject,
       [
@@ -439,7 +321,6 @@ test "GCS Effect refuses a checked Mapping with broader permissions" {
     ),
   ])
   assert_true(
-    gcs_effect_original_read(profile, account, site, publication)
-    is Err(ForeignMapping),
+    gcs_effect_original_read(profile, publication) is Err(ForeignMapping),
   )
 }

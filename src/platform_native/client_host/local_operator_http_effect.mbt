@@ -227,6 +227,11 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
         }
         SavedTargetEffect(registration, original) => {
           guard row.registration == registration &&
+            row.connection == original.site.connection &&
+            row.authority == original.site.authority &&
+            row.operation.resource_origin == original.site.origin &&
+            row.operation.credential is SecretFile(path) &&
+            path == original.site.credential_environment &&
             (original.matches_target)(registered.saved_member.saved_target(row)) else {
             return Err(CustodyLost)
           }
@@ -297,14 +302,7 @@ fn NativeRegisteredEffectRecoveryMember::saved_target(
     target: self.target,
     mapping_ref: self.mapping,
     mapping_cid: self.mapping_cid,
-    connection: row.connection,
-    authority: row.authority,
     resource: row.resource,
-    origin: row.operation.resource_origin,
-    credential_file: match row.operation.credential {
-      SecretFile(path) => Some(path)
-      _ => None
-    },
     operation: row.operation.operation,
     request_operation: row.request.operation,
     request_method: row.request.verb,

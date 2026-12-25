@@ -59,8 +59,15 @@ fn check_local_http_effect_issuer(
 }
 
 ///|
+priv struct NativeLocalHttpEffectSavedTarget {
+  site : NativeLocalEffectHttpSite
+  matches_target : (@installed_effect.InstalledHttpEffectSavedTarget) -> Bool
+}
+
+///|
 fn read_local_saved_effect_originals(
-  admit : @installed_effect.InstalledHttpEffectSavedOriginalAdmitter,
+  registration : String,
+  mutation : @http_effects.InstalledSavedMutationRegistration,
   cursor : @decode.Cursor,
   source_path : String,
   account : Bytes,
@@ -69,47 +76,102 @@ fn read_local_saved_effect_originals(
   issuer : NativeLocalSelectedFile?,
   fund : (Int64, Int64) -> Bool,
   issuer_subject : (String, String)?,
-) -> Result[
-  @installed_effect.InstalledHttpEffectSavedOriginal,
-  NativeLocalAdoptionIssue,
-] {
-  // The paths are projected from the same already selected directory and
-  // file names. The validator cannot open a path or reselect another Site.
+) -> Result[NativeLocalHttpEffectSavedTarget, NativeLocalAdoptionIssue] {
+  let common_fields = [
+    "version", "accountConfigurationWire", "siteProfilePath", "publicationPath",
+  ]
+  let field = name => {
+    @decode.lookup_original_field(cursor, name).bind(value => {
+      @decode.text(value).to_option()
+    })
+  }
   let path_units = 2L * source_path.length().to_int64() +
     site.name.length().to_int64() +
     publication.name.length().to_int64() +
     2L
+  let field_count = common_fields.length().to_int64() +
+    mutation.profile_fields.length().to_int64()
   let path_capacity = operator_metadata_price(
-    operator_metadata_units(8L, 10L, 4L, 2L * path_units),
+    operator_metadata_units(
+      8L + field_count,
+      10L + 4L * field_count,
+      4L,
+      2L * path_units,
+    ),
   ) catch {
     _ => return Err(ConfigurationLimit)
   }
-  guard fund(path_capacity, path_capacity) else {
+  let account_capacity = local_account_file_read_construction(
+      account.length().to_int64(),
+      false,
+    ).execution
+  guard local_account_construction_cost(account_capacity) is Some(peak) &&
+    fund(0L, Int64::max(path_capacity, peak)) else {
     return Err(ConfigurationLimit)
   }
-  match
-    admit(
+  guard registered_effect_profile_account_matches(cursor, account) &&
+    site.name != publication.name &&
+    field("siteProfilePath") == Some(source_path + "/" + site.name) &&
+    field("publicationPath") == Some(source_path + "/" + publication.name) &&
+    field("connectorId") is Some(connector_id) &&
+    @http_sources.installed_http_source_registration(mutation.source_profile)
+    is Some(registered) &&
+    registered.name == registration &&
+    @decode.closed_object_without(
       cursor,
-      account,
-      {
-        path: source_path + "/" + site.name,
-        body: site.body,
-        content_cid: site.content_cid,
-      },
-      {
-        path: source_path + "/" + publication.name,
-        body: publication.body,
-        content_cid: publication.content_cid,
-      },
+      mutation.profile_fields,
+      common_fields,
+    )
+    is Ok(profile) else {
+    return Err(CustodyLost)
+  }
+  let site_cursor = match
+    local_operator_http_effect_cursor(
+      site.body,
       fund,
+      invalid_document=CustodyLost,
     ) {
-    Ok(original) =>
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let site_cost = operator_metadata_price(
+    operator_metadata_units(
+      24L,
+      64L,
+      16L,
+      2L *
+      (
+        site.body.length().to_int64() +
+        @decode.admission_preparation_data(cursor).total_utf16
+      ),
+    ),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard fund(0L, site_cost) else { return Err(ConfigurationLimit) }
+  let site = match
+    admit_local_effect_http_site(registered, connector_id, cursor, site_cursor) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let retained_units = site.origin.length().to_int64() +
+    site.authority.length().to_int64() +
+    site.connection.length().to_int64() +
+    site.credential_environment.length().to_int64()
+  let retained = operator_metadata_price(
+    operator_metadata_units(2L, 5L, 0L, 2L * retained_units),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard fund(retained, retained) else { return Err(ConfigurationLimit) }
+  match (mutation.admit)(profile, publication.body, fund) {
+    Ok(matches_target) =>
       check_local_http_effect_issuer(
         issuer,
-        original.authority,
+        site.authority,
         fund,
         issuer_subject,
-      ).map(_ => original)
+      ).map(_ => { site, matches_target, })
     Err(ConfigurationCapacity) => Err(ConfigurationLimit)
     Err(InvalidConfiguration) => Err(CustodyLost)
   }
@@ -154,7 +216,7 @@ fn NativeClientJournalReadAccess::http_effect_original_funding(
 }
 
 ///|
-priv struct NativeLocalLinkedEffectSite {
+priv struct NativeLocalEffectHttpSite {
   origin : String
   authority : String
   connection : String
@@ -175,7 +237,7 @@ pub struct NativeLocalLinkedEffectSource {
   priv read_resources : (String, String)
   priv connector_id : String
   priv site_scope : String
-  priv original_site : NativeLocalLinkedEffectSite
+  priv original_site : NativeLocalEffectHttpSite
 }
 
 ///|
@@ -210,7 +272,7 @@ fn select_local_linked_effect_http_site(
   connector_id : String,
   source : @decode.Cursor,
   site : @decode.Cursor,
-) -> Result[NativeLocalLinkedEffectSite, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalEffectHttpSite, NativeLocalAdoptionIssue] {
   guard @decode.lookup_original_field(source, "version")
     .bind(value => @decode.text(value).to_option())
     .bind(@http_sources.installed_http_source_registration)
@@ -218,6 +280,16 @@ fn select_local_linked_effect_http_site(
     registered.name == registration else {
     return Err(InvalidInput)
   }
+  admit_local_effect_http_site(registered, connector_id, source, site)
+}
+
+///|
+fn admit_local_effect_http_site(
+  registered : @http_sources.InstalledHttpSourceRegistration,
+  connector_id : String,
+  profile : @decode.Cursor,
+  site : @decode.Cursor,
+) -> Result[NativeLocalEffectHttpSite, NativeLocalAdoptionIssue] {
   let admitted = match
     @local.admit_installed_http_source_site_with_fields(
       site,
@@ -234,7 +306,7 @@ fn select_local_linked_effect_http_site(
       admitted,
       adopted_http_source_site_field_values(site, registered.site_fields),
       connector_id,
-      source,
+      profile,
     )
     is Some(connection) else {
     return Err(InvalidInput)
@@ -242,7 +314,7 @@ fn select_local_linked_effect_http_site(
   Ok({
     origin: admitted.origin,
     authority: admitted.credential.issuer,
-    connection: registration + ":" + connection,
+    connection: registered.name + ":" + connection,
     credential_environment,
   })
 }
@@ -397,7 +469,7 @@ priv struct NativeLocalOperatorHttpEffectSelection {
 ///|
 priv enum NativeLocalOperatorHttpEffectCustody {
   ProfileDocuments
-  SavedTargetEffect(String, @installed_effect.InstalledHttpEffectSavedOriginal)
+  SavedTargetEffect(String, NativeLocalHttpEffectSavedTarget)
   LinkedSourceEffect(NativeLocalLinkedEffectSource)
 }
 
@@ -509,7 +581,7 @@ fn select_local_operator_http_effect_originals(
     Some(registration) if @http_effects.installed_saved_effect_original(
         registration,
       )
-      is Some(admit) => {
+      is Some(mutation) => {
       let issuer = match effect.issuer {
         None => None
         Some(name) => {
@@ -520,7 +592,8 @@ fn select_local_operator_http_effect_originals(
         }
       }
       return read_local_saved_effect_originals(
-        admit, cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
+        registration, mutation, cursor, source_path, account, site, publication,
+        issuer, fund, issuer_subject,
       ).map(saved => {
         ..original,
         custody: SavedTargetEffect(registration, saved),

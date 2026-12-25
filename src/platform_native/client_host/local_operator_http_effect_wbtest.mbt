@@ -51,7 +51,7 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
     (_, _) => true,
   ).unwrap()
   assert_eq(local_sdk_https_effect_registration(cursor), Some("gcs"))
-  let admit = @http_effects.installed_saved_effect_original("gcs").unwrap()
+  let mutation = @http_effects.installed_saved_effect_original("gcs").unwrap()
   let attempts = Ref(0)
   let refuse = (retained, peak) => {
     attempts.val += 1
@@ -59,7 +59,8 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
   }
   assert_true(
     read_local_saved_effect_originals(
-      admit,
+      "gcs",
+      mutation,
       cursor,
       source,
       @utf8.encode(account),
@@ -74,7 +75,8 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
   assert_eq(attempts.val, 4)
   assert_true(
     read_local_saved_effect_originals(
-      admit,
+      "gcs",
+      mutation,
       cursor,
       source,
       @utf8.encode(account),
@@ -86,6 +88,46 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
     )
     is Err(CustodyLost),
   )
+}
+
+///|
+test "saved HTTP Effect borrows its original Site issuer and connection from the registered Source" {
+  let decode = wire => {
+    local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true).unwrap()
+  }
+  let registration = @http_effects.installed_saved_effect_original("gcs").unwrap()
+  let source = @http_sources.installed_http_source_registration(
+    registration.source_profile,
+  ).unwrap()
+  let profile = decode("{\"project\":\"project\",\"bucket\":\"bucket\"}")
+  let site =
+    #|{"version":"actql-installed-gcs-site/0.1","credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/test/absent.key","environment":"test","journalRoot":"/test/credential-journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"fixture-site","tokenEnvironment":"ACTQL_TEST_UNUSED_PROVIDER_TOKEN"}
+  let original = admit_local_effect_http_site(
+    source,
+    "exports",
+    profile,
+    decode(site),
+  ).unwrap()
+  assert_eq(original.connection, "gcs:project/bucket")
+  assert_eq(original.origin, "https://storage.googleapis.com")
+  assert_eq(original.authority, "fixture-issuer")
+  assert_eq(original.credential_environment, "ACTQL_TEST_UNUSED_PROVIDER_TOKEN")
+  for
+    changed in [
+      site.replace(
+        old="actql-installed-gcs-site",
+        new="actql-installed-github-site",
+      ),
+      site.replace(
+        old="\"tokenEnvironment\":\"ACTQL_TEST_UNUSED_PROVIDER_TOKEN\"",
+        new="\"credentialSecretPath\":\"/test/foreign.key\"",
+      ),
+    ] {
+    assert_true(
+      admit_local_effect_http_site(source, "exports", profile, decode(changed))
+      is Err(_),
+    )
+  }
 }
 
 ///|

@@ -1,7 +1,6 @@
 supported_targets = "+js+wasm+native"
 
 import {
-  "actql/actql/connector_sdk" @connector,
   "actql/actql/connectors/gcs/catalog" @gcs,
   "actql/actql/connectors/gcs/original_reference" @original,
   "actql/actql/check_environment" @environment,

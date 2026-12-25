@@ -11,11 +11,6 @@ pub struct GcsInstalledEffectMember {
 
 ///|
 pub struct GcsInstalledEffectOriginal {
-  connection : String
-  authority : String
-  secret_path : String
-  resource_origin : String
-  site_cid : String
   scope_cid : String
   catalog_cid : String
   members : ArrayView[GcsInstalledEffectMember]
@@ -71,7 +66,6 @@ pub fn GcsInstalledEffectOriginal::delete_binding(
 #derive(Eq, Debug)
 pub(all) enum GcsInstalledEffectOriginalIssue {
   InvalidProfile
-  ForeignSite
   InvalidPublication
   ForeignCatalog
   ForeignScope
@@ -111,54 +105,6 @@ pub fn installed_gcs_site_text_field_valid(
       @credential.installed_credential_environment_name(value)
     _ => false
   }
-}
-
-///|
-fn gcs_effect_site_issuer(
-  wire : Bytes,
-  expected_cid : String,
-  limits : @environment.Limits,
-) -> (String, String)? {
-  guard expected_cid == "sha256:" + @sha.hex(wire) &&
-    @source.parse_json_bytes_preserving(wire, {
-      max_input_bytes: limits.max_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-    })
-    is Ok(node) &&
-    @decode.admit(node, {
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-      max_string_bytes: limits.max_bytes,
-      max_total_string_bytes: limits.max_bytes,
-    })
-    is Ok(cursor) &&
-    @decode.closed_object(cursor, [
-      "version", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
-      "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "tokenEnvironment",
-    ])
-    is Ok(fields) &&
-    gcs_effect_text(cursor, "version") == Some("actql-installed-gcs-site/0.1") &&
-    @credential.InstalledCredentialSite::admit(fields, path => {
-      path.has_prefix("/")
-    })
-    is Some(site) else {
-    return None
-  }
-  for
-    key in [
-      "credentialAuthorityId", "credentialKeyId", "environment", "namespaceId", "siteKey",
-      "credentialPrivateKeyPath", "journalRoot", "tokenEnvironment",
-    ] {
-    guard gcs_effect_text(cursor, key) is Some(value) &&
-      installed_gcs_site_text_field_valid(key, value, limits.max_bytes) else {
-      return None
-    }
-  }
-  guard gcs_effect_text(cursor, "tokenEnvironment") is Some(token) else {
-    return None
-  }
-  Some((site.issuer, token))
 }
 
 ///|
@@ -235,71 +181,25 @@ fn gcs_effect_catalog_matches(
 }
 
 ///|
-/// Decode originals lent by the adopted installation reader. The caller owns
-/// the selected file custody and funds this bounded construction before entry.
-/// This verifies static identities and issues no current or credential grant.
-pub fn read_installed_gcs_effect_original(
-  profile : @decode.Cursor,
-  current_account : Bytes,
-  selected_site : (String, Bytes, String),
-  selected_publication : (String, Bytes),
-  limits : @environment.Limits,
-  max_work : Int32,
-) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue] {
-  read_installed_gcs_effect_original_with_funding(
-    profile,
-    current_account,
-    selected_site,
-    selected_publication,
-    limits,
-    max_work,
-    None,
-  )
-}
-
-///|
-/// Reuse the selected-original validator on the enclosing Read's reservation.
-/// The callback retains returned parser/catalog/index quantities during this
-/// Read and reserves each new constructor's workspace before it is entered.
-pub fn read_funded_installed_gcs_effect_original(
-  profile : @decode.Cursor,
-  current_account : Bytes,
-  selected_site : (String, Bytes, String),
-  selected_publication : (String, Bytes),
-  limits : @environment.Limits,
-  max_work : Int32,
-  fund : (Int64, Int64) -> Bool,
-) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue] {
-  read_installed_gcs_effect_original_with_funding(
-    profile,
-    current_account,
-    selected_site,
-    selected_publication,
-    limits,
-    max_work,
-    Some(fund),
-  )
-}
+pub let gcs_saved_effect_profile_fields : Array[String] = [
+  "connectorId", "publicationEvidenceCid", "catalogCid", "project", "bucket", "prefix",
+]
 
 ///|
 pub fn admit_installed_gcs_saved_effect(
-  profile : @decode.Cursor,
-  account : Bytes,
-  site : @installed_effect.InstalledHttpEffectOriginalDocument,
-  publication : @installed_effect.InstalledHttpEffectOriginalDocument,
+  profile : @decode.ObjectView,
+  publication : Bytes,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  @installed_effect.InstalledHttpEffectSavedOriginal,
+  (@installed_effect.InstalledHttpEffectSavedTarget) -> Bool,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  read_funded_installed_gcs_effect_original(
+  read_installed_gcs_effect_original(
     profile,
-    account,
-    (site.path, site.body, site.content_cid),
-    (publication.path, publication.body),
+    publication,
     { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
     100000,
-    fund,
+    fund~,
   )
   .map_err(issue => {
     match issue {
@@ -308,14 +208,9 @@ pub fn admit_installed_gcs_saved_effect(
     }
   })
   .map(original => {
-    authority: original.authority,
-    matches_target: target => {
+    target => {
       target.kind == "delete" &&
       target.resource == "objects" &&
-      target.connection == original.connection &&
-      target.authority == original.authority &&
-      target.credential_file == Some(original.secret_path) &&
-      target.origin == original.resource_origin &&
       target.operation == "gcs:object:delete" &&
       target.request_operation == target.operation &&
       target.request_method == "DELETE" &&
@@ -328,74 +223,42 @@ pub fn admit_installed_gcs_saved_effect(
         mapping.mapping_ref == target.mapping_ref &&
         mapping.mapping_cid == target.mapping_cid
       })
-    },
+    }
   })
 }
 
 ///|
-fn read_installed_gcs_effect_original_with_funding(
-  profile : @decode.Cursor,
-  current_account : Bytes,
-  selected_site : (String, Bytes, String),
-  selected_publication : (String, Bytes),
+/// Validate the fixed mutation shape against the exact published mappings.
+/// The Host has already admitted and funded its Account and Site originals.
+pub fn read_installed_gcs_effect_original(
+  profile : @decode.ObjectView,
+  publication : Bytes,
   limits : @environment.Limits,
   max_work : Int32,
-  fund : GcsEffectOriginalFunding?,
+  fund? : GcsEffectOriginalFunding,
 ) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue] {
-  let (site_path, site, site_cid) = selected_site
-  let (publication_path, publication) = selected_publication
   guard limits.max_bytes > 0 &&
     limits.max_bytes <= 65536 &&
     limits.max_nodes > 0 &&
     limits.max_depth > 0 &&
     limits.max_members > 0 &&
-    max_work > 0 &&
-    site.length() <= limits.max_bytes &&
-    site_path.has_prefix("/") &&
-    publication_path.has_prefix("/") &&
-    site_path != publication_path else {
+    max_work > 0 else {
     return Err(InvalidProfile)
   }
-  guard gcs_effect_fund_profile(fund, profile) else {
-    return Err(ConstructionLimit)
+  let field = name => {
+    @decode.lookup(profile, name).bind(value => @decode.text(value).to_option())
   }
-  guard @decode.closed_object(profile, [
-      "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
-      "publicationEvidenceCid", "catalogCid", "project", "bucket", "prefix",
-    ])
-    is Ok(_) &&
-    gcs_effect_text(profile, "version") ==
-    Some(installed_gcs_effect_profile_version) &&
-    gcs_effect_text(profile, "siteProfilePath") == Some(site_path) &&
-    gcs_effect_text(profile, "publicationPath") == Some(publication_path) &&
-    gcs_effect_text(profile, "accountConfigurationWire") is Some(account) &&
-    @scalar.admit_utf8_length(account, limits.max_bytes) is Ok(account_bytes) &&
-    account_bytes == current_account.length() &&
-    gcs_effect_text(profile, "connectorId") is Some(connector) &&
+  guard field("connectorId") is Some(connector) &&
     gcs_effect_token(connector, 128) &&
-    gcs_effect_text(profile, "project") is Some(project) &&
+    field("project") is Some(project) &&
     gcs_effect_token(project, 128) &&
-    gcs_effect_text(profile, "bucket") is Some(bucket) &&
+    field("bucket") is Some(bucket) &&
     gcs_effect_token(bucket, 222) &&
-    gcs_effect_text(profile, "prefix") is Some(prefix) &&
+    field("prefix") is Some(prefix) &&
     @scalar.admit_utf8_length(prefix, 1024) is Ok(_) &&
-    gcs_effect_text(profile, "catalogCid") is Some(catalog_cid) &&
-    gcs_effect_text(profile, "publicationEvidenceCid") is Some(environment_cid) else {
+    field("catalogCid") is Some(catalog_cid) &&
+    field("publicationEvidenceCid") is Some(environment_cid) else {
     return Err(InvalidProfile)
-  }
-  guard gcs_effect_fund_account(fund, account_bytes) else {
-    return Err(ConstructionLimit)
-  }
-  guard @utf8.encode(account) == current_account else {
-    return Err(InvalidProfile)
-  }
-  guard site.length() > 0 else { return Err(ForeignSite) }
-  guard gcs_effect_fund_site(fund, site, limits) else {
-    return Err(ConstructionLimit)
-  }
-  guard gcs_effect_site_issuer(site, site_cid, limits)
-    is Some((authority, secret_path)) else {
-    return Err(ForeignSite)
   }
   let geometry : ObjectUploadDeclarationLimits = {
     max_bytes: limits.max_bytes,
@@ -598,16 +461,5 @@ fn read_installed_gcs_effect_original_with_funding(
   guard !members.is_empty() && members.length() == count else {
     return Err(ForeignMapping)
   }
-  Ok({
-    connection: "gcs:" + project + "/" + bucket,
-    authority,
-    secret_path,
-    resource_origin: "https://storage.googleapis.com",
-    site_cid,
-    scope_cid,
-    catalog_cid,
-    members: members[:],
-    bucket,
-    prefix,
-  })
+  Ok({ scope_cid, catalog_cid, members: members[:], bucket, prefix, })
 }
