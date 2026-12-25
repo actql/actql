@@ -1058,7 +1058,7 @@ try {
         assert.equal(deniedCredentialReads, 0);
         await assert.rejects(async () => (await run.result('answer')).all(), {code: 'ResultAccessDenied'});
       } else if (missingKey) {
-        assert.equal(waited.terminal_error?.code, 'ModelProjectCredentialUnavailable');
+        assert.equal(waited.terminal_error?.code, 'ACTQL_E_CREDENTIAL_UNAVAILABLE');
         assert.equal(waited.result_available, false);
         assert.deepEqual([calls, projectTlsConnects], [0, 0]);
       } else if (!unknown) {

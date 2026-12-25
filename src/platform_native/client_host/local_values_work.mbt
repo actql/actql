@@ -704,15 +704,15 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
       let (code, message) = match refusal {
         CredentialUnavailable =>
           (
-            "ModelProjectCredentialUnavailable", "The configured Model credential is unavailable",
+            "ACTQL_E_CREDENTIAL_UNAVAILABLE", "The configured Model credential is unavailable",
           )
         AuthorizationRefused =>
           (
-            "ModelDispatchAuthorizationRefused", "The Host refused Model dispatch",
+            "ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED", "The Host refused Model dispatch",
           )
         PreparationUnavailable =>
           (
-            "ModelDispatchPreparationUnavailable", "The Model transport could not be prepared",
+            "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE", "The Model transport could not be prepared",
           )
       }
       (Some(code), Some(message))

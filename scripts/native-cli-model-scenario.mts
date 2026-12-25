@@ -1019,7 +1019,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       assert.equal(state.version, 'actql-run-state/0.1');
       assert.equal(state.status, 'failed');
       assert.equal(state.result_available, false);
-      assert.deepEqual(state.terminal_error, {code: 'ModelProjectCredentialUnavailable',
+      assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
         message: 'The configured Model credential is unavailable'});
       requireSends(0);
       const lookup = await recoverReference(selected);

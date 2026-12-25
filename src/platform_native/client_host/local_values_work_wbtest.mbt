@@ -151,16 +151,20 @@ test "Values terminal retains the common Graph rejection and leaves InputSet unc
 test "a Model refusal before send has a Run diagnostic without provider output" {
   for
     (refusal, expected) in [
-      (@local.CredentialUnavailable, "ModelProjectCredentialUnavailable"),
-      (@local.AuthorizationRefused, "ModelDispatchAuthorizationRefused"),
-      (@local.PreparationUnavailable, "ModelDispatchPreparationUnavailable"),
+      (@local.CredentialUnavailable, "ACTQL_E_CREDENTIAL_UNAVAILABLE"),
+      (@local.AuthorizationRefused, "ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED"),
+      (
+        @local.PreparationUnavailable,
+        "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE",
+      ),
     ] {
     let (failure_code, failure_message) = original_values_terminal_failure(
       Execution(ModelDispatchRefused(refusal)),
     ).diagnostic()
     assert_eq(failure_code, Some(expected))
+    let run_id = "sha256:" + "a".repeat(64)
     let wire = @publication.issue_effect_free_unpublished_run_state_wire(
-      "sha256:" + "a".repeat(64),
+      run_id,
       "2026-12-25T00:00:00.000Z",
       ["answer"],
       true,
@@ -175,6 +179,22 @@ test "a Model refusal before send has a Run diagnostic without provider output" 
     assert_true(wire.contains("\"status\":\"failed\""))
     assert_true(wire.contains("\"result_available\":false"))
     assert_true(wire.contains("\"code\":\"" + expected + "\""))
+    let observation = @publication.prepare_run_state_observation(
+      wire,
+      run_id,
+      0L,
+      65536,
+      8192,
+      64,
+      control=Some({
+        revision: 5,
+        cancellation_requested: false,
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: true,
+      }),
+    ).unwrap()
+    assert_true(observation.owner_observation(0L).physical_stop_confirmed)
   }
 }
 
