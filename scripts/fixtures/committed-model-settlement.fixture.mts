@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
+import type {RunState} from '@actql/sdk';
+
+export function readCommittedModelRunState(path: string, runDefinitionCid: string): RunState {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const saved = database.prepare(`
+      SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS state
+      FROM actql_records
+      WHERE namespace = 'client_submitted_intents'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.run_definition_cid') = ?
+    `).get(runDefinitionCid);
+    assert(typeof saved?.state === 'string', 'The original Model terminal state must be committed');
+    return JSON.parse(saved.state) as RunState;
+  } finally {database.close();}
+}
 
 export function stopAfterCommittedModelSettlement({
   execute = DatabaseSync.prototype.exec,

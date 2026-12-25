@@ -526,7 +526,7 @@ test('packed INFER metadata uses the same installed Local policy without reident
 
 test('the full packed INFER runner executes capacity, process-loss cuts and the HTTPS receive cut', () => {
   const controls = ['capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
-    'capture-first-unknown', 'replay-first-unknown', 'capture-before-model-entry',
+    'capture-first-unknown', 'replay-first-unknown', 'complete-first-owner', 'capture-before-model-entry',
     'replay-before-model-entry', 'concurrent-capacity'];
   const receiveCut = 'model-during-body-receive';
   const full = {approvalOnly: false, cancellationOnly: false, recoveryOnly: false};
@@ -547,6 +547,7 @@ test('the full packed INFER runner executes capacity, process-loss cuts and the 
   };
   observe();
   observe('local replay-partial');
+  observe('http complete-first-owner');
   observe('local replay-before-model-entry');
   observe('http concurrent-capacity');
   observe(`http ${receiveCut}`);
