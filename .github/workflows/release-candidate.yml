@@ -584,6 +584,7 @@ jobs:
         with:
           operation: restore
           curl: model
+          linux-clang: /usr/bin/clang-19
       - name: Prepare the original Model HTTPS member
         timeout-minutes: 25
         shell: bash
@@ -608,6 +609,7 @@ jobs:
         with:
           operation: save
           curl: model
+          linux-clang: /usr/bin/clang-19
       - name: Produce the exact normal Linux Local artifact with the selected compiled version
         if: matrix.platform == 'linux-x64-gnu'
         timeout-minutes: 40

@@ -34,6 +34,7 @@ runs:
       with:
         operation: restore
         curl: resident
+        linux-clang: /usr/bin/clang-19
     - shell: bash
       env:
         SELECTED_SOURCE: ${{ inputs.source }}
@@ -63,3 +64,4 @@ runs:
       with:
         operation: save
         curl: resident
+        linux-clang: /usr/bin/clang-19

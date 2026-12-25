@@ -3041,6 +3041,7 @@ jobs:
         with:
           operation: restore
           curl: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && 'resident' || 'model' }}
+          linux-clang: /usr/bin/clang-19
       - name: Prepare the verified Local HTTPS member
         timeout-minutes: 25
         env:
@@ -3064,6 +3065,7 @@ jobs:
         with:
           operation: save
           curl: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && 'resident' || 'model' }}
+          linux-clang: /usr/bin/clang-19
       - name: Install ccache for selected Linux C compilation
         run: |
           if ! command -v ccache >/dev/null; then

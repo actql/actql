@@ -1,6 +1,6 @@
 import './native-cli-ci-artifact.test.mjs';
 import assert from 'node:assert/strict';
-import {chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -333,6 +333,50 @@ test('both Linux Native jobs reuse the same checked compiler input cache', () =>
   assert.match(install.run, /ci-install-linux-clang\.sh --archive-cache/u);
   assert.equal(save.with.path, restore.with.path);
   assert.match(save.if, /github\.ref == 'refs\/heads\/main'.*clang-install\.outcome == 'success'/u);
+});
+
+test('compiled Native cache uses the selected Linux producer compiler before building', () => {
+  const directory = new URL('../.github/actions/native-dependency-cache/action.yml', import.meta.url);
+  const cache = parse(readFileSync(directory, 'utf8')) as {
+    inputs: Record<string, {default: string}>; runs: {steps: WorkflowStep[]};
+  };
+  const tool = cache.inputs['linux-clang'].default;
+  const usesCache = (step: WorkflowStep) => step.uses === './.github/actions/native-dependency-cache';
+  for (const step of job.steps.filter(usesCache)) assert.equal(step.with['linux-clang'], '/usr/bin/clang-19');
+  const workloads = workflow.jobs['native-workloads'].steps.filter(usesCache);
+  assert.equal(workloads.length, 2);
+  for (const step of workloads) assert.equal(step.with['linux-clang'], undefined);
+  const keys = cache.runs.steps.find(step => step.id === 'keys')!;
+  assert.equal(keys.env.LINUX_CLANG, '${{ inputs.linux-clang }}');
+
+  const root = mkdtempSync(join(tmpdir(), 'actql-native-cache-compiler-'));
+  try {
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    for (const [name, body] of [
+      ['uname', 'printf "Linux\n"'],
+      ['python3', 'printf "%s\n" "$@"'],
+      ['clang', 'exit 0'],
+      ['selected-clang', 'exit 0'],
+    ]) writeFileSync(join(bin, name), '#!/bin/sh\n' + body + '\n', {mode: 0o700});
+    for (const [operation, selected, actual] of [
+      ['restore', tool, 'clang'],
+      ['restore', join(bin, 'selected-clang'), 'selected-clang'],
+      ['save', join(bin, 'selected-clang'), 'selected-clang'],
+    ]) {
+      const output = join(root, operation + '-' + actual);
+      const invocation = spawnSync('bash', ['-c', keys.run], {
+        encoding: 'utf8', timeout: 10000,
+        env: {...process.env, PATH: bin + ':/usr/bin:/bin', RUNNER_TEMP: root,
+          GITHUB_OUTPUT: output, GITHUB_ENV: join(root, 'env'),
+          OPS: operation, CURL_VARIANT: 'both', LINUX_CLANG: selected},
+      });
+      assert.equal(invocation.error, undefined);
+      assert.equal(invocation.status, 0, invocation.stderr);
+      assert.deepEqual(readFileSync(output, 'utf8').trim().split('\n'),
+        ['-B', 'scripts/native_dependency_cache.py', '--clang', realpathSync(join(bin, actual)), '--target', 'linux-x64']);
+    }
+  } finally {rmSync(root, {recursive: true, force: true});}
 });
 
 // Exercise only the selected shell control flow. No APT, network, compiler or

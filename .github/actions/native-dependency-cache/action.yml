@@ -7,6 +7,9 @@ inputs:
   curl:
     description: resident, model, both, or none
     default: none
+  linux-clang:
+    description: The same compiler command used by the Linux component producer
+    default: clang
 runs:
   using: composite
   steps:
@@ -15,6 +18,7 @@ runs:
       env:
         OPS: ${{ inputs.operation }}
         CURL_VARIANT: ${{ inputs.curl }}
+        LINUX_CLANG: ${{ inputs.linux-clang }}
       run: |
         set -euo pipefail
         case "$OPS" in restore|save) ;; *) exit 1 ;; esac
@@ -22,7 +26,8 @@ runs:
         if [ "$(uname -s)" = Darwin ]; then
           compiler=("$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)" --target darwin-arm64)
         else
-          compiler=("$(realpath /usr/bin/clang-19)" --target linux-x64)
+          linux_clang="$(command -v "$LINUX_CLANG")"
+          compiler=("$(realpath "$linux_clang")" --target linux-x64)
         fi
         python3 -B scripts/native_dependency_cache.py --clang "${compiler[@]}" >> "$GITHUB_OUTPUT"
         printf 'ACTQL_NATIVE_DEPENDENCY_CACHE=%s\n' "$RUNNER_TEMP/actql-native-dependency-builds" >> "$GITHUB_ENV"
