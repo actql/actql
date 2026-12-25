@@ -336,6 +336,7 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
     InvalidSourceRequest => HttpInvalidResponse
     Wait(_) => HttpRetryWaitFailed
     Charge(issue) => native_local_http_source_charge_failure(issue)
+    ReadScope(SourceAccountDenied) => AccountDenied
     ReadScope(SourceDelegationUnavailable) => DelegationUnavailable
     ReadScope(AuthorizationDenied)
     | Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))

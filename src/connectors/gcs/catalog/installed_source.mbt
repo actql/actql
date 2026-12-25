@@ -101,21 +101,24 @@ fn gcs_keyed_http_codec(
       Ok({
         request,
         accept: receipt => {
-          guard target.admit_metadata_response(
+          let metadata = match
+            target.admit_metadata_response(
               receipt,
               limits.response_bytes.to_int64(),
               gcs_source_object_limits(limits),
-            )
-            is Ok(metadata) &&
-            metadata.media_type == catalog.scope.media_type &&
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(gcs_keyed_http_response_issue(issue))
+          }
+          guard metadata.media_type == catalog.scope.media_type &&
             target.media_request(metadata) is Some(request) else {
             return Err(InvalidResponse)
           }
           Ok({
             request,
             accept: async fn(receipt, charge, current, yield_turn) noraise {
-              guard metadata.check_media_response(receipt) is Ok(_) else {
-                return Err(InvalidResponse)
+              if metadata.check_media_response(receipt) is Err(issue) {
+                return Err(gcs_keyed_http_response_issue(issue))
               }
               verify_gcs_stored_content(
                 metadata,
@@ -137,6 +140,16 @@ fn gcs_keyed_http_codec(
         },
       })
     },
+  }
+}
+
+///|
+fn gcs_keyed_http_response_issue(
+  issue : GcsStoredResponseIssue,
+) -> @local.InstalledHttpSourceCodecIssue {
+  match issue {
+    VersionMismatch | Metadata(VersionMismatch) => IdentityMismatch
+    _ => InvalidResponse
   }
 }
 

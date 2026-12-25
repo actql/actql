@@ -1618,6 +1618,7 @@ pub fn NativeClientValuesWorkFailure::retained_carrier_run_definition(Self) -> S
 
 pub(all) enum NativeClientValuesWorkIssue {
   AuthorizationDenied
+  SourceAccountDenied
   SourceDelegationUnavailable
   UnsupportedProfile
   Configuration
@@ -4414,6 +4415,7 @@ pub enum NativeLocalSourceReadFailure {
   FileCapacity(@physical_resources.PublicationByteRefusal)
   HttpStatus(Int32)
   HttpRequestLimit
+  HttpDurationLimit
   HttpProviderQuotaExhausted
   HttpPageLimit
   HttpResponseLimit

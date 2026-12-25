@@ -161,16 +161,20 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read_with_authorization(
       return Err(CustodyLost)
     }
     let direct_current = () => {
-      guard self.work_allowed_in_original_read(source, captured, host, material) else {
-        return Err(NativeClientValuesWorkIssue::AuthorizationDenied)
-      }
-      match metadata {
+      let outcome = match metadata {
         None => Ok(())
         Some(original) =>
           self.authorize_metadata_in_original_read(
             original, captured, host, material,
           )
       }
+      if outcome is Err(SourceAccountDenied) {
+        return outcome
+      }
+      guard self.work_allowed_in_original_read(source, captured, host, material) else {
+        return Err(NativeClientValuesWorkIssue::AuthorizationDenied)
+      }
+      outcome
     }
 
     // The existing Journal operations invoke current before their read or
@@ -264,7 +268,7 @@ fn authorize_http_source_metadata(
   match (site, current) {
     (@authorization.Allow(_), @authorization.Allow(_)) => Ok(())
     (@authorization.Deny(_), _) | (_, @authorization.Deny(_)) =>
-      Err(AuthorizationDenied)
+      Err(SourceAccountDenied)
     _ => Err(SourceDelegationUnavailable)
   }
 }

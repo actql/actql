@@ -26,11 +26,11 @@ test "HTTP Source metadata delegation preserves denial precedence" {
   )
   assert_true(
     authorize_http_source_metadata(delegated, denied)
-    is Err(AuthorizationDenied),
+    is Err(SourceAccountDenied),
   )
   assert_true(
     authorize_http_source_metadata(denied, delegated)
-    is Err(AuthorizationDenied),
+    is Err(SourceAccountDenied),
   )
 }
 

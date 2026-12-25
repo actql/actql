@@ -182,6 +182,55 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     first.request.path,
     "/storage/v1/b/actql-fixture/o/test%2Fitem.pdf?generation=9007199254740993&ifGenerationMatch=9007199254740993",
   )
+  let metadata : @http.Receipt = {
+    use_cid: "metadata-use",
+    response: {
+      accepted: true,
+      status: 200,
+      headers: [],
+      body: (
+        #|{"bucket":"actql-fixture","name":"test/item.pdf","generation":"9007199254740993","metageneration":"7","size":"9","contentType":"application/pdf","crc32c":"4waSgw=="}
+      )
+      |> @utf8.encode,
+    },
+  }
+  let media = (first.accept)(metadata).unwrap()
+  assert_eq(
+    media.request.path,
+    first.request.path + "&alt=media&ifMetagenerationMatch=7",
+  )
+  let foreign_header = {
+    ..metadata,
+    response: {
+      ..metadata.response,
+      headers: [("x-goog-metageneration", "8")],
+    },
+  }
+  assert_true((first.accept)(foreign_header) is Err(IdentityMismatch))
+  let foreign_generation = {
+    ..metadata,
+    response: {
+      ..metadata.response,
+      body: @utf8.encode(
+        (
+          #|{"bucket":"actql-fixture","name":"test/item.pdf","generation":"9007199254740994","metageneration":"7","size":"9","contentType":"application/pdf","crc32c":"4waSgw=="}
+        ),
+      ),
+    },
+  }
+  assert_true((first.accept)(foreign_generation) is Err(IdentityMismatch))
+  let invalid_generation = {
+    ..metadata,
+    response: {
+      ..metadata.response,
+      body: @utf8.encode(
+        (
+          #|{"bucket":"actql-fixture","name":"test/item.pdf","generation":"invalid","metageneration":"7","size":"9","contentType":"application/pdf","crc32c":"4waSgw=="}
+        ),
+      ),
+    },
+  }
+  assert_true((first.accept)(invalid_generation) is Err(InvalidResponse))
   assert_true((keyed.prepare)(key, "test/other.pdf") is Err(IdentityMismatch))
   assert_true(
     admit_gcs_registered_http_source(

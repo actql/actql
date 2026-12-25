@@ -1189,7 +1189,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     Err(failure) => {
       let (issue, diagnostic) = match
         (access.base.primary, acquisition_failure) {
-        (Some(AuthorizationDenied as issue), Some(_)) =>
+        (Some(SourceAccountDenied as issue), Some(_)) =>
           (
             NativeClientSourceWorkIssue::OriginalOperation(issue),
             Some(NativeLocalSourceReadFailure::AccountDenied),

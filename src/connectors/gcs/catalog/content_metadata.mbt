@@ -8,6 +8,7 @@
 pub(all) enum ContentMetadataIssue {
   InvalidMetadata
   MetadataMismatch
+  VersionMismatch
   RepresentationUnsupported
   InvalidDigest
 }
@@ -64,7 +65,8 @@ pub fn admit_gcs_content_metadata(
   }
   guard metadata_text(object, "bucket", limits.max_bytes) == Some(bucket) &&
     metadata_text(object, "name", limits.max_bytes) == Some(name) &&
-    metadata_text(object, "generation", limits.max_bytes) == Some(generation) &&
+    metadata_text(object, "generation", 20) is Some(observed_generation) &&
+    content_decimal(observed_generation, positive=true) &&
     metadata_text(object, "metageneration", 20) is Some(metageneration) &&
     content_decimal(metageneration, positive=true) &&
     metadata_text(object, "size", 20) is Some(size) &&
@@ -73,6 +75,7 @@ pub fn admit_gcs_content_metadata(
     upload_text(media_type, 1024) else {
     return Err(MetadataMismatch)
   }
+  guard observed_generation == generation else { return Err(VersionMismatch) }
   // There is no binary64 conversion of the provider's integer text.
   guard @scalar.read_decimal_int64(size) is Ok(size_bytes) &&
     size_bytes <= max_content_bytes else {

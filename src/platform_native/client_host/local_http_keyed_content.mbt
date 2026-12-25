@@ -1,8 +1,61 @@
 ///|
-type InstalledKeyedContentExchange = async (@connector_io.Request, Int32) -> Result[
-  (@connector_io.Receipt, @rows.RowPageCharge),
+type InstalledKeyedContentExchange[Charge] = async (
+  @connector_io.Request,
+  Int32,
+) -> Result[(@connector_io.Receipt, Charge), NativeLocalSourceReadFailure] noraise
+
+///|
+fn keyed_http_read_remaining_ms(
+  current : Bool,
+  started : Int64,
+  deadline : Int64,
+  now : Int64,
+) -> Result[Int64, NativeLocalSourceReadFailure] {
+  guard current && now >= started else { return Err(SourceUnavailable) }
+  guard now < deadline else { return Err(HttpDurationLimit) }
+  Ok(deadline - now)
+}
+
+///|
+fn keyed_http_lookup_failure(
+  issue : @host.ClientKeyedRequestIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    LookupLimit("duration_ms") | Physical(DurationLimit) => HttpDurationLimit
+    LookupLimit(
+      "network_attempts"
+      | "request_bytes_per_attempt"
+      | "total_request_bytes",
+    )
+    | Physical(AttemptLimit) => HttpRequestLimit
+    LookupLimit("total_response_wire_bytes" | "total_response_decoded_bytes") =>
+      HttpResponseLimit
+    _ => SourceUnavailable
+  }
+}
+
+///|
+async fn[Charge] read_installed_keyed_http_media(
+  prepared : @local.InstalledHttpKeyedMetadata,
+  exchange : InstalledKeyedContentExchange[Charge],
+  consume_metadata : (Charge) -> Result[Unit, NativeLocalSourceReadFailure],
+) -> Result[
+  (@local.InstalledHttpKeyedMedia, @connector_io.Receipt, Charge),
   NativeLocalSourceReadFailure,
-] noraise
+] noraise {
+  let (original, charge) = match exchange(prepared.request, 0) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if consume_metadata(charge) is Err(issue) {
+    return Err(issue)
+  }
+  let media = match (prepared.accept)(original) {
+    Ok(value) => value
+    Err(issue) => return Err(installed_http_source_codec_failure(issue))
+  }
+  exchange(media.request, 1).map(pair => (media, pair.0, pair.1))
+}
 
 ///|
 fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
@@ -95,7 +148,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
         return Err(SourceUnavailable)
       }
       guard (input.locate)() is Ok(locator) && current() else {
-        return Err(HttpIdentityMismatch)
+        return Err(SourceUnavailable)
       }
       let prepared = match (definition.prepare)(key, locator) {
         Ok(value) => value
@@ -105,9 +158,11 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
       let started = native_file_monotonic_now()
       guard started >= 0L else { return Err(SourceUnavailable) }
       let read_deadline = started + definition.duration_ms.to_int64()
+      let read_remaining = now => {
+        keyed_http_read_remaining_ms(current(), started, read_deadline, now)
+      }
       let within_read = () => {
-        let now = native_file_monotonic_now()
-        current() && now >= started && now < read_deadline
+        read_remaining(native_file_monotonic_now()) is Ok(_)
       }
       let physical = transport()
       let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
@@ -126,12 +181,11 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
         }
         true
       })
-      let exchange : InstalledKeyedContentExchange = async fn(
+      let exchange : InstalledKeyedContentExchange[@rows.RowPageCharge] = async fn(
         request,
         ordinal,
       ) noraise {
         let declared = definition.operation
-        guard within_read() else { return Err(SourceUnavailable) }
         guard request.operation == declared.name &&
           declared.verb is Get &&
           request.verb is Get &&
@@ -180,15 +234,20 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
           credential: material,
         }
         let now = native_file_monotonic_now()
-        guard @host.client_keyed_request_remaining_ms(input.request, now)
-          is Ok(allowance) &&
-          allowance > 0L else {
-          return Err(HttpRequestLimit)
+        let local_allowance = match read_remaining(now) {
+          Ok(remaining) => remaining
+          Err(issue) => return Err(issue)
+        }
+        let allowance = match
+          @host.client_keyed_request_remaining_ms(input.request, now) {
+          Ok(remaining) if remaining > 0L => remaining
+          Ok(_) => return Err(HttpDurationLimit)
+          Err(issue) => return Err(keyed_http_lookup_failure(issue))
         }
         // The original grant still owns authorization. Narrow only its
         // transport expiry with the checked keyed Work's remaining time.
         let deadline = @env.now().reinterpret_as_int64() +
-          Int64::min(allowance, read_deadline - now)
+          Int64::min(allowance, local_allowance)
         let exchange = prepare_native_local_http_source_exchange(
           journal,
           issuer,
@@ -222,14 +281,23 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
           ]),
         ).stringify()
         let request_bytes = @utf8.encode(request_wire).length().to_int64()
-        guard @host.observe_client_keyed_request_attempt(
+        if @host.observe_client_keyed_request_attempt(
             input.request,
             request_bytes,
             now,
           )
-          is Ok(_) &&
-          @rows.begin_keyed_row_run_response_attempt(run, acquisition) is Ok(_) else {
-          return Err(HttpRequestLimit)
+          is Err(issue) {
+          return Err(keyed_http_lookup_failure(issue))
+        }
+        if @rows.begin_keyed_row_run_response_attempt(run, acquisition)
+          is Err(issue) {
+          return Err(
+            match issue {
+              Physical(AttemptLimit) => HttpRequestLimit
+              Physical(DurationLimit) => HttpDurationLimit
+              issue => native_local_http_source_charge_failure(issue)
+            },
+          )
         }
         observe_native_local_http_source_row(
           exchange,
@@ -256,20 +324,12 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
         .map(pair => (pair.0.response, pair.1))
         .map_err(issue => issue.source_failure(physical.failure))
       }
-      let (original_metadata, metadata_charge) = match
-        exchange(prepared.request, 0) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if @rows.consume_row_run_observation_charge(run, metadata_charge)
-        is Err(issue) {
-        return Err(native_local_http_source_charge_failure(issue))
-      }
-      let media = match (prepared.accept)(original_metadata) {
-        Ok(value) => value
-        Err(issue) => return Err(installed_http_source_codec_failure(issue))
-      }
-      let (original_media, media_charge) = match exchange(media.request, 1) {
+      let (media, original_media, media_charge) = match
+        read_installed_keyed_http_media(prepared, exchange, charge => {
+          @rows.consume_row_run_observation_charge(run, charge).map_err(
+            native_local_http_source_charge_failure,
+          )
+        }) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

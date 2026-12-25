@@ -265,33 +265,32 @@ fn NativeLocalHttpSourceAccess::metadata_current(
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return false
   }
-  let check = authorized => {
-    match authorized() {
-      Ok(_) => (self.current)()
-      Err(NativeClientValuesWorkIssue::AuthorizationDenied as issue) => {
-        // The physical guard only sees false. Keep this Read's Account denial
-        // on the original Work so its terminal report preserves the cause.
-        scope.access.base.retain(issue) |> ignore
-        false
-      }
-      Err(_) => false
-    }
+  let check = (authorized : () -> Result[Unit, NativeClientValuesWorkIssue]) => {
+    authorized().map(_ => (self.current)())
   }
   match scope.phase {
     SourceExecution =>
-      self.with_original_read_authorization(
-        journal,
-        check,
-        metadata=Some(metadata),
-      )
-      is Ok(true)
+      match
+        self.with_original_read_authorization(
+          journal,
+          check,
+          metadata=Some(metadata),
+        ) {
+        Ok(Ok(current)) => current
+        Ok(Err(SourceAccountDenied as issue)) => {
+          // Keep the Account outcome only after the original Read returned.
+          scope.access.base.retain(issue) |> ignore
+          false
+        }
+        _ => false
+      }
     OriginalReadBorrowed =>
       scope.access.base.in_original_read_with_authorization(
         (_, authorized) => Ok(check(authorized)),
         source=scope.access.source,
         metadata=Some(metadata),
       )
-      is Ok(true)
+      is Ok(Ok(true))
   }
 }
 

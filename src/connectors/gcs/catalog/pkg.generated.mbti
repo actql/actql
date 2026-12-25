@@ -208,6 +208,7 @@ pub async fn[Cause] verify_gcs_stored_content(GcsContentMetadata, Bytes, (Int32)
 pub(all) enum ContentMetadataIssue {
   InvalidMetadata
   MetadataMismatch
+  VersionMismatch
   RepresentationUnsupported
   InvalidDigest
 }

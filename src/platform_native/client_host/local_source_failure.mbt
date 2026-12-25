@@ -5,6 +5,7 @@ pub enum NativeLocalSourceReadFailure {
   FileCapacity(@resources.PublicationByteRefusal)
   HttpStatus(Int32)
   HttpRequestLimit
+  HttpDurationLimit
   HttpProviderQuotaExhausted
   HttpPageLimit
   HttpResponseLimit
@@ -47,6 +48,8 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
     }
     HttpRequestLimit =>
       ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its request limit")
+    HttpDurationLimit =>
+      ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its duration limit")
     HttpPageLimit =>
       ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its page limit")
     HttpResponseLimit =>
