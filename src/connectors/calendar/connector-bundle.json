@@ -4,11 +4,22 @@
     "revision": "calendar/0.1",
     "providerBundle": "connectors/calendar/host_node",
     "responseHeaders": [],
-    "assets": ["src/connectors/calendar/calendars-list.json"]
+    "assets": [
+      "src/connectors/calendar/calendars-list.json"
+    ]
   },
   "acquisition": {
     "moonbit": {
       "profileVersion": "actql-installed-calendar-source/0.1"
     }
+  },
+  "moonbitData": {
+    "package": "catalog",
+    "declarations": {
+      "calendar_list_original": "calendars-list.json"
+    },
+    "original": [
+      "calendar_list_original"
+    ]
   }
 }

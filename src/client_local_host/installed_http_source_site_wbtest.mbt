@@ -89,7 +89,7 @@ test "installed HTTP Source Site binds the same serialized HTTPS authority on bo
       "https://service.example.", "https://[::1]", "https://[::1]:8443", "https://[::]",
       "https://[2001:db8::1:0:0:1]", "https://[2001:db8:0:1:2:3:4:5]", "https://[::ffff:c000:280]",
     ] {
-    assert_true(canonical_installed_http_source_origin(origin), msg=origin)
+    assert_true(@http.rest_https_origin_valid(origin), msg=origin)
   }
   for
     origin in [
@@ -105,7 +105,7 @@ test "installed HTTP Source Site binds the same serialized HTTPS authority on bo
       "https://[1::2::3]", "https://[]", "https://name!part.example", "https://.example",
       "https://name..example",
     ] {
-    assert_false(canonical_installed_http_source_origin(origin), msg=origin)
+    assert_false(@http.rest_https_origin_valid(origin), msg=origin)
   }
 }
 

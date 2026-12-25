@@ -96,7 +96,17 @@ pub fn rest_cursor_value((Array[String]) -> Result[@decode_core.Cursor?, RestPag
 
 pub fn rest_first_position(RestPagination) -> RestPagePosition
 
+pub fn rest_get_parameter_valid(String) -> Bool
+
+pub fn rest_get_path_valid(String, Int32) -> Bool
+
+pub fn rest_https_authority_valid(String) -> Bool
+
+pub fn rest_https_origin_valid(String) -> Bool
+
 pub fn rest_next_position(RestPagination, RestPagePosition, @decode_core.Cursor, Bytes, Array[(String, String)], origin~ : String, path~ : String, row_count~ : Int32, requested_rows~ : Int32, max_continuation_bytes~ : Int32) -> Result[RestPagePosition, RestPageIssue]
+
+pub fn rest_request_text_valid(String, Bool) -> Bool
 
 pub fn retry_after_delay_ms(Array[CredentialObservedHeader], Int64) -> Int64?
 

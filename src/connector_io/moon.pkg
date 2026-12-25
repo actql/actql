@@ -9,6 +9,7 @@ import {
   "moonbitlang/core/async/cond_var",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/hashset",
+  "moonbitlang/core/string",
 }
 
 import {

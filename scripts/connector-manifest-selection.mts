@@ -14,7 +14,7 @@ export type ConnectorDeclarations = {
   host?: {installation: JsonObject};
   portableAcquisitionPackage?: string;
   portableReadRequestsPackage?: string;
-  moonbitData?: {package: string; declarations: Record<string, string>};
+  moonbitData?: {package: string; declarations: Record<string, string>; original: string[]};
 };
 export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
 
@@ -126,13 +126,16 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   if (value.moonbitData !== undefined) {
     const selected = value.moonbitData;
     const invalid = () => new Error("Invalid portable connector data declaration: " + path);
-    if (result.host === undefined || !record(selected) || !hasOnly(selected, ['package', 'declarations']) ||
+    if (result.host === undefined || !record(selected) || !hasOnly(selected, ['package', 'declarations', 'original']) ||
         !identifier(selected.package) || !record(selected.declarations)) throw invalid();
     const entries = Object.entries(selected.declarations);
     if (entries.length === 0 || !entries.every(([name, file]) =>
       identifier(name) && typeof file === 'string' && /^[a-z][a-z0-9_-]*\.json$/.test(file))) throw invalid();
+    const original = selected.original ?? [];
+    if (!Array.isArray(original) || new Set(original).size !== original.length ||
+        !original.every(name => identifier(name) && Object.hasOwn(selected.declarations as JsonObject, name))) throw invalid();
     result.moonbitData = {package: selected.package,
-      declarations: Object.fromEntries(entries) as Record<string, string>};
+      declarations: Object.fromEntries(entries) as Record<string, string>, original};
   }
   if (Object.keys(result).length === 0) throw new Error(`Missing Connector roles: ${path}`);
   return result;

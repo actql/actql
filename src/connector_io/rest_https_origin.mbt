@@ -1,4 +1,23 @@
 ///|
+/// A credential targets an HTTPS authority. The operation supplies its path.
+pub fn rest_https_authority_valid(value : String) -> Bool {
+  value.length() > 8 &&
+  value.length() <= 2048 &&
+  value.has_prefix("https://") &&
+  value
+  .clamped_view(start=8)
+  .iter()
+  .all(character => {
+    character != '/' &&
+    character != '@' &&
+    character != '#' &&
+    character != '?' &&
+    character != '\u{0}' &&
+    !character.is_whitespace()
+  })
+}
+
+///|
 fn canonical_http_origin_decimal(value : StringView, ceiling : Int32) -> Bool {
   guard !value.is_empty() &&
     value.length() <= 5 &&
@@ -119,8 +138,8 @@ fn canonical_http_origin_ipv6(host : StringView) -> Bool {
 ///|
 /// A Site binds the serialized HTTPS authority bytes across the two physical
 /// HTTP ports. Reject spellings that a transport would rewrite before sending.
-fn canonical_installed_http_source_origin(origin : String) -> Bool {
-  guard @credential.valid_origin(origin) else { return false }
+pub fn rest_https_origin_valid(origin : String) -> Bool {
+  guard rest_https_authority_valid(origin) else { return false }
   let authority = origin.clamped_view(start=8)
   if authority.has_prefix("[") {
     guard authority.clamped_view(start=1).split_once("]")

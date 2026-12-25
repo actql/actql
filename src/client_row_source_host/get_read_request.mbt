@@ -56,87 +56,6 @@ priv suberror GetReadStop {
 }
 
 ///|
-fn get_read_parameter(name : String) -> Bool {
-  if name.is_empty() {
-    return false
-  }
-  for index in 0..<name.length() {
-    let c = name[index]
-    let alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
-    if !alpha && (index == 0 || !((c >= '0' && c <= '9') || c == '_')) {
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn get_read_no_control(text : String, space : Bool) -> Bool {
-  if @scalar.unicode_scalar_count(text) is None {
-    return false
-  }
-  for index in 0..<text.length() {
-    let c = text[index]
-    if c <= (if space { ' ' } else { '\u{001f}' }) || c == '\u{007f}' {
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn get_read_path(path : String, bound : Int32) -> Bool {
-  if !path.has_prefix("/") ||
-    path.has_prefix("//") ||
-    !get_read_no_control(path, true) ||
-    @scalar.admit_utf8_length(path, bound) is Err(_) {
-    return false
-  }
-  for index in 0..<path.length() {
-    // Keep the author's existing exact URL-path contract: no implicit
-    // WHATWG percent-encoding or dot-segment normalization is permitted.
-    let c = path[index]
-    if c > '~' ||
-      c == '\\' ||
-      c == '?' ||
-      c == '#' ||
-      c == '"' ||
-      c == '<' ||
-      c == '>' ||
-      c == '`' ||
-      c == '{' ||
-      c == '}' {
-      return false
-    }
-    if path[index] == '%' && index <= path.length() - 3 {
-      let a = path[index + 1]
-      let b = path[index + 2]
-      if (a == '2' && (b == 'f' || b == 'F' || b == 'e' || b == 'E')) ||
-        (a == '5' && (b == 'c' || b == 'C')) {
-        return false
-      }
-    }
-  }
-  let mut segment = 1
-  let mut end = 1
-  while end <= path.length() {
-    if end == path.length() || path[end] == '/' {
-      let length = end - segment
-      if (length == 1 && path[segment] == '.') ||
-        (length == 2 && path[segment] == '.' && path[segment + 1] == '.') {
-        return false
-      }
-      if end == path.length() {
-        break
-      }
-      segment = end + 1
-    }
-    end += 1
-  }
-  true
-}
-
-///|
 fn get_read_header(
   name : String,
   value : String,
@@ -213,9 +132,9 @@ fn append_get_read_query(
   value : String,
   limits : RowSourceGetReadLimits,
 ) -> Unit raise GetReadStop {
-  if !get_read_parameter(name) ||
+  if !@http.rest_get_parameter_valid(name) ||
     value.length() > limits.max_query_value_units ||
-    !get_read_no_control(value, false) {
+    !@http.rest_request_text_valid(value, false) {
     raise GetReadStop(InvalidQuery)
   }
   if get_read_name_taken(query, cursor, name) {
@@ -231,7 +150,7 @@ fn check_get_read_page_size(
   parameter : String,
   limit : Int32,
 ) -> Unit raise GetReadStop {
-  if limit <= 0 || !get_read_parameter(parameter) {
+  if limit <= 0 || !@http.rest_get_parameter_valid(parameter) {
     raise GetReadStop(InvalidPageSize)
   }
   if get_read_name_taken(query, cursor, parameter) {
@@ -269,10 +188,10 @@ pub fn admit_row_source_get_definition(
   if !get_read_limits_valid(limits) {
     return Err(InvalidLimits)
   }
-  if cursor_parameter is Some(name) && !get_read_parameter(name) {
+  if cursor_parameter is Some(name) && !@http.rest_get_parameter_valid(name) {
     return Err(InvalidCursor)
   }
-  if !get_read_path(path, limits.max_path_bytes) {
+  if !@http.rest_get_path_valid(path, limits.max_path_bytes) {
     return Err(InvalidPath)
   }
   if fixed_query.length() > limits.max_query_pairs {
@@ -317,7 +236,7 @@ pub fn admit_row_source_get_read(
   if !get_read_limits_valid(limits) || bytes.length() > limits.max_bytes {
     return Err(InvalidLimits)
   }
-  if cursor_parameter is Some(name) && !get_read_parameter(name) {
+  if cursor_parameter is Some(name) && !@http.rest_get_parameter_valid(name) {
     return Err(InvalidCursor)
   }
   let original = Bytes::makei(bytes.length(), index => bytes[index])
@@ -351,7 +270,7 @@ pub fn admit_row_source_get_read(
       raise GetReadStop(InvalidRead)
     }
     let path = get_read_text(read, "path")
-    if !get_read_path(path, limits.max_path_bytes) {
+    if !@http.rest_get_path_valid(path, limits.max_path_bytes) {
       raise GetReadStop(InvalidPath)
     }
     let query : Array[(String, String)] = []

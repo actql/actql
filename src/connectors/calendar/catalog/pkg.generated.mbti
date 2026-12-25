@@ -56,13 +56,13 @@ pub fn calendar_free_busy_schema_wire(Int32, Int32, Int32) -> Result[String, Cal
 
 pub fn calendar_list_definition() -> @declared_list.ListSpec[Unit]
 
-pub fn calendar_list_page_size_limit() -> Int32
-
 pub fn calendar_respond_body(CalendarRespondRequest) -> String
 
 pub fn calendar_respond_info(CalendarRespondRequest) -> CalendarRespondInfo
 
 pub fn calendar_respond_matches_target(CalendarRespondRequest, Bytes) -> Bool
+
+pub fn calendar_rest_list() -> @declared_list.RestListDefinition
 
 pub fn prepare_calendar_events_query(String, String, String, String, @calendar_profile.Profile, CalendarEventsLimits) -> Result[CalendarEventsQuery, CalendarEventsIssue]
 

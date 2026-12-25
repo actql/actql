@@ -18,6 +18,8 @@ pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contrac
 
 pub fn admit_response(Bytes, Int32, Int32, Int32, keys? : ResponseKeys) -> Result[PageInput, ListIssue]
 
+pub fn admit_rest_list_definition(Bytes, String, derived? : (String) -> ((RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue])?) -> Result[RestListDefinition, RestListDefinitionIssue]
+
 pub fn bounded_identity_field(@decode_core.ObjectView, String, Int32) -> Result[String, ListIssue]
 
 pub fn column(String, @value_contract.Primitive, Array[String], nullable? : Bool) -> Column
@@ -234,6 +236,23 @@ pub(all) struct RequestSpec {
 pub(all) enum ResponseKeys {
   NormalizeKeys
   PreserveKeys
+}
+
+pub(all) struct RestListDefinition {
+  connector : String
+  origin : String
+  list : ListSpec[Unit]
+  page_limit : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RestListDefinitionIssue {
+  InvalidDocument
+  InvalidConnector
+  InvalidResource
+  InvalidRequest
+  InvalidPagination
+  InvalidFields
 }
 
 pub struct RowInput {

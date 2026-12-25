@@ -1,12 +1,20 @@
 ///|
 pub fn calendar_list_definition() -> @list.ListSpec[Unit] {
-  let list = declared_calendar_list(check_row=Some(check_list_entry))
-  { ..list, check_page: Some((_, root) => check_list_kind(root)), }
+  calendar_rest_list().list
 }
 
 ///|
-pub fn calendar_list_page_size_limit() -> Int32 {
-  declared_calendar_list_page_limit
+pub fn calendar_rest_list() -> @list.RestListDefinition {
+  let definition = @list.admit_rest_list_definition(
+    @utf8.encode(calendar_list_original),
+    "calendars",
+  ).unwrap()
+  let list = {
+    ..definition.list,
+    check_page: Some((_, root) => check_list_kind(root)),
+    check_row: Some(check_list_entry),
+  }
+  { ..definition, list, }
 }
 
 ///|
