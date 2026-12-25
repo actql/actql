@@ -7,7 +7,6 @@ import {execFile, execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -207,8 +206,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
   const mixedProfilePath = join(root, 'duckdb-source-profile.json');
   let duckdb: DuckDB | undefined;
   if (mixedSource) {
-    duckdb = createRequire(join(repository,
-      'adapters/connectors/duckdb/node/package.json'))('@duckdb/node-api') as DuckDB;
+    ({duckdb} = installedDuckDbFixtureProvider());
     const database = join(root, 'mixed-source.duckdb');
     const instance = await duckdb.DuckDBInstance.create(database);
     const connection = await instance.connect();
@@ -1183,8 +1181,7 @@ testAdopted('mixed GitHub and DuckDB captures feed a retained Events window', as
   const open = await setup.adoptMixed(['windowed', 'consumed'], {observe: cleanups.observe});
   assert.ok(setup.duckdb);
   const database = join(setup.root, 'state', 'mixed-source.duckdb');
-  const {duckdb} = installedDuckDbFixtureProvider();
-  const provider = observeTwoSourceProvider(duckdb, {mixed: database});
+  const provider = observeTwoSourceProvider(setup.duckdb, {mixed: database});
   t.after(() => provider.restore());
   const document = useDuckDBAsSecondSource(twoSourceEventsWindowProgram());
   document.id = 'github-duckdb-retained-events-window';
