@@ -17,6 +17,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpCredentialDenied
   SourceUnavailable
   HttpRetryWaitFailed
+  ComputeRowLimit
   ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied
@@ -79,6 +80,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       (
         "ACTQL_E_SOURCE_RETRY_UNAVAILABLE", "The Source read could not wait for its next request",
       )
+    ComputeRowLimit => native_local_compute_row_limit_diagnostic()
     ComputeSearchLimit(dimension) =>
       (
         "ACTQL_E_EXECUTION_LIMIT",
@@ -96,6 +98,11 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       (code, "The selected Compute engine does not support this operation")
     }
   }
+}
+
+///|
+pub fn native_local_compute_row_limit_diagnostic() -> (String, String) {
+  ("ACTQL_E_EXECUTION_LIMIT", "Compute exceeded its row execution limit")
 }
 
 ///|

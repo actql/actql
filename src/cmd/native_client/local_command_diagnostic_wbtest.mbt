@@ -543,7 +543,7 @@ test "File Work primary keeps the actual closed reserve cause across cleanup" {
       LocalExecution(
         Driver(Configuration(Guard(Execution(Rows(987654321, RowLimit))))),
       ),
-      "LocalOriginalSourceWorkUnavailable:compute-driver-row-limit",
+      "ACTQL_E_EXECUTION_LIMIT",
     ),
     (
       LocalExecution(

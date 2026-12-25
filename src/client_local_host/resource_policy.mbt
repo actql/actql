@@ -157,10 +157,10 @@ pub fn client_local_capacity_refusal(
 }
 
 ///|
-// Installed source-free Compute work policy. This is a finite counter limit,
-// not physical backing, currentness, permission or a replacement Ledger.
+// With no installation limit, Compute uses the counter's representation
+// bound, just as materializing owners do. Physical backing is reserved separately.
 fn client_local_source_free_max_work(selected : Int32?) -> Int32? {
-  let work = selected.unwrap_or(20000000)
+  let work = client_local_materialized_work_limit(selected)
   if work > 0 {
     Some(work)
   } else {

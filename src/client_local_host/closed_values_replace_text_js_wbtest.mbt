@@ -108,6 +108,6 @@ test "closed Replace refuses another original graph exhausted work and unknown T
       )
       is None,
     )
-    assert_eq(plan.values.max_text_bytes, plan.values.max_work)
+    assert_eq(plan.values.max_text_bytes, 20000000)
   }
 }

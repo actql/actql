@@ -80,6 +80,20 @@ test "Source terminal retention separates row rejection from unavailable executi
         terminal || row is RowLimit,
       )
       assert_eq(
+        original_source_compute_refusal(issue).map(failure => {
+          failure.diagnostic()
+        }),
+        if row is RowLimit {
+          Some(
+            (
+              "ACTQL_E_EXECUTION_LIMIT", "Compute exceeded its row execution limit",
+            ),
+          )
+        } else {
+          None
+        },
+      )
+      assert_eq(
         resident_source_compute_data_rejected(
           Work(Compute(Dispatch(Run(Compute(compute))))),
         ),

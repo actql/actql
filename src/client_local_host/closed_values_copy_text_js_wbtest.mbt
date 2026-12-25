@@ -72,7 +72,7 @@ test "closed temporal copies reject new intermediate or predicate Text" {
       )
       is None,
     )
-    assert_eq(plan.values.max_text_bytes, plan.values.max_work)
+    assert_eq(plan.values.max_text_bytes, 20000000)
   }
 }
 
@@ -164,7 +164,7 @@ test "closed copy Text keeps new Text expressions on their original independent 
     )
     is None,
   )
-  assert_eq(plan.values.max_text_bytes, plan.values.max_work)
+  assert_eq(plan.values.max_text_bytes, 20000000)
 }
 
 ///|

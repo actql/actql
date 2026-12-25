@@ -2046,8 +2046,13 @@ test "collection original Request publishes 9999 with explicit finite work" {
 }
 
 ///|
-test "collection original Request default work refusal retains bounded cleanup" {
-  collection_request_publication_case(100000, false, expect_work_refusal=true)
+test "collection original Request explicit work refusal retains bounded cleanup" {
+  collection_request_publication_case(
+    100000,
+    false,
+    source_free_max_work=Some(20000000),
+    expect_work_refusal=true,
+  )
 }
 
 ///|
@@ -2301,7 +2306,7 @@ fn collection_request_publication_case(
   }
   assert_eq(
     plan.capacity_plan.values.max_work,
-    source_free_max_work.unwrap_or(20000000),
+    source_free_max_work.unwrap_or(2147483647),
   )
   assert_eq(
     plan.capacity_plan.execution.rows.output_values.max_work,
@@ -2312,8 +2317,8 @@ fn collection_request_publication_case(
     plan.capacity_plan.values.max_work,
   )
   assert_eq(
-    parent.program_source_free_max_work,
-    Some(plan.capacity_plan.values.max_work),
+    parent.program_source_free_work_selection,
+    Some(source_free_max_work),
   )
   if source_free_max_work is Some(selected) {
     assert_eq(plan.capacity_plan.imports.values.max_work, selected)
@@ -3261,7 +3266,7 @@ fn collection_request_publication_case(
         return
       }
       if expect_work_refusal {
-        assert_true(source_free_max_work is None)
+        assert_eq(source_free_max_work, Some(20000000))
         assert_true(
           local_values_execution_failure_issue(failure)
           // The original managed diagnostic retains the exact selected policy,
@@ -3284,7 +3289,7 @@ fn collection_request_publication_case(
           }
         }
         println(
-          "default-work-refusal cleanupPolls=" +
+          "selected-work-refusal cleanupPolls=" +
           cleanup_polls.to_string() +
           " complete=" +
           cleaned.to_string(),

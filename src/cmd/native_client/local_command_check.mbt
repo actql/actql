@@ -1900,7 +1900,7 @@ fn local_file_row_failure_message(issue : @execution.RowIssue) -> String {
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-input-mismatch"
     InvalidRows =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-invalid-rows"
-    RowLimit => "LocalOriginalSourceWorkUnavailable:compute-driver-row-limit"
+    RowLimit => @local_host.native_local_compute_row_limit_diagnostic().0
     InvalidRowLimits =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-invalid-limits"
     MissingOrderedResourceContext =>

@@ -816,17 +816,14 @@ fn[I] prepare_request_program_module_body_owned(
     retained_output~,
     provider_factory~,
   )
-  let selected_work = match
-    client_local_source_free_max_work(source_free_max_work) {
-    Some(work) => work
-    None => raise Preparation(Policy)
+  guard client_local_source_free_max_work(source_free_max_work) is Some(_) else {
+    raise Preparation(Policy)
   }
   if captured is None {
-    // A retry can supply the default's numeric value explicitly. The
-    // cached Plan must retain the original value-admission work selection.
+    // A retry must retain the original selection and its quote.
     if (
-        owner.program_source_free_max_work is Some(original) &&
-        original != selected_work
+        owner.program_source_free_work_selection is Some(original) &&
+        original != source_free_max_work
       ) ||
       (
         owner.program_source_free is Some(original) &&
@@ -836,7 +833,7 @@ fn[I] prepare_request_program_module_body_owned(
       ) {
       raise Preparation(ForeignOriginal)
     }
-    owner.program_source_free_max_work = Some(selected_work)
+    owner.program_source_free_work_selection = Some(source_free_max_work)
   } else if source_free_max_work is Some(_) {
     raise Preparation(Policy)
   }

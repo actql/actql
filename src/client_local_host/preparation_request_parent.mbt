@@ -216,7 +216,9 @@ struct ClientRequestPreparation[I] {
   // One existing resident output slot for either ordinary or Model emission.
   // Its original sum is moved to the selected Plan, never a parallel cache.
   mut program_compilation : @publication_host.ClientRunCompilation?
-  mut program_source_free_max_work : Int32?
+  // The outer option marks a selected Plan. An omitted limit and an explicit
+  // limit can share a counter bound while quoting Text differently.
+  mut program_source_free_work_selection : Int32??
   mut program_source_free : ClientInstalledManagedSourceFreePreparation?
   mut program_captured : ClientInstalledManagedCapturePlan?
   mut program_model_direct : @publication_host.ClientDirectAcquisitionOccurrences?
@@ -541,7 +543,7 @@ fn[I] begin_request_preparation_original(
     program_artifact_inputs: None,
     program_domain_compilation_inputs: None,
     program_compilation: None,
-    program_source_free_max_work: None,
+    program_source_free_work_selection: None,
     program_source_free: None,
     program_captured: None,
     program_model_direct: None,
@@ -958,7 +960,7 @@ fn[I] retire_request_preparation_payload(
   owner.program_artifact_inputs = None
   owner.program_compilation = None
   owner.program_domain_compilation_inputs = None
-  owner.program_source_free_max_work = None
+  owner.program_source_free_work_selection = None
   owner.program_source_free = None
   owner.program_captured = None
   owner.program_model_direct = None

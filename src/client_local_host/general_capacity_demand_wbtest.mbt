@@ -91,11 +91,8 @@ test "closed text UNION keeps its checked finite demand through installed prepar
   let original = original.unwrap()
   let retained_plan = original.capacity_plan
   assert_eq(retained_plan.execution.rows.max_rows, 4)
-  assert_eq(retained_plan.execution.max_work, 20000000)
-  assert_eq(
-    retained_plan.values.max_text_bytes,
-    retained_plan.execution.max_work,
-  )
+  assert_eq(retained_plan.execution.max_work, 2147483647)
+  assert_eq(retained_plan.values.max_text_bytes, 20000000)
   assert_true(
     retained_plan.imports.values.max_text_bytes >
     retained_plan.values.max_text_bytes,
@@ -241,7 +238,7 @@ test "leaf demand preserves Unicode nullable text and nested fallback budgets" {
     assert_eq(plan.value_node_demand.unwrap().original.flat_json_leaves, flat)
     assert_eq(plan.values.max_text_bytes, if flat { 20000000 } else { 500000 })
     assert_eq(plan.values.max_depth, 100)
-    assert_eq(plan.values.max_work, 20000000)
+    assert_eq(plan.values.max_work, 2147483647)
     assert_eq(
       plan.imports.wire.max_bytes,
       if flat {

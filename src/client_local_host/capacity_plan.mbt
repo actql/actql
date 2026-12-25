@@ -150,6 +150,9 @@ fn client_local_capacity_plan(
       },
     },
   }
+  // Preserve the existing Text quote separately from the default cumulative
+  // Compute work bound. An explicit selection keeps its original quote.
+  let flat_text_quote_bytes = source_free_max_work.unwrap_or(20000000)
   // A checked literal width still configures the per-row decoder and frame.
   // The owned path does not use this quote to cap cumulative data.
   let proven_text_wire = if scalar_demand is None {
@@ -164,22 +167,22 @@ fn client_local_capacity_plan(
             sequences, demand, graph, graph_offset,
           )
           is Some(value) &&
-          value.0 <= values.max_work => Some(value)
+          value.0 <= flat_text_quote_bytes => Some(value)
         None => None
       }
     })
   } else {
     None
   }
-  // Reuse the finite work envelope when quoting a flat unproved Text
-  // relation. Measured allocation can still admit its actual Text.
+  // A flat unproved Text relation uses a finite quote. Measured allocation
+  // can still admit its actual Text.
   let work_text_wire = if proven_text_wire is None &&
     content is None &&
     scalar_demand is None &&
     metered_rows is None &&
     value_node_demand is Some(demand) &&
     demand.original.flat_json_leaves {
-    let text = values.max_work
+    let text = flat_text_quote_bytes
     client_local_json_leaf_wire_byte_bound(demand.nodes, 1, text.to_int64()).map(wire => {
         (text, wire, wire)
       },

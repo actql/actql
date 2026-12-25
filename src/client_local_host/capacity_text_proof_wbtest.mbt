@@ -207,7 +207,7 @@ test "capacity plan funds checked leaf nodes separately from text and Result met
   )
   assert_eq(plan.imports.wire.max_nodes, plan.values.max_nodes + 3)
   assert_eq(plan.imports.wire.max_bytes, 30 + 6 * 20000000 + 3 + 29 * 7)
-  assert_eq(plan.values.max_work, 20000000)
+  assert_eq(plan.values.max_work, 2147483647)
   assert_eq(plan.values.max_text_bytes, 20000000)
   assert_eq(plan.execution.rows.output_values.max_text_bytes, 20000000)
   let selected_rows = plan.execution.rows.max_rows

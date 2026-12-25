@@ -82,8 +82,8 @@ plus 10 customer rows fit the default 100-row budget; 100 plus 10 do not.
 Separate output guards and work, cell, value and byte ceilings still apply.
 
 `installation: {sourceFreeMaxWork: 30000000}` explicitly selects finite
-source-free ordinary Local Compute work. Omission keeps the Core 20,000,000
-limit. The positive signed 32-bit value bounds each applicable cumulative
+source-free ordinary Local Compute work. When omitted, the counter uses its
+signed 32-bit representation bound. The setting bounds each applicable cumulative
 fragment/sequence counter across polls, not the per-poll yield quantum or total
 Run/Host lifetime work. The same selection also bounds the runtime Fragment's
 Root/Demand preparation; it does not issue a second preparation allowance.
