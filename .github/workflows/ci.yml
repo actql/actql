@@ -1428,7 +1428,7 @@ jobs:
           export ACTQL_TEST_GITHUB_SOURCE_SHA="$(git rev-parse HEAD)"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GITHUB_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test \
-            --test-name-pattern='^(Native CLI (approval|submits)|each adopted GitHub Mapping|a declared File feeds|a Model Result feeds|a registered GitHub CREATE (refuses a moved Issue|keeps an unknown reply)|adopted GitHub CREATE retains its first receipt)' \
+            --test-name-pattern='^(Native CLI (approval|submits)|each adopted GitHub Mapping|a declared File feeds|a Model Result feeds|a registered GitHub CREATE (refuses a moved Issue|keeps an unknown reply)|adopted GitHub CREATE retains its first receipt|a registered GitHub CREATE retains one approval checkpoint over (local|https)$|an Account (allow applies one comment without approval|deny stops a comment without an approval checkpoint) over (local|https)$)' \
             adapters/connectors/github/test/github-comment-effect.integration.test.mjs
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
