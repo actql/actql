@@ -2384,6 +2384,9 @@ async fn run_installed_local_submission(
     let cleanup = submission.close_after_physical_children()
     if cleanup is Ok(_) {
       original.forget_submission(submission)
+      if submission.model.submitted_capacity_reply is Some(confirmed) {
+        return confirmed.map_err(issue => Submission(issue))
+      }
     } else {
       slot.stage = ReturnBlocked
       journal.notify_original_read_return()

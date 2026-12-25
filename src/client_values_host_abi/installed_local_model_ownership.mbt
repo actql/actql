@@ -12,6 +12,7 @@ priv struct InstalledLocalModelOwnership {
   mut ready : InstalledLocalModelDrive?
   mut resume_reference : InstalledLocalRunRef?
   mut publication : @installed_host.NativeResumedModelPublication?
+  mut submitted_capacity_reply : Result[String, InstalledLocalSubmissionIssue]?
 }
 
 ///|
@@ -23,6 +24,7 @@ fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
     ready: None,
     resume_reference: None,
     publication: None,
+    submitted_capacity_reply: None,
   }
 }
 
