@@ -1,7 +1,4 @@
 ///|
-pub let snowflake_source_profile_version : String = "actql-installed-snowflake-source/0.1"
-
-///|
 let snowflake_adopted_limit_fields : Array[String] = [
   "maxColumns", "maxNameBytes", "maxDescriptionBytes", "maxPartitions", "maxContractPairs",
   "timeoutSeconds", "pollDelayMs",

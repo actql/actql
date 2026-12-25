@@ -1,7 +1,7 @@
 ///|
 test "GitHub Site keeps the published origin with declared Site fields" {
   let selected = installed_http_source_registration(
-    @github.github_source_profile_version,
+    installed_http_source_profile_version("github"),
   ).unwrap()
   let wire =
     #|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://service.example","owner":"octo","repo":"hello","namespaceId":"ns","environment":"test","siteKey":"github-read","siteGeneration":1,"credentialAuthorityId":"authority","credentialKeyId":"issuer","credentialPrivateKeyPath":"/original/key","tokenEnvironment":"GITHUB_FIXTURE_TOKEN","caPath":"/original/ca","journalRoot":"/original/journal"}

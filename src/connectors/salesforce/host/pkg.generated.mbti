@@ -108,8 +108,6 @@ pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
 
-pub let salesforce_source_profile_version : String
-
 pub fn salesforce_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, Int32) -> Bool raise SalesforceEffectRequestRecoveryIssue

@@ -1,14 +1,21 @@
 {
   "installation": {
-    "registration": "snowflake",
-    "revision": "snowflake/0.1",
     "responseHeaders": [
       "content-encoding"
     ]
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-snowflake-source/0.1"
+      "package": "host",
+      "kind": "read",
+      "factory": "admit_snowflake_http_source",
+      "siteFields": [
+        "warehouse",
+        "role",
+        "authenticationType",
+        "keyPair"
+      ],
+      "selectedFiles": "snowflake_source_selected_files"
     }
   }
 }

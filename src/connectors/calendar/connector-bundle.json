@@ -1,7 +1,5 @@
 {
   "installation": {
-    "registration": "calendar",
-    "revision": "calendar/0.1",
     "providerBundle": "connectors/calendar/host_node",
     "responseHeaders": [],
     "assets": [
@@ -10,7 +8,9 @@
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-calendar-source/0.1"
+      "package": "host",
+      "kind": "list",
+      "factory": "calendar_http_list"
     }
   },
   "moonbitData": {

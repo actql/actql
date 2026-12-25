@@ -1,7 +1,4 @@
 ///|
-pub let hubspot_source_profile_version : String = "actql-installed-hubspot-source/0.1"
-
-///|
 let hubspot_metadata_limit_fields : Array[String] = [
   "maxProperties", "maxNameUnits", "maxColumns", "maxObjects",
 ]

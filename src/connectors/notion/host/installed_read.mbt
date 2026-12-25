@@ -1,7 +1,4 @@
 ///|
-pub let notion_source_profile_version : String = "actql-installed-notion-source/0.1"
-
-///|
 pub fn notion_users_http_list() -> @list.HttpListDefinition[Unit] {
   {
     registration: "notion",

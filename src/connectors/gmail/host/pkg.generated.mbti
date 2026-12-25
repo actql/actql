@@ -8,8 +8,6 @@ import {
 // Values
 pub fn admit_gmail_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub let gmail_source_profile_version : String
-
 // Errors
 
 // Types and methods

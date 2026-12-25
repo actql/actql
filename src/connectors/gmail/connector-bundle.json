@@ -1,13 +1,28 @@
 {
   "installation": {
-    "registration": "gmail",
-    "revision": "gmail/0.1",
-    "assets": ["src/connectors/gmail/labels-list.json", "src/connectors/gmail/threads-list.json"],
+    "assets": [
+      "src/connectors/gmail/labels-list.json",
+      "src/connectors/gmail/threads-list.json"
+    ],
     "responseHeaders": []
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-gmail-source/0.1"
+      "package": "host",
+      "kind": "pages",
+      "factory": "admit_gmail_source_definition",
+      "listAssets": [
+        {
+          "input": "labels-list.json",
+          "name": "declared_gmail_labels",
+          "output": "labels_list"
+        },
+        {
+          "input": "threads-list.json",
+          "name": "declared_gmail_threads",
+          "output": "threads_list"
+        }
+      ]
     }
   }
 }

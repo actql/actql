@@ -1,18 +1,33 @@
 {
   "portableReadRequestsPackage": "catalog",
   "installation": {
-    "registration": "sheets",
-    "revision": "sheets/0.1",
     "providerBundle": "connectors/sheets/host_node",
     "responseHeaders": [],
-    "assets": ["src/connectors/sheets/read-requests.json"]
+    "assets": [
+      "src/connectors/sheets/read-requests.json"
+    ]
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-sheets-source/0.1"
+      "package": "host",
+      "kind": "read",
+      "factory": "admit_sheets_source",
+      "siteFields": [
+        "spreadsheetId",
+        "gridRange",
+        "appendSheetId",
+        "columns"
+      ],
+      "connection": {
+        "kind": "httpsAuthority",
+        "fields": [
+          "spreadsheetId"
+        ]
+      },
+      "keylessResource": "rows",
+      "selectedFiles": "sheets_source_selected_files"
     },
     "node": {
-      "profileVersion": "actql-installed-sheets-source/0.1",
       "module": "adapters/connectors/sheets/host/installed-sheets.mjs",
       "exports": {
         "check": "checkInstalledSheetsSourceProfile",

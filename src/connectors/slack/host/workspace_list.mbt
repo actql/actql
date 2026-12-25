@@ -5,9 +5,6 @@ const WORKSPACE_OPERATION = "slack:workspace:identity"
 const WORKSPACE_PATH = "/api/auth.test"
 
 ///|
-pub let slack_source_profile_version : String = "actql-installed-slack-source/0.1"
-
-///|
 pub fn admit_slack_source_definition(
   adoption : @local.InstalledHttpSourceAdoption,
 ) -> Result[

@@ -7,6 +7,19 @@ import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
 
 type JsonObject = Record<string, unknown>;
 type NodeContribution = {module: string; export: string};
+type InstalledConnection = {kind: 'site' | 'profilePair' | 'httpsAuthority'; fields: string[]};
+export type MoonHttpSource = {
+  package: string;
+  factory: string;
+  kind: 'read' | 'pages' | 'list';
+  fixedOrigin?: string;
+  siteFields: string[];
+  connection?: InstalledConnection;
+  keylessResource?: string;
+  nodeDiscovery: boolean;
+  selectedFiles?: string;
+  listAssets: {input: string; name: string; output: string}[];
+};
 export type ConnectorDeclarations = {
   compute?: UncheckedComputeManifest;
   managedCompute?: true;
@@ -14,6 +27,7 @@ export type ConnectorDeclarations = {
   host?: {installation: JsonObject};
   portableAcquisitionPackage?: string;
   portableReadRequestsPackage?: string;
+  moonHttpSource?: MoonHttpSource;
   moonbitData?: {package: string; declarations: Record<string, string>; original: string[]};
 };
 export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
@@ -25,6 +39,48 @@ const symbol = (value: unknown): value is string => typeof value === 'string' &&
 const record = (value: unknown): value is JsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const hasOnly = (value: JsonObject, keys: readonly string[]) => Object.keys(value).every(key => keys.includes(key));
+
+function sourceFieldNames(value: unknown): value is string[] {
+  return Array.isArray(value) && new Set(value).size === value.length && value.every(symbol);
+}
+
+function moonHttpSource(value: unknown, path: string): MoonHttpSource {
+  const invalid = () => new Error(`Invalid shared HTTP Source registration: ${path}`);
+  if (!record(value) || !hasOnly(value, [
+    'package', 'factory', 'kind', 'fixedOrigin', 'siteFields', 'connection',
+    'keylessResource', 'nodeDiscovery', 'selectedFiles', 'listAssets',
+  ]) || !identifier(value.package) || !identifier(value.factory) ||
+    (value.kind !== 'read' && value.kind !== 'pages' && value.kind !== 'list') ||
+    (value.fixedOrigin !== undefined && !identifier(value.fixedOrigin)) ||
+    (value.selectedFiles !== undefined && !identifier(value.selectedFiles)) ||
+    (value.keylessResource !== undefined && !identifier(value.keylessResource)) ||
+    (value.nodeDiscovery !== undefined && typeof value.nodeDiscovery !== 'boolean')) throw invalid();
+  const siteFields = value.siteFields === undefined ? [] : value.siteFields;
+  if (!sourceFieldNames(siteFields)) throw invalid();
+  const connection = value.connection;
+  if (connection !== undefined && (!record(connection) || !hasOnly(connection, ['kind', 'fields']) ||
+    !sourceFieldNames(connection.fields) ||
+    (connection.kind === 'site' ? connection.fields.length !== 1 :
+      connection.kind === 'profilePair' ? connection.fields.length !== 2 :
+      connection.kind !== 'httpsAuthority' || connection.fields.length === 0) ||
+    (connection.kind !== 'profilePair' && !connection.fields.every(name => siteFields.includes(name))))) throw invalid();
+  const listAssets = value.listAssets === undefined ? [] : value.listAssets;
+  if (!Array.isArray(listAssets) || !listAssets.every(item => record(item) &&
+    hasOnly(item, ['input', 'name', 'output']) && typeof item.input === 'string' &&
+    /^[a-z][a-z0-9_-]*\.json$/u.test(item.input) && identifier(item.name) && identifier(item.output))) throw invalid();
+  return {
+    package: value.package, factory: value.factory, kind: value.kind,
+    siteFields, nodeDiscovery: value.nodeDiscovery === true, listAssets,
+    ...(value.fixedOrigin === undefined ? {} : {fixedOrigin: value.fixedOrigin}),
+    ...(value.selectedFiles === undefined ? {} : {selectedFiles: value.selectedFiles}),
+    ...(value.keylessResource === undefined ? {} : {keylessResource: value.keylessResource}),
+    ...(connection === undefined ? {} : {connection: connection as InstalledConnection}),
+  };
+}
+
+export function sharedSourceProfile(name: string) {
+  return `actql-installed-${name.replaceAll('_', '-')}-source/0.1`;
+}
 
 function nodeRole(value: unknown, role: string, path: string) {
   if (value === undefined) return undefined;
@@ -54,6 +110,7 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   if (!record(value) || !hasOnly(value, ['compute', 'installation', 'acquisition', 'effect', 'moonbitData', 'portableReadRequestsPackage'])) {
     throw new Error(`Invalid Connector bundle manifest: ${path}`);
   }
+  const id = basename(dirname(path));
   const result: ConnectorDeclarations = {};
   if (value.compute !== undefined) {
     if (!record(value.compute) || !hasOnly(value.compute, ['moonbit', 'node', 'managed']) ||
@@ -87,22 +144,30 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   let commonSourceProfile: string | undefined;
   let source: JsonObject | undefined;
   if (record(acquisition) && Object.hasOwn(acquisition, 'moonbit')) {
-    const compiled = acquisition.moonbit;
-    if (!hasOnly(acquisition, ['moonbit', 'node']) || !record(compiled) ||
-        !hasOnly(compiled, ['profileVersion']) ||
-        typeof compiled.profileVersion !== 'string' ||
-        !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(compiled.profileVersion)) {
+    if (!hasOnly(acquisition, ['moonbit', 'node']) || !identifier(id)) {
       throw new Error(`Invalid shared Source profile: ${path}`);
     }
-    commonSourceProfile = compiled.profileVersion;
+    result.moonHttpSource = moonHttpSource(acquisition.moonbit, path);
+    commonSourceProfile = sharedSourceProfile(id);
     if (acquisition.node !== undefined) {
       source = nodeRole({node: acquisition.node}, 'source publication', path);
+      if (source !== undefined && source.profileVersion === undefined) {
+        source = {...source, profileVersion: commonSourceProfile};
+      }
+      // The Node Effect Capture role still selects its original adapter
+      // through the package inventory. The MoonBit registry owns ordinary reads.
+      if (source?.effectCapture !== undefined) commonSourceProfile = undefined;
     }
   } else {
     source = nodeRole(acquisition, 'source', path);
   }
   const effect = effectRole(value.effect, path);
   const installation = value.installation;
+  if (result.moonHttpSource !== undefined && (!record(installation) ||
+      (installation.registration !== undefined && installation.registration !== id) ||
+      (installation.revision !== undefined && installation.revision !== `${id}/0.1`))) {
+    throw new Error(`Shared Source registration is derived from the Connector id: ${path}`);
+  }
   if (installation !== undefined || source !== undefined || effect !== undefined || commonSourceProfile !== undefined) {
     if (!record(installation) || Object.hasOwn(installation, 'source') || Object.hasOwn(installation, 'effect') ||
         Object.hasOwn(installation, 'commonSourceProfile')) {
@@ -110,6 +175,9 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
     }
     result.host = {installation: {
       ...installation,
+      ...(result.moonHttpSource === undefined ? {} : {
+        registration: id, revision: `${id}/0.1`,
+      }),
       ...(source === undefined ? {} : {source}),
       ...(commonSourceProfile === undefined ? {} : {commonSourceProfile}),
       ...(effect === undefined ? {} : {effect}),

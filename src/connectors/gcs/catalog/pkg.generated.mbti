@@ -51,8 +51,6 @@ pub let gcs_saved_effect_profile_fields : Array[String]
 
 pub let gcs_source_origin : String
 
-pub let gcs_source_profile_version : String
-
 pub let installed_gcs_effect_profile_version : String
 
 pub fn installed_gcs_site_text_field_valid(String, String, Int32) -> Bool

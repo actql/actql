@@ -110,7 +110,7 @@ let installed_http_effect_registrations : Map[
   (
     "gcs",
     SavedMutation({
-      source_profile: @gcs.gcs_source_profile_version,
+      source_profile: @http_sources.installed_http_source_profile_version("gcs"),
       profile_fields: @gcs.gcs_saved_effect_profile_fields,
       admit: @gcs.admit_installed_gcs_saved_effect,
     }),
@@ -118,7 +118,9 @@ let installed_http_effect_registrations : Map[
   (
     "salesforce",
     PublishedMutation({
-      source_profile: @salesforce.salesforce_source_profile_version,
+      source_profile: @http_sources.installed_http_source_profile_version(
+        "salesforce",
+      ),
       admits_writes: @salesforce.salesforce_catalog_effect_writes,
       admit_target: @salesforce.admit_installed_salesforce_effect_target,
       catalog_connection: @salesforce.installed_effect_catalog_connection,

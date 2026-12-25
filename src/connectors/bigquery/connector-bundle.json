@@ -1,14 +1,15 @@
 {
   "installation": {
-    "registration": "bigquery",
-    "revision": "bigquery/0.1",
     "responseHeaders": [
       "content-encoding"
     ]
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-bigquery-source/0.1"
+      "package": "host",
+      "kind": "read",
+      "factory": "admit_bigquery_http_source",
+      "selectedFiles": "bigquery_source_selected_files"
     }
   }
 }

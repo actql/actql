@@ -1,7 +1,4 @@
 ///|
-pub let bigquery_source_profile_version : String = "actql-installed-bigquery-source/0.1"
-
-///|
 let bigquery_adopted_limit_fields : Array[String] = [
   "maxFields", "maxNameBytes", "maxSchemaBytes", "maxResults", "timeoutMs", "pollDelayMs",
   "maximumBytesBilled",

@@ -1,12 +1,16 @@
 {
   "installation": {
-    "registration": "kintone",
-    "revision": "kintone/0.1",
     "responseHeaders": []
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-kintone-source/0.1"
+      "package": "host",
+      "kind": "pages",
+      "factory": "admit_kintone_source_definition",
+      "siteFields": [
+        "guestSpaceId"
+      ],
+      "selectedFiles": "kintone_source_selected_files"
     }
   },
   "effect": {

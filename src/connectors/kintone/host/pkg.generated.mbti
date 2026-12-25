@@ -35,8 +35,6 @@ pub fn kintone_http_scope_matches(KintoneHttpTarget, String, String?, String?, S
 
 pub fn kintone_http_target(KintoneHttpRoute, String?) -> KintoneHttpTarget
 
-pub let kintone_source_profile_version : String
-
 pub fn kintone_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub async fn[Form, Target, Issue] observe_effect_http_targets(Int32, EffectHttpReadPorts[Form, Target, Issue]) -> Result[Array[Target], Issue]

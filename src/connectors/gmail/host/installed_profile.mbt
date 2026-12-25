@@ -1,7 +1,4 @@
 ///|
-pub let gmail_source_profile_version : String = "actql-installed-gmail-source/0.1"
-
-///|
 priv struct GmailSourceTarget {
   mailbox : String
   threads : Bool

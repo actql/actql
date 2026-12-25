@@ -1,15 +1,18 @@
 {
   "installation": {
-    "registration": "hubspot",
-    "revision": "hubspot/0.1",
     "providerBundle": "connectors/hubspot/host_node",
     "responseHeaders": [],
-    "assets": ["src/connectors/hubspot/read-requests.json"]
+    "assets": [
+      "src/connectors/hubspot/read-requests.json"
+    ]
   },
   "portableReadRequestsPackage": "catalog",
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-hubspot-source/0.1"
+      "package": "host",
+      "kind": "pages",
+      "factory": "admit_hubspot_source_definition",
+      "selectedFiles": "hubspot_source_selected_files"
     }
   },
   "effect": {

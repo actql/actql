@@ -1,7 +1,5 @@
 {
   "installation": {
-    "registration": "slack",
-    "revision": "slack/0.1",
     "responseHeaders": [
       "retry-after"
     ],
@@ -13,7 +11,26 @@
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-slack-source/0.1"
+      "package": "host",
+      "kind": "pages",
+      "factory": "admit_slack_source_definition",
+      "listAssets": [
+        {
+          "input": "users-list.json",
+          "name": "slack_users_list",
+          "output": "users_list"
+        },
+        {
+          "input": "channels-list.json",
+          "name": "slack_channels_list",
+          "output": "channels_list"
+        },
+        {
+          "input": "conversations-list.json",
+          "name": "slack_conversations_list",
+          "output": "conversations_list"
+        }
+      ]
     }
   }
 }

@@ -1,7 +1,5 @@
 {
   "installation": {
-    "registration": "github",
-    "revision": "github/0.1",
     "providerBundle": "connectors/github/host_node",
     "assets": [
       "src/connectors/github/source-views.json",
@@ -19,7 +17,14 @@
   "acquisition": {
     "moonbitPackage": "read",
     "moonbit": {
-      "profileVersion": "actql-installed-github-source/0.1"
+      "package": "host",
+      "kind": "pages",
+      "factory": "admit_github_source_definition",
+      "siteFields": [
+        "owner",
+        "repo"
+      ],
+      "selectedFiles": "github_source_selected_files"
     }
   },
   "effect": {

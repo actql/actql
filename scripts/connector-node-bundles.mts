@@ -8,7 +8,7 @@ import {stop} from 'esbuild';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
 export {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
-import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import {connectorManifestSelection, type ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {checkDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
@@ -30,6 +30,47 @@ type UncheckedDependencies = {imports: {path?: unknown; alias?: unknown}[]};
 function renderStrategyLedgerUsage(source: string) {
   return projectCoreLedger(source).usage.map(({name, bits}) =>
     `    usage.${name}${bits === 32 ? '.to_int64()' : ''},`).join('\n');
+}
+
+function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) {
+  const imports = ['  "actql/actql/client_local_host" @local,'];
+  const literal = JSON.stringify;
+  const entries = selection.flatMap(({name, moonHttpSource: source}) => {
+    if (source === undefined) return [];
+    const ref = (member: string) => `@${name}.${member}`;
+    imports.push(`  "actql/actql/connectors/${name}/${source.package}" @${name},`);
+    const role = source.connection;
+    const connection = role === undefined ? 'ConnectorId'
+      : role.kind === 'site' ? `SiteField(${literal(role.fields[0])})`
+      : role.kind === 'profilePair' ? `ProfilePair(${role.fields.map(field => literal(field)).join(', ')})`
+      : `HttpsAuthorityAndSiteFields(${literal(role.fields)})`;
+    const admit = source.kind === 'read' ? ref(source.factory)
+      : source.kind === 'pages'
+        ? `(adoption, _) => ${ref(source.factory)}(adoption).map(@local.installed_http_source_admission)`
+        : `(adoption, _) => @local.admit_installed_declared_http_list(adoption, ${ref(source.factory)}(), ()).map(@local.installed_http_source_admission)`;
+    return [`  (installed_http_source_profile_version(${literal(name)}), {`,
+      `    name: ${literal(name)},`,
+      `    fixed_origin: ${source.fixedOrigin === undefined ? 'None' : `Some(${ref(source.fixedOrigin)})`},`,
+      `    site_version: ${literal(`actql-installed-${name.replaceAll('_', '-')}-site/0.1`)},`,
+      `    site_fields: ${literal(source.siteFields)},`,
+      `    connection: ${connection},`,
+      `    keyless_resource: ${source.keylessResource === undefined ? 'None' : `Some(${literal(source.keylessResource)})`},`,
+      `    node_discovery: ${source.nodeDiscovery},`,
+      `    selected_files: ${source.selectedFiles === undefined ? 'None' : `Some(${ref(source.selectedFiles)})`},`,
+      `    admit: ${admit},`,
+      '  }),'];
+  });
+  const registry = ['// Generated from connector-bundle.json HTTP Source registrations.', '', '///|',
+    'let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map([', ...entries, '])', ''].join('\n');
+  const manifest = ['// Generated from connector-bundle.json HTTP Source registrations.',
+    'supported_targets = "+js+wasm+native"', '', 'import {', ...imports, '}', '',
+    'import {',
+    '  "actql/actql/decode_core" @decode,',
+    '  "actql/actql/source_value" @source,',
+    '  "actql/actql/connectors/gmail/catalog" @gmail_catalog,',
+    '  "actql/actql/connectors/slack/catalog" @slack_catalog,',
+    '} for "wbtest"', ''].join('\n');
+  return {registry, manifest};
 }
 
 export function checkNodeAssembly(root: string, write = false, options: NodeAssemblyOptions = {}) {
@@ -84,18 +125,20 @@ const strategyTypesOutput = loading === 'selected'
   ? join(root, 'adapters', adapter, 'strategy.generated.d.mts') : undefined;
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
-const declaredLists = [
-  {connector: 'gmail', input: 'labels-list.json', name: 'declared_gmail_labels', file: 'labels_list'},
-  {connector: 'gmail', input: 'threads-list.json', name: 'declared_gmail_threads', file: 'threads_list'},
-  {connector: 'notion', input: 'user-list-request.json', name: 'notion_users_list', file: 'users_list'},
-  {connector: 'slack', input: 'users-list.json', name: 'slack_users_list', file: 'users_list'},
-  {connector: 'slack', input: 'channels-list.json', name: 'slack_channels_list', file: 'channels_list'},
-  {connector: 'slack', input: 'conversations-list.json', name: 'slack_conversations_list', file: 'conversations_list'},
-].filter(list => withInstallations && selection?.some(entry => entry.name === list.connector)).map(list => ({
-  name: list.name,
-  input: join(sourceRoot, 'connectors', list.connector, list.input),
-  output: join(sourceRoot, 'connectors', list.connector, 'catalog', list.file + '.generated.mbt'),
-}));
+const registryDirectory = profilesOutput !== undefined && adapter === 'connectors-builtin' && options.names === undefined
+  ? join(sourceRoot, assembly, 'http_sources') : undefined;
+const registryOutputs = registryDirectory === undefined ? []
+  : [join(registryDirectory, 'registry.generated.mbt'), join(registryDirectory, 'moon.pkg')];
+const declaredLists = withInstallations ? (selection ?? []).flatMap(({name: connector, moonHttpSource, host, path}) =>
+  (moonHttpSource?.listAssets ?? []).map(({input, name, output}) => {
+    const relativeAsset = `src/connectors/${connector}/${input}`;
+    const installed = host?.installation;
+    if (!Array.isArray(installed?.assets) || !installed.assets.includes(relativeAsset)) {
+      throw new Error(`Missing declared list asset ${relativeAsset}: ${path}`);
+    }
+    return {name, input: join(root, relativeAsset),
+      output: join(sourceRoot, 'connectors', connector, 'catalog', output + '.generated.mbt')};
+  })) : [];
 const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entry => {
   if (entry.portableAcquisitionPackage === undefined) return [];
   const directory = join(sourceRoot, 'connectors', entry.name, entry.portableAcquisitionPackage);
@@ -139,7 +182,7 @@ const declaredReads = buildInputs === undefined ? installations.flatMap(entry =>
   return [{input: join(root, input), portable,
     output: join(sourceRoot, requestPackage, 'read_requests.generated.mbt')}];
 }) : [];
-const outputs = [output, ...portableSources.map(entry => entry.output),
+const outputs = [output, ...registryOutputs, ...portableSources.map(entry => entry.output),
   ...declaredLists.map(list => list.output),
   ...declaredReads.map(entry => entry.output),
   ...portableData.map(entry => entry.output),
@@ -630,6 +673,12 @@ if (options.bridgeImportAliases) {
 }
 bridge = execFileSync(formatter, ['-'], {input: bridge, encoding: 'utf8'});
 const formattedManifest = execFileSync(formatter, ['-', '-file-type', 'pkg'], {input:manifest, encoding:'utf8'});
+const httpSource = registryDirectory === undefined ? undefined : renderHttpSourceRegistry(selection!);
+const httpSourceOutputs = httpSource === undefined ? [] : [
+  [registryOutputs[0]!, execFileSync(formatter, ['-'], {input: httpSource.registry, encoding: 'utf8'})],
+  [registryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
+    {input: httpSource.manifest, encoding: 'utf8'})],
+];
 const portableSourceOutputs = portableSources.map(({name, output}) => {
   const declared = installations.find(entry => entry.name === name);
   const profile = declared?.commonSourceProfile ?? declared?.source?.profileVersion;
@@ -664,7 +713,7 @@ const portableSourceOutputs = portableSources.map(({name, output}) => {
 if (!options.reuseComputeAssembly) {
   checkComputeAssembly(root, write, {selection, directory:assembly, buildInputs});
 }
-for (const [path, text] of [[output, source], ...portableSourceOutputs, ...portableData.map(({output, text}) => [output, text]),
+for (const [path, text] of [[output, source], ...httpSourceOutputs, ...portableSourceOutputs, ...portableData.map(({output, text}) => [output, text]),
   ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
   ...(installationSource === undefined ? [] : [[installationOutput, installationSource],
     [installationTypesOutput, installationTypes!]]),

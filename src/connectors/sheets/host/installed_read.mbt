@@ -1,7 +1,4 @@
 ///|
-pub let sheets_source_profile_version : String = "actql-installed-sheets-source/0.1"
-
-///|
 fn sheets_source_profile(
   profile : @local.InstalledHttpSourceProfile,
 ) -> Result[

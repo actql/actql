@@ -1,13 +1,10 @@
 {
   "installation": {
-    "registration": "salesforce",
-    "revision": "salesforce/0.1",
     "providerBundle": "connectors/salesforce/host_node",
     "responseHeaders": []
   },
   "acquisition": {
     "node": {
-      "profileVersion": "actql-installed-salesforce-source/0.1",
       "effectCapture": "row_query",
       "module": "adapters/connectors/salesforce/host/installed-salesforce-source.mjs",
       "exports": {
@@ -16,6 +13,26 @@
         "publish": "publishInstalledSalesforceSource",
         "load": "loadInstalledSalesforceSource"
       }
+    },
+    "moonbit": {
+      "package": "host",
+      "kind": "read",
+      "factory": "admit_installed_salesforce_http_source",
+      "siteFields": [
+        "apiVersion",
+        "cliAlias",
+        "cliUsername",
+        "connectionRevision",
+        "orgId"
+      ],
+      "connection": {
+        "kind": "site",
+        "fields": [
+          "orgId"
+        ]
+      },
+      "nodeDiscovery": true,
+      "selectedFiles": "salesforce_source_selected_files"
     }
   },
   "effect": {

@@ -9,8 +9,6 @@ import {
 // Values
 pub fn admit_hubspot_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub let hubspot_source_profile_version : String
-
 pub fn hubspot_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn load_hubspot_source_original(HubSpotInstalledProfile, @client_local_host.InstalledHttpSourceAdoption, String) -> Result[Array[HubSpotInstalledObject], @client_local_host.InstalledHttpSourceInstallationIssue]

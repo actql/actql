@@ -1,7 +1,5 @@
 {
   "installation": {
-    "registration": "notion",
-    "revision": "notion/0.1",
     "providerBundle": "connectors/notion/host_node",
     "assets": [
       "src/connectors/notion/user-list-request.json"
@@ -10,7 +8,16 @@
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-notion-source/0.1"
+      "package": "host",
+      "kind": "list",
+      "factory": "notion_users_http_list",
+      "listAssets": [
+        {
+          "input": "user-list-request.json",
+          "name": "notion_users_list",
+          "output": "users_list"
+        }
+      ]
     }
   }
 }

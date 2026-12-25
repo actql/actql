@@ -114,7 +114,7 @@ test('a shared Source keeps explicit publication without a Node execution loader
   const manifestPath = 'src/connectors/reader/connector-bundle.json';
   const manifest = hostBundleInput(installation);
   const legacy = installation.source!;
-  const shared = {profileVersion: legacy.profileVersion};
+  const shared = {package: 'read', kind: 'read', factory: 'admit_reader'};
   const acquisition = {
     moonbitPackage: 'read',
     moonbit: shared,
@@ -130,7 +130,7 @@ test('a shared Source keeps explicit publication without a Node execution loader
   assert.equal(checkNodeAssembly(root, false, options(['reader'])), 0);
   const {installedConnectors} = await import(pathToFileURL(
     join(root, 'adapters/selected-node/installations.generated.mjs')).href);
-  const entry = installedConnectorFor(installedConnectorTable(installedConnectors), {version: shared.profileVersion});
+  const entry = installedConnectorFor(installedConnectorTable(installedConnectors), {version: legacy.profileVersion});
   const publisher = await loadInstalledConnectorModule(entry, 'publication');
   assert.equal(publisher.publish?.('original'), 'original');
   await assert.rejects(loadInstalledConnectorModule(entry), {code: 'InvalidInstalledConnectorModule'});
@@ -147,8 +147,9 @@ test('a shared Source keeps explicit publication without a Node execution loader
 test('separate shared and Node Source profiles keep both registrations', async t => {
   const root = fixture(t);
   const installation = host(root, 'reader', ['source']);
-  const legacy = installation.source!;
-  const shared = {profileVersion: 'actql-installed-reader-list-source/0.1'};
+  const legacy = {...installation.source!, profileVersion: 'actql-installed-reader-keyed-source/0.1'};
+  const shared = {package: 'read', kind: 'read', factory: 'admit_reader'};
+  put(root, 'src/connectors/reader/read/moon.pkg', 'supported_targets = "+js+wasm+native"\n');
   put(root, 'src/connectors/reader/connector-bundle.json', JSON.stringify({
     ...hostBundleInput(installation), acquisition: {moonbit: shared, node: legacy},
   }));
@@ -156,7 +157,7 @@ test('separate shared and Node Source profiles keep both registrations', async t
   assert.equal(checkNodeAssembly(root, false, options(['reader'])), 0);
   const [entry] = readHostBundles(root, {names: ['reader']});
   assert(entry);
-  assert.deepEqual(installedSourceProfiles(entry), [shared.profileVersion, legacy.profileVersion]);
+  assert.deepEqual(installedSourceProfiles(entry), [legacy.profileVersion, 'actql-installed-reader-source/0.1']);
   assert.equal(entry.source?.profileVersion, legacy.profileVersion);
 });
 

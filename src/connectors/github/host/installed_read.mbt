@@ -1,7 +1,4 @@
 ///|
-pub let github_source_profile_version : String = "actql-installed-github-source/0.1"
-
-///|
 fn github_profile_binding(
   profile : @local.InstalledHttpSourceProfile,
 ) -> Result[(String, String), @local.InstalledHttpSourceInstallationIssue] {

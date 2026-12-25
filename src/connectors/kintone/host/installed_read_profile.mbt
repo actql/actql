@@ -1,7 +1,4 @@
 ///|
-pub let kintone_source_profile_version : String = "actql-installed-kintone-source/0.1"
-
-///|
 let kintone_source_metadata_limits : Array[String] = [
   "maxFields", "maxNameUnits", "maxColumns", "maxCells", "maxTableRows", "maxValueDepth",
   "maxContractPairs",

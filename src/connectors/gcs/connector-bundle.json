@@ -1,7 +1,5 @@
 {
   "installation": {
-    "registration": "gcs",
-    "revision": "gcs/0.1",
     "providerBundle": "connectors/gcs/host_node",
     "responseHeaders": [
       "content-encoding",
@@ -12,7 +10,17 @@
   },
   "acquisition": {
     "moonbit": {
-      "profileVersion": "actql-installed-gcs-source/0.1"
+      "package": "catalog",
+      "kind": "read",
+      "factory": "admit_gcs_registered_http_source",
+      "fixedOrigin": "gcs_source_origin",
+      "connection": {
+        "kind": "profilePair",
+        "fields": [
+          "project",
+          "bucket"
+        ]
+      }
     }
   },
   "effect": {

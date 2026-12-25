@@ -21,8 +21,6 @@ pub fn slack_replies_followup_request(@catalog.SlackMessageRepliesRequest, Int32
 
 pub fn slack_source_catalog(@client_local_host.InstalledHttpSourceAdoption, messages? : @client_local_host.InstalledHttpSourceRelationView) -> Result[@client_local_host.InstalledProjectedHttpSource, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub let slack_source_profile_version : String
-
 pub fn slack_workspace_identity_operation() -> @client_local_host.InstalledHttpSourceOperation
 
 pub fn slack_workspace_list(String, String) -> Result[@client_local_host.InstalledHttpIdentityList, @client_local_host.InstalledHttpSourceCodecIssue]

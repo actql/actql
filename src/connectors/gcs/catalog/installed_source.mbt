@@ -1,7 +1,4 @@
 ///|
-pub let gcs_source_profile_version : String = "actql-installed-gcs-source/0.1"
-
-///|
 pub let gcs_source_origin : String = "https://storage.googleapis.com"
 
 ///|

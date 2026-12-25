@@ -1,7 +1,4 @@
 ///|
-pub let salesforce_source_profile_version : String = "actql-installed-salesforce-source/0.1"
-
-///|
 fn salesforce_query_profile(
   profile : @local.InstalledHttpSourceProfile,
 ) -> Result[
