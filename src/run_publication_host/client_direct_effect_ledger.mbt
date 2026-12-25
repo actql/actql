@@ -16,6 +16,21 @@ pub struct ClientDirectEffectLedgerPlan {
 }
 
 ///|
+/// Compare the private continuation's digest to the selected Run's anchor.
+pub fn ClientDirectEffectLedgerPlan::matches_continuation(
+  self : Self,
+  continuation_cid : String,
+) -> Bool {
+  client_direct_effect_owner(
+    @publication.publication_contract_identity(self.run.definition),
+    self.run_row.key,
+    self.preview_cid,
+    continuation_cid,
+  ).map(owner => owner.companion_cid()) ==
+  Some(self.anchor_cid)
+}
+
+///|
 /// Plan the Prepared ledger for the exact physical Run admitted by the Host.
 /// The caller owns live authorization, private evidence staging, and COMMIT.
 pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
@@ -80,6 +95,9 @@ pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
     ) {
     Ok(original) => original
     Err(_) => return Err(InvalidEffectDispatch)
+  }
+  guard run.publication_binding == Some(binding) else {
+    return Err(InvalidEffectDispatch)
   }
   prepare_direct_effect_ledger_for_run(
     before, run, policy, binding, preview, continuation_cid, claims, before_encode,
@@ -1113,6 +1131,15 @@ pub fn ClientDirectEffectLedgerPlan::publication_definition(
   self : Self,
 ) -> @publication.PublicationContract {
   self.run.definition
+}
+
+///|
+/// Compare the writer's physical Store binding with the Run's original.
+pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(
+  self : Self,
+  binding : String,
+) -> Bool {
+  self.binding == binding
 }
 
 ///|

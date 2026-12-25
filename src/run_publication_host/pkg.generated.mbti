@@ -869,6 +869,8 @@ pub fn client_effect_allowed_run_result_names(ClientEffectAllowedRun) -> Array[S
 
 pub fn client_effect_allowed_serialization_run(ClientEffectAllowedRun) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
 
+pub fn client_effect_allowed_unit_definition_cid(ClientEffectAllowedRun, String) -> Result[String, ClientEffectCheckpointBindingIssue]
+
 pub fn client_effect_checkpoint_capture_point(String, String) -> ClientJournalPhysicalKey
 
 pub fn client_effect_combined_source_public_result_evidence_refs(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ClientEffectCombinedSourceUnit, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, @run_publication.PublicationContract, @run_publication.RunEvidenceValue) -> Result[(String, Array[String], String, String, String), ClientEffectLocalResultArtifactIssue]
@@ -5279,6 +5281,26 @@ pub(all) enum ClientDirectAcquisitionOccurrenceIssue {
 
 type ClientDirectAcquisitionOccurrences
 
+pub(all) enum ClientDirectEffectHttpIssue[Issue] {
+  DirectHttpDispatch(ClientEffectRowDispatchIssue)
+  DirectHttpRecord(ClientEffectDispatchWriteIssue[Issue])
+  DirectHttpJournal(Issue)
+}
+
+pub(all) struct ClientDirectEffectHttpJournal[Issue] {
+  commit_dispatch : async (ClientJournalPhysicalWritePlan, @effect_application.EffectLedgerEntry) -> Result[Unit, Issue] noraise
+  with_response_read : async (((String, String, Int64) -> Result[ClientJournalPhysicalRow?, Issue]) -> Result[ClientDirectEffectLedgerPlan?, ClientEffectDispatchWriteIssue[Issue]]) -> Result[ClientDirectEffectLedgerPlan?, ClientEffectDispatchWriteIssue[Issue]] noraise
+  commit_observation : async (ClientDirectEffectLedgerPlan, ClientDirectEffectLedgerPlan) -> Result[Unit, Issue] noraise
+  fund_dispatch : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]
+  fund_observation : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]
+}
+
+pub(all) enum ClientDirectEffectHttpOutcome[Cause] {
+  DirectHttpSaved(@effect_application.EffectLedgerEntry)
+  DirectHttpUnsent(Cause)
+  DirectHttpUnknown(@connector_io.HttpBodyReadIssue[Cause])
+}
+
 pub struct ClientDirectEffectLedgerPlan {
   anchor_cid : String
   write : ClientJournalPhysicalWritePlan
@@ -5286,7 +5308,11 @@ pub struct ClientDirectEffectLedgerPlan {
 }
 pub fn ClientDirectEffectLedgerPlan::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows, (ClientTaskPolicyConstructionStage) -> Bool) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
 pub fn ClientDirectEffectLedgerPlan::committed_publication_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+pub async fn[Issue, Cause] ClientDirectEffectLedgerPlan::drive_http_row(Self, ClientEffectDispatchClaim, ClientDirectEffectHttpJournal[Issue], async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32) -> Result[@effect_application.EffectSendClaim[(Self, ClientDirectEffectHttpOutcome[Cause]), @effect_application.EffectRowAction], ClientDirectEffectHttpIssue[Issue]]
 pub fn ClientDirectEffectLedgerPlan::install_publisher(Self, ClientLocalNodeValuesInstalledPolicy, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
+pub fn ClientDirectEffectLedgerPlan::matches_continuation(Self, String) -> Bool
+pub fn ClientDirectEffectLedgerPlan::matches_first_start(Self, ClientRequestIdentity, String, Int64) -> Bool
+pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(Self, String) -> Bool
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_cancelled_record_retry(Self, Self, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[ClientJournalPhysicalWritePlan, E]
 pub fn ClientDirectEffectLedgerPlan::prepare_dispatch(Self, FixedArray[ClientEffectDispatchClaim], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchBatch[Self], ClientEffectRowDispatchIssue]
 pub fn ClientDirectEffectLedgerPlan::prepare_original_start(ClientRequestIdentity, @run_publication.PublicationContract, ClientJournalPhysicalRow, String, @run_publication.EffectPreviewIdentity, String, FixedArray[ClientEffectDispatchClaim], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self, ClientEffectRowDispatchIssue]
@@ -11000,6 +11026,8 @@ type RecoveredClientTablePreview
 
 // Type aliases
 pub type ClientCheckpointWaitingProjection = (String, String, @checkpoint_runtime.RunStateView)
+
+pub type ClientDirectEffectHttpRead[Issue] = (String, String, Int64) -> Result[ClientJournalPhysicalRow?, Issue]
 
 pub type ClientEffectHttpSend[Cause] = async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise
 

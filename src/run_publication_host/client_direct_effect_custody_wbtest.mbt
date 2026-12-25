@@ -1,8 +1,13 @@
 ///|
-test "Direct Effect custody checks the complete prepared witness without opening a continuation" {
+fn direct_effect_test_plan() -> (
+  ClientRunJournalEncoding,
+  ClientDirectEffectLedgerPlan,
+  ClientEffectDispatchClaim,
+  @publication.EffectPreviewIdentity,
+) {
   let fixture = checkpoint_reconciliation_fixture()
   let limits = checkpoint_reconciliation_limits()
-  let preview = admit_client_effect_review_checkpoint_preview(
+  let semantic = admit_client_effect_review_checkpoint_preview(
     fixture.checkpoint,
     fixture.allowed,
     fixture.definition,
@@ -19,12 +24,21 @@ test "Direct Effect custody checks the complete prepared witness without opening
     physical_start_claimed: true,
   }
   let scope = client_request_logical_scope(run.request)
-  let preview_cid = @publication.effect_preview_semantic_identity(preview)
+  let preview_cid = @publication.effect_preview_semantic_identity(semantic)
   let correlation = @publication.effect_preview_row_correlation_wire(
-    preview, 0, 0,
+    semantic, 0, 0,
   ).unwrap()
   let key = @effect.prepare_effect_dispatch_key(
     scope, preview_cid, correlation, 4096, 256, 16,
+  ).unwrap()
+  let (_, preview) = @publication.complete_effect_preview_dispatch_keys_with_identity(
+    fixture.preview_wire,
+    [[key.cid]],
+    @publication.publication_contract_identity(run.definition),
+    @publication.effect_preview_authoring_context_cid(semantic),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
   ).unwrap()
   let locator = @effect.prepare_logical_item_locator(
     scope, "original-program", "original-unit", "save", correlation, 512, 4096, 256,
@@ -51,16 +65,38 @@ test "Direct Effect custody checks the complete prepared witness without opening
     client_run_journal_row_body(run).unwrap(),
     revision=7L,
   )
-  let prepared = prepare_direct_effect_ledger_for_run(
+  let claim : ClientEffectDispatchClaim = { locator, key, basis, }
+  let prepared = ClientDirectEffectLedgerPlan::prepare_original_start(
+    run.request,
+    run.definition,
     original,
-    run,
-    None,
     run.publication_binding.unwrap(),
     preview,
     cid("c"),
-    [{ locator, key, basis, }],
+    [claim],
+    _ => Ok(()),
     (_, _, _, _) => Ok(()),
   ).unwrap()
+  (run, prepared, claim, preview)
+}
+
+///|
+test "Direct Effect custody checks the complete prepared witness without opening a continuation" {
+  let (run, prepared, _, _) = direct_effect_test_plan()
+  assert_true(prepared.matches_continuation("sha256:" + "c".repeat(64)))
+  assert_false(prepared.matches_continuation("sha256:" + "d".repeat(64)))
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  assert_true(prepared.matches_first_start(run.request, definition_cid, 7L))
+  assert_false(prepared.matches_first_start(run.request, definition_cid, 8L))
+  assert_false(
+    prepared.matches_first_start(
+      { ..run.request, intent_fingerprint_cid: "sha256:" + "9".repeat(64), },
+      definition_cid,
+      7L,
+    ),
+  )
   let rows = prepared.write.mutations
     .iter()
     .map(mutation => {
@@ -113,4 +149,191 @@ test "Direct Effect custody checks the complete prepared witness without opening
     )
     is Err(DispatchOriginalChanged),
   )
+}
+
+///|
+async test "Direct Effect refusal and lost dispatch ACK both prevent a send" {
+  let (_, prepared, claim, _) = direct_effect_test_plan()
+  let sends = Ref(0)
+  let observations = Ref(0)
+  let journal : ClientDirectEffectHttpJournal[String] = {
+    commit_dispatch: (_, _) => Err("not current"),
+    with_response_read: _ => {
+      abort("A refused dispatch cannot return a response")
+    },
+    commit_observation: (_, _) => {
+      observations.val += 1
+      Ok(())
+    },
+    fund_dispatch: (_, _, _) => Ok(()),
+    fund_observation: (_, _, _) => Ok(()),
+  }
+  let send : ClientEffectHttpSend[String] = _ => {
+    sends.val += 1
+    Err(@effect.PossiblySent("lost reply"))
+  }
+  assert_true(
+    prepared.drive_http_row(claim, journal, send, 4096)
+    is Err(DirectHttpJournal("not current")),
+  )
+  let lost = { ..journal, commit_dispatch: (_, _) => Err("commit ACK lost"), }
+  assert_true(
+    prepared.drive_http_row(claim, lost, send, 4096)
+    is Err(DirectHttpJournal("commit ACK lost")),
+  )
+  assert_eq(sends.val, 0)
+  assert_eq(observations.val, 0)
+}
+
+///|
+async test "Direct Effect records a possibly sent request and refuses another send for the same row" {
+  let (_, prepared, claim, _) = direct_effect_test_plan()
+  let sends = Ref(0)
+  let dispatches = Ref(0)
+  let observations = Ref(0)
+  let journal : ClientDirectEffectHttpJournal[String] = {
+    commit_dispatch: (_, _) => {
+      dispatches.val += 1
+      Ok(())
+    },
+    with_response_read: _ => abort("A lost response supplies no body"),
+    commit_observation: (_, _) => {
+      observations.val += 1
+      Ok(())
+    },
+    fund_dispatch: (_, _, _) => Ok(()),
+    fund_observation: (_, _, _) => Ok(()),
+  }
+  let send : ClientEffectHttpSend[String] = _ => {
+    sends.val += 1
+    Err(@effect.PossiblySent("lost reply"))
+  }
+  let dispatched = prepared.drive_http_row(claim, journal, send, 4096)
+  guard dispatched
+    is Ok(
+      @effect.Acquired(
+        (observed, DirectHttpUnknown(@http.BodyTransport("lost reply"))),
+      ),
+    ) else {
+    fail("The original dispatch and its uncertainty must remain observable")
+  }
+  assert_true(observed.entries.last() is Some({ state: @effect.Unknown, .. }))
+  assert_true(
+    observed.drive_http_row(claim, journal, send, 4096)
+    is Err(DirectHttpDispatch(EffectDispatchNeedsReconciliation)),
+  )
+  assert_eq(dispatches.val, 1)
+  assert_eq(sends.val, 1)
+  assert_eq(observations.val, 1)
+}
+
+///|
+async test "Direct Effect settles the saved HTTP reply without another dispatch" {
+  let (_, prepared, claim, preview) = direct_effect_test_plan()
+  let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+  rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+  let read = (table, key, _) => Ok(rows.get((table, key)))
+  let commit = (plan : ClientJournalPhysicalWritePlan) => {
+    let matches = (expected : ClientJournalPhysicalExactRow) => {
+      rows.get((expected.namespace_name, expected.row.key)) is Some(row) &&
+      row.revision == expected.row.revision &&
+      row.body == expected.row.body
+    }
+    if !plan.guards.iter().all(matches) ||
+      (
+        plan.exact_replacement is Some(replacement) &&
+        !matches(replacement.original)
+      ) {
+      return Err("changed original")
+    }
+    for change in plan.mutations {
+      let key = (change.target.namespace_name, change.target.key)
+      if rows.get(key).map(row => row.revision) != change.expected_revision {
+        return Err("changed row")
+      }
+      rows[key] = inventory_row(
+        key.1,
+        change.body,
+        revision=change.successor_revision(),
+      )
+    }
+    if plan.exact_replacement is Some(replacement) {
+      let original = replacement.original
+      let key = (original.namespace_name, original.row.key)
+      rows[key] = inventory_row(
+        key.1,
+        replacement.body,
+        revision=replacement.revision,
+      )
+    }
+    Ok(())
+  }
+  commit(prepared.write).unwrap()
+  let fund = (_, _, _) => Ok(())
+  let journal : ClientDirectEffectHttpJournal[String] = {
+    commit_dispatch: (plan, _) => commit(plan),
+    with_response_read: observe => observe(read),
+    commit_observation: (_, next) => commit(next.write),
+    fund_dispatch: fund,
+    fund_observation: fund,
+  }
+  let sends = Ref(0)
+  let use_cid = "sha256:" + "e".repeat(64)
+  let body = b"{\"id\":\"original\"}"
+  let send : ClientEffectHttpSend[String] = _ => {
+    sends.val += 1
+    Ok({
+      use_cid,
+      response: { accepted: true, status: 200, headers: [], body, },
+    })
+  }
+  guard prepared.drive_http_row(claim, journal, send, 4096)
+    is Ok(@effect.Acquired((received, DirectHttpSaved(dispatch)))) else {
+    fail("the original HTTP response must be retained")
+  }
+  let outcome : ClientEffectDispatchOutcome = {
+    dispatch,
+    locator: claim.locator,
+    key: claim.key,
+    member_index: 0,
+    row_index: 0,
+    outcome_wire: "{\"result\":{\"id\":\"original\"},\"state\":\"applied\"}",
+  }
+  assert_true(
+    received.prepare_outcomes(
+      preview,
+      [outcome],
+      use_cid,
+      200,
+      b"changed",
+      read,
+      fund,
+      before_receipt_encode=fund,
+    )
+    is Err(DispatchOriginalChanged),
+  )
+  guard received.prepare_outcomes(
+      preview,
+      [outcome],
+      use_cid,
+      200,
+      body,
+      read,
+      fund,
+      before_receipt_encode=fund,
+    )
+    is Ok(([{ state: @effect.Applied, .. }], Some(settled))) else {
+    fail("the matching response must produce the original terminal receipt")
+  }
+  commit(settled.write).unwrap()
+  let receipts = settled.read_receipts(preview, [[claim]], read, fund).unwrap()
+  assert_eq(
+    @publication.effect_set_apply_receipt_disposition(receipts.outcomes),
+    0,
+  )
+  assert_true(
+    settled.drive_http_row(claim, journal, send, 4096)
+    is Ok(@effect.Retained(_)),
+  )
+  assert_eq(sends.val, 1)
 }

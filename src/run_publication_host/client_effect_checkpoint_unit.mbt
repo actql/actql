@@ -30,7 +30,7 @@ pub fn client_effect_review_checkpoint_unit_definition_cid(
 }
 
 ///|
-fn client_effect_allowed_unit_definition_cid(
+pub fn client_effect_allowed_unit_definition_cid(
   allowed : ClientEffectAllowedRun,
   unit_id : String,
 ) -> Result[String, ClientEffectCheckpointBindingIssue] {
