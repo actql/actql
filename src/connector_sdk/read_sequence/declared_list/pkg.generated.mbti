@@ -18,7 +18,7 @@ pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contrac
 
 pub fn admit_response(Bytes, Int32, Int32, Int32, keys? : ResponseKeys) -> Result[PageInput, ListIssue]
 
-pub fn admit_rest_list_definition(Bytes, String, derived? : (String) -> ((RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue])?) -> Result[RestListDefinition, RestListDefinitionIssue]
+pub fn admit_rest_list_definition(Bytes, resource? : String, derived? : (String) -> ((RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue])?) -> Result[RestListDefinition, RestListDefinitionIssue]
 
 pub fn bounded_identity_field(@decode_core.ObjectView, String, Int32) -> Result[String, ListIssue]
 
@@ -241,6 +241,7 @@ pub(all) enum ResponseKeys {
 pub(all) struct RestListDefinition {
   connector : String
   origin : String
+  resource_kind : String
   list : ListSpec[Unit]
   page_limit : Int32?
 }

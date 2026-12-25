@@ -110,6 +110,8 @@ pub fn admit_installed_projected_http_file_listing(InstalledHttpSourceAdoption, 
 
 pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
+pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.RestListDefinition) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue

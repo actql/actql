@@ -1,13 +1,8 @@
 ///|
-pub fn calendar_list_definition() -> @list.ListSpec[Unit] {
-  calendar_rest_list().list
-}
-
-///|
 pub fn calendar_rest_list() -> @list.RestListDefinition {
   let definition = @list.admit_rest_list_definition(
     @utf8.encode(calendar_list_original),
-    "calendars",
+    resource="calendars",
   ).unwrap()
   let list = {
     ..definition.list,

@@ -32,13 +32,34 @@ function renderStrategyLedgerUsage(source: string) {
     `    usage.${name}${bits === 32 ? '.to_int64()' : ''},`).join('\n');
 }
 
+function originalMoonData(source: string, indent = '  ') {
+  return source.split('\n').map(line => indent + '#|' + line).join('\n');
+}
+
 function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) {
-  const imports = ['  "actql/actql/client_local_host" @local,'];
+  const imports = ['  "actql/actql/client_local_host" @local,',
+    '  "actql/actql/connector_sdk/read_sequence/declared_list" @list,'];
+  if (selection.some(entry => entry.restDefinition !== undefined)) {
+    imports.push('  "moonbitlang/core/encoding/utf8",');
+  }
   const literal = JSON.stringify;
-  const entries = selection.flatMap(({name, moonHttpSource: source}) => {
+  const definitions: string[] = [];
+  const entries = selection.flatMap(({name, moonHttpSource: source, restDefinition}) => {
+    if (restDefinition !== undefined) {
+      const symbol = name + '_rest_definition';
+      definitions.push('///|\nlet ' + symbol + ' : String =\n' +
+        originalMoonData(readFileSync(restDefinition, 'utf8')));
+      return [`  (installed_http_source_profile_version(${literal(name)}),`,
+        `    declared_rest_source_registration(${literal(name)}, () =>`,
+        `      @list.admit_rest_list_definition(@utf8.encode(${symbol})).map_err(_ => @local.Profile))),`];
+    }
     if (source === undefined) return [];
     const ref = (member: string) => `@${name}.${member}`;
     imports.push(`  "actql/actql/connectors/${name}/${source.package}" @${name},`);
+    if (source.kind === 'rest') {
+      return [`  (installed_http_source_profile_version(${literal(name)}),`,
+        `    declared_rest_source_registration(${literal(name)}, () => Ok(${ref(source.factory)}()))),`];
+    }
     const role = source.connection;
     const connection = role === undefined ? 'ConnectorId'
       : role.kind === 'site' ? `SiteField(${literal(role.fields[0])})`
@@ -51,6 +72,7 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
     return [`  (installed_http_source_profile_version(${literal(name)}), {`,
       `    name: ${literal(name)},`,
       `    fixed_origin: ${source.fixedOrigin === undefined ? 'None' : `Some(${ref(source.fixedOrigin)})`},`,
+      '    declared_list: None,',
       `    site_version: ${literal(`actql-installed-${name.replaceAll('_', '-')}-site/0.1`)},`,
       `    site_fields: ${literal(source.siteFields)},`,
       `    connection: ${connection},`,
@@ -60,15 +82,14 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
       `    admit: ${admit},`,
       '  }),'];
   });
-  const registry = ['// Generated from connector-bundle.json HTTP Source registrations.', '', '///|',
-    'let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map([', ...entries, '])', ''].join('\n');
-  const manifest = ['// Generated from connector-bundle.json HTTP Source registrations.',
+  const registry = ['// Generated from HTTP Source declarations.', '', '///|',
+    'let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map([', ...entries, '])',
+    ...definitions.flatMap(definition => ['', definition]), ''].join('\n');
+  const manifest = ['// Generated from HTTP Source declarations.',
     'supported_targets = "+js+wasm+native"', '', 'import {', ...imports, '}', '',
     'import {',
     '  "actql/actql/decode_core" @decode,',
     '  "actql/actql/source_value" @source,',
-    '  "actql/actql/connectors/gmail/catalog" @gmail_catalog,',
-    '  "actql/actql/connectors/slack/catalog" @slack_catalog,',
     '} for "wbtest"', ''].join('\n');
   return {registry, manifest};
 }
@@ -161,7 +182,7 @@ const portableData = !withInstallations ? [] : (selection ?? []).flatMap(entry =
     if (host?.assets.includes(asset) !== true) throw new Error("Missing portable data asset: " + asset);
     const original = readFileSync(join(root, asset), 'utf8');
     const body = data.original.includes(name)
-      ? original.split('\n').map(line => '  #|' + line).join('\n')
+      ? originalMoonData(original)
       : '  #|' + JSON.stringify(JSON.parse(original) as unknown);
     return '///|\nlet ' + name + ' : String =\n' + body + '\n';
   });

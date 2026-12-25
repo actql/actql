@@ -12,6 +12,7 @@ let calendar_list_original : String =
   #|  "connection": {},
   #|  "sources": {
   #|    "calendars": {
+  #|      "resourceKind": "calendar_list",
   #|      "read": {
   #|        "method": "GET",
   #|        "path": "/calendar/v3/users/me/calendarList",

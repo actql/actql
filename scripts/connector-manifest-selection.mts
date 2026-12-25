@@ -11,7 +11,7 @@ type InstalledConnection = {kind: 'site' | 'profilePair' | 'httpsAuthority'; fie
 export type MoonHttpSource = {
   package: string;
   factory: string;
-  kind: 'read' | 'pages' | 'list';
+  kind: 'read' | 'pages' | 'list' | 'rest';
   fixedOrigin?: string;
   siteFields: string[];
   connection?: InstalledConnection;
@@ -28,6 +28,7 @@ export type ConnectorDeclarations = {
   portableAcquisitionPackage?: string;
   portableReadRequestsPackage?: string;
   moonHttpSource?: MoonHttpSource;
+  restDefinition?: string;
   moonbitData?: {package: string; declarations: Record<string, string>; original: string[]};
 };
 export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
@@ -47,14 +48,18 @@ function sourceFieldNames(value: unknown): value is string[] {
 function moonHttpSource(value: unknown, path: string): MoonHttpSource {
   const invalid = () => new Error(`Invalid shared HTTP Source registration: ${path}`);
   if (!record(value) || !hasOnly(value, [
-    'package', 'factory', 'kind', 'fixedOrigin', 'siteFields', 'connection',
+    'package', 'factory', 'definition', 'kind', 'fixedOrigin', 'siteFields', 'connection',
     'keylessResource', 'nodeDiscovery', 'selectedFiles', 'listAssets',
-  ]) || !identifier(value.package) || !identifier(value.factory) ||
-    (value.kind !== 'read' && value.kind !== 'pages' && value.kind !== 'list') ||
+  ]) || !identifier(value.package) ||
+    (value.kind !== 'read' && value.kind !== 'pages' && value.kind !== 'list' && value.kind !== 'rest') ||
     (value.fixedOrigin !== undefined && !identifier(value.fixedOrigin)) ||
     (value.selectedFiles !== undefined && !identifier(value.selectedFiles)) ||
     (value.keylessResource !== undefined && !identifier(value.keylessResource)) ||
     (value.nodeDiscovery !== undefined && typeof value.nodeDiscovery !== 'boolean')) throw invalid();
+  const factory = value.kind === 'rest' ? value.definition : value.factory;
+  const ignoredMember = value.kind === 'rest' ? 'factory' : 'definition';
+  if (!identifier(factory) || Object.hasOwn(value, ignoredMember)) throw invalid();
+  if (value.kind === 'rest' && !hasOnly(value, ['package', 'kind', 'definition'])) throw invalid();
   const siteFields = value.siteFields === undefined ? [] : value.siteFields;
   if (!sourceFieldNames(siteFields)) throw invalid();
   const connection = value.connection;
@@ -69,7 +74,7 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
     hasOnly(item, ['input', 'name', 'output']) && typeof item.input === 'string' &&
     /^[a-z][a-z0-9_-]*\.json$/u.test(item.input) && identifier(item.name) && identifier(item.output))) throw invalid();
   return {
-    package: value.package, factory: value.factory, kind: value.kind,
+    package: value.package, factory, kind: value.kind,
     siteFields, nodeDiscovery: value.nodeDiscovery === true, listAssets,
     ...(value.fixedOrigin === undefined ? {} : {fixedOrigin: value.fixedOrigin}),
     ...(value.selectedFiles === undefined ? {} : {selectedFiles: value.selectedFiles}),
@@ -218,9 +223,11 @@ export function connectorManifestSelection(root: string, {names}: {names?: reado
   for (const name of readdirSync(join(root, 'src/connectors')).sort()) {
     if (names !== undefined && !names.includes(name)) continue;
     const path = join(root, 'src/connectors', name, connectorBundleFilename);
-    if (!existsSync(path)) continue;
+    const definition = join(dirname(path), 'connector.json');
+    if (!existsSync(path) && !existsSync(definition)) continue;
     if (!identifier(name)) throw new Error('Invalid Connector manifest name');
-    entries.push(Object.freeze({name, path, ...readConnectorBundle(path)}));
+    entries.push(Object.freeze(existsSync(path) ? {name, path, ...readConnectorBundle(path)} :
+      {name, path: definition, restDefinition: definition}));
   }
   if (names !== undefined && entries.length !== names.length) {
     throw new Error('Missing selected Connector manifest');

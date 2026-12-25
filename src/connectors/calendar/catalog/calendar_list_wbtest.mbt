@@ -233,3 +233,8 @@ test "Calendar list output schema facts and projection use existing Common contr
     is Err(BudgetExceeded),
   )
 }
+
+///|
+fn calendar_list_definition() -> @list.ListSpec[Unit] {
+  calendar_rest_list().list
+}

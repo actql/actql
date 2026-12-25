@@ -4,6 +4,7 @@
 pub(all) struct RestListDefinition {
   connector : String
   origin : String
+  resource_kind : String
   list : ListSpec[Unit]
   page_limit : Int32?
 }
@@ -253,7 +254,7 @@ fn rest_definition_columns(
 /// request and response data only. It neither creates a Site nor authorizes a send.
 pub fn admit_rest_list_definition(
   bytes : Bytes,
-  resource : String,
+  resource? : String,
   derived~ : (String) -> ColumnProjection? = _ => None,
 ) -> Result[RestListDefinition, RestListDefinitionIssue] {
   let max_bytes = 65536
@@ -301,11 +302,23 @@ pub fn admit_rest_list_definition(
       }
     }
     let sources = rest_definition_required(root, "sources", InvalidResource)
+    let resource = match resource {
+      Some(name) => name
+      None => {
+        guard @decode.object_length(sources) is Some(1) &&
+          @decode.field_at(sources, 0) is Some((name, _)) else {
+          raise InvalidRestList(InvalidResource)
+        }
+        name
+      }
+    }
     guard @http.rest_get_parameter_valid(resource) &&
       @decode.open_object(sources) is Ok(sources) &&
       @decode.closed_object(
         rest_definition_required(sources, resource, InvalidResource),
-        ["read", "pagination", "fields", "operation", "uniqueKey"],
+        [
+          "read", "pagination", "fields", "operation", "uniqueKey", "resourceKind",
+        ],
       )
       is Ok(source) else {
       raise InvalidRestList(InvalidResource)
@@ -323,6 +336,13 @@ pub fn admit_rest_list_definition(
       cursor_arg,
     )
     let key = rest_definition_text(source, "uniqueKey", InvalidFields)
+    let resource_kind = match @decode.lookup(source, "resourceKind") {
+      None => resource
+      Some(_) => rest_definition_text(source, "resourceKind", InvalidResource)
+    }
+    guard @http.rest_get_parameter_valid(resource_kind) else {
+      raise InvalidRestList(InvalidResource)
+    }
     let columns = rest_definition_columns(
       rest_definition_required(source, "fields", InvalidFields),
       key,
@@ -331,6 +351,7 @@ pub fn admit_rest_list_definition(
     Ok({
       connector,
       origin,
+      resource_kind,
       page_limit,
       list: {
         resource,

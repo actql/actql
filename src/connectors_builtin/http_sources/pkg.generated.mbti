@@ -3,6 +3,7 @@ package "actql/actql/connectors_builtin/http_sources"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/connector_sdk/read_sequence/declared_list",
 }
 
 // Values
@@ -16,6 +17,7 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
   fixed_origin : String?
+  declared_list : (() -> Result[@declared_list.RestListDefinition, @client_local_host.InstalledHttpSourceInstallationIssue])?
   site_version : String
   site_fields : Array[String]
   connection : @client_local_host.InstalledHttpSiteConnection

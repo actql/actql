@@ -8,9 +8,9 @@
   },
   "acquisition": {
     "moonbit": {
-      "package": "host",
-      "kind": "list",
-      "factory": "calendar_http_list"
+      "package": "catalog",
+      "kind": "rest",
+      "definition": "calendar_rest_list"
     }
   },
   "moonbitData": {

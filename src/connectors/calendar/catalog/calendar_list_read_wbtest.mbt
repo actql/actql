@@ -1,6 +1,6 @@
 ///|
 test "Calendar list continues with the exact bounded credential target" {
-  let spec = calendar_http_list().list
+  let spec = calendar_list_definition()
   let limits : @list.DecodeLimits = {
     max_bytes: 4096,
     max_nodes: 64,

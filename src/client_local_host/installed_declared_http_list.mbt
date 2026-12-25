@@ -110,6 +110,27 @@ fn installed_declared_http_list_dimensions(
 }
 
 ///|
+pub fn admit_installed_rest_list(
+  adoption : InstalledHttpSourceAdoption,
+  selected : @list.RestListDefinition,
+) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  admit_installed_declared_http_list(
+    adoption,
+    {
+      registration: selected.connector,
+      revision: selected.connector + "/0.1",
+      resource_kind: selected.resource_kind,
+      authentication: @http.rest_bearer_auth(),
+      list: selected.list,
+      max_page_size: selected.page_limit,
+      request_headers: [("accept", "application/json")],
+      response_headers: [],
+    },
+    (),
+  )
+}
+
+///|
 pub fn[B] admit_installed_declared_http_list(
   adoption : InstalledHttpSourceAdoption,
   definition : @list.HttpListDefinition[B],

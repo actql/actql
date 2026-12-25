@@ -5,7 +5,7 @@ fn definition_from_source(
 ) -> Result[RestListDefinition, RestListDefinitionIssue] {
   let body =
     $|{"version":"actql-rest-connector/0.1","id":"inventory","origin":"\{origin}","auth":{"kind":"bearer"},"connection":{},"sources":{"items":\{source}}}
-  admit_rest_list_definition(@utf8.encode(body), "items")
+  admit_rest_list_definition(@utf8.encode(body), resource="items")
 }
 
 ///|

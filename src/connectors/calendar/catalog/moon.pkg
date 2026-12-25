@@ -12,3 +12,7 @@ import {
   "actql/actql/sha256" @sha,
   "moonbitlang/core/encoding/utf8",
 }
+
+import {
+  "actql/actql/connector_io" @http,
+} for "wbtest"

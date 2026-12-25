@@ -8,6 +8,7 @@
   "connection": {},
   "sources": {
     "calendars": {
+      "resourceKind": "calendar_list",
       "read": {
         "method": "GET",
         "path": "/calendar/v3/users/me/calendarList",

@@ -1,10 +1,11 @@
-// Generated from connector-bundle.json HTTP Source registrations.
+// Generated from HTTP Source declarations.
 supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/client_local_host" @local,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/connectors/bigquery/host" @bigquery,
-  "actql/actql/connectors/calendar/host" @calendar,
+  "actql/actql/connectors/calendar/catalog" @calendar,
   "actql/actql/connectors/gcs/catalog" @gcs,
   "actql/actql/connectors/github/host" @github,
   "actql/actql/connectors/gmail/host" @gmail,
@@ -20,6 +21,4 @@ import {
 import {
   "actql/actql/decode_core" @decode,
   "actql/actql/source_value" @source,
-  "actql/actql/connectors/gmail/catalog" @gmail_catalog,
-  "actql/actql/connectors/slack/catalog" @slack_catalog,
 } for "wbtest"

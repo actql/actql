@@ -1,4 +1,4 @@
-// Generated from connector-bundle.json HTTP Source registrations.
+// Generated from HTTP Source declarations.
 
 ///|
 let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map([
@@ -7,6 +7,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "bigquery",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-bigquery-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -18,29 +19,16 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
     ),
     (
       installed_http_source_profile_version("calendar"),
-      {
-        name: "calendar",
-        fixed_origin: None,
-        site_version: "actql-installed-calendar-site/0.1",
-        site_fields: [],
-        connection: ConnectorId,
-        keyless_resource: None,
-        node_discovery: false,
-        selected_files: None,
-        admit: (adoption, _) => {
-          @local.admit_installed_declared_http_list(
-            adoption,
-            @calendar.calendar_http_list(),
-            (),
-          ).map(@local.installed_http_source_admission)
-        },
-      },
+      declared_rest_source_registration("calendar", () => {
+        Ok(@calendar.calendar_rest_list())
+      }),
     ),
     (
       installed_http_source_profile_version("gcs"),
       {
         name: "gcs",
         fixed_origin: Some(@gcs.gcs_source_origin),
+        declared_list: None,
         site_version: "actql-installed-gcs-site/0.1",
         site_fields: [],
         connection: ProfilePair("project", "bucket"),
@@ -55,6 +43,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "github",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-github-site/0.1",
         site_fields: ["owner", "repo"],
         connection: ConnectorId,
@@ -73,6 +62,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "gmail",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-gmail-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -91,6 +81,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "hubspot",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-hubspot-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -109,6 +100,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "kintone",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-kintone-site/0.1",
         site_fields: ["guestSpaceId"],
         connection: ConnectorId,
@@ -127,6 +119,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "notion",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-notion-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -147,6 +140,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "salesforce",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-salesforce-site/0.1",
         site_fields: [
           "apiVersion", "cliAlias", "cliUsername", "connectionRevision", "orgId",
@@ -163,6 +157,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "sheets",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-sheets-site/0.1",
         site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
         connection: HttpsAuthorityAndSiteFields(["spreadsheetId"]),
@@ -177,6 +172,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "slack",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-slack-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -195,6 +191,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "snowflake",
         fixed_origin: None,
+        declared_list: None,
         site_version: "actql-installed-snowflake-site/0.1",
         site_fields: ["warehouse", "role", "authenticationType", "keyPair"],
         connection: ConnectorId,
