@@ -30,6 +30,7 @@ fn checked_direct_program_fixture(
   nest_guard~ : String? = None,
   temporal_step~ : String = "",
   event_kind~ : String = "",
+  session_gap~ : String = "1",
   window_steps~ : String = "",
   sequence_body~ : String = "",
   sequence_events~ : Bool = false,
@@ -139,15 +140,23 @@ fn checked_direct_program_fixture(
           "\"}},"
         "dedupe" =>
           "{\"dedupe_events\":{\"by\":[\"id\",\"id\"],\"order_by\":[{\"extra\":\"asc\"}]}},"
-        "session" => "{\"session\":{\"by\":[],\"gap\":1}},"
+        "session" => "{\"session\":{\"by\":[],\"gap\":" + session_gap + "}},"
         _ => abort("unknown Event fixture")
       }
-      text.replace(
+      let events = text.replace(
         old="\"steps\":[",
         new="\"steps\":[{\"to_events\":{\"id\":\"id\",\"time\":\"extra\"}}," +
           middle +
           "{\"events\":true},",
       )
+      if session_gap.contains("$param") {
+        events.replace(
+          old="\"stages\":",
+          new="\"params\":{\"gap\":{\"type\":\"number\",\"default\":1}},\"stages\":",
+        )
+      } else {
+        events
+      }
     } else if temporal_step != "" {
       text
       .replace(
@@ -344,10 +353,23 @@ fn checked_direct_program_fixture(
         pivoted
       }
     } else if group_body != "" {
-      text.replace(
+      let input = if group_body.contains("\"order_by\"") {
+        "{\"distinct\":[\"id\"]},"
+      } else {
+        ""
+      }
+      let group = text.replace(
         old="\"steps\":[",
-        new="\"steps\":[{\"group\":" + group_body + "},",
+        new="\"steps\":[" + input + "{\"group\":" + group_body + "},",
       )
+      if group_body.contains("$param") {
+        group.replace(
+          old="\"stages\":",
+          new="\"params\":{\"modifier\":{\"type\":\"number\",\"default\":1}},\"stages\":",
+        )
+      } else {
+        group
+      }
     } else if assertion_body != "" {
       text.replace(
         old="\"steps\":[",
@@ -569,6 +591,7 @@ fn checked_direct_program_fixture(
         series_steps != "" {
         6
       } else if join_kind != "" ||
+        group_body.contains("\"order_by\"") ||
         mix_generated ||
         mix_local ||
         pivot_body != "" ||

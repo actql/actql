@@ -511,6 +511,28 @@ fn publication_authored_value_unknown(
 }
 
 ///|
+fn publication_aggregate_options_unknown(
+  aggregate : @relation.CheckedAggregate,
+  model_egress : Bool,
+) -> Bool {
+  let fraction = @relation.aggregate_fraction(aggregate)
+  let items = @relation.aggregate_item_limit(aggregate)
+  let bytes = @relation.aggregate_byte_limit(aggregate)
+  (
+    @relation.aggregate_delimiter(aggregate) is Some(_) ||
+    fraction is Some(_) ||
+    items is Some(_) ||
+    bytes is Some(_)
+  ) &&
+  publication_authored_value_unknown(
+    model_egress,
+    !(fraction is Some(ParameterFraction(_))) &&
+    !(items is Some(Parameter(_))) &&
+    !(bytes is Some(Parameter(_))),
+  )
+}
+
+///|
 // Field leaves inherit the retained input provenance. An authored literal is
 // neutral only at the Model input edge. Every other leaf still needs admitted
 // provenance. Charge every node even after finding an unknown contribution.
@@ -1041,10 +1063,9 @@ fn prepare_target_source_policy(
                           offset is Literal(_),
                         )
                     Aggregate(aggregate) =>
-                      if @relation.aggregate_delimiter(aggregate) is Some(_) ||
-                        @relation.aggregate_fraction(aggregate) is Some(_) ||
-                        @relation.aggregate_item_limit(aggregate) is Some(_) ||
-                        @relation.aggregate_byte_limit(aggregate) is Some(_) {
+                      if publication_aggregate_options_unknown(
+                          aggregate, model_egress,
+                        ) {
                         missing = true
                       }
                     RowNumber
@@ -1103,10 +1124,9 @@ fn prepare_target_source_policy(
                 for call in 0..<@relation.aggregate_count(group) {
                   identity_charge(budget, 1)
                   let aggregate = @relation.aggregate_at(group, call).unwrap()
-                  if @relation.aggregate_delimiter(aggregate) is Some(_) ||
-                    @relation.aggregate_fraction(aggregate) is Some(_) ||
-                    @relation.aggregate_item_limit(aggregate) is Some(_) ||
-                    @relation.aggregate_byte_limit(aggregate) is Some(_) {
+                  if publication_aggregate_options_unknown(
+                      aggregate, model_egress,
+                    ) {
                     missing = true
                   }
                 }
@@ -1347,7 +1367,11 @@ fn prepare_target_source_policy(
                   model_egress,
                   threshold is FixedThreshold(_),
                 )
-              Session(_) => true
+              Session(session) =>
+                publication_authored_value_unknown(
+                  model_egress,
+                  @event.session_gap(session) is Literal(_),
+                )
             }
             carrier_steps.push({
               step: index,

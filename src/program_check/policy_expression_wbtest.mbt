@@ -77,3 +77,79 @@ fn model_input_policy_at_fixture_result(
     infer_input=Some(walk),
   ).unwrap()
 }
+
+///|
+test "aggregate modifiers distinguish authored literals and runtime bindings at Model egress" {
+  for
+    (call, unknown) in [
+      (
+        (
+          #|{"fn":"string_agg","expr":"to_string(id)","delimiter":",","order_by":[{"id":"asc"}],"max_bytes":32}
+        ),
+        false,
+      ),
+      (
+        (
+          #|{"fn":"string_agg","expr":"to_string(id)","delimiter":",","order_by":[{"id":"asc"}],"max_bytes":{"$param":"modifier"}}
+        ),
+        true,
+      ),
+      (
+        (
+          #|{"fn":"array_agg","field":"id","order_by":[{"id":"asc"}],"max_items":4}
+        ),
+        false,
+      ),
+      (
+        (
+          #|{"fn":"array_agg","field":"id","order_by":[{"id":"asc"}],"max_items":{"$param":"modifier"}}
+        ),
+        true,
+      ),
+      (
+        (
+          #|{"fn":"percentile_cont","field":"id","fraction":0.5}
+        ),
+        false,
+      ),
+      (
+        (
+          #|{"fn":"percentile_cont","field":"id","fraction":{"$param":"modifier"}}
+        ),
+        true,
+      ),
+    ] {
+    let group =
+      $|{"by":["id"],"aggregates":{"statistic":\{call}}}
+    let program = checked_direct_program_fixture(group_body=group) catch {
+      LocalConstructionFailure::Source(source) => {
+        let issue = LocalConstructionFailure::Source(source)
+        if diagnostic_pipeline_cause(issue) is Some(cause) {
+          fail(call + ": " + @debug.to_string(cause.kind))
+        }
+        fail(call + ": " + @debug.to_string(classify_diagnostic_cause(issue)))
+      }
+      issue => raise issue
+    }
+    let result = publication_source_policy(program.units[0].publications[0]).unwrap()
+    let model = model_input_policy_at_fixture_result(program)
+    assert_true(result.unknown_provenance, msg=call)
+    assert_eq(model.unknown_provenance, unknown, msg=call)
+    assert_eq(publication_policy_source_count(model), 1)
+  }
+}
+
+///|
+test "a typed SESSION gap is neutral at Model egress only when it is an authored literal" {
+  for (gap, unknown) in [("1", false), ("{\"$param\":\"gap\"}", true)] {
+    let program = checked_direct_program_fixture(
+      event_kind="session",
+      session_gap=gap,
+    )
+    let result = publication_source_policy(program.units[0].publications[0]).unwrap()
+    let model = model_input_policy_at_fixture_result(program)
+    assert_true(result.unknown_provenance)
+    assert_eq(model.unknown_provenance, unknown)
+    assert_eq(publication_policy_source_count(model), 1)
+  }
+}
