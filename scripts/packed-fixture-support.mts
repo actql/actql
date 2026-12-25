@@ -2,7 +2,8 @@
 // graph external. Product source is never copied as a fixture fallback.
 import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {realpathSync} from 'node:fs';
-import {copyFile, mkdir, readFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
@@ -38,6 +39,28 @@ export function packedFixtureSupport(root: string, entries: readonly string[],
 export async function stagePackedModelDiagnostic({repository, destination}: FixturePaths) {
   const name = 'packed-infer-preparation-diagnostic.mjs';
   await copyFile(join(repository, 'scripts', 'fixtures', name), join(destination, name));
+}
+
+export async function stagePackedSingleInferFixtures({repository, destination}: FixturePaths) {
+  for (const name of ['installed-infer-fixture.mjs', 'installed-acquired-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
+    'model-custody-fixture.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
+    'packed-infer-http-peer.mjs', 'committed-model-settlement.fixture.mjs',
+    'packed-single-infer-adopted.mjs', 'graph-original-carrier-cleanup.mjs',
+    'graph-graft-source-input.mjs', 'graph-union-source-input.mjs',
+    'packed-native-model-capacity.mjs', 'native-remote-connection.mjs']) {
+    await copyFile(join(repository, 'scripts', 'fixtures', name), join(destination, name));
+  }
+  await stagePackedModelDiagnostic({repository, destination});
+  // Use the materialization environment selected by the Host's installed runtime.
+  const {selectInstalledLocalMaterializationEnvironment} = await import('../adapters/host-node/installed-host-policy.mjs');
+  const installedRequire = createRequire(join(destination, 'package.json'));
+  const installedRuntime = await import(pathToFileURL(
+    installedRequire.resolve('@actql/local-node/runtime')).href);
+  const baseEnvironment = (await readFile(join(repository,
+    'spec/local-check-environment.json'), 'utf8')).trimEnd();
+  const hostCapacityPolicy = JSON.parse(baseEnvironment).host_policy_profile.capacity;
+  await writeFile(join(destination, 'base-environment.json'),
+    selectInstalledLocalMaterializationEnvironment(installedRuntime, baseEnvironment, hostCapacityPolicy));
 }
 
 export async function stageShortQueryFixtures({repository, destination}: FixturePaths) {

@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {guardReleaseSourcefreeIo} from './release-sourcefree-io.mjs';
 import type {NodeConnectionOptions} from '@actql/node';
-import type {IncomingMessage} from 'node:http';
+import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {ServerOptions} from 'node:https';
 
@@ -40,7 +40,7 @@ export async function withPackedAdoptedHost<T>({mode, directory, realization, ob
   directory: string; realization: string; observe?: Observe; resolveSourceSecret?: () => never;
   decide?: RemoteAuthorization['decide'];
 } & ({mode: 'local'; tls?: undefined; beforeRequest?: undefined} | {mode: 'remote'; tls: ServerOptions;
-  beforeRequest?: (request: IncomingMessage) => void | Promise<void>}),
+  beforeRequest?: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
   if (mode === 'local') {
     const authorization = observe === undefined
@@ -61,7 +61,7 @@ use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promis
   }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
   const server = createServer(tls, beforeRequest === undefined ? host.handler : async (request, response) => {
     try {
-      await beforeRequest(request);
+      await beforeRequest(request, response);
       await host.handler(request, response);
     } catch (error) {
       response.destroy(error instanceof Error ? error : undefined);

@@ -11,6 +11,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
+import {stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
@@ -911,6 +912,13 @@ async function exerciseNativeGraphSource(sourceOnly = false) {
       root, nativeClient, directory, ...(sourceOnly ? ['--authored-source-only'] : []),
       ...(installedBinary === undefined ? [] : [`--installed-binary=${installedBinary}`])],
     root, runtimeEnvironment).trimEnd());
+  return installedBinary;
+}
+async function exerciseNativeModelCapacity(binary: string) {
+  await stagePackedSingleInferFixtures({repository, destination: root});
+  console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', 'concurrent-capacity-cli', 'http', binary],
+    root, {...runtimeEnvironment,
+      ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')}, 120_000).trimEnd());
 }
 async function installDuckDB() {
   // Keep the README's source-free run independent of this optional transport.
@@ -927,7 +935,11 @@ if (process.argv.includes('--graph-native-only') || ciPart === 'native') {
     ['acceptance.mjs', '--prepare-native-graph-fixture'], root, runtimeEnvironment).trimEnd());
   // The CI split retains the complete original Native campaign, including its
   // source-free control. The developer's authored-only selector is unchanged.
-  await exerciseNativeGraphSource(ciPart !== 'native');
+  const installedBinary = await exerciseNativeGraphSource(ciPart !== 'native');
+  if (ciPart === 'native') {
+    assert(installedBinary);
+    await exerciseNativeModelCapacity(installedBinary);
+  }
   return;
 }
 if (process.argv.includes('--quickstart-only')) return;

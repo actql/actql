@@ -3,13 +3,11 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
-import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
-import {selectInstalledLocalMaterializationEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
+import {stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const approvalOnly = process.argv.includes('--approval-only');
@@ -41,27 +39,7 @@ async ({root, directory, run, recordTarball}) => {
     ...(!approvalOnly && !cancellationOnly ? [await pinnedDuckDBPackage(repository)] : []), ...packages.map(name =>
     join(root, `actql-${name}-0.0.0-development.tgz`))],
   {cwd: root, env, timeout: 240000});
-  for (const name of ['installed-infer-fixture.mjs', 'installed-acquired-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
-    'model-custody-fixture.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
-    'packed-infer-http-peer.mjs', 'committed-model-settlement.fixture.mjs',
-    'packed-single-infer-adopted.mjs', 'graph-original-carrier-cleanup.mjs',
-    'graph-graft-source-input.mjs', 'graph-union-source-input.mjs']) {
-    await writeFile(join(root, name),
-      await readFile(join(repository, 'scripts', 'fixtures', name)));
-  }
-  await stagePackedModelDiagnostic({repository, destination: root});
-  // Fixture publication must use the SAME Local selector as its installed
-  // Host. Read the policy original from this exact normal installation's
-  // public runtime export; no checkout Common or copied numerical profile.
-  const installedRequire = createRequire(join(root, 'package.json'));
-  const installedRuntime = await import(pathToFileURL(
-    installedRequire.resolve('@actql/local-node/runtime')).href);
-  const baseEnvironment = (await readFile(join(repository,
-    'spec/local-check-environment.json'), 'utf8')).trimEnd();
-  const hostCapacityPolicy = JSON.parse(baseEnvironment).host_policy_profile.capacity;
-  await writeFile(join(root, 'base-environment.json'),
-    selectInstalledLocalMaterializationEnvironment(installedRuntime,
-      baseEnvironment, hostCapacityPolicy));
+  await stagePackedSingleInferFixtures({repository, destination: root});
   if (withAcquired) {
     await writeFile(join(root, 'source-environment.json'), await readFile(join(repository,
       'adapters/host-node/fixtures/query-amount-environment.json')));

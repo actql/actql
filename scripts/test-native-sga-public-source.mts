@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
+import {nativeRemoteConnectionArguments} from './fixtures/native-remote-connection.mjs';
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -136,17 +137,8 @@ const executableCid = 'sha256:' + createHash('sha256')
   .update(await readFile(executable)).digest('hex');
 const binaryCid = installedBinary === undefined ? executableCid
   : 'sha256:' + createHash('sha256').update(await readFile(installedBinary)).digest('hex');
-await writeFile(join(installation, 'native-connection.json'),
-  JSON.stringify({mode: 'remote', owner: 'remote', consentRefs: [], runners: []}));
-await writeFile(join(installation, 'native-token.txt'), 'fixture-token\n', {mode: 0o600});
-const common = ['--endpoint', endpoint,
-  '--connection-root', installation, '--connection-file', 'native-connection.json',
-  '--token-root', installation, '--token-file', 'native-token.txt',
-  '--http-library', process.platform === 'darwin'
-    ? '/usr/lib/libcurl.4.dylib' : 'libcurl.so.4',
-  '--ca', join(installation, 'remote.crt'),
-  '--cert', join(installation, 'remote.crt'),
-  '--key', join(installation, 'remote.key')];
+const common = await nativeRemoteConnectionArguments({directory: installation, endpoint,
+  token: 'fixture-token', certificate: join(installation, 'remote.crt'), key: join(installation, 'remote.key')});
 const log: CommandObservation[] = [];
 const submissions = new Map<string, {filename: string; attemptId: string}>();
 const run = async (...args: string[]) => {

@@ -110,12 +110,12 @@ test('portable and Native packed parts preserve both original complete campaigns
   const end = source.indexOf("if (process.argv.includes('--quickstart-only'))", start);
   assert(start > 0 && end > start);
   for (const [ciPart, args, expected] of ([
-    ['native', [], ['install', 'prepare', false]], ['portable', [], []],
+    ['native', [], ['install', 'prepare', false, 'native-model-capacity']], ['portable', [], []],
     [undefined, [], []], [undefined, ['--graph-native-only'], ['install', true]],
   ] as const)) {
     const calls: (string | boolean)[] = [];
     await runInNewContext(`(async () => { ${source.slice(start, end)} })()`, {
-      process: {argv: args}, ciPart,
+      process: {argv: args}, ciPart, assert,
       installDuckDB: async () => calls.push('install'),
       console: {log() {}}, root: '/original-install', runtimeEnvironment: {original: 'environment'},
       run: (_command: string, args: readonly string[], directory: string, environment: {original?: string}) => {
@@ -123,7 +123,14 @@ test('portable and Native packed parts preserve both original complete campaigns
         assert.equal(directory, '/original-install'); assert.equal(environment.original, 'environment');
         calls.push('prepare'); return '';
       },
-      exerciseNativeGraphSource: async (value: boolean) => calls.push(value),
+      exerciseNativeGraphSource: async (value: boolean) => {
+        calls.push(value);
+        return '/admitted-native-remote';
+      },
+      exerciseNativeModelCapacity: async (binary: string) => {
+        assert.equal(binary, '/admitted-native-remote');
+        calls.push('native-model-capacity');
+      },
     });
     assert.deepEqual(calls, expected);
   }

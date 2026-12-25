@@ -12,10 +12,12 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
 import {getSubmissionAttempt, signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
 import type {LocalRunObserver} from '@actql/local-node/http-host';
+import type {WireSubmissionAttempt} from '@actql/client-wire';
 import {expected, program} from './installed-infer-fixture.mjs';
 import {instructions as acquiredInstructions, program as acquiredProgram} from './installed-acquired-infer-fixture.mjs';
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
+import {observeNativeSubmissions, verifyNativeModelCapacity} from './packed-native-model-capacity.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
@@ -25,7 +27,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
-  'concurrent-capacity',
+  'concurrent-capacity', 'concurrent-capacity-cli',
   'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
@@ -40,7 +42,9 @@ const settledCancelReplay = mode === 'settled-cancel-replay';
 const captureUnstarted = mode === 'capture-unstarted';
 const replayUnstarted = mode === 'replay-unstarted';
 const acquired = input === 'duckdb';
-assert(input === undefined || acquired && (settledCancel || settledCancelReplay));
+const cliCapacity = mode === 'concurrent-capacity-cli';
+assert(cliCapacity ? transport === 'http' && input && !acquired :
+  input === undefined || acquired && (settledCancel || settledCancelReplay));
 const httpsCut = settledCancel && transport === 'http' ? {
   queued: Promise.withResolvers<void>(),
   release: Promise.withResolvers<void>(),
@@ -65,7 +69,7 @@ const metadataPoll = mode === 'metadata-poll';
 const metadataRuns = 26;
 const concurrentAdmission = mode === 'concurrent-admission';
 const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
-const concurrentCapacity = mode === 'concurrent-capacity';
+const concurrentCapacity = mode === 'concurrent-capacity' || cliCapacity;
 const concurrentReplay = mode === 'concurrent-admission-replay' || mode === 'concurrent-carrier-replay';
 assert(!(concurrentAdmission || concurrentCarrierReturn || concurrentReplay) || transport === 'http');
 const physicalStarts: RunReference[] = [];
@@ -102,6 +106,17 @@ const expectedRows = multiSlot ? slots.map(({id, risk}) => ({
   assessment: {input_key: {id}, outcome: 'ok', value: {reason: null, risk}},
 })) : expected;
 const submittedProgram = acquired ? acquiredProgram : valuesProgram;
+const capacityQuery = 'SELECT 17 AS id |> RESULT answer';
+function secondCapacityProgram() {
+  const secondInput = structuredClone(valuesProgram);
+  const steps = secondInput.stages[0]!.steps;
+  const secondId = 'second-model';
+  steps[0]!.values!.rows[0]!.id = secondId;
+  const predicate = steps.find(step => step.filter !== undefined)!.filter!.eq[1];
+  assert(predicate && 'literal' in predicate);
+  predicate.literal = secondId;
+  return secondInput;
+}
 const parent = realpathSync(process.cwd());
 const directory = join(parent, transport, acquired ? 'settled-cancel-duckdb' :
   approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode :
@@ -195,8 +210,11 @@ try {
     save('model-peer.json', endpoint);
   }
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
+  const attempts: WireSubmissionAttempt[] = [];
+  const beforeRequest = cliCapacity ? observeNativeSubmissions(attempts) :
+    httpsCut === undefined ? undefined : stageHttpsCancellation;
   const ingress = hostMode === 'local' ? {mode: 'local'} as const
-    : {mode: 'remote', tls, beforeRequest: httpsCut === undefined ? undefined : stageHttpsCancellation} as const;
+    : {mode: 'remote', tls, beforeRequest} as const;
   const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
   if (coldDatabase !== undefined) renameSync(coldDatabase, coldDatabase + '.withheld');
   try {
@@ -220,6 +238,16 @@ try {
           authority: mode === 'decision-foreign' ? 'foreign-answerer' : view.answeringAuthorities[0],
           claims: view.requiredClaims};
       } : undefined}, async options => {
+      if (cliCapacity) {
+        assert(options.mode === 'remote' && typeof options.token === 'string' && input);
+        const result = await verifyNativeModelCapacity({binary: input, directory,
+          endpoint: options.endpoint, token: options.token, certificate: certificatePath, key: keyPath,
+          programs: [valuesProgram, secondCapacityProgram()], query: capacityQuery,
+          providerEntries: [peerEntered.promise, secondPeerEntered.promise], releaseProvider: releasePeer.resolve,
+          providerCalls: () => calls, physicalStarts, attempts, signal: AbortSignal.timeout(20000)});
+        console.log(JSON.stringify({mode, transport, ...result}));
+        return;
+      }
       const client = await connect(options);
       try { await exercise(client); }
       finally { await client.close(); }
@@ -680,15 +708,8 @@ async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: Su
   let second: ReturnType<typeof start> | undefined;
   try {
     await awaitEntry(peerEntered.promise, first);
-    const secondInput = structuredClone(valuesProgram);
-    const steps = secondInput.stages[0]!.steps;
-    const secondId = 'second-model';
-    steps[0]!.values!.rows[0]!.id = secondId;
-    const predicate = steps.find(step => step.filter !== undefined)!.filter!.eq[1];
-    assert(predicate && 'literal' in predicate);
-    predicate.literal = secondId;
-    const secondSubmission = client.newSubmission({nonce: secondId});
-    second = start(secondInput, secondSubmission);
+    const secondSubmission = client.newSubmission({nonce: 'second-model'});
+    second = start(secondCapacityProgram(), secondSubmission);
     await awaitEntry(secondPeerEntered.promise, second);
 
     for (const submission of [firstSubmission, secondSubmission]) {
@@ -698,7 +719,7 @@ async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: Su
       assert.equal((await run.status({signal})).status, 'running');
     }
     const querySubmission = client.newSubmission({nonce: 'query-while-two-models-wait'});
-    const submitQuery = () => client.startSource('SELECT 17 AS id |> RESULT answer',
+    const submitQuery = () => client.startSource(capacityQuery,
       {format: 'aql-text', submissionRef: querySubmission, signal});
     const query = await submitQuery();
     const state = await query.wait({until: 'terminal', signal});
