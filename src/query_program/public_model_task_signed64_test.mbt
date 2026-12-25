@@ -223,6 +223,7 @@ fn public_signed64_query_issue(issue : @query_program.Issue) -> String {
     UnknownRelation => "UnknownRelation"
     AmbiguousRelation => "AmbiguousRelation"
     UnsupportedProjection => "UnsupportedProjection"
+    UnsupportedAnonymousProjection => "UnsupportedAnonymousProjection"
     UnsupportedGrouping => "UnsupportedGrouping"
     UnsupportedAggregate => "UnsupportedAggregate"
     UnsupportedHaving => "UnsupportedHaving"

@@ -243,6 +243,7 @@ pub(all) enum Issue {
   AmbiguousColumn
   DuplicateOutput
   UnsupportedProjection
+  UnsupportedAnonymousProjection
   UnsupportedGrouping
   UnsupportedAggregate
   UnsupportedHaving

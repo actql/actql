@@ -59,7 +59,7 @@ test "Graph row anonymous fields do not satisfy BY NAME or later ORDER" {
       construction_limits(),
     )
     if by_name {
-      assert_true(actual is Err(UnsupportedProjection))
+      assert_true(actual is Err(UnsupportedAnonymousProjection))
     } else {
       assert_true(
         actual is Err(Expression({ issue: @expression.UnknownReference, .. })),

@@ -212,7 +212,7 @@ test "ORDER and LIMIT preserve anonymous display and refuse named-set outputs" {
       join_order_context(),
       construction_limits(),
     )
-    is Err(UnsupportedProjection),
+    is Err(UnsupportedAnonymousProjection),
     msg=by_name,
   )
 }

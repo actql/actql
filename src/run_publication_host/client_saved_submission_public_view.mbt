@@ -247,6 +247,10 @@ pub let client_authored_constant_analytic_partition_problem : String = "ClientAu
 pub let client_authored_ordinary_range_join_key_problem : String = "ClientAuthoredOrdinaryRangeJoinKeyLimit"
 
 ///|
+/// An anonymous projection cannot supply a required authored column name.
+pub let client_authored_anonymous_projection_problem : String = "ClientAuthoredAnonymousProjectionLimit"
+
+///|
 /// An authored envelope rejected before a Program or any Source was selected.
 pub let client_authored_program_structure_problem : String = "ClientAuthoredProgramStructureInvalid"
 
@@ -293,7 +297,8 @@ pub fn client_submission_problem_view(
 ) -> (String, String) {
   if code == client_authored_source_free_star_problem ||
     code == client_authored_constant_analytic_partition_problem ||
-    code == client_authored_ordinary_range_join_key_problem {
+    code == client_authored_ordinary_range_join_key_problem ||
+    code == client_authored_anonymous_projection_problem {
     return if classification == "implementation_limit" {
       ("ClientProgramImplementationLimit", classification)
     } else {

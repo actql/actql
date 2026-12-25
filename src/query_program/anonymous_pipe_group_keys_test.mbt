@@ -74,6 +74,7 @@ test "unnamed Pipe grouping output never supplies a later SQL name" {
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       ) {
+      Err(UnsupportedAnonymousProjection) if source.contains("BY NAME") => ()
       Err(UnknownColumn) | Err(UnsupportedProjection) => ()
       Err(Expression({ issue: @expression.UnknownReference, .. })) => ()
       Err(_) => fail("wrong retained unnamed grouping refusal: " + source)

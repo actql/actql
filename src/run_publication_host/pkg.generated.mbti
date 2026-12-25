@@ -583,6 +583,8 @@ pub fn client_acquired_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -
 
 pub async fn[Original, Cause] client_attach_run(ClientAttachRequest, ClientAttachPorts[Original, Cause]) -> Result[Original, ClientAttachIssue[Cause]]
 
+pub let client_authored_anonymous_projection_problem : String
+
 pub let client_authored_constant_analytic_partition_problem : String
 
 pub let client_authored_field_presence_problem : String

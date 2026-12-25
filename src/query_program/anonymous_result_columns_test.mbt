@@ -82,6 +82,7 @@ test "anonymous display labels never enter SQL expression or BY NAME scope" {
       construction_limits(),
     )
     match result {
+      Err(UnsupportedAnonymousProjection) if source.contains("BY NAME") => ()
       Err(UnknownColumn) | Err(UnsupportedProjection) => ()
       Err(
         Expression(

@@ -175,7 +175,7 @@ test "anonymous positional set fields do not supply public or BY NAME aliases" {
       values_context(),
       construction_limits(),
     )
-    is Err(UnsupportedProjection),
+    is Err(UnsupportedAnonymousProjection),
   )
 }
 

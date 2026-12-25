@@ -63,7 +63,7 @@ test "WITH positional names remain private and do not satisfy BY NAME" {
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
-    is Err(UnsupportedProjection),
+    is Err(UnsupportedAnonymousProjection),
   )
   let private_name = "WITH e AS (SELECT 1 AS id UNION ALL SELECT 2) FROM e |> WHERE aql_set_anonymous_0 > 0 |> SELECT id"
   assert_true(

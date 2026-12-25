@@ -84,6 +84,7 @@ pub(all) enum Issue {
   AmbiguousColumn
   DuplicateOutput
   UnsupportedProjection
+  UnsupportedAnonymousProjection
   UnsupportedGrouping
   UnsupportedAggregate
   UnsupportedHaving
@@ -1086,7 +1087,7 @@ fn projection_alias(projection : @query.Projection) -> @query.NamePart? {
 fn projection_output_name(projection : @query.Projection) -> String raise Abort {
   match projection_alias(projection) {
     Some(name) => name.value
-    None => raise Abort(UnsupportedProjection)
+    None => raise Abort(UnsupportedAnonymousProjection)
   }
 }
 
@@ -9689,7 +9690,7 @@ fn compile_set_stages(
           .unwrap_or(false)
         )
       ) {
-      raise Abort(UnsupportedProjection)
+      raise Abort(UnsupportedAnonymousProjection)
     }
     // Borrow the same first-term alignment vector until its metadata is
     // projected; an ON spelling change must not discard its original view.

@@ -20,28 +20,38 @@ fn submitted_prepare(
 }
 
 ///|
-test "Native source-free star keeps its authored implementation limit on readback" {
-  let intent = @host.prepare_client_submitted_intent(
-    "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT *\"},\"parameters\":null}",
-    65536, 8192, 64,
-  ).unwrap()
-  guard submitted_prepare(intent)
-    is Err(
-      Preparation(Frontend(QueryLowering(UnsupportedSourceFreeStar) as cause)),
-    ) else {
-    fail("source-free star did not retain its authored lowering cause")
+test "Native authored shape limits survive submission readback" {
+  for
+    (text, expected_code) in [
+      ("SELECT *", @host.client_authored_source_free_star_problem),
+      (
+        "WITH n AS (SELECT 1 AS id UNION ALL BY NAME SELECT 2) FROM n |> SELECT id",
+        @host.client_authored_anonymous_projection_problem,
+      ),
+    ] {
+    let intent = @host.prepare_client_submitted_intent(
+      "{\"kind\":\"aql\",\"input\":{\"format\":\"aql-text\",\"text\":\"" +
+      text +
+      "\"},\"parameters\":null}",
+      65536,
+      8192,
+      64,
+    ).unwrap()
+    guard submitted_prepare(intent) is Err(Preparation(Frontend(cause))) else {
+      fail("expected an authored lowering refusal")
+    }
+    let (code, classification) = @local_input.client_query_frontend_submission_problem(
+      cause,
+    ).unwrap()
+    assert_eq(code, expected_code)
+    assert_eq(
+      @host.client_submission_problem_view(code, classification),
+      ("ClientProgramImplementationLimit", "implementation_limit"),
+    )
   }
-  let (code, classification) = @local_input.client_query_frontend_submission_problem(
-    cause,
-  ).unwrap()
-  assert_eq(code, @host.client_authored_source_free_star_problem)
-  assert_eq(
-    @host.client_submission_problem_view(code, classification),
-    ("ClientProgramImplementationLimit", "implementation_limit"),
-  )
   assert_eq(
     @host.client_submission_problem_view(
-      "ClientProgramImplementationLimit", classification,
+      "ClientProgramImplementationLimit", "implementation_limit",
     ),
     ("ClientProgramRejected", "operation_failed"),
   )

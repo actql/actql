@@ -149,7 +149,7 @@ test "anonymous CTE values survive positional exports without becoming BY NAME a
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
-    is Err(UnsupportedProjection),
+    is Err(UnsupportedAnonymousProjection),
   )
   for
     (source, fields) in [
