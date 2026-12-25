@@ -74,7 +74,7 @@ function delayFailedSourceClose(registerHooks, selectedPath) {
       '  return async (path, ...request) => {\n' +
       '    const result = await original(path, ...request);\n' +
       '    if (path !== ' + JSON.stringify(selectedPath) + ') return result;\n' +
-      '    if (result.completed) throw new Error("Withheld Source acquired");\n' +
+      '    if (result.outcome !== "failed") throw new Error("Withheld Source did not fail");\n' +
       '    let probes = 0;\n' +
       '    return {...result, closed() {\n' +
       '      const actual = result.closed();\n' +
@@ -131,10 +131,13 @@ async function checkSourceRegistration(client, source, canRead) {
 const sdkOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import {registerHooks} from 'node:module';
+import {createRequire, registerHooks} from 'node:module';
+const observeTwoSourceProvider = ${observeTwoSourceProvider.toString()};
 const observeSiblingResultReaders = ${observeSiblingResultReaders.toString()};
 ${sourceRegistrationCheck}
-const [root, action, input, reference, submission, names, delayedClose, refusalProblem] = process.argv.slice(1);
+const [root, action, input, reference, submission, names, sourceCloseProbe, refusalProblem] = process.argv.slice(1);
+const delayedSource = sourceCloseProbe ? JSON.parse(sourceCloseProbe) : undefined;
+const delayedClose = delayedSource?.withheld;
 const expectedRefusal = refusalProblem === undefined
   ? {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}
   : JSON.parse(refusalProblem);
@@ -143,6 +146,9 @@ if (delayedClose) {
   delayFailedSourceClose(registerHooks, delayedClose);
 }
 const {connect} = await import('@actql/node');
+const sourceProvider = delayedSource === undefined ? undefined : observeTwoSourceProvider(
+  createRequire(new URL(import.meta.resolve('@actql/local-node')))('@duckdb/node-api'),
+  delayedSource.files);
 const physicalStarts = [];
 let sourceSecretCalls = 0;
 const open = () => connect({mode: 'local', durability: 'durable', installation: {directory: root,
@@ -160,6 +166,17 @@ if (action === 'refuse-populated-local') {
   process.exit(0);
 }
 const client = await open();
+async function observeFailedAcquisition(execution) {
+  const state = await execution.status();
+  assert.equal(state.status, 'failed');
+  const original = {ref: execution.ref, runId: state.run_id};
+  if (sourceProvider === undefined) return original;
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable'});
+  return {...original, physicalStop: state.control.physical_stop, resultAvailable: state.result_available,
+    terminalError: state.terminal_error?.code};
+}
 let expectedPhysicalStarts = [];
 try {
   if (action === 'plan-values') {
@@ -198,14 +215,11 @@ try {
         assert.deepEqual(error.outcome.problem, expectedRefusal);
         return true;
       });
-    } else if (action === 'fail-acquisition' && delayedClose) {
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
     } else if (action === 'fail-acquisition') {
       const execution = await client.startSource(source, {format: 'json', submissionRef});
+      if (delayedClose) console.error('Source Run returned');
       expectedPhysicalStarts = [execution.ref];
-      const state = await execution.status();
-      assert.equal(state.status, 'failed');
-      console.log(JSON.stringify({ref: execution.ref, runId: state.run_id}));
+      console.log(JSON.stringify(await observeFailedAcquisition(execution)));
     } else {
       const execution = await client.startSource(source, {format: 'json', submissionRef});
       expectedPhysicalStarts = [execution.ref];
@@ -238,9 +252,7 @@ try {
       ? await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef})
       : await client.attach(observed.admission.ref);
     assert.deepEqual(execution.ref, observed.admission.ref);
-    const state = await execution.status();
-    assert.equal(state.status, 'failed');
-    console.log(JSON.stringify({ref: execution.ref, runId: state.run_id}));
+    console.log(JSON.stringify(await observeFailedAcquisition(execution)));
   } else {
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     const execution = await client.attach(ref);
@@ -264,7 +276,15 @@ try {
 } finally {
   await client.close();
   assert.equal(sourceSecretCalls, 0);
-  if (!(action === 'fail-acquisition' && delayedClose)) assert.deepEqual(physicalStarts, expectedPhysicalStarts);
+  assert.deepEqual(physicalStarts, expectedPhysicalStarts);
+  if (sourceProvider !== undefined) {
+    const {sourceReads, sourceProviderOpens} = sourceProvider.snapshot();
+    sourceProvider.restore();
+    if (action !== 'fail-acquisition') {
+      assert.equal(sourceReads, 0);
+      assert.deepEqual(sourceProviderOpens, []);
+    }
+  }
 }`;
 
 const httpsRealization = 'https-source-query';
@@ -657,7 +677,9 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   const cliCall = (label: string, args: string[], status?: number) =>
     child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, status);
   const sdkCall = (action: string) => child(['--input-type=module', '-e', sdkOperation, root, action, program,
-    '', submission, JSON.stringify(names), ...(delayedClose && action === 'fail-acquisition' ? [unavailable] : [])],
+    '', submission, JSON.stringify(names), ...(delayedClose ? [JSON.stringify({
+      files: sourceFiles, withheld: action === 'fail-acquisition' ? unavailable : undefined,
+    })] : [])],
     consumer, env, `sdk-${action}`);
   cliCall('adopt-before-acquisition-failure', ['adopt', '--json']);
   if (broadResidual) {
@@ -675,9 +697,10 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
     const failed = sdkCall('fail-acquisition');
     submitPid = failed.pid;
     if (delayedClose) {
-      assert.match(failed.stderr, /^Source close 1: false$/mu);
-      assert.match(failed.stderr, /^Source close 2: true$/mu);
-    } else failedReply = JSON.parse(failed.stdout);
+      assert.deepEqual(failed.stderr.match(/^Source (?:close .*|Run returned)$/gmu),
+        ['Source close 1: false', 'Source close 2: true', 'Source Run returned']);
+    }
+    failedReply = JSON.parse(failed.stdout);
   } else {
     const original = cliCall('cli-new-failed-source-submission', ['new-submission', '--request-id', 'failed-acquisition']);
     await writeFile(submission, original.stdout);
@@ -713,6 +736,10 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   const recovered = JSON.parse(cliReplay.stdout);
   assert.equal(recovered.run_id, originalStatus.runId);
   assert.equal(recovered.status, 'failed');
+  if (delayedClose) {
+    assert.equal(recovered.control?.physical_stop, 'confirmed');
+    assert.equal(recovered.result_available, false);
+  }
   assert.deepEqual(inspectFailedOriginal(journal), original);
 }
 
