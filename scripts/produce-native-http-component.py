@@ -99,7 +99,7 @@ def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[s
     return dependencies
 
 
-def prepare_model_resolver(archive, recipe, make, destination, key_inputs, run):
+def prepare_model_resolver(archive, archive_original, recipe, make, destination, key_inputs, run):
     configure = ['--disable-shared', '--enable-static', '--disable-tests', '--disable-cares-threads']
     prefix = destination / 'resolver-input'
     license_path = prefix / 'LICENSE.md'
@@ -139,7 +139,7 @@ def prepare_model_resolver(archive, recipe, make, destination, key_inputs, run):
     require((prefix / 'lib/libcares.a').is_file() and not (prefix / 'lib/libcares.a').is_symlink(),
             'Static Model resolver original is unavailable')
     shutil.copy2(source / 'LICENSE.md', license_path)
-    require(original(archive) == {'path': str(archive), **recipe['archive']},
+    require(original(archive) == archive_original,
             'Original Model resolver source changed during production')
     with TemporaryDirectory(prefix='.resolver-artifacts-', dir=destination) as scratch:
         staged = Path(scratch) / 'resolver'
@@ -341,7 +341,7 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
             'cache': dependency_cache.file_identity(Path(dependency_cache.__file__).resolve()),
         }
         resolver_prefix, resolver_license, resolver_cache = prepare_model_resolver(
-            model_resolver_archive, resolver, make, destination, resolver_inputs, run,
+            model_resolver_archive, resolver_original, resolver, make, destination, resolver_inputs, run,
         )
         resolver_library = resolver_prefix / 'lib/libcares.a'
         resolver_identity = original(resolver_library)
