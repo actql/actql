@@ -94,7 +94,7 @@ test('Effectful React view labels declarations and unknown observations without 
   const html = renderToStaticMarkup(createElement(PlanExplorer,
     {model: planReadModel(effectfulStaticPlan), scopeKey: 'static-effect'}));
   for (const text of ['Computation component', 'Declared Effects', 'connector://crm/account',
-    'Current permission: unknown', 'Sealed Preview: unavailable', 'human-only', 'Not represented does not mean none']) {
+    'Current permission: unknown', 'Approval: unknown', 'Sealed Preview: unavailable']) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(!html.includes('>Approve<'));
