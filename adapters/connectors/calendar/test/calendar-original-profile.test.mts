@@ -6,7 +6,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {inspect} from 'node:util';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {prepareCalendarEventsRequestPages} from '../site/calendar-events-pages.mjs';
+import {prepareCalendarEventsRequestPages} from './calendar-events-pages.fixture.mjs';
 
 // Normal CI's existing preparation builds both root modules. A bounded local
 // component may explicitly select one new matching Common module. The

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {prepareCalendarFreeBusyRequestPages} from '../site/calendar-free-busy-pages.mjs';
+import {prepareCalendarFreeBusyRequestPages} from './calendar-free-busy-pages.fixture.mjs';
 
 type Provider = Required<NonNullable<Parameters<typeof prepareCalendarFreeBusyRequestPages>[0]['moon']>> &
   Readonly<{calendarFreeBusyRequestSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown}>;

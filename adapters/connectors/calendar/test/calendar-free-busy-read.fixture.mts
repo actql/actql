@@ -5,7 +5,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatch,
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import type {FreeBusyBindings, FreeBusyLimits} from './calendar-free-busy-pages.mjs';
+import type {FreeBusyBindings, FreeBusyLimits} from './calendar-free-busy-pages.fixture.mjs';
 
 export const CALENDAR_FREE_BUSY_OPERATION = 'calendar:free_busy:query';
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};

@@ -2,9 +2,9 @@
 // issuance, physical send/accounting/ACK, a RowRun or normal Host acceptance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {prepareCalendarFreeBusyRequestPages,CalendarFreeBusyPagesFailure} from '../site/calendar-free-busy-pages.mjs';
-import type {FreeBusyLimits} from '../site/calendar-free-busy-pages.mjs';
-import type {CalendarPageProjection} from '../site/calendar-page-projection.mjs';
+import {prepareCalendarFreeBusyRequestPages,CalendarFreeBusyPagesFailure} from './calendar-free-busy-pages.fixture.mjs';
+import type {FreeBusyLimits} from './calendar-free-busy-pages.fixture.mjs';
+import type {CalendarPageProjection} from './calendar-page-projection.fixture.mjs';
 
 const limits: FreeBusyLimits=Object.freeze({maxResponseBytes:4096,maxNodes:512,maxDepth:16,maxCalendars:4,maxRows:3,
   maxRequestBytes:4096,maxBodyBytes:2048,maxValueNodes:100,maxValueTextBytes:4096,

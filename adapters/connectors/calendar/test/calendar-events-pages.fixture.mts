@@ -2,7 +2,7 @@
 // owns authorization, currentness, accounting, cancellation and physical close.
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {requestTarget} from '../../../host-common/http-exchange.mjs';
-import type {CalendarPageProjection as SynchronousProjection} from './calendar-page-projection.mjs';
+import type {CalendarPageProjection as SynchronousProjection} from './calendar-page-projection.fixture.mjs';
 
 export const CALENDAR_EVENTS_OPERATION='calendar:events:list';
 const fail: (code: string) => never = code=>{throw Object.assign(new Error(code),{code});};

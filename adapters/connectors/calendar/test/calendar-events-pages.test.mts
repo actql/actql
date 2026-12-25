@@ -2,7 +2,7 @@
 // original MoonBit query/page issuance, managed-reader or Source acceptance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {prepareCalendarEventsPages,CalendarEventsReadFailure} from '../site/calendar-events-pages.mjs';
+import {prepareCalendarEventsPages,CalendarEventsReadFailure} from './calendar-events-pages.fixture.mjs';
 
 type Input = Parameters<typeof prepareCalendarEventsPages>[0];
 type Page = {ids: string[]; nextPageToken?: string | null; query?: unknown};

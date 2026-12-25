@@ -2,7 +2,7 @@
 // RowAcquisition, Source, Account, physical exchange or normal Host fixture.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {prepareCalendarEventsRequestPages} from '../site/calendar-events-pages.mjs';
+import {prepareCalendarEventsRequestPages} from './calendar-events-pages.fixture.mjs';
 const limits={maxResponseBytes:16384,maxNodes:1024,maxDepth:20,maxPages:4,maxRows:3,maxRequests:4,
   perPage:2,maxIdentityBytes:128,maxCursorBytes:128,maxQueryBytes:4096,maxTargetBytes:4096,
   maxAttendees:100,maxValueNodes:1000,maxValueTextBytes:8192,maxResolutionWork:100,

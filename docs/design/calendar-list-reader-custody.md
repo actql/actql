@@ -103,11 +103,11 @@ acceptance and do not establish Calendar event writes or the other profiles.
 
 ## Free/busy physical sequencing
 
-`calendar-free-busy-read.mjs` consumes the original Catalog query without
-parsing its request JSON or interpreting response fields in JavaScript. It
+`calendar-free-busy-read.fixture.mjs` exercises the original Catalog query in
+the component tests. It
 snapshots the trusted compiled functions, request body, invocation scope,
 credential reference, callbacks and limits before its first await. The fixed
-registered operation is `calendar:free_busy:query`, POST
+fixture operation is `calendar:free_busy:query`, POST
 `/calendar/v3/freeBusy`; a Calendar-list grant or a different original request
 binding cannot substitute for that operation. The original Account and
 Credential owners recheck current authority before the physical send and

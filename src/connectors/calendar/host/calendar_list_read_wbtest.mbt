@@ -29,6 +29,18 @@ test "Calendar list continues with the exact bounded credential target" {
   let expected = prefix + "&pageToken=opaque%2F%2B%20%3D"
   assert_eq(target(next, expected.length()).unwrap().text(), expected)
   assert_true(target(next, expected.length() - 1) is None)
+  let empty_body =
+    #|{"kind":"calendar#calendarList","nextPageToken":"opaque/+ ="}
+  let empty = decode(empty_body).unwrap()
+  assert_eq(@list.row_count(empty), 0)
+  assert_eq(project(empty), "[]")
+  assert_eq(
+    target(empty.next_cursor, expected.length()).unwrap().text(),
+    expected,
+  )
+  let null_cursor =
+    #|{"kind":"calendar#calendarList","nextPageToken":null}
+  assert_true(decode(null_cursor) is Err(InvalidCursor))
   let next_body =
     #|{"kind":"calendar#calendarList","items":[{"id":"two","summary":"second","timeZone":"UTC","accessRole":"reader"}]}
   let page = decode(next_body).unwrap()

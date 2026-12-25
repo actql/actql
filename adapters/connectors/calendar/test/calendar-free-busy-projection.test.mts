@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import type {FreeBusyBindings} from '../site/calendar-free-busy-pages.mjs';
+import type {FreeBusyBindings} from './calendar-free-busy-pages.fixture.mjs';
 
 type Bounds = [number, number, number, number, number, number, number, number];
 type Provider = FreeBusyBindings & Readonly<{

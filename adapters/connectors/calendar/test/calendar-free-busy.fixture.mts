@@ -17,9 +17,9 @@ import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source
 import {openHttpsCredentialBinding, closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
-import {readCalendarFreeBusy, CALENDAR_FREE_BUSY_OPERATION} from '../site/calendar-free-busy-read.mjs';
+import {readCalendarFreeBusy, CALENDAR_FREE_BUSY_OPERATION} from './calendar-free-busy-read.fixture.mjs';
 
-import type {FreeBusyBindings, FreeBusyLimits} from '../site/calendar-free-busy-pages.mjs';
+import type {FreeBusyBindings, FreeBusyLimits} from './calendar-free-busy-pages.fixture.mjs';
 import type {remoteCredentialControl} from '../../../host-common/remote-credential-control.mjs';
 import type {CalendarRowRuntime, CalendarTestContext, CalendarTestRequest, CalendarTestState} from './calendar-component-fixture-types.mjs';
 
