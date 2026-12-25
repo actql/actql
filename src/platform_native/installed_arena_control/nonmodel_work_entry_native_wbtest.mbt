@@ -12,6 +12,7 @@ fn nonmodel_entry_negative_carrier(
     live: None,
     frame: None,
     ledger: None,
+    resize_waiting_holdings: None,
     initialization_cleanup: None,
     owns_read: false,
     nonmodel_prepared_work_selected: false,
