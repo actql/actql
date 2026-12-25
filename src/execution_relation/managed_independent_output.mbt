@@ -61,6 +61,7 @@ pub fn copy_completed_output_independent(
         id: rows.id,
         names: rows.names.copy(),
         rows: rows.rows.map(row => row.copy()),
+        projection_measure: None,
       })
     ColumnTable(columns) => {
       let count = columns.count

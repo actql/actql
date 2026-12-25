@@ -256,6 +256,9 @@ pub fn[T] finish_managed_producer_bridge(
     bridge.imported_rows != bridge.input.output.material.receipt.rows {
     return Err(Closed)
   }
+  let typed = bridge.typed_rows is Some(_) &&
+    bridge.references is ReferenceFree &&
+    flat_projection_storage_schema(bridge.admitted.buffer.schema)
   bridge.typed_rows = None
   bridge.finished = true
   let rows = match finish_admitted_output(bridge.admitted) {
@@ -264,6 +267,22 @@ pub fn[T] finish_managed_producer_bridge(
       bridge.live.val = false
       return Err(Admission(issue))
     }
+  }
+  let rows = if typed {
+    let budget = bridge.admitted.buffer.budget
+    match measured_output_retention_bytes(budget, budget.nodes, budget.text) {
+      Some(bytes) =>
+        {
+          ..rows,
+          projection_measure: Some({
+            ..projection_storage_measure(rows, None),
+            funding: ProjectionImported(bytes),
+          }),
+        }
+      None => rows
+    }
+  } else {
+    rows
   }
   bridge.rows.val = Some(rows)
   let output = match complete_trusted_output(bridge.port, ()) {

@@ -262,7 +262,13 @@ pub fn finish_completed_output_import(
     Input(_) => abort("retained output must have a checked step target")
   }
   let table = if @schema.all_fields_required(rows.schema) {
-    AdmittedTable({ owner: original.owner, id, names, rows: rows.rows, })
+    AdmittedTable({
+      owner: original.owner,
+      id,
+      names,
+      rows: rows.rows,
+      projection_measure: None,
+    })
   } else {
     PresenceTable({
       owner: original.owner,

@@ -254,12 +254,14 @@ test "row set operations preserve every relation value domain and NULL" {
         fail("set kernel")
       }
       let left : CompletedTable = AdmittedTable({
+        projection_measure: None,
         owner,
         id: @lower.set_kernel_input(kernel, true),
         names: ["value"],
         rows: [[value], [null]],
       })
       let right : CompletedTable = AdmittedTable({
+        projection_measure: None,
         owner,
         id: @lower.set_kernel_input(kernel, false),
         names: ["value"],
@@ -302,12 +304,14 @@ test "row set operations reject foreign inputs and tight budgets atomically" {
       fail("set kernel")
     }
     let left : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: @lower.set_kernel_input(kernel, true),
       names: ["value"],
       rows: [[number]],
     })
     let right : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: @lower.set_kernel_input(kernel, false),
       names: ["value"],
@@ -326,6 +330,7 @@ test "row set operations reject foreign inputs and tight budgets atomically" {
     }
     assert_true(run(left, right, 0) is Err(RowLimit))
     let foreign : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner: row_owner(""),
       id: @lower.set_kernel_input(kernel, true),
       names: ["value"],
@@ -333,6 +338,7 @@ test "row set operations reject foreign inputs and tight budgets atomically" {
     })
     assert_true(run(foreign, right, 1000) is Err(OwnerMismatch))
     let wrong : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: "wrong",
       names: ["value"],

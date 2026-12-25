@@ -244,22 +244,54 @@ fn relation_document_value(
 }
 
 ///|
+fn relation_document_field_order(
+  first : @decode.Cursor,
+  columns : Array[String],
+) -> (Array[String], Array[Int32])? {
+  guard @decode.object_field_names(first) is Ok(names) &&
+    names.length() == columns.length() else {
+    return None
+  }
+  let positions = Array(capacity=columns.length())
+  for name in columns {
+    guard names.search(name) is Some(position) else { return None }
+    positions.push(position)
+  }
+  Some((names, positions))
+}
+
+///|
 fn relation_document_row(
   cursor : @decode.Cursor,
-  schema : @schema.Schema,
   columns : Array[String],
+  contracts : Array[@contract.Contract],
+  field_order : (Array[String], Array[Int32])?,
   original : Bytes,
   limits : @admitted.Limits,
   work : Ref[Int32],
 ) -> Array[@admitted.CheckedValue] raise RelationDocumentStop {
-  let object = @decode.closed_object(cursor, columns).unwrap_or_else(() => {
-    raise RelationDocumentStop(InvalidPage)
-  })
-  columns.map(name => {
-    let contract = @schema.lookup_reference(schema, name).unwrap().contract
+  let positions = match field_order {
+    Some((names, positions)) if @decode.object_matches_field_order(
+        cursor, names,
+      ) => Some(positions)
+    _ => None
+  }
+  let object = if positions is None {
+    Some(
+      @decode.closed_object(cursor, columns).unwrap_or_else(() => {
+        raise RelationDocumentStop(InvalidPage)
+      }),
+    )
+  } else {
+    None
+  }
+  columns.mapi((index, name) => {
     relation_document_value(
-      contract,
-      relation_document_field(object, name),
+      contracts[index],
+      match positions {
+        Some(order) => @decode.field_at(cursor, order[index]).unwrap().1
+        None => relation_document_field(object.unwrap(), name)
+      },
       original,
       limits,
       work,
@@ -651,10 +683,16 @@ fn project_relation_target_document_selected(
     }
     let rows : Array[Array[@admitted.CheckedValue]] = []
     let identities : Map[RelationTargetIdentity, Int32] = Map([])
+    let contracts = columns.map(name => {
+      @schema.lookup_reference(schema, name).unwrap().contract
+    })
+    let field_order = @decode.element_at(row_array, 0).bind(first => {
+      relation_document_field_order(first, columns)
+    })
     for index in 0..<row_count {
       let cursor = @decode.element_at(row_array, index).unwrap()
       let row = relation_document_row(
-        cursor, schema, columns, original, values, work,
+        cursor, columns, contracts, field_order, original, values, work,
       )
       let identity = match ordered_positions {
         None => relation_target_identity_part(row[identity_index], work)

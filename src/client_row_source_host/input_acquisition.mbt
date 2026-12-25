@@ -63,7 +63,7 @@ priv struct RowInputObservation {
   authority : RowInputAuthority
   read : @execution.SuppliedRelationRead
   input : @execution.AdmittedInput
-  measured : @execution.RowWireIdentity
+  measured_wire_bytes : Int32
 }
 
 ///|
@@ -611,18 +611,15 @@ fn capture_input_row_run(
   let preparation = acquisition.preparation
   let read = validation.read
   let input = validation.input
-  let measured = match
-    @execution.supplied_relation_read_rows_identity(
-      read,
-      preparation.limits.wire,
-    ) {
+  let measured_wire_bytes = match
+    @execution.supplied_relation_read_rows_bytes(read, preparation.limits.wire) {
     Ok(value) => value
     Err(_) => {
       abort_row_run(run)
       return Err(Source(InvalidPage))
     }
   }
-  let observation = { authority, read, input, measured, }
+  let observation = { authority, read, input, measured_wire_bytes, }
   run.attempt.state = InputCaptured(observation)
   let port = match
     @query.prepare_trusted_source_input_capture_port(
@@ -637,7 +634,7 @@ fn capture_input_row_run(
           input_row_capture_live(run) &&
           run.attempt.state is InputCaptured(actual) &&
           physical_equal(actual, observation) {
-          Some((proof.read, @execution.row_wire_usage(proof.measured).0))
+          Some((proof.read, proof.measured_wire_bytes))
         } else {
           None
         }

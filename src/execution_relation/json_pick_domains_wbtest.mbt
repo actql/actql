@@ -112,6 +112,7 @@ test "json pick preserves every directly admitted leaf domain and NULL" {
         max_text_bytes: 0,
       }).unwrap().value
     let input : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: @lower.input_id(@lower.bound_preparation(owner), 0).unwrap(),
       names: ["payload"],
@@ -197,6 +198,7 @@ test "json pick preserves owned reference leaves and current authorization" {
     let live = Ref(true)
     let object = json_pick_reference_object(payload, leaf, kind, live)
     let input : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: @lower.input_id(@lower.bound_preparation(owner), 0).unwrap(),
       names: ["payload"],
@@ -238,6 +240,7 @@ test "json pick accepts exact runtime budgets and rejects one-short limits" {
       max_text_bytes: 100,
     }).unwrap().value
   let input : CompletedTable = AdmittedTable({
+    projection_measure: None,
     owner,
     id: @lower.input_id(@lower.bound_preparation(owner), 0).unwrap(),
     names: ["payload"],
@@ -300,6 +303,7 @@ test "json pick admits independently counted leaf work and workspace" {
       max_text_bytes: 100,
     }).unwrap().value
   let input : CompletedTable = AdmittedTable({
+    projection_measure: None,
     owner,
     id: @lower.input_id(@lower.bound_preparation(owner), 0).unwrap(),
     names: ["payload"],

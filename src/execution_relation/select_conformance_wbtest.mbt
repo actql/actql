@@ -90,6 +90,7 @@ test "select preserves every relation value domain and NULL" {
         max_text_bytes: 0,
       }).unwrap().value
     let table : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: "source",
       names: ["input"],
@@ -154,6 +155,7 @@ test "select resolves qualified fields and keeps authored projection order" {
       ),
     ),
     AdmittedTable({
+      projection_measure: None,
       owner,
       id: "joined",
       names: ["left.id", "right.label"],
@@ -206,6 +208,7 @@ fn select_scale_sample(
       max_text_bytes: 0,
     }).unwrap().value
   let input = AdmittedTable({
+    projection_measure: None,
     owner,
     id: "source",
     names: Array::makei(width, i => "f" + i.to_string()),

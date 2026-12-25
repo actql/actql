@@ -3714,3 +3714,282 @@ test "stepped output funds the same retained backing as projection admission" {
   assert_true(checked)
   assert_true(cleanup_bounded_binding_rows(execution).unwrap())
 }
+
+///|
+fn finish_shared_projection_test(
+  execution : BoundedBindingRowsExecution,
+) -> CompletedOutput raise {
+  for _ in 0..<1000 {
+    match advance_bounded_binding_rows(execution, 1).unwrap() {
+      BoundedBindingRowsContinue(..) => ()
+      BoundedBindingRowsComplete(output, ..) => return output
+      _ => fail("projection failed before completion")
+    }
+  }
+  fail("projection did not finish")
+}
+
+///|
+fn exercise_shared_projection_release_order(
+  producer_first : Bool,
+  imported~ : Bool = false,
+  deny_output~ : Bool = false,
+) -> Unit raise {
+  let (seed, _) = bounded_binding_rows_keyed_take_fixture(100000)
+  let source = finish_shared_projection_test(seed)
+  assert_true(cleanup_bounded_binding_rows(seed).unwrap())
+  let producer = @lower.sequence_owner(source.completion.sequence)
+  let contracts = registered_relation_contracts()
+  let owner = bounded_binding_rows_receiver(
+    producer,
+    metadata_operation=Some(
+      "{\"select\":[\"n\",\"s\"],\"from\":\"rows\",\"as\":\"capture\"}," +
+      "{\"select\":[\"n\",\"s\"],\"from\":\"capture\",\"as\":\"projected\"}",
+    ),
+  )
+  let prepared = @lower.bound_preparation(owner)
+  let unmetered = prepare_generated_sequence(
+    contracts,
+    prepared_sequence(owner),
+    [],
+    Array::makei(2, step => {
+      @lower.node_id(@lower.node_at(prepared, step).unwrap())
+    }),
+    10000,
+    10000,
+  ).unwrap()
+  let sequence = bind_generated_workspace_growth(
+    unmetered,
+    compute_test_limits(),
+    536870912L,
+    _ => Ok(()),
+    meter_retained_outputs=true,
+    track_output_origin=true,
+  ).unwrap()
+  let first = select_generated_sequence_step(sequence, 0).unwrap()
+  let retained_limit = Ref(536870912L)
+  let receiver = if imported {
+    bind_generated_workspace_growth(
+      unmetered,
+      compute_test_limits(),
+      536870912L,
+      _ => Ok(()),
+      meter_retained_outputs=true,
+      reserve_retained=Some((_, retained) => {
+        if retained <= retained_limit.val {
+          Ok(())
+        } else {
+          Err(WorkspaceBudgetUnavailable)
+        }
+      }),
+      track_output_origin=true,
+    ).unwrap()
+  } else {
+    sequence
+  }
+  let second = select_generated_sequence_step(receiver, 1).unwrap()
+  let input = prepare_producer_read(
+    owner,
+    bind_completed_input(owner, 0, producer, source).unwrap(),
+    100,
+    10000,
+  ).unwrap()
+  let limits = run_limits()
+  let first = start_bounded_binding_rows(
+    @bounded.control(),
+    first,
+    input,
+    1,
+    limits.input_values,
+    limits.output_values,
+    100000,
+    100,
+    100,
+    10000,
+  ).unwrap()
+  let original = finish_shared_projection_test(first)
+  guard original.table is Some(AdmittedTable(backing)) else {
+    fail("expected sealed dense rows")
+  }
+  let measure = backing.projection_measure.unwrap()
+  assert_eq(measure.usage.nodes, 3)
+  assert_eq(measure.usage.text_bytes, 7)
+  assert_eq(measure.depth, 2)
+  let allocated = sequence.working.unwrap().retained_outputs
+  assert_true(allocated.unwrap() > 0L)
+  let retained_before = receiver.working.unwrap().retained_outputs.unwrap()
+  let independently_funded_bytes = if imported {
+    let budget = first.state.output.unwrap().buffer.budget
+    measured_output_retention_bytes(budget, budget.nodes, budget.text).unwrap()
+  } else {
+    0L
+  }
+  let original = if imported {
+    {
+      ..original,
+      table: Some(
+        AdmittedTable({
+          ..backing,
+          projection_measure: Some({
+            ..measure,
+            funding: ProjectionImported(independently_funded_bytes),
+          }),
+        }),
+      ),
+    }
+  } else {
+    original
+  }
+  if producer_first {
+    assert_true(cleanup_bounded_binding_rows(first).unwrap())
+  }
+  let input = prepare_producer_read(
+    owner,
+    bind_completed_operation_input(owner, 1, 0, owner, original).unwrap(),
+    100,
+    10000,
+  ).unwrap()
+  let allowed = start_bounded_binding_rows(
+    @bounded.control(),
+    second,
+    input,
+    1,
+    limits.input_values,
+    { ..limits.output_values, max_nodes: 3, },
+    100000,
+    100,
+    100,
+    10000,
+  ).unwrap()
+  assert_true(allowed.state.borrowed_projection is Some(_))
+  if imported {
+    retained_limit.val = retained_before +
+      independently_funded_bytes -
+      (if deny_output { 1L } else { 0L })
+  }
+  if deny_output {
+    for _ in 0..<1000 {
+      match advance_bounded_binding_rows(allowed, 1).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        BoundedBindingRowsFailed(Capture(CaptureLimit), ..) => {
+          assert_true(allowed.state.rows.val is None)
+          assert_eq(
+            receiver.working.unwrap().retained_outputs,
+            Some(retained_before),
+          )
+          assert_true(cleanup_bounded_binding_rows(allowed).unwrap())
+          return
+        }
+        _ =>
+          fail(
+            "one byte short must refuse before making the shared rows visible",
+          )
+      }
+    }
+    fail("underfunded projection did not terminate")
+  }
+  let shared = finish_shared_projection_test(allowed)
+  retained_limit.val = 536870912L
+  assert_eq(
+    receiver.working.unwrap().retained_outputs,
+    Some(retained_before + independently_funded_bytes),
+  )
+  assert_true(completed_output_matches_port(shared, owner, @pipeline.Step(1)))
+  assert_true(!completed_output_same_occurrence(original, shared))
+  guard shared.table is Some(AdmittedTable(shared_table)) else {
+    fail("expected the borrowed dense output")
+  }
+  assert_true(physical_equal(backing.rows, shared_table.rows))
+  assert_eq(sequence.working.unwrap().retained_outputs, allocated)
+  assert_true(cleanup_bounded_binding_rows(allowed).unwrap())
+  assert_eq(sequence.working.unwrap().retained_outputs, allocated)
+  assert_eq(completed_row_count(original), 1)
+  assert_eq(completed_row_count(shared), 1)
+
+  for mode in [0, 1, 2, 3] {
+    let live = Ref(true)
+    let original_use = restrict_completed_output(original, () => live.val)
+    let input = prepare_producer_read(
+      owner,
+      bind_completed_operation_input(owner, 1, 0, owner, original_use).unwrap(),
+      100,
+      10000,
+    ).unwrap()
+    let control = @bounded.control()
+    let trial = start_bounded_binding_rows(
+      control,
+      second,
+      input,
+      1,
+      limits.input_values,
+      { ..limits.output_values, max_nodes: if mode == 0 { 2 } else { 3 }, },
+      100000,
+      100,
+      100,
+      10000,
+    ).unwrap()
+    assert_true(trial.state.borrowed_projection is Some(_))
+    if mode == 3 {
+      // Stop before either preparation or the shared output can finish.
+      assert_true(@bounded.request_cancel(control))
+    }
+    let mut terminal = false
+    for _ in 0..<1000 {
+      if trial.state.phase is FinishOutput {
+        if mode == 1 {
+          assert_true(@bounded.request_cancel(control))
+        } else if mode == 2 {
+          live.val = false
+        }
+      }
+      match advance_bounded_binding_rows(trial, 1).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
+          assert_eq(mode, 0)
+          terminal = true
+          break
+        }
+        BoundedBindingRowsStopped(@bounded.Cancelled, ..) => {
+          assert_true(mode == 1 || mode == 3)
+          terminal = true
+          break
+        }
+        BoundedBindingRowsFailed(InvalidExecution, ..) => {
+          assert_eq(mode, 2)
+          terminal = true
+          break
+        }
+        _ => fail("a refused projection must not publish its shared backing")
+      }
+    }
+    assert_true(terminal)
+    assert_true(trial.state.rows.val is None)
+    assert_true(cleanup_bounded_binding_rows(trial).unwrap())
+    assert_eq(completed_row_count(original), 1)
+    assert_true(completed_cell(original, 0, 0) is Some(Number(1.0)))
+    assert_eq(sequence.working.unwrap().retained_outputs, allocated)
+  }
+  if !producer_first {
+    assert_true(cleanup_bounded_binding_rows(first).unwrap())
+    assert_eq(sequence.working.unwrap().retained_outputs, allocated)
+  }
+}
+
+///|
+test "identity projection preserves exact limits and row ownership in both release orders" {
+  for producer_first in [true, false] {
+    exercise_shared_projection_release_order(producer_first)
+  }
+}
+
+///|
+test "imported identity projection funds the destination before sharing the sealed rows" {
+  for producer_first in [true, false] {
+    exercise_shared_projection_release_order(producer_first, imported=true)
+  }
+  exercise_shared_projection_release_order(
+    false,
+    imported=true,
+    deny_output=true,
+  )
+}

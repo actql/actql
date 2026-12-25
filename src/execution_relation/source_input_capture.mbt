@@ -39,7 +39,13 @@ pub fn capture_supplied_source_input(
     return Err(ForeignInputs)
   }
   let table = if @schema.all_fields_required(schema) {
-    CompletedTable::AdmittedTable({ owner, id, names, rows: read.rows.rows, })
+    CompletedTable::AdmittedTable({
+      owner,
+      id,
+      names,
+      rows: read.rows.rows,
+      projection_measure: None,
+    })
   } else {
     CompletedTable::PresenceTable({
       owner,

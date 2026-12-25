@@ -120,6 +120,7 @@ test "rename and drop preserve every relation value domain and NULL" {
       ] {
       let prepared = checked_projection_operation(operation, schema, body)
       let input : CompletedTable = AdmittedTable({
+        projection_measure: None,
         owner: prepared,
         id: @lower.input_id(@lower.bound_preparation(prepared), 0).unwrap(),
         names: ["input", "keep"],

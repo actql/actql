@@ -959,6 +959,9 @@ priv struct BoundedBindingRowsState {
   output_schema : @schema.Schema
   preserve_presence : Bool
   measure_projected_capture_once : Bool
+  measure_projection_storage : Bool
+  projection_funding : OutputWorkspaceOriginal?
+  borrowed_projection : CompletedAdmitted?
   admitted_limits : @admitted.Limits
   input_values : ValueBudget
   output_values : ValueBudget
@@ -1867,6 +1870,55 @@ fn bounded_binding_rows_step(
         used += 1
       }
       ChargeInput => {
+        if state.borrowed_projection is Some(original) {
+          let measure = original.projection_measure.unwrap()
+          if !projection_usage_fits(measure, state.input_values.limits) {
+            return fail_bounded_binding_rows(InputLimit, progress, used)
+          }
+          let control_work = count.to_int64() *
+            (
+              2L +
+              @schema.field_reference_name_bytes(state.output_schema).to_int64()
+            )
+          if control_work > state.control.remaining.to_int64() {
+            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
+          }
+          if !projection_usage_fits(measure, state.output_values.limits) {
+            let issue : BoundedBindingRowsIssue = if state.measure_projected_capture_once {
+              Capture(CaptureLimit)
+            } else {
+              Rows(RowLimit)
+            }
+            return fail_bounded_binding_rows(issue, progress, used)
+          }
+          if !reserve_slots(state.workspace, 1) {
+            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
+          }
+          if measure.funding is ProjectionImported(bytes) {
+            guard state.output is Some(output) else {
+              return fail_bounded_binding_rows(InvalidExecution, progress, used)
+            }
+            if !fund_output_retention(
+                output.buffer.budget,
+                measure.usage.nodes,
+                measure.usage.text_bytes,
+                measured_bytes=Some(bytes),
+              ) ||
+              !output.buffer.open {
+              return fail_bounded_binding_rows(
+                Capture(CaptureLimit),
+                progress,
+                used,
+              )
+            }
+          }
+          state.control.remaining -= control_work.to_int()
+          state.row = count
+          state.phase = FinishOutput
+          progress += count
+          used += 1
+          continue
+        }
         if state.charge_row == count {
           // No value/frame references survive into input retention.
           state.charge_measure = None
@@ -3858,10 +3910,41 @@ fn bounded_binding_rows_step(
           cleanup_expression_roots(scope)
         }
         state.input_roots = []
-        let rows = match finish_admitted_output(output) {
-          Ok(value) => value
-          Err(issue) =>
-            return fail_bounded_binding_rows(Capture(issue), progress, used)
+        let rows = match state.borrowed_projection {
+          Some(original) => {
+            // The provisional buffer remains empty. A failure after sealing
+            // must never reclaim or mutate the original's accepted rows.
+            let measure = original.projection_measure.unwrap()
+            {
+              owner: output.owner,
+              target: output.target,
+              schema: state.output_schema,
+              rows: original.rows,
+              presence_rows: [],
+              usage: measure.usage,
+              projection_measure: Some({
+                ..measure,
+                funding: projection_output_funding(state.projection_funding),
+              }),
+            }
+          }
+          None => {
+            let rows = match finish_admitted_output(output) {
+              Ok(value) => value
+              Err(issue) =>
+                return fail_bounded_binding_rows(Capture(issue), progress, used)
+            }
+            if state.measure_projection_storage {
+              {
+                ..rows,
+                projection_measure: Some(
+                  projection_storage_measure(rows, state.projection_funding),
+                ),
+              }
+            } else {
+              rows
+            }
+          }
         }
         if state.sorted_indices is Some(_) {
           release_slots(state.workspace, count)
@@ -4595,6 +4678,31 @@ fn start_bounded_binding_rows_with_input(
     }
     return Err(Rows(RowLimit))
   }
+  let measure_projection_storage = projection is Some(_) &&
+    logical is None &&
+    @schema.all_fields_required(input_schema) &&
+    flat_projection_storage_schema(output_schema)
+  let projection_funding = if measure_projection_storage {
+    generated_output_workspace_original(generated)
+  } else {
+    None
+  }
+  // Pre-funded rows share the original output account. The typed import may
+  // also supply retained rows, but only after the new output account funds
+  // their measured backing independently of the input bridge's lifetime.
+  let borrowed_projection = if measure_projection_storage &&
+    input_width <= (max_entries - metadata_entries - 4) / 3 {
+    identity_projection_storage(
+      input,
+      projection,
+      input_schema,
+      output_schema,
+      projection_funding,
+      generated.working is None,
+    )
+  } else {
+    None
+  }
   let state : BoundedBindingRowsState = {
     input,
     available,
@@ -4712,6 +4820,9 @@ fn start_bounded_binding_rows_with_input(
     @schema.all_fields_required(output_schema) &&
     !preserve_presence &&
     logical is None,
+    measure_projection_storage,
+    projection_funding,
+    borrowed_projection,
     admitted_limits: {
       max_nodes: values.max_nodes,
       max_depth: values.max_depth,

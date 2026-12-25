@@ -222,8 +222,20 @@ test "append preserves every relation value domain and NULL" {
       }).unwrap().value
     let result = evaluate_append_rows(
       kernel,
-      AdmittedTable({ owner, id: "input_0", names: ["value"], rows: [[value]], }),
-      AdmittedTable({ owner, id: "input_1", names: ["value"], rows: [[null]], }),
+      AdmittedTable({
+        projection_measure: None,
+        owner,
+        id: "input_0",
+        names: ["value"],
+        rows: [[value]],
+      }),
+      AdmittedTable({
+        projection_measure: None,
+        owner,
+        id: "input_1",
+        names: ["value"],
+        rows: [[null]],
+      }),
       2,
       { remaining: 100000, max_frames: 100, },
       value_budget({

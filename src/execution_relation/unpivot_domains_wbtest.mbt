@@ -146,6 +146,7 @@ test "unpivot expands every relation value domain into sealed columns" {
       }
     })
     let input : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: @lower.kernel_input(kernel),
       names,

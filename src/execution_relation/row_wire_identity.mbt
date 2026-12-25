@@ -105,13 +105,15 @@ fn row_wire_valid_limits(limits : RowWireLimits) -> Bool {
 ///|
 /// The only allocated data-dependent storage is the bounded column permutation.
 /// Physical rows/columns and selection views are read without materialization.
-fn[T : IndexedRows] hash_row_wire(
+fn[T : IndexedRows, Output] traverse_row_wire(
   table : T,
   names : Array[String],
   limits : RowWireLimits,
+  open : () -> @encode.Writer raise @encode.EncodeFailure,
+  finish : (@encode.Writer) -> Output raise @encode.EncodeFailure,
   logical~ : Bool = false,
   work~ : ((Int32) -> Bool)? = None,
-) -> Result[(String, Int32, Int32), RowWireIssue] {
+) -> Result[Output, RowWireIssue] {
   if !row_wire_valid_limits(limits) {
     return Err(InvalidLimits)
   }
@@ -138,21 +140,7 @@ fn[T : IndexedRows] hash_row_wire(
     Err(issue) => return Err(issue)
   }
   try {
-    let writer = match work {
-      Some(spend) =>
-        @encode.work_hashing_writer(
-          limits.max_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-          spend,
-        )
-      None =>
-        @encode.hashing_writer(
-          limits.max_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        )
-    }
+    let writer = open()
     if logical {
       @encode.begin_object(writer)
       @encode.key(writer, "sort")
@@ -174,17 +162,82 @@ fn[T : IndexedRows] hash_row_wire(
       }
       @encode.end_object(writer)
     }
-    let (hash, bytes, nodes) = {
-      @encode.end_array(writer)
-      if logical {
-        @encode.end_object(writer)
-      }
-      @encode.finish_hash_usage(writer)
+    @encode.end_array(writer)
+    if logical {
+      @encode.end_object(writer)
     }
-    Ok(("sha256:" + hash, bytes, nodes))
+    Ok(finish(writer))
   } catch {
     issue => Err(Encoding(issue))
   }
+}
+
+///|
+fn[T : IndexedRows] hash_row_wire(
+  table : T,
+  names : Array[String],
+  limits : RowWireLimits,
+  logical~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
+) -> Result[(String, Int32, Int32), RowWireIssue] {
+  traverse_row_wire(
+    table,
+    names,
+    limits,
+    () => {
+      match work {
+        Some(spend) =>
+          @encode.work_hashing_writer(
+            limits.max_bytes,
+            limits.max_nodes,
+            limits.max_depth,
+            spend,
+          )
+        None =>
+          @encode.hashing_writer(
+            limits.max_bytes,
+            limits.max_nodes,
+            limits.max_depth,
+          )
+      }
+    },
+    writer => {
+      let (hash, bytes, nodes) = @encode.finish_hash_usage(writer)
+      ("sha256:" + hash, bytes, nodes)
+    },
+    logical~,
+    work~,
+  )
+}
+
+///|
+fn measure_captured_row_wire(
+  rows : CapturedRows,
+  limits : RowWireLimits,
+) -> Result[Int32, RowWireIssue] {
+  let width = @schema.field_count(rows.schema)
+  if !row_wire_valid_limits(limits) {
+    return Err(InvalidLimits)
+  }
+  if width > limits.max_columns || width > limits.max_order_work {
+    return Err(OrderLimit)
+  }
+  let names = Array::makei(width, i => {
+    @schema.reference_name(@schema.field_at(rows.schema, i).unwrap().name)
+  })
+  traverse_row_wire(
+    CapturedWireRows::{ rows, },
+    names,
+    { ..limits, max_order_work: limits.max_order_work - width, },
+    () => {
+      @encode.measuring_writer(
+        limits.max_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+    },
+    @encode.finish_measurement,
+  )
 }
 
 ///|

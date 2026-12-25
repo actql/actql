@@ -1777,6 +1777,8 @@ pub fn supplied_relation_read_row_count(SuppliedRelationRead) -> Int32
 
 pub fn supplied_relation_read_row_wire(SuppliedRelationRead, Int32, RowWireLimits) -> Result[String, RowWireIssue]
 
+pub fn supplied_relation_read_rows_bytes(SuppliedRelationRead, RowWireLimits) -> Result[Int32, RowWireIssue]
+
 pub fn supplied_relation_read_rows_identity(SuppliedRelationRead, RowWireLimits) -> Result[RowWireIdentity, RowWireIssue]
 
 pub fn supplied_relation_read_same_binding(SuppliedRelationRead, SuppliedRelationRead) -> Bool

@@ -62,3 +62,23 @@ pub fn nonempty_text_field(object : ObjectView, key : String) -> String? {
     value.iter().all(character => character >= ' ' && character != '\u{7F}')
   })
 }
+
+///|
+/// Tests a validated field order without constructing an object index.
+pub fn object_matches_field_order(
+  cursor : Cursor,
+  names : Array[String],
+) -> Bool {
+  match cursor.tree[cursor.index].value {
+    ObjectValue(entries) => {
+      guard entries.length() == names.length() else { return false }
+      for index in 0..<entries.length() {
+        if entries[index].key != names[index] {
+          return false
+        }
+      }
+      true
+    }
+    _ => false
+  }
+}

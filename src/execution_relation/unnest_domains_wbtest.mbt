@@ -119,6 +119,7 @@ test "unnest expands every relation value item into sealed columns" {
       }
     })
     let input : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: @lower.kernel_input(kernel),
       names,

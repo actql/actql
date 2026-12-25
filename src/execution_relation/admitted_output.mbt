@@ -17,6 +17,7 @@ struct AdmittedOutputRows {
   rows : Array[Array[@admitted.Value]]
   presence_rows : Array[AdmittedRelationRow]
   usage : ValueUsage
+  projection_measure : ProjectionStorageMeasure?
 }
 
 ///|
@@ -221,6 +222,7 @@ pub fn finish_admitted_output(
     schema: buffer.schema,
     rows: buffer.rows,
     presence_rows: buffer.presence_rows,
+    projection_measure: None,
     usage: {
       nodes: buffer.budget.nodes,
       text_bytes: buffer.budget.text,

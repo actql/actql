@@ -88,6 +88,8 @@ pub fn object_has_only_fields(ObjectView, Array[String]) -> Bool
 
 pub fn object_length(Cursor) -> Int32?
 
+pub fn object_matches_field_order(Cursor, Array[String]) -> Bool
+
 pub fn object_view_map_geometry(ObjectView) -> (Int32, Int32)
 
 pub fn object_view_retained_extent(ObjectView) -> @decode_shape.CollectionConstructionExtent?

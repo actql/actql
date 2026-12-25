@@ -93,6 +93,31 @@ fn workspace_required_bytes(
 }
 
 ///|
+let workspace_slot_bytes : Int64 = execution_capacity_unit_bytes(
+  CursorRootSlots,
+)
+
+///|
+let workspace_node_bytes : Int64 = execution_capacity_unit_bytes(ValueNodeSlots)
+
+///|
+let workspace_wire_bytes : Int64 = execution_capacity_unit_bytes(
+  CanonicalWireBytes,
+)
+
+///|
+let workspace_quoted_bytes : Int64 = execution_capacity_unit_bytes(QuotedBytes)
+
+///|
+let workspace_funding_safe_count : Int64 = 9223372036854775807L /
+  (
+    workspace_slot_bytes +
+    workspace_node_bytes +
+    workspace_wire_bytes +
+    3L * workspace_quoted_bytes
+  )
+
+///|
 // Ignore prepaid credit when proving that the existing reservation is enough.
 // Keep every term, including the unused prepaid subtotal in the exact quote,
 // representable. Larger inputs still use the original checked calculation.
@@ -105,30 +130,24 @@ fn workspace_already_funded(
   measured : Int64,
   retained : Int64,
 ) -> Bool {
-  let slot_bytes = execution_capacity_unit_bytes(CursorRootSlots)
-  let node_bytes = execution_capacity_unit_bytes(ValueNodeSlots)
-  let wire_bytes = execution_capacity_unit_bytes(CanonicalWireBytes)
-  let quoted_bytes = execution_capacity_unit_bytes(QuotedBytes)
-  let max_count = 9223372036854775807L /
-    (slot_bytes + node_bytes + wire_bytes + 3L * quoted_bytes)
   if growth.initial_slots < 0 ||
     growth.initial_live < 0L ||
-    growth.initial_live > max_count ||
-    slots.to_int64() > max_count ||
-    logical > max_count ||
-    value_nodes > max_count ||
-    text > max_count ||
-    measured > max_count ||
-    retained > max_count {
+    growth.initial_live > workspace_funding_safe_count ||
+    slots.to_int64() > workspace_funding_safe_count ||
+    logical > workspace_funding_safe_count ||
+    value_nodes > workspace_funding_safe_count ||
+    text > workspace_funding_safe_count ||
+    measured > workspace_funding_safe_count ||
+    retained > workspace_funding_safe_count {
     return false
   }
   let upper_bound = Int32::max(0, slots - growth.initial_slots).to_int64() *
-    slot_bytes +
-    Int64::max(0L, value_nodes - growth.initial_live) * node_bytes +
-    Int64::max(0L, logical - growth.initial_live) * wire_bytes +
-    text * quoted_bytes +
-    measured * quoted_bytes +
-    retained * quoted_bytes
+    workspace_slot_bytes +
+    Int64::max(0L, value_nodes - growth.initial_live) * workspace_node_bytes +
+    Int64::max(0L, logical - growth.initial_live) * workspace_wire_bytes +
+    text * workspace_quoted_bytes +
+    measured * workspace_quoted_bytes +
+    retained * workspace_quoted_bytes
   upper_bound <= growth.funded
 }
 
@@ -470,6 +489,7 @@ fn fund_output_retention(
   nodes : Int32,
   text : Int32,
   measured~ : ValueBudget? = None,
+  measured_bytes~ : Int64? = None,
 ) -> Bool {
   guard budget.retention is Some(growth) &&
     growth.retained_outputs is Some(total) else {
@@ -482,8 +502,11 @@ fn fund_output_retention(
   } else {
     1L
   }
-  guard measured_output_retention_bytes(sizing, nodes, text)
-    is Some(total_bytes) &&
+  let total_bytes = match measured_bytes {
+    Some(bytes) => Some(bytes)
+    None => measured_output_retention_bytes(sizing, nodes, text)
+  }
+  guard total_bytes is Some(total_bytes) &&
     total_bytes >= budget.row_scratch_storage else {
     growth.failed = true
     return false

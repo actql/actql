@@ -342,18 +342,6 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     Ok(_) => ()
   }
   let source_usage = @resources.ledger_usage(ledger)
-  match access.require_start_current(start, observe_fresh_run=true) {
-    Err(issue) =>
-      return Err(
-        relation_file_work_failure(
-          OriginalOperation(issue),
-          access=Some(access.base),
-          entry=Some(entry),
-          cleanup=Some(acquisition_cleanup),
-        ),
-      )
-    Ok(_) => ()
-  }
   let capture = match source.capture() {
     Err(issue) =>
       return Err(

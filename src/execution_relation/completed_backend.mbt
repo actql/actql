@@ -71,7 +71,15 @@ fn evaluate_completed_body(
       Err(issue) => return Err(issue)
     }
     return if @schema.all_fields_required(schema) {
-      Ok(AdmittedTable({ owner: table.owner, id, names, rows: dense, }))
+      Ok(
+        AdmittedTable({
+          owner: table.owner,
+          id,
+          names,
+          rows: dense,
+          projection_measure: None,
+        }),
+      )
     } else {
       Ok(PresenceTable({ ..table, id, names, rows, }))
     }
@@ -140,7 +148,9 @@ fn evaluate_completed_body(
       Ok(names) => names
       Err(issue) => return Err(issue)
     }
-    return Ok(AdmittedTable({ owner, id, names, rows, }))
+    return Ok(
+      AdmittedTable({ owner, id, names, rows, projection_measure: None, }),
+    )
   }
   let count = IndexedRows::row_count(input)
   let columns : Array[CompletedNumberColumn] = []
@@ -244,6 +254,7 @@ fn completed_selection(
           id,
           names: table.names.copy(),
           rows: indices.map(i => table.rows[i]),
+          projection_measure: None,
         }),
       )
     ColumnTable(table) => {

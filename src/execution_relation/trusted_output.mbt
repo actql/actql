@@ -544,6 +544,7 @@ fn[P] complete_checked_trusted_output(
       id: port.id,
       names: port.names,
       rows: rows.rows,
+      projection_measure: rows.projection_measure,
     })
   } else {
     CompletedTable::PresenceTable({

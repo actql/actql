@@ -42,6 +42,9 @@ fn capacity_observe(state : BoundedBindingRowsState, event : String) -> Unit {
     state.row_sources.length() +
     (if state.stepped_metadata { 1 } else { 0 }) +
     (if state.measure_projected_capture_once { 1 } else { 0 }) +
+    (if state.measure_projection_storage { 1 } else { 0 }) +
+    state.projection_funding.map(_ => 1).unwrap_or(0) +
+    state.borrowed_projection.map(_ => 1).unwrap_or(0) +
     state.metadata_projection.map(_ => 1).unwrap_or(0) +
     state.metadata_lookup.map(_ => 1).unwrap_or(0) +
     state.metadata_source.map(_ => 1).unwrap_or(0) +

@@ -586,22 +586,24 @@ pub fn relation_document_projection_construction_inventory(
       // object pairs, Value wrappers, builder/recheck/refusal controls.
       // Identity atoms borrow their admitted text. Ordered keys also retain a
       // tuple tag and one array per row, with at most one atom per input node.
-      records: 12L + 17L * n + 3L * r,
-      record_references: 25L + 33L * n + 5L * r,
+      records: 15L + 17L * n + 3L * r,
+      record_references: 30L + 33L * n + 5L * r,
       record_words: 16L + 35L * n + 2L * r,
       // Names concat, columns, writable, key cursors, row cursors, identity
       // keys, rows/row arrays; nested declared names, values/copies/sort work.
-      reference_arrays: 8L + 2L * r + 6L * n,
+      // Contracts and the first row's validated key order remain while
+      // a later irregular row builds its ordinary closed-object index.
+      reference_arrays: 10L + 2L * r + 6L * n,
       reference_items: 2L +
       projection.items_path_depth.to_int64() +
       projection.key_path_depth.unwrap_or(0).to_int64() +
       projection.writable_fields.to_int64() +
-      2L * f +
+      4L * f +
       3L * r +
       Int64::min(r * f, n) +
       9L * n,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
+      scalar_arrays: 1L,
+      scalar_items: f,
       maps: 2L * n + 1L,
       map_entries: 2L * n + r,
     })

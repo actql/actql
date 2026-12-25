@@ -32,6 +32,7 @@ test "admitted projection retains nonnumeric values aliases and empty schema met
       },
     ).unwrap()
     let table : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: "source",
       names,

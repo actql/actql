@@ -202,6 +202,7 @@ test "bounded independent copy reads selected and admitted source layouts" {
       selection: Some([2, 0]),
     }),
     AdmittedTable({
+      projection_measure: None,
       owner,
       id: "admitted",
       names: ["n", "label"],

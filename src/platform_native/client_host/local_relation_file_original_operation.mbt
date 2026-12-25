@@ -91,9 +91,15 @@ fn NativeLocalRelationOriginalAccess::advance_file_acquisition(
   max_rounds : Int32,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   let interval = @local.whole_file_current_work()
+  // A Live Account callback or a delegated Source has to be checked at
+  // every original advance. An installed authority with neither can use
+  // the existing durable observation interval after transport closes.
+  let stable_authority = self.base.configured_https is None &&
+    self.base.source_delegation is None
   let mut remaining = interval
   let mut transport_observed = false
-  for round in 0..<max_rounds {
+  let mut round = 0
+  while round < max_rounds {
     let finished_transport = !transport_observed && source.transport_finished()
     let due = remaining == 0 || finished_transport
     match self.require_start_current(start, observe_fresh_run=due) {
@@ -104,17 +110,26 @@ fn NativeLocalRelationOriginalAccess::advance_file_acquisition(
       remaining = interval
       transport_observed = transport_observed || finished_transport
     }
-    match source.advance(quantum) {
-      Err(failure) => return Err(RelationFile(failure.issue()))
-      Ok(true) =>
-        return self
-          .require_start_current(start, observe_fresh_run=true)
-          .map_err(issue => OriginalOperation(issue))
-      Ok(false) => {
-        remaining -= Int32::min(remaining, quantum)
-        // The installed test pauses after opening and reading the original.
-        if round == 1 {
-          native_file_work_observe(6)
+    // Keep each original capture advance and the same hard round budget.
+    // Once transport has retired, share the original Read until the next
+    // durable observation. Each inner advance still observes the Source owner.
+    while round < max_rounds {
+      match source.advance(quantum) {
+        Err(failure) => return Err(RelationFile(failure.issue()))
+        Ok(true) =>
+          return self
+            .require_start_current(start, observe_fresh_run=true)
+            .map_err(issue => OriginalOperation(issue))
+        Ok(false) => {
+          remaining -= Int32::min(remaining, quantum)
+          // The installed test pauses after opening and reading the original.
+          if round == 1 {
+            native_file_work_observe(6)
+          }
+          round += 1
+          if !stable_authority || !transport_observed || remaining == 0 {
+            break
+          }
         }
       }
     }

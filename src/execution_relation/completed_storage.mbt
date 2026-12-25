@@ -23,6 +23,7 @@ priv struct CompletedAdmitted {
   id : String
   names : Array[String]
   rows : Array[Array[@admitted.Value]]
+  projection_measure : ProjectionStorageMeasure?
 }
 
 ///|

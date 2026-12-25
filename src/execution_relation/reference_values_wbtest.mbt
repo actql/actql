@@ -114,6 +114,7 @@ test "select preserves owned resource and content references and NULL" {
         max_text_bytes: 0,
       }).unwrap().value
     let table : CompletedTable = AdmittedTable({
+      projection_measure: None,
       owner,
       id: "source",
       names: ["input"],
@@ -182,8 +183,20 @@ test "append preserves owned resource and content references and NULL" {
       }).unwrap().value
     let result = evaluate_append_rows(
       kernel,
-      AdmittedTable({ owner, id: "input_0", names: ["value"], rows: [[value]], }),
-      AdmittedTable({ owner, id: "input_1", names: ["value"], rows: [[null]], }),
+      AdmittedTable({
+        projection_measure: None,
+        owner,
+        id: "input_0",
+        names: ["value"],
+        rows: [[value]],
+      }),
+      AdmittedTable({
+        projection_measure: None,
+        owner,
+        id: "input_1",
+        names: ["value"],
+        rows: [[null]],
+      }),
       2,
       { remaining: 100000, max_frames: 100, },
       value_budget({

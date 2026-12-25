@@ -93,6 +93,8 @@ pub fn accept_charged_projected_relation_input(
     progress.parser = Some(parser)
     let identity = prepared.identity_index
     let columns = prepared.columns
+    let mut contracts : Array[@contract.Contract] = []
+    let mut field_order = None
     let (indices, _) = relation_document_columns(
       read,
       columns,
@@ -183,13 +185,16 @@ pub fn accept_charged_projected_relation_input(
             }
           }
         }
+        if read.rows == 0L {
+          // The first row's workspace was funded above. The layout and
+          // contracts stay live only for this charged document.
+          contracts = columns.map(name => {
+            @schema.lookup_reference(read.schema, name).unwrap().contract
+          })
+          field_order = relation_document_field_order(cursor, columns)
+        }
         let row = relation_document_row(
-          cursor,
-          read.schema,
-          columns,
-          bytes,
-          values,
-          work,
+          cursor, columns, contracts, field_order, bytes, values, work,
         )
         let key = relation_target_identity_part(row[identity], work)
         if identities.contains(key) {

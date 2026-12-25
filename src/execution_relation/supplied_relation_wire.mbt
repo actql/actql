@@ -62,3 +62,16 @@ pub fn supplied_relation_read_rows_identity(
   }
   identify_captured_rows(read.rows, limits)
 }
+
+///|
+/// Measure the supplied transport using its original wire and limits.
+/// No identifier is made for a caller that only consumes the byte count.
+pub fn supplied_relation_read_rows_bytes(
+  read : SuppliedRelationRead,
+  limits : RowWireLimits,
+) -> Result[Int32, RowWireIssue] {
+  if !supplied_relation_read_available(read) {
+    return Err(InvalidLayout)
+  }
+  measure_captured_row_wire(read.rows, limits)
+}

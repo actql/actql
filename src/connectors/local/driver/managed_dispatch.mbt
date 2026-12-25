@@ -2470,6 +2470,7 @@ pub fn[T] start_local_managed_dispatch(
                     Prepaid | MeteredModel => None
                   },
                   reserve_retained=retained,
+                  track_output_origin=true,
                 ).map(sequence => (sequence, None))
             }
             let (constrained, task_workspace) = match attached {

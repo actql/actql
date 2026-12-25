@@ -135,12 +135,14 @@ test "cross join preserves every relation value domain and NULL" {
     let result = evaluate_cross_join_rows(
       kernel,
       AdmittedTable({
+        projection_measure: None,
         owner,
         id: @lower.cross_join_kernel_input(kernel, true),
         names: ["value"],
         rows: [[value]],
       }),
       AdmittedTable({
+        projection_measure: None,
         owner,
         id: @lower.cross_join_kernel_input(kernel, false),
         names: ["value"],

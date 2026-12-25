@@ -264,7 +264,24 @@ test "managed full completed projection preserves original output through public
   let (bytes, nodes, text, _) = measured_managed_producer_row_usage(measured)
   assert_eq((bytes, nodes, text), (13L, 3L, 2L))
   append_managed_producer_typed_row(measured).unwrap()
+  append_managed_producer_typed_row(
+    measure_managed_producer_typed_row(reference_free, 1).unwrap(),
+  ).unwrap()
+  let budget = reference_free.admitted.buffer.budget
+  let imported = finish_managed_producer_bridge(reference_free, 1000, 10000).unwrap()
+  guard imported.bound.output.table is Some(AdmittedTable(table)) else {
+    fail("expected independently admitted typed rows")
+  }
+  let projection = table.projection_measure.unwrap()
+  guard projection.funding is ProjectionImported(bytes) else {
+    fail("expected funding to require the admitted bytes")
+  }
+  assert_eq(
+    Some(bytes),
+    measured_output_retention_bytes(budget, budget.nodes, budget.text),
+  )
   close_managed_producer_bridge(reference_free)
+  assert_false(producer_read_available(imported))
 }
 
 ///|
