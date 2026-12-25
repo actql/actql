@@ -416,6 +416,51 @@ test "original async call polls without work and retains nullable response until
 }
 
 ///|
+test "the stopped unsent Entry excludes only its absent Model outcome" {
+  for sent in [false, true] {
+    let entry : Ref[@model.ModelCallEntry?] = Ref(None)
+    let calls = Ref(0)
+    let ready = Ref(false)
+    let usage = @model.ModelPhysicalUsage::{
+      input_tokens: None,
+      output_tokens: None,
+    }
+    let observation = if sent {
+      @model.PhysicalUnknown(usage)
+    } else {
+      @model.PhysicalRejected(@model.Cancelled, usage)
+    }
+    let (active, prefix) = async_response_fixture(
+      calls,
+      Ref(0),
+      Ref(0),
+      [],
+      ready,
+      Ref(true),
+      observation,
+      observe_entry=(original, _) => entry.val = Some(original),
+    )
+    guard fixture_finish(active, initial_work=prefix) is AwaitIo(work~) else {
+      abort("the original Model call did not await the transport")
+    }
+    let original = entry.val.unwrap()
+    assert_false(stopped_calls_resolved_except_unsent(active, original))
+    assert_true(cancel(active))
+    ready.val = true
+    let stopped = fixture_finish(active, initial_work=work)
+    if sent {
+      assert_true(stopped is Failed(Model(@model.UnknownCalls), ..))
+    } else {
+      assert_true(stopped is Stopped(_))
+    }
+    assert_true(execution_stopped(active))
+    assert_true(unknown_calls(active))
+    assert_eq(stopped_calls_resolved_except_unsent(active, original), !sent)
+    assert_eq(calls.val, 1)
+  }
+}
+
+///|
 test "async unknown keeps partial usage and original cleanup retry without another call" {
   let calls = Ref(0)
   let polls = Ref(0)

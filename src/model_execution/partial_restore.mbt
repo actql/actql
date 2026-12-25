@@ -419,10 +419,35 @@ fn advance_partial_model_restore(
 
 ///|
 pub fn model_execution_unknown_calls(execution : ModelExecution) -> Bool {
-  !execution.state.unknown_calls.is_empty() ||
-  execution.state.attempt_slots.any(slot => {
-    match model_outcome_at(execution.state, slot) {
-      None | Some(UnresolvedUnknown) => true
+  model_state_has_unknown_calls(execution.state, None)
+}
+
+///|
+/// Check the other attempts after the physical owner confirms that this exact
+/// Entry did not send. Only its absent outcome can be excluded. A recorded
+/// Unknown, including one for this slot, still fences terminal refusal.
+pub fn stopped_model_calls_resolved_except_unsent(
+  execution : ModelExecution,
+  entry : ModelCallEntry,
+) -> Bool {
+  let state = execution.state
+  guard !state.reclaimed &&
+    @bounded.session_stopped(execution.session) &&
+    physical_equal(entry.prepared.owner, execution) &&
+    state.attempts.get(entry.slot) is Some(trace) &&
+    physical_equal(entry.trace, trace) else {
+    return false
+  }
+  !model_state_has_unknown_calls(state, Some(entry.slot))
+}
+
+///|
+fn model_state_has_unknown_calls(state : ModelState, unsent : Int32?) -> Bool {
+  !state.unknown_calls.is_empty() ||
+  state.attempt_slots.any(slot => {
+    match model_outcome_at(state, slot) {
+      Some(UnresolvedUnknown) => true
+      None => unsent != Some(slot)
       _ => false
     }
   })

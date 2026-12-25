@@ -590,6 +590,8 @@ pub fn stopped_model_attempt_slot(ModelExecution, Int32) -> Int32?
 
 pub fn stopped_model_call_entry_scope(ModelExecution, ModelCallEntryJournalWrite) -> @run_publication.BoundModelInvocationScope?
 
+pub fn stopped_model_calls_resolved_except_unsent(ModelExecution, ModelCallEntry) -> Bool
+
 pub fn structured_model_async_request_plan(AdmittedStructuredModelProvider, StructuredModelCapability, @run_publication.RunEvidenceValue, ResolvedStructuredModel, ModelRequest, Int64, @physical_resources.QuantityAmounts, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, (ModelCallEntry) -> ModelPhysicalCall?, (ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> ModelSavedStructuredDecoded?, evidence? : ModelPhysicalRequestEvidence, attachments? : Array[ModelContentAdmission]) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue]
 
 pub fn update_model_content_bytes(ModelContentByteCheck, Bytes) -> Result[Int32, ModelContentIssue]

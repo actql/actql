@@ -183,6 +183,15 @@ pub fn unknown_calls(active : Execution) -> Bool {
 }
 
 ///|
+pub fn stopped_calls_resolved_except_unsent(
+  active : Execution,
+  entry : @model.ModelCallEntry,
+) -> Bool {
+  active.model is Some(model) &&
+  @model.stopped_model_calls_resolved_except_unsent(model, entry)
+}
+
+///|
 pub fn stopped_attempt_slot(active : Execution, index : Int32) -> Int32? {
   match active.model {
     Some(model) => @model.stopped_model_attempt_slot(model, index)

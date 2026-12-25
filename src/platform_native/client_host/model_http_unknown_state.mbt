@@ -501,8 +501,8 @@ fn NativeClientMockModelWork::closed_http_dispatch_refusal(
     self.entry is Some(entry) &&
     self.active is Some(active) &&
     @infer.execution_stopped(active) &&
-    !@infer.unknown_calls(active) &&
-    self.provider_role is PortableHttp(http) else {
+    self.provider_role is PortableHttp(http) &&
+    @infer.stopped_calls_resolved_except_unsent(active, entry) else {
     return None
   }
   for saved in http.cooperative_calls {

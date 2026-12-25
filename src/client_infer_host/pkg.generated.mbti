@@ -430,6 +430,8 @@ pub fn stopped_attempt_count(Execution) -> Int32?
 
 pub fn stopped_attempt_slot(Execution, Int32) -> Int32?
 
+pub fn stopped_calls_resolved_except_unsent(Execution, @model_execution.ModelCallEntry) -> Bool
+
 pub fn unknown_calls(Execution) -> Bool
 
 // Errors
