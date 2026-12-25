@@ -161,7 +161,7 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
 };
 
 if (phase !== undefined || completion !== undefined || failedReadCommitLoss || capacity !== undefined ||
-    terminator !== undefined || lookupFailures || deliveryObservation !== undefined) {
+    terminator !== undefined || lookupFailures || deliveryObservation !== undefined || missingRunRecord) {
   const payloads = new Set<number>();
   const {openSync, readSync, closeSync} = fs;
   mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {

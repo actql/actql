@@ -26,7 +26,7 @@ for (const entrance of ['local', 'https']) {
     assert.equal(original.statusObservation.problem, 'observation_unavailable', entrance);
     assert.equal(original.statusObservation.operation, 'status', entrance);
     assert.deepEqual(original.statusObservation.next, {operation: 'status', ref: original.ref}, entrance);
-    assert.equal(original.readCode, 'ClientHostFailure', entrance);
+    assert.equal(original.readCode, entrance === 'local' ? 'ResultReadFailed' : 'ClientHostFailure', entrance);
     assert.deepEqual(original.beforeCounts, {admissions: 1, readers: 1, physicalStarts: 1, interruptions: 0}, entrance);
     assert.deepEqual(original.afterCounts, original.beforeCounts, entrance);
     assert.equal(original.unchanged, true, entrance);
