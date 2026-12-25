@@ -3,14 +3,6 @@
 /// must bind `ordinal` to the input's proven logical occurrence order, with one
 /// distinct zero-based ordinal per row. A provider's incidental order or a
 /// user-supplied integer column does not satisfy that physical binding.
-priv struct ManagedTakeSortTerm {
-  field : String
-  descending : Bool
-  nulls_first : Bool
-  text : Bool
-}
-
-///|
 struct ManagedTakeQuery[T] {
   input : @execution.ManagedProducerRead[T]
   plan : @execution.ManagedViewPlan[T]
@@ -59,7 +51,7 @@ pub fn[T] prepare_managed_take_query(
   let mut shape_changed = false
   let mut fragment_start = -1
   let stages = []
-  let sort_terms : Array[ManagedTakeSortTerm] = []
+  let sort_terms : Array[NativeStableOrderTerm] = []
   for step in 0..<steps {
     let kernel = match
       @lower.prepare_kernel(
@@ -122,17 +114,10 @@ pub fn[T] prepare_managed_take_query(
             return Err(UnsupportedShape)
           }
           for index in 0..<terms {
-            guard @lower.kernel_sort_term_at(kernel, index)
-              is Some((@schema.Unqualified(field), descending, nulls_first)) &&
-              @schema.lookup(schema, @schema.Unqualified(field))
-              is Some(contract) else {
-              return Err(UnsupportedField)
+            match native_stable_order_term(kernel, index, schema) {
+              Ok(term) => sort_terms.push(term)
+              Err(issue) => return Err(issue)
             }
-            let text = contract.shape is @contract.Text(_)
-            if !text && !(contract.shape is @contract.Number) {
-              return Err(UnsupportedField)
-            }
-            sort_terms.push({ field, descending, nulls_first, text, })
           }
           has_sort = true
         }
@@ -222,20 +207,7 @@ pub fn[T] prepare_managed_take_query(
       if index > 0 {
         sql_text(out, ", ")
       }
-      if term.text {
-        emit_utf16_order_key_from(out, "__actql_input", term.field)
-      } else {
-        physical_input_identifier(out, "__actql_input", term.field)
-      }
-      sql_text(out, if term.descending { " DESC" } else { " ASC" })
-      sql_text(
-        out,
-        if term.nulls_first {
-          " NULLS FIRST"
-        } else {
-          " NULLS LAST"
-        },
-      )
+      emit_native_stable_order_term(out, term, "__actql_input", term.field)
     }
     if sort_terms.length() > 0 {
       sql_text(out, ", ")

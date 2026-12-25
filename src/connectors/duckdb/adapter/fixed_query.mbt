@@ -68,7 +68,7 @@ pub fn fixed_query_target(query : FixedQuery) -> @pipeline.Target {
   match query {
     FilterSelect(_) => Step(1)
     CountGroup(_) => Step(0)
-    InnerJoin(_) => Step(0)
+    InnerJoin(query) => query.target
   }
 }
 

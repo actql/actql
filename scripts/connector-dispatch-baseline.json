@@ -627,7 +627,6 @@
   "src/query_integration/duckdb_fixed_receiving_wbtest.mbt": 37,
   "src/query_integration/duckdb_fixed_stream_wbtest.mbt": 80,
   "src/query_integration/duckdb_host_wbtest.mbt": 13,
-  "src/query_integration/duckdb_inner_join_wbtest.mbt": 13,
   "src/query_integration/duckdb_native_attempt_wbtest.mbt": 110,
   "src/query_integration/duckdb_native_capture_wbtest.mbt": 140,
   "src/query_integration/duckdb_native_completion_wbtest.mbt": 28,

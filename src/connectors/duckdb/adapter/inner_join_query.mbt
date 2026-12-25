@@ -4,6 +4,7 @@
 struct NativeInnerJoin {
   owner : @lower.BoundPrepared
   profile : @lower.PreparedInnerJoin
+  target : @pipeline.Target
   sql : String
   left_input : Int32
   right_input : Int32
@@ -82,11 +83,35 @@ pub fn compile_fixed_inner_join(
   }
   let prepared = @lower.bound_preparation(owner)
   let count = @lower.preparation_input_count(prepared)
+  let steps = @lower.node_count(prepared)
   if count < 1 ||
     count > 2 ||
     tables.length() != count ||
-    @lower.node_count(prepared) != 1 {
+    steps < 1 ||
+    steps > 2 {
     return Err(UnsupportedShape)
+  }
+  let target = @pipeline.Step(steps - 1)
+  let sort = if steps == 2 {
+    let node = @lower.node_at(prepared, 1).unwrap()
+    guard @lower.node_input_target(node, 0) == Some(@pipeline.Step(0)) &&
+      @lower.preparation_output_target(prepared) == Some(target) else {
+      return Err(UnsupportedShape)
+    }
+    match
+      @lower.prepare_kernel(
+        owner,
+        1,
+        max_bindings=limits.max_entries,
+        max_name_bytes=limits.max_sql_bytes,
+        limits.expressions,
+      ) {
+      Ok(kernel) if @lower.kernel_is_sort(kernel) => Some(kernel)
+      Ok(_) => return Err(UnsupportedShape)
+      Err(issue) => return Err(Lowering(issue))
+    }
+  } else {
+    None
   }
   let node = @lower.node_at(prepared, 0).unwrap()
   guard @lower.node_input_target(node, 0) is Some(@pipeline.Input(left_input)) &&
@@ -210,7 +235,51 @@ pub fn compile_fixed_inner_join(
       sql_text(sql, " = ")
       join_sql_key(sql, false, r, rt.0, rt.1.map(pair => pair.1).unwrap_or(0))
     }
-    sql_text(sql, " ORDER BY l.\"__ordinal\" ASC, r.\"__ordinal\" ASC")
+    sql_text(sql, " ORDER BY ")
+    if sort is Some(sort) {
+      let schema = @join.output_schema(@lower.inner_join_checked(profile))
+      for index in 0..<@lower.kernel_sort_term_count(sort) {
+        if work.val <= 0 {
+          return Err(Limit)
+        }
+        work.val -= 1
+        let term = match native_stable_order_term(sort, index, schema) {
+          Ok(term) => term
+          Err(issue) => return Err(issue)
+        }
+        guard join_column(schema, @schema.Unqualified(term.field), work)
+          is Some(output) else {
+          return Err(Limit)
+        }
+        guard @lower.inner_join_field_at(profile, output).unwrap().input
+          is @schema.Qualified(side, name) else {
+          return Err(UnsupportedField)
+        }
+        let left = side == @schema.Left
+        guard join_column(
+            schemas[if left { 0 } else { 1 }],
+            @schema.Unqualified(name),
+            work,
+          )
+          is Some(column) else {
+          return Err(Limit)
+        }
+        emit_native_stable_order_term(
+          sql,
+          term,
+          if left {
+            "l"
+          } else {
+            "r"
+          },
+          "c" + column.to_string(),
+        )
+        sql_text(sql, ", ")
+      }
+    }
+    // The ordinal pair is the JOIN's original sequence, including duplicate
+    // matches. It is the final tie-breaker for a stable SORT.
+    sql_text(sql, "l.\"__ordinal\" ASC, r.\"__ordinal\" ASC")
   } catch {
     TextLimit => return Err(Limit)
     BadIdentifier => return Err(InvalidIdentifier)
@@ -218,6 +287,7 @@ pub fn compile_fixed_inner_join(
   Ok({
     owner,
     profile,
+    target,
     sql: sql.builder.to_string(),
     left_input,
     right_input,
